@@ -14,39 +14,78 @@ function registerSettingsPage(RLC) {
     pageTitle: { de: "Einstellungen", en: "Settings" },
     render(el) {
       let alive = true;
+      // banners, the search field (made once: it keeps its text and focus while the list below changes), the list
+      const top = h("div");
+      const list = h("div");
+      let query = "";
+      let last = [];
+      const search = h("input", {
+        class: "rlc-input rlc-settings-search",
+        type: "search",
+        placeholder: t({ de: "Einstellungen suchen …", en: "Search settings …" }),
+        "aria-label": t({ de: "Einstellungen suchen", en: "Search settings" }),
+        "data-focus-key": "settings/search",
+        oninput: (e) => {
+          query = e.currentTarget.value;
+          RLC.dom.keepFocus(list, () => drawList(last));
+        },
+      });
+      el.textContent = "";
+      el.append(top, h("div", { class: "rlc-settings-searchbar" }, search), list);
       const draw = (groups) => {
         if (!alive) return;
+        last = groups;
         RLC.dom.keepFocus(el, () => drawGroups(groups));
       };
       const drawGroups = (groups) => {
-        el.textContent = "";
-        if (RLC.state.update) el.append(updateBanner(RLC));
-        if (RLC.state.restartNeeded) el.append(restartBanner(RLC));
-        // the core first, then the plugins in alphabetical order
+        top.textContent = "";
+        if (RLC.state.update) top.append(updateBanner(RLC));
+        const own = selfUpdateBanner(RLC);
+        if (own) top.append(own);
+        if (RLC.state.restartNeeded) top.append(restartBanner(RLC));
+        drawList(groups);
+      };
+      const drawList = (groups) => {
+        list.textContent = "";
+        // the core first, then the plugins in alphabetical order; with a search only what matches
         const sorted = [...groups].sort((a, b) => (a.owner === "core" ? -1 : b.owner === "core" ? 1 : String(a.info.name).localeCompare(b.info.name)));
-        for (const g of sorted) {
+        const shown = filterGroups(sorted, query, (g, s) => settingText(RLC, g, s));
+        if (query.trim() && !shown.length) {
+          list.append(h("div", { class: "rlc-card dim" }, t({ de: "Keine Einstellung gefunden für «{q}».", en: "No setting found for \"{q}\"." }, { q: query.trim() })));
+          return;
+        }
+        for (const g of shown) {
           if (!g.settings.length) continue;
-          el.append(h("div", { class: "rlc-section-title" }, g.owner === "core" ? "BoostHub" : g.info.name));
+          list.append(h("div", { class: "rlc-section-title" }, g.owner === "core" ? "BoostHub" : g.info.name));
           const bySection = new Map();
           for (const s of g.settings) {
             // a section is a text or { de, en, ... }: same text, same card
             const key = !s.section ? "" : typeof s.section === "object" ? JSON.stringify(s.section) : String(s.section);
-            if (!bySection.has(key)) bySection.set(key, { section: s.section, list: [] });
-            bySection.get(key).list.push(s);
+            if (!bySection.has(key)) bySection.set(key, { section: s.section, items: [] });
+            bySection.get(key).items.push(s);
           }
-          for (const { section, list } of bySection.values()) {
+          for (const { section, items } of bySection.values()) {
             const card = h("div", { class: "rlc-card" });
             if (section) card.append(h("h3", { style: "margin-bottom:8px" }, t(g.owner === "core" ? `settings.section.${section}` : section)));
-            for (const s of list) card.append(settingRow(RLC, g.owner, s));
-            el.append(card);
+            for (const s of items) card.append(settingRow(RLC, g.owner, s));
+            list.append(card);
           }
         }
       };
       RLC.settings.describe().then(draw, (e) => el.append(h("div", { class: "rlc-problem" }, t("core.error", { msg: e.message }))));
       const off = RLC.events.on("settings:changed", () => RLC.settings.describe().then(draw));
+      // the updater's state changes the banner (available, ready)
+      let phase = RLC.state.selfUpdate && RLC.state.selfUpdate.phase;
+      const offUpd = RLC.events.on("core:selfUpdate", (s) => {
+        if (!s || s.phase === phase) return;
+        phase = s.phase;
+        RLC.state.selfUpdate = s;
+        RLC.settings.describe().then(draw);
+      });
       return () => {
         alive = false;
         off();
+        offUpd();
       };
     },
   });
@@ -180,4 +219,74 @@ function updateBanner(RLC) {
   );
 }
 
-module.exports = { registerSettingsPage, restartBanner, updateBanner };
+/** BoostHub's own update: found (download) or downloaded (restart); null otherwise. Reachable with the controller. */
+function selfUpdateBanner(RLC) {
+  const { h, t } = { h: RLC.dom.h, t: RLC.t };
+  const s = RLC.state.selfUpdate;
+  if (!s || (s.phase !== "available" && s.phase !== "ready")) return null;
+  const ready = s.phase === "ready";
+  const text = ready
+    ? { de: `BoostHub ${s.version} ist geladen und kommt beim nächsten Start.`, en: `BoostHub ${s.version} is downloaded and goes in at the next start.` }
+    : { de: `BoostHub ${s.version} ist da (du hast ${s.current}).`, en: `BoostHub ${s.version} is out (you have ${s.current}).` };
+  return h(
+    "div",
+    { class: "rlc-banner" },
+    h("span", { class: "grow" }, t(text)),
+    h(
+      "button",
+      {
+        class: "rlc-btn primary small",
+        "data-focus-key": "self-update",
+        onclick: () =>
+          RLC.invoke("core", ready ? "selfUpdate.restart" : "selfUpdate.download").catch((e) =>
+            RLC.ui.toast(t("core.error", { msg: String(e.message || e).replace(/^locked:\s*/, "") }), "error")
+          ),
+      },
+      t(ready ? { de: "Jetzt neu starten", en: "Restart now" } : { de: "Herunterladen", en: "Download" })
+    )
+  );
+}
+
+/** lower case, without accents and umlauts (ä -> a, ß -> ss), so "schwierigkeit" finds "Schwierigkeit" */
+function fold(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/** every text of a value: a plain text, or all languages of { de, en, ... } */
+function allLanguages(v) {
+  if (v == null) return "";
+  if (typeof v === "object") return Object.values(v).map(allLanguages).join(" ");
+  return String(v);
+}
+
+/** what a setting can be found by: its plugin, section, label, description and choices, in every language */
+function settingText(RLC, g, s) {
+  const parts = [g.owner === "core" ? "BoostHub" : g.info && g.info.name, g.owner, s.key, allLanguages(s.label), allLanguages(s.description), allLanguages(s.button)];
+  if (s.section) parts.push(g.owner === "core" && RLC ? RLC.t(`settings.section.${s.section}`) : allLanguages(s.section));
+  for (const o of s.options || []) parts.push(allLanguages(o.label), String(o.value));
+  return parts.filter(Boolean).join(" ");
+}
+
+/**
+ * The groups with only the settings that match the search: every word of it somewhere in the setting's texts
+ * (in any order, any language). An empty search keeps everything.
+ */
+function filterGroups(groups, query, textOf) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return groups;
+  const out = [];
+  for (const g of groups) {
+    const settings = (g.settings || []).filter((s) => {
+      const text = fold(textOf(g, s));
+      return words.every((w) => text.includes(w));
+    });
+    if (settings.length) out.push({ ...g, settings });
+  }
+  return out;
+}
+
+module.exports = { registerSettingsPage, restartBanner, updateBanner, selfUpdateBanner, filterGroups, settingText, fold };

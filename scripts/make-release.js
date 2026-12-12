@@ -20,6 +20,11 @@
  * Batch and PowerShell files get Windows line ends (CRLF) in the ZIP, whatever the checkout has.
  * Problems stop the build; --allow-dirty-dll only lets an older DLL through.
  *
+ * Next to the ZIP it writes dist/update/: the update manifest (boosthub-update.json) and one package per part
+ * (system, assets, installer, one per built-in plugin; core/boot/update-package.js). Upload them to the same GitHub
+ * release: installed BoostHubs then fetch only the parts that changed. The ZIP gets core/release-files.json, the
+ * list of every file of the release, so a later update can remove files a release no longer has.
+ *
  * No dependencies: the ZIP is written with Node's zlib.
  */
 
@@ -31,6 +36,7 @@ const crypto = require("crypto");
 const ROOT = path.resolve(__dirname, "..");
 const semver = require(path.join(ROOT, "core", "kernel", "semver.js"));
 const DLL = path.join(ROOT, "core", "plugins", "car-presets", "bakkesmod", "RLCareerCore.dll");
+const updatePkg = require(path.join(ROOT, "core", "boot", "update-package.js"));
 
 /** files and folders of the release, relative to the repository */
 const INCLUDE = ["Install.bat", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "CHANGELOG.md", "FEATURES.md", "installer", "core"];
@@ -238,14 +244,71 @@ function main() {
     return;
   }
   const target = path.join(ROOT, "dist", `${folder}.zip`);
+  // the release's own file list goes into the ZIP and the system package
+  const listFile = path.join(ROOT, "dist", "build", "release-files.json");
+  fs.mkdirSync(path.dirname(listFile), { recursive: true });
+  fs.writeFileSync(listFile, JSON.stringify(releaseFileList(version, files, folder), null, 1));
+  files.push([listFile, `${folder}/${updatePkg.RELEASE_FILES}`]);
   writeZip(files, target);
+  const upd = writeUpdate(version, files, folder, path.join(ROOT, "dist", "update"));
   const sha = crypto.createHash("sha256").update(fs.readFileSync(target)).digest("hex");
   const mb = (fs.statSync(target).size / 1048576).toFixed(1);
   console.log(`Built ${path.relative(ROOT, target)} (${files.length} files, ${mb} MB)`);
   console.log(`SHA-256 ${sha}`);
-  console.log(`Tag: ${tag}   (git tag ${tag} && git push origin ${tag}, then attach the ZIP to the GitHub release)`);
+  console.log(`Update: ${upd.packages} package(s) and ${updatePkg.MANIFEST_NAME} in dist/update (${(upd.bytes / 1048576).toFixed(1)} MB)`);
+  console.log(`Tag: ${tag}   (git tag ${tag} && git push origin ${tag}, then attach the ZIP and every file of dist/update to the GitHub release)`);
+}
+
+// ------------------------------------------------------------------ update packages
+
+/** the install paths of the release (core/ and installer/, what the updater manages) @param {string} version @param {[string, string][]} files @param {string} folder */
+function releaseFileList(version, files, folder) {
+  const list = files.map(([, name]) => name.slice(folder.length + 1)).filter((rel) => updatePkg.packageOf(rel) !== null);
+  return { version, files: list.sort() };
+}
+
+/**
+ * dist/update: one package per part and the manifest naming every file with its SHA-256.
+ * @param {string} version @param {[string, string][]} files @param {string} folder @param {string} dir
+ */
+function writeUpdate(version, files, folder, dir) {
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  /** @type {Map<string, { path: string, data: Buffer }[]>} */
+  const groups = new Map();
+  for (const [src, name] of files) {
+    const rel = name.slice(folder.length + 1);
+    const id = updatePkg.packageOf(rel);
+    if (!id) continue;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(/** @type {string} */ (id)).push({ path: rel, data: zipData(name, fs.readFileSync(src)) });
+  }
+  const packages = [];
+  let bytes = 0;
+  for (const id of [...groups.keys()].sort()) {
+    const { buffer, files: list } = updatePkg.pack(id, /** @type {any} */ (groups.get(id)));
+    const file = updatePkg.packageFile(id);
+    fs.writeFileSync(path.join(dir, file), buffer);
+    bytes += buffer.length;
+    let name = id === "system" ? "System" : id === "assets" ? "Pictures" : id === "installer" ? "Installer" : id;
+    let partVersion = null;
+    const m = /^plugin:(.+)$/.exec(id);
+    if (m) {
+      try {
+        const pj = readJson(path.join(ROOT, "core", "plugins", m[1], "plugin.json"));
+        name = typeof pj.name === "string" ? pj.name : m[1];
+        partVersion = pj.version || null;
+      } catch (e) {
+        name = m[1];
+      }
+    }
+    packages.push({ id, name, version: partVersion, file, size: buffer.length, sha256: updatePkg.sha256(buffer), files: list });
+  }
+  const manifest = { format: updatePkg.FORMAT, version, date: new Date().toISOString().slice(0, 10), packages };
+  fs.writeFileSync(path.join(dir, updatePkg.MANIFEST_NAME), JSON.stringify(manifest, null, 1));
+  return { packages: packages.length, bytes };
 }
 
 if (require.main === module) main();
 
-module.exports = { preflight, releaseFiles, writeZip, crc32, zipData, releaseName, INSTALL_NEEDS };
+module.exports = { preflight, releaseFiles, writeZip, crc32, zipData, releaseName, releaseFileList, writeUpdate, INSTALL_NEEDS };

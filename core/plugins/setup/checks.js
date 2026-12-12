@@ -16,9 +16,11 @@
  *   quarantine   { hub, own, rcon }: a DLL we (or BakkesMod) put in place is gone or empty now
  *   saves        { root, install: install.json or null, dir, count }
  *   plugins      [{ id, name, enabled, source, status }] or null; restartNeeded
+ *   updates      { auto, betas, dev } (BoostHub's own updates, core settings) or null
  *
  * A step: { id, title, what, state, headline, lines: [[label, value]], items: [{ label, state, text }],
- *           notes: [{ kind, text }], fix: { id, label, blocked } | null, actions: [{ id, label }] }
+ *           notes: [{ kind, text }], fix: { id, label, blocked } | null, actions: [{ id, label }],
+ *           toggles: [{ key, label, text, value }] (core settings the player switches right here) }
  * state: "ok" (all good), "fix" (one click fixes it), "you" (needs the player), "info" (nothing to do), "off" (not
  * possible yet, an earlier step comes first). Texts are { de, en }.
  */
@@ -30,7 +32,7 @@ const LINKS = {
   bakkesmod: "https://bakkesmod.com/download.php",
 };
 
-const ORDER = ["rl", "bakkesmod", "hub-bm", "own-bm", "bots", "plugins", "saves", "trouble"];
+const ORDER = ["rl", "bakkesmod", "hub-bm", "own-bm", "bots", "plugins", "updates", "saves", "trouble"];
 
 const isOk = (x) => !!(x && x.ok);
 
@@ -263,6 +265,35 @@ function stepPlugins(facts) {
   return s;
 }
 
+function stepUpdates(facts) {
+  const s = base("updates", L("Updates", "Updates"), L(
+    "BoostHub wird laufend besser. Mit automatischen Updates schaut es beim Start auf GitHub nach einer neuen Version, lädt nur die Teile, die sich geändert haben (zum Beispiel ein einzelnes Plugin), prüft jede Datei und spielt sie beim nächsten Start ein. Unten links siehst du, was gerade läuft. Spielstände und Einstellungen bleiben, wie sie sind. Ohne automatische Updates fragt BoostHub GitHub nie von sich aus; unter Einstellungen → Updates kannst du jederzeit selbst prüfen oder es umstellen.",
+    "BoostHub keeps getting better. With automatic updates it looks on GitHub for a new version at the start, downloads only the parts that changed (for example a single plugin), checks every file and puts them in at the next start. Bottom left shows what is going on. Saves and settings stay as they are. Without automatic updates BoostHub never asks GitHub by itself; under Settings → Updates you can check yourself or change this at any time."
+  ));
+  const u = facts.updates;
+  if (!u) return unknownStep(s);
+  if (u.dev) {
+    s.state = "info";
+    s.headline = L("Entwickler-Installation: Updates kommen hier über git.", "Developer install: updates come through git here.");
+    return s;
+  }
+  s.state = u.auto ? "ok" : "info";
+  s.headline = u.auto ? L("Automatische Updates sind an.", "Automatic updates are on.") : L("Automatische Updates sind aus.", "Automatic updates are off.");
+  s.toggles.push({
+    key: "autoUpdate",
+    label: L("Automatische Updates", "Automatic updates"),
+    text: L("Neue Versionen selbst suchen, laden und beim nächsten Start einspielen", "Look for new versions, download them and put them in at the next start"),
+    value: !!u.auto,
+  });
+  s.toggles.push({
+    key: "updateBetas",
+    label: L("Auch Beta-Versionen", "Beta versions too"),
+    text: L("Neues früher, dafür noch nicht ganz fertig", "New things sooner, but not quite finished"),
+    value: u.betas !== false,
+  });
+  return s;
+}
+
 function stepSaves(facts) {
   const s = base("saves", L("Deine Spielstände", "Your saves"), L(
     "BoostHub läuft auf einer eigenen Kopie von RL Career Hub, mit eigenem Ordner für Spielstände. Beim Installieren wurden deine Karrieren von RL Career Hub übernommen (falls es welche gab); das Original bleibt unberührt. Hier steht nur, woher sie kommen: nichts wird geändert.",
@@ -361,7 +392,7 @@ function stepTrouble(facts) {
 // ------------------------------------------------------------------ helpers
 
 function base(id, title, what) {
-  return { id, title, what, state: "info", headline: null, lines: [], items: [], notes: [], fix: null, actions: [] };
+  return { id, title, what, state: "info", headline: null, lines: [], items: [], notes: [], fix: null, actions: [], toggles: [] };
 }
 function unknownStep(s) {
   s.state = "info";
@@ -377,7 +408,7 @@ function offStep(s, text) {
 /** every step, in order @param {any} facts */
 function steps(facts) {
   const f = facts || {};
-  return [stepRl(f), stepBakkesMod(f), stepHubPart(f), stepOwnPart(f), stepBots(f), stepPlugins(f), stepSaves(f), stepTrouble(f)];
+  return [stepRl(f), stepBakkesMod(f), stepHubPart(f), stepOwnPart(f), stepBots(f), stepPlugins(f), stepUpdates(f), stepSaves(f), stepTrouble(f)];
 }
 
 /**
@@ -402,6 +433,7 @@ function summary(list, facts) {
     missing.push({ step: "own-bm", title: L("BoostHub in BakkesMod", "BoostHub in BakkesMod"), means: L("Kein Auto-Editor, keine Hinweise, kein Aufgeben und kein Anstoss-Halten in Rocket League. Alles andere geht.", "No car editor, no notices, no forfeit and no kickoff hold in Rocket League. Everything else works.") });
   if (ok("bots")) works.push(L("1v1, 2v2 und Zuschauen mit den Community-Bots", "1v1, 2v2 and watching with the community bots"));
   else if (by.bots && by.bots.state === "you") missing.push({ step: "bots", title: L("Bots", "Bots"), means: L("Keine 1v1- und 2v2-Spiele und kein Zuschauen.", "No 1v1 and 2v2 matches and no watching.") });
+  if (ok("updates")) works.push(L("Automatische Updates: neue Versionen kommen von selbst", "Automatic updates: new versions come by themselves"));
   if (by.plugins && by.plugins.state === "fix")
     missing.push({ step: "plugins", title: L("Plugins aus", "Plugins off"), means: L("Diese Teile von BoostHub fehlen, bis du sie einschaltest: " + by.plugins.items.filter((x) => x.state === "warn").map((x) => x.label).join(", "), "These parts of BoostHub are missing until you turn them on: " + by.plugins.items.filter((x) => x.state === "warn").map((x) => x.label).join(", ")) });
   if (by.trouble && by.trouble.state === "you" && canPlay) missing.push({ step: "trouble", title: L("Wenn ein Spiel nicht startet", "When a match does not start"), means: L("Ein Grund, warum der Hub BakkesMod im Spiel nicht erreichen könnte; siehe dort.", "A reason why the hub might not reach BakkesMod in the match; see there.") });

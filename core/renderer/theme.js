@@ -297,6 +297,8 @@ button { cursor: pointer; }
 .rlc-toggle.on { background: var(--rlc-gold); }
 .rlc-toggle.on::after { transform: translateX(20px); background: #fff; }
 
+.rlc-settings-searchbar { padding: 4px 0 8px; }
+.rlc-settings-search { width: 100%; max-width: 520px; font-size: 15px; }
 .rlc-select, .rlc-input { min-width: 170px; padding: 9px 12px; border: 1px solid var(--rlc-line-2); border-radius: 10px; background: var(--rlc-surface-2); font-size: 14px; }
 .rlc-select option { background: #1c2027; }
 .rlc-range { width: 190px; accent-color: var(--rlc-gold); }

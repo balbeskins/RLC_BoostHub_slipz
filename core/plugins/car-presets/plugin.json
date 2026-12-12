@@ -95,6 +95,21 @@
       "description": { "de": "Im Hintergrund, aus den Dateien deines Rocket League. Aus: der Editor im Spiel zeigt nur Namen.", "en": "In the background, from your Rocket League's files. Off: the in-game editor shows names only." }
     },
     {
+      "key": "scoreboard",
+      "type": "select",
+      "default": "auto",
+      "section": "car-presets.rl",
+      "label": { "de": "Anzeigetafel im Spiel", "en": "Scoreboard in the match" },
+      "description": { "de": "Die Tafel oben in der Mitte, mit Teamnamen, Logos und Farben aus deiner Karriere, dem Stand der Serie und dem Wettbewerb. «Automatisch» wählt nach dem Wettbewerb: Majors und Worlds bekommen «Esports Pro», Opens und Cups «Cyber Tournament», alles andere «Minimal Broadcast». «Spiel-Standard» lässt die Tafel von Rocket League. Braucht das BakkesMod-Plugin; gilt ab dem nächsten Spiel.", "en": "The board at the top centre, with team names, logos and colours from your career, the series and the competition. \"Automatic\" picks by the competition: Majors and Worlds get \"Esports Pro\", Opens and cups \"Cyber Tournament\", everything else \"Minimal Broadcast\". \"Game default\" keeps Rocket League's own. Needs the BakkesMod plugin; applies from the next match." },
+      "options": [
+        { "value": "auto", "label": { "de": "Automatisch (nach Wettbewerb)", "en": "Automatic (by competition)" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "game", "label": { "de": "Spiel-Standard (Tafel von Rocket League)", "en": "Game default (Rocket League's own)" } }
+      ]
+    },
+    {
       "key": "noticePosition",
       "type": "select",
       "default": "top-center",

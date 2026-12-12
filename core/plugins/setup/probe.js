@@ -175,6 +175,7 @@ async function collect(ctx, env, opts = {}) {
     saves: { root: null, install: null, dir: null, count: 0 },
     plugins: Array.isArray(opts.plugins) ? opts.plugins : null,
     restartNeeded: !!opts.restartNeeded,
+    updates: opts.updates && typeof opts.updates === "object" ? { auto: !!opts.updates.auto, betas: opts.updates.betas !== false, dev: !!opts.updates.dev } : null,
   };
 
   // Rocket League and BakkesMod, as the game found them

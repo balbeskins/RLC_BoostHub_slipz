@@ -45,6 +45,36 @@ module.exports = function activate(ctx) {
     }
   }
   const restartNeeded = () => !!(core && core.state && core.state.restartNeeded);
+  /** BoostHub's own updates (core settings): { auto, betas, dev } */
+  async function updates() {
+    if (!core) return null;
+    try {
+      const s = await core.invoke("core", "selfUpdate.state");
+      return { auto: core.settings.get("core", "autoUpdate") !== false, betas: core.settings.get("core", "updateBetas") !== false, dev: !!(s && s.phase === "dev") };
+    } catch (e) {
+      return null;
+    }
+  }
+  /** the updater waits while the wizard is open: the player decides first @param {boolean} on */
+  const holdUpdates = (on) => {
+    if (core) core.invoke("core", "selfUpdate.hold", { on }).catch(() => {});
+  };
+  /** a core setting switched on a step page @param {string} key @param {boolean} on */
+  async function setCore(key, on) {
+    if (!core) return;
+    try {
+      await core.settings.set("core", key, on);
+    } catch (e) {
+      ctx.log.warn(`setting ${key}:`, errText(e));
+    }
+    if (!wiz || !wiz.view) return;
+    const u = await updates();
+    const v = await ctx.invoke("look", { refresh: false, plugins: await pluginList(), restartNeeded: restartNeeded(), updates: u }).catch(() => null);
+    if (wiz && v) {
+      wiz.view = v;
+      draw();
+    }
+  }
   const errText = (e) => String((e && e.message) || e).replace(/^locked:\s*/, "");
 
   async function look(refresh) {
@@ -52,7 +82,7 @@ module.exports = function activate(ctx) {
     wiz.busy = refresh ? L("Prüfe nochmal …", "Checking again …") : L("Prüfe deinen PC …", "Checking your PC …");
     draw();
     try {
-      const v = await ctx.invoke("look", { refresh: !!refresh, plugins: await pluginList(), restartNeeded: restartNeeded() });
+      const v = await ctx.invoke("look", { refresh: !!refresh, plugins: await pluginList(), restartNeeded: restartNeeded(), updates: await updates() });
       if (!wiz) return;
       wiz.view = v;
       wiz.error = null;
@@ -79,7 +109,7 @@ module.exports = function activate(ctx) {
       } else {
         // "Editor in Rocket League" was off: switch it on first (car-presets then installs by itself too)
         if (step.fix.enable && core) await core.settings.set("car-presets", "inGame", true);
-        const r = await ctx.invoke("fix", { id: step.fix.id, plugins: await pluginList(), restartNeeded: restartNeeded() });
+        const r = await ctx.invoke("fix", { id: step.fix.id, plugins: await pluginList(), restartNeeded: restartNeeded(), updates: await updates() });
         if (!wiz) return;
         wiz.view = { steps: r.steps, summary: r.summary, facts: r.facts };
         result = r.result || null;
@@ -151,6 +181,7 @@ module.exports = function activate(ctx) {
       onClose() {
         if (w.offAction) w.offAction();
         if (wiz === w) wiz = null;
+        holdUpdates(false);
       },
     });
     // the pad and keys move between pages while the wizard is up
@@ -168,6 +199,7 @@ module.exports = function activate(ctx) {
         return act === "menu" || act === "quick";
       });
     }
+    holdUpdates(true);
     look(false);
   }
   function close() {
@@ -289,6 +321,21 @@ module.exports = function activate(ctx) {
             const [t, k] = ITEM_CHIP[it.state] || ITEM_CHIP.info;
             return kit.row({ title: it.label, text: it.text, right: kit.chip(t, k), className: "su-item" });
           }),
+          { className: "su-list" }
+        )
+      );
+    }
+    if (s.toggles && s.toggles.length) {
+      out.push(
+        kit.list(
+          s.toggles.map((tg) =>
+            kit.row({
+              title: tg.label,
+              text: tg.text,
+              right: kit.toggle({ value: tg.value, key: `setup/toggle/${s.id}/${tg.key}`, label: tg.label, disabled: !!(w.busy || w.working), onChange: (on) => setCore(tg.key, on) }),
+              className: "su-item",
+            })
+          ),
           { className: "su-list" }
         )
       );

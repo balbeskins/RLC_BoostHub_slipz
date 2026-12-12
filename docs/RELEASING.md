@@ -87,6 +87,12 @@ RLC-BoostHub-v0.2.0-beta.1/
 
 Not in it: tests, scripts, the SDK, the BakkesMod sources, docs, media, Python caches and `test_*.py`, logs.
 
+Next to the ZIP, `dist/update/` holds what installed BoostHubs update themselves from: `boosthub-update.json` (every
+file of the release with its SHA-256) and one package per part: `bh-system.pkg` (core without plugins and pictures),
+`bh-assets.pkg` (pictures), `bh-installer.pkg` and one `bh-plugin-<id>.pkg` per built-in plugin. The updater
+(`core/boot/self-update.js`) downloads only the packages in which a file changed. A release without these files
+is invisible to the updater.
+
 Unpack the ZIP somewhere new and run its `Install.bat` once before you publish. What a player should see, without
 pressing a key or answering anything:
 
@@ -113,11 +119,19 @@ git push origin main --tags
 ```
 
 On GitHub: **Releases → Draft a new release**, choose the tag, title `RLC BoostHub v0.2.0-beta.1`, paste the changelog
-section and the SHA-256, attach the ZIP. Tick **Set as a pre-release** for betas. Publish.
+section and the SHA-256, attach the ZIP **and every file of `dist/update/`**. Tick **Set as a pre-release** for
+betas. Publish. With the GitHub CLI:
+
+```
+gh release create v0.2.0-beta.2 dist/RLC-BoostHub-v0.2.0-beta.2.zip dist/update/* --prerelease --title "RLC BoostHub v0.2.0-beta.2 (Beta)" --notes-file notes.md
+```
 
 ## 8. Afterwards
 
-- BoostHub has no update check of its own yet: tell players in the release notes to download the new ZIP and run
-  its `Install.bat` again (their saves, settings and plugin choices stay). `Repair or update RLC BoostHub.bat` in the
-  install folder only repairs and takes over a new RL Career Hub version; it cannot bring a newer BoostHub.
+- Installs with **Automatic updates** on (the default, asked in the setup) find the release a little after their
+  next start, download the changed parts, show it bottom left and put it in at the following start. Betas reach
+  only those with **Beta versions too** on. Others press **Settings → Updates → Check now**.
+- Installs older than v0.2.0-beta.2 have no updater: they download the new ZIP and run its `Install.bat` once
+  (saves, settings and plugin choices stay).
+- A developer install (`--dev`, core linked to the repository) never updates itself: it follows git.
 - Answer issues about the release; a fix goes into the next `-beta.N`.

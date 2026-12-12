@@ -228,3 +228,87 @@ test("keep-rl-open: wrapWatchGame on its own", async () => {
   assert.equal(typeof plain.close, "function");
   assert.equal(inner[inner.length - 1], null);
 });
+
+test("keep-rl-open: isMatchLoadedStatus picks the hub's match-loaded status only", () => {
+  const { isMatchLoadedStatus } = require(path.join(PLUGIN, "main.js"));
+  assert.equal(isMatchLoadedStatus(["waiting", "Match loaded! Connecting result tracking (BakkesMod)...", "tracking"]), true);
+  assert.equal(isMatchLoadedStatus(["starting", "Restarting the match so it counts from kickoff...", "tracking"]), true);
+  assert.equal(isMatchLoadedStatus(["waiting", "Waiting for Rocket League + BakkesMod", "connect"]), false);
+  assert.equal(isMatchLoadedStatus(["launching", "Starting the bots", "bots"]), false);
+  assert.equal(isMatchLoadedStatus(["error", "x", "tracking"]), false);
+  assert.equal(isMatchLoadedStatus([]), false);
+  assert.equal(isMatchLoadedStatus(null), false);
+});
+
+test("keep-rl-open: a freshly started game comes to the front once the match is loaded", async () => {
+  const game = fakeGame();
+  vm.runInContext(
+    `var statuses = [];
+     function sendStatus(phase, msg, step) { statuses.push(step); return "sent"; }`,
+    game.sandbox
+  );
+  const kernel = start(game);
+  const mod = require(path.join(kernel.plugins.get("keep-rl-open").dir, "main.js"));
+  const real = mod.focusRocketLeague;
+  let focused = 0;
+  mod.focusRocketLeague = (done) => {
+    focused++;
+    done("ok");
+  };
+  try {
+    // no match pending: nothing moves, the status still goes out untouched
+    assert.equal(game.run(`sendStatus("waiting", "Match loaded!", "tracking")`), "sent");
+    assert.equal(focused, 0);
+
+    game.run("state.pendingMatch = 5");
+    // earlier steps of the launch do not move the focus
+    game.run(`sendStatus("waiting", "Waiting for Rocket League", "connect")`);
+    assert.equal(focused, 0);
+    assert.equal(game.run(`sendStatus("waiting", "Match loaded!", "tracking")`), "sent");
+    assert.equal(focused, 1, "at once");
+    await wait(1700);
+    assert.equal(focused, 2, "and again a moment later");
+    assert.deepEqual([...game.sandbox.statuses], ["tracking", "connect", "tracking"]);
+
+    // the match was cancelled meanwhile: the later try leaves the focus alone
+    game.run("state.pendingMatch = null");
+    await wait(2500);
+    assert.equal(focused, 2);
+
+    // switched off
+    game.run("state.pendingMatch = 6");
+    kernel.settings.set("keep-rl-open", "gameToFront", false);
+    game.run(`sendStatus("waiting", "Match loaded!", "tracking")`);
+    assert.equal(focused, 2);
+  } finally {
+    mod.focusRocketLeague = real;
+    kernel.stop();
+  }
+});
+
+test("keep-rl-open: after a series the hub's own window gets the foreground too", async () => {
+  const game = fakeGame();
+  // the hub's window: a handle like Electron's getNativeWindowHandle (8 bytes on 64-bit Windows)
+  const handle = Buffer.alloc(8);
+  handle.writeBigUInt64LE(0x2a0b14n);
+  vm.runInContext(`var win = { isDestroyed() { return false; }, getNativeWindowHandle() { return __h; } };`, Object.assign(game.sandbox, { __h: handle }));
+  const kernel = start(game);
+  const mod = require(path.join(kernel.plugins.get("keep-rl-open").dir, "main.js"));
+  const real = mod.focusWindow;
+  const asked = [];
+  mod.focusWindow = (h, done) => {
+    asked.push(h);
+    done("ok");
+  };
+  try {
+    await game.run("seriesOver()");
+    assert.deepEqual([...game.sandbox.calls], ["curtain", "hub"]);
+    assert.deepEqual(asked, [String(0x2a0b14)], "the game's hubBack, then the foreground for that window");
+  } finally {
+    mod.focusWindow = real;
+    kernel.stop();
+  }
+  // a handle that is not a number is never put into the script
+  const res = await new Promise((r) => real("1; Remove-Item x", r));
+  assert.equal(res, "none");
+});

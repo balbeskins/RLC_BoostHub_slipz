@@ -109,6 +109,10 @@ void RLCareerCore::onLoad() {
 	// (and finishes the forfeit there: the hub may leave the match before the next tick sees its end)
 	gameWrapper->HookEventPost("Function TAGame.GameEvent_Soccar_TA.EventMatchEnded", [this](std::string) {
 		if (kh_.on || khHolding_) clearKickoffHold("match ended");
+		{
+			Lock lk(mx_);
+			boardLive_.show = false;  // the podium: no board
+		}
 		endMatchBinds("full time");
 		if (ffTeam_ < 0 && !ffTracking_) return;
 		logLine("forfeit: the game's EventMatchEnded fired (a normal match end)");
@@ -243,6 +247,8 @@ void RLCareerCore::tick() {
 	forfeitTick();
 	kickoffTick();
 	bindsTick();
+	matchLengthTick();
+	boardTick();
 
 	// a look waiting (the editor waits until the pointer rests a moment, so moving across tiles stays smooth)
 	std::optional<LiveRequest> req;
@@ -328,6 +334,10 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleHoldKickoff(c);
 	} else if (cmd == "match-binds") {
 		handleMatchBinds(c);
+	} else if (cmd == "board") {
+		handleBoard(c);
+	} else if (cmd == "match-length") {
+		handleMatchLength(c);
 	} else if (cmd == "notices") {
 		handleNotices(c);
 	} else if (cmd == "showroom") {

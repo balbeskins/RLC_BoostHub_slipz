@@ -69,11 +69,12 @@ uint32_t hexOf(const std::string& h) {
 
 void RLCareerCore::Render() {
 	Lock lk(mx_);
-	if (!ed_.open && !notice_.on) return;
+	if (!ed_.open && !notice_.on && !(board_.on && boardLive_.show)) return;
 	float screen = ImGui::GetIO().DisplaySize.y > 0 ? ImGui::GetIO().DisplaySize.y / 1080.f : 1.f;
 	uiScale_ = std::max(0.75f, std::min(2.2f, screen)) * std::max(0.7f, std::min(2.f, uiScaleSetting_));
 	loadFonts();
 	noticeStacked_ = 0.f;  // the notices of this frame stack from their spot on
+	renderBoard();         // the scoreboard (board_game.cpp): the notices at the top centre go under it
 	renderNotice();  // the match notices (forfeit_game.cpp, kickoff_game.cpp): over everything, also without the editor
 	if (!ed_.open) return;
 	thumbLoadsThisFrame_ = 0;

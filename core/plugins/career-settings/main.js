@@ -1,0 +1,176 @@
+"use strict";
+
+/**
+ * Career settings: the career's difficulty, series length, bot system and match length, in the settings page.
+ *
+ * The hub asks for the first three when a career starts and keeps them in the save (state.difficulty,
+ * state.seriesLength, state.botSystem); it has no screen to change them later. Its own league code has the
+ * function that does it properly (league.js editCareerSettings: checks the value, and for the series length
+ * gives the series that have not started yet their new length), so we call that instead of writing the save.
+ *
+ * The settings are career settings (scope "save"). The career is the truth: when one is loaded, the settings
+ * take its values; a change in the settings goes into the career at once and is saved.
+ *
+ * The match length is ours, one for career matches and, if wanted, its own for ranked and for the plugins'
+ * tournaments. The hub plays 5 minutes unless a fixture says otherwise (Kick Off sets its own), and Rocket
+ * League's bot matches know only 5, 10 and 20 minutes: 10 and 20 go on the fixture before the match; 1 to 4
+ * minutes are played as 5-minute matches whose clock our BakkesMod plugin sets at the start of each game (the
+ * "match-length" command, through car-presets' "bm-plugin" service). Kick Off matches keep their own.
+ */
+
+const HUB_KEYS = ["difficulty", "seriesLength", "botSystem"];
+/** minutes -> the hub's (RLBot's) match length; shorter ones are 5 minutes plus our plugin's clock */
+const GAME_LENGTHS = { 5: "FiveMinutes", 10: "TenMinutes", 20: "TwentyMinutes" };
+const LENGTHS = Object.values(GAME_LENGTHS);
+const MINUTES = [1, 2, 3, 4, 5, 10, 20];
+const DEFAULT_LENGTH = "FiveMinutes";
+
+/** which kind of match a fixture is: "ranked", "tournaments" (hosted, EWC) or "career" */
+function kindOf(fx) {
+  if (fx && fx.rlcRanked) return "ranked";
+  const owner = fx && fx.rlcEvent && typeof fx.rlcEvent === "object" ? fx.rlcEvent.owner : null;
+  return owner === "tournaments" || owner === "ewc" ? "tournaments" : "career";
+}
+
+/** the minutes for a fixture from the settings (`get(key)`): its kind's own, else the career's, else 5 */
+function minutesFor(fx, get) {
+  const pick = (v) => (MINUTES.includes(Number(v)) ? Number(v) : 0);
+  const own = { ranked: "matchLengthRanked", tournaments: "matchLengthTournaments" }[kindOf(fx)];
+  return (own && pick(get(own))) || pick(get("matchLength")) || 5;
+}
+
+/** a career of the hub (not the Kick Off state, which has its own choices) */
+function isCareer(state) {
+  return !!state && typeof state === "object" && !state.kickoff && Array.isArray(state.fixtures);
+}
+
+/** the fixture a match is played for, with the chosen game length (null when there is nothing to change).
+ *  `length`: "FiveMinutes", "TenMinutes" or "TwentyMinutes" */
+function applyLength(state, fixtureId, length) {
+  if (!isCareer(state)) return null;
+  const id = Number(fixtureId);
+  const fx = Number.isFinite(id) ? state.fixtures.find((f) => f && f.id === id) : null;
+  if (!fx) return null;
+  const want = LENGTHS.includes(length) ? length : DEFAULT_LENGTH;
+  if (want === DEFAULT_LENGTH) {
+    // only a length we set goes again; anything else the hub put there stays
+    if (fx.rlcMatchLength) {
+      delete fx.matchLength;
+      delete fx.rlcMatchLength;
+    }
+  } else {
+    fx.matchLength = want;
+    fx.rlcMatchLength = true;
+  }
+  return fx;
+}
+
+module.exports = function activate(ctx) {
+  const log = ctx.log;
+  let syncing = false;
+
+  /** the hub's own editor (league.js), or null in a hub version without it */
+  const editor = () => {
+    const fn = ctx.game.get("league", "editCareerSettings");
+    if (typeof fn === "function") return fn;
+    const engine = ctx.game.get("main", "engine");
+    return engine && typeof engine.editCareerSettings === "function" ? engine.editCareerSettings.bind(engine) : null;
+  };
+
+  /** the settings take the career's values */
+  function sync(state) {
+    if (!isCareer(state)) return;
+    const edit = editor();
+    if (!edit) return;
+    const now = edit(state, {}); // nothing asked: it only says what the career has
+    if (!now || !now.ok) return;
+    syncing = true;
+    try {
+      for (const key of HUB_KEYS) {
+        if (now[key] != null && ctx.settings.get(key, state) !== now[key]) ctx.settings.set(key, now[key], state);
+      }
+    } catch (e) {
+      log.warn("career settings not read:", e.message || e);
+    } finally {
+      syncing = false;
+    }
+  }
+
+  ctx.events.on("game:career-loaded", (e) => sync(e && e.state));
+  sync(ctx.game.state());
+
+  ctx.settings.onChange((e) => {
+    if (syncing || !e || !HUB_KEYS.includes(e.key)) return;
+    const state = ctx.game.state();
+    if (!isCareer(state)) return;
+    const edit = editor();
+    if (!edit) {
+      log.warn(`${e.key}: this hub version cannot change it`);
+      return;
+    }
+    const r = edit(state, { [e.key]: e.value });
+    if (r && r.ok) {
+      ctx.game.save();
+      log.info(`career ${e.key}: ${e.before} -> ${r[e.key]}`);
+    } else {
+      log.warn(`career ${e.key} not changed: ${(r && r.error) || "refused"}`);
+      sync(state); // the setting shows what the career really has
+    }
+  });
+
+  let saidNoPlugin = false;
+  /** the clock for our BakkesMod plugin: seconds for 1 to 4 minutes, 0 = the game's own */
+  function sendClock(seconds, fixtureId) {
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    const ok = !!(bm && typeof bm.send === "function" && bm.send("match-length", { seconds, match: fixtureId }));
+    if (!ok && seconds > 0 && !saidNoPlugin) {
+      saidNoPlugin = true;
+      log.warn("matches under 5 minutes need our BakkesMod plugin (Car presets: editor in Rocket League): played as 5 minutes");
+    }
+  }
+  let lastClock = null;
+  /** before a match and before each game of a series: the fixture's length, and the clock for the plugin */
+  function lengthFor(state, fixtureId) {
+    if (!isCareer(state)) {
+      if (lastClock !== 0) sendClock(0, fixtureId); // Kick Off and the rest: the game's own clock
+      lastClock = 0;
+      return;
+    }
+    const id = Number(fixtureId);
+    const fxNow = state.fixtures.find((f) => f && f.id === id);
+    const minutes = minutesFor(fxNow, (k) => ctx.settings.get(k, state));
+    const fx = applyLength(state, fixtureId, GAME_LENGTHS[minutes] || DEFAULT_LENGTH);
+    const seconds = minutes < 5 ? minutes * 60 : 0;
+    if (seconds !== lastClock || seconds > 0) sendClock(seconds, id);
+    lastClock = seconds;
+    if (fx && (minutes !== 5)) log.info(`match length for fixture ${fx.id} (${kindOf(fx)}): ${minutes} min`);
+  }
+
+  ctx.events.on("game:match-starting", (e) => {
+    try {
+      lengthFor(e && e.state, e && Array.isArray(e.args) ? e.args[0] : undefined);
+    } catch (err) {
+      log.warn("match length:", err);
+    }
+  });
+  // every game of a series goes through the locker (the match start only for the first)
+  if (ctx.hooks.has("main:exportLocker")) {
+    ctx.hooks.after("main:exportLocker", (_out, args) => {
+      try {
+        const m = args && args[0];
+        if (m && m.id != null) lengthFor(ctx.game.state(), m.id);
+      } catch (err) {
+        log.warn("match length:", err);
+      }
+    });
+  }
+
+  return {};
+};
+
+module.exports.isCareer = isCareer;
+module.exports.applyLength = applyLength;
+module.exports.LENGTHS = LENGTHS;
+module.exports.MINUTES = MINUTES;
+module.exports.kindOf = kindOf;
+module.exports.minutesFor = minutesFor;

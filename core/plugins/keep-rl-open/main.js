@@ -24,7 +24,10 @@
  *
  * Back to the hub: the game shows the hub when a series ends, but Rocket League stays in front with its
  * series card and podium. Once the card is done (where the game would have closed Rocket League) we bring
- * the hub to the front again, so the career menu is what you see.
+ * the hub to the front again, so the career menu is what you see. The game's own way (`hubBack`: show, "always
+ * on top" for a moment, focus) is not enough while Rocket League holds the foreground: Windows refuses the
+ * focus, and when "always on top" goes off the hub drops behind the game again (it flashes up and is gone).
+ * So the hub's window also gets the foreground the way the game gets it at a match start (focusWindow).
  */
 
 const CLOSING_POLL_MS = 100;
@@ -141,16 +144,45 @@ module.exports = function activate(ctx) {
     if (!back) return;
     for (const t of hubTimers.splice(0)) clearTimeout(t);
     let told = false;
+    let missed = false;
     const show = () => {
       const st = ctx.game.state();
       // a new match was started in the meantime: Rocket League is where the player wants to be
       if (!st || st.pendingMatch != null) return;
       try {
         back();
+      } catch (e) {
+        return; /* the window is gone */
+      }
+      const h = hubWindowHandle();
+      if (!h) {
         if (!told) ctx.log.info("series over: the hub comes to the front");
         told = true;
+        return;
+      }
+      module.exports.focusWindow(h, (/** @type {string} */ res) => {
+        const now = ctx.game.state();
+        if (!now || now.pendingMatch != null) return;
+        if (res === "ok" && !told) {
+          told = true;
+          ctx.log.info("series over: the hub comes to the front");
+        } else if (res !== "ok" && !missed) {
+          missed = true;
+          ctx.log.info(`series over: the hub did not get the focus yet (${res}), tries again`);
+        }
+      });
+    };
+    /** the hub's window handle as a number string (null: no window, or not on Windows) */
+    const hubWindowHandle = () => {
+      try {
+        const w = ctx.game.get("main", "win");
+        if (!w || typeof w.getNativeWindowHandle !== "function" || (w.isDestroyed && w.isDestroyed())) return null;
+        const b = w.getNativeWindowHandle();
+        if (!b || !b.length) return null;
+        const n = b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0));
+        return n > 0n ? n.toString() : null;
       } catch (e) {
-        /* the window is gone */
+        return null;
       }
     };
     // Not at once: after the final whistle Rocket League has its own moment (the winners celebrate and drive
@@ -174,31 +206,65 @@ module.exports = function activate(ctx) {
   // new game window opens that would take the focus, so the game would stay behind the hub. We bring it
   // forward: a short PowerShell call (started by the hub, which is the foreground app at that moment, so
   // Windows lets it hand the focus over), a few times while the match loads, and only while a match is on.
+  // When Rocket League has to start first (it was closed), it is not there yet in those first seconds, and a
+  // game started through its launcher and RLBot does not take the focus by itself: then the hub's own
+  // "match loaded" status (step "tracking") is the moment, just before the countdown, and we try again there.
   /** @type {any[]} */
   const gameTimers = [];
-  const onEvent = ctx.events && typeof ctx.events.on === "function" ? ctx.events.on.bind(ctx.events) : () => null;
-  const offMatch = onEvent("game:match-starting", () => {
-    if (!setting("enabled") || !setting("gameToFront") || process.platform !== "win32") return;
+  let focusSeq = 0;
+  /** @param {number[]} delays @param {string} why */
+  const bringGame = (delays, why) => {
+    if (!setting("enabled") || !setting("gameToFront")) return;
     for (const t of gameTimers.splice(0)) clearTimeout(t);
     for (const t of hubTimers.splice(0)) clearTimeout(t);
+    const seq = ++focusSeq;
     let told = false;
+    let missed = false;
     const bring = () => {
       const st = ctx.game.state();
       if (!st || st.pendingMatch == null) return; // the match is over or was cancelled: leave the focus alone
-      focusRocketLeague((/** @type {string} */ res) => {
-        if (res === "ok" && !told) { told = true; ctx.log.info("next match: Rocket League comes to the front"); }
+      const focus = module.exports.focusRocketLeague;
+      focus((/** @type {string} */ res) => {
+        if (seq !== focusSeq || told) return;
+        if (res === "ok") {
+          told = true;
+          ctx.log.info(`${why}: Rocket League comes to the front`);
+        } else if (!missed) {
+          missed = true;
+          ctx.log.debug(`${why}: Rocket League not brought to the front (${res})`);
+        }
       });
     };
-    for (const ms of [400, 2500, 6000]) {
+    for (const ms of delays) {
+      if (ms <= 0) {
+        bring();
+        continue;
+      }
       const t = setTimeout(bring, ms);
       if (t && typeof t.unref === "function") t.unref();
       gameTimers.push(t);
     }
-  });
+  };
+  const onEvent = ctx.events && typeof ctx.events.on === "function" ? ctx.events.on.bind(ctx.events) : () => null;
+  const offMatch = onEvent("game:match-starting", () => bringGame([400, 2500, 6000], "next match"));
   undo.push(() => {
     for (const t of gameTimers.splice(0)) clearTimeout(t);
     if (typeof offMatch === "function") offMatch();
   });
+  if (mainFn("sendStatus")) {
+    ctx.hooks.around("main:sendStatus", (/** @type {Function} */ next, /** @type {any[]} */ ...args) => {
+      const out = next(...args);
+      try {
+        const st = ctx.game.state();
+        if (isMatchLoadedStatus(args) && st && st.pendingMatch != null) bringGame([0, 1500, 4000], "match loaded");
+      } catch (e) {
+        /* the status itself went out: the focus is a nicety */
+      }
+      return out;
+    });
+  } else {
+    ctx.log.warn("sendStatus not found in this game version: a freshly started Rocket League may stay behind the hub");
+  }
 
   // ---- event posters stay up while Rocket League stays open ----
   const boardsMod = gameModule(ctx, "./boards");
@@ -290,23 +356,66 @@ function gameModule(ctx, id) {
 }
 
 /**
+ * The hub's "match loaded" status: sendStatus(phase, message, step) with step "tracking" ("Match loaded!
+ * Connecting result tracking" and "Restarting the match so it counts from kickoff"). Rocket League is up and the
+ * match is (about to be) on: the moment to bring the game forward.
+ * @param {any[]} args
+ */
+function isMatchLoadedStatus(args) {
+  if (!Array.isArray(args)) return false;
+  const [phase, , step] = args;
+  return step === "tracking" && (phase === "waiting" || phase === "starting");
+}
+
+/**
  * Bring the Rocket League window to the front (Windows). Does nothing when the game is not running or is
  * minimised away on purpose by nobody: a minimised window is restored first. Calls back with "ok", "none"
  * (no game window) or "fail".
  * @param {(res: string) => void} [done]
  */
 function focusRocketLeague(done) {
+  focusBy(
+    [
+      "$p = Get-Process RocketLeague -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1",
+      "if (-not $p) { \"none\"; exit }",
+      "$h = $p.MainWindowHandle",
+    ],
+    done
+  );
+}
+
+/**
+ * Bring a window of this app (its handle as a number string, from getNativeWindowHandle) to the front the same
+ * way. Calls back with "ok", "none" (no such window) or "fail".
+ * @param {string} handle
+ * @param {(res: string) => void} [done]
+ */
+function focusWindow(handle, done) {
+  if (!/^[1-9][0-9]{0,19}$/.test(String(handle))) {
+    if (done) done("none");
+    return;
+  }
+  focusBy([`$h = [System.IntPtr]::new([Int64]${handle})`], done, ["if (-not [RlcCore.Win]::IsWindow($h)) { \"none\"; exit }"]);
+}
+
+/** the focus script: `find` sets $h (or says "none"), `check` runs once the helpers are there */
+function focusBy(find, done, check = []) {
+  if (process.platform !== "win32") {
+    if (done) done("none");
+    return;
+  }
   const script = [
-    "$p = Get-Process RocketLeague -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1",
-    "if (-not $p) { \"none\"; exit }",
+    ...find.slice(0, -1),
     "Add-Type -Namespace RlcCore -Name Win -MemberDefinition @\"",
     "[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(System.IntPtr h);",
     "[DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(System.IntPtr h, int n);",
     "[DllImport(\"user32.dll\")] public static extern bool IsIconic(System.IntPtr h);",
     "[DllImport(\"user32.dll\")] public static extern System.IntPtr GetForegroundWindow();",
     "[DllImport(\"user32.dll\")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);",
+    "[DllImport(\"user32.dll\")] public static extern bool IsWindow(System.IntPtr h);",
     "\"@",
-    "$h = $p.MainWindowHandle",
+    find[find.length - 1],
+    ...check,
     // already in front: nothing to do, and above all no key press (it could start a held kickoff)
     "if ([RlcCore.Win]::GetForegroundWindow() -eq $h) { \"ok\"; exit }",
     "if ([RlcCore.Win]::IsIconic($h)) { [void][RlcCore.Win]::ShowWindowAsync($h, 9) }",
@@ -326,3 +435,5 @@ function focusRocketLeague(done) {
 
 module.exports.wrapWatchGame = wrapWatchGame;
 module.exports.focusRocketLeague = focusRocketLeague;
+module.exports.focusWindow = focusWindow;
+module.exports.isMatchLoadedStatus = isMatchLoadedStatus;

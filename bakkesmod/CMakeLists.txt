@@ -38,7 +38,9 @@ add_library(rlcc_core STATIC
   src/forfeit.cpp
   src/kickoff.cpp
   src/binds.cpp
-  src/notices.cpp)
+  src/notices.cpp
+  src/board.cpp
+  src/match_length.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
 add_executable(rlcc_selftest test/selftest.cpp)
@@ -67,6 +69,8 @@ if(RLCC_PLUGIN)
     src/kickoff_game.cpp
     src/binds_game.cpp
     src/notices_game.cpp
+    src/board_game.cpp
+    src/matchlen_game.cpp
     src/editor_state.cpp
     src/editor.cpp
     ${IMGUI_DIR}/imgui.cpp

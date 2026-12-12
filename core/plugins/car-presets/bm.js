@@ -21,6 +21,7 @@ const bmInstall = require("./bm-install");
 const model = require("./model");
 const matchBinds = require("./match-binds");
 const notices = require("./notices");
+const board = require("./board");
 
 /**
  * @param {any} ctx the plugin's ctx
@@ -184,6 +185,14 @@ module.exports = function bakkes(ctx, api) {
         if (enabled()) await ensureInstalled();
         return bmPluginState();
       },
+      /** a command for our BakkesMod plugin (one of bm-link's COMMANDS); false when the plugin is off or not there.
+       *  Rocket League need not run: the plugin reads it when it starts. */
+      send(cmd, payload) {
+        const f = files();
+        if (!f || !enabled() || !installed().dll) return false;
+        link.send(f, cmd, payload || {});
+        return true;
+      },
     });
   }
 
@@ -329,9 +338,69 @@ module.exports = function bakkes(ctx, api) {
     return !!(st.alive && ((st.live && st.live.on) || (st.editor && st.editor.open)));
   }
 
-  ctx.events.on("game:match-starting", () => {
+  ctx.events.on("game:match-starting", (e) => {
     if (busy()) stopForMatch().catch(() => {});
+    try {
+      sendBoard(e && e.state, e && Array.isArray(e.args) ? e.args[0] : undefined);
+    } catch (err) {
+      log.warn("scoreboard:", err);
+    }
   });
+
+  // ---------------------------------------------------------------- the scoreboard at the top of the match (board.js)
+
+  /** the game's logo folders (inside its app.asar: Electron reads them like folders) */
+  function logoDirs() {
+    const src = ctx.game.get && ctx.game.get("main", "LOGO_SRC");
+    if (typeof src !== "string" || !src) return [];
+    return [src, path.resolve(src, "..", "..", "renderer", "logos")];
+  }
+  /** copies a team's logo next to the plugin's data (data\rlcareercore\board\), once; false when there is none */
+  function exportLogo(f, file, name) {
+    const dst = path.join(f.dir, "board", name);
+    if (fs.existsSync(dst)) return true;
+    if (!/\.(png|jpe?g)$/i.test(String(file))) return false;  // the plugin reads PNG and JPEG only
+    for (const dir of logoDirs()) {
+      const src = path.join(dir, path.basename(String(file)));
+      try {
+        if (!fs.existsSync(src)) continue;
+        const bytes = fs.readFileSync(src);
+        if (bytes.length > 4 * 1024 * 1024) return false;
+        fs.mkdirSync(path.dirname(dst), { recursive: true });
+        const tmp = dst + "." + process.pid + ".tmp";
+        fs.writeFileSync(tmp, bytes);
+        fs.renameSync(tmp, dst);
+        return true;
+      } catch (e) {
+        log.warn(`scoreboard: logo ${file} not copied:`, e.message || e);
+        return false;
+      }
+    }
+    return false;
+  }
+  let boardSent = "";
+  /** before each match and each game of a series (the hub plays a series in one go: the series count changes
+   *  between games): the design and the teams to the plugin, also when Rocket League is not up yet (it waits) */
+  function sendBoard(state, fixtureId) {
+    const f = files();
+    if (!f || !enabled() || !installed().dll) return;
+    const st = state || ctx.game.state();
+    const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang() });
+    // the match start and the first game's locker both send: the same profile goes once
+    const sig = JSON.stringify(p);
+    if (sig === boardSent) return;
+    boardSent = sig;
+    const teams = st && Array.isArray(st.teams) ? st.teams : [];
+    for (const side of ["blue", "orange"]) {
+      const t = p[side];
+      if (!t || !t.logo) continue;
+      const own = teams.find((x) => x && board.logoName(x.logo) === t.logo);
+      if (!own || !exportLogo(f, own.logo, t.logo)) delete t.logo;
+    }
+    link.send(f, "board", p);
+    const game = p.series && p.series.bestOf > 1 ? `, game ${p.series.game} of ${p.series.bestOf}` : "";
+    log.info(`scoreboard: ${p.design}${p.blue ? ` (${p.blue.name} - ${p.orange ? p.orange.name : "?"}${game})` : ""}`);
+  }
 
   ctx.actions.register(
     "bmState",
@@ -599,6 +668,7 @@ module.exports = function bakkes(ctx, api) {
     publish,
     busy,
     stopForMatch,
+    sendBoard,
     dispose() {
       clearTimeout(first);
       for (const t of timers) clearInterval(t);

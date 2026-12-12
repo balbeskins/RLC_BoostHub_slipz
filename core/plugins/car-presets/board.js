@@ -1,0 +1,142 @@
+"use strict";
+
+/**
+ * The scoreboard at the top of a match (sent to our BakkesMod plugin as "board").
+ *
+ * RL Career Hub's matches show Rocket League's own scorebug. With this setting our plugin draws one of three
+ * designs over it instead: team names, logos and colours from the career, the series (game 3 of a best of 5,
+ * games won) and the competition. "Automatic" picks the design by the competition: the big LAN events get
+ * "Esports Pro", opens and cups "Cyber Tournament", everything else "Minimal Broadcast". "Game default" leaves
+ * Rocket League's scorebug alone. Score and clock come live from the game; the profile here is sent once before
+ * each match. Pure functions, so they are tested without the hub (test/car-presets-board.test.js).
+ */
+
+const DESIGNS = ["auto", "game", "pro", "minimal", "cyber"];
+const DEFAULT = "auto";
+/** the setting's key (plugin.json) */
+const SETTING = "scoreboard";
+
+/** event kinds per design for "automatic" (the hub's events and the plugins' own competitions) */
+const BIG = new Set(["major", "worlds", "championship", "international", "lan", "ewc", "world-cup", "worldcup"]);
+const CUP = new Set(["open", "cup", "qualifier", "lcq", "regional", "tournament", "tournaments", "hosted"]);
+
+const STAGES = {
+  group: { de: "Gruppenphase", en: "Group stage" },
+  swiss: { de: "Swiss-Phase", en: "Swiss stage" },
+  upper: { de: "Oberes Tableau", en: "Upper bracket" },
+  lower: { de: "Unteres Tableau", en: "Lower bracket" },
+  playoff: { de: "Playoffs", en: "Playoffs" },
+  playoffs: { de: "Playoffs", en: "Playoffs" },
+  quarter: { de: "Viertelfinal", en: "Quarterfinal" },
+  semi: { de: "Halbfinal", en: "Semifinal" },
+  final: { de: "Final", en: "Grand final" },
+  league: { de: "Liga", en: "League" },
+};
+
+/** a known design, or automatic */
+function design(v) {
+  return typeof v === "string" && DESIGNS.includes(v) ? v : DEFAULT;
+}
+
+/** the design to draw: the setting, with "automatic" decided by the kind of competition; "off" for the game's own */
+function choose(setting, eventKind, international) {
+  const d = design(setting);
+  if (d === "game") return "off";
+  if (d !== "auto") return d;
+  const k = String(eventKind || "").toLowerCase();
+  if (BIG.has(k) || international === true) return "pro";
+  if (CUP.has(k)) return "cyber";
+  return "minimal";
+}
+
+/** "#rrggbb" or "#rgb", else null */
+function color(v) {
+  return typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim()) ? v.trim().toLowerCase() : null;
+}
+
+/** the file name the plugin finds the logo under (data\rlcareercore\board\): letters, digits, "-", "_", "." */
+function logoName(file) {
+  if (typeof file !== "string" || !file.trim()) return null;
+  const base = file.replace(/\\/g, "/").split("/").pop();
+  const stem = base.replace(/\.[^.]*$/, "").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[._]+/, "").slice(0, 80);
+  return stem ? `${stem}.png` : null;
+}
+
+function teamOf(state, id) {
+  const list = state && Array.isArray(state.teams) ? state.teams : [];
+  return list.find((t) => t && t.id === id) || null;
+}
+
+function teamPart(t) {
+  if (!t) return null;
+  const cols = Array.isArray(t.colors) ? t.colors : [];
+  const out = { name: String(t.name || "").slice(0, 64) };
+  if (t.abbrev) out.tag = String(t.abbrev).slice(0, 5);
+  const c1 = color(cols[0]);
+  const c2 = color(cols[1]);
+  if (c1) out.color = c1;
+  if (c2) out.color2 = c2;
+  const logo = logoName(t.logo);
+  if (logo) out.logo = logo;
+  return out;
+}
+
+/**
+ * The "board" command's payload for a match: the fixture `fixtureId` of the career in `state` (its series, its
+ * competition), with the user's team blue when it plays (the human is always blue in the hub's matches).
+ * A match the career has no fixture for (ranked, Kick Off) gets the design and what is known: the plugin uses
+ * the game's own team names then. `opts`: { setting, lang ("de"/"en") }.
+ */
+function profile(state, fixtureId, opts = {}) {
+  const lang = opts.lang === "en" ? "en" : "de";
+  const fixtures = state && Array.isArray(state.fixtures) ? state.fixtures : [];
+  const id = Number(fixtureId);
+  const fx = Number.isFinite(id) ? fixtures.find((f) => f && f.id === id) : null;
+  const events = state && Array.isArray(state.events) ? state.events : [];
+  const ev = fx ? events.find((e) => e && e.id === fx.eventId) : null;
+  const ranked = !!(fx && fx.rlcRanked);
+  const out = { design: choose(opts.setting, ranked ? "ranked" : ev ? ev.kind : opts.kind, ev ? ev.international : undefined) };
+  if (Number.isFinite(id)) out.match = id;
+  if (out.design === "off") return out;
+  if (ranked) {
+    // ranked (the ranked plugin): solo queue, no clubs. The fixture names your club and some club of an opponent
+    // only for the game's bookkeeping, so the board shows the sides as Rocket League's ranked does
+    const size = Math.max(1, Math.min(3, Number(fx.teamSize) || 1));
+    out.blue = { name: lang === "de" ? "Blau" : "Blue", tag: lang === "de" ? "BLAU" : "BLUE", color: "#2f6fe0", color2: "#12305f" };
+    out.orange = { name: "Orange", tag: "ORA", color: "#f08a24", color2: "#6a3608" };
+    out.event = `Ranked ${size}v${size}`;
+    const bestOf = Math.max(1, Math.min(15, Number(fx.bestOf) || 1));
+    if (bestOf > 1) {
+      const games = Array.isArray(fx.games) ? fx.games.length : 0;
+      out.series = { game: Math.min(bestOf, games + 1), bestOf, blue: Number(fx.homeWins) || 0, orange: Number(fx.awayWins) || 0 };
+    }
+    return out;
+  }
+  if (fx) {
+    const user = state.userTeamId;
+    const homeBlue = fx.awayId !== user || fx.homeId === user;
+    const blueId = homeBlue ? fx.homeId : fx.awayId;
+    const orangeId = homeBlue ? fx.awayId : fx.homeId;
+    const blue = teamPart(teamOf(state, blueId));
+    const orange = teamPart(teamOf(state, orangeId));
+    if (blue) out.blue = blue;
+    if (orange) out.orange = orange;
+    const bestOf = Math.max(1, Math.min(15, Number(fx.bestOf) || 1));
+    const hw = Number(fx.homeWins) || 0;
+    const aw = Number(fx.awayWins) || 0;
+    const played = Array.isArray(fx.games) ? fx.games.length : hw + aw;
+    out.series = {
+      game: Math.min(bestOf, played + 1),
+      bestOf,
+      blue: homeBlue ? hw : aw,
+      orange: homeBlue ? aw : hw,
+    };
+  }
+  const eventName = ev && ev.name ? String(ev.name) : state && state.leagueName ? String(state.leagueName) : "";
+  if (eventName) out.event = eventName.slice(0, 60);
+  const stage = fx && STAGES[fx.stage];
+  if (stage) out.round = stage[lang];
+  return out;
+}
+
+module.exports = { DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, profile };

@@ -73,6 +73,10 @@ Run `Install.bat` again at any time (or `Repair or update RLC BoostHub.bat` in t
 install and keeps your saves, settings and plugin choices.
 When RL Career Hub gets an update, the BoostHub menu offers to update its copy with one click.
 
+BoostHub updates itself (from v0.2.0-beta.2): with **Automatic updates** on (you choose in the setup, and any
+time under Settings → Updates) it downloads only the parts of a new version that changed and puts them in at the
+next start. Bottom left shows what is going on. Saves and settings stay.
+
 ## Install a plugin
 
 Put the plugin's folder into `Documents\RL Career Core\plugins` and restart the game.

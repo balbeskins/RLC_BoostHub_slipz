@@ -18,6 +18,22 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - Started from inside the ZIP, it says to unpack first. Shortcut, launchers and release ZIP are named **RLC BoostHub** (`RLC-BoostHub-v<version>.zip`).
 - Fixed: repair and in-game update of a release install deleted the core; the game did not start after an update.
 
+**Automatic updates** *(built and tested in code, the download tried against GitHub; the first real update comes with the next beta)*
+- BoostHub updates itself from the GitHub releases: a little after the start it looks for a newer version, downloads **only the parts that changed** (a single plugin, the pictures, the system), checks every file (SHA-256) and puts them in at the next start, before anything is loaded. If anything goes wrong, everything is put back and BoostHub starts as before.
+- Bottom left shows what is going on: looking for updates, downloading with progress, "ready: restart", and after the restart "BoostHub x is installed". Settings → Updates has the same with a controller, plus **Check now**.
+- Your choice: **Automatic updates** and **Beta versions too** in the setup (new step "Updates") and under Settings → Updates. Off, BoostHub never asks GitHub by itself. The setup holds the first check until you have decided. Saves and settings are never touched; a developer install never updates itself.
+
+**Career settings and a settings search** *(built, tests pass; not seen in the hub yet)*
+- New plugin **Karriere-Einstellungen / Career settings**: change your career's **difficulty**, **series length**, **bot system** and **match length** at any time under Settings, no new career and no editing the save. It uses RL Career Hub's own code for the change (future series get their new length, a series under way stays). Kick Off keeps its own choices.
+- **Match length 1, 2, 3, 4, 5, 10 or 20 minutes**, also mid season for the next matches, and if you like separately for **ranked** and for **tournaments** (hosted, EWC). Rocket League's bot matches know only 5, 10 and 20 minutes: shorter ones start as 5 minutes and our BakkesMod plugin sets the clock at kickoff.
+- **Search** at the top of the settings page: finds a setting by its name, description, plugin or choices, in German or English, umlauts and case ignored.
+
+**New scoreboard in the match** *(built, self test and tests pass; not seen in a match yet)*
+- Three designs for the board at the top of the match: **Esports Pro**, **Minimal Broadcast** and **Cyber Tournament**, with team names, logos and colours from your career, the clock, the series (game 3 of a Bo5, games won) and the competition.
+- Car presets settings, section Rocket League → **Scoreboard in the match**: Automatic (Majors and Worlds Pro, opens and cups Cyber, the rest Minimal), one of the three, or the game's own. Needs the BakkesMod plugin; applies from the next match.
+- Rocket League's own scorebug cannot be switched off, so the new board is drawn over it.
+- Ranked shows Blue against Orange and "RANKED 2V2" (no clubs: it is solo queue); Kick Off shows your two clubs.
+
 **First-run setup** *(built and tested in code; not checked in the hub yet)*
 - On the first start a full-screen guide opens over the main menu and explains, step by step and in plain words, what BoostHub needs and why: Rocket League, BakkesMod, RL Career Hub's and BoostHub's parts in BakkesMod, the bots, the plugins and your saves.
 - It checks each one itself and repairs or installs with one click where it can (only while Rocket League is closed); "Turn all on" switches on every plugin. For BakkesMod itself it opens the download page.
@@ -130,6 +146,8 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 **Rocket League & menus** *(menus tested in game; posters and return to the menu can only be checked after a real series)*
 - **No more restart for the next series:** the event posters stay up as long as Rocket League stays open. Only a different event poster still needs a restart.
 - **Back to the career menu after the series:** as soon as the series card is over, the hub takes the foreground back (can be switched off).
+- **Fixed: the game stayed behind the hub when Rocket League had to start first.** Rocket League now also comes to the front once the match is loaded, so the countdown no longer runs (and the bots no longer play) while you are still in the hub. *(tested in code; not checked in game yet)*
+- **Fixed: after a series the hub flashed up and was gone again.** The hub's window was only put "on top" for a moment while Rocket League kept the focus; it now also takes the foreground itself, the way the game does at a match start. *(tested in code; not checked in game yet)*
 - **Every window has a ✕** to close it with the mouse, and a click next to the window closes it too.
 - **Inbox:** the chat list is as wide as the message list, previews show two lines instead of being cut off, and the open chat is marked gold instead of red. The trust display no longer sits under the ✕.
 - **Agency:** the "Contract" tile now shows club, salary, length and the season's prize money instead of being empty.

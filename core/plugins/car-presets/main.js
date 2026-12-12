@@ -216,6 +216,13 @@ module.exports = function activate(ctx) {
       } catch (e) {
         log.warn("locker.txt not written:", e);
       }
+      // every game of a series goes through here (the match start only for the first): the scoreboard's series
+      const m = args[0];
+      try {
+        if (bm && m && m.id != null) bm.sendBoard(ctx.game.state(), m.id);
+      } catch (e) {
+        log.warn("scoreboard:", e);
+      }
     });
   } else log.warn("main:exportLocker not found: presets are not worn in matches");
 

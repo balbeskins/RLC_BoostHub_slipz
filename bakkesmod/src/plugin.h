@@ -36,6 +36,8 @@
 #include "kickoff.h"
 #include "binds.h"
 #include "notices.h"
+#include "board.h"
+#include "match_length.h"
 #include "stage.h"
 
 class ImageWrapper;
@@ -226,6 +228,40 @@ private:
 	void drawNotice(const ui::NoticeBlock& b);  // puts a notice at the chosen spot, under the ones drawn before
 	notices::Pos noticePos_ = notices::kDefault;  // under mx_
 	float noticeStacked_ = 0.f;   // the height of the notices drawn this frame (the next one goes under them)
+
+	// ------------------------------------------------------------ board_game.cpp: the scoreboard at the top of the match
+	void handleBoard(const Json& c);           // the core's "board" command (game thread)
+	void boardTick();                         // from tick(): score, clock, whether it shows (game thread)
+	void endBoard(const std::string& why);    // the profile goes (game thread)
+	void renderBoard();                       // render thread, under mx_
+	void loadBoardFonts(float scale);         // render thread
+	void* boardLogo(const std::string& file); // render thread: a logo from data\rlcareercore\board\ (null: none)
+	struct BoardLive {                        // under mx_
+		bool show = false;
+		int score[2] = {0, 0};
+		int secs = 300;
+		bool ot = false;
+		std::string names[2];
+		uint32_t gameCol[2] = {0x2f6fe0, 0xf08a24};
+		int64_t seenAt = 0;
+		float otBase = -1.f;      // the game time played when overtime began (the overtime clock counts from it)
+		int opens = 0;            // how often our window was opened for this profile (a few times at most)
+	} boardLive_;
+	board::Profile board_;                    // under mx_
+	int64_t boardSince_ = 0;                  // under mx_
+	int64_t boardOpenAsked_ = 0;              // under mx_
+	float boardBottom_ = 0.f;                 // render thread: where the board ends this frame
+	ImFont* boardFont_[3] = {nullptr, nullptr, nullptr};  // Segoe UI Black Italic, Segoe UI Black, Bahnschrift
+	bool boardFontsQueued_ = false;
+	float boardFontScale_ = 1.f;
+	std::map<std::string, std::shared_ptr<ImageWrapper>> boardLogos_;
+
+	// ------------------------------------------------------------ matchlen_game.cpp: matches shorter than 5 minutes
+	void handleMatchLength(const Json& c);    // the core's "match-length" command (game thread)
+	void matchLengthTick();                   // from tick(): sets the clock at the start of each game
+	matchlen::Want ml_;                       // game thread
+	uintptr_t mlDone_ = 0;                    // the game (server) whose clock was set
+	int64_t mlGoneSince_ = 0;                 // no match since (the want goes after a while)
 
 	// ------------------------------------------------------------ kickoff_game.cpp: hold the first kickoff (game thread)
 	void handleHoldKickoff(const Json& c);

@@ -471,10 +471,10 @@ test("setup window: opens on the first start, walks the steps with keys, fixes, 
     assert.match(win.text(body), /A quick setup/);
     const next = () => win.click(byKey(body, "setup/next")[0]);
     next();
-    assert.match(win.text(body), /Step 1 of 8/);
+    assert.match(win.text(body), /Step 1 of 9/);
     assert.match(win.text(body), /Rocket League/);
     for (let i = 0; i < 3; i++) next();
-    assert.match(win.text(body), /Step 4 of 8/);
+    assert.match(win.text(body), /Step 4 of 9/);
     assert.match(win.text(body), /BoostHub in BakkesMod/);
     const fixBtn = byKey(body, "setup/fix/own-bm")[0];
     assert.ok(fixBtn, "a one-click fix");
@@ -484,7 +484,7 @@ test("setup window: opens on the first start, walks the steps with keys, fixes, 
     assert.ok(calls.includes("fix"));
     assert.match(win.text(body), /Done\./);
     assert.equal(byKey(body, "setup/fix/own-bm").length, 0, "nothing left to fix");
-    for (let i = 0; i < 5; i++) next();
+    for (let i = 0; i < 6; i++) next();
     assert.match(win.text(body), /Everything is ready/);
     win.click(byKey(body, "setup/start")[0]);
     await new Promise((r) => setImmediate(r));
@@ -495,4 +495,21 @@ test("setup window: opens on the first start, walks the steps with keys, fixes, 
     delete globalThis.__rlcSetup;
     win.restore();
   }
+});
+
+test("setup checks: the updates step switches BoostHub's automatic updates right there", () => {
+  const on = byId(checks.view(goodFacts({ updates: { auto: true, betas: true, dev: false } })));
+  assert.equal(on.updates.state, "ok");
+  assert.deepEqual(on.updates.toggles.map((t) => [t.key, t.value]), [["autoUpdate", true], ["updateBetas", true]]);
+  const off = byId(checks.view(goodFacts({ updates: { auto: false, betas: false, dev: false } })));
+  assert.equal(off.updates.state, "info");
+  assert.match(off.updates.headline.de, /aus/);
+  assert.deepEqual(off.updates.toggles.map((t) => t.value), [false, false]);
+  const dev = byId(checks.view(goodFacts({ updates: { auto: true, dev: true } })));
+  assert.equal(dev.updates.toggles.length, 0);
+  assert.match(dev.updates.headline.en, /git/);
+  // not told (older window): explained, nothing to switch, never "needs you"
+  const unknown = byId(checks.view(goodFacts()));
+  assert.equal(unknown.updates.state, "info");
+  assert.equal(checks.view(goodFacts({ updates: { auto: false } })).summary.ready, true, "off is a choice, not a problem");
 });

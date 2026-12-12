@@ -90,8 +90,8 @@
         "en": "To Rocket League for the next match"
       },
       "description": {
-        "de": "Startet ein Spiel im offenen Rocket League, kommt das Spiel nach vorne, damit du nicht im Hub hängen bleibst.",
-        "en": "When a match starts in the open Rocket League, the game comes to the front, so you are not left in the hub."
+        "de": "Startet ein Spiel, kommt Rocket League nach vorne, sobald das Match geladen ist, auch wenn das Spiel dafür erst starten musste. So bleibst du nicht im Hub hängen, während der Countdown läuft.",
+        "en": "When a match starts, Rocket League comes to the front once the match is loaded, even when the game had to start first. So you are not left in the hub while the countdown runs."
       }
     },
     {

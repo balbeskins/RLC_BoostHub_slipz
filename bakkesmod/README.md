@@ -257,6 +257,8 @@ A preset has the core's shape:
 | `forfeit-profile` | `match`, `teams: { blue, orange }` (each null or `{ names, tolerance, perGoal, timeWeight, seed }`), optional `you: { names }` (the user may give up), optional `lang` | who may give up in the coming offline match; `teams: {}` clears it (see [Bots give up](#bots-give-up)) |
 | `match-binds` | `mode` (`hub`, `own`, `off`), `keys: { tacticUp, tacticDown, kickoffLeft, kickoffRight }` (BakkesMod key names, `""` none) | what happens to the hub plugin's match keys; kept in `binds.json` (see [Keys in career matches](#keys-in-career-matches)) |
 | `hold-kickoff` | `match`, `on` (required), `release` (`"focus+input"`), `timeout` (seconds, 5..3600, default 300), optional `lang` | `on: true`: hold the first kickoff of the next offline match; `on: false` clears it (see [Hold the first kickoff](#hold-the-first-kickoff)) |
+| `board` | `design` (`pro`, `minimal`, `cyber`; `off` or anything else: none), `match`, `blue` / `orange` (`name`, `tag`, `color`, `color2` as `#rrggbb`, `logo`: a file in `data\rlcareercore\board\`), `series` (`game`, `bestOf`, `blue`, `orange`: games won before this one), `event`, `round` | the scoreboard for the next match (see [The scoreboard](#the-scoreboard)) |
+| `match-length` | `seconds` (30 to 299; anything else: the game's own), `match` | the hub's matches under 5 minutes (core plugin `career-settings`): they start as 5-minute matches and the clock is set at the start of each game (`matchlen_game.cpp`); never once a game is under way, in overtime or over. Forgotten after 5 minutes without a match |
 | `notices` | `position`: `top-left`, `top-center`, `top-right`, `middle-left`, `middle-right`, `bottom-left`, `bottom-center`, `bottom-right` (missing or unknown: `top-center`) | where the match notices show, at once (see [Notices in the match](#notices-in-the-match)); `status.json` says it as `notices` |
 
 ### Events (plugin → core)
@@ -345,6 +347,29 @@ first kickoff. They are drawn with ImGui over the game (`notices_game.cpp`, `not
   spots keep 3.5 % of the height from the edges; `bottom-right` sits above the boost meter (30 % of the height
   from the bottom). The lines line up with their side (left, centred, right).
 - **Two at once** stack: the second under the first (at the bottom, above it), with a small gap.
+
+## The scoreboard
+
+The core sends `board` before each of the hub's matches (`core/plugins/car-presets/board.js`, setting
+"Scoreboard in the match", `scoreboard`): one of three designs, *Esports Pro*, *Minimal Broadcast* and *Cyber
+Tournament* (`board.h`, `board.cpp`, drawn in `board_game.cpp`), with the teams' names, colours and logos from
+the career, the series and the competition. "Automatic" is decided in the core (Majors and Worlds: Pro, opens and
+cups: Cyber, the rest: Minimal); "Game default" sends `off`.
+
+- **Rocket League's own scorebug cannot be hidden** from a plugin: it is the game's Flash HUD, and the SDK has no
+  call for it. The board is drawn over it with ImGui (which draws above the game's HUD): its middle (scores and
+  clock) is opaque and at least as wide and high as the game's own at 100 % HUD scale
+  (`board::kNativeW` / `kNativeH`, shares of the screen height). A HUD scaled above 100 % can show at the edges.
+- **Live**: score, clock (`+m:ss` in overtime) and the game's team names and colours come from the server every
+  200 ms (`boardTick`). The hub's names, colours and logos win; without them (ranked, Kick Off) the game's.
+- **When**: only in the offline match the profile was sent for, from its start until the match ends (the
+  podium shows no board), never online, in freeplay or training. A profile no match came for goes after 20
+  minutes; leaving the match drops it after 8 s. Our window is opened for it like for the notices (no input taken).
+- **Logos**: the core copies the team's PNG/JPEG from the game's logo folder to `data\rlcareercore\board\` once;
+  without one the board shows the team's tag in a badge of its colours.
+- **Fonts**: Segoe UI Black Italic (names in Pro and Cyber), Segoe UI Black (scores, clock) and Bahnschrift (the
+  small lines, Minimal's names), copied from Windows like the editor's.
+- The notices at the top centre move under the board.
 
 Not ours (only read): the bots' quick chat ("Hab ihn!", "Nice shot!") is RLBot's MatchComm `display`, shown in
 the game's own quick chat feed at the top left; the hub's own plugin (`rlcareermode.dll`) draws its own texts

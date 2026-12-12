@@ -1,0 +1,129 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const board = require("../core/plugins/car-presets/board");
+const link = require("../core/plugins/car-presets/bm-link");
+const manifest = require("../core/plugins/car-presets/plugin.json");
+
+const state = {
+  userTeamId: 10,
+  leagueName: "RLCS",
+  teams: [
+    { id: 10, name: "Team Vitality", abbrev: "VIT", logo: "TeamVitality.png", colors: ["#fae100", "#101010"] },
+    { id: 13, name: "Karmine Corp", abbrev: "KC", logo: "../x/Karmine Corp.png", colors: ["#00AAFF"] },
+    { id: 20, name: "Gentle Mates", logo: "", colors: [] },
+  ],
+  events: [
+    { id: 1002, kind: "open", name: "Open 3" },
+    { id: 1003, kind: "major", name: "Major 1", international: true },
+  ],
+  fixtures: [
+    { id: 618, eventId: 1002, stage: "group", homeId: 13, awayId: 10, bestOf: 5, games: [{}, {}], homeWins: 1, awayWins: 1 },
+    { id: 700, eventId: 1003, stage: "final", homeId: 10, awayId: 20, bestOf: 7, games: [], homeWins: 0, awayWins: 0 },
+    { id: 701, eventId: 999, stage: "semi", homeId: 13, awayId: 20, bestOf: 1, games: [], homeWins: 0, awayWins: 0 },
+  ],
+};
+
+test("automatic picks the design by the competition", () => {
+  assert.equal(board.choose("auto", "major"), "pro");
+  assert.equal(board.choose("auto", "worlds"), "pro");
+  assert.equal(board.choose("auto", "open"), "cyber");
+  assert.equal(board.choose("auto", "lcq"), "cyber");
+  assert.equal(board.choose("auto", "league"), "minimal");
+  assert.equal(board.choose("auto", undefined), "minimal");
+  assert.equal(board.choose("auto", "something", true), "pro");
+  assert.equal(board.choose("minimal", "major"), "minimal");
+  assert.equal(board.choose("game", "major"), "off");
+  assert.equal(board.choose("nonsense", "open"), "cyber");
+  assert.equal(board.design(undefined), "auto");
+});
+
+test("the user's team is blue, the series is seen from blue", () => {
+  const p = board.profile(state, 618, { setting: "auto", lang: "de" });
+  assert.equal(p.design, "cyber");
+  assert.equal(p.match, 618);
+  assert.deepEqual(p.blue, { name: "Team Vitality", tag: "VIT", color: "#fae100", color2: "#101010", logo: "TeamVitality.png" });
+  assert.equal(p.orange.name, "Karmine Corp");
+  assert.equal(p.orange.color, "#00aaff");
+  assert.equal(p.orange.color2, undefined);
+  assert.equal(p.orange.logo, "Karmine_Corp.png");
+  assert.deepEqual(p.series, { game: 3, bestOf: 5, blue: 1, orange: 1 });
+  assert.equal(p.event, "Open 3");
+  assert.equal(p.round, "Gruppenphase");
+  assert.equal(board.profile(state, 618, { lang: "en" }).round, "Group stage");
+});
+
+test("home is blue when the user is home or not playing", () => {
+  const p = board.profile(state, 700, { setting: "auto", lang: "en" });
+  assert.equal(p.design, "pro");
+  assert.equal(p.blue.name, "Team Vitality");
+  assert.equal(p.orange.name, "Gentle Mates");
+  assert.equal(p.orange.tag, undefined);
+  assert.equal(p.orange.logo, undefined);
+  assert.deepEqual(p.series, { game: 1, bestOf: 7, blue: 0, orange: 0 });
+  assert.equal(p.round, "Grand final");
+  const q = board.profile(state, 701, { setting: "pro" });
+  assert.equal(q.blue.name, "Karmine Corp");
+  assert.equal(q.event, "RLCS");  // no event of its own: the league
+});
+
+test("a match without a fixture (ranked, Kick Off) gets the design only", () => {
+  const p = board.profile(state, 9999, { setting: "minimal" });
+  assert.deepEqual(p, { design: "minimal", match: 9999, event: "RLCS" });
+  assert.deepEqual(board.profile(null, undefined, {}), { design: "minimal" });
+  assert.deepEqual(board.profile(state, 618, { setting: "game" }), { design: "off", match: 618 });
+});
+
+test("colours and logo names are checked", () => {
+  assert.equal(board.color("#ABC"), "#abc");
+  assert.equal(board.color("abc"), null);
+  assert.equal(board.color("#12345"), null);
+  assert.equal(board.logoName("..\\..\\evil.png"), "evil.png");
+  assert.equal(board.logoName("Team Liquid.webp"), "Team_Liquid.png");
+  assert.equal(board.logoName(""), null);
+  assert.equal(board.logoName(".hidden"), null);
+});
+
+test("the command and the setting are known", () => {
+  assert.ok(link.COMMANDS.includes("board"));
+  const cmd = link.command("board", board.profile(state, 618, {}), 1);
+  assert.equal(cmd.cmd, "board");
+  assert.equal(cmd.kind, "rlcareercore-command");
+  const s = manifest.settings.find((x) => x.key === board.SETTING);
+  assert.ok(s, "plugin.json has the setting");
+  assert.equal(s.default, board.DEFAULT);
+  assert.deepEqual(s.options.map((o) => o.value).sort(), [...board.DESIGNS].sort());
+});
+
+test("a Kick Off match: its two clubs, its series, no competition of its own", () => {
+  // as the hub's Kick Off builds it: one fixture (stage "kickoff", no event), your club at home
+  const ko = {
+    kickoff: { kits: {} },
+    leagueName: "Anstoss",
+    userTeamId: 10,
+    teams: state.teams,
+    events: [],
+    fixtures: [{ id: 2000123, kickoff: true, stage: "kickoff", homeId: 10, awayId: 13, bestOf: 5, games: [{}], homeWins: 0, awayWins: 1 }],
+  };
+  const p = board.profile(ko, 2000123, { setting: "auto", lang: "de" });
+  assert.equal(p.design, "minimal");
+  assert.equal(p.blue.name, "Team Vitality");
+  assert.equal(p.orange.name, "Karmine Corp");
+  assert.deepEqual(p.series, { game: 2, bestOf: 5, blue: 0, orange: 1 });
+  assert.equal(p.event, "Anstoss");
+  assert.equal(p.round, undefined);
+  assert.equal(board.profile(ko, 2000123, { setting: "pro" }).design, "pro");
+});
+
+test("a ranked match: Blue against Orange, no clubs, the mode on top", () => {
+  const st = { ...state, fixtures: [...state.fixtures, { id: 7000, rlcRanked: true, kickoff: true, teamSize: 2, homeId: 10, awayId: 13, bestOf: 1, games: [], homeWins: 0, awayWins: 0 }] };
+  const p = board.profile(st, 7000, { setting: "auto", lang: "de" });
+  assert.equal(p.design, "minimal");
+  assert.equal(p.blue.name, "Blau");
+  assert.equal(p.orange.name, "Orange");
+  assert.equal(p.blue.logo, undefined);
+  assert.equal(p.event, "Ranked 2v2");
+  assert.equal(p.series, undefined);
+  assert.equal(board.profile(st, 7000, { setting: "cyber", lang: "en" }).blue.name, "Blue");
+});

@@ -14,6 +14,8 @@
 #include "forfeit.h"
 #include "kickoff.h"
 #include "notices.h"
+#include "board.h"
+#include "match_length.h"
 #include "binds.h"
 #include "json.h"
 #include "loadout_code.h"
@@ -439,6 +441,78 @@ static void testKickoff() {
 	CHECK(!w.update(true, 5000, key) && !w.update(true, 5400, key));  // first frame only reads
 }
 
+static void testMatchLength() {
+	using namespace matchlen;
+	Want w = parse(Json::parse(R"({"cmd":"match-length","seconds":120,"match":614})"));
+	CHECK(w.seconds == 120 && w.match == 614);
+	CHECK(parse(Json::parse(R"({"seconds":0})")).seconds == 0);
+	CHECK(parse(Json::parse(R"({"seconds":10})")).seconds == 0);    // too short: off
+	CHECK(parse(Json::parse(R"({"seconds":300})")).seconds == 0);   // 5 minutes is the game's own
+	CHECK(parse(Json::parse("[1]")).seconds == 0);
+	// only at the start of a game
+	CHECK(shouldApply(120, 300, 300, false, false));
+	CHECK(shouldApply(60, 296, 300, false, false));        // the countdown has begun: still the start
+	CHECK(!shouldApply(120, 250, 300, false, false));      // under way
+	CHECK(!shouldApply(120, 120, 300, false, false));      // set already
+	CHECK(!shouldApply(120, 300, 300, true, false));       // overtime
+	CHECK(!shouldApply(120, 300, 300, false, true));       // over
+	CHECK(!shouldApply(0, 300, 300, false, false));        // off
+}
+
+static void testBoard() {
+	using namespace board;
+	// the command: design, teams, series, competition
+	std::string err, why;
+	Json c = Json::parse(R"({"cmd":"board","design":"pro","match":614,"blue":{"name":"Team Vitality","tag":"VIT","color":"#fae100","color2":"#101010","logo":"TeamVitality.png"},"orange":{"name":"Karmine Corp","color":"#0af","logo":"../evil.png"},"series":{"game":3,"bestOf":5,"blue":2,"orange":0},"event":"Open 3","round":"Gruppenphase"})", &err);
+	CHECK(err.empty());
+	Profile p;
+	CHECK(parse(c, &p, &why) && why.empty());
+	CHECK(p.on && p.design == Design::Pro && p.match == 614);
+	CHECK(p.team[0].name == "Team Vitality" && p.team[0].tag == "VIT" && p.team[0].hasColor && p.team[0].color == 0xFAE100u && p.team[0].color2 == 0x101010u);
+	CHECK(p.team[0].logo == "TeamVitality.png");
+	CHECK(p.team[1].logo.empty());  // a path that leaves the folder is not opened
+	CHECK(p.team[1].tag == "KC" && p.team[1].color == 0x00AAFFu);
+	CHECK(p.game == 3 && p.bestOf == 5 && p.wins[0] == 2 && p.wins[1] == 0);
+	CHECK(eventLine(p) == "OPEN 3  //  GRUPPENPHASE  //  BO5");
+	// off, unknown and broken
+	CHECK(parse(Json::parse(R"({"cmd":"board","design":"off"})"), &p, &why) && !p.on);
+	why.clear();
+	CHECK(parse(Json::parse(R"({"cmd":"board","design":"fancy"})"), &p, &why) && !p.on && !why.empty());
+	CHECK(!parse(Json::parse("[1]"), &p, &why));
+	// a series score that cannot be: held inside the series
+	CHECK(parse(Json::parse(R"({"design":"cyber","series":{"game":9,"bestOf":3,"blue":5,"orange":-1}})"), &p, &why));
+	CHECK(p.game == 3 && p.wins[0] == 1 && p.wins[1] == 0 && p.design == Design::Cyber);
+	Design d;
+	CHECK(fromName("minimal", &d) && d == Design::Minimal && std::string(name(Design::Cyber)) == "cyber" && !fromName("x", &d));
+	// texts
+	CHECK(clock(202, false) == "3:22" && clock(5, false) == "0:05" && clock(65, true) == "+1:05" && clock(-3, false) == "0:00");
+	CHECK(gameLine(4, 7, false) == "GAME 4 / BO7" && gameLine(1, 3, true) == "SPIEL 1 / BO3" && gameLine(1, 1, false).empty());
+	CHECK(winsNeeded(7) == 4 && winsNeeded(5) == 3 && winsNeeded(3) == 2 && winsNeeded(1) == 0);
+	CHECK(upper("Gruppenphase \xC3\xA4\xC3\xB6\xC3\xBC") == "GRUPPENPHASE \xC3\x84\xC3\x96\xC3\x9C");
+	CHECK(tagOf("Team Vitality", "") == "TV" && tagOf("Gentle Mates", "m8") == "M8" && tagOf("Furia", "") == "FUR" && tagOf("x", "TOOLONGTAG") == "TOOLO");
+	Profile q;
+	q.event = "RLCS";
+	CHECK(eventLine(q) == "RLCS");
+	uint32_t col = 0;
+	CHECK(parseColor("#FAE100", &col) && col == 0xFAE100u && !parseColor("fae100", &col) && !parseColor("#ggg", &col));
+	CHECK(textOn(0xFAE100u) == 0x111317u && textOn(0x101010u) == 0xFFFFFFu);
+	CHECK(shade(0x808080u, 1.f) == 0xFFFFFFu && shade(0x808080u, -1.f) == 0u && shade(0x123456u, 0.f) == 0x123456u);
+	CHECK(distance(0x000000u, 0x000000u) == 0.f && distance(0xFF0000u, 0x00FF00u) > 300.f);
+	// sizes: on the screen at 16:9, 21:9, 4:3; the opaque middle covers the game's own scorebug at every size
+	for (Design dd : {Design::Pro, Design::Minimal, Design::Cyber})
+		for (float sh : {720.f, 1080.f, 1440.f, 2160.f})
+			for (float ar : {16.f / 9.f, 21.f / 9.f, 4.f / 3.f, 16.f / 10.f})
+				for (int ev = 0; ev < 2; ev++) {
+					const float sw = std::round(sh * ar);
+					Size z = size(dd, sw, sh, ev == 1, ev == 1);
+					CHECK(z.width > 0.f && z.width <= sw);
+					CHECK(z.centreW >= kNativeW * sh - 1.f && z.centreW < z.width);
+					CHECK(z.mainTop + z.mainH >= kNativeH * sh);
+					CHECK(z.height < 0.16f * sh);
+				}
+	CHECK(size(Design::Off, 1920.f, 1080.f, true, true).width == 0.f);
+}
+
 static void testNotices() {
 	using namespace notices;
 	// the command: one of eight spots, an unknown or missing one is top centre (and said)
@@ -620,6 +694,8 @@ int main(int argc, char** argv) {
 	testForfeit();
 	testKickoff();
 	testNotices();
+	testBoard();
+	testMatchLength();
 	testBinds();
 	{
 		auto b = parseMenuBinds("bind F2 \"togglemenu settings\"\n  bind F6 \"togglemenu console2; \"\r\nbind W \"togglemenu x\"\nbind F3 \"say hi\"\nbind F13 \"togglemenu y\"\n");

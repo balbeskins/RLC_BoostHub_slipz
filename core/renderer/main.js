@@ -20,6 +20,7 @@ const { createFormat } = require("./format");
 const { installHubTexts } = require("./hub-texts");
 const { bannerKey } = require("./banners");
 const { createKit } = require("./kit");
+const { setupUpdatePill } = require("./update-pill");
 
 /**
  * Starts the core inside the game window and builds window.RLC, the API plugins use here.
@@ -302,6 +303,13 @@ function start(boot, globals, plugins) {
   // plugins draw on the next frame: lift the start cover (boot/preload.js) the frame after
   requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("rlc-ready")));
   events.emit("core:ui-ready", {});
+
+  // BoostHub's own updates: the notice at the bottom left (update-pill.js)
+  try {
+    setupUpdatePill(RLC, shell, events);
+  } catch (e) {
+    log.error("update notice:", e);
+  }
 
   // RL Career Hub was updated: offer to update the core's copy of the game
   bridge

@@ -55,6 +55,36 @@ const CORE_SETTINGS = [
     },
   },
   {
+    key: "autoUpdate",
+    type: "boolean",
+    default: true,
+    section: "updates",
+    label: { de: "Automatische Updates", en: "Automatic updates" },
+    description: {
+      de: "Schaut beim Start auf GitHub nach einer neuen BoostHub-Version, lädt nur die geänderten Teile (einzelne Plugins, Bilder, System) und spielt sie beim nächsten Start ein. Spielstände und Einstellungen bleiben. Aus: BoostHub fragt GitHub nur, wenn du «Jetzt prüfen» drückst.",
+      en: "Looks on GitHub for a new BoostHub version at the start, downloads only the parts that changed (single plugins, pictures, system) and puts them in at the next start. Saves and settings stay. Off: BoostHub only asks GitHub when you press \"Check now\".",
+    },
+  },
+  {
+    key: "updateBetas",
+    type: "boolean",
+    default: true,
+    section: "updates",
+    label: { de: "Auch Beta-Versionen", en: "Beta versions too" },
+    description: {
+      de: "Neue Sachen früher, dafür noch nicht ganz fertig. Aus: nur fertige Versionen.",
+      en: "New things sooner, but not quite finished yet. Off: finished versions only.",
+    },
+  },
+  {
+    key: "updateCheck",
+    type: "action",
+    action: "selfUpdate.check",
+    section: "updates",
+    label: { de: "Nach Updates suchen", en: "Look for updates" },
+    button: { de: "Jetzt prüfen", en: "Check now" },
+  },
+  {
     key: "debug",
     type: "boolean",
     default: false,

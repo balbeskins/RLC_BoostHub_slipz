@@ -79,7 +79,28 @@ function boot(hostArgs) {
   require("./updates").setupGameUpdates({ kernel, installRoot, logger: logger.child("update") });
 
   kernel.start();
-  app.on("before-quit", () => kernel.stop());
+
+  // BoostHub's own updates from the GitHub releases (put in place at the start, see applyUpdate below)
+  const { SelfUpdater } = require("./self-update");
+  const updater = new SelfUpdater({
+    kernel,
+    installRoot,
+    updatesDir: path.join(dataDir, "updates"),
+    logger: logger.child("updates"),
+    restart: () => {
+      app.relaunch();
+      app.quit();
+    },
+  });
+  try {
+    updater.start();
+  } catch (e) {
+    log.error("the updater could not start:", e);
+  }
+  app.on("before-quit", () => {
+    updater.stop();
+    kernel.stop();
+  });
 
   // language packs: added to the game before it reads its language setting (that happens when the window asks)
   const { Languages } = require("./languages");
@@ -119,9 +140,41 @@ function readJson(file) {
   }
 }
 
+/**
+ * A downloaded update goes in now, before anything of the core is loaded. true: files changed, so this boot file
+ * is loaded again (it may be new too).
+ */
+function applyUpdate() {
+  const { app } = require("electron");
+  const installRoot = path.resolve(process.resourcesPath, "..", "..");
+  const updatesDir = path.join(app.getPath("userData"), "rlc-core", "updates");
+  if (!fs.existsSync(path.join(updatesDir, "staged", "ready.json"))) return false;
+  const logFile = path.join(installRoot, "logs", "core.log");
+  const write = (/** @type {string} */ level, /** @type {string} */ msg) => {
+    try {
+      fs.mkdirSync(path.dirname(logFile), { recursive: true });
+      fs.appendFileSync(logFile, `${new Date().toISOString()} ${level.toUpperCase().padEnd(5)} [updates] ${msg}\n`);
+    } catch (e) {
+      /* the log is optional */
+    }
+  };
+  const r = require("./apply-update").applyStaged({ installRoot, updatesDir, log: write });
+  return r.applied;
+}
+
+let applied = false;
+
 module.exports = {
   boot(/** @type {any} */ hostArgs) {
     try {
+      if (!applied) {
+        applied = true;
+        if (applyUpdate()) {
+          // the new files: this boot file and everything it loads, fresh from disk
+          for (const file of Object.keys(require.cache)) if (file.startsWith(CORE_DIR + path.sep)) delete require.cache[file];
+          return require("./main").boot(hostArgs);
+        }
+      }
       return boot(hostArgs);
     } catch (e) {
       // the game must always start, even if the core can't
