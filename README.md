@@ -1,51 +1,59 @@
-# BoostHub
+<p align="center">
+  <img src="docs/images/banner.jpg" alt="BoostHub for RL Career Hub" width="100%">
+</p>
 
-**More career for [RL Career Hub](https://github.com/Elekid123/RLCareerHub-releases): a plugin platform with a new menu,
-controller support and a growing set of features that all share one career.**
+<p align="center">
+  <b>More career for <a href="https://github.com/Elekid123/RLCareerHub-releases">RL Career Hub</a>:</b> a new menu, controller support,
+  ranked, a broadcast scoreboard and a growing set of features that all share one career.
+</p>
+
+<p align="center">
+  <a href="https://github.com/imikwy/RLC_BoostHub/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/imikwy/RLC_BoostHub?include_prereleases&label=release&color=e5b453"></a>
+  <a href="https://github.com/imikwy/RLC_BoostHub/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/imikwy/RLC_BoostHub/total?color=e5b453"></a>
+  <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-1f2229">
+  <img alt="Languages" src="https://img.shields.io/badge/UI-English%20%7C%20Deutsch-1f2229">
+</p>
+
+<p align="center">
+  <a href="https://github.com/imikwy/RLC_BoostHub/releases/latest"><b>⬇ Download the newest version</b></a>
+  &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="FEATURES.md">All features</a>
+  &nbsp;·&nbsp; <a href="https://github.com/imikwy/RLC_BoostHub/issues/new?template=bug_report.yml">Report a bug</a>
+</p>
 
 > BoostHub is an unofficial, fan-made add-on for RL Career Hub (by STA & Elekid). It is not affiliated with,
 > endorsed or sponsored by Psyonix or Epic Games.
 
-> German UI is fully supported in the app.
-
-## What it adds
-
-Every feature is a plugin you can turn on and off on its own, and all of them read and write **one career**:
-what one system changes, the others see. The full list is in [FEATURES.md](FEATURES.md).
-
-- **A new career menu** in dark graphite and gold, with mouse, keyboard and full controller support.
-- **Ranked** (1v1, 2v2, 3v3) with MMR, ranks and a living ladder, played in Rocket League against bots.
-- **Steadier bots** in Rocket League, tuned to your rank and your team's chemistry.
-- **Car presets** with an editor, also inside Rocket League through BoostHub's own BakkesMod plugin.
-- **Career depth**: records and history, awards, titles, rivals, tournaments, the Y social feed, player life
-  and wellbeing, staff, youth academy, club business.
-- **World packs**: real orgs and players from community data packs (see [Community packs](#community-packs)).
-- **Your own plugins and language packs** on the same API the built-in ones use.
-
-The normal game stays untouched: BoostHub runs on its own copy of RL Career Hub.
-
-## Screenshots
-
-_Coming soon._
-
-<!-- Put pictures in docs/screenshots/ and list them here, e.g. ![Home](docs/screenshots/home.png) -->
-
 ## Install
 
-1. Install [RL Career Hub](https://github.com/Elekid123/RLCareerHub-releases) as usual.
-2. Download BoostHub: the `RLC-BoostHub-v….zip` of the newest [release](https://github.com/imikwy/RLC_BoostHub/releases),
-   or this repository (green **Code** button → **Download ZIP**). **Unpack** it (right-click → *Extract All…*).
-3. Double-click **`Install.bat`** in the unpacked folder. That is all: it asks nothing.
+<p align="center"><img src="docs/images/install.jpg" alt="Install in three steps" width="100%"></p>
+
+You need **[RL Career Hub](https://github.com/Elekid123/RLCareerHub-releases)** installed and started once.
+**BakkesMod** is optional: with it you also get the scoreboard and the car editor inside Rocket League.
+
+1. Close RL Career Hub and Rocket League.
+2. Download **`RLC-BoostHub-v….zip`** from the [newest release](https://github.com/imikwy/RLC_BoostHub/releases/latest).
+   Only the ZIP; the other files there are for the automatic updates.
+3. **Unpack** it: right-click the ZIP → *Extract All…*
+4. Double-click **`Install.bat`** in the unpacked folder. If Windows says *"Windows protected your PC"*, click
+   *More info* → *Run anyway*.
+5. Done. It starts **RLC BoostHub** by itself. From now on, start the game with the **RLC BoostHub** shortcut on
+   your desktop. In the game, `F10` (or `Start` on a controller) opens the menu.
+
+Your saves come along, and the normal RL Career Hub stays untouched. Installed beta 1? Install the new version over
+it the same way. From v0.2.0-beta.2 on, BoostHub updates itself.
+
+<details>
+<summary><b>More about the install</b> (what it does, problems, options)</summary>
+
+<br>
 
 The installer finds RL Career Hub by itself (also in other folders and on other drives), waits if RL Career Hub
 is still open until you close it, copies the game, takes over your newest saves, turns every built-in plugin on,
 sets up the BakkesMod plugin when BakkesMod is installed and Rocket League is closed (otherwise BoostHub does that
-by itself later; BakkesMod is not required), creates the desktop shortcut **RLC BoostHub** and starts the game.
-The window closes by itself after a short countdown; it stays open only when something went wrong, with a
-message that says what to do. Messages are in German on a German Windows, in English otherwise.
-
-Afterwards, start the game with the desktop shortcut **RLC BoostHub**. In the game, `F10` (or `Start` on a
-controller) opens the BoostHub menu. The unpacked download folder is no longer needed.
+by itself later), creates the desktop shortcut **RLC BoostHub** and starts the game. The window closes by itself
+after a short countdown; it stays open only when something went wrong, with a message that says what to do.
+Messages are in German on a German Windows, in English otherwise. The unpacked download folder is not needed
+afterwards.
 
 - **Windows warns about the downloaded file** ("Windows protected your PC" or "Open File – Security Warning"):
   click *More info* → *Run anyway* (or *Run*). To avoid it, right-click the ZIP → *Properties* → tick *Unblock* →
@@ -58,8 +66,6 @@ controller) opens the BoostHub menu. The unpacked download folder is no longer n
 - Options for `Install.bat`: `--no-start` (do not start the game), `--no-shortcuts`, `--root <folder>`,
   `--import <folder>|none`, `--reimport`, `--dev` (developers: link the core to this repository).
 
-What the installer does:
-
 | Folder (in `Documents\RL Career Core`) | What is in it |
 | --- | --- |
 | `game\` | a copy of RL Career Hub with two added lines that start BoostHub |
@@ -70,12 +76,65 @@ What the installer does:
 
 The folder keeps its earlier name `RL Career Core`, so existing installs and saves carry on unchanged.
 Run `Install.bat` again at any time (or `Repair or update RLC BoostHub.bat` in that folder): it repairs the
-install and keeps your saves, settings and plugin choices.
-When RL Career Hub gets an update, the BoostHub menu offers to update its copy with one click.
+install and keeps your saves, settings and plugin choices. When RL Career Hub gets an update, the BoostHub menu
+offers to update its copy with one click.
 
-BoostHub updates itself (from v0.2.0-beta.2): with **Automatic updates** on (you choose in the setup, and any
-time under Settings → Updates) it downloads only the parts of a new version that changed and puts them in at the
-next start. Bottom left shows what is going on. Saves and settings stay.
+**Updates:** with **Automatic updates** on (you choose in the setup, and any time under Settings → Updates)
+BoostHub downloads only the parts of a new version that changed and puts them in at the next start. Bottom left
+shows what is going on. Saves and settings stay.
+
+</details>
+
+## Screenshots
+
+<p align="center"><img src="docs/images/menu-home.jpg" alt="Home: next match, season overview, group stage" width="100%"><br>
+<sub><b>Home.</b> Your next match, season, table and everything else one click away. Mouse, keyboard or controller.</sub></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/menu-ranked.jpg" alt="Ranked: 1v1, 2v2 and 3v3 queues"><br><sub><b>Ranked.</b> 1v1, 2v2 and 3v3 in Rocket League, with MMR, ranks and a daily limit.</sub></td>
+    <td width="50%"><img src="docs/images/menu-leaderboard.jpg" alt="Ranked leaderboards"><br><sub><b>Leaderboards.</b> A living ladder per mode and region.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/menu-condition.jpg" alt="Condition: body, head and load"><br><sub><b>Condition.</b> Body, head and load, why your rating is what it is, and ways to recover.</sub></td>
+    <td width="50%"><img src="docs/images/menu-wealth.jpg" alt="Wealth overview"><br><sub><b>Wealth.</b> Salary, home, investments, betting and luxury.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/menu-car-presets.jpg" alt="Car presets editor"><br><sub><b>Car presets.</b> Up to 8 looks of your own, also editable inside Rocket League.</sub></td>
+    <td width="50%"><img src="docs/images/menu-records.jpg" alt="Records"><br><sub><b>Records.</b> Best games, seasons and careers, with leaderboards.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/scoreboard.jpg" alt="The three scoreboard designs"><br><sub><b>Scoreboard.</b> Esports Pro, Minimal Broadcast or Cyber Tournament on top of the match.</sub></td>
+    <td width="50%"><img src="docs/images/menu-settings.jpg" alt="Settings with search and updates"><br><sub><b>Settings.</b> One page for everything, with search and automatic updates.</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots from a real career. Clubs, logos and the career pictures come from RL Career Hub and its world data.</sub>
+
+## What it adds
+
+Every feature is a plugin you can turn on and off on its own, and all of them read and write **one career**:
+what one system changes, the others see. The full list is in [FEATURES.md](FEATURES.md).
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/ranked.jpg" alt="Ranked"><br><b>Ranked</b><br><sub>1v1, 2v2, 3v3 in Rocket League against bots, with MMR, ranks and a living ladder.</sub></td>
+    <td width="33%"><img src="docs/images/life.jpg" alt="Player life"><br><b>Player life</b><br><sub>Body, mind and load, money, a home, burnout and recovery.</sub></td>
+    <td width="33%"><img src="docs/images/social.jpg" alt="Y social feed"><br><b>The scene talks back</b><br><sub>The Y feed reacts to your results, transfers and rivalries.</sub></td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/images/glory.jpg" alt="Awards and titles"><br><b>Win it all</b><br><sub>Awards, titles, records, rivals, tournaments and the Esports World Cup.</sub></td>
+    <td width="33%"><img src="docs/images/world.jpg" alt="World packs"><br><b>Every team, every region</b><br><sub>World packs with real orgs and players from community data.</sub></td>
+    <td width="33%"><img src="docs/images/menu-car-presets.jpg" alt="In the match"><br><b>In the match</b><br><sub>Broadcast scoreboard, steadier bots, car presets and an editor in Rocket League.</sub></td>
+  </tr>
+</table>
+
+- **A new career menu** in dark graphite and gold, with mouse, keyboard and full controller support.
+- **Career settings** at any time: difficulty, series length, bot system and match length (1 to 20 minutes).
+- **Career depth**: records and history, awards, titles, rivals, tournaments, staff, youth academy, club business.
+- **Your own plugins and language packs** on the same API the built-in ones use.
+
+The normal game stays untouched: BoostHub runs on its own copy of RL Career Hub.
 
 ## Install a plugin
 

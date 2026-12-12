@@ -1,0 +1,62 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>
+.rows { display: flex; flex-direction: column; align-items: center; gap: 30px; padding: 34px 0 0; }
+.lbl { font-size: 14px; font-weight: 700; letter-spacing: .3em; color: #6d717a; text-align: center; margin-top: 10px; }
+.cap { font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+/* Pro */
+.pro { width: 1200px; }
+.pro .ev { margin: 0 auto; width: 640px; text-align: center; font-size: 15px; font-weight: 700; letter-spacing: .12em; padding: 7px 0;
+  background: linear-gradient(#14161c, #0c0d11); border: 1px solid rgba(255,255,255,.1); border-bottom: 0; clip-path: polygon(3% 0, 97% 0, 100% 100%, 0 100%); }
+.pro .bar { display: flex; height: 84px; }
+.pro .side { flex: 1; display: flex; align-items: center; gap: 22px; padding: 0 30px; font-size: 32px; font-style: italic; }
+.pro .b { background: linear-gradient(90deg, #2a1150, #4b1f8f 70%, #6a35c4); clip-path: polygon(4% 0, 100% 0, 100% 100%, 0 100%); }
+.pro .o { background: linear-gradient(270deg, #4a3207, #8c6413 70%, #c79a2b); clip-path: polygon(0 0, 96% 0, 100% 100%, 0 100%); justify-content: flex-end; }
+.pro .mono { width: 58px; height: 58px; border-radius: 12px; display: grid; place-items: center; font-size: 26px; font-style: normal; font-weight: 900; background: rgba(0,0,0,.35); }
+.pro .s { width: 92px; display: grid; place-items: center; font-size: 54px; font-weight: 800; }
+.pro .sb { background: #5a2bb0; } .pro .so { background: #b88a1f; color: #1c1406; }
+.pro .clock { width: 200px; display: grid; place-items: center; font-size: 50px; font-weight: 800; background: linear-gradient(#f4f4f6, #cfd1d6); color: #111; }
+.pro .under { display: flex; justify-content: center; align-items: center; gap: 120px; font-size: 15px; font-weight: 700; letter-spacing: .12em; margin-top: 8px; }
+.dots { display: flex; gap: 8px; } .dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #777; display: block; }
+.dots .vb { background: #8a55ef; border-color: #8a55ef; } .dots .vo { background: #e5b453; border-color: #e5b453; }
+/* Minimal */
+.min { width: 1200px; height: 86px; display: flex; align-items: center; border-radius: 43px; position: relative;
+  background: linear-gradient(#171a21, #0c0e12); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+.min::before { content: ""; position: absolute; left: 40px; right: 50%; bottom: -1px; height: 3px; background: linear-gradient(90deg, transparent, #2f8cff); }
+.min::after { content: ""; position: absolute; left: 50%; right: 40px; bottom: -1px; height: 3px; background: linear-gradient(90deg, #ff9a2f, transparent); }
+.min .side { flex: 1; display: flex; align-items: center; gap: 26px; padding: 0 44px; font-size: 28px; font-weight: 600; letter-spacing: .22em; }
+.min .r { justify-content: flex-end; }
+.min .mono { font-size: 34px; font-weight: 900; letter-spacing: 0; color: #fff; }
+.min .s { width: 110px; height: 100%; display: grid; place-items: center; font-size: 54px; font-weight: 700; background: #23262e; }
+.min .clock { width: 190px; text-align: center; font-size: 46px; font-weight: 700; }
+.min .g { position: absolute; left: 50%; bottom: -26px; transform: translateX(-50%); font-size: 14px; font-weight: 700; letter-spacing: .18em;
+  background: #0c0e12; border: 1px solid rgba(255,255,255,.12); padding: 4px 22px; border-radius: 0 0 10px 10px; }
+/* Cyber */
+.cy { width: 1200px; }
+.cy .ev { margin: 0 auto 6px; width: 520px; text-align: center; font-size: 15px; font-weight: 700; letter-spacing: .16em; padding: 7px 0;
+  border: 1px solid rgba(120,170,255,.45); clip-path: polygon(4% 0, 96% 0, 100% 100%, 0 100%); background: rgba(20,30,50,.6); }
+.cy .bar { display: flex; height: 92px; border: 1px solid rgba(120,170,255,.35); clip-path: polygon(2% 0, 98% 0, 100% 50%, 98% 100%, 2% 100%, 0 50%);
+  background: linear-gradient(90deg, rgba(25,40,70,.7), #0b0d12 30%, #0b0d12 70%, rgba(70,40,15,.7)); }
+.cy .side { flex: 1; display: flex; align-items: center; gap: 22px; padding: 0 50px; font-size: 30px; font-style: italic; line-height: 1; }
+.cy .r { justify-content: flex-end; text-align: right; }
+.cy .mono { font-size: 40px; font-weight: 900; font-style: normal; }
+.cy .s { width: 120px; display: grid; place-items: center; font-size: 56px; font-weight: 800; }
+.cy .sb { background: linear-gradient(#2f7bff, #1446b8); clip-path: polygon(18% 0, 100% 0, 82% 100%, 0 100%); }
+.cy .so { background: linear-gradient(#ffa13a, #c4610c); clip-path: polygon(18% 0, 100% 0, 82% 100%, 0 100%); }
+.cy .clock { width: 200px; display: grid; place-items: center; font-size: 50px; font-weight: 700; }
+.cy .g { margin: 6px auto 0; width: 260px; text-align: center; font-size: 14px; font-weight: 700; letter-spacing: .18em; padding: 5px 0;
+  border: 1px solid rgba(255,255,255,.25); clip-path: polygon(0 0, 100% 0, 92% 100%, 8% 100%); }
+</style></head><body>
+<div class="head"><div class="kicker">New in beta 2</div><div class="title">A broadcast <b>scoreboard</b> in the match</div>
+<div class="sub">Your career's teams, colours, series and competition. Three designs, "Automatic" picks one per event.</div></div>
+<div class="rows">
+ <div class="pro"><div class="ev cap">Major 2 &nbsp;//&nbsp; Upper bracket semifinal &nbsp;//&nbsp; Bo7</div>
+  <div class="bar"><div class="side b"><div class="mono">SF</div><span class="cap">Skyforge</span></div><div class="s sb">2</div><div class="clock">3:22</div><div class="s so">1</div><div class="side o"><span class="cap">Ember Unit</span><div class="mono">EU</div></div></div>
+  <div class="under"><div class="dots"><i class="vb"></i><i class="vb"></i><i></i><i></i></div><span>GAME 4 / BO7</span><div class="dots"><i class="vo"></i><i></i><i></i><i></i></div></div>
+  <div class="lbl">ESPORTS PRO</div></div>
+ <div><div class="min"><div class="side"><div class="mono">SF</div><span class="cap">Skyforge</span></div><div class="s">2</div><div class="clock">3:22</div><div class="s">1</div><div class="side r"><span class="cap">Ember Unit</span><div class="mono">EU</div></div><div class="g">GAME 4 / BO7</div></div>
+  <div class="lbl" style="margin-top:40px">MINIMAL BROADCAST</div></div>
+ <div class="cy"><div class="ev cap">Open 3 &nbsp;//&nbsp; Grand final</div>
+  <div class="bar"><div class="side"><div class="mono">SF</div><span class="cap">Sky<br>forge</span></div><div class="s sb">2</div><div class="clock">3:22</div><div class="s so">1</div><div class="side r"><span class="cap">Ember<br>Unit</span><div class="mono">EU</div></div></div>
+  <div class="g">GAME 4 / BO7</div><div class="lbl">CYBER TOURNAMENT</div></div>
+</div>
+<div class="foot">Fictional teams. Drawn by BoostHub's BakkesMod plugin over Rocket League's own scorebug.</div>
+</body></html>
