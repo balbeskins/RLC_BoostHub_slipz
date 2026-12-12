@@ -249,6 +249,19 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.2] – Auto updates, new scoreboard, career settings (2026-12-12)
+
+Install it once over beta 1 (unpack, `Install.bat`): saves, settings and plugins stay. From this version on BoostHub updates itself.
+
+- **Automatic updates:** BoostHub finds new versions on GitHub, downloads only the parts that changed and puts them in at the next start; bottom left shows what is going on. On or off in the setup and under Settings → Updates (**Check now** there too).
+- **New scoreboard in the match:** three designs (**Esports Pro**, **Minimal Broadcast**, **Cyber Tournament**) with your career's team names, logos and colours, the clock, the series and the competition. "Automatic" picks by competition. Ranked shows Blue vs Orange, Kick Off your two clubs. Settings → Auto-Presets → Rocket League → "Scoreboard in the match". Needs the BakkesMod plugin.
+- **Career settings (new plugin):** change **difficulty**, **series length**, **bot system** and **match length** at any time, no new career and no save editing. Match length **1, 2, 3, 4, 5, 10 or 20 minutes**, separately for career, ranked and tournaments if you like.
+- **Search** at the top of the settings page.
+- **Fixed:** after a series the hub flashed up and fell behind Rocket League again; in 1v1 Rocket League now comes to the front once the match is loaded.
+- Beta: please report bugs as GitHub issues with `Documents\RL Career Core\logs\core.log`.
+
+---
+
 ## [0.2.0-beta.1] – First public beta (2026-12-12)
 
 The first build to download: everything under "In Progress" above that is marked built or done is in it.

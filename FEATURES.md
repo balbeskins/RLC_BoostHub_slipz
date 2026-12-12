@@ -36,6 +36,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Language packs.** New languages as a plugin; "Create language pack" exports all texts for translation.
 - 📋 **Italian and Polish.** Complete and translated by people, no machine translation.
 - ✅ **BoostHub updates** from inside the game.
+- ✅ **Automatic updates.** New versions from GitHub, only the changed parts (system, pictures, single plugins), checked file by file, put in at the next start; notice bottom left. Can be switched off.
+- ✅ **Settings search.** Find any setting by name, description, plugin or choice, in German or English.
 - 📋 **Plugin browser.** Find, install and update plugins right in the game.
 - 📋 **Save backups** with restore in the menu.
 
@@ -228,6 +230,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - Editor right in Rocket League (BakkesMod plugin), with a live look on the real car in freeplay. *(live look in game not tested yet)*
   - "Your car" on the home screen, in the match preview and in Kick Off.
 - 🛠️ **Play as a pro** 👤. Start the player career as a real pro of your club.
+- ✅ **New scoreboard.** Esports Pro, Minimal Broadcast or Cyber Tournament at the top of the match, with the career's teams, logos, colours, series and competition; "Automatic" picks by competition. Drawn over Rocket League's own (BakkesMod plugin).
+- ✅ **Career settings.** Difficulty, series length, bot system and match length (1 to 20 minutes; career, ranked and tournaments separately) at any time.
 - 🛠️ **In-game notices without a box.** Forfeit, forfeit offer and kickoff hold as plain text under the scoreboard, or at one of eight spots of your choice ("Notices in the match").
 - 📋 **Timeouts with tactics.** A timeout gets a real purpose:
   - a one-minute countdown;
