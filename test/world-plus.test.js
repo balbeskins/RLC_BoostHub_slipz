@@ -1,0 +1,878 @@
+"use strict";
+
+// "World plus" (world-plus): packs, the merge into the game's real data, ratings, the open qualifier,
+// and the Liquipedia pack builder's parser (on small made-up wikitext files, no network).
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { validateManifest } = require("../core/kernel/manifest");
+const packs = require("../core/plugins/world-plus/lib/packs");
+const { mergeWorld, buildIndex, yHandle } = require("../core/plugins/world-plus/lib/merge");
+const rating = require("../core/plugins/world-plus/lib/rating");
+const { qualifierField, missedStreaks, rememberedField } = require("../core/plugins/world-plus/lib/qualifier");
+const util = require("../core/plugins/world-plus/lib/util");
+const LP = require("../scripts/liquipedia-pack");
+
+const PLUGIN = path.join(__dirname, "..", "core", "plugins", "world-plus");
+const FIX = path.join(__dirname, "fixtures", "liquipedia");
+const wiki = (name) => fs.readFileSync(path.join(FIX, name + ".wikitext"), "utf8");
+const ON_DATE = "2026-10-01";
+const ART = "a".repeat(20);
+const PLACEHOLDER_LOGO = "b".repeat(20);
+const SILHOUETTE = "c".repeat(20);
+
+// ------------------------------------------------------------------------------------------------ helpers
+
+function deepFreeze(o) {
+  if (o && typeof o === "object" && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const v of Object.values(o)) deepFreeze(v);
+  }
+  return o;
+}
+
+const team = (name, strength, players, extra = {}) => ({ name, strength, logo: fold(name) + ".png", players: players.map((n) => ({ name: n })), ...extra });
+const fold = util.fold;
+
+/** a small copy of the game's real data: two regions */
+function hubReal() {
+  return {
+    season: 2026,
+    fetched: "2026-01-01",
+    regions: [
+      {
+        id: "eu",
+        name: "Europe",
+        teams: [
+          team("Team Vitality", 92, ["zen", "ExoTiiK", "stizzy"]),
+          team("Team Heretics", 80, ["H1", "H2", "H3"]),
+          team("Geekay Esports", 70, ["Breezi", "G1", "G2"]),
+          team("Ghost Org", 66, ["Gh1", "Gh2", "Gh3"]),
+          team("PCS Stride", 64, ["P1", "P2", "P3"]),
+          team("My Club", 60, ["Me1", "Me2", "Me3"], { custom: true, origName: "My Club", logo: "custom:" + "d".repeat(20) }),
+        ],
+      },
+      {
+        id: "na",
+        name: "North America",
+        teams: [team("NA One", 85, ["N1", "N2", "N3"]), team("NA Two", 75, ["N4", "N5", "N6"])],
+      },
+    ],
+  };
+}
+
+/** a pack the way the plugin uses it: checked, with where it came from */
+function entry(raw, file) {
+  const r = packs.validatePack(raw, { file: file || raw.manifest.id + ".json" });
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  return { pack: r.pack, file: file || raw.manifest.id + ".json", assetDir: path.join(os.tmpdir(), "wp-none", raw.manifest.id), source: "test" };
+}
+
+const SOURCE = { name: "Test data", licence: "CC0-1.0", attribution: "Made up for the tests." };
+
+function rlPack() {
+  return {
+    format: "rlc-world-pack",
+    formatVersion: 1,
+    manifest: { id: "rl-test", name: { de: "Test", en: "Test" }, category: "rl-active", version: "1.0.0", date: "2026-06-01", source: SOURCE },
+    orgs: [
+      { name: "Team Vitality", region: "eu", colors: ["#FFFF00", "#000000"], roster: ["zen", "ExoTiiK", "NewGuy"], coach: "Ced" },
+      { name: "Ghost Org", region: "eu", status: "disbanded" },
+      { name: "Nova Esports", region: "eu", tier: 1, results: [{ tier: 1, place: 1, event: "Made-up Major" }], roster: ["Alpha", "Bravo", "Charlie"], socials: { twitter: "https://twitter.com/NovaEsports" } },
+      { name: "Kilo Gaming", region: "Europe", tier: 3, roster: ["K1", "K2", "K3"] },
+      { name: "Lost Squad", region: "eu", tier: 2, roster: ["L1"] },
+      { name: "My Club", region: "eu", roster: ["Alpha", "Bravo", "Charlie"] },
+    ],
+    players: [
+      { handle: "NewGuy", born: "2006-05-01", nation: "France", socials: { y: "NewGuyRL" }, followers: 12345 },
+      { handle: "Alpha", born: "2005-03-14", team: "Nova Esports" },
+      { handle: "Bravo", team: "Nova Esports" },
+      { handle: "Charlie", age: 20, team: "Nova Esports" },
+      { handle: "K1", age: 20, team: "Kilo Gaming" },
+      { handle: "K2", age: 20, team: "Kilo Gaming" },
+      { handle: "K3", age: 20, team: "Kilo Gaming" },
+      { handle: "L1", age: 20, team: "Lost Squad" },
+      { handle: "Freebie", age: 20 },
+      { handle: "Lonely", age: 20 },
+      { handle: "Oldtimer", born: "1996-11-02", status: "retired" },
+      { handle: "Streamy", status: "creator", role: "creator", socials: { twitter: "@StreamyTV" } },
+      { handle: "Ced", role: "coach" },
+    ],
+    staff: [{ name: "Mia Manager", role: "manager", team: "Kilo Gaming" }],
+  };
+}
+
+function correctionsPack() {
+  return JSON.parse(fs.readFileSync(path.join(PLUGIN, "packs", "rl-corrections.json"), "utf8"));
+}
+
+function fortnitePack() {
+  return {
+    format: "rlc-world-pack",
+    manifest: { id: "fn-test", name: "Fortnite test", category: "fortnite", version: "1", date: "2026-06-01", source: SOURCE },
+    orgs: [{ name: "FN Squad", region: "na", tier: 2, roster: ["Fn1", "Fn2", "Fn3"] }],
+    players: [
+      { handle: "Fn1", age: 22, team: "FN Squad" },
+      { handle: "Fn2", age: 22, team: "FN Squad" },
+      { handle: "Fn3", age: 22, team: "FN Squad" },
+      { handle: "FnSolo", age: 22 },
+    ],
+  };
+}
+
+const BASE_OPTS = {
+  onDate: ON_DATE,
+  art: () => ART,
+  placeholderLogo: PLACEHOLDER_LOGO,
+  silhouette: SILHOUETTE,
+};
+const allPacks = () => [entry(rlPack()), entry(correctionsPack())];
+const findTeam = (real, name) => real.regions.flatMap((r) => r.teams).find((t) => t.name === name);
+const names = (t) => t.players.map((p) => p.name);
+
+// ------------------------------------------------------------------------------------------------ plugin files
+
+test("plugin.json is a valid plugin with German and English texts, off by default", () => {
+  const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN, "plugin.json"), "utf8"));
+  const { errors } = validateManifest(raw);
+  assert.deepEqual(errors, []);
+  assert.equal(raw.id, "world-plus");
+  assert.equal(raw.defaultEnabled, false);
+  assert.ok(raw.provides.includes("world-plus"));
+  for (const s of raw.settings) {
+    assert.ok(s.label && s.label.de && s.label.en, `label of ${s.key}`);
+  }
+  // every category has its switch
+  for (const c of packs.CATEGORIES) assert.ok(raw.settings.some((s) => s.key === "cat." + c.id), c.id);
+});
+
+test("no sharp s in the plugin's texts (Swiss German: ss)", () => {
+  const sharp = String.fromCharCode(223);
+  const files = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.(js|json|md)$/.test(e.name)) files.push(f);
+    }
+  };
+  walk(PLUGIN);
+  files.push(path.join(__dirname, "..", "scripts", "liquipedia-pack.js"));
+  for (const f of files) assert.equal(fs.readFileSync(f, "utf8").includes(sharp), false, f);
+});
+
+test("the pack builder has no e-mail address in it (the contact is given at run time)", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "scripts", "liquipedia-pack.js"), "utf8");
+  assert.equal(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(src), false);
+});
+
+// ------------------------------------------------------------------------------------------------ packs
+
+test("validatePack: the shipped corrections pack is fine", () => {
+  const r = packs.validatePack(correctionsPack(), { file: "rl-corrections.json" });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.pack.manifest.priority, 10);
+  const heretics = r.pack.orgs.find((o) => o.name === "Team Heretics");
+  assert.equal(heretics.badLogo, true);
+  assert.equal(heretics.statusGiven, false);
+  const breezi = r.pack.players.find((p) => p.handle === "Breezi");
+  assert.equal(breezi.status, "creator");
+});
+
+test("validatePack: errors stop a pack, each in German and English", () => {
+  const bad = packs.validatePack({ format: "something", manifest: { id: "X", category: "cars" } }, { file: "bad.json" });
+  assert.equal(bad.ok, false);
+  const codes = bad.errors.map((e) => e.code).sort();
+  assert.deepEqual(codes, ["category", "format", "id", "name", "source"]);
+  for (const e of bad.errors) assert.ok(e.de && e.en && e.where === "bad.json");
+  assert.equal(packs.validatePack(null).ok, false);
+  assert.equal(packs.validatePack([]).errors[0].code, "not-object");
+  assert.equal(packs.validatePack({ format: "rlc-world-pack" }).errors.some((e) => e.code === "manifest"), true);
+  const newer = packs.validatePack({ format: "rlc-world-pack", formatVersion: 99, manifest: { id: "ok-id", name: "n", category: "custom", source: SOURCE } });
+  assert.equal(newer.errors.some((e) => e.code === "format-version"), true);
+  const empty = packs.validatePack({ format: "rlc-world-pack", manifest: { id: "ok-id", name: "n", category: "custom", date: "2026-01-01", source: SOURCE } });
+  assert.equal(empty.ok, false);
+  assert.equal(empty.errors[0].code, "empty");
+});
+
+test("validatePack: bad entries are left out with a warning, the rest is used", () => {
+  const r = packs.validatePack(
+    {
+      format: "rlc-world-pack",
+      manifest: { id: "warn-test", name: "w", category: "custom", version: "1", source: { name: "me", licence: "CC0-1.0" } },
+      orgs: [
+        { name: "Good Org", region: "Europe", tag: "gdo", colors: ["#112233", "#445566"], logo: "logos/good.png" },
+        { name: "Good Org" },
+        { name: "Bad Status", status: "maybe" },
+        { name: "Nowhere", region: "Atlantis" },
+        { name: "Escape", logo: "../../evil.png", logoCredit: { licence: "CC0-1.0" } },
+        { name: "Big", roster: ["a", "b", "c", "d", "e", "f", "g", "h"] },
+        "not an org",
+      ],
+      players: [
+        { handle: "p1", born: "2001-02-30", rating: 150 },
+        { handle: "P1" },
+        { handle: "p2", status: "sleeping" },
+        { handle: "p3", role: "goalie" },
+        { handle: "p4", photo: "photos/p4.jpg" },
+        { handle: "p5", photo: "photos/p5.png", photoCredit: { license: "CC-BY-4.0", author: "Someone" } },
+        {},
+      ],
+      staff: [{ name: "Coach C" }, { role: "coach" }],
+    },
+    { file: "w.json" }
+  );
+  assert.equal(r.ok, true);
+  const codes = new Set(r.warnings.map((w) => w.code));
+  for (const c of ["attribution", "date", "org-logo-credit", "org-twice", "org-status", "org-region", "org-logo", "org-roster", "org", "player-born", "player-rating", "player-twice", "player-status", "player-role", "player-photo-credit", "player-handle", "staff", "roster-unknown"]) {
+    assert.ok(codes.has(c), "warning " + c);
+  }
+  const good = r.pack.orgs.find((o) => o.name === "Good Org");
+  assert.equal(good.region, "eu");
+  assert.equal(good.tag, "GDO");
+  assert.deepEqual(good.colors, ["#112233", "#445566"]);
+  assert.equal(good.logo, null, "a logo without a licence is not shown");
+  assert.equal(r.pack.orgs.find((o) => o.name === "Nowhere").region, null);
+  assert.equal(r.pack.orgs.find((o) => o.name === "Escape").logo, null);
+  assert.equal(r.pack.orgs.find((o) => o.name === "Big").roster.length, 7);
+  assert.deepEqual(r.pack.players.map((p) => p.handle), ["p1", "p4", "p5"]);
+  const p1 = r.pack.players[0];
+  assert.equal(p1.born, null);
+  assert.equal(p1.rating, null);
+  assert.equal(r.pack.players[1].photo, null);
+  assert.equal(r.pack.players[2].photo, "photos/p5.png");
+  assert.equal(r.pack.players[2].photoCredit.licence, "CC-BY-4.0");
+  assert.deepEqual(r.pack.staff, [{ name: "Coach C", role: "coach", team: null, nation: null }]);
+});
+
+test("loadPacks: built-in and user folders, priorities, broken files and missing pictures", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "wp-packs-"));
+  const builtin = path.join(base, "builtin");
+  const user = path.join(base, "user");
+  fs.mkdirSync(builtin);
+  fs.mkdirSync(user);
+  const pack = (id, priority, extra = {}) => ({
+    format: "rlc-world-pack",
+    manifest: { id, name: id, category: "custom", version: "1", date: "2026-01-01", priority, source: SOURCE },
+    players: [{ handle: id + "-player" }],
+    ...extra,
+  });
+  fs.writeFileSync(path.join(builtin, "a-pack.json"), JSON.stringify(pack("a-pack", 5)));
+  fs.writeFileSync(path.join(builtin, "b-pack.json"), JSON.stringify(pack("b-pack", 0)));
+  fs.writeFileSync(path.join(user, "broken.json"), "{ not json");
+  fs.writeFileSync(path.join(user, "nocat.json"), JSON.stringify({ ...pack("nocat", 0), manifest: { ...pack("nocat", 0).manifest, category: "cars" } }));
+  fs.writeFileSync(path.join(user, "notes.txt"), "not a pack");
+  const withPics = pack("pics", 0, {
+    players: [
+      { handle: "Has", photo: "photos/has.png", photoCredit: { licence: "CC0-1.0" } },
+      { handle: "Hasnt", photo: "photos/hasnt.png", photoCredit: { licence: "CC0-1.0" } },
+    ],
+  });
+  fs.writeFileSync(path.join(user, "pics.json"), JSON.stringify(withPics));
+  fs.mkdirSync(path.join(user, "pics", "photos"), { recursive: true });
+  fs.writeFileSync(path.join(user, "pics", "photos", "has.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  // the user's pack with the same id as a built-in one replaces it
+  fs.writeFileSync(path.join(user, "b-pack.json"), JSON.stringify(pack("b-pack", 0, { players: [{ handle: "user-b" }] })));
+
+  const { packs: list, problems } = packs.loadPacks([
+    { path: builtin, source: "builtin" },
+    { path: user, source: "user" },
+    { path: path.join(base, "missing"), source: "user" },
+  ]);
+  assert.deepEqual(list.map((e) => e.pack.manifest.id), ["b-pack", "pics", "a-pack"]);
+  const b = list.find((e) => e.pack.manifest.id === "b-pack");
+  assert.equal(b.source, "user");
+  assert.equal(b.pack.players[0].handle, "user-b");
+  assert.equal(b.assetDir, path.join(user, "b-pack"));
+  const pics = list.find((e) => e.pack.manifest.id === "pics").pack;
+  assert.equal(pics.players.find((p) => p.handle === "Has").photo, "photos/has.png");
+  assert.equal(pics.players.find((p) => p.handle === "Hasnt").photo, null);
+  const byFile = (n) => problems.find((p) => path.basename(p.file) === n);
+  assert.equal(byFile("broken.json").errors[0].code, "json");
+  assert.equal(byFile("nocat.json").errors[0].code, "category");
+  assert.ok(byFile("pics.json").warnings.some((w) => w.code === "pictures-missing"));
+  assert.ok(byFile("b-pack.json").warnings.some((w) => w.code === "pack-twice"));
+  assert.equal(problems.some((p) => /notes\.txt$/.test(p.file)), false);
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+test("categories: RL packs feed legends and creators; only present categories are offered", () => {
+  assert.equal(packs.playerCategory("rl-active", { status: "creator" }), "creators");
+  assert.equal(packs.playerCategory("rl-active", { status: "active", role: "creator" }), "creators");
+  assert.equal(packs.playerCategory("rl-active", { status: "retired" }), "rl-legends");
+  assert.equal(packs.playerCategory("rl-legends", { status: "inactive" }), "rl-legends");
+  assert.equal(packs.playerCategory("rl-active", { status: "active" }), "rl-active");
+  assert.equal(packs.playerCategory("football", { status: "retired" }), "football");
+  assert.deepEqual(packs.categoriesPresent([entry(rlPack())]), ["rl-active", "rl-legends", "creators"]);
+  assert.deepEqual(packs.categoriesPresent([entry(fortnitePack())]), ["fortnite"]);
+});
+
+test("safeImagePath keeps pictures inside the pack folder", () => {
+  assert.equal(packs.safeImagePath("logos/a.png"), "logos/a.png");
+  assert.equal(packs.safeImagePath("logos\\a.JPG"), "logos/a.JPG");
+  for (const bad of ["../a.png", "/a.png", "C:/a.png", "a.gif", "logos//a.png", "", null]) assert.equal(packs.safeImagePath(bad), null, String(bad));
+});
+
+// ------------------------------------------------------------------------------------------------ merge
+
+test("merge never changes the game's real data", () => {
+  const real = deepFreeze(hubReal());
+  const before = JSON.stringify(real);
+  const { real: out } = mergeWorld(real, allPacks(), { ...BASE_OPTS, categories: ["rl-active", "rl-legends", "creators"] });
+  assert.equal(JSON.stringify(real), before);
+  assert.notEqual(out, real);
+  assert.notEqual(out.regions[0], real.regions[0]);
+});
+
+test("merge corrects an org of the game: roster, colours, coach; the left-out pro becomes a free agent", () => {
+  const { real: out, report } = mergeWorld(hubReal(), allPacks(), { ...BASE_OPTS, categories: ["rl-active"] });
+  const vit = findTeam(out, "Team Vitality");
+  assert.deepEqual(names(vit), ["zen", "ExoTiiK", "NewGuy"]);
+  assert.deepEqual(vit.players[0], { name: "zen" }, "the game's own pro keeps the game's entry");
+  const ng = vit.players[2];
+  assert.equal(ng.custom, true);
+  assert.equal(ng.customId, "wp:rl-test:newguy");
+  assert.equal(ng.age, 20);
+  assert.equal(ng.nation, "France");
+  // anchored on the club's strength (92), 20 years old: 92, room to grow +6
+  assert.equal(ng.rating, 92);
+  assert.equal(ng.potential, 98);
+  assert.equal(ng.photo, "custom:" + SILHOUETTE, "no photo in the pack: the silhouette");
+  assert.deepEqual(vit.colors, ["#ffff00", "#000000"]);
+  assert.equal(vit.coach, "Ced");
+  assert.equal(vit.logo, fold("Team Vitality") + ".png", "the game's logo stays");
+  const corr = report.corrected.find((c) => c.name === "Team Vitality");
+  assert.ok(corr.changes.includes("roster") && corr.changes.includes("colours") && corr.changes.includes("coach"));
+  assert.deepEqual(report.dropped.filter((d) => d.from === "Team Vitality").map((d) => d.name), ["stizzy"]);
+  const fa = out.customFreeAgents.find((p) => p.name === "stizzy");
+  assert.ok(fa, "stizzy is a free agent");
+  assert.equal(fa.rating, 90);
+  assert.equal(fa.custom, true);
+});
+
+test("merge: creators leave pro rosters; wrong and missing logos get the placeholder", () => {
+  const { real: out, report } = mergeWorld(hubReal(), allPacks(), {
+    ...BASE_OPTS,
+    categories: ["rl-active"],
+    logoExists: (file) => file !== fold("PCS Stride") + ".png",
+  });
+  const gk = findTeam(out, "Geekay Esports");
+  assert.equal(names(gk).includes("Breezi"), false);
+  assert.ok(gk.players.length >= 3);
+  // a free pack player from the same region first (L1: his org has too few players to be added)
+  assert.ok(names(gk).includes("L1"));
+  assert.deepEqual(report.creators, [{ name: "Breezi", from: "Geekay Esports" }]);
+  const her = findTeam(out, "Team Heretics");
+  assert.equal(her.logo, "custom:" + PLACEHOLDER_LOGO);
+  assert.equal(her.custom, true);
+  assert.equal(her.origName, "Team Heretics");
+  assert.deepEqual(names(her), ["H1", "H2", "H3"], "no roster in the pack: the game's players stay");
+  const pcs = findTeam(out, "PCS Stride");
+  assert.equal(pcs.logo, "custom:" + PLACEHOLDER_LOGO, "PCS Stride: wrong logo in the corrections pack (and its file is missing)");
+  const na = findTeam(out, "NA One");
+  assert.equal(na.logo, fold("NA One") + ".png");
+});
+
+test("merge: an org that no longer exists is replaced by a pack org of the same region", () => {
+  const { real: out, report } = mergeWorld(hubReal(), allPacks(), { ...BASE_OPTS, categories: ["rl-active"] });
+  assert.deepEqual(report.replaced, [{ from: "Ghost Org", to: "Nova Esports", region: "eu" }]);
+  assert.equal(findTeam(out, "Ghost Org"), undefined);
+  const nova = findTeam(out, "Nova Esports");
+  assert.deepEqual(names(nova), ["Alpha", "Bravo", "Charlie"]);
+  assert.equal(nova.custom, true);
+  assert.equal(nova.origName, null);
+  assert.equal(nova.logo, "custom:" + PLACEHOLDER_LOGO);
+  // tier 1 (84) + a major win (+8) = 92; Alpha is 21 on the start day
+  const alpha = nova.players[0];
+  assert.equal(alpha.age, 21);
+  assert.equal(alpha.rating, 92);
+  assert.equal(alpha.potential, 97);
+  assert.equal(nova.strength, 92);
+  // the old org's players are free agents
+  for (const n of ["Gh1", "Gh2", "Gh3"]) assert.ok(out.customFreeAgents.some((p) => p.name === n), n);
+});
+
+test("merge: expand mode adds orgs to existing regions; fix mode adds nothing", () => {
+  const expand = mergeWorld(hubReal(), allPacks(), { ...BASE_OPTS, categories: ["rl-active"] });
+  const eu = expand.real.regions.find((r) => r.id === "eu");
+  assert.equal(eu.teams.length, 7);
+  const kilo = findTeam(expand.real, "Kilo Gaming");
+  assert.ok(kilo);
+  assert.deepEqual(names(kilo), ["K1", "K2", "K3"]);
+  // tier 3: 66
+  assert.equal(kilo.strength, 66);
+  assert.equal(kilo.custom, true);
+  assert.equal("colors" in kilo, false, "no colours in the pack: the game picks them");
+  assert.equal(kilo.coach, undefined);
+  assert.deepEqual(expand.report.added, [{ name: "Kilo Gaming", region: "eu", strength: 66 }]);
+  assert.equal(findTeam(expand.real, "Lost Squad"), undefined, "an org with fewer than 3 players is not added");
+  assert.equal(expand.real.regions.length, 2, "no new regions");
+  assert.ok(expand.real.customFreeAgents.some((p) => p.name === "Lonely"));
+  assert.ok(expand.real.customFreeAgents.some((p) => p.name === "Freebie"));
+
+  const fix = mergeWorld(hubReal(), allPacks(), { ...BASE_OPTS, categories: ["rl-active"], mode: "fix" });
+  assert.equal(fix.real.regions.find((r) => r.id === "eu").teams.length, 6);
+  assert.equal(findTeam(fix.real, "Kilo Gaming"), undefined);
+  assert.ok(findTeam(fix.real, "Nova Esports"), "fix mode still replaces orgs that no longer exist");
+  assert.equal((fix.real.customFreeAgents || []).some((p) => p.name === "Lonely"), false);
+});
+
+test("merge: maxPerRegion is kept", () => {
+  const real = hubReal();
+  const eu = real.regions[0];
+  for (let i = 0; eu.teams.length < 16; i++) eu.teams.push(team("Filler " + i, 60, ["f" + i + "a", "f" + i + "b", "f" + i + "c"]));
+  const { real: out, report } = mergeWorld(real, allPacks(), { ...BASE_OPTS, categories: ["rl-active"], maxPerRegion: 16 });
+  assert.equal(out.regions[0].teams.length, 16);
+  assert.deepEqual(report.added, []);
+  assert.equal(report.replaced.length, 1);
+});
+
+test("merge: the clubs of the player's own world stay as they are", () => {
+  const real = hubReal();
+  const { real: out } = mergeWorld(real, allPacks(), { ...BASE_OPTS, categories: ["rl-active"] });
+  assert.deepEqual(findTeam(out, "My Club"), findTeam(real, "My Club"));
+  const off = mergeWorld(hubReal(), allPacks(), { ...BASE_OPTS, categories: ["rl-active"], respectCustom: false });
+  assert.notDeepEqual(names(findTeam(off.real, "My Club")), ["Me1", "Me2", "Me3"]);
+});
+
+test("merge: free agents of the packs, without the game's own, capped, the best first", () => {
+  const { real: out } = mergeWorld(hubReal(), allPacks(), {
+    ...BASE_OPTS,
+    categories: ["rl-active"],
+    hubFreeAgents: [{ handle: "Lonely", rating: 70 }],
+  });
+  assert.equal(out.customFreeAgents.some((p) => p.name === "Lonely"), false, "the game has him already");
+  assert.equal(out.customFreeAgents.some((p) => p.name === "Ced"), false, "coaches are not players");
+  assert.equal(out.customFreeAgents.some((p) => p.name === "Oldtimer"), false, "legends are off");
+  assert.equal(out.customFreeAgents.some((p) => p.name === "Streamy"), false, "creators are off");
+  const ratings = out.customFreeAgents.map((p) => p.rating);
+  assert.deepEqual(ratings, ratings.slice().sort((a, b) => b - a));
+
+  const capped = mergeWorld(hubReal(), allPacks(), { ...BASE_OPTS, categories: ["rl-active"], maxFreeAgents: 2 });
+  assert.equal(capped.real.customFreeAgents.length, 2);
+  assert.equal(capped.report.freeAgents, 2);
+  const none = mergeWorld(hubReal(), allPacks(), { ...BASE_OPTS, categories: ["rl-active"], freeAgents: false, dropped: "remove" });
+  assert.equal(none.real.customFreeAgents, undefined);
+
+  const existing = hubReal();
+  existing.customFreeAgents = [{ name: "Old FA", custom: true, rating: 60 }];
+  const kept = mergeWorld(existing, allPacks(), { ...BASE_OPTS, categories: ["rl-active"] });
+  assert.equal(kept.real.customFreeAgents[0].name, "Old FA");
+});
+
+test("merge: the category switches decide what comes in", () => {
+  const list = [...allPacks(), entry(fortnitePack())];
+  const rlOnly = mergeWorld(hubReal(), list, { ...BASE_OPTS, categories: ["rl-active"] });
+  assert.equal(findTeam(rlOnly.real, "FN Squad"), undefined);
+  assert.equal(rlOnly.real.customFreeAgents.some((p) => p.name === "FnSolo"), false);
+
+  const withFn = mergeWorld(hubReal(), list, { ...BASE_OPTS, categories: ["rl-active", "fortnite"] });
+  const fn = findTeam(withFn.real, "FN Squad");
+  assert.ok(fn);
+  assert.equal(withFn.real.regions.find((r) => r.id === "na").teams.includes(fn), true);
+  assert.ok(withFn.real.customFreeAgents.some((p) => p.name === "FnSolo"));
+
+  const legends = mergeWorld(hubReal(), list, { ...BASE_OPTS, categories: ["rl-active", "rl-legends", "creators"] });
+  const old = legends.real.customFreeAgents.find((p) => p.name === "Oldtimer");
+  assert.ok(old);
+  assert.equal(old.age, 29);
+  // retired, unknown tier (52) -8, 29 years -2 = 42 -> the lowest rating, 45; no room to grow
+  assert.equal(old.rating, 45);
+  assert.equal(old.potential, 45);
+  assert.ok(legends.real.customFreeAgents.some((p) => p.name === "Streamy"));
+  assert.equal(legends.real.customFreeAgents.some((p) => p.name === "Breezi"), false, "a pro of the game is never doubled");
+
+  const fnOnly = mergeWorld(hubReal(), list, { ...BASE_OPTS, categories: ["fortnite"] });
+  assert.deepEqual(names(findTeam(fnOnly.real, "Team Vitality")), ["zen", "ExoTiiK", "stizzy"], "RL packs off: the game's roster stays");
+  assert.ok(names(findTeam(fnOnly.real, "Geekay Esports")).includes("Breezi"), "RL packs off: their corrections are off too");
+});
+
+test("merge: a later pack changes only what it says", () => {
+  const big = rlPack();
+  big.players.push({ handle: "Breezi", name: "Real Name", nation: "Germany", socials: { y: "BreeziYT" } });
+  const list = [entry(big), entry(correctionsPack())];
+  const idx = buildIndex(list, ["rl-active", "creators"]);
+  const b = idx.players.get("breezi");
+  assert.equal(b.status, "creator");
+  assert.equal(b.name, "Real Name");
+  assert.equal(b.y, "BreeziYT");
+  assert.equal(b.pack, "rl-corrections");
+  const { report } = mergeWorld(hubReal(), list, { ...BASE_OPTS, categories: ["rl-active"] });
+  assert.deepEqual(report.creators.map((c) => c.name), ["Breezi"]);
+});
+
+test("merge: pack pictures come in through art keys", () => {
+  const raw = rlPack();
+  raw.orgs[2].logo = "logos/nova.png";
+  raw.orgs[2].logoCredit = { licence: "CC-BY-SA-4.0", author: "A" };
+  raw.players[1].photo = "photos/alpha.png";
+  raw.players[1].photoCredit = { licence: "CC0-1.0" };
+  const asked = [];
+  const { real: out } = mergeWorld(hubReal(), [entry(raw)], {
+    ...BASE_OPTS,
+    categories: ["rl-active"],
+    art: (e, rel) => (asked.push([e.pack.manifest.id, rel]), "e".repeat(20)),
+  });
+  const nova = findTeam(out, "Nova Esports");
+  assert.equal(nova.logo, "custom:" + "e".repeat(20));
+  assert.equal(nova.players[0].photo, "custom:" + "e".repeat(20));
+  assert.deepEqual(asked.sort(), [["rl-test", "logos/nova.png"], ["rl-test", "photos/alpha.png"]].sort());
+  const noPics = mergeWorld(hubReal(), [entry(raw)], { ...BASE_OPTS, categories: ["rl-active"], photos: false });
+  assert.equal(findTeam(noPics.real, "Nova Esports").players[0].photo, null);
+});
+
+test("merge: a pro who moves keeps his rating, fillers when the packs have nobody", () => {
+  const raw = rlPack();
+  raw.orgs.push({ name: "NA Two", region: "na", roster: ["N1", "N5", "N6"] });
+  raw.orgs.push({ name: "NA One", region: "na", status: "fake" });
+  raw.players = raw.players.filter((p) => !["Freebie", "Lonely"].includes(p.handle));
+  const { real: out, report } = mergeWorld(hubReal(), [entry(raw), entry(correctionsPack())], { ...BASE_OPTS, categories: ["rl-active"] });
+  const two = findTeam(out, "NA Two");
+  assert.deepEqual(names(two), ["N1", "N5", "N6"]);
+  assert.equal(two.players[0].baseStrength, 85, "N1 brings NA One's strength");
+  assert.ok(report.moved.some((m) => m.name === "N1" && m.from === "NA One" && m.to === "NA Two"));
+  assert.deepEqual(report.defunctKept, ["NA One"], "no pack org of NA can take its place");
+  // NA One keeps N2, N3 (N1 moved): one made-up player
+  const one = findTeam(out, "NA One");
+  assert.equal(one.players.length, 3);
+  assert.equal(one.players[2].customId, "wp:filler");
+  assert.equal(one.players[2].name, undefined, "the game names it");
+  assert.equal(report.fillers, 1);
+});
+
+test("merge: the game's data without regions is returned unchanged", () => {
+  const { real: out, report } = mergeWorld({ teams: [] }, allPacks(), BASE_OPTS);
+  assert.deepEqual(out, { teams: [] });
+  assert.equal(report.warnings.length, 1);
+});
+
+test("yHandle and the index for Y", () => {
+  assert.equal(yHandle({ twitter: "https://twitter.com/Some_One/status/1" }), "Some_One");
+  assert.equal(yHandle({ x: "@abc" }), "abc");
+  assert.equal(yHandle({ y: "a-very-long-handle-name-here" }), "averylonghandle");
+  assert.equal(yHandle({}), null);
+  const idx = buildIndex(allPacks(), ["rl-active"]);
+  assert.equal(idx.players.get("newguy").y, "NewGuyRL");
+  assert.equal(idx.players.get("newguy").followers, 12345);
+  assert.equal(idx.players.has("streamy"), false, "creators are off");
+  assert.equal(idx.orgs.get("novaesports").y, "NovaEsports");
+  assert.deepEqual(idx.staff.map((s) => s.name).sort(), ["Ced", "Mia Manager"]);
+});
+
+// ------------------------------------------------------------------------------------------------ ratings
+
+test("rating: the formula, step by step", () => {
+  const top = rating.deriveRating({ tier: 1, results: [{ tier: 1, place: 2 }], age: 21 });
+  assert.equal(top.rating, 90);
+  assert.equal(top.potential, 95);
+  assert.ok(top.basis.some((b) => /tier 1: 84/.test(b)) && top.basis.some((b) => /results \+6/.test(b)));
+
+  const sub = rating.deriveRating({ anchor: 80, role: "substitute", age: 30 });
+  assert.equal(sub.rating, 73);
+  assert.equal(sub.potential, 73);
+
+  const retired = rating.deriveRating({ tier: 2, status: "retired", age: 27 });
+  assert.equal(retired.rating, 65);
+  assert.equal(retired.potential, 65);
+
+  const creator = rating.deriveRating({ tier: 3, status: "creator", age: 22 });
+  assert.equal(creator.rating, 56);
+  assert.equal(creator.potential, 60);
+
+  const unknown = rating.deriveRating({});
+  assert.equal(unknown.rating, 52);
+  assert.equal(unknown.potential, 56);
+
+  assert.equal(rating.deriveRating({ tier: 5, status: "creator", age: 15 }).rating, 45, "never below 45");
+  assert.equal(rating.deriveRating({ anchor: 99, age: 21 }).rating, 95, "never above 95");
+  assert.equal(rating.deriveRating({ tier: 1, results: [{ tier: 1, place: 1 }], age: 20 }, { soften: (r) => r - 2 }).rating, 90);
+});
+
+test("rating: a pack's own rating is kept (40 to 99), potential never below the rating", () => {
+  assert.deepEqual(
+    [rating.deriveRating({ rating: 120 }).rating, rating.deriveRating({ rating: 120 }).potential],
+    [99, 99]
+  );
+  assert.equal(rating.deriveRating({ rating: 30 }).rating, 40);
+  assert.equal(rating.deriveRating({ rating: 70, potential: 60 }).potential, 70);
+  assert.equal(rating.deriveRating({ rating: 70, potential: 85 }).potential, 85);
+});
+
+test("rating: results bonus, age, room to grow, club strength", () => {
+  assert.equal(rating.resultBonus([]), 0);
+  assert.equal(rating.resultBonus([{ tier: 1, place: 1 }, { tier: 2, place: 3 }]), 8.5);
+  assert.equal(rating.resultBonus(Array.from({ length: 6 }, () => ({ tier: 1, place: 1 }))), 10);
+  assert.equal(rating.resultBonus([{ tier: 3, place: 9 }]), 0);
+  assert.equal(rating.resultPoints({ tier: 2, place: 8 }), 1.5);
+  assert.deepEqual([16, 17, 18, 22, 26, 28, 31, null].map((a) => rating.ageAdj(a)), [-3, -2, -1, 0, -1, -2, -4, 0]);
+  assert.deepEqual([15, 19, 25, 26, undefined, null].map((a) => rating.growthRoom(a)), [14, 8, 1, 0, 4, 4]);
+  assert.equal(rating.teamStrength([90, 80, 70, 10]), 80);
+  assert.equal(rating.teamStrength([]), 60);
+});
+
+// ------------------------------------------------------------------------------------------------ qualifier
+
+const qTeams = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, points: (n - i) * 10, last: 0, strength: 70 }));
+
+test("qualifier: 16 or fewer orgs all play", () => {
+  const r = qualifierField({ teams: qTeams(16), key: "e1" });
+  assert.equal(r.ids.length, 16);
+  assert.deepEqual(r.qualified, []);
+});
+
+test("qualifier: 17 to 24 orgs give a field of 16, the best direct, the user's club always in", () => {
+  for (let n = 17; n <= 24; n++) {
+    const teams = qTeams(n);
+    const r = qualifierField({ teams, key: "open-" + n, slots: 4, userTeamId: n });
+    assert.equal(r.ids.length, 16, `n=${n}`);
+    assert.equal(new Set(r.ids).size, 16, `n=${n}: no club twice`);
+    assert.ok(r.ids.includes(n), `n=${n}: the user's club (last in points) plays`);
+    assert.equal(r.direct.length, 12);
+    assert.equal(r.qualified.length, 4);
+    for (let id = 1; id <= 11; id++) assert.ok(r.direct.includes(id), `n=${n}: top ${id} direct`);
+    for (const id of r.ids) assert.ok(id >= 1 && id <= n);
+    // the same event gives the same field
+    assert.deepEqual(qualifierField({ teams: qTeams(n), key: "open-" + n, slots: 4, userTeamId: n }).ids, r.ids);
+  }
+});
+
+test("qualifier: clubs that missed opens move up, so nobody waits for ever", () => {
+  const n = 24;
+  // the last field: everyone but 13..24 of the qualifier pool, except club 24, which also missed the 7 before
+  const playedAll = qTeams(n).map((t) => t.id).filter((id) => id !== 24);
+  const history = Array.from({ length: 8 }, (_, i) => ({ key: "old" + i, ids: i === 7 ? playedAll : qTeams(16).map((t) => t.id) }));
+  assert.equal(missedStreaks(history, [24])[24], 8);
+  assert.equal(missedStreaks(history, [13])[13], 0);
+  const r = qualifierField({ teams: qTeams(n), key: "next", slots: 4, history });
+  // 70 + 3 x 8 = 94 at least, against at most 70 + 8 for the clubs that just played
+  assert.ok(r.qualified.includes(24));
+});
+
+test("qualifier: fair over a season (same strength: a club that missed 3 more opens is never left behind)", () => {
+  const memory = {};
+  const n = 22;
+  for (let e = 0; e < 30; e++) {
+    const key = "event-" + e;
+    let seen = null;
+    const ids = rememberedField(memory, "eu", key, (history) => {
+      const r = qualifierField({ teams: qTeams(n), key, slots: 4, history });
+      const pool = qTeams(n).map((t) => t.id).filter((id) => !r.direct.includes(id));
+      const streak = missedStreaks(history, pool);
+      for (const q of r.qualified) for (const id of pool) if (!r.ids.includes(id)) assert.ok(streak[id] < streak[q] + 3, `event ${e}: ${id} waited too long`);
+      seen = r.ids;
+      return r.ids;
+    });
+    assert.deepEqual(ids, seen);
+    assert.deepEqual(rememberedField(memory, "eu", key, () => assert.fail("asked twice")), ids, "the same event: the remembered field");
+  }
+  assert.equal(memory.eu.length, 8, "the last 8 fields are kept");
+});
+
+// ------------------------------------------------------------------------------------------------ util
+
+test("util: names, regions, dates", () => {
+  assert.equal(fold("Team Vitality!"), "teamvitality");
+  assert.equal(fold("Mötley " + String.fromCharCode(223) + "ø"), "motleysso");
+  assert.equal(util.regionId("Europe"), "eu");
+  assert.equal(util.regionId("Asia-Pacific"), "apac");
+  assert.equal(util.regionId("Middle East"), "mena");
+  assert.equal(util.regionId("Mars"), null);
+  assert.equal(util.ageOn("2005-03-14", "2026-03-13"), 20);
+  assert.equal(util.ageOn("2005-03-14", "2026-03-14"), 21);
+  assert.equal(util.ageOn("2005-02-30", "2026-01-01"), null);
+  assert.equal(util.yearsBetween("2024-01-01", "2026-06-01"), 2);
+  assert.match(util.artKey("x", "y"), /^[a-f0-9]{20}$/);
+  assert.equal(util.artKey("x", "y"), util.artKey("x", "y"));
+});
+
+// ------------------------------------------------------------------------------------------------ Liquipedia parser
+
+test("liquipedia: templates, markup and dates", () => {
+  const t = LP.findTemplates("{{A|x=1|{{B|y=[[l|t]]}}}}");
+  assert.deepEqual(t.map((x) => x.name), ["a", "b"]);
+  assert.equal(t[0].params.x, "1");
+  assert.equal(t[1].params.y, "[[l|t]]");
+  assert.equal(LP.stripMarkup("[[Alpha (player)|Alpha]]<ref>x</ref> '''bold''' {{flag|fr}}<!-- c -->"), "Alpha bold");
+  assert.equal(LP.parseDate("{{Birth date and age|2005|3|14}}"), "2005-03-14");
+  assert.equal(LP.parseDate("July 4, 2001"), "2001-07-04");
+  assert.equal(LP.parseDate("4 July 2001"), "2001-07-04");
+  assert.equal(LP.parseDate("2001-02-30"), null);
+  assert.equal(LP.parseDate(""), null);
+  assert.equal(LP.handleOf("https://x.com/Foo_Bar?lang=en"), "Foo_Bar");
+  assert.equal(LP.handleOf("@abc"), "abc");
+  assert.equal(LP.handleOf("bad!handle"), null);
+});
+
+test("liquipedia: player pages", () => {
+  const a = LP.parsePlayerPage(wiki("player-alpha"), "Alpha");
+  assert.equal(a.handle, "Alpha");
+  assert.equal(a.name, "Alex Example");
+  assert.equal(a.nation, "France");
+  assert.equal(a.born, "2005-03-14");
+  assert.equal(a.status, "active");
+  assert.equal(a.team, "Nova Esports");
+  assert.equal(a.image, "Alpha 2025.jpg");
+  assert.deepEqual(a.socials, { twitter: "AlphaRL", twitch: "alpharl" });
+  const s = LP.parsePlayerPage(wiki("player-streamy"), "Streamy");
+  assert.equal(s.status, "creator");
+  assert.equal(s.born, "2001-07-04");
+  assert.equal(s.socials.twitter, "StreamyTV");
+  const o = LP.parsePlayerPage(wiki("player-oldtimer"), "Oldtimer");
+  assert.equal(o.status, "retired");
+  assert.equal(o.born, "1996-11-02");
+  assert.equal(o.name, null);
+  assert.equal(LP.parsePlayerPage("no infobox here", "X"), null);
+});
+
+test("liquipedia: team pages and squads", () => {
+  const nova = LP.parseTeamPage(wiki("team-nova"), "Nova_Esports");
+  assert.equal(nova.name, "Nova Esports");
+  assert.equal(nova.region, "Europe");
+  assert.equal(nova.location, "France");
+  assert.equal(nova.coach, "Coachy");
+  assert.equal(nova.image, "Nova Esports logo.png");
+  assert.equal(nova.disbanded, null);
+  assert.deepEqual(nova.socials, { twitter: "NovaEsports" });
+  assert.deepEqual(nova.active.map((r) => r.id), ["Alpha", "Bravo", "Charlie"]);
+  assert.deepEqual(nova.substitutes.map((r) => r.id), ["Delta"]);
+  assert.deepEqual(nova.staff.map((r) => r.id), ["Coachy"]);
+  assert.deepEqual(nova.former.map((r) => r.id), ["Echo"]);
+  assert.deepEqual(nova.inactive, []);
+  assert.equal(nova.active[0].link, "Alpha (player)");
+  assert.equal(nova.active[0].flag, "fr");
+  assert.equal(nova.active[0].joindate, "2024-01-10");
+
+  const old = LP.parseTeamPage(wiki("team-oldguard"), "Old_Guard");
+  assert.equal(old.disbanded, "2024-05-02");
+  assert.deepEqual(old.active.map((r) => r.id), ["Foxtrot", "Golf"]);
+  assert.deepEqual(old.inactive.map((r) => r.id), ["Hotel"]);
+});
+
+test("liquipedia: tournament placements", () => {
+  const r = LP.parseEventPage(wiki("event-major"));
+  assert.deepEqual(r, [
+    { team: "Nova Esports", place: 1 },
+    { team: "Old Guard", place: 2 },
+    { team: "Kilo Gaming", place: 3 },
+    { team: "Lima", place: 3 },
+    { team: "Mike Esports", place: null },
+  ]);
+});
+
+test("liquipedia: only free pictures", () => {
+  const free = LP.parseLicence(wiki("file-free"));
+  assert.equal(free.free, true);
+  assert.equal(free.licence, "CC-BY-SA-4.0");
+  assert.equal(free.author, "Jane Photographer");
+  assert.equal(LP.parseLicence(wiki("file-logo")).free, false);
+  const meta = LP.parseLicence("", { LicenseShortName: { value: "CC BY 4.0" }, Artist: { value: "<a href='x'>Bob</a>" } });
+  assert.deepEqual([meta.free, meta.licence, meta.author], [true, "CC-BY-4.0", "Bob"]);
+  assert.equal(LP.parseLicence("", { LicenseShortName: { value: "CC BY-NC 4.0" } }).free, false);
+  assert.equal(LP.parseLicence("{{cc0}}").licence, "CC0-1.0");
+  assert.equal(LP.parseLicence("", null).free, false);
+  assert.equal(LP.parseLicence("Some text without any licence").free, false);
+});
+
+test("liquipedia: regions from the infobox or the country", () => {
+  assert.equal(LP.regionOf("Europe", null), "eu");
+  assert.equal(LP.regionOf("North America", "United States"), "na");
+  assert.equal(LP.regionOf("", "Brazil"), "sam");
+  assert.equal(LP.regionOf("", "Saudi Arabia"), "mena");
+  assert.equal(LP.regionOf("", "Germany"), "eu");
+  assert.equal(LP.regionOf("", "Atlantis"), null);
+  assert.equal(LP.countryRegion(LP.FLAGS.au), "oce");
+});
+
+test("liquipedia: the pack from parsed pages passes the plugin's check and merges", () => {
+  const teams = [LP.parseTeamPage(wiki("team-nova"), "Nova_Esports"), LP.parseTeamPage(wiki("team-oldguard"), "Old_Guard")];
+  const players = {
+    Alpha: LP.parsePlayerPage(wiki("player-alpha"), "Alpha"),
+    Streamy: LP.parsePlayerPage(wiki("player-streamy"), "Streamy"),
+    Oldtimer: LP.parsePlayerPage(wiki("player-oldtimer"), "Oldtimer"),
+  };
+  const events = [{ tier: 1, page: "Made-up_Major", results: LP.parseEventPage(wiki("event-major")) }];
+  const images = { "Alpha 2025.jpg": { file: "photos/alpha-2025.png", licence: "CC-BY-SA-4.0", author: "Jane Photographer", source: "https://liquipedia.net/commons/File:Alpha_2025.jpg" } };
+  const pack = LP.assemble({ teams, players, events, images, date: "2026-12-12" });
+
+  assert.equal(pack.manifest.id, "rl-liquipedia");
+  assert.equal(pack.manifest.version, "2026.12.12");
+  assert.equal(pack.manifest.source.licence, "CC-BY-SA 3.0");
+  assert.ok(pack.manifest.source.attribution);
+  assert.deepEqual(pack.orgs.map((o) => [o.name, o.status]), [["Nova Esports", "active"], ["Old Guard", "disbanded"]]);
+  const nova = pack.orgs[0];
+  assert.equal(nova.region, "eu");
+  assert.equal(nova.tier, 1);
+  assert.deepEqual(nova.results, [{ tier: 1, place: 1, event: "Made-up Major" }]);
+  assert.deepEqual(nova.roster, ["Alpha", "Bravo", "Charlie", "Delta"]);
+  assert.equal(nova.coach, "Coachy");
+  assert.equal(nova.logo, null, "the logo's licence is not known to be free");
+  assert.deepEqual(nova.socials, { y: "NovaEsports" });
+  assert.equal(pack.orgs[1].region, "na");
+  const p = (h) => pack.players.find((x) => x.handle === h);
+  assert.equal(p("Alpha").photo, "photos/alpha-2025.png");
+  assert.equal(p("Alpha").photoCredit.author, "Jane Photographer");
+  assert.equal(p("Alpha").born, "2005-03-14");
+  assert.equal(p("Bravo").nation, "Belgium");
+  assert.equal(p("Bravo").name, "Ben Example");
+  assert.equal(p("Delta").role, "substitute");
+  assert.equal(p("Streamy").role, "creator");
+  assert.equal(p("Oldtimer").status, "retired");
+  assert.equal(p("Echo"), undefined, "former players without a page are not in the pack");
+  assert.deepEqual(pack.staff, [{ name: "Coachy", role: "coach", team: "Nova Esports" }]);
+
+  const checked = packs.validatePack(JSON.parse(JSON.stringify(pack)), { file: "rl-liquipedia.json" });
+  assert.equal(checked.ok, true, JSON.stringify(checked.errors));
+  assert.equal(checked.warnings.some((w) => w.code === "roster-unknown"), false);
+
+  const e = { pack: checked.pack, file: "rl-liquipedia.json", assetDir: path.join(os.tmpdir(), "wp-none", "rl-liquipedia"), source: "test" };
+  const { real: out, report } = mergeWorld(hubReal(), [e], { ...BASE_OPTS, categories: ["rl-active"] });
+  assert.ok(findTeam(out, "Nova Esports"));
+  assert.ok(report.added.some((a) => a.name === "Nova Esports") || report.replaced.some((r) => r.to === "Nova Esports"));
+  assert.equal(findTeam(out, "Nova Esports").coach, "Coachy");
+});
+
+test("liquipedia: options, plan, user agent and cache (no network)", async () => {
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), "wp-lp-cache-"));
+  const o = LP.parseArgs(["--dry-run", "--contact", "someone", "--cache", cache, "--max-photos", "10", "--no-images", "--roster-players-only"]);
+  assert.equal(o.dryRun, true);
+  assert.equal(o.contact, "someone");
+  assert.equal(o.maxPhotos, 10);
+  assert.equal(o.images, false);
+  assert.equal(o.allPlayers, false);
+  assert.ok(o.events.some((e) => e.tier === 1) && o.events.some((e) => e.tier === 2));
+  assert.throws(() => LP.parseArgs(["--contact"]), /needs a value/);
+  assert.throws(() => LP.parseArgs(["--nope"]), /unknown option/);
+  const text = LP.plan(o);
+  assert.match(text, /dry run/);
+  assert.match(text, /contact: someone/);
+  assert.match(text, /no action=parse/);
+
+  const named = new LP.Client({ contact: "someone", cacheDir: cache });
+  assert.match(named.userAgent, /^BoostHub-PackBuilder\/[\d.]+ \(https:\/\/github\.com\/imikwy\/RLC_BoostHub; contact: someone\)$/);
+  // without --contact the project's page is the contact
+  const byDefault = LP.parseArgs(["--dry-run"]);
+  assert.equal(byDefault.contact, LP.HOMEPAGE);
+  assert.match(new LP.Client({ contact: byDefault.contact, cacheDir: cache }).userAgent, /^BoostHub-PackBuilder\/[\d.]+ \(https:\/\/github\.com\/imikwy\/RLC_BoostHub\)$/);
+  assert.match(LP.plan(byDefault), /BoostHub-PackBuilder\/[\d.]+ \(https:\/\/github\.com\/imikwy\/RLC_BoostHub\)/);
+  const anon = new LP.Client({ cacheDir: cache });
+  await assert.rejects(anon.get("https://example.invalid/x", false), /--contact/);
+  const offline = new LP.Client({ contact: "someone", cacheDir: cache, offline: true });
+  await assert.rejects(offline.get("https://example.invalid/y", false), /offline/);
+
+  // a cached answer is used without asking (this is how a run resumes)
+  const base = "https://liquipedia.net/rocketleague/api.php";
+  const params = { action: "query", titles: "Nova_Esports" };
+  const url = `${base}?${new URLSearchParams({ ...params, format: "json", formatversion: "2" }).toString()}`;
+  const file = offline.cacheFile(url, false);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ query: { pages: [{ title: "Nova Esports" }] } }));
+  const res = await offline.api(base, params);
+  assert.equal(res.query.pages[0].title, "Nova Esports");
+  assert.equal(offline.fromCache, 1);
+  assert.equal(offline.asked, 0);
+  fs.rmSync(cache, { recursive: true, force: true });
+});

@@ -1,0 +1,215 @@
+// @ts-check
+"use strict";
+
+/**
+ * Sim the rest (main process).
+ *
+ * While a career game is live in Rocket League, the match screen can hand the rest of it to the game's own match
+ * model:
+ *   1. the score, the clock and everyone's scoreboard are read from the match (read_live.py, see there);
+ *   2. the rest is played with the game's model (league: simModel.rates, simCars, poisson - the same rates the
+ *      game uses for a whole simulated game), scaled to the time left; level at the end goes to overtime;
+ *   3. the career plugin in Rocket League is told to stop capturing (rlcareer_disarm), the match is left
+ *      (unreal_command "disconnect"), and the result goes through the game's own result path
+ *      (tryApplyResultFile, which reads readMatchResult: we answer that read once with our result).
+ * The series then carries on, or ends, exactly as after a game played to the end.
+ */
+
+const path = require("path");
+const fs = require("fs");
+const logic = require("./logic");
+const reader = require("./reader");
+
+
+/** @param {string} code */
+const fail = (code) => new Error("simrest:" + code);
+
+/** @param {any} ctx */
+module.exports = function activate(ctx) {
+  const store = ctx.store.define({ version: 1, defaults: () => ({ count: 0, last: null }) });
+  const main = (/** @type {string} */ name) => ctx.game.get("main", name);
+  const league = (/** @type {string} */ name) => ctx.game.get("league", name);
+  const enabled = () => {
+    try {
+      return ctx.settings.get("enabled") !== false;
+    } catch (e) {
+      return true;
+    }
+  };
+  const undo = [];
+
+  // ---- the result reader: answers the game's result read once, with our result ----
+  /** @type {any} */
+  let handOver = null;
+  if (typeof main("readMatchResult") === "function") {
+    ctx.hooks.around("main:readMatchResult", (/** @type {Function} */ next, /** @type {any[]} */ ...args) =>
+      handOver ? handOver : next(...args)
+    );
+  } else {
+    ctx.log.warn("readMatchResult not found: the rest of a game can't be simulated in this game version");
+  }
+
+  // The game locks window calls during a match. The core lets its own channel through and checks each
+  // action: the three below are made for a running match ({ duringMatch: true }).
+
+  /** The live career game, or an error code. */
+  function liveFixture() {
+    const state = ctx.game.state();
+    if (!state || state.pendingMatch == null) throw fail("not-live");
+    const status = main("matchStatus");
+    if (!state.liveGame || !status || status.phase !== "inmatch") throw fail("not-started");
+    const fixtureById = league("fixtureById");
+    const fixture = typeof fixtureById === "function" ? fixtureById(state, state.pendingMatch) : null;
+    if (!fixture || fixture.played) throw fail("not-live");
+    if (fixture.spectating) throw fail("spectating");
+    return { state, fixture };
+  }
+
+  /** Our side's and their side's goals per full game, from the game's own model. */
+  function ratesFor(/** @type {any} */ state, /** @type {any} */ fixture) {
+    const simModel = league("simModel");
+    const simCars = league("simCars");
+    const userSideId = league("userSideId");
+    const sideLineup = league("sideLineup");
+    const lineupFor = league("lineupFor");
+    const teamById = league("teamById");
+    if (!simModel || typeof simModel.rates !== "function" || ![simCars, userSideId, sideLineup, lineupFor, teamById].every((f) => typeof f === "function")) {
+      throw fail("no-model");
+    }
+    const side = userSideId(state, fixture);
+    if (side == null) throw fail("not-live");
+    const home = fixture.homeId === side;
+    // the line-ups the game itself uses for this game (applyUserResult builds them the same way)
+    const ours = sideLineup(state, fixture).slice();
+    if (!ours.includes(state.userPlayerId)) ours[0] = state.userPlayerId;
+    const theirs = lineupFor(state, teamById(state, home ? fixture.awayId : fixture.homeId), fixture);
+    const r = simModel.rates(simCars(state, home ? ours : theirs, fixture), simCars(state, home ? theirs : ours, fixture));
+    const assisted = simModel.model && simModel.model.stats && Number(simModel.model.stats.assisted);
+    return {
+      ours: home ? r.home : r.away,
+      theirs: home ? r.away : r.home,
+      otShare: home ? r.share : 1 - r.share,
+      assistRate: Number.isFinite(assisted) && assisted > 0 && assisted < 1 ? assisted : undefined,
+    };
+  }
+
+  /** read_live.py with the game's own Python (it has RLBot's library) */
+  const readLive = () => reader.readLive({ exe: pythonExe(), script: path.join(ctx.dir, "read_live.py"), log: ctx.log });
+
+  function pythonExe() {
+    const machine = main("machine");
+    const candidates = [
+      machine && machine.python && machine.python.exe,
+      process.resourcesPath ? path.join(process.resourcesPath, "python", "python.exe") : null,
+    ];
+    return candidates.find((p) => typeof p === "string" && p && fs.existsSync(p)) || null;
+  }
+
+  const DURING_MATCH = { duringMatch: true };
+
+  // What the game stands at now: shown before the player confirms.
+  ctx.actions.register("peek", async () => {
+    if (!enabled()) throw fail("off");
+    liveFixture();
+    const live = logic.readingFrom(await readLive());
+    return { us: live.us, them: live.them, secondsLeft: live.secondsLeft, overtime: live.overtime };
+  }, DURING_MATCH);
+
+  let busy = false;
+  ctx.actions.register("finish", async () => {
+    if (!enabled()) throw fail("off");
+    if (busy) throw fail("busy");
+    const { state, fixture } = liveFixture();
+    const rates = ratesFor(state, fixture);
+    const poisson = league("poisson");
+    const rconSend = main("rconSend");
+    const apply = main("tryApplyResultFile");
+    if (typeof poisson !== "function") throw fail("no-model");
+    if (typeof rconSend !== "function" || typeof apply !== "function" || typeof main("readMatchResult") !== "function") throw fail("unsupported");
+    const gameRand = main("rand");
+    const rand = typeof gameRand === "function" ? gameRand : Math.random;
+
+    busy = true;
+    try {
+      // read again: what is simulated is what is on the pitch now
+      const live = logic.readingFrom(await readLive());
+      if (ctx.game.state() !== state || state.pendingMatch == null || String(state.pendingMatch) !== String(fixture.id)) throw fail("not-live");
+      const gameNo = (fixture.games || []).length + 1;
+      const result = logic.playRest(live, rates, poisson, rand);
+      const players = logic.scoreboardAfter(
+        live.players,
+        live.myTeam,
+        { ours: result.teamGoals - live.us, theirs: result.oppGoals - live.them },
+        rand,
+        rates.assistRate
+      );
+      const file = logic.resultFile({
+        matchId: state.pendingMatch,
+        seqFloor: Math.max(state.matchResultAfter || 0, state.lastResultSeq || 0),
+        now: Date.now(),
+        result,
+        players,
+      });
+
+      // 1. the career plugin stops capturing, so leaving the match is not taken as quitting it
+      try {
+        await rconSend(["rcon_refresh_allowed", "rlcareer_disarm"], 2500);
+      } catch (e) {
+        throw fail("plugin-silent");
+      }
+      // 2. leave the match: the next game of the series loads from the menu, like after a finished game
+      try {
+        await rconSend(["rcon_refresh_allowed", 'unreal_command "disconnect"'], 2500);
+      } catch (e) {
+        ctx.log.warn("could not leave the match in Rocket League (the next game loads over it):", e);
+      }
+      // 3. the game's own result path
+      let taken = false;
+      handOver = file;
+      try {
+        taken = apply() === true;
+      } finally {
+        handOver = null;
+      }
+      if (!taken) throw fail("rejected");
+
+      const data = store.get(state);
+      data.count = (data.count || 0) + 1;
+      data.last = { fixtureId: fixture.id, gameNo, from: result.from, final: [result.teamGoals, result.oppGoals], ot: result.overtime };
+      ctx.log.info(
+        `game ${gameNo} simulated: ${result.from.us}-${result.from.them} with ${result.from.secondsLeft}s left -> ` +
+          `${result.teamGoals}-${result.oppGoals}${result.overtime ? " (OT)" : ""}, ${players.length} scoreboard lines`
+      );
+      const snap = main("snapshot");
+      let snapshot = null;
+      try {
+        snapshot = typeof snap === "function" ? snap() : null;
+      } catch (e) {
+        snapshot = null;
+      }
+      return { fixtureId: fixture.id, gameNo, from: result.from, final: [result.teamGoals, result.oppGoals], overtime: result.overtime, snapshot };
+    } finally {
+      busy = false;
+    }
+  }, DURING_MATCH);
+
+  // the last simulated game of the running series, for the match screen
+  ctx.actions.register("last", () => {
+    const state = ctx.game.state();
+    if (!state || !ctx.store.has(state)) return null;
+    const last = store.get(state).last;
+    return last && state.pendingMatch != null && String(last.fixtureId) === String(state.pendingMatch) ? last : null;
+  }, DURING_MATCH);
+
+  return {
+    deactivate() {
+      for (const fn of undo.splice(0)) {
+        try {
+          fn();
+        } catch (e) {
+          /* best effort */
+        }
+      }
+    },
+  };
+};

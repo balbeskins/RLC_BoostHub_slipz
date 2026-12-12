@@ -1,0 +1,64 @@
+{
+  "id": "duo-picks",
+  "name": "RLCS 1v1 & 2v2 für Manager",
+  "version": "0.1.0",
+  "description": {
+    "de": "RLCS 1v1 und 2v2 für Manager vervollständigt: der Staff meldet deinen besten Spieler und dein bestes Duo, und das Board beurteilt die Opens.",
+    "en": "The game's own RLCS 1v1 and 2v2, completed for managers: the staff enter your best player and best duo when you picked nobody, and the board judges the Opens of your region."
+  },
+  "features": [
+    {
+      "de": "RLCS 1v1 und 2v2 auch in der Manager-Karriere",
+      "en": "RLCS 1v1 and 2v2 in the manager career too"
+    },
+    {
+      "de": "Der Staff meldet deinen besten Spieler und dein bestes Duo, wenn du niemanden wählst",
+      "en": "The staff enter your best player and duo when you pick nobody"
+    },
+    {
+      "de": "Das Board beurteilt die Opens deiner Region",
+      "en": "The board judges the Opens of your region"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "careers": [
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "autoEnter",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "RLCS 1v1 & 2v2",
+      "label": {
+        "de": "Bestes Team melden, wenn du niemanden gewählt hast",
+        "en": "Enter the best side when you picked nobody"
+      },
+      "description": {
+        "de": "Bei der Auslosung: der beste Spieler (1v1) und die besten zwei (2v2). Deine eigene Wahl und \"Nicht teilnehmen\" bleiben.",
+        "en": "At the draw: the best player (1v1) and the best two (2v2). Your own pick and \"sit out\" stay."
+      }
+    },
+    {
+      "key": "board",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "RLCS 1v1 & 2v2",
+      "label": {
+        "de": "Board beurteilt 1v1 und 2v2",
+        "en": "The board judges the 1v1 and 2v2"
+      },
+      "description": {
+        "de": "Opens deiner Region: Ziel wie bei den 3v3-Opens, etwas mehr oder weniger Druck. Ein Weltmeistertitel ist ein Bonus.",
+        "en": "Opens of your region: the same target as the 3v3 Opens, a little more or less pressure. A world title is a bonus."
+      }
+    }
+  ]
+}

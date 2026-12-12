@@ -1,0 +1,12 @@
+{{Infobox player
+|id=Alpha
+|image=Alpha 2025.jpg
+|name=Alex Example
+|country=France
+|birth_date={{Birth date and age|2005|3|14}}
+|status=Active
+|team=Nova Esports
+|twitter=AlphaRL
+|twitch=alpharl
+}}
+'''Alpha''' (born March 14, 2005) is a made-up player for the tests.

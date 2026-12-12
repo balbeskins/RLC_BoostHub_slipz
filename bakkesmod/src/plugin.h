@@ -1,0 +1,400 @@
+// BoostHub's own BakkesMod plugin: the car editor inside Rocket League.
+//
+//   - writes the game's item list (items.json) for the core: exact pictures and names for every item
+//   - shows a preset on your own car in freeplay ("live"), and gives your own car back afterwards
+//   - an editor window: pick parts with their pictures, see them on the real car, save to a preset
+//   - talks to BoostHub through files in data\rlcareercore\ (protocol.h, README.md)
+//
+// Threads: BakkesMod calls Render() on the render thread; everything that touches the game runs on the game
+// thread (notifiers, timeouts, hooks). Shared state is behind `mx_`; the render thread asks the game thread
+// for game work through gameWrapper->Execute or the pending fields below.
+#pragma once
+
+#include <atomic>
+#include <deque>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "imgui.h"
+
+#include "bakkesmod/plugin/bakkesmodplugin.h"
+#include "bakkesmod/plugin/pluginwindow.h"
+#include "bakkesmod/plugin/PluginSettingsWindow.h"
+#include "bakkesmod/wrappers/wrapperstructs.h"
+
+#include "catalog.h"
+#include "json.h"
+#include "loadout_code.h"
+#include "preset.h"
+#include "protocol.h"
+#include "forfeit.h"
+#include "kickoff.h"
+#include "binds.h"
+#include "notices.h"
+#include "stage.h"
+
+class ImageWrapper;
+class CarWrapper;
+class CanvasWrapper;
+class ServerWrapper;
+
+namespace rlcc {
+
+namespace ui {
+struct NoticeStyle;
+class NoticeBlock;
+}  // namespace ui
+
+constexpr const char* kPluginVersion = "1.0.0";
+constexpr const char* kMenuName = "rlcareercore";
+
+/** what the game is doing, for live previews and the status file */
+enum class Where { Menu, Freeplay, Training, Offline, Online, Replay, Unknown };
+const char* whereName(Where w);
+
+class RLCareerCore : public BakkesMod::Plugin::BakkesModPlugin,
+                     public BakkesMod::Plugin::PluginWindow,
+                     public BakkesMod::Plugin::PluginSettingsWindow {
+public:
+	void onLoad() override;
+	void onUnload() override;
+
+	// PluginWindow: the editor
+	void Render() override;
+	std::string GetMenuName() override { return kMenuName; }
+	std::string GetMenuTitle() override { return "BoostHub"; }
+	void SetImGuiContext(uintptr_t ctx) override;
+	bool ShouldBlockInput() override;
+	void forwardMenuKeys();  // F2/F6 & co. while the editor holds the keys (render thread)
+	bool IsActiveOverlay() override { return ed_.open; }  // a notice alone (forfeit) takes no mouse
+	void OnOpen() override;
+	void OnClose() override;
+
+	// PluginSettingsWindow: the tab under F2 -> Plugins
+	void RenderSettings() override;
+	std::string GetPluginName() override { return "BoostHub"; }
+
+private:
+	// ------------------------------------------------------------ plugin.cpp: files, commands, status
+	void tick();                       // every 0.2 s on the game thread
+	void handleCommand(const Json& c);
+	void writeStatus(bool force);
+	Where where();
+	bool lang_de() const { return lang_ == "de"; }
+	const char* tr(const char* de, const char* en) const { return lang_ == "de" ? de : en; }
+	void loadPresetsFile();
+	void logLine(const std::string& s);
+
+	// ------------------------------------------------------------ dump.cpp: the item list
+	bool dumpItems();  // game thread
+	void loadCatalogFile();
+
+	// ------------------------------------------------------------ live.cpp: the preset on your own car
+	struct LiveRequest {
+		Preset preset;
+		bool orange = false;
+		int64_t at = 0;
+	};
+	bool canPreview(std::string* why);
+	bool applyLive(const Preset& p, bool orange, std::string* why);  // game thread
+	void stopLive(const std::string& reason);                        // game thread
+	void recoverAfterCrash();
+	CodeTeam ownLook(bool orange, int* drivenBody);
+	void refreshCar();
+	std::string method();
+
+	// ------------------------------------------------------------ showroom.cpp: the stage (game thread)
+	void showroomTick();                         // every frame while it is on
+	void writeCameraCache();                     // after the game's camera update: our view where the renderer reads it
+	stage::V3 stageTarget() const;               // the point the camera looks at
+	void setShowroom(bool on);
+	void toggleShowroom();                       // the editor's Showroom button (any thread, under mx_)
+	void setShowroomWanted(bool on);             // console / core: on or off, and stays so while the editor is open
+	void holdCar(CarWrapper& car);               // the car on the turntable, the ball out of the way
+	void onVehicleInput(CarWrapper car, void* params);  // every physics step: no driving input, the car held
+	void updateInputHook();                      // hooked only while needed
+	void drawStageCanvas(CanvasWrapper canvas);  // projects the stage for the render thread
+	float carYaw() const;
+
+	// ------------------------------------------------------------ showroom_ui.cpp: the stage (render thread)
+	void renderStage();     // dim and platform, behind every window
+	void renderStageBar();  // turntable on/off, reset, hint; at the top of the free part
+	void stageMouse();      // drag to turn, wheel to zoom, double click to reset
+
+	// ------------------------------------------------------------ editor.cpp
+	void openEditor(const Json* presets, int index, std::optional<bool> orange);
+	void closeEditor(bool saved);
+	void renderEditor();
+	void renderSlots(float w, float h);
+	void renderItems(float w, float h);
+	void renderColours(float w, float h);
+	void openSaveDialog();
+	void renderSaveDialog();
+	void renderDiscardDialog();
+	void renderHeader(float w);
+	void renderFooter(float w);
+	void pushTheme();
+	void popTheme();
+	void previewNow();  // the look being edited, with what is hovered on top, to the car
+	void choose(const std::string& slot, std::optional<PresetItem> item);
+	void* thumbTexture(const std::string& pkg);
+	void pollPad();
+	void requestThumbs();
+	std::string itemName(const std::string& list, int id) const;
+	std::vector<const Product*> visibleItems();
+	void loadFonts();
+
+	// ------------------------------------------------------------ state
+	std::recursive_mutex mx_;
+	Mailbox box_;
+	std::string lang_ = "de";
+	std::vector<MenuBind> menuBinds_;  // BakkesMod's menu keys (binds.cfg), read when first needed
+	bool menuKeyDown_[256] = {};       // their state last frame (render thread)
+	bool menuKeysPrimed_ = false;      // read once since the window opened
+	std::atomic<bool> unloading_{false};
+	std::shared_ptr<Catalog> catalog_;  // swapped under mx_
+	int64_t itemsAt_ = 0;
+	int64_t lastStatus_ = 0;
+	std::string lastStatusText_;
+	std::string lastError_;
+	std::deque<std::string> log_;
+
+	// live preview (game thread, read by the editor under mx_)
+	bool liveOn_ = false;
+	std::string liveMethod_;
+	std::string savedEnabled_, savedCode_, setCode_;  // item mod values before the preview, and ours
+	std::optional<LiveRequest> pending_;           // from the editor or a command, applied by tick()
+	std::string liveWhy_;                          // why the car does not show the look now ("" = it does)
+	Where where_ = Where::Unknown;
+	int drivenBody_ = 0;              // the body of your car now (game thread writes, the editor reads)
+	std::string liveMethodSetting_ = "itemmod";
+	bool recovered_ = false;
+
+	// ------------------------------------------------------------ forfeit_game.cpp: bots give up (game thread)
+	void handleForfeitProfile(const Json& c);
+	void clearForfeit(const char* why);
+	void forfeitTick();  // from tick(), every 200 ms
+	void forfeitMatchEnded(ServerWrapper& sw);  // the match is over: the event to the core, the profile cleared
+	void startForfeit(int team, float played, bool you = false);
+	bool youForfeitCheck(ServerWrapper& sw, const int score[2], float played, int64_t now);  // the user gives up
+	void youOfferOff();
+	void renderOfferNotice();     // render thread, under mx_
+	bool youOffer_ = false;       // the offer shows (paused, behind)
+	bool ffYou_ = false;          // the team giving up is the user's
+	int64_t youHoldSince_ = 0;    // the key is held since (0: not held)
+	int youKeys_[2] = {-1, -1};   // the game's names of the keys (Square/X, F)
+	bool youKeyDown_ = false;     // one of them is down (from the game's own input, menus included)
+	void youKey(void* params);    // the game's key input (only read)
+	void forfeitEnding(ServerWrapper& sw, const int score[2], int64_t now);
+	bool readScores(ServerWrapper& sw, int out[2]);
+	void endNotice(bool ended);
+	void closeNoticeWindowIfDone();
+	void renderNotice();  // render thread, under mx_
+	forfeit::Profile ff_;
+	bool ffTracking_ = false;     // the match is running and watched
+	int ffEvals_[2] = {0, 0};     // rolls so far per team (the dice's number)
+	int ffLast_[2] = {0, 0};      // the score last time (a goal: roll)
+	float ffNextEval_ = forfeit::kEvalEvery;  // game time of the next timed roll
+	int ffTeam_ = -1;             // the team giving up now (0 blue, 1 orange)
+	int64_t ffAt_ = 0, ffEndAt_ = 0, ffLastTry_ = 0;
+	int ffEndTry_ = 0;
+	bool ffEnding_ = false;       // the clock was set: the match is ending
+	float ffElapsed_ = 0.f;       // game seconds played when they gave up
+	struct Notice {               // under mx_
+		enum Kind { Forfeit, Kickoff, Offer } kind = Forfeit;
+		int64_t holdSince = 0;    // offer: the key is held since (0: not held)
+		bool waitPause = false;   // the user gave up in the pause: the match ends once the pause is closed
+		bool on = false, ended = false;
+		int team = 0;
+		int lang = -1;            // -1 the plugin's language, 0 English, 1 German
+		int64_t until = 0;        // kickoff: when the hold ends by itself
+		std::vector<std::string> names;
+		std::string line;
+		int64_t at = 0, doneAt = 0;
+	} notice_;
+	bool noticeWindow_ = false;   // our window was opened for the notice only (under mx_)
+	void showNoticeWindow();      // opens our window for the notice (game thread)
+	// where the notices go (the core's "notices" command; notices.h) and how they look (notice_ui.h): one place
+	// for all of them (notices_game.cpp; the command on the game thread, the drawing on the render thread under mx_)
+	void handleNotices(const Json& c);
+	ui::NoticeStyle noticeStyle();             // the fonts and sizes for this frame
+	void drawNotice(const ui::NoticeBlock& b);  // puts a notice at the chosen spot, under the ones drawn before
+	notices::Pos noticePos_ = notices::kDefault;  // under mx_
+	float noticeStacked_ = 0.f;   // the height of the notices drawn this frame (the next one goes under them)
+
+	// ------------------------------------------------------------ kickoff_game.cpp: hold the first kickoff (game thread)
+	void handleHoldKickoff(const Json& c);
+	void kickoffTick();                       // from tick(), every 200 ms
+	void kickoffFrame();                      // every frame while held: the keys and buttons
+	void kickoffCountdownStarted();           // the game's kickoff countdown began
+	void kickoffGamepadKey(void* params);     // the game's own key/button input (only read)
+	void startKickoffHold(bool late);
+	void releaseKickoff(const char* how);     // "input", "timeout", "failed", "" (cleared: no event)
+	void clearKickoffHold(const char* why);   // disarm; a running hold is released first (no event)
+	bool setGamePaused(bool paused, bool adminPath);
+	bool gamePausedNow();
+	void renderKickoffNotice();               // render thread, under mx_
+	kickoff::Hold kh_;                        // kh_.on: armed for the next offline match
+	bool khSkipMatch_ = false;    // the command came during a match past its first kickoff: wait for the next one
+	bool khMatchSeen_ = false;    // the match it is for is running
+	bool khCountdown_ = false;    // its first countdown began (hook)
+	bool khHolding_ = false;      // the game is paused by us now
+	bool khFromCountdown_ = false;  // held in the countdown (not late, in play)
+	bool khAdminPause_ = false;   // the pause went the match admin's way (the second try)
+	bool khPauseChecked_ = false;
+	int64_t khHoldAt_ = 0, khCheckAt_ = 0;
+	int khUnpauseTries_ = 0;      // after the release: the pause is checked to be gone
+	int64_t khUnpauseCheckAt_ = 0;
+	bool khPadPress_ = false;     // a controller button came through the game's input (hook)
+	kickoff::PressWatch khWatch_;
+	std::vector<int> khSkipKeys_;  // keys that never count (BakkesMod's menu keys)
+
+	// ------------------------------------------------------------ binds_game.cpp: the hub's match keys (game thread)
+	void loadMatchBinds();                    // onLoad: the setting and your binds
+	void repairMatchBinds();                  // a few seconds later (binds.cfg is read then): after a crash
+	void handleMatchBinds(const Json& c);
+	void bindsTick();                         // from tick(), every 200 ms
+	void endMatchBinds(const char* why);      // every key we changed gets back what it had
+	binds::Binds readBinds(const std::vector<std::string>& keys);
+	void applyBinds(const std::vector<std::pair<std::string, std::string>>& set);
+	void saveBindsRecord();
+	binds::Config bdCfg_;         // from the core ("hub": nothing is touched)
+	binds::Binds bdUser_;         // the hub's keys as you have them (while the hub does not hold them)
+	bool bdReady_ = false;        // binds.cfg has surely been read (the keys are watched from then on)
+	bool bdActive_ = false;       // our keys are on for a match
+	bool bdHubHeld_ = false;      // the hub holds its keys (seen, logged)
+	bool bdSawMatch_ = false;     // the match has been seen since
+	int64_t bdSince_ = 0;
+	int bdAgain_ = 0;             // the hub set its keys again this many times
+	binds::Binds bdOurs_, bdRestore_;  // what we set, what goes back after the match
+
+	// showroom (game thread, unless atomic)
+	std::atomic<bool> showroom_{false};
+	std::atomic<bool> showroomBoost_{false};
+	bool showroomWant_ = false;  // the editor wants the stage: it starts as soon as freeplay is ready (under mx_)
+	float spin_ = 0.f;           // turntable, degrees (0: the 3/4 front view)
+	float elev_ = stage::kDefaultElevation;
+	float zoom_ = 1.f;
+	float dist_ = 0.f;           // camera distance now (eases towards the wanted one)
+	float shift_ = 0.f;          // radians the camera turns right so the car sits left of the editor
+	float appliedShift_ = 0.f;   // the shift of the view the game drew last
+	float tanHalf_ = 0.f;        // tan of half the horizontal FOV as measured (0: not yet)
+	float aspect_ = 9.f / 16.f;  // screen height / width (from the canvas)
+	stage::V3 half_{59.f, 42.1f, 18.1f}, offset_{13.9f, 0.f, 20.8f};  // the car's hitbox
+	float radius_ = 95.f;        // the platform's
+	std::vector<stage::Wheel> wheels_;  // the car's wheels (its outline over the platform)
+	int64_t showroomLast_ = 0;
+	bool cameraHooked_ = false, inputHooked_ = false;
+	uintptr_t camWho_ = 0;       // the camera object whose CameraCache was found
+	size_t camCacheOff_ = 0;     // where CameraCache.POV is in it (0: not found)
+	int64_t camScanAt_ = 0;
+	std::atomic<int64_t> camWrittenAt_{0};  // last time our view went into the cache (the canvas reads it)
+	bool blockInputNow_ = false;  // the editor is open in freeplay and rlcc_block_input is on
+	struct Saved {
+		bool ok = false;
+		uintptr_t who = 0;
+		Vector loc, vel, ang;
+		Rotator rot;
+	} savedCar_, savedBall_;
+	// left edge of the editor window as a share of the screen width (1 = no window): the showroom camera puts the
+	// car in the middle of what the window leaves free. Written by the render thread, read by the game thread.
+	std::atomic<float> editorLeft_{1.f};
+	// render thread -> game thread: the controller's sticks and triggers, the mouse's turns since the last frame
+	std::atomic<float> padYaw_{0.f}, padElev_{0.f}, padZoom_{0.f};
+	std::atomic<float> userSpin_{0.f}, userElev_{0.f}, userZoom_{0.f};  // degrees, degrees, log zoom
+	std::atomic<int64_t> userAt_{0};   // last turn by hand: the turntable waits a moment
+	std::atomic<bool> userHolding_{false}, resetView_{false};
+	bool stageDrag_ = false;  // render thread: a drag that started left of the editor
+	// game thread -> render thread: the stage of the last frame, projected
+	std::mutex stageMx_;
+	stage::Shot stageShot_;
+	// settings, read in tick() (game thread), used by both (under mx_)
+	std::atomic<bool> autoRotate_{true};
+	bool platformOn_ = true, showroomAuto_ = true, blockInput_ = true;
+	float dim_ = 0.5f;
+	// "Freeplay starten" in the editor: if loading closes the window, it comes back in freeplay
+	int64_t freeplayAskedAt_ = 0;
+	bool reopenInFreeplay_ = false;
+	int64_t freeplayAt_ = 0;     // when freeplay was reached (the car needs a moment)
+	bool resendLook_ = true;     // the look goes to the car again when freeplay is ready
+
+	// the editor (under mx_)
+	struct Editor {
+		bool open = false;
+		bool menuOpen = false;  // BakkesMod's window state
+		std::vector<Preset> presets;
+		int active = 0;
+		int target = -1;         // the preset being edited (-1: a new one)
+		Preset work, original;
+		bool orange = false;     // team shown and edited
+		std::string slot = "body";  // or "colors"
+		char search[96] = {0};
+		bool fitOnly = true;     // decals: only those for the body
+		std::optional<std::pair<std::string, int>> hover;  // slot, id (0 = your own) under the mouse / pad
+		std::optional<int> hoverPaint;
+		std::optional<std::pair<std::string, std::string>> hoverColour;  // field, hex
+		int64_t hoverAt = 0;
+		std::string career, careerName;
+		bool fromHub = false;
+		bool saveOpen = false, discardOpen = false;
+		int saveTarget = -1;
+		char saveName[96] = {0};
+		std::string toast;
+		int64_t toastAt = 0;
+		int focus = 0;           // pad: tile in focus
+		int slotFocus = 0;
+		bool scrollToFocus = false;
+		std::set<std::string> wantThumbs;
+		int64_t wantAt = 0;
+		Json lastSent;           // the last look sent to the car
+	} ed_;
+
+	// pictures (render thread)
+	struct Thumb {
+		std::shared_ptr<ImageWrapper> img;
+		int64_t used = 0;
+		int64_t checkedAt = 0;
+		bool missing = false;
+	};
+	struct Tile {
+		int kind = 0;  // 0 an item, 1 your own, 2 the same as blue
+		const Product* p = nullptr;
+	};
+	struct ColourCell {
+		std::string field;
+		std::string hex;  // "" = your own colour
+	};
+	std::vector<Tile> tiles_;  // the grid as drawn last frame (the controller moves over it)
+	int cols_ = 1;
+	std::vector<ColourCell> colourCells_;
+	int colourCols_ = 1;
+	int64_t padUsedAt_ = 0;
+	bool padSave_ = false, padDiscard_ = false, padCancel_ = false, padChoose_ = false, padHover_ = false;
+	std::map<std::string, Thumb> thumbs_;
+	int thumbLoadsThisFrame_ = 0;
+	std::set<std::string> thumbFiles_;  // known files in thumbs\ (refreshed now and then)
+	int64_t thumbFilesAt_ = 0;
+
+	// fonts and pad (render thread)
+	ImFont* fontBody_ = nullptr;
+	ImFont* fontBig_ = nullptr;
+	ImFont* fontSmall_ = nullptr;
+	bool fontsQueued_ = false;
+	struct Pad {
+		bool connected = false;
+		unsigned short buttons = 0, prev = 0;
+		float lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0;
+		int64_t repeatAt = 0;
+		int lastDir = 0;
+	} pad_;
+	float uiScale_ = 1.f;         // screen height / 1080 times rlcc_ui_scale
+	float fontScale_ = 1.f;       // uiScale_ when the fonts were loaded (their sizes are 21 px etc. times this)
+	float uiScaleSetting_ = 1.f;
+};
+
+}  // namespace rlcc

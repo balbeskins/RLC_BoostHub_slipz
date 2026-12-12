@@ -1,0 +1,117 @@
+/* Play as a pro: the "Play as" row on the game's new-career screen (game DOM, so plain CSS here) */
+
+#app .pap-field {
+  gap: 10px;
+}
+#app .pap-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#app .pap-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #f3f3f5;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+#app .pap-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+#app .pap-card.on {
+  border-color: rgba(229, 180, 83, 0.7);
+  background: linear-gradient(90deg, rgba(229, 180, 83, 0.16), rgba(229, 180, 83, 0.04));
+}
+#app .pap-face {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #252a32;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+/* a pro without a photo: our silhouette (the variable is set by the core when its pictures are there) */
+#app .pap-face.ph {
+  background: var(--rlc-art-player) center 85% / 92% no-repeat, #252a32;
+}
+#app .pap-face.new {
+  background: transparent;
+  border-style: dashed;
+}
+#app .pap-face img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#app .pap-plus {
+  color: #a3a6ad;
+  font-size: 22px;
+  font-weight: 300;
+  line-height: 1;
+}
+#app .pap-initials {
+  color: #a3a6ad;
+  font-size: 13px;
+  font-weight: 700;
+}
+#app .pap-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#app .pap-text b {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#app .pap-text small {
+  overflow: hidden;
+  color: #a3a6ad;
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#app .pap-card.on .pap-text b {
+  color: #f2cf83;
+}
+#app .pap-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+}
+#app .pap-card.on .pap-check {
+  border-color: #e5b453;
+  background: radial-gradient(circle, #e5b453 0 4px, transparent 5px);
+}
+
+/* a pro picked: name, country, age and starting rating are his */
+#app .pre-start-screen.pap-on .pre-field:has(#pre-player),
+#app .pre-start-screen.pap-on .pre-field:has(#pre-nation),
+#app .pre-start-screen.pap-on.pap-age .pre-field:has(#pre-age),
+#app .pre-start-screen.pap-on .pre-field:has(#pre-rating) {
+  display: none !important;
+}
+#app .pre-start-screen.pap-on.pap-age .pre-pair {
+  grid-template-columns: minmax(0, 1fr);
+}

@@ -1,0 +1,89 @@
+name: Bug report
+description: Something in BoostHub does not work as it should.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! English or German, both are fine.
+        Please check first that the bug is not already reported, and that it does not also happen in plain RL Career Hub
+        without BoostHub (then it belongs to RL Career Hub, not here).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+      placeholder: "I opened Ranked, clicked Search, and the game froze."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start a player career
+        2. Open ...
+        3. ...
+    validations:
+      required: false
+  - type: input
+    id: boosthub-version
+    attributes:
+      label: BoostHub version
+      description: BoostHub menu (F10) → Settings → System, first line.
+      placeholder: "v0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: hub-version
+    attributes:
+      label: RL Career Hub version
+      description: Same page, the "Game" line.
+      placeholder: "RL Career Hub 1.2.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: career
+    attributes:
+      label: Career type
+      options:
+        - Player career
+        - Manager career
+        - No career loaded / menu
+    validations:
+      required: false
+  - type: input
+    id: plugins
+    attributes:
+      label: Plugins involved (if you know)
+      description: E.g. Ranked, Auto-Presets, Bots, Y, a plugin or pack you installed yourself.
+    validations:
+      required: false
+  - type: dropdown
+    id: rocket-league
+    attributes:
+      label: Does it involve Rocket League or BakkesMod?
+      options:
+        - "No"
+        - "Yes, Rocket League (matches, bots)"
+        - "Yes, the BakkesMod plugin (car editor, live look)"
+    validations:
+      required: false
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Attach `Documents\RL Career Core\logs\core.log` (drag the file in here), or paste the end of it.
+        The System page of the BoostHub menu shows the same log. Please remove anything private first.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or video
+      description: Drag pictures in here if they help.
+    validations:
+      required: false

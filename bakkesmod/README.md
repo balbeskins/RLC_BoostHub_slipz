@@ -1,0 +1,396 @@
+# RLCareerCore — BoostHub's BakkesMod plugin
+
+Our own BakkesMod plugin, under the [BoostHub License](../LICENSE) like the rest of BoostHub (the ImGui it is
+built with is MIT: see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). It is the part of the car editor that lives
+inside Rocket League:
+
+- **Item list**: writes every product of the game (id, names, slot, quality, paintable, packages, the bodies a
+  decal is made for, the paints) to `data\rlcareercore\items.json`. The core uses it for exact item pictures and
+  for items the hub's own list does not know.
+- **Live look**: shows a preset on your own car in freeplay, through the item mod (`cl_itemmod_code`). Your own
+  values are kept and put back when the preview ends. Never during an online match.
+- **Editor in the game**: an ImGui window on the right of the screen. It has the slots and a searchable picture
+  grid, plus paints, team colours and Save / Cancel. It works with a controller too.
+- **Showroom stage**: in freeplay the car stands on a round, lit turntable on the left of the screen while you
+  edit it on the right (see [Showroom](#showroom)).
+- **Bots give up**: in the hub's offline match a bot team that is far behind may forfeit, by a profile the core
+  sends (see [Bots give up](#bots-give-up)).
+- **Hold the first kickoff**: the hub's offline match waits at its first kickoff until you press a key or
+  button in Rocket League (see [Hold the first kickoff](#hold-the-first-kickoff)).
+- **Keys in career matches**: the hub's own plugin puts tactics and kickoff calls on the D-pad and 1–4 for every
+  career match; this gives those keys back and puts the four buttons on keys you choose (see
+  [Keys in career matches](#keys-in-career-matches)).
+- **Notices in the match**: the forfeit, the forfeit offer and the held kickoff show as plain text without a box,
+  by default centred under the game's scoreboard, or at one of seven other spots (see
+  [Notices in the match](#notices-in-the-match)).
+
+The plugin knows nothing about careers itself. The core (the `car-presets` plugin) sends it the presets and
+takes back what was saved.
+
+## Build
+
+You need Visual Studio 2022 with "Desktop development with C++" (it brings CMake and Ninja), and BakkesMod
+installed (its SDK is in `%APPDATA%\bakkesmod\bakkesmod\bakkesmodsdk`).
+
+```
+scripts\build-bakkesmod.cmd
+```
+
+This configures and builds Release in `bakkesmod\build`, runs the self test (`rlcc_selftest.exe`: the item mod
+encoder, JSON, presets, the protocol, the showroom's framing and platform math, where the notices go), and copies `RLCareerCore.dll` to `core\plugins\car-presets\bakkesmod\`.
+ImGui comes from the SDK's `imgui_bm.zip` and is unpacked into `bakkesmod\third_party` at configure time.
+
+By hand:
+
+```
+cmake -S bakkesmod -B bakkesmod\build -G Ninja -DCMAKE_BUILD_TYPE=Release [-DBAKKESMOD_SDK=<sdk folder>]
+cmake --build bakkesmod\build
+bakkesmod\build\rlcc_selftest.exe
+```
+
+## Install
+
+The hub does it itself. While Rocket League is closed, the car-presets plugin copies the DLL to
+`<BakkesMod>\plugins\RLCareerCore.dll` and adds `plugin load rlcareercore` to `<BakkesMod>\cfg\plugins.cfg`.
+If the setting "Editor in Rocket League" is off, both are removed again. By hand:
+
+```
+node scripts\bakkesmod-plugin.js state
+node scripts\bakkesmod-plugin.js install
+node scripts\bakkesmod-plugin.js uninstall
+```
+
+Both refuse while `RocketLeague.exe` runs. Running them again changes nothing. Uninstall also deletes the
+pictures in `data\rlcareercore\thumbs`.
+
+## In the game
+
+| | |
+|---|---|
+| F2 → Plugins → BoostHub | settings and help |
+| `rlcc_editor` | open / close the editor (the active preset of the last career) |
+| `rlcc_dump_items` | write `items.json` again now |
+| `rlcc_status` | print what the plugin does |
+| `rlcc_preview_file <path> [orange]` | show a preset from a JSON file (core preset shape) on your car |
+| `rlcc_preview_stop` | end the live look, your own values come back |
+| `rlcc_showroom [0\|1]` | showroom stage on / off (freeplay) |
+| `rlcc_showroom_reset` | the showroom's view back to the start (3/4 front view) |
+| `rlcc_poll` | read the inbox now (otherwise every 200 ms) |
+
+Cvars:
+
+| cvar | default | meaning |
+|---|---|---|
+| `rlcc_live` | 1 | live look allowed |
+| `rlcc_live_method` | `itemmod` | `itemmod`, `itemmod_respawn`, `bot` (SetBotLoadout) or `force` (ForceSetLoadout) |
+| `rlcc_showroom_auto` | 1 | the editor opens with the showroom stage in freeplay (also after "Start freeplay") |
+| `rlcc_showroom_rotate` | 1 | the turntable turns by itself |
+| `rlcc_showroom_speed` | 7 | turntable degrees per second (0–45) |
+| `rlcc_showroom_platform` | 1 | draw the platform under the car |
+| `rlcc_showroom_dim` | 0.5 | how much the arena around the car is dimmed (0 = off, at most 0.9) |
+| `rlcc_block_input` | 1 | the car takes no driving input while the editor is open in freeplay |
+| `rlcc_ui_scale` | 1.0 | size of the editor |
+
+Controller in the editor:
+
+- LB / RB: slot
+- D-pad or left stick: move
+- A: choose
+- B: back / cancel
+- X: blue / orange
+- Y: save
+- R3 (right stick click): showroom on / off
+- L3 (left stick click): reset the showroom's view
+- Back: boost flames in the showroom
+- Right stick: turn the car (left / right), camera height (up / down)
+- Triggers: zoom (left out, right in)
+
+Start is left to the game (its pause menu).
+
+## Showroom
+
+What it looks like: the car stands still on a round platform in the left part of the screen, the part the editor
+leaves free, seen from a little above at a 3/4 front angle with its nose towards the editor. The platform is dark
+graphite with a soft light in the middle, a glowing gold rim, a fine inner ring and turntable marks that turn
+with the car. The arena around it is dimmed with a soft vignette. A small bar at the top of the free part (the game's HUD
+is at the bottom; the SDK has no safe way to hide it) has "Turntable"
+(on / off) and "Reset view".
+
+- **Mouse**: drag left of the editor to turn the car (and up / down for the camera's height), wheel to zoom,
+  double click to reset. The turntable pauses while you turn it and goes on 2.5 s later.
+- **Starts by itself** when the editor opens in freeplay (`rlcc_showroom_auto`). Opened in the main menu, the
+  editor shows "Start freeplay"; once freeplay has loaded (and the car is there) the look goes on the car and
+  the stage starts. If loading closes the editor window, it opens again in freeplay.
+- **Off again** (the Showroom button, closing the editor, leaving freeplay, unloading the plugin): the car and
+  the ball go back to where they were, with their speed and turn.
+
+How it works:
+
+- **The car held still**: the SDK has no "freeze" known to work with a turning car, so the plugin sets the car's
+  place (its hitbox's middle over a spot on the blue half, x 0, y -2300), turn and speed itself on every physics
+  step (`TAGame.Car_TA.SetVehicleInput`, before the step) and every frame. Only the height is left to the game,
+  so the car stands on its wheels at its own ride height. The ball is parked on the centre spot, behind the
+  camera.
+- **No driving while the editor is open**: keyboard and mouse never reach the game while the editor window is
+  open (`ShouldBlockInput`). A controller is not held back by BakkesMod, so the same hook clears the car's
+  driving input while the editor is open in freeplay (`rlcc_block_input`). BakkesMod's own menu keys are binds
+  that would be held back too, so the editor runs them itself: every F1-F12 bind in `cfg\binds.cfg` whose
+  command is `togglemenu ...` (by default F2 settings, F6 console) works while the editor is open. The keys are
+  read with `GetAsyncKeyState` while the game is the window in front (a press shorter than a frame never shows
+  in ImGui); the log says "editor: F6 -> togglemenu console2" for each.
+- **The camera**: Rocket League's camera computes its view every frame and stores it in the camera's
+  `CameraCache` (`Engine.Camera.FillCameraCache`); the renderer draws what is in that cache. `SetPOV` / `GetPOV`
+  work on the camera's `ViewTarget.POV`, which is only the input of the next update, so they change nothing on
+  screen (tested in freeplay: `SetPOV`, `SetLocation`/`SetRotation`/`SetFOV`, `SetViewTarget` and shake offsets
+  after every camera function that runs there; `TAGame.Camera_TA.UpdateCamera` does not exist and
+  `Engine.Camera.UpdateCamera` is never called). So after every `FillCameraCache` the plugin writes its own view
+  (FOV 55, from the middle of the pitch, a little above the car) straight into `CameraCache.POV`. Its place in
+  the camera object is not in the SDK: it is found once per camera object as the copy of the game's view that
+  lies 0x4c bytes before `ViewTarget.POV` (the UE3 layout `CameraCache`, `LastFrameCameraCache`,
+  `ViewTarget{Target, Controller, POV}`; 0x43c in the build tested). Reads and writes are guarded; if the layout
+  is not found the log says "camera view not found" and the game's camera stays. The view is turned right so
+  the car lands in the middle of the free part: the editor's real left edge on screen decides where that is.
+  The plugin measures every frame where the car really landed (canvas projection, only while its view is on
+  screen) and corrects its idea of the game's field of view, so the car stays in place at 16:9, 16:10, 21:9
+  and any UI scale. The distance is chosen so the platform fills about 68 % of the free width and the car fits
+  the screen's height.
+- **The platform and the dim** are drawn with ImGui behind every window: a canvas drawable projects the
+  platform's rings, the turntable marks and the car's shape every frame, and the editor draws them. Every piece
+  of the platform is clipped against the car's outline on screen, made of convex parts: each wheel (from the
+  game, `VehicleSim.GetWheels()`: rest position and radius; an Octane's layout scaled to the hitbox if none) as a
+  disc standing on the floor, and the body as rounded rings about the hitbox (`GetLocalCollisionExtent`) from a
+  little under its bottom to its top, never down to the floor. The platform is hidden only inside these parts,
+  so it shows in front of the bumpers and under the car between the wheels, and the car stays in front of it. The platform's size follows the car's hitbox. The dim leaves an ellipse around the car and the
+  platform clear and reaches its full strength (`rlcc_showroom_dim`) three quarters of the way to the farthest
+  corner of the screen.
+
+## Protocol (version 1)
+
+Everything is a file in `%APPDATA%\bakkesmod\bakkesmod\data\rlcareercore\`. Both sides write a file under a
+temporary name (`*.tmp`) and rename it, so a reader never sees half a file. Every JSON has these two fields:
+
+- `"v"`: the protocol version. A reader takes `1 ≤ v ≤ its own` and ignores the rest.
+- `"kind"`: one of the kinds below.
+
+Times (`at`) are milliseconds since 1970.
+
+No RCON is needed. The plugin reads its inbox every 200 ms; `rlcc_poll` (for example over RCON, once it is in
+`data\rcon_commands.cfg`) only makes that happen at once.
+
+### Files
+
+| file | writer | kind | |
+|---|---|---|---|
+| `items.json` | plugin | `rlcareercore-items` | the game's products; rewritten only when they change |
+| `status.json` | plugin | `rlcareercore-status` | what the plugin does; `at` renewed at least once a second |
+| `presets.json` | core | `rlcareercore-presets` | the loaded career's presets, for `rlcc_editor` |
+| `restore.json` | plugin | – | the user's item mod values while a live look is on (crash safety) |
+| `to-game\<ms13>-<n4>.json` | core | `rlcareercore-command` | one command per file, done in name order, then deleted |
+| `to-core\<ms13>-<n4>.json` | plugin | `rlcareercore-event` | one event per file; the core deletes it after reading |
+| `thumbs\<package>.png` | core | – | item pictures (about 128 px) for the editor, named by thumbnail package |
+
+### items.json
+
+```json
+{ "v": 1, "kind": "rlcareercore-items", "at": 0, "plugin": "1.0.0", "build": "<psy build id>",
+  "lang": "de", "hash": "<fnv of the content>", "count": 0,
+  "bakkesmod": 95, "written": "<iso time>",
+  "slots": [ { "index": 0, "label": "...", "online": "..." } ],
+  "paints": [ { "id": 1, "label": "Crimson", "hex": "#...", "visible": true } ],
+  "products": [ { "id": 376, "slot": 2, "label": "...", "ascii": "...", "quality": 3, "paintable": true,
+                  "blueprint": false, "container": false, "currency": false, "schematic": false,
+                  "licensed": false, "asset": "<asset package>", "thumb": "Wheel_..._T_SF", "thumbAsset": "...",
+                  "bodies": [23] } ] }
+```
+
+`bodies`: the bodies a decal (or wheel, ...) is made for. An empty list means it fits every car.
+
+### status.json
+
+```json
+{ "v": 1, "kind": "rlcareercore-status", "at": 0, "plugin": "1.0.0", "loaded": true, "pid": 0,
+  "where": "menu|freeplay|training|offline-match|online|replay|unknown|unloaded",
+  "live": { "on": false, "method": "itemmod", "why": "" },
+  "editor": { "open": false, "target": -1, "career": "" },
+  "items": { "count": 0, "at": 0 }, "showroom": false, "lang": "de",
+  "matchBinds": { "mode": "hub", "active": false, "hubHolds": false }, "notices": "top-center", "error": "" }
+```
+
+The core treats the plugin as running when `at` is less than 5 s old and `loaded` is not false. On unload the
+plugin writes `loaded: false`.
+
+### presets.json
+
+```json
+{ "v": 1, "kind": "rlcareercore-presets", "at": 0, "career": "<save id>", "careerName": "...",
+  "lang": "de", "active": 0, "presets": [ <preset>, ... ] }
+```
+
+A preset has the core's shape:
+
+```json
+{ "name": "...", "items": { "<slot key>": { "id": 0, "paint": 0 } },
+  "orange": { "<slot key>": { "id": 0, "paint": 0 } } | null,
+  "colors": { "blue": "#rrggbb", "orange": "#rrggbb", "accent": "#rrggbb" } }
+```
+
+- Slot keys: `body decal wheels boost antenna topper finish accent engine trail goal anthem`.
+- `orange` lists only the slots that differ from blue. `id: 0` there means "your own item".
+- Paint ids are the game's (1 Crimson … 18 Platinum).
+
+### Commands (core → plugin)
+
+`{ "v": 1, "kind": "rlcareercore-command", "at": 0, "cmd": "<name>", ... }`. Any command may also carry
+`"lang": "de"|"en"`.
+
+| cmd | fields | does |
+|---|---|---|
+| `hello` | – | writes `status.json` at once |
+| `dump` | – | writes `items.json` (only if the products changed) |
+| `preview` | `preset`, `team` (`blue`/`orange`) | shows the preset on your car (freeplay only, `rlcc_live` on); the newest wins |
+| `stop` | `reason` | ends the live look; your own item mod values come back |
+| `edit` | `career`, `careerName`, `active`, `index` (-1 new, -2 active), `team`, `presets`, optional `preset` | opens the editor; refused online (event `refused`) |
+| `close` | – | closes the editor without saving |
+| `presets` | – | reads `presets.json` again |
+| `thumbs` | – | looks again for pictures that were missing |
+| `showroom` | `on` | showroom on / off (freeplay) |
+| `forfeit-profile` | `match`, `teams: { blue, orange }` (each null or `{ names, tolerance, perGoal, timeWeight, seed }`), optional `you: { names }` (the user may give up), optional `lang` | who may give up in the coming offline match; `teams: {}` clears it (see [Bots give up](#bots-give-up)) |
+| `match-binds` | `mode` (`hub`, `own`, `off`), `keys: { tacticUp, tacticDown, kickoffLeft, kickoffRight }` (BakkesMod key names, `""` none) | what happens to the hub plugin's match keys; kept in `binds.json` (see [Keys in career matches](#keys-in-career-matches)) |
+| `hold-kickoff` | `match`, `on` (required), `release` (`"focus+input"`), `timeout` (seconds, 5..3600, default 300), optional `lang` | `on: true`: hold the first kickoff of the next offline match; `on: false` clears it (see [Hold the first kickoff](#hold-the-first-kickoff)) |
+| `notices` | `position`: `top-left`, `top-center`, `top-right`, `middle-left`, `middle-right`, `bottom-left`, `bottom-center`, `bottom-right` (missing or unknown: `top-center`) | where the match notices show, at once (see [Notices in the match](#notices-in-the-match)); `status.json` says it as `notices` |
+
+### Events (plugin → core)
+
+`{ "v": 1, "kind": "rlcareercore-event", "at": 0, "event": "<name>", ... }`
+
+The event's name is the field `event`; read that one. The match events (`forfeit`, `kickoff-released`) carry
+the same name as `ev` too, an alias kept for the first spec.
+
+| event | fields | meaning |
+|---|---|---|
+| `saved` | `career`, `careerName`, `index` (-1: new), `replaces`, `preset` | a preset was saved in the editor. The core puts it into that career; if another career is loaded, it waits for it |
+| `closed` | `saved` | the editor was closed |
+| `items` | `count`, `hash` | `items.json` was rewritten |
+| `thumbs` | `want: ["<package>", ...]` | pictures the editor shows but does not have yet (at most 160, every ~1.2 s) |
+| `refused` | `cmd`, `why` | a command could not be done (`online`) |
+| `forfeit` | `match`, `team` (`blue`/`orange`), `score: [blue, orange]`, `elapsed` (game seconds) | a team gave up and the match has ended with that score. The core's `car-presets` plugin passes it on as `bm:forfeit` on the event bus |
+| `kickoff-released` | `match`, `how` (`input`, `timeout`; `failed` when the game could not be paused), `held` (seconds) | the held first kickoff goes on: its countdown runs. Passed on as `bm:kickoff-released` (`{ match, how }`) |
+
+### Bots give up
+
+The core decides who may give up and sends a `forfeit-profile` before the hub's offline match (the RLBot
+exhibition). The plugin acts only in an offline match: never online, never in freeplay or training.
+
+- **When it rolls**: after every goal and every 30 s of game time, for each team with a profile. A team
+  `deficit` goals behind gives up with the chance
+  `clamp((deficit - tolerance + 1) * perGoal * (1 + timeWeight * played / (played + remaining)), 0, 0.9)`
+  (overtime counts as all played, but nobody is behind there). Only when the chance is above 0. The dice are
+  fixed by the team's `seed` and the number of the roll (splitmix64), so the same match rolls the same way.
+  Every roll is one log line (`forfeit: orange 4:1 (goal, 212 s played, 3 behind): p 0.270, roll #2 0.531 ->
+  plays on`).
+- **The notice** (see [Notices in the match](#notices-in-the-match)), with the team's colour: one player
+  "nory gibt auf" / "nory forfeits"; a team of several votes first, one after the other ("Team Orange:
+  Aufgabe 1/2" / "Team Orange: forfeit 1/2" → "2/2"), then "Team Orange gibt auf" / "Team Orange forfeits". A bar shows the 3 s until the end. The plugin opens its
+  window for it without the editor; that window takes no mouse and no keys, so the match goes on under it.
+- **The end**: 3 s later, as soon as the ball is in play (not during a goal replay or a kickoff countdown),
+  the clock is set to 0.1 s and the ball is put on the centre spot a little above the floor. The game counts
+  down to 0:00 itself and ends the match the normal way when the ball touches the floor, so the match ends
+  with the current score exactly like one whose time ran out (`bMatchEnded`, the match winner,
+  `EventMatchEnded`). The hub reads the result as always. Tried again every 2 s, given up after 10 s (log).
+  If the team that gave up scores back to a draw first, the forfeit is withdrawn (no overtime caused by us).
+  The `forfeit` event goes to the core when the match has ended, with the final score.
+- **The user gives up** (only with `you` in the profile): in the game's own pause and only while the user's team
+  (blue) is behind, an offer shows (the same spot as the notice): "Viereck (X) oder F halten" / "Hold Square (X) or F". Holding
+  `XboxTypeS_X` or `F` for 1.5 s (read from the game's own input, menus included, and `IsKeyPressed`) gives up
+  for blue: the same notice ("Du gibst auf" / "You forfeit", a team votes), then the same end once the pause
+  is closed (the notice says so meanwhile). The `forfeit` event then has `team: "blue"` and `you: true`.
+- **Cleared**: when the match ends, when it is left, when the plugin unloads, and by a new profile.
+
+### Hold the first kickoff
+
+The core sends `hold-kickoff` (`on: true`) before the hub's offline match, so the match can't run away while you
+are still in another window. Only the first kickoff of the next offline match (never online, freeplay or
+training; a match already past its first kickoff when the command comes is not it).
+
+- **The hold**: when that match's first kickoff countdown begins (`GameEvent_Soccar_TA.Countdown.BeginState`),
+  the game is paused with its own pause (`GameEvent_Soccar_TA.SetPaused`, the private match admin's pause; if
+  that does not take within 0.4 s, the admin pause through your player). The world stands still: the countdown,
+  the ball and every car, the bots' too. Without a countdown seen (an instant start) it is paused in the first
+  2 s of play instead (log: "late").
+- **The notice** (see [Notices in the match](#notices-in-the-match)): "Bereit? Drück eine Taste" / "Ready? Press
+  any button", with the time until it starts by itself. The window opened for it takes no mouse and no keys.
+- **Going on**: when Rocket League is the window in front (for 0.3 s: the click or Alt+Tab that brought it there
+  does not count) and a key or controller button goes down, or after `timeout` seconds. Keys and buttons are only
+  read, never taken: the keyboard and XInput controllers through Windows, only while Rocket League is in front;
+  other controllers through the game's own input (`GameViewportClient_TA.HandleKeyPress`, only looked at). Mouse
+  buttons, Alt, the Windows keys, Esc and BakkesMod's menu keys (F2, F6) do not count. The pause is lifted, the
+  countdown runs as usual, and `kickoff-released` goes to the core. `rlcc_kickoff_release` in the console lets
+  it go by hand.
+- **Cleared**: by `on: false`, when the match ends, when it is left, when the plugin unloads. A running hold is
+  let go first; the game is never left paused by the plugin (checked after the release, asked once more).
+
+### Notices in the match
+
+The plugin's notices during a match: a team gives up (forfeit), the offer to give up in the pause, and the held
+first kickoff. They are drawn with ImGui over the game (`notices_game.cpp`, `notice_ui.h`), one way for all:
+
+- **The look**: plain lines with no box, no background and no border: a small gold caption ("AUFGABE",
+  "ANSTOSS", with a dot in the team's colour), the main line in Segoe UI Semibold, a line under it and a thin
+  progress bar. The text is drawn twice a pixel apart (a little bolder) with a soft dark outline and a drop
+  shadow, so it stays readable on a bright pitch.
+- **The size** follows the screen's height (1080p, 1440p and 4K look the same); the fonts are the editor's.
+- **The spot**: the core's setting ("Notices in the match", `car-presets`, `noticePosition`) comes as the
+  `notices` command, applied at once and sent again when Rocket League restarted. `top-center` (the default)
+  is centred, its top at 11.5 % of the screen's height, just under the game's scoreboard and clock. The other
+  spots keep 3.5 % of the height from the edges; `bottom-right` sits above the boost meter (30 % of the height
+  from the bottom). The lines line up with their side (left, centred, right).
+- **Two at once** stack: the second under the first (at the bottom, above it), with a small gap.
+
+Not ours (only read): the bots' quick chat ("Hab ihn!", "Nice shot!") is RLBot's MatchComm `display`, shown in
+the game's own quick chat feed at the top left; the hub's own plugin (`rlcareermode.dll`) draws its own texts
+(its team talk, toasts). Neither follows this setting.
+
+### Keys in career matches
+
+The hub's own BakkesMod plugin (`rlcareermode.dll`, not ours, only read) takes 8 keys for every career match: when
+the hub arms it (`rlcareer_arm`, before the match loads) it binds them to its commands, logging "`<key>` now also
+shifts the bots up", "… calls the kickoff on the left" and "8 keys carry only the career's buttons this match".
+At full time it puts the binds back ("your binds are back on the career's keys (full time)").
+
+| key | the hub's command | what it is |
+|---|---|---|
+| D-pad up, `One` | `rlcareer_tactic up` | the team's tactic one step more attacking |
+| D-pad down, `Two` | `rlcareer_tactic down` | one step more defensive |
+| D-pad left, `Three` | `rlcareer_kickoff left` (+ `rlcareer_talk next` / `motivate`) | the first of your two kickoff calls ("3 / D-pad Left" in the hub) |
+| D-pad right, `Four` | `rlcareer_kickoff right` (+ `rlcareer_talk motivate` / `next`) | the second one ("4 / D-pad Right") |
+
+So quick chat on the D-pad (and 1–4) is gone for the match. The core's setting (`car-presets`, "Tactic and
+kickoff keys in career matches") comes as `match-binds`:
+
+- `hub`: nothing is touched (the default).
+- `own`: when the hub has taken its keys, they get back what you had on them, and the keys you chose carry the
+  career's commands, copied from what the hub put on its D-pad (so its team talk comes along). Two buttons on one
+  key: both.
+- `off`: the 8 keys get back what you had on them, nothing else (tactics only in the hub).
+
+How: the 8 keys are read every 200 ms (`getBindStringForKey`). While none carries a career command, what is on
+them is yours and remembered (`binds-user.json`, for a plugin loaded during a match). When the hub takes them, the
+plan (`binds.cpp`, self-tested) is applied with `setBind` / `removeBind`. If the hub sets its keys again during the
+match, ours are put again. After the match (`EventMatchEnded`, leaving the match, or no match within 3 minutes of
+the hub taking its keys) and when the plugin unloads, every key we changed gets back what it had, unless it was
+bound again meanwhile. `binds-active.json` keeps the record while a match runs; after a crash it is put back 4 s
+after the next start. Log lines start with `binds:`.
+
+### The live look and the user's own item mod
+
+1. Before the first change, the plugin keeps `cl_itemmod_enabled` and `cl_itemmod_code`, in memory and in
+   `restore.json`.
+2. It sets its own code and records which code it set.
+3. When the look ends (stop, leaving freeplay, editor closed, plugin unloaded), the plugin puts the user's
+   values back, but only if the code is still the one it set. If someone else (the hub's Locker) changed
+   it meanwhile, it steps aside and restores nothing.
+4. After a crash, `restore.json` is applied at the next start under the same condition.
+5. Before a career match, the core sends `stop` and waits until `status.live.on` is false.
+
+The item mod code is our own encoder (`src/loadout_code.cpp`): base64 of an LSB-first bit stream, version 4.
+The self test pins two codes that another, independent encoder of this format writes the same.

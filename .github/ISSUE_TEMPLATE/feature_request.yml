@@ -1,0 +1,45 @@
+name: Feature idea
+description: Suggest a new feature or a change for BoostHub.
+title: "[Idea] "
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! English or German, both are fine.
+        Please check [FEATURES.md](https://github.com/imikwy/RLC_BoostHub/blob/main/FEATURES.md) first: it may already be
+        planned (📋) or in the works (🛠️).
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should BoostHub do? What would you see and do in the game?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What is missing today, or what would it make better?
+    validations:
+      required: true
+  - type: dropdown
+    id: career
+    attributes:
+      label: Which career?
+      options:
+        - Player career
+        - Manager career
+        - Both
+        - Not career-specific (menu, controls, install, ...)
+    validations:
+      required: false
+  - type: textarea
+    id: links
+    attributes:
+      label: How it connects
+      description: |
+        BoostHub's features share one career. Does your idea touch others (rivals, Y, ranked, records, money, ...)?
+        Inspired by another add-on? Say which (credit matters; we build things new, we don't copy code).
+    validations:
+      required: false

@@ -1,0 +1,43 @@
+{
+  "id": "my-plugin",
+  "name": "My Plugin",
+  "version": "0.1.0",
+  "description": {
+    "de": "Ein eigener Bereich in der Kopfleiste: Übersicht mit Unter-Tabs, Teams mit Detailseiten und eine Karte auf der Startseite.",
+    "en": "A section of its own in the top bar: an overview with sub-tabs, teams with detail pages and a card on the home."
+  },
+  "features": [
+    { "de": "Eigener Bereich mit zwei Tabs", "en": "Its own section with two tabs" },
+    { "de": "Teams mit Detailseite und Notizen im Karriere-Gedächtnis", "en": "Teams with a detail page and notes in the career memory" },
+    { "de": "Karte auf der Startseite", "en": "A card on the home" }
+  ],
+  "author": "your-name",
+  "license": "MIT",
+  "homepage": "https://github.com/your-name/my-plugin",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "careers": ["player", "manager"],
+  "settings": [
+    {
+      "key": "homeCard",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Anzeige", "en": "Display" },
+      "label": { "de": "Karte auf der Startseite", "en": "Card on the home" }
+    },
+    {
+      "key": "goal",
+      "type": "number",
+      "default": 10,
+      "min": 1,
+      "max": 50,
+      "step": 1,
+      "scope": "save",
+      "section": { "de": "Ziel", "en": "Goal" },
+      "label": { "de": "Matches bis zum Ziel", "en": "Matches to the goal" },
+      "description": { "de": "Gilt nur für diese Karriere.", "en": "For this career only." }
+    }
+  ]
+}

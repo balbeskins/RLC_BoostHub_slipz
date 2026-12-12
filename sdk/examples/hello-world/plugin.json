@@ -1,0 +1,32 @@
+{
+  "id": "hello-world",
+  "name": "Hello World",
+  "version": "1.1.0",
+  "description": {
+    "de": "Beispiel-Plugin: zählt die Tage und Matches deiner Karriere und zeigt sie auf einer eigenen Seite.",
+    "en": "Example plugin: counts the days and matches of your career and shows them on a page of its own."
+  },
+  "features": [
+    { "de": "Eine Seite unter Karriere mit Tagen und Matches", "en": "A page under Career with days and matches" }
+  ],
+  "author": "BoostHub",
+  "license": "MIT",
+  "core": ">=0.1.0",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "settings": [
+    {
+      "key": "greeting",
+      "type": "text",
+      "default": "Hallo",
+      "label": { "de": "Begrüssung", "en": "Greeting" }
+    },
+    {
+      "key": "countMatches",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "label": { "de": "Matches in dieser Karriere zählen", "en": "Count matches in this career" }
+    }
+  ]
+}

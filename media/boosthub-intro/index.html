@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BoostHub: the film</title>
+<!--
+  BoostHub launch film, 1920x1080, 48 s.
+  One continuous camera flight through a 3D space (own projection, depth of field, fog), canvas light
+  (boost trail, dust, rays, globe) and kinetic type. Every frame is a pure function of time:
+  window.__seek(t) draws second t, window.__duration is the length. render.js captures sub-frames for
+  real motion blur; sound.js scores the same timeline (timeline.js).
+  Open in a browser to watch (click restarts), or add ?t=12.5 for a still.
+-->
+<style>
+  :root {
+    --gold: #e5b453; --gold2: #f2cf83; --ink: #1c1406; --text: #f5f5f7; --muted: #8e929c;
+    --font: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
+  body { display: grid; place-items: center; font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; flex: none; background: #040507; transform-origin: center; }
+  canvas { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  #world, #hud { position: absolute; inset: 0; }
+  .node { position: absolute; left: 0; top: 0; will-change: transform, opacity, filter; transform-origin: 50% 50%; backface-visibility: hidden; }
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 95% at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%); }
+  #flash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(60% 60% at 50% 50%, #fff4dc, #e5b45300 70%); opacity: 0; mix-blend-mode: screen; }
+  #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+  .hidden-assets { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+
+  /* type */
+  .t { font-weight: 700; letter-spacing: -.045em; line-height: .98; white-space: nowrap; text-align: center; }
+  .t-xxl { font-size: 230px; } .t-xl { font-size: 180px; } .t-l { font-size: 132px; } .t-m { font-size: 64px; letter-spacing: -.03em; }
+  .t-s { font-size: 30px; font-weight: 500; letter-spacing: -.005em; color: var(--muted); }
+  .t-xs { font-size: 19px; font-weight: 500; letter-spacing: .01em; color: #5b5f68; }
+  .left { text-align: left; }
+  .m { display: inline-block; overflow: hidden; vertical-align: top; padding: .06em .015em .14em; margin: -.06em -.015em -.14em; }
+  .l { display: inline-block; will-change: transform, filter, opacity; }
+  .gold { background: linear-gradient(100deg, #a8781f 0%, #e5b453 30%, #fff1cc 47%, #ffe2a0 53%, #e5b453 70%, #b7862a 100%);
+    background-size: 300% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .glow { filter: drop-shadow(0 0 40px rgba(229,180,83,.28)); }
+  .pill { display: inline-block; padding: 16px 30px; border-radius: 999px; border: 1px solid rgba(229,180,83,.4); background: rgba(229,180,83,.07);
+    font-size: 30px; font-weight: 600; letter-spacing: -.01em; color: var(--text); }
+
+  /* mark */
+  .mark svg { width: 100%; height: 100%; overflow: visible; }
+
+  /* ui cards */
+  .card { width: 560px; height: 360px; border-radius: 30px; padding: 30px 34px; overflow: hidden;
+    background: linear-gradient(180deg, #171a21 0%, #0e1015 100%); border: 1px solid rgba(255,255,255,.08);
+    box-shadow: 0 50px 90px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.07); position: absolute; }
+  .card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(120deg, rgba(255,255,255,.07), transparent 35%); }
+  .card .lbl { font-size: 15px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: var(--gold); }
+  .card .ttl { font-size: 36px; font-weight: 700; letter-spacing: -.03em; margin-top: 8px; }
+  .card .mut { color: var(--muted); font-size: 20px; font-weight: 500; }
+  .card .big { font-size: 76px; font-weight: 700; letter-spacing: -.045em; line-height: 1; }
+  .row { display: flex; align-items: center; gap: 18px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--gold); display: inline-block; }
+  .dot.off { background: #3a3e47; }
+  .line { height: 1px; background: rgba(255,255,255,.07); margin: 14px 0; }
+  .av { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 20px; color: var(--gold);
+    background: linear-gradient(135deg, #262b36, #15181e); border: 2px solid rgba(229,180,83,.5); flex: none; }
+
+  /* feed */
+  .feed { width: 620px; display: grid; gap: 22px; }
+  .post { border-radius: 26px; padding: 26px 30px; background: linear-gradient(180deg, #161920, #0f1116); border: 1px solid rgba(255,255,255,.08);
+    display: grid; grid-template-columns: 56px 1fr; gap: 20px; box-shadow: 0 30px 60px rgba(0,0,0,.45); }
+  .post .who { font-size: 22px; font-weight: 700; } .post .who span { color: var(--muted); font-weight: 500; margin-left: 8px; }
+  .post p { font-size: 25px; line-height: 1.38; margin-top: 6px; color: #e3e5ea; letter-spacing: -.01em; }
+  .post .acts { display: flex; gap: 30px; margin-top: 14px; color: var(--muted); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .post .acts b { color: var(--gold); font-weight: 700; }
+
+  /* code */
+  .editor { width: 820px; border-radius: 28px; overflow: hidden; background: #0c0e13; border: 1px solid rgba(255,255,255,.09);
+    box-shadow: 0 60px 120px rgba(0,0,0,.6), 0 0 0 1px rgba(229,180,83,.06); }
+  .editor .bar { height: 58px; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-bottom: 1px solid rgba(255,255,255,.07); color: var(--muted); font-size: 18px; }
+  .editor .bar i { width: 13px; height: 13px; border-radius: 50%; background: #2a2f3a; }
+  .editor pre { padding: 30px 34px; font: 500 24px/1.62 "Cascadia Code", "Cascadia Mono", Consolas, monospace; color: #cdd5e3; min-height: 430px; white-space: pre; }
+  .k { color: var(--gold); } .s { color: #a6d8b0; } .c { color: #5a6273; } .f { color: #9cc3ff; }
+  .cursor { display: inline-block; width: 12px; height: 28px; background: var(--gold); vertical-align: -5px; }
+  .tabs { display: flex; gap: 12px; }
+  .tab { padding: 15px 26px; border-radius: 14px; background: #151820; border: 1px solid rgba(255,255,255,.07); font-weight: 700; font-size: 22px; color: #cfd3db; }
+  .tab.on { background: linear-gradient(180deg, #f0c773, #dca947); color: var(--ink); border-color: transparent; box-shadow: 0 10px 40px rgba(229,180,83,.35); }
+</style>
+<script src="timeline.js"></script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg" width="1920" height="1080"></canvas>
+  <div id="world"></div>
+  <canvas id="fx" width="1920" height="1080"></canvas>
+  <div id="hud"></div>
+  <div id="flash"></div>
+  <div id="vignette"></div>
+  <div id="fade"></div>
+  <div class="hidden-assets" id="assets"></div>
+</div>
+
+<script>
+"use strict";
+const TL = window.TIMELINE;
+const D = TL.DURATION;
+window.__duration = D;
+const A = "../../core/assets/";
+const W = 1920, H = 1080, CX = W / 2, CY = H / 2;
+const F = 1400; // focal length: a node at depth F is drawn 1:1
+
+// ------------------------------------------------------------------ math
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const smooth = (p) => { p = clamp(p); return p * p * (3 - 2 * p); };
+const expoOut = (p) => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(p)));
+const expoInOut = (p) => { p = clamp(p); if (p === 0 || p === 1) return p; return p < .5 ? Math.pow(2, 20 * p - 10) / 2 : (2 - Math.pow(2, -20 * p + 10)) / 2; };
+const cubicInOut = (p) => { p = clamp(p); return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+const quintOut = (p) => 1 - Math.pow(1 - clamp(p), 5);
+const spring = (p) => { p = clamp(p); return p >= 1 ? 1 : 1 - Math.exp(-6.5 * p) * Math.cos(8.5 * p); };
+/** visible window with soft edges */
+const win = (t, a, b, fi = .4, fo = .4) => Math.min(smooth(prog(t, a, a + fi)), 1 - smooth(prog(t, b - fo, b)));
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+// ------------------------------------------------------------------ scenes in space
+const SC = Object.fromEntries(TL.SCENES.map((s, i) => [s.id, i]));
+const Z = { ignite: 0, mark: 0, tagline: -6000, hub: -12000, ranked: -22000, life: -28000, social: -34000, glory: -40000, world: -46000, build: -52000, finale: -58000 };
+const R_HUB = 1250;
+
+// the camera when it rests in a scene (a slow push in)
+function restCam(id, t) {
+  const s = TL.SCENES[SC[id]];
+  const p = smooth(prog(t, s.from, s.to));
+  const sway = { x: Math.sin(t * .35) * 40, y: Math.cos(t * .27) * 22 };
+  switch (id) {
+    case "ignite": case "mark": return { x: sway.x * .5, y: sway.y * .5, z: lerp(2700, 1300, cubicInOut(prog(t, 0, 8))), yaw: Math.sin(t * .2) * .02 };
+    case "hub": return { x: sway.x, y: -40 + sway.y, z: Z.hub + R_HUB + lerp(1650, 1350, p), yaw: 0 };
+    case "ranked": return { x: 0, y: 0, z: rankedCamZ(t), yaw: Math.sin(t * .8) * .015 };
+    default: return { x: sway.x, y: sway.y, z: Z[id] + lerp(1600, 1300, p), yaw: Math.sin(t * .3) * .012 };
+  }
+}
+// ranked: a run through a tunnel of tiers, passing one emblem per beat, ending in front of Supersonic Legend
+const RK = { from: 18.15, to: 22.2, span: 5200 };
+function rankedCamZ(t) { const p = prog(t, RK.from, RK.to); return Z.ranked + 1400 + RK.span * Math.pow(1 - p, 2.2); }
+
+function camAt(t) {
+  let cam;
+  const flight = TL.FLIGHTS.find(([a, b]) => t >= a && t < b);
+  if (flight) {
+    const [a, b] = flight;
+    const from = restCam(sceneId(a - 1e-3), a), to = restCam(sceneId(b + 1e-3), b);
+    const p = expoInOut(prog(t, a, b));
+    cam = { x: lerp(from.x, to.x, p), y: lerp(from.y, to.y, p), z: lerp(from.z, to.z, p), yaw: lerp(from.yaw, to.yaw, p) + Math.sin(p * Math.PI) * .05 };
+  } else cam = restCam(sceneId(t), t);
+  // impacts shake the camera a little
+  for (const [ct, kind, k] of TL.CUES) {
+    if (kind !== "impact" || t < ct) continue;
+    const e = Math.exp(-(t - ct) * 7) * (k || .5) * 9;
+    cam.x += Math.sin((t - ct) * 61) * e; cam.y += Math.cos((t - ct) * 53) * e;
+  }
+  return cam;
+}
+function sceneId(t) { const s = TL.SCENES.find((x) => t >= x.from && t < x.to) || TL.SCENES[TL.SCENES.length - 1]; return s.id; }
+function sceneIdx(t) { return SC[sceneId(t)]; }
+
+/** world point -> screen; returns null behind the camera */
+function project(cam, x, y, z) {
+  const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+  const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
+  const rx = dx * c - dz * s, rz = dx * s + dz * c;
+  const depth = -rz;
+  if (depth < 1) return null;
+  const k = F / depth;
+  return { x: CX + rx * k, y: CY + dy * k, k, depth };
+}
+
+// ------------------------------------------------------------------ DOM nodes in space
+const world = document.getElementById("world"), hud = document.getElementById("hud");
+const nodes = [];
+function node(scene, html, o = {}) {
+  const el = document.createElement("div");
+  el.className = "node " + (o.cls || "");
+  el.innerHTML = html;
+  world.append(el);
+  const n = { el, scene: SC[scene], x: o.x || 0, y: o.y || 0, z: Z[scene] + (o.z || 0), s: o.s || 1, rotY: 0, rotX: 0, rotZ: 0, op: 1, dof: o.dof !== false, extraBlur: 0 };
+  nodes.push(n);
+  return n;
+}
+function hudNode(html, cls = "") { const el = document.createElement("div"); el.className = "node " + cls; el.innerHTML = html; hud.append(el); return el; }
+
+function placeNodes(t, cam) {
+  const cur = sceneIdx(t);
+  for (const n of nodes) {
+    const near = Math.abs(n.scene - cur) <= 1 || (n.scene <= 1 && cur <= 1);
+    const p = near && n.op > .002 ? project(cam, n.x, n.y, n.z) : null;
+    if (!p || p.depth < 40 || p.depth > 7200) { n.el.style.display = "none"; continue; }
+    // things very close to the lens fade out before they turn into giant, soft blocks (fly-throughs)
+    const big = p.k * n.s;
+    const fog = smooth(prog(p.depth, 260, 900)) * (1 - smooth(prog(big, 2.6, 4.2))) * (1 - smooth(prog(p.depth, 5200, 7200)));
+    const op = n.op * fog;
+    if (op < .003) { n.el.style.display = "none"; continue; }
+    n.el.style.display = "block";
+    const blur = (n.dof ? clamp((Math.abs(p.depth - 1400) - 650) / 140, 0, 12) : 0) + n.extraBlur;
+    n.el.style.opacity = op.toFixed(4);
+    n.el.style.filter = blur > .15 ? `blur(${blur.toFixed(2)}px)` : "none";
+    n.el.style.zIndex = String(100000 - Math.round(p.depth));
+    const w = n.el.offsetWidth, h = n.el.offsetHeight;
+    n.el.style.transform = `translate(${(p.x - w / 2).toFixed(2)}px, ${(p.y - h / 2).toFixed(2)}px) scale(${(p.k * n.s).toFixed(5)}) perspective(1800px) rotateY(${n.rotY.toFixed(3)}deg) rotateX(${n.rotX.toFixed(3)}deg) rotateZ(${n.rotZ.toFixed(3)}deg)`;
+  }
+}
+
+// ------------------------------------------------------------------ type helpers
+function letters(text, cls = "") { return [...text].map((c) => `<span class="m"><span class="l ${cls}">${c === " " ? "&nbsp;" : c}</span></span>`).join(""); }
+function words(text, cls = "") { return text.split(" ").map((w) => `<span class="m"><span class="l ${cls}">${w}</span></span>`).join(`<span style="display:inline-block;width:.24em"></span>`); }
+/** mask reveal: rise, unblur, fade; out = the same backwards (upwards) */
+function reveal(els, t, start, { stagger = .045, dur = .9, out = 1e9, outDur = .45, rise = 105 } = {}) {
+  els.forEach((el, i) => {
+    const pin = expoOut(prog(t, start + i * stagger, start + i * stagger + dur));
+    const pout = cubicInOut(prog(t, out + i * stagger * .5, out + i * stagger * .5 + outDur));
+    const y = (1 - pin) * rise - pout * rise;
+    const b = (1 - pin) * 14 + pout * 10;
+    el.style.transform = `translateY(${y.toFixed(2)}%)`;
+    el.style.filter = b > .1 ? `blur(${b.toFixed(2)}px)` : "none";
+    el.style.opacity = (Math.min(1, pin * 1.4) * (1 - pout)).toFixed(3);
+  });
+}
+const $$ = (n, sel) => [...n.el.querySelectorAll(sel)];
+function sheen(el, t, a, b) { el.style.backgroundPosition = `${lerp(100, 0, cubicInOut(prog(t, a, b)))}% 0`; }
+
+// ------------------------------------------------------------------ assets
+const assetBox = document.getElementById("assets");
+function img(file) { const i = new Image(); i.src = A + file; assetBox.append(i); return i; }
+const RANKS = ["bronze", "silver", "gold", "platinum", "diamond", "champion", "grand-champion", "supersonic-legend"];
+for (const r of RANKS) img(`ranks/${r}.png`);
+for (const f of ["awards/wheel.png", "misc/trophy-major.png", "misc/trophy-worlds.png", "misc/trophy-regional.png", "misc/trophy-worldcup.png"]) img(f);
+
+// ------------------------------------------------------------------ the mark
+const MARK_SVG = (id) => `<svg viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="mg${id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#a8781f"/><stop offset=".5" stop-color="#f2cf83"/><stop offset="1" stop-color="#fff1cc"/></linearGradient>
+    <clipPath id="mclip${id}"><rect class="mfill" x="0" y="200" width="200" height="200"/></clipPath>
+  </defs>
+  <rect class="mframe" x="10" y="10" width="180" height="180" rx="52" fill="none" stroke="url(#mg${id})" stroke-width="7" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+  <path d="M100 44 L150 104 H120 V152 H80 V104 H50 Z" fill="url(#mg${id})" clip-path="url(#mclip${id})"/>
+  <path class="mtrace" d="M100 44 L150 104 H120 V152 H80 V104 H50 Z" fill="none" stroke="#fff4d6" stroke-width="3" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+</svg>`;
+function markParts(n) { const q = (s) => n.el.querySelector(s); return { frame: q(".mframe"), fill: q(".mfill"), trace: q(".mtrace"), svg: q("svg") }; }
+function drawMark(m, t, start) {
+  m.frame.style.strokeDashoffset = (1 - expoOut(prog(t, start, start + 1.1))).toFixed(4);
+  m.trace.style.strokeDashoffset = (1 - cubicInOut(prog(t, start + .05, start + .6))).toFixed(4);
+  m.trace.style.opacity = (1 - prog(t, start + .7, start + 1.1)).toFixed(3);
+  m.fill.setAttribute("y", lerp(200, 0, expoOut(prog(t, start + .35, start + 1.2))).toFixed(2));
+  const glow = Math.exp(-Math.max(0, t - start) * 2.2) * 50 + 18;
+  m.svg.style.filter = `drop-shadow(0 0 ${glow.toFixed(1)}px rgba(229,180,83,.55))`;
+}
+
+// 1+2. ignite & mark
+const nMark = node("mark", MARK_SVG("a"), { cls: "mark", y: -150 });
+nMark.el.style.width = nMark.el.style.height = "210px";
+const mMark = markParts(nMark);
+const nWord = node("mark", `<div class="t t-xxl">${letters("Boost")}${letters("Hub", "gold")}</div>`, { y: 95 });
+const nWordSub = node("mark", `<div class="t t-s">${words("for RL Career Hub")}</div>`, { y: 265 });
+
+// 3. tagline
+const nTag1 = node("tagline", `<div class="t t-xl">${words("Your career.")}</div>`, { y: -110 });
+const nTag2 = node("tagline", `<div class="t t-xxl glow"><span class="m"><span class="l gold" id="boosted">Boosted.</span></span></div>`, { y: 110, z: 60 });
+
+// 4. hub: a carousel of feature cards
+const CARDS = [
+  `<div class="lbl">Ranked</div><div class="row" style="margin-top:18px"><img src="${A}ranks/champion.png" style="width:150px;height:150px;object-fit:contain;filter:drop-shadow(0 16px 26px rgba(0,0,0,.6))"><div><div class="ttl" style="margin:0">Champion II</div><div class="mut">Division III · 2v2</div><div class="big gold" style="margin-top:14px">1,248</div></div></div><div class="row" style="gap:10px;margin-top:22px"><span class="mut" style="margin-right:8px">Form</span><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot off"></i><i class="dot"></i></div>`,
+  `<div class="lbl">Condition</div><div class="row" style="margin-top:22px;gap:34px"><svg width="200" height="200" viewBox="0 0 200 200">${[[86, .92, "#e5b453"], [62, .78, "#f3e3bf"], [38, .34, "#d9773a"]].map(([r, v, c]) => `<circle cx="100" cy="100" r="${r}" fill="none" stroke="${c}" stroke-opacity=".16" stroke-width="18"/><circle cx="100" cy="100" r="${r}" fill="none" stroke="${c}" stroke-width="18" stroke-linecap="round" pathLength="1" stroke-dasharray="${v} 1" transform="rotate(-90 100 100)"/>`).join("")}</svg><div style="display:grid;gap:14px"><div class="ttl" style="margin:0;font-size:30px">Body <span class="gold">92</span></div><div class="ttl" style="margin:0;font-size:30px">Mind <span style="color:#f3e3bf">78</span></div><div class="ttl" style="margin:0;font-size:30px">Load <span style="color:#d9773a">34</span></div></div></div>`,
+  `<div class="lbl">Y</div><div class="row" style="margin-top:22px;align-items:flex-start"><div class="av">NV</div><div><div style="font-size:23px;font-weight:700">nova <span class="mut">@novarl · 2m</span></div><div style="font-size:27px;line-height:1.36;margin-top:8px;color:#e3e5ea">Three straight series wins. This roster is different.</div><div class="row mut" style="margin-top:18px;gap:30px;font-size:19px"><span><b class="gold">♥</b> 12.4K</span><span>↻ 1.9K</span><span>Reply</span></div></div></div>`,
+  `<div class="lbl">Wealth</div><div class="big" style="margin-top:20px">$1.24M</div><div class="mut" style="margin-top:6px"><span class="gold">+12.4%</span> this season</div><svg width="490" height="110" viewBox="0 0 490 110" style="margin-top:18px"><defs><linearGradient id="sp" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e5b453" stop-opacity=".35"/><stop offset="1" stop-color="#e5b453" stop-opacity="0"/></linearGradient></defs><path d="M0 92 C40 88 60 70 100 74 S160 50 200 58 S270 30 310 40 S390 18 430 22 S470 8 490 6 V110 H0Z" fill="url(#sp)"/><path d="M0 92 C40 88 60 70 100 74 S160 50 200 58 S270 30 310 40 S390 18 430 22 S470 8 490 6" fill="none" stroke="#e5b453" stroke-width="4"/></svg>`,
+  `<div class="lbl">Awards</div><div class="row" style="margin-top:14px"><img src="${A}awards/wheel.png" style="width:170px;height:170px;object-fit:contain"><div><div class="ttl" style="margin:0">Wheel d'Or</div><div class="mut">Player of the Year 2026</div><div class="ttl gold" style="font-size:44px;margin-top:16px">nova</div></div></div>`,
+  `<div class="lbl">Tournaments</div><div class="ttl">Spring Invitational</div><div class="mut">Hosted by your sponsor · $50,000</div><div class="row" style="margin-top:26px;gap:16px">${["NVA", "KRO", "VEX", "ORB"].map((x, i) => `<div style="flex:1;padding:16px 0;text-align:center;border-radius:14px;font-weight:800;font-size:22px;${i === 0 ? "background:linear-gradient(180deg,#f0c773,#dca947);color:#1c1406" : "background:#1a1e26;color:#cfd3db"}">${x}</div>`).join("")}</div>`,
+  `<div class="lbl">Youth academy</div><div class="ttl">Prospects</div>${[["Lio", "17", "★★★★"], ["Mats", "16", "★★★"], ["Kenji", "18", "★★★★★"]].map(([n, a, s]) => `<div class="line"></div><div class="row" style="justify-content:space-between;font-size:24px;font-weight:600"><span>${n} <span class="mut">· ${a}</span></span><span class="gold" style="letter-spacing:.1em">${s}</span></div>`).join("")}`,
+  `<div class="lbl">Records</div><div class="ttl">Most goals in a season</div><div class="row" style="margin-top:20px;align-items:flex-end;gap:22px"><div class="big gold" style="font-size:120px">41</div><div class="mut" style="padding-bottom:16px">by you · 2026<br>previous best 37</div></div>`,
+];
+const nCards = CARDS.map((html, i) => { const n = node("hub", `<div class="card" style="position:relative">${html}</div>`, { s: 1.35 }); n.angle = (i / CARDS.length) * Math.PI * 2; return n; });
+const nHub1 = node("hub", `<div class="t t-l">${words("Every system.")}</div>`, { y: -600, z: R_HUB });
+const nHub2 = node("hub", `<div class="t t-l glow">${words("One hub.", "gold")}</div>`, { y: -460, z: R_HUB + 10 });
+
+// 5. ranked
+const emblemNodes = RANKS.slice(0, 7).map((r, i) => {
+  const tBeat = 18.5 + i * .5;
+  const z = rankedCamZ(tBeat) - 30;
+  const a = i * 2.3 + .6;
+  const n = node("ranked", `<img src="${A}ranks/${r}.png" style="width:440px;height:440px;object-fit:contain;filter:drop-shadow(0 30px 40px rgba(0,0,0,.6))">`, { x: Math.cos(a) * 430, y: Math.sin(a) * 250, z: z - Z.ranked });
+  n.passAt = tBeat;
+  return n;
+});
+const nSSL = node("ranked", `<img src="${A}ranks/supersonic-legend.png" style="width:520px;height:520px;object-fit:contain;filter:drop-shadow(0 40px 60px rgba(0,0,0,.6))">`, { y: -90 });
+const nSSLName = node("ranked", `<div class="t t-m">${words("Supersonic Legend")}</div>`, { y: 250 });
+const nMMR = node("ranked", `<div class="t t-s" style="font-variant-numeric:tabular-nums">MMR <span class="gold" style="font-weight:700" id="mmr">0</span></div>`, { y: 330 });
+const hClimb = hudNode(`<div class="t t-xl left glow">${words("Climb")}<br>${words("every tier.", "gold")}</div>`);
+hClimb.style.transform = "translate(150px, 330px)";
+
+// 6. life: rings
+const RINGS = [[270, .92, "#e5b453", "#fff1cc"], [205, .78, "#e9dcc0", "#ffffff"], [140, .34, "#d9773a", "#ffb37a"]];
+const nRings = node("life", `<svg width="680" height="680" viewBox="0 0 680 680" style="overflow:visible">
+  <defs>${RINGS.map(([, , a, b], i) => `<linearGradient id="rg${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`).join("")}</defs>
+  ${RINGS.map(([r, , a], i) => `<circle cx="340" cy="340" r="${r}" fill="none" stroke="${a}" stroke-opacity=".13" stroke-width="54"/><circle class="ring" cx="340" cy="340" r="${r}" fill="none" stroke="url(#rg${i})" stroke-width="54" stroke-linecap="round" pathLength="1" stroke-dasharray="0 1" transform="rotate(-90 340 340)" style="filter:drop-shadow(0 0 18px ${a}66)"/>`).join("")}
+</svg>`, { x: 400 });
+const ringEls = $$(nRings, ".ring");
+const nLifeWords = node("life", `<div class="t t-xl left" style="line-height:1.02">${words("Body.")}<br>${words("Mind.")}<br>${words("Load.", "gold")}</div>`, { x: -470, y: -20 });
+const nLifeSub = node("life", `<div class="t t-s left">${words("Every day counts. Burnout is real, and so is help.")}</div>`, { x: -330, y: 330 });
+
+// 7. social
+const POSTS = [
+  ["NV", "nova", "@novarl", "Three straight series wins. This roster is different.", "12.4K", "1.9K"],
+  ["KR", "kairo", "@kairo", "That overtime save in game five was unreal.", "8.1K", "904"],
+  ["FZ", "RL Fan Zone", "@rlfanzone", "Rumour: a big transfer before the Open. Stay tuned.", "21.7K", "3.2K"],
+  ["VX", "vex", "@vexgg", "Academy kid scores four on his debut. Remember the name.", "6.3K", "611"],
+  ["OR", "orbit", "@orbitrl", "Champion II after a ten game streak. The grind is real.", "3.1K", "402"],
+  ["SD", "Scene Daily", "@scenedaily", "Season awards tonight. Who takes the Wheel d'Or?", "15.9K", "2.4K"],
+  ["NV", "nova", "@novarl", "GGs. We go again next week.", "9.8K", "1.1K"],
+];
+const nFeed = node("social", `<div class="feed">${POSTS.map(([a, n, h, p, l, r]) => `<div class="post"><div class="av">${a}</div><div><div class="who">${n}<span>${h}</span></div><p>${p}</p><div class="acts"><span><b>♥</b> <span class="cnt" data-v="${l}">${l}</span></span><span>↻ ${r}</span><span>Reply</span></div></div></div>`).join("")}</div>`, { x: 430, y: 0 });
+const feedInner = nFeed.el.querySelector(".feed");
+const nSoc1 = node("social", `<div class="t t-xl left">${words("The scene")}</div>`, { x: -470, y: -90 });
+const nSoc2 = node("social", `<div class="t t-xl left glow">${words("talks back.", "gold")}</div>`, { x: -430, y: 90 });
+
+// 8. glory
+const nWheel = node("glory", `<img src="${A}awards/wheel.png" style="width:640px;height:640px;object-fit:contain;filter:drop-shadow(0 50px 70px rgba(0,0,0,.7))">`, { y: -90 });
+const trophies = [["misc/trophy-major.png", -820, 40, 380, 360], ["misc/trophy-worlds.png", 840, 60, 300, 380], ["misc/trophy-regional.png", -1500, -380, -1300, 320], ["misc/trophy-worldcup.png", 1550, -320, -1500, 340]]
+  .map(([f, x, y, z, s], i) => { const n = node("glory", `<img src="${A}${f}" style="width:${s}px;height:${s}px;object-fit:contain;filter:drop-shadow(0 40px 50px rgba(0,0,0,.6))">`, { x, y, z }); n.base = { x, y }; n.i = i; return n; });
+const nGlory = node("glory", `<div class="t t-xl glow">${words("Win it")} ${words("all.", "gold")}</div>`, { y: 360, z: 120 });
+
+// 9. world (the globe is on the canvas)
+const nWorld1 = node("world", `<div class="t t-l left">${words("Every team.")}</div>`, { x: -470, y: -75 });
+const nWorld2 = node("world", `<div class="t t-l left">${words("Every region.", "gold")}</div>`, { x: -430, y: 65 });
+const nWorldSub = node("world", `<div class="t t-s left">${words("World packs for teams, players and leagues.")}</div>`, { x: -470, y: 205 });
+
+// 10. build
+const CODE = `<span class="c">// plugins/my-plugin/ui.js</span>
+module.<span class="f">exports</span> = (ctx) => {
+  ctx.ui.<span class="f">addSection</span>({
+    id: <span class="s">"my-plugin"</span>,
+    title: <span class="s">"My Plugin"</span>,
+    icon: <span class="s">"star"</span>,
+  });
+  ctx.ui.<span class="f">addTab</span>({ section: <span class="s">"my-plugin"</span>, ... });
+};`;
+const CODE_LINES = CODE.split("\n");
+const CODE_LEN = CODE_LINES.map((l) => l.replace(/<[^>]+>/g, "").length);
+const nEditor = node("build", `<div class="editor"><div class="bar"><i></i><i></i><i></i><span style="margin-left:12px">ui.js</span></div><pre id="code"></pre></div>`, { x: 420, y: -40 });
+const codeEl = nEditor.el.querySelector("#code");
+const nTabs = node("build", `<div class="tabs"><div class="tab">Home</div><div class="tab">Career</div><div class="tab">Ranked</div><div class="tab" id="mytab">My Plugin</div></div>`, { x: 380, y: 330, z: 140 });
+const tabEls = $$(nTabs, ".tab");
+const nBuild1 = node("build", `<div class="t t-l left">${words("Build")}</div>`, { x: -560, y: -75 });
+const nBuild2 = node("build", `<div class="t t-l left glow">${words("your own.", "gold")}</div>`, { x: -450, y: 65 });
+const nBuildSub = node("build", `<div class="t t-s left">${words("Plugin SDK: sections, tabs, cards.")}</div>`, { x: -470, y: 205 });
+
+// 11. finale
+const nFMark = node("finale", MARK_SVG("b"), { cls: "mark", y: -200 });
+nFMark.el.style.width = nFMark.el.style.height = "190px";
+const mFMark = markParts(nFMark);
+const nFWord = node("finale", `<div class="t t-xxl">${letters("Boost")}${letters("Hub", "gold")}</div>`, { y: 30 });
+const nFSub = node("finale", `<div class="t t-s">${words("Free beta. Coming soon.")}</div>`, { y: 185 });
+const nFUrl = node("finale", `<div class="pill">github.com/imikwy/RLC_BoostHub</div>`, { y: 290 });
+const nFFine = node("finale", `<div class="t t-xs">Unofficial add-on for RL Career Hub by STA &amp; Elekid. Not affiliated with Psyonix or Epic Games.</div>`, { y: 470, dof: false });
+
+// ------------------------------------------------------------------ canvases
+const bg = document.getElementById("bg").getContext("2d");
+const fx = document.getElementById("fx").getContext("2d");
+
+// dust along the whole flight
+const DUST = (() => { const r = rng(7); return Array.from({ length: 1700 }, () => ({ x: (r() * 2 - 1) * 3400, y: (r() * 2 - 1) * 2000, z: 3200 - r() * 64000, s: .6 + r() * 1.8, ph: r() * 6.28, warm: r() })); })();
+
+// the boost trail: a Catmull-Rom path that lands in the mark
+const TRAIL = [[-3600, 1100, -9000], [-2400, 700, -5200], [-600, 380, -2200], [1150, 120, -300], [1250, -260, 700], [300, -520, 500], [-420, -330, 150], [-180, -60, 40], [0, -150, 0]];
+function trailAt(u) {
+  const n = TRAIL.length - 1, f = clamp(u) * n, i = Math.min(n - 1, Math.floor(f)), p = f - i;
+  const P = (k) => TRAIL[clamp(k, 0, n)];
+  const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+  return [0, 1, 2].map((d) => .5 * (2 * p1[d] + (-p0[d] + p2[d]) * p + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * p * p + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * p * p * p));
+}
+const TRAIL_T = [1.5, 4.0];
+const trailU = (t) => { const p = prog(t, TRAIL_T[0], TRAIL_T[1]); return p * p * (3 - 2 * p) * .35 + Math.pow(p, 1.6) * .65; };
+const SPARKS = (() => { const r = rng(21); return Array.from({ length: 260 }, () => ({ b: lerp(TRAIL_T[0], TRAIL_T[1], r()), vx: (r() * 2 - 1) * 260, vy: (r() * 2 - 1) * 260 - 60, vz: (r() * 2 - 1) * 260, life: .5 + r() * 1.1, s: .6 + r() * 1.6 })); })();
+
+// globe
+const GLOBE = (() => { const n = 1900, pts = [], ga = Math.PI * (3 - Math.sqrt(5)); for (let i = 0; i < n; i++) { const y = 1 - (i / (n - 1)) * 2, r = Math.sqrt(1 - y * y), th = ga * i; pts.push([Math.cos(th) * r, y, Math.sin(th) * r]); } return pts; })();
+const REGIONS = [[40, -100], [52, 8], [-15, -55], [25, 45], [-27, 135], [15, 112], [-8, 22]].map(([la, lo]) => { la *= Math.PI / 180; lo *= Math.PI / 180; return [Math.cos(la) * Math.cos(lo), -Math.sin(la), Math.cos(la) * Math.sin(lo)]; });
+const ARCS = [[0, 1], [1, 3], [3, 5], [5, 4], [1, 6], [0, 2], [2, 6], [3, 6]];
+
+const gold = (a) => `rgba(229,180,83,${a})`;
+const warm = (a) => `rgba(255,236,196,${a})`;
+
+function drawBackground(t, cam) {
+  bg.globalCompositeOperation = "source-over";
+  bg.fillStyle = "#040507"; bg.fillRect(0, 0, W, H);
+  // a soft key light that follows the story
+  const scene = sceneId(t);
+  const glowAt = { hub: [960, 700, .13], life: [1360, 540, .12], glory: [960, 430, .2], world: [1340, 540, .12], ranked: [960, 440, .16], finale: [960, 470, .16] }[scene] || [960, 520, .1];
+  const g = bg.createRadialGradient(glowAt[0], glowAt[1], 0, glowAt[0], glowAt[1], 1100);
+  g.addColorStop(0, `rgba(60,48,26,${glowAt[2] * 2.2})`); g.addColorStop(.45, `rgba(24,22,22,${glowAt[2]})`); g.addColorStop(1, "rgba(4,5,7,0)");
+  bg.fillStyle = g; bg.fillRect(0, 0, W, H);
+  // a floor of light under the carousel
+  if (t > 11.5 && t < 18.2) {
+    const p = project(cam, 0, 520, Z.hub);
+    if (p) { const fg = bg.createRadialGradient(p.x, p.y, 0, p.x, p.y, 1400 * p.k); fg.addColorStop(0, gold(.1)); fg.addColorStop(1, gold(0)); bg.save(); bg.translate(p.x, p.y); bg.scale(1, .22); bg.translate(-p.x, -p.y); bg.fillStyle = fg; bg.fillRect(-W, -H * 3, W * 3, H * 8); bg.restore(); }
+  }
+  // light rays behind heroes
+  const rays = [["ranked", 0, -90, 21.7, 23.1, 1], ["glory", 0, -120, 32.0, 36.2, .8], ["finale", 0, -200, 43.0, 48, .7], ["mark", 0, -150, 4.0, 7.9, .55]];
+  for (const [sid, x, y, a, b, k] of rays) {
+    const v = win(t, a, b, .5, .5) * k;
+    if (v < .01) continue;
+    const p = project(cam, x, y, Z[sid] - 40);
+    if (!p) continue;
+    drawRays(bg, p.x, p.y, 1500 * p.k, t, v);
+  }
+  const gv = win(t, 35.6, 40.2, .5, .4);
+  if (gv > .01) drawGlobe(t, cam, gv);
+}
+
+function drawRays(c, x, y, r, t, v) {
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  c.translate(x, y);
+  c.rotate(t * .06);
+  const n = 18;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, w = .035 + (i % 3) * .015;
+    const gr = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    gr.addColorStop(0, `rgba(255,226,160,${.11 * v})`); gr.addColorStop(.35, `rgba(229,180,83,${.045 * v})`); gr.addColorStop(1, "rgba(229,180,83,0)");
+    c.fillStyle = gr;
+    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, r, a - w, a + w); c.closePath(); c.fill();
+  }
+  const core = c.createRadialGradient(0, 0, 0, 0, 0, r * .45);
+  core.addColorStop(0, `rgba(255,230,170,${.22 * v})`); core.addColorStop(1, "rgba(229,180,83,0)");
+  c.fillStyle = core; c.beginPath(); c.arc(0, 0, r * .45, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+
+function drawGlobe(t, cam, v) {
+  const p = project(cam, 380, 0, Z.world);
+  if (!p || p.depth < 200) return;
+  const R = 430 * p.k;
+  const yaw = t * .32 + 1.2, tilt = -.38;
+  const rot = ([x, y, z]) => { const c = Math.cos(yaw), s = Math.sin(yaw); const X = x * c + z * s; let Zz = -x * s + z * c; const ct = Math.cos(tilt), st = Math.sin(tilt); const Y = y * ct - Zz * st; Zz = y * st + Zz * ct; return [X, Y, Zz]; };
+  const appear = expoOut(prog(t, 36.0, 37.4));
+  bg.save();
+  const at = bg.createRadialGradient(p.x, p.y, R * .9, p.x, p.y, R * 1.35);
+  at.addColorStop(0, gold(.16 * v)); at.addColorStop(1, gold(0));
+  bg.fillStyle = at; bg.beginPath(); bg.arc(p.x, p.y, R * 1.35, 0, Math.PI * 2); bg.fill();
+  const body = bg.createRadialGradient(p.x - R * .3, p.y - R * .35, 0, p.x, p.y, R);
+  body.addColorStop(0, `rgba(34,30,24,${.9 * v})`); body.addColorStop(1, `rgba(10,10,12,${.95 * v})`);
+  bg.fillStyle = body; bg.beginPath(); bg.arc(p.x, p.y, R, 0, Math.PI * 2); bg.fill();
+  for (let i = 0; i < GLOBE.length; i++) {
+    const [x, y, z] = rot(GLOBE[i]);
+    if (z < -.05) continue;
+    const rv = clamp(appear * 2.2 - (1 - (y + 1) / 2));
+    if (rv <= 0) continue;
+    const a = (.3 + z * .7) * v * rv;
+    bg.fillStyle = `rgba(232,214,176,${a.toFixed(3)})`;
+    const s = (2.2 + z * 2.4) * p.k;
+    bg.fillRect(p.x + x * R - s / 2, p.y + y * R - s / 2, s, s);
+  }
+  bg.globalCompositeOperation = "lighter";
+  ARCS.forEach(([a, b], j) => {
+    const pa = prog(t, 37.5 + j * .12, 38.4 + j * .12);
+    if (pa <= 0) return;
+    const A3 = REGIONS[a], B3 = REGIONS[b];
+    bg.beginPath();
+    const steps = 40, upto = Math.floor(steps * expoOut(pa));
+    let started = false;
+    for (let k = 0; k <= upto; k++) {
+      const u = k / steps;
+      let q = [lerp(A3[0], B3[0], u), lerp(A3[1], B3[1], u), lerp(A3[2], B3[2], u)];
+      const len = Math.hypot(...q), lift = 1 + Math.sin(u * Math.PI) * .22;
+      q = q.map((c) => (c / len) * lift);
+      const [x, y, z] = rot(q);
+      if (z < -.1) { started = false; continue; }
+      const X = p.x + x * R, Y = p.y + y * R;
+      if (!started) { bg.moveTo(X, Y); started = true; } else bg.lineTo(X, Y);
+    }
+    bg.strokeStyle = gold(.75 * v); bg.lineWidth = 2.2 * p.k; bg.stroke();
+  });
+  REGIONS.forEach((r, j) => {
+    const [x, y, z] = rot(r);
+    if (z < 0) return;
+    const pr = expoOut(prog(t, 36.6 + j * .1, 37.2 + j * .1));
+    const X = p.x + x * R, Y = p.y + y * R, s = (10 + Math.sin(t * 5 + j) * 2) * p.k * pr;
+    if (s <= .1) return;
+    const g = bg.createRadialGradient(X, Y, 0, X, Y, s * 3);
+    g.addColorStop(0, warm(.95 * v * z)); g.addColorStop(.3, gold(.6 * v * z)); g.addColorStop(1, gold(0));
+    bg.fillStyle = g; bg.beginPath(); bg.arc(X, Y, s * 3, 0, Math.PI * 2); bg.fill();
+  });
+  bg.restore();
+}
+
+function flare(x, y, r, a) {
+  if (r <= .5 || a <= 0) return;
+  const g = fx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,250,235,${.95 * a})`); g.addColorStop(.12, `rgba(255,226,160,${.6 * a})`); g.addColorStop(.4, gold(.16 * a)); g.addColorStop(1, gold(0));
+  fx.fillStyle = g; fx.beginPath(); fx.arc(x, y, r, 0, Math.PI * 2); fx.fill();
+  const s = fx.createLinearGradient(x - r * 4, y, x + r * 4, y);
+  s.addColorStop(0, gold(0)); s.addColorStop(.5, `rgba(255,232,180,${.28 * a})`); s.addColorStop(1, gold(0));
+  fx.fillStyle = s; fx.fillRect(x - r * 4, y - Math.max(1, r * .025), r * 8, Math.max(2, r * .05));
+}
+
+function drawFx(t, cam) {
+  fx.clearRect(0, 0, W, H);
+  fx.globalCompositeOperation = "lighter";
+  // dust and bokeh
+  const dustOn = Math.min(1, prog(t, .1, 2.2)) * (1 - prog(t, 47, 48));
+  for (const d of DUST) {
+    const p = project(cam, d.x + Math.sin(t * .3 + d.ph) * 30, d.y + Math.cos(t * .25 + d.ph) * 24, d.z);
+    if (!p || p.depth < 30 || p.depth > 9000) continue;
+    const fog = 1 - smooth(prog(p.depth, 5500, 9000));
+    if (p.depth < 700) {
+      const r = d.s * 16 * p.k, a = .05 * fog * dustOn * smooth(prog(p.depth, 30, 300));
+      const g = fx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      g.addColorStop(0, d.warm > .5 ? gold(a) : warm(a * .8)); g.addColorStop(.75, d.warm > .5 ? gold(a * .6) : warm(a * .5)); g.addColorStop(1, "rgba(0,0,0,0)");
+      fx.fillStyle = g; fx.beginPath(); fx.arc(p.x, p.y, r, 0, Math.PI * 2); fx.fill();
+    } else {
+      const r = Math.max(.6, d.s * 2.2 * p.k), a = (.25 + .35 * Math.sin(t * 2 + d.ph) ** 2) * fog * dustOn;
+      fx.fillStyle = d.warm > .5 ? gold(a) : warm(a * .7);
+      fx.beginPath(); fx.arc(p.x, p.y, r, 0, Math.PI * 2); fx.fill();
+    }
+  }
+  // ignite: the first spark
+  const sp = win(t, .7, 1.9, .3, .6);
+  if (sp > 0) { const p = project(cam, ...trailAt(0)); if (p) flare(p.x, p.y, 70 * sp + 20 * Math.sin(t * 18) * sp, sp); }
+  // the boost trail
+  if (t > TRAIL_T[0] && t < 4.7) {
+    const head = trailU(t), tail = Math.max(0, head - .32), fadeOut = 1 - prog(t, 4.0, 4.6);
+    const pts = [];
+    for (let k = 0; k <= 160; k++) { const u = lerp(tail, head, k / 160); const p = project(cam, ...trailAt(u)); if (p && p.depth > 40) pts.push([p.x, p.y, p.k, k / 160]); }
+    fx.lineCap = "round";
+    for (const [w, a] of [[34, .05], [16, .12], [7, .35], [2.6, .95]]) {
+      for (let k = 1; k < pts.length; k++) {
+        const [x0, y0, k0, f0] = pts[k - 1], [x1, y1, , f1] = pts[k];
+        fx.strokeStyle = (w < 3 ? warm : gold)(a * Math.pow(f1, 1.6) * fadeOut);
+        fx.lineWidth = Math.max(.5, w * Math.min(3, k0) * (.25 + .75 * f0));
+        fx.beginPath(); fx.moveTo(x0, y0); fx.lineTo(x1, y1); fx.stroke();
+      }
+    }
+    const hp = project(cam, ...trailAt(head));
+    if (hp && t < 4.05) flare(hp.x, hp.y, 120 * Math.min(2.5, hp.k), 1);
+  }
+  // sparks shed by the trail
+  for (const s of SPARKS) {
+    const age = t - s.b;
+    if (age < 0 || age > s.life) continue;
+    const o = trailAt(trailU(s.b));
+    const p = project(cam, o[0] + s.vx * age, o[1] + s.vy * age + 220 * age * age, o[2] + s.vz * age);
+    if (!p || p.depth < 40) continue;
+    const a = (1 - age / s.life) * .8;
+    fx.fillStyle = warm(a); fx.beginPath(); fx.arc(p.x, p.y, Math.max(.7, s.s * 2.2 * Math.min(3, p.k)), 0, Math.PI * 2); fx.fill();
+  }
+  // the final hit: a light gathers in the mark
+  if (t > 42.2 && t < 43.4) {
+    const p = project(cam, 0, -200, Z.finale);
+    if (p) flare(p.x, p.y, 260 * expoOut(prog(t, 42.2, 43.0)) * p.k, prog(t, 42.2, 43.0) * (1 - prog(t, 43.0, 43.4)));
+  }
+  fx.globalCompositeOperation = "source-over";
+}
+
+// ------------------------------------------------------------------ per-scene animation
+function animate(t) {
+  // mark
+  drawMark(mMark, t, 4.0);
+  nMark.s = lerp(.82, 1, expoOut(prog(t, 4.0, 5.0)));
+  reveal($$(nWord, ".l"), t, 4.6, { stagger: .055, dur: 1.0 });
+  $$(nWord, ".gold").forEach((g) => sheen(g, t, 6.4, 7.4));
+  nWord.el.firstElementChild.style.letterSpacing = `${lerp(.02, -.045, expoOut(prog(t, 4.6, 6.2))).toFixed(4)}em`;
+  reveal($$(nWordSub, ".l"), t, 6.0, { stagger: .07, dur: .9 });
+
+  // tagline
+  reveal($$(nTag1, ".l"), t, 8.5, { stagger: .4, dur: 1.0 });
+  const bo = document.getElementById("boosted");
+  const pb = prog(t, 10.0, 10.5);
+  bo.style.transform = `translateY(${((1 - expoOut(pb)) * 40).toFixed(2)}%) scale(${lerp(1.35, 1, expoOut(pb)).toFixed(4)})`;
+  bo.style.filter = pb < 1 ? `blur(${((1 - expoOut(pb)) * 24).toFixed(2)}px)` : "none";
+  bo.style.opacity = Math.min(1, pb * 3).toFixed(3);
+  sheen(bo, t, 10.25, 11.3);
+  nTag1.rotY = lerp(-8, 6, smooth(prog(t, 8, 12))); nTag2.rotY = lerp(-5, 7, smooth(prog(t, 8, 12)));
+
+  // hub carousel
+  const spin = -smooth(prog(t, 12.2, 18.1)) * Math.PI * .58 - .25;
+  nCards.forEach((n, i) => {
+    const land = expoOut(prog(t, 12.2 + i * .06, 13.4 + i * .06));
+    const r = lerp(R_HUB * 2.6, R_HUB, land);
+    const a = n.angle + spin;
+    n.x = Math.sin(a) * r; n.z = Z.hub + Math.cos(a) * r; n.y = 200 + (1 - land) * 160 * (i % 2 ? 1 : -1);
+    n.rotY = (a * 180) / Math.PI;
+    n.op = land * clamp(Math.cos(a) * 2 + 1.3);
+  });
+  reveal($$(nHub1, ".l"), t, 13.9, { stagger: .18 });
+  reveal($$(nHub2, ".l"), t, 14.9, { stagger: .18 });
+  $$(nHub2, ".gold").forEach((g) => sheen(g, t, 15.3, 16.4));
+
+  // ranked
+  emblemNodes.forEach((n, i) => { n.rotY = Math.sin(t * 2 + i) * 18; n.rotZ = Math.sin(t * 1.4 + i) * 6; });
+  const ssl = expoOut(prog(t, 21.6, 22.6));
+  nSSL.s = lerp(.7, 1, ssl); nSSL.op = Math.min(1, prog(t, 20.2, 21.0)); nSSL.rotY = Math.sin(t * .9) * 10;
+  reveal($$(nSSLName, ".l"), t, 22.05, { stagger: .12 });
+  nMMR.op = prog(t, 22.2, 22.6);
+  document.getElementById("mmr").textContent = Math.round(lerp(1490, 2184, quintOut(prog(t, 22.2, 23.2)))).toLocaleString("en-US");
+  hClimb.style.opacity = win(t, 18.2, 21.9, .2, .5).toFixed(3);
+  reveal([...hClimb.querySelectorAll(".l")], t, 18.25, { stagger: .14, dur: .8, out: 21.4 });
+  hClimb.querySelectorAll(".gold").forEach((g) => sheen(g, t, 19.2, 20.4));
+
+  // life
+  ringEls.forEach((el, i) => { const v = RINGS[i][1] * spring(prog(t, 23.4 + i * .22, 25.0 + i * .22)); el.setAttribute("stroke-dasharray", `${Math.max(0, v).toFixed(4)} 1`); });
+  nRings.rotZ = lerp(-30, 0, expoOut(prog(t, 23.1, 24.6))); nRings.s = lerp(.85, 1, expoOut(prog(t, 23.1, 24.6)));
+  reveal($$(nLifeWords, ".l"), t, 25.0, { stagger: .5, dur: .8 });
+  $$(nLifeWords, ".gold").forEach((g) => sheen(g, t, 26.2, 27.2));
+  reveal($$(nLifeSub, ".l"), t, 26.4, { stagger: .04, dur: .8 });
+
+  // social
+  feedInner.style.transform = `translateY(${lerp(380, -560, prog(t, 27.9, 32.1)).toFixed(2)}px)`;
+  [...feedInner.children].forEach((post, i) => { const p = expoOut(prog(t, 28.3 + i * .22, 29.1 + i * .22)); post.style.opacity = p.toFixed(3); post.style.transform = `translateX(${((1 - p) * 120).toFixed(1)}px)`; });
+  nFeed.rotX = 18; nFeed.rotY = -22 + Math.sin(t * .5) * 2; nFeed.rotZ = 4;
+  nFeed.el.querySelectorAll(".cnt").forEach((c, i) => { const v = parseFloat(c.dataset.v); const k = c.dataset.v.endsWith("K"); const x = v * lerp(.7, 1, expoOut(prog(t, 28.5 + i * .22, 30 + i * .22))); c.textContent = k ? x.toFixed(1) + "K" : String(Math.round(x)); });
+  reveal($$(nSoc1, ".l"), t, 28.5, { stagger: .2 });
+  reveal($$(nSoc2, ".l"), t, 29.0, { stagger: .2 });
+  $$(nSoc2, ".gold").forEach((g) => sheen(g, t, 29.6, 30.8));
+
+  // glory
+  nWheel.y = -90 + Math.sin(t * 1.3) * 12; nWheel.s = lerp(.9, 1, expoOut(prog(t, 32.0, 33.4))); nWheel.rotY = Math.sin(t * .7) * 8;
+  trophies.forEach((n) => { const p = expoOut(prog(t, 32.3 + n.i * .18, 33.3 + n.i * .18)); n.y = n.base.y + Math.sin(t * 1.1 + n.i * 1.7) * 16 + (1 - p) * 300; n.op = p; n.rotY = Math.sin(t * .8 + n.i) * 14; });
+  reveal($$(nGlory, ".l"), t, 34.0, { stagger: .12, dur: .7 });
+  $$(nGlory, ".gold").forEach((g) => sheen(g, t, 34.3, 35.3));
+
+  // world
+  reveal($$(nWorld1, ".l"), t, 36.5, { stagger: .2 });
+  reveal($$(nWorld2, ".l"), t, 37.0, { stagger: .2 });
+  $$(nWorld2, ".gold").forEach((g) => sheen(g, t, 37.6, 38.8));
+  reveal($$(nWorldSub, ".l"), t, 37.8, { stagger: .035, dur: .8 });
+
+  // build
+  const total = CODE_LEN.reduce((a, b) => a + b, 0);
+  let left = Math.floor(total * prog(t, 40.3, 41.8)), out = "";
+  CODE_LINES.forEach((l, i) => { if (left <= 0) return; out += (left >= CODE_LEN[i] ? l : cut(l, left)) + "\n"; left -= CODE_LEN[i]; });
+  codeEl.innerHTML = out + (Math.floor(t * 2.4) % 2 ? '<span class="cursor"></span>' : "");
+  nEditor.rotY = lerp(-24, -12, smooth(prog(t, 40, 43))); nEditor.rotX = 6;
+  tabEls.forEach((el, i) => { const p = expoOut(prog(t, 40.4 + i * .08, 41.0 + i * .08)); el.style.opacity = p.toFixed(3); el.style.transform = `translateY(${((1 - p) * 30).toFixed(1)}px)`; });
+  const my = document.getElementById("mytab");
+  my.classList.toggle("on", t >= 42.0);
+  my.style.transform = `scale(${(1 + Math.sin(clamp(prog(t, 42.0, 42.5)) * Math.PI) * .1).toFixed(4)})`;
+  nTabs.rotY = nEditor.rotY * .6;
+  reveal($$(nBuild1, ".l"), t, 40.4, { stagger: .2 });
+  reveal($$(nBuild2, ".l"), t, 40.8, { stagger: .2 });
+  $$(nBuild2, ".gold").forEach((g) => sheen(g, t, 41.3, 42.4));
+  reveal($$(nBuildSub, ".l"), t, 41.4, { stagger: .04, dur: .8 });
+
+  // finale
+  drawMark(mFMark, t, 43.0);
+  nFMark.s = lerp(.7, 1, expoOut(prog(t, 43.0, 44.0)));
+  reveal($$(nFWord, ".l"), t, 44.0, { stagger: .055, dur: 1.0 });
+  nFWord.el.firstElementChild.style.letterSpacing = `${lerp(.02, -.045, expoOut(prog(t, 44.0, 45.6))).toFixed(4)}em`;
+  $$(nFWord, ".gold").forEach((g) => sheen(g, t, 45.4, 46.6));
+  reveal($$(nFSub, ".l"), t, 44.6, { stagger: .06, dur: .9 });
+  nFUrl.op = expoOut(prog(t, 45.0, 45.8)); nFUrl.s = lerp(.94, 1, expoOut(prog(t, 45.0, 45.8)));
+  nFFine.op = prog(t, 45.5, 46.2) * .9;
+}
+
+function cut(html, n) {
+  let out = "", shown = 0, i = 0;
+  while (i < html.length && shown < n) { if (html[i] === "<") { const j = html.indexOf(">", i); out += html.slice(i, j + 1); i = j + 1; } else { out += html[i++]; shown++; } }
+  const open = (out.match(/<span/g) || []).length - (out.match(/<\/span>/g) || []).length;
+  return out + "</span>".repeat(Math.max(0, open));
+}
+
+// ------------------------------------------------------------------ frame
+const flashEl = document.getElementById("flash"), fadeEl = document.getElementById("fade");
+function frame(t) {
+  const cam = camAt(t);
+  animate(t);
+  drawBackground(t, cam);
+  placeNodes(t, cam);
+  drawFx(t, cam);
+  let flash = 0;
+  for (const [ct, kind, k] of TL.CUES) if (kind === "impact" && t >= ct) flash += (k || .5) * .5 * Math.exp(-(t - ct) * 7);
+  flashEl.style.opacity = Math.min(.6, flash).toFixed(3);
+  fadeEl.style.opacity = Math.max(1 - prog(t, 0, .6), prog(t, 47.1, 48)).toFixed(3);
+}
+
+function fit() { const s = Math.min(innerWidth / W, innerHeight / H); document.getElementById("stage").style.transform = `scale(${s})`; }
+addEventListener("resize", fit); fit();
+window.__seek = (t) => frame(clamp(t, 0, D - 1e-4));
+const params = new URLSearchParams(location.search);
+if (params.has("t")) window.__seek(Number(params.get("t")));
+else { let t0 = performance.now(); const loop = (now) => { frame(((now - t0) / 1000) % D); requestAnimationFrame(loop); }; requestAnimationFrame(loop); addEventListener("click", () => { t0 = performance.now(); }); }
+</script>
+</body>
+</html>

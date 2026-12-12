@@ -1,0 +1,39 @@
+{
+  "id": "setup",
+  "name": "Setup",
+  "version": "0.1.0",
+  "description": {
+    "de": "Beim ersten Start eine kurze Einrichtung: was BoostHub und RL Career Hub auf deinem PC brauchen, in einfachen Worten, mit einem Klick zum Beheben, wo das geht.",
+    "en": "A short setup on the first start: what BoostHub and RL Career Hub need on your PC, in plain words, with one click to fix where that works."
+  },
+  "features": [
+    { "de": "Öffnet sich einmal beim ersten Start, vor dem Hauptmenü", "en": "Opens once on the first start, before the main menu" },
+    { "de": "Prüft Rocket League, BakkesMod, die Teile von RL Career Hub und BoostHub darin, die Bots, die Plugins und die Spielstände", "en": "Checks Rocket League, BakkesMod, RL Career Hub's and BoostHub's parts in it, the bots, the plugins and the saves" },
+    { "de": "Jeder Schritt sagt, was das ist und wozu es gut ist", "en": "Every step says what it is and what it is for" },
+    { "de": "Reparieren und Installieren mit einem Klick, nur während Rocket League zu ist", "en": "Repair and install with one click, only while Rocket League is closed" },
+    { "de": "Hilfe bei \"BakkesMod did not connect to this game\": Port, Fernsteuerung, Antivirus, BakkesMod-Version", "en": "Help with \"BakkesMod did not connect to this game\": port, remote control, antivirus, BakkesMod version" },
+    { "de": "Am Ende: was geht, was fehlt und was das heisst", "en": "At the end: what works, what is missing and what that means" },
+    { "de": "Jederzeit wieder unter Einstellungen → Setup", "en": "Any time again under Settings → Setup" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "rerun",
+      "type": "action",
+      "action": "open",
+      "label": { "de": "Einrichtung erneut starten", "en": "Run setup again" },
+      "description": {
+        "de": "Prüft Rocket League, BakkesMod, die Bots und die Plugins noch einmal und erklärt jeden Schritt.",
+        "en": "Checks Rocket League, BakkesMod, the bots and the plugins again and explains every step."
+      },
+      "button": { "de": "Starten", "en": "Start" }
+    }
+  ]
+}

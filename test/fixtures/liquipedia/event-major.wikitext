@@ -1,0 +1,14 @@
+{{Infobox league
+|name=Made-up Major
+|tier=1
+}}
+==Prize Pool==
+{{Prize pool start}}
+{{Slot|place=1|usdprize=100,000|{{Opponent|Nova Esports}}}}
+{{Slot|place=2|usdprize=50,000|{{Opponent|Old Guard}}}}
+{{Slot|place=3-4|usdprize=20,000|{{Opponent|team=Kilo Gaming}}|{{Opponent|Lima}}}}
+{{Prize pool end}}
+
+==Participants==
+{{TeamCard|team=Mike Esports}}
+{{Opponent|Nova Esports}}

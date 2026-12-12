@@ -1,0 +1,61 @@
+{
+  "id": "play-as-pro",
+  "name": "Als Profi spielen",
+  "version": "0.1.0",
+  "description": {
+    "de": "Eine Spielerkarriere als einer der echten Profis des gewählten Clubs starten, mit seiner Wertung, seinem Alter, Land, Vertrag und seinen Followern.",
+    "en": "Start a player career as one of the real pros of the chosen club, with his rating, age, country, contract and followers."
+  },
+  "features": [
+    {
+      "de": "Spielerkarriere als echter Profi des gewählten Clubs",
+      "en": "A player career as a real pro of the chosen club"
+    },
+    {
+      "de": "Mit seiner Wertung, seinem Alter, Land und Vertrag",
+      "en": "With his rating, age, country and contract"
+    },
+    {
+      "de": "Seine Follower von Anfang an",
+      "en": "His followers from the start"
+    },
+    {
+      "de": "Sein Foto als Profilbild",
+      "en": "His photo as profile picture"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "styles": [
+    "style.css"
+  ],
+  "careers": [
+    "player"
+  ],
+  "defaultEnabled": true,
+  "provides": [
+    "play-as-pro"
+  ],
+  "settings": [
+    {
+      "key": "avatar",
+      "type": "boolean",
+      "default": true,
+      "section": "New career",
+      "label": {
+        "de": "Foto des Profis als Profilbild",
+        "en": "The pro's photo as your profile picture"
+      },
+      "description": {
+        "de": "Einmal beim Start der Karriere, und nur wenn du noch kein eigenes Bild hast.",
+        "en": "Once when the career starts, and only if you have no picture of your own yet."
+      }
+    }
+  ]
+}

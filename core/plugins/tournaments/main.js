@@ -1,0 +1,933 @@
+"use strict";
+
+const T = require("./logic");
+
+/**
+ * Hosted tournaments (main process).
+ *
+ * The user's org (manager) or the user as a player (with his own money) hosts tournaments. Everything that is
+ * decided lives in logic.js; this part talks to the game:
+ *  - the game's daily event pass (league progressEvents) starts tournaments and runs their stages with the
+ *    multi-stage runner of the events engine (core/plugins/ewc/engine.js). Matches are ordinary fixtures of the
+ *    game, marked `rlcEvent` (owner "tournaments"): the user's matches are real match days, the others are
+ *    simulated by the game. National teams (World Cup preset) are played with our own series model.
+ *  - 1v1 and 2v2: the game can play them (its own RLCS 1v1/2v2 events do); our fixtures carry the team size and
+ *    four hooks make the game use it: teamSizeOf, lineupFor, sideLineup and teamStrength (no short-handed
+ *    penalty for a planned 1v1/2v2). Without those game functions (or with the setting "always simulate") the
+ *    tournament's matches are simulated by our own model and the window says so.
+ *  - money, mails, news, posts, memory, relations, condition through ctx.career (and y-social's "y-posts").
+ */
+module.exports = function activate(ctx) {
+  const store = ctx.store.define({ version: T.STORE_VERSION, defaults: T.newData });
+  const G = (name) => ctx.game.get("league", name);
+  const fn = (name) => (typeof G(name) === "function" ? G(name) : null);
+  const on = (state) => !!state && Array.isArray(state.teams) && ctx.settings.get("enabled", state) !== false;
+  const isManager = (state) => !!state && ctx.game.careerType(state) === "manager";
+  const NATION_BASE = 90000;
+  const safe = (what, f, fallback) => {
+    try {
+      return f();
+    } catch (e) {
+      ctx.log.warn(`${what}:`, e && e.message ? e.message : e);
+      return fallback;
+    }
+  };
+
+  // ------------------------------------------------------------------ the events engine (ewc's service when it runs)
+
+  let calendarOff = null;
+  function hookCalendar() {
+    if (calendarOff) return;
+    const svc = ctx.services.get("events-engine");
+    if (svc && typeof svc.addCalendar === "function") calendarOff = svc.addCalendar("tournaments", (state) => (on(state) ? T.calendar(state, store.get(state)) : []));
+  }
+  hookCalendar();
+  ctx.events.on("services:provided", ({ name }) => {
+    if (name === "events-engine") hookCalendar();
+  });
+  /** other plugins' events (the EWC ...) for the clash check */
+  function pluginEvents(state) {
+    const svc = ctx.services.get("events-engine");
+    if (!svc || typeof svc.calendar !== "function") return [];
+    return safe("calendar", () => svc.calendar(state).filter((e) => e.owner !== "tournaments").map((e) => ({ id: `p${e.owner}:${e.id}`, kind: e.owner, name: e.name, startDate: e.startDate, endDate: e.endDate, big: true, source: "plugin" })), []);
+  }
+
+  // ------------------------------------------------------------------ texts in the game's language
+
+  const lang = () => safe("language", () => (ctx.game.language && ctx.game.language()) || "en", "en");
+  function say(text, vars) {
+    if (text == null) return "";
+    if (typeof text === "string") return T.fill(text, vars);
+    if (lang() === "de") return T.fill(text.de, vars);
+    return T.fill(text.en, vars);
+  }
+  const money = (n) => {
+    const f = fn("fmtMoney");
+    try {
+      return f ? f(Math.round(n)) : `$${Math.round(n).toLocaleString("en-US")}`;
+    } catch (e) {
+      return `$${Math.round(n)}`;
+    }
+  };
+  const date = (d) => {
+    const f = fn("pressDate");
+    try {
+      return f ? f(d) : d;
+    } catch (e) {
+      return d;
+    }
+  };
+  const ordinal = (n) => {
+    if (lang() === "de") return `${n}.`;
+    const s = ["th", "st", "nd", "rd"];
+    const v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  };
+  const STAGE = {
+    qualifier: { de: "Qualifikation", en: "Qualifier" },
+    group: { de: "Gruppe", en: "Group" },
+    swiss: { de: "Swiss", en: "Swiss" },
+    upper: { de: "Upper Bracket", en: "Upper bracket" },
+    lower: { de: "Lower Bracket", en: "Lower bracket" },
+    r32: { de: "Sechzehntelfinal", en: "Round of 32" },
+    r16: { de: "Achtelfinal", en: "Round of 16" },
+    quarter: { de: "Viertelfinal", en: "Quarter-final" },
+    semi: { de: "Halbfinal", en: "Semi-final" },
+    third: { de: "Spiel um Platz 3", en: "Third place match" },
+    final: { de: "Final", en: "Final" },
+  };
+  const FORMAT = {
+    se: { de: "K.-o.", en: "knockout" },
+    de: { de: "Double Elimination", en: "double elimination" },
+    groups: { de: "Gruppen und Playoffs", en: "groups and playoffs" },
+    swiss: { de: "Swiss und Playoffs", en: "Swiss and playoffs" },
+    open: { de: "Open-Qualifikation, Swiss, Playoffs", en: "open qualifier, Swiss, playoffs" },
+    league: { de: "Jeder gegen jeden", en: "round robin" },
+  };
+
+  // ------------------------------------------------------------------ the career
+
+  const teamOf = (state, id) => {
+    if (id == null) return null;
+    const t = (state.teams || []).find((x) => x && x.id === id);
+    if (t) return t;
+    const n = state.intl && Array.isArray(state.intl.nations) ? state.intl.nations.find((x) => x && x.id === id) : null;
+    return n || null;
+  };
+  const playerOf = (state, id) => (state.players || []).find((p) => p && p.id === id) || null;
+  const userPlayer = (state) => (state.mode === "player" ? playerOf(state, state.userPlayerId) : null);
+  const userTeam = (state) => {
+    const t = teamOf(state, state.userTeamId);
+    return t && !t.national ? t : null;
+  };
+
+  /** the host: the user's club (manager, or the club of the player), the player's own name as a free agent */
+  function hostOf(state) {
+    const team = userTeam(state);
+    const p = userPlayer(state);
+    const manager = isManager(state);
+    return {
+      teamId: team ? team.id : null,
+      playerId: p ? p.id : null,
+      name: team ? team.name : p ? p.name : "Org",
+      region: team ? team.region : p && p.region ? p.region : null,
+      followers: Math.max(0, Number(team && team.followers) || 0) + (p ? Math.max(0, Number(p.followers) || 0) : 0),
+      career: manager ? "manager" : "player",
+      manager,
+    };
+  }
+
+  /** the money the user can spend: the wallet (player) or the club budget (manager) */
+  function funds(state) {
+    if (isManager(state)) {
+      const t = userTeam(state);
+      return t ? Number(t.budget) || 0 : 0;
+    }
+    return Number(state.wallet && state.wallet.balance) || 0;
+  }
+
+  /** the career's money scale: real dollars, or the game's bigger "game money" */
+  function moneyScale(state) {
+    const real = fn("realMoney");
+    if (real && safe("realMoney", () => real(state), false)) return 1;
+    const ev = G("ev") && typeof G("ev") === "object" ? G("ev") : null;
+    const prize = (ev && ev.PRIZE) || ctx.game.get("events", "PRIZE");
+    const prizeReal = (ev && ev.PRIZE_REAL) || ctx.game.get("events", "PRIZE_REAL");
+    try {
+      const big = prize.worlds[0].money;
+      const small = prizeReal.worlds[0].money;
+      if (big > 0 && small > 0) return big / small;
+    } catch (e) {
+      /* default below */
+    }
+    return state && state.economy === "real" ? 1 : 100;
+  }
+
+  const smallHooks = ["league:teamSizeOf", "league:lineupFor", "league:sideLineup", "league:teamStrength"].every((id) => ctx.hooks.has(id));
+  if (!smallHooks) ctx.log.warn("1v1/2v2: a game function for team sizes is missing, such tournaments are simulated");
+
+  /** the user's own line-up for a 1v1/2v2 (the user's player is always in it in a player career) */
+  function ownLineup(state, t, team) {
+    const size = t.cfg.teamSize;
+    const forced = [];
+    if (state.mode === "player" && state.userPlayerId != null) forced.push(state.userPlayerId);
+    for (const id of t.cfg.lineup || []) if (!forced.includes(id)) forced.push(id);
+    return T.lineupOf(state, team, size, forced.filter((id) => (team.playerIds || []).includes(id)));
+  }
+
+  /** what logic.js asks about the career, for one tournament */
+  function infoFor(state, t) {
+    let cands = null;
+    let nations = null;
+    const list = () => {
+      if (t && t.cfg.nations) return (nations = nations || T.nationCandidates(state, 3) || []);
+      return (cands = cands || T.candidates(state, t ? t.cfg.teamSize : 3));
+    };
+    const byId = () => new Map(list().map((c) => [c.id, c]));
+    let map = null;
+    const host = hostOf(state);
+    const hostTeamId = t ? t.host.teamId : host.teamId;
+    const hostT = teamOf(state, hostTeamId);
+    const region = (hostT && hostT.region) || host.region;
+    let cal = null;
+    return {
+      cands: list,
+      cand: (id) => (map = map || byId()).get(id) || null,
+      name: (id) => {
+        const x = teamOf(state, id);
+        return x ? x.name : "?";
+      },
+      card: (id) => {
+        const x = teamOf(state, id);
+        const c = (map = map || byId()).get(id);
+        return x ? { id, name: x.name, abbrev: x.abbrev || "", logo: x.logo || null, region: x.region || "", own: id === state.userTeamId, rank: c ? c.rank : null, level: c ? c.level : null } : { id, name: "?", abbrev: "" };
+      },
+      rel: (id) => (hostTeamId != null ? safe("relation", () => Number(ctx.career.score(`club:${id}`, `club:${hostTeamId}`)) || 0, 0) : 0),
+      hostFollowers: t && t.ai ? Math.max(0, Number(hostT && hostT.followers) || 0) : host.followers,
+      hostRegion: region,
+      busy: (id) => {
+        const c = (map = map || byId()).get(id);
+        cal = cal || T.seasonCalendar(state, pluginEvents(state));
+        return T.busyOf(state, id, c ? c.region : null, t.startDate, t.endDate, cal, c ? c.rank : null);
+      },
+      lineup: (id) => {
+        if (t.cfg.nations) {
+          const c = (map = map || byId()).get(id);
+          return c ? c.lineup.slice() : [];
+        }
+        const team = teamOf(state, id);
+        if (!team) return [];
+        return id === state.userTeamId ? ownLineup(state, t, team) : T.lineupOf(state, team, t.cfg.teamSize);
+      },
+      budget: () => funds(state),
+      manager: isManager(state),
+    };
+  }
+
+  // ------------------------------------------------------------------ what a tournament does to the career
+
+  function relKey(x) {
+    return typeof x === "number" ? x : String(x);
+  }
+
+  function effects(state, data) {
+    const career = ctx.career;
+    const host = hostOf(state);
+    return {
+      say,
+      money,
+      date,
+      ordinal,
+      stage: (s) => say(STAGE[s] || { de: s || "", en: s || "" }),
+      format: (cfg) => say(FORMAT[cfg.format.type] || FORMAT.se),
+      canPay: (amount) => funds(state) >= amount,
+      pay: (amount, note) => (amount ? career.money(amount, note, state) : true),
+      // a host's money: a club or org pays from its budget; brands, coaches and creators from their own pockets
+      funderPay: (funder, amount) => {
+        const team = funder && funder.teamId != null ? teamOf(state, funder.teamId) : null;
+        if (team && !team.national && amount) team.budget = (Number(team.budget) || 0) + Math.round(amount);
+      },
+      mail: (title, body) => career.mail({ title, body }, state),
+      news: (n) => career.news(Object.assign({ category: "club" }, n), state),
+      post: (o) => safe("post", () => post(state, o), null),
+      remember: (e) => safe("remember", () => career.remember(e), null),
+      relate: (from, to, delta, why) => {
+        if (to == null || !delta) return;
+        safe("relate", () => career.relate(relKey(from), relKey(to), delta, why), null);
+      },
+      fans: (to, delta, why) => {
+        if (to == null || !delta) return;
+        safe("fans", () => career.relate("fans", relKey(to), delta, why), null);
+      },
+      note: (n) => {
+        data.notes = data.notes || [];
+        data.noteSeq = (data.noteSeq || 0) + 1;
+        const note = Object.assign({ id: data.noteSeq, date: state.currentDate }, n);
+        data.notes.push(note);
+        if (data.notes.length > 20) data.notes.splice(0, data.notes.length - 20);
+        safe("push", () => ctx.ui.push("note", note), null);
+      },
+      prize: (teamId, amount, t, place, aiHost) => {
+        if (teamId >= NATION_BASE) return; // national teams: the money goes to their federations
+        const team = teamOf(state, teamId);
+        if (!team || !amount) return;
+        team.budget = (Number(team.budget) || 0) + amount;
+        if (teamId === state.userTeamId) {
+          if (isManager(state)) safe("ledger", () => fn("ledgerMine") && fn("ledgerMine")(state, team, "prize", amount, t.name), null);
+          else safe("prize share", () => fn("payPrizeShare") && fn("payPrizeShare")(state, { name: t.name }, team, place, amount), null);
+        }
+        if (aiHost != null) {
+          const h = teamOf(state, aiHost);
+          if (h) h.budget = (Number(h.budget) || 0) - amount;
+        }
+      },
+      hostLoad: (k) => {
+        const u = userPlayer(state);
+        if (u) safe("nudge", () => career.nudge(u, { mind: -k, fatigue: 3 }, "tournaments: hosting and playing at once"), null);
+      },
+      hostFame: (mult, flop) => fame(state, mult, flop),
+      wonOwn: () => {
+        const u = userPlayer(state);
+        if (u) {
+          safe("nudge", () => career.nudge(u, { mind: 3 }, "tournaments: won the own tournament"), null);
+          career.morale(u, 3);
+        } else {
+          const team = userTeam(state);
+          for (const id of (team && team.playerIds) || []) {
+            const p = playerOf(state, id);
+            if (p && !p.retired) career.morale(p, 2);
+          }
+        }
+      },
+      board: (delta) => {
+        if (isManager(state)) state.boardPressure = Math.max(0, (Number(state.boardPressure) || 0) + delta);
+      },
+      host,
+    };
+  }
+
+  /** followers for the host: a good event grows the org (and the hosting player), a flop costs a little */
+  function fame(state, mult, flop) {
+    const squeeze = fn("squeezeFollowers") || ((n) => n);
+    const team = userTeam(state);
+    const u = userPlayer(state);
+    const grow = (f, base, share) => (flop ? -Math.round(f * 0.01) : Math.round((base + f * share) * mult));
+    if (team && isManager(state)) {
+      const f = Math.max(0, Number(team.followers) || 0);
+      team.followers = Math.max(0, f + grow(f, 1500, 0.03));
+    }
+    if (u) {
+      const f = Math.max(0, Number(u.followers) || 0);
+      u.followers = Math.max(0, squeeze(f + grow(f, 800, 0.03)));
+      if (team) team.followers = Math.max(0, (Number(team.followers) || 0) + grow(Number(team.followers) || 0, 400, 0.01));
+    }
+  }
+
+  // ------------------------------------------------------------------ hosts the user can ask (someone else pays)
+
+  const hostsOn = (state) => ctx.settings.get("hostRequests", state) !== false;
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  const slug = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
+  /** the user in relations: his player in a player career, else his club */
+  const userKeyOf = (state) => (!isManager(state) && state.userPlayerId != null ? state.userPlayerId : `club:${state.userTeamId}`);
+  const dayNo = (d) => Math.round(Date.parse(String(d).slice(0, 10)) / 86400000);
+
+  /** the game's own sponsors when the career has any (names only; their size is unknown, so mid-size) */
+  function gameSponsors(state, team) {
+    const raw = [].concat(Array.isArray(state.sponsors) ? state.sponsors : [], team && Array.isArray(team.sponsors) ? team.sponsors : []);
+    return raw.map((s) => (typeof s === "string" ? { name: s } : s && s.name ? { name: String(s.name) } : null)).filter(Boolean).map((s) => ({ name: s.name, size: "mid" }));
+  }
+
+  /**
+   * Who could host: the club (player career), the coach, brands (the game's sponsors, brands that signed for the
+   * user's events, the season's brands), friendly orgs (relations from ctx.career, else the region's biggest clubs)
+   * and creators. Each: { id, kind, name, cap, reach, rel, relKey, teamId? }
+   */
+  function hostList(state) {
+    const scale = moneyScale(state);
+    const team = userTeam(state);
+    const me = userKeyOf(state);
+    const rel = (from) => safe("relation", () => Number(ctx.career.score(from, me)) || 0, 0);
+    const out = [];
+    if (team && !isManager(state)) {
+      // the club's view of its player: the relation, and the trust the game keeps for him
+      const trust = Number(state.trust);
+      const bonus = isFinite(trust) ? clampN((trust - 60) * 0.4, -20, 20) : 0;
+      out.push({ id: "club", kind: "club", name: team.name, short: team.abbrev || team.name, cap: T.hostCap("club", { budget: team.budget, scale }), reach: Math.max(0, Number(team.followers) || 0), rel: clampN(rel(`club:${team.id}`) + bonus, -100, 100), relKey: `club:${team.id}`, teamId: team.id });
+    }
+    if (team) {
+      let coach = null;
+      if (!isManager(state)) coach = team.manager && team.manager.name ? { name: team.manager.name, relKey: `coach:${team.id}` } : null;
+      else {
+        const staff = ctx.services.get("staff");
+        const m = staff && typeof staff.members === "function" ? safe("staff", () => staff.members(state, "assistant_coach")[0], null) : null;
+        if (m) coach = { name: m.name, relKey: `staff:${m.id}` };
+      }
+      if (coach) out.push({ id: "coach", kind: "coach", name: coach.name, sub: team.name, cap: T.hostCap("coach", { budget: team.budget, scale }), reach: 0, rel: rel(coach.relKey), relKey: coach.relKey });
+    }
+    // brands: known ones first (the game's sponsors, brands that like the user), then the season's
+    const rels = safe("relations", () => ctx.career.relations({ to: me }) || [], []);
+    const liked = rels
+      .filter((r) => /^sponsor:/.test(r.from) && r.score >= 3)
+      .map((r) => T.SPONSOR_NAMES.find((n) => `sponsor:${slug(n)}` === r.from))
+      .filter(Boolean)
+      .map((name) => ({ name }));
+    const brands = T.brandPicks(ctx.career.rand(`tour:brands:${state.season}:${state.userTeamId}:${state.userPlayerId}`), gameSponsors(state, team).concat(liked));
+    for (const b of brands) {
+      const key = `sponsor:${slug(b.name)}`;
+      out.push({ id: key, kind: "sponsor", name: b.name, short: b.name.split(" ")[0], size: b.size, known: !!b.known, cap: T.hostCap("sponsor", { size: b.size, scale }), reach: T.BRAND_SIZE[b.size].reach, rel: rel(key), relKey: key });
+    }
+    // friendly orgs: clubs that think well of the user; else the biggest clubs of his region (a cold ask)
+    const orgIds = rels
+      .filter((r) => /^club:\d+$/.test(r.from) && Number(r.from.slice(5)) !== state.userTeamId && r.score >= 5)
+      .sort((a, b) => b.score - a.score)
+      .map((r) => Number(r.from.slice(5)));
+    const region = (team && team.region) || hostOf(state).region;
+    const cold = (state.teams || [])
+      .filter((x) => x && !x.national && !x.duelSide && x.id !== state.userTeamId && (!region || x.region === region))
+      .sort((a, b) => (Number(b.followers) || 0) - (Number(a.followers) || 0))
+      .map((x) => x.id);
+    const pickOrgs = orgIds.slice(0, 3);
+    for (const id of cold) if (pickOrgs.length < 2 && !pickOrgs.includes(id)) pickOrgs.push(id);
+    for (const id of pickOrgs) {
+      const x = teamOf(state, id);
+      if (!x || x.national) continue;
+      out.push({ id: `org:${id}`, kind: "org", name: x.name, short: x.abbrev || x.name, cap: T.hostCap("org", { budget: x.budget, scale }), reach: Math.max(0, Number(x.followers) || 0), rel: rel(`club:${id}`), relKey: `club:${id}`, teamId: id });
+    }
+    // creators of the scene (the core's roster, ctx.career.creators): the ones who like the user most, else the
+    // biggest of his region who mainly play Rocket League (a cold ask)
+    for (const c of hostCreators(state, rels, region)) {
+      out.push({ id: c.key, kind: "creator", name: c.name, cap: T.hostCap("creator", { followers: c.followers, scale }), reach: c.followers, rel: rel(c.key), relKey: c.key });
+    }
+    return out;
+  }
+
+  /** two creators who could host: friends of the user first (relation 5 or more), then the region's biggest RL creators */
+  function hostCreators(state, rels, region) {
+    const roster = safe("creators", () => ctx.career.creators || null, null);
+    if (!roster || !roster.size) return [];
+    const picked = [];
+    const friends = rels.filter((r) => roster.isKey(r.from) && r.score >= 5).sort((a, b) => b.score - a.score);
+    for (const r of friends) {
+      const c = roster.get(r.from);
+      if (c && picked.length < 2 && !picked.includes(c)) picked.push(c);
+    }
+    const cold = roster.list({ focus: "rl", ...(region ? { region } : {}) });
+    for (const c of cold.length ? cold : roster.list({ focus: "rl" })) if (picked.length < 2 && !picked.includes(c)) picked.push(c);
+    return picked;
+  }
+
+  /** the user for the host model: his name (followers, the club's rank, his level), the setting, the season */
+  function whoOf(state) {
+    const team = userTeam(state);
+    const p = userPlayer(state);
+    const cands = T.candidates(state, 3);
+    const own = team ? cands.find((c) => c.id === team.id) : null;
+    const rankPct = own && cands.length > 1 ? 1 - (own.rank - 1) / (cands.length - 1) : null;
+    const tf = team ? Math.max(0, Number(team.followers) || 0) : 0;
+    const followers = p ? Math.max(0, Number(p.followers) || 0) + 0.3 * tf : tf;
+    const skill = p ? clampN(((Number(p.rating) || 0) - 55) / 35, 0, 1) : null;
+    // where in the season: from its first event to its end
+    const cal = T.seasonCalendar(state, []).filter((e) => e.source === "game");
+    let phase = null;
+    if (cal.length) {
+      const first = cal.reduce((a, e) => (e.startDate < a ? e.startDate : a), cal[0].startDate);
+      const span = dayNo(T.seasonEnd(state, cal)) - dayNo(first);
+      if (span > 0) phase = clampN((dayNo(state.currentDate) - dayNo(first)) / span, 0, 1);
+    }
+    const diff = ctx.settings.get("hostDifficulty", state);
+    return { rep: { followers, rankPct, skill }, difficulty: ["easy", "normal", "hard"].includes(diff) ? diff : "normal", phase, hasTeam: !!team, season: state.season, userKey: userKeyOf(state) };
+  }
+
+  /** texts of the host model in the game's language (reasons, counter-offers) */
+  const sayFx = { say: (x, v) => say(x, v), money: (n) => money(n), date: (d) => date(d) };
+
+  // posts on Y: the y-posts service (y-social) writes as a player; else a plain post (a player, or the media)
+  const MEDIA = { name: "RL Insider", handle: "rlinsider", followers: 184000 };
+  const handle = (name) => String(name || "player").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 15) || "player";
+  function post(state, o) {
+    const textOf = (l) => say(o.text, o.vars);
+    const both = { textEn: T.fill(o.text.en, o.vars), textDe: T.fill(o.text.de, o.vars) };
+    if (o.media) return ctx.career.post({ kind: "fan", authorId: -1, viewer: true, name: MEDIA.name, handle: MEDIA.handle, club: "", followers: MEDIA.followers, verified: true, text: textOf() }, state);
+    const team = teamOf(state, o.teamId);
+    if (!team || o.teamId >= NATION_BASE) return null;
+    const ps = (team.playerIds || []).map((id) => playerOf(state, id)).filter((p) => p && !p.retired && p.id !== state.userPlayerId);
+    ps.sort((a, b) => (Number(b.followers) || 0) - (Number(a.followers) || 0));
+    const author = ps[0];
+    if (!author) return null;
+    const svc = ctx.services.get("y-posts");
+    if (svc && typeof svc.post === "function") {
+      const id = safe("y-posts", () => svc.post({ author: author.id, kind: "tournament", vars: Object.assign({ text: textOf() }, both), mention: false }), null);
+      if (id != null && id !== false) return id;
+    }
+    return ctx.career.post({ kind: "player", authorId: author.id, name: author.name, handle: handle(author.name), club: team.name, followers: author.followers || 0, verified: (author.followers || 0) >= 50000, text: textOf() }, state);
+  }
+
+  // ------------------------------------------------------------------ the matches
+
+  const markOf = (f) => (f && f.rlcEvent && typeof f.rlcEvent === "object" && f.rlcEvent.owner === "tournaments" ? f.rlcEvent : null);
+  const arenaOf = (cfg) => (!cfg.lan ? "open" : cfg.venue === "stadium" ? "worlds" : cfg.venue === "arena" ? "paris" : "open");
+
+  function groupOf(t, s) {
+    const st = (t.event.stages || []).find((x) => x.key === s.stageKey);
+    const g = st && (st.groupsList || []).find((x) => x.letter && s.id.indexOf(x.prefix + "-") === 0);
+    return g ? g.letter : null;
+  }
+
+  /** a series of our own model (national teams; 1v1/2v2 that cannot be played) */
+  function simulate(state, t, s) {
+    const lineup = (id) => (t.lineups && t.lineups[id] && t.lineups[id].length ? t.lineups[id] : infoFor(state, t).lineup(id));
+    const a = lineup(s.teamA);
+    const b = lineup(s.teamB);
+    const rand = ctx.career.rand(`tour:${t.id}:sim:${s.id}`);
+    let rates = null;
+    const sm = G("simModel");
+    const cars = fn("simCars");
+    if (sm && typeof sm.rates === "function" && cars) {
+      rates = safe("simModel", () => {
+        const r = sm.rates(cars(state, a, null), cars(state, b, null));
+        return r && isFinite(r.home) && isFinite(r.away) ? { home: r.home, away: r.away, share: isFinite(r.share) ? r.share : 0.5 } : null;
+      }, null);
+    }
+    if (!rates) {
+      const mr = fn("matchRating");
+      const level = (ids) => {
+        const ps = ids.map((id) => playerOf(state, id)).filter(Boolean);
+        if (!ps.length) return 60;
+        return ps.reduce((x, p) => x + (mr ? Number(safe("matchRating", () => mr(p), p.rating)) || p.rating : Number(p.rating) || 60), 0) / ps.length;
+      };
+      rates = T.fallbackRates(level(a), level(b));
+    }
+    const pois = fn("poisson");
+    const r = T.simSeries(rates, s.bestOf, rand, pois ? (l, rr) => pois(l, rr) : null);
+    return { winner: r.winner === 0 ? s.teamA : s.teamB, score: r.score, goals: r.goals, games: r.games };
+  }
+
+  /** does a tournament play its matches with our model (no fixtures)? */
+  function internal(state, t) {
+    if (t.cfg.nations) return true;
+    if (t.cfg.teamSize < 3) return !smallHooks || ctx.settings.get("smallMatches", state) === "sim";
+    return false;
+  }
+
+  function env(state, data) {
+    const fx = effects(state, data);
+    const infos = new Map();
+    return {
+      fx,
+      scale: moneyScale(state),
+      sponsorMails: ctx.settings.get("sponsorMails", state) !== false,
+      rand: (key) => ctx.career.rand(key),
+      info: (t) => {
+        if (!infos.has(t.id)) infos.set(t.id, infoFor(state, t));
+        return infos.get(t.id);
+      },
+      internal: (t) => internal(state, t),
+      hostEnv: () => (hostsOn(state) ? { hosts: hostList(state), who: whoOf(state), plan: (cfg) => planCtx(state, data, cfg) } : null),
+      simulate: (t, s) => simulate(state, t, s),
+      mark: (t, s) => ({
+        rlcEvent: {
+          owner: "tournaments",
+          event: t.id,
+          name: t.name,
+          stage: s.stage,
+          group: groupOf(t, s),
+          arena: arenaOf(t.cfg),
+          teamSize: t.cfg.teamSize,
+          lineups: t.cfg.teamSize < 3 ? { [s.teamA]: (t.lineups || {})[s.teamA] || [], [s.teamB]: (t.lineups || {})[s.teamB] || [] } : null,
+        },
+      }),
+    };
+  }
+
+  let busy = false;
+  function run(state) {
+    if (busy || !on(state) || !state.currentDate) return;
+    busy = true;
+    try {
+      const data = store.get(state);
+      if (!data.list.some((t) => t.status === "announced" || t.status === "running")) return;
+      const done = T.progress(state, data, env(state, data));
+      for (const t of done) ctx.log.info(`${t.name}: won by ${t.result && t.result.champion}`);
+    } catch (e) {
+      ctx.log.error("tournament day failed:", e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function day(state) {
+    if (!on(state) || !state.currentDate) return;
+    try {
+      const data = store.get(state);
+      const e = env(state, data);
+      T.daily(state, data, e);
+      if (ctx.settings.get("aiHosts", state) === true && userTeam(state)) {
+        T.maybeAiEvent(state, data, { cands: T.candidates(state, 3), rand: ctx.career.rand(`tour:ai:${state.currentDate}`), scale: e.scale, calendar: T.seasonCalendar(state, pluginEvents(state)) }, e);
+      }
+    } catch (err) {
+      ctx.log.error("tournament daily failed:", err);
+    }
+  }
+
+  // ------------------------------------------------------------------ hooks into the game
+
+  if (ctx.hooks.has("league:progressEvents")) ctx.hooks.after("league:progressEvents", (_r, args) => run(args[0]));
+  else ctx.log.error("game function progressEvents not found: tournaments cannot run");
+  ctx.events.on("game:day-advanced", ({ state }) => day(state));
+
+  // 1v1 and 2v2: the fixture says its size, our line-ups play, no short-handed penalty
+  if (smallHooks) {
+    const small = (f) => {
+      const m = markOf(f);
+      return m && (m.teamSize === 1 || m.teamSize === 2) ? m : null;
+    };
+    const lineupNow = (state, team, m) => {
+      const tour = (store.get(state).list || []).find((x) => x.id === m.event);
+      if (!tour || !team) return ((m.lineups || {})[team && team.id] || []).slice();
+      const ids = team.id === state.userTeamId ? ownLineup(state, tour, team) : T.lineupOf(state, team, m.teamSize);
+      return ids.length ? ids : ((m.lineups || {})[team.id] || []).slice();
+    };
+    ctx.hooks.around("league:teamSizeOf", (next, f, ...rest) => {
+      const m = small(f);
+      return m ? m.teamSize : next(f, ...rest);
+    });
+    ctx.hooks.around("league:lineupFor", (next, state, team, f, ...rest) => {
+      const m = small(f);
+      if (!m || !team) return next(state, team, f, ...rest);
+      return safe("lineupFor", () => lineupNow(state, team, m), null) || next(state, team, f, ...rest);
+    });
+    ctx.hooks.around("league:sideLineup", (next, state, f, ...rest) => {
+      const m = small(f);
+      if (!m) return next(state, f, ...rest);
+      const team = f.homeId === state.userTeamId || f.awayId === state.userTeamId ? teamOf(state, state.userTeamId) : null;
+      return team ? safe("sideLineup", () => lineupNow(state, team, m), null) || next(state, f, ...rest) : next(state, f, ...rest);
+    });
+    ctx.hooks.around("league:teamStrength", (next, state, ids, f, ...rest) => {
+      const r = next(state, ids, f, ...rest);
+      const m = small(f);
+      if (!m || !Array.isArray(ids) || !ids.length || ids.length > m.teamSize || typeof r !== "number") return r;
+      const table = G("SHORT_HANDED") || { 3: 0, 2: 15, 1: 32, 0: 45 };
+      return r + (Number(table[Math.min(3, ids.length)]) || 0);
+    });
+  }
+
+  // replays and arenas: the tournament's name and a stage that fits the venue
+  if (ctx.hooks.has("main:replayCompetition")) {
+    ctx.hooks.after("main:replayCompetition", (name, args) => {
+      const m = markOf(args[0]);
+      return m && m.name ? m.name : name;
+    });
+  }
+  if (ctx.hooks.has("main:arenaPoolFor")) {
+    ctx.hooks.after("main:arenaPoolFor", (pool, args) => {
+      const m = markOf(args[0]);
+      return m && m.arena ? m.arena : pool;
+    });
+  }
+
+  // ------------------------------------------------------------------ the window
+
+  function compactView(state) {
+    const data = store.get(state);
+    const e = env(state, data);
+    const v = T.view(state, data, e);
+    v.calendar = T.calendar(state, data);
+    v.career = isManager(state) ? "manager" : "player";
+    v.funds = funds(state);
+    v.host = hostOf(state).name;
+    v.smallSim = !smallHooks;
+    v.hostRequests = hostsOn(state);
+    v.asks = (v.asks || []).map((a) => Object.assign(a, { changesText: a.changes ? T.changesText(sayFx, a.changes) : "", why: T.reasonsText(sayFx, a.reasons, 2), errorText: a.error ? checkText(a.error, { host: a.host }) : "" }));
+    return v;
+  }
+
+  ctx.events.on("game:snapshot", ({ state, core }) => {
+    if (!core || !core.plugins || !state || !Array.isArray(state.teams)) return;
+    core.plugins[ctx.id] = on(state) ? safe("view", () => compactView(state), { off: false, list: [], archive: [] }) : { off: true };
+  });
+
+  const ERR = (error, extra) => Object.assign({ ok: false, error }, extra || {});
+  const need = () => {
+    const state = ctx.game.state();
+    return on(state) ? state : null;
+  };
+
+  /** the context of a plan (the wizard's preview and the announcement) */
+  function planCtx(state, data, cfg) {
+    const h = hostOf(state);
+    const own = data.list.filter((t) => !t.ai && (t.status === "announced" || t.status === "running")).map((t) => ({ name: t.name, startDate: t.startDate, endDate: t.endDate }));
+    return {
+      state,
+      cands: T.candidates(state, (cfg && cfg.teamSize) || 3),
+      nations: T.nationCandidates(state, 3),
+      today: state.currentDate,
+      calendar: T.seasonCalendar(state, pluginEvents(state)),
+      scale: moneyScale(state),
+      easy: ctx.settings.get("money", state) === "easy",
+      hostFollowers: h.followers,
+      hostRegion: h.region,
+      hostName: h.name,
+      ownId: h.teamId,
+      playerId: h.playerId,
+      career: h.career,
+      ownTours: own,
+      rand: ctx.career.rand(`tour:plan:${state.currentDate}`),
+    };
+  }
+
+  function checkText(key, vars) {
+    return say(T.TEXT.check[key] || { de: key, en: key }, vars);
+  }
+
+  /** the wizard's data: presets, the clubs, the calendar, the money */
+  ctx.actions.register("setup", () => {
+    const state = need();
+    if (!state) return null;
+    const data = store.get(state);
+    const scale = moneyScale(state);
+    const h = hostOf(state);
+    const nations = T.nationCandidates(state, 3);
+    const cal = T.seasonCalendar(state, pluginEvents(state));
+    const ownTeam = userTeam(state);
+    const presets = {};
+    for (const k of T.PRESET_KEYS) presets[k] = { name: T.PRESETS[k].name, about: T.PRESETS[k].about, prestige: T.PRESETS[k].prestige, cfg: T.presetConfig(k, scale), off: k === "worldcup" && !(nations && nations.length >= 8) };
+    return {
+      today: state.currentDate,
+      season: state.season,
+      career: h.career,
+      host: h.name,
+      hostTeamId: h.teamId,
+      funds: funds(state),
+      scale,
+      easy: ctx.settings.get("money", state) === "easy",
+      smallSim: !smallHooks || ctx.settings.get("smallMatches", state) === "sim",
+      presets,
+      presetKeys: T.PRESET_KEYS,
+      sizes: T.SIZES,
+      minLead: T.MIN_LEAD,
+      seasonEnd: T.seasonEnd(state, cal),
+      calendar: cal.map((e) => ({ id: e.id, kind: e.kind, name: e.name, startDate: e.startDate, endDate: e.endDate, big: !!e.big })),
+      own: data.list.filter((t) => !t.ai && (t.status === "announced" || t.status === "running")).map((t) => ({ id: t.id, name: t.name, startDate: t.startDate, endDate: t.endDate })),
+      fixtures: ownTeam ? (state.fixtures || []).filter((f) => f && !f.played && (f.homeId === ownTeam.id || f.awayId === ownTeam.id) && !markOf(f)).map((f) => f.date) : [],
+      clubs: T.candidates(state, 1).map((c) => ({ id: c.id, name: c.name, abbrev: c.abbrev, region: c.region, rank: c.rank, points: c.points, level: c.level, followers: c.followers, own: c.own })),
+      nations: (nations || []).map((c) => ({ id: c.id, name: c.name, abbrev: c.abbrev, region: c.region, level: c.level })),
+      regions: (state.regions || []).map((r) => ({ id: r.id, name: r.name, short: r.short || r.id })),
+      roster: ownTeam ? (ownTeam.playerIds || []).map((id) => playerOf(state, id)).filter((p) => p && !p.retired).map((p) => ({ id: p.id, name: p.name, rating: Math.round(Number(p.rating) || 0), user: p.id === state.userPlayerId })) : [],
+      templates: templates().list,
+      names: { de: T.defaultName({ preset: "custom" }, h.name, state.season) },
+    };
+  });
+
+  /** the wizard's live preview: stages, days, clashes, field, budget, checks */
+  ctx.actions.register("preview", (p) => {
+    const state = need();
+    if (!state) return null;
+    const data = store.get(state);
+    const pctx = planCtx(state, data, p && p.cfg);
+    const pv = T.preview((p && p.cfg) || {}, pctx);
+    const byId = new Map((pv.cfg.nations ? pctx.nations || [] : pctx.cands).map((c) => [c.id, c]));
+    const eco = pv.eco;
+    return {
+      cfg: pv.cfg,
+      errors: pv.errors.map((k) => ({ key: k, text: checkText(k, Object.assign({}, pv.vars, { min: money(pv.vars.min || 0), date: pv.vars.date ? date(pv.vars.date) : "" })) })),
+      warnings: pv.warnings.map((k) => ({ key: k, text: checkText(k, {}) })),
+      stages: pv.stages.map((s) => ({ key: s.key, type: s.type, days: s.days, autoDays: s.autoDays, waves: s.waves, expect: s.expect, groups: s.groups, advance: s.advance, wins: s.wins, losses: s.losses })),
+      days: pv.days,
+      startDate: pv.startDate,
+      endDate: pv.endDate,
+      lead: pv.lead,
+      clash: pv.clash,
+      field: pv.invites.list.map((id) => {
+        const c = byId.get(id) || {};
+        return { id, name: c.name, abbrev: c.abbrev, region: c.region, rank: c.rank, level: c.level, own: id === pctx.ownId };
+      }),
+      reserve: pv.invites.reserve.length,
+      eco: { costs: eco.costs, income: eco.income, cost: eco.cost, incomeLow: eco.incomeLow, incomeExp: eco.incomeExp, incomeHigh: eco.incomeHigh, netLow: eco.netLow, netExp: eco.netExp, netHigh: eco.netHigh, deposit: eco.deposit, rest: eco.rest, minPrize: eco.minPrize, viewers: eco.viewers, attendance: eco.attendance },
+      prizes: pv.prizes,
+      funds: funds(state),
+      internal: internal(state, { cfg: pv.cfg }),
+      name: pv.cfg.name || T.defaultName(pv.cfg, pctx.hostName, state.season),
+      hosts: hostsOn(state) ? safe("hosts", () => hostOffersFor(state, data, pv, pctx), []) : null,
+      hostLead: pv.lead != null && pv.lead < T.HOST_K.lead ? checkText("hostLead", { lead: T.HOST_K.lead }) : null,
+      asksOpen: (data.asks || []).filter((a) => a.status === "pending" || a.status === "counter").length,
+      asksMax: T.HOST_K.maxOpen,
+    };
+  });
+
+  /** the hosts for the wizard: a rough chance each (a band), what a counter-offer would be, the reasons as text */
+  function hostOffersFor(state, data, pv, pctx) {
+    const hctx = T.hostCtx(pv, whoOf(state), data, state.currentDate, pctx);
+    return T.hostOffers(hostList(state), pv.cfg, hctx).map((o) =>
+      Object.assign(o, {
+        kindText: say(T.TEXT.host.kind[o.kind] || { de: o.kind, en: o.kind }),
+        bandText: say(T.TEXT.host.band[o.band]),
+        counterBandText: o.counterBand != null ? say(T.TEXT.host.band[o.counterBand]) : null,
+        counterText: o.counter ? T.changesText(sayFx, o.counter) : null,
+        reasons: o.reasons.map((r) => ({ good: r.good, text: say(T.TEXT.host.reason[r.key] || { de: r.key, en: r.key }, r.vars || {}) })),
+        blockedText: o.blocked === "pending" ? checkText("hostPending", { host: o.name }) : o.blocked === "cooldown" ? checkText("hostCooldown", { host: o.name, until: date(o.until) }) : null,
+      })
+    );
+  }
+
+  ctx.actions.register("random", () => {
+    const state = need();
+    if (!state) return null;
+    const n = T.nationCandidates(state, 3);
+    return T.randomConfig(Math.random, { scale: moneyScale(state), money: funds(state), nationsCount: n ? n.length : 0, maxField: T.candidates(state, 3).length });
+  });
+
+  ctx.actions.register("announce", (p) => {
+    const state = need();
+    if (!state) return ERR("off");
+    const data = store.get(state);
+    const pctx = planCtx(state, data, p && p.cfg);
+    const r = T.announce(state, data, (p && p.cfg) || {}, pctx, env(state, data));
+    if (!r.ok) return ERR(r.error, { text: checkText(r.error, Object.assign({}, r.vars || {}, { min: money((r.vars && r.vars.min) || 0) })) });
+    ctx.log.info(`${r.tournament.name} announced (${r.tournament.cfg.size} teams, ${r.tournament.cfg.prize})`);
+    return { ok: true, id: r.id };
+  });
+
+  ctx.actions.register("cancel", (p) => {
+    const state = need();
+    if (!state || !p) return ERR("off");
+    const data = store.get(state);
+    return T.cancel(state, data, p.id, "user", env(state, data));
+  });
+
+  ctx.actions.register("sponsor", (p) => {
+    const state = need();
+    if (!state || !p) return ERR("off");
+    const data = store.get(state);
+    const t = data.list.find((x) => x && x.id === p.id);
+    const s = t && t.sponsors.find((x) => x.id === p.sponsor);
+    const r = T.answerSponsor(state, data, p.id, p.sponsor, !!p.yes);
+    // a brand that signed remembers the user (and may host his next event); a refused one a little too
+    if (r.ok && s) safe("relate", () => ctx.career.relate(`sponsor:${slug(s.name)}`, userKeyOf(state), p.yes ? 4 : -1, `tournaments: ${p.yes ? "signed for" : "turned down for"} ${t.name}`), null);
+    return r;
+  });
+
+  /** ask a host to take over the planned tournament */
+  ctx.actions.register("askHost", (p) => {
+    const state = need();
+    if (!state || !p) return ERR("off");
+    const data = store.get(state);
+    const r = T.askHost(state, data, p.cfg || {}, p.host, env(state, data));
+    if (!r.ok) return ERR(r.error, { text: checkText(r.error, Object.assign({}, r.vars || {}, { min: money((r.vars && r.vars.min) || 0), until: r.vars && r.vars.until ? date(r.vars.until) : "", date: r.vars && r.vars.date ? date(r.vars.date) : "" })) });
+    ctx.log.info(`asked ${r.ask.host} to host ${r.ask.name} (answer on ${r.ask.answerOn})`);
+    return { ok: true, id: r.id, answerOn: r.ask.answerOn };
+  });
+
+  /** the user's answer to a host's counter-offer */
+  ctx.actions.register("counter", (p) => {
+    const state = need();
+    if (!state || !p) return ERR("off");
+    const data = store.get(state);
+    const r = T.answerCounter(state, data, p.id, !!p.yes, env(state, data));
+    if (!r.ok) return ERR(r.error, { text: checkText(r.error, Object.assign({}, r.vars || {}, { min: money((r.vars && r.vars.min) || 0), date: r.vars && r.vars.date ? date(r.vars.date) : "" })) });
+    return r;
+  });
+
+  ctx.actions.register("withdraw", (p) => {
+    const state = need();
+    if (!state || !p) return ERR("off");
+    return T.withdrawAsk(state, store.get(state), p.id);
+  });
+
+  ctx.actions.register("invite", (p) => {
+    const state = need();
+    if (!state || !p) return ERR("off");
+    const data = store.get(state);
+    return T.answerInvite(state, data, p.id, !!p.yes, env(state, data));
+  });
+
+  ctx.actions.register("view", () => {
+    const state = need();
+    return state ? compactView(state) : null;
+  });
+
+  ctx.actions.register("detail", (p) => {
+    const state = need();
+    if (!state || !p) return null;
+    const data = store.get(state);
+    return T.detail(state, data, p.id, env(state, data));
+  });
+
+  // templates: across all careers (the plugin's own JSON file)
+  function templates() {
+    const d = ctx.data.get();
+    if (!Array.isArray(d.list)) d.list = [];
+    return d;
+  }
+  ctx.actions.register("templates", () => templates().list);
+  ctx.actions.register("saveTemplate", (p) => {
+    if (!p || !p.cfg) return ERR("empty");
+    const d = templates();
+    const name = String(p.name || "").trim().slice(0, 40) || "Template";
+    const cfg = T.normalize(p.cfg).cfg;
+    delete cfg.startDate;
+    delete cfg.lineup;
+    const scale = (() => {
+      const s = ctx.game.state();
+      return s ? moneyScale(s) : 1;
+    })();
+    // kept in real dollars, so a template fits careers with another money scale
+    cfg.prize = Math.round(cfg.prize / scale);
+    cfg.entryFee = Math.round(cfg.entryFee / scale);
+    const old = d.list.find((x) => x.name === name);
+    if (old) Object.assign(old, { cfg, saved: new Date().toISOString().slice(0, 10) });
+    else d.list.push({ id: `tpl${Date.now().toString(36)}`, name, cfg, saved: new Date().toISOString().slice(0, 10) });
+    if (d.list.length > 40) d.list.splice(0, d.list.length - 40);
+    ctx.data.save();
+    return { ok: true, list: d.list };
+  });
+  ctx.actions.register("loadTemplate", (p) => {
+    const d = templates();
+    const tpl = d.list.find((x) => p && x.id === p.id);
+    if (!tpl) return ERR("missing");
+    const state = ctx.game.state();
+    const scale = state ? moneyScale(state) : 1;
+    const cfg = JSON.parse(JSON.stringify(tpl.cfg));
+    cfg.prize = Math.round((cfg.prize || 0) * scale);
+    cfg.entryFee = Math.round((cfg.entryFee || 0) * scale);
+    return { ok: true, cfg: T.normalize(cfg).cfg };
+  });
+  ctx.actions.register("deleteTemplate", (p) => {
+    const d = templates();
+    d.list = d.list.filter((x) => !p || x.id !== p.id);
+    ctx.data.save();
+    return { ok: true, list: d.list };
+  });
+
+  // switched off in a running career: planned tournaments are cancelled, open matches removed
+  ctx.settings.onChange(({ key, value }) => {
+    if ((key !== "enabled" && key !== "hostRequests") || value !== false) return;
+    const state = ctx.game.state();
+    if (!state || !Array.isArray(state.teams)) return;
+    const data = store.get(state);
+    // open requests to hosts are taken back
+    for (const a of data.asks || []) if (a.status === "pending" || a.status === "counter") Object.assign(a, { status: "withdrawn", closed: state.currentDate });
+    if (key === "hostRequests") return;
+    const e = env(state, data);
+    for (const t of data.list.slice()) {
+      if (t.status === "announced") T.cancel(state, data, t.id, "off", e);
+      else if (t.status === "running") {
+        t.status = "cancelled";
+        t.cancelled = { date: state.currentDate, reason: "off", refund: 0 };
+      }
+    }
+    if (Array.isArray(state.fixtures)) {
+      const before = state.fixtures.length;
+      state.fixtures = state.fixtures.filter((f) => !(f && !f.played && markOf(f) && state.pendingMatch !== f.id));
+      if (state.fixtures.length !== before) ctx.log.info(`tournaments off: ${before - state.fixtures.length} open match(es) removed`);
+    }
+  });
+
+  // for other plugins: what runs and what the user hosted
+  ctx.services.provide("tournaments", {
+    list: () => {
+      const state = ctx.game.state();
+      return state && on(state) ? T.view(state, store.get(state), env(state, store.get(state))).list : [];
+    },
+  });
+};

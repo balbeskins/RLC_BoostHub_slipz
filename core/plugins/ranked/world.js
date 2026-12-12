@@ -1,0 +1,1075 @@
+"use strict";
+
+/**
+ * Ranked: the living ranked world, without any game access (tested in test/ranked.test.js).
+ *
+ * Who is in it:
+ *  - every pro of the career (the game's players): an MMR per mode, seeded from his rating with noise, and a
+ *    ranked-activity trait per mode from a hash of his id (some grind, some hardly queue, some are unranked);
+ *  - a generated pool of unknown players ("randoms"): gamer tag, region, birthday, the age of their prime, a
+ *    ceiling (their skill at their best), consistency, activity and the modes they play. Most of them are
+ *    sampled from the very top of the population curve, so the top of every ladder is full of unknown names
+ *    next to the best pros; the rest are spread over Champion to SSL.
+ *
+ * What is stored (compact, in the career save):
+ *   pros: { [playerId]: [mmr, u, peak, prev, games] x 3 modes }          mmr -1 = unranked in that mode
+ *   rnd:  [[id, tag, region, born, prime, ceiling, soloOff, cons, act, modes, ...the 15 numbers above]]
+ *   u is the uncertainty in hundredths, prev the MMR at the last weekly snapshot (the trend), games this season.
+ *
+ * Every day: per mode a capped number of games between players close to each other on the ladder. Who wins
+ * comes from their true skill today (a pro's rating, form and condition; a random's age curve) plus luck by
+ * consistency; the MMR moves zero-sum, so the ladder tracks skill without drifting. Randoms rise to their
+ * prime and fall after it; old ones quit and new teenagers appear.
+ */
+
+const R = require("./rating");
+
+const REGIONS = ["eu", "na", "sam", "mena", "oce", "apac", "ssa"];
+const REGION_SHARE = { eu: 0.3, na: 0.24, sam: 0.12, mena: 0.1, oce: 0.06, apac: 0.12, ssa: 0.06 };
+const SIZES = { small: 500, normal: 1000, large: 2000 };
+const GAMES_PER_DAY = { small: 240, normal: 450, large: 850 };
+const MODE_W = 5; // numbers per mode in a row
+const RND_HEAD = 10; // fixed fields of a random's row
+const STORE_VERSION = 1;
+const DAY_MS = 86400000;
+const HALL_SEASONS = 5;
+const HALL_TOP = 100;
+/** how many of the best of a ladder the world holds completely (below that the population curve goes on) */
+const denseOf = (world) => Math.max(100, Math.min(400, Math.round((SIZES[world && world.size] || SIZES.normal) * 0.3)));
+
+// ------------------------------------------------------------------ randomness
+
+function hash(str) {
+  let h = 2166136261;
+  const s = String(str);
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+/** a seeded random source (mulberry32) */
+function rng(key) {
+  let a = hash(key) || 1;
+  return function () {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** a value from a hash, 0..1 */
+const h01 = (key) => (hash(key) % 1000003) / 1000003;
+function gauss(rand) {
+  let u = 0;
+  let v = 0;
+  while (u === 0) u = rand();
+  while (v === 0) v = rand();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+/**
+ * The form of one player for one match ("Tagesform"), in career rating points, rolled once per match and the
+ * same for all of it: mostly a little up or down, now and then a bad day, now and then a day he plays for
+ * three. The head and the legs count (mind / fatigue from the shared condition). `spread` widens or narrows it
+ * (an unknown player's consistency). Always uses the same number of draws, so a seeded source stays in step.
+ */
+const FORM = { sd: 2.2, badP: 0.07, bad: -5, goodP: 0.05, good: 4.5, max: 9 };
+function matchForm(rand, o = {}) {
+  const base = gauss(rand);
+  const extra = gauss(rand);
+  const x = rand();
+  const spread = Number.isFinite(o.spread) ? o.spread : 1;
+  let f = base * FORM.sd * spread;
+  if (x < FORM.badP) f += FORM.bad + extra * 1.2;
+  else if (x > 1 - FORM.goodP) f += FORM.good + extra;
+  if (Number.isFinite(o.mind)) f += (o.mind - 70) * 0.05;
+  if (Number.isFinite(o.fatigue)) f -= Math.max(0, o.fatigue - 60) * 0.06;
+  return Math.round(R.clamp(f, -FORM.max, FORM.max) * 10) / 10;
+}
+const pick = (rand, list) => list[Math.floor(rand() * list.length) % list.length];
+
+// ------------------------------------------------------------------ dates
+
+const dayNo = (iso) => Math.floor(Date.parse(String(iso || "1970-01-01") + "T12:00:00Z") / DAY_MS);
+const isoOf = (n) => new Date(n * DAY_MS + 43200000).toISOString().slice(0, 10);
+const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const addDays = (iso, n) => isoOf(dayNo(iso) + n);
+const daysBetween = (a, b) => dayNo(b) - dayNo(a);
+
+// ------------------------------------------------------------------ gamer tags
+
+const SYL = ["ka", "zo", "ri", "vex", "lu", "mi", "dra", "no", "sy", "kai", "ze", "ta", "ro", "fy", "jin", "ak", "el", "ox", "qu", "ny", "va", "sk", "ly", "ty", "ar", "go", "ix", "pe", "ru", "sha", "mo", "zy", "ha", "be", "lo", "fi", "dex", "nu", "ra", "vo"];
+const WORDS = ["Flick", "Ghost", "Nova", "Pixel", "Turbo", "Drift", "Frost", "Echo", "Rapid", "Volt", "Blaze", "Orbit", "Zenith", "Comet", "Rogue", "Aero", "Static", "Vortex", "Spark", "Lunar", "Kinetic", "Rift", "Halo", "Neon", "Storm", "Shadow", "Apex", "Mirage", "Cipher", "Pulse", "Saber", "Fable", "Glide", "Hyper", "Jolt", "Karma", "Lynx", "Mako", "Nimbus", "Onyx"];
+const ENDS = ["", "", "", "", "rl", "x", "z", "o", "y", "ix", "on", "er", "_", "TV", "YT", "GG", "ss"];
+
+/** a new gamer tag (not one of `taken`) */
+function tagFor(rand, taken) {
+  for (let tries = 0; tries < 40; tries++) {
+    const style = rand();
+    let t;
+    if (style < 0.35) t = pick(rand, SYL) + pick(rand, SYL) + (rand() < 0.5 ? pick(rand, SYL) : "");
+    else if (style < 0.6) t = pick(rand, WORDS) + pick(rand, ENDS);
+    else if (style < 0.75) t = pick(rand, WORDS) + pick(rand, WORDS);
+    else if (style < 0.88) t = pick(rand, SYL) + pick(rand, SYL) + String(Math.floor(rand() * 99) + 1);
+    else t = pick(rand, WORDS).toLowerCase() + (rand() < 0.5 ? "." : "") + pick(rand, SYL);
+    const c = rand();
+    if (c < 0.3) t = t.toLowerCase();
+    else if (c < 0.36) t = t.toUpperCase();
+    else t = t.charAt(0).toUpperCase() + t.slice(1);
+    t = t.slice(0, 14);
+    if (t.length >= 3 && !(taken && taken.has(t.toLowerCase()))) {
+      if (taken) taken.add(t.toLowerCase());
+      return t;
+    }
+  }
+  const t = "Player" + Math.floor(rand() * 99999);
+  if (taken) taken.add(t.toLowerCase());
+  return t;
+}
+
+// ------------------------------------------------------------------ traits
+
+/** how much a pro plays a mode: 0 = unranked there, else 0.05..1 (deterministic per career and player) */
+function proActivity(seed, pid, mode) {
+  const x = h01(`${seed}:act:${pid}:${mode}`);
+  const unranked = mode === 1 ? 0.25 : mode === 3 ? 0.12 : 0.1;
+  if (x < unranked) return 0;
+  return Math.round((0.05 + 0.95 * Math.pow((x - unranked) / (1 - unranked), 0.8)) * 100) / 100;
+}
+/** a pro's strength in one mode next to his rating (1s specialists, 3s players …), MMR points */
+function proModeOffset(seed, pid, mode) {
+  const x = h01(`${seed}:off:${pid}:${mode}`) * 2 - 1;
+  return Math.round(x * (mode === 1 ? 70 : 35));
+}
+
+/** the skill of a random at an age (team scale): rising to the prime, falling after it */
+function randomSkill(ceiling, age, prime) {
+  // a plateau of about three years around the prime
+  const before = Math.max(0, prime - 1 - age);
+  const after = Math.max(0, age - prime - 2);
+  return ceiling - 55 * Math.pow(before, 1.25) - 40 * Math.pow(after, 1.35);
+}
+const soloOf = (teamSkill) => 1150 + (teamSkill - 1450) * (12 / 18);
+
+// ------------------------------------------------------------------ rows
+
+const base = (mode) => (Number(mode) - 1) * MODE_W;
+function modeOf(row, off, mode) {
+  const b = off + base(mode);
+  const mmr = row[b];
+  if (mmr == null || mmr < 0) return null;
+  return { mmr, u: row[b + 1] / 100, peak: row[b + 2], prev: row[b + 3], games: row[b + 4] };
+}
+function setMode(row, off, mode, m) {
+  const b = off + base(mode);
+  if (!m) {
+    row[b] = -1;
+    row[b + 1] = 0;
+    row[b + 2] = 0;
+    row[b + 3] = 0;
+    row[b + 4] = 0;
+    return;
+  }
+  const mmr = Math.round(R.clamp(m.mmr, R.RULES.minMmr, R.RULES.maxMmr));
+  row[b] = mmr;
+  row[b + 1] = Math.round(R.clamp(m.u, 0, 1) * 100);
+  row[b + 2] = Math.max(mmr, Math.round(m.peak == null ? mmr : m.peak));
+  row[b + 3] = Math.round(m.prev == null ? mmr : m.prev);
+  row[b + 4] = Math.max(0, Math.round(m.games || 0));
+}
+
+// ------------------------------------------------------------------ packing (what goes into the save)
+
+/**
+ * The save keeps the world as short strings (base 36, fixed width): a pro is 30 characters (10 per mode), a
+ * random his tag plus 51. In memory the rows are plain number arrays (unpack once, pack after a change).
+ */
+const enc = (n, w) => {
+  const max = Math.pow(36, w) - 1;
+  return Math.round(R.clamp(Number(n) || 0, 0, max)).toString(36).padStart(w, "0");
+};
+const dec = (s) => parseInt(s, 36) || 0;
+const OFF2 = 648; // signed values in two characters: -648 .. 647
+const UNRANKED = "~~~~~~~~~~";
+
+function packModes(row, off) {
+  let s = "";
+  for (const mode of R.MODES) {
+    const b = off + base(mode);
+    const mmr = row[b];
+    if (mmr == null || mmr < 0) {
+      s += UNRANKED;
+      continue;
+    }
+    s += enc(mmr, 3) + enc(Math.round((R.clamp(row[b + 1], 0, 100) / 100) * 35), 1) + enc(Math.max(0, row[b + 2] - mmr), 2) + enc(R.clamp(row[b + 3] - mmr, -OFF2, OFF2 - 1) + OFF2, 2) + enc(row[b + 4], 2);
+  }
+  return s;
+}
+function unpackModes(s, out) {
+  for (let k = 0; k < 3; k++) {
+    const part = s.slice(k * 10, k * 10 + 10);
+    if (part.length < 10 || part[0] === "~") {
+      out.push(-1, 0, 0, 0, 0);
+      continue;
+    }
+    const mmr = dec(part.slice(0, 3));
+    out.push(mmr, Math.round((dec(part[3]) / 35) * 100), mmr + dec(part.slice(4, 6)), mmr + dec(part.slice(6, 8)) - OFF2, dec(part.slice(8, 10)));
+  }
+  return out;
+}
+
+/** the world as it goes into the save */
+function pack(world) {
+  const P = {};
+  for (const [id, row] of Object.entries(world.pros)) P[id] = packModes(row, 0);
+  const Rn = world.rnd.map(
+    (r) =>
+      `${r[1]}|` +
+      enc(r[0] - 1000000, 4) +
+      enc(r[2], 1) +
+      enc(r[3], 4) +
+      enc(Math.round(r[4] - 180), 2) +
+      enc(r[5], 3) +
+      enc(r[6] + OFF2, 2) +
+      enc(r[7], 2) +
+      enc(r[8], 2) +
+      enc(r[9], 1) +
+      packModes(r, RND_HEAD)
+  );
+  return { v: world.v, seed: world.seed, size: world.size, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [] };
+}
+
+/** the stored world back into rows */
+function unpack(stored) {
+  if (!stored || typeof stored !== "object") return null;
+  const world = emptyWorld(stored.seed, stored.size);
+  Object.assign(world, { v: stored.v || STORE_VERSION, day: stored.day || null, season: stored.season == null ? null : stored.season, next: Number(stored.next) || 1000000, week: stored.week == null ? null : stored.week, hall: stored.hall && typeof stored.hall === "object" ? stored.hall : {}, signed: Array.isArray(stored.signed) ? stored.signed : [] });
+  for (const [id, s] of Object.entries(stored.P || {})) if (typeof s === "string") world.pros[id] = unpackModes(s, []);
+  for (const s of stored.R || []) {
+    if (typeof s !== "string") continue;
+    const bar = s.lastIndexOf("|");
+    if (bar < 0) continue;
+    const tag = s.slice(0, bar);
+    const x = s.slice(bar + 1);
+    if (x.length < 51) continue;
+    const row = [dec(x.slice(0, 4)) + 1000000, tag, dec(x[4]), dec(x.slice(5, 9)), dec(x.slice(9, 11)) + 180, dec(x.slice(11, 14)), dec(x.slice(14, 16)) - OFF2, dec(x.slice(16, 18)), dec(x.slice(18, 20)), dec(x[20])];
+    unpackModes(x.slice(21), row);
+    world.rnd.push(row);
+  }
+  return world;
+}
+
+/** the random as an object (traits only) */
+function randomOf(row) {
+  return { id: row[0], tag: row[1], region: REGIONS[row[2]] || "eu", born: row[3], prime: row[4] / 10, ceiling: row[5], soloOff: row[6], cons: row[7] / 100, act: row[8] / 100, modes: row[9] };
+}
+const ageOf = (born, today) => (dayNo(today) - born) / 365.25;
+
+// ------------------------------------------------------------------ seeding
+
+function emptyWorld(seed, size) {
+  return { v: STORE_VERSION, seed: String(seed), size: SIZES[size] ? size : "normal", day: null, season: null, next: 1000000, week: null, pros: {}, rnd: [], hall: {}, signed: [] };
+}
+
+/** seed one pro (pro = { id, rating, skill?: { 1: x, 2: y, 3: z } }) */
+function seedPro(world, pro) {
+  const rand = rng(`${world.seed}:pro:${pro.id}`);
+  const row = new Array(MODE_W * 3).fill(0);
+  for (const mode of R.MODES) {
+    const act = proActivity(world.seed, pro.id, mode);
+    if (!act) {
+      setMode(row, 0, mode, null);
+      continue;
+    }
+    const skill = pro.skill && Number.isFinite(pro.skill[mode]) ? pro.skill[mode] : R.skillOfRating(pro.rating, mode) + proModeOffset(world.seed, pro.id, mode);
+    const mmr = skill + gauss(rand) * 60 - (1 - act) * 40;
+    setMode(row, 0, mode, { mmr, u: 0.15 + (1 - act) * 0.3, peak: mmr + Math.abs(gauss(rand)) * 35, prev: mmr, games: 0 });
+  }
+  world.pros[pro.id] = row;
+  return row;
+}
+
+/** sample a ceiling from the top of the population curve (team scale) */
+function topCeiling(rand, floor) {
+  const above = R.popAbove(floor, 2);
+  const target = Math.max(0.2, rand() * above);
+  let lo = floor;
+  let hi = 2700;
+  for (let k = 0; k < 40; k++) {
+    const mid = (lo + hi) / 2;
+    if (R.popAbove(mid, 2) > target) lo = mid;
+    else hi = mid;
+  }
+  return Math.round((lo + hi) / 2);
+}
+/** the floor of the "complete top" for a world size: where the curve holds 70 % of its randoms */
+function topFloor(count) {
+  const want = Math.max(50, count * 0.7);
+  let lo = 1000;
+  let hi = 2600;
+  for (let k = 0; k < 40; k++) {
+    const mid = (lo + hi) / 2;
+    if (R.popAbove(mid, 2) > want) lo = mid;
+    else hi = mid;
+  }
+  return Math.round(lo);
+}
+
+/** a new random. `young`: a teenager on the way up (the ones that replace players who quit) */
+function makeRandom(world, today, rand, taken, young) {
+  const count = SIZES[world.size] || SIZES.normal;
+  const floor = topFloor(count);
+  const top = rand() < 0.75;
+  const ceiling = top ? topCeiling(rand, floor) : Math.round(1075 + rand() * (floor - 1075));
+  let regionPick = rand();
+  let region = 0;
+  for (let i = 0; i < REGIONS.length; i++) {
+    regionPick -= REGION_SHARE[REGIONS[i]];
+    if (regionPick <= 0) {
+      region = i;
+      break;
+    }
+  }
+  const prime = Math.round((20.5 + rand() * 4.5) * 10) / 10;
+  const age = young ? 15 + rand() * 3 : 15 + Math.pow(rand(), 1.4) * 15;
+  const born = dayNo(today) - Math.round(age * 365.25);
+  let modes = 0;
+  if (rand() < 0.55) modes |= 1;
+  if (rand() < 0.92) modes |= 2;
+  if (rand() < 0.7) modes |= 4;
+  if (!modes) modes = 2;
+  const cons = Math.round((0.3 + rand() * 0.7) * 100);
+  const act = Math.round((0.25 + Math.pow(rand(), 0.6) * 0.75) * 100);
+  const soloOff = Math.round(gauss(rand) * 55);
+  const id = world.next++;
+  const row = [id, tagFor(rand, taken), region, born, Math.round(prime * 10), ceiling, soloOff, cons, act, modes];
+  const now = randomSkill(ceiling, age, prime);
+  for (const mode of R.MODES) {
+    const m = mode === 1 ? 1 : mode === 2 ? 2 : 4;
+    if (!(modes & m)) {
+      row.push(-1, 0, 0, 0, 0);
+      continue;
+    }
+    const skill = mode === 1 ? soloOf(now) + soloOff : now;
+    const mmr = Math.round(R.clamp(skill + gauss(rand) * 50, 0, R.RULES.maxMmr));
+    row.push(mmr, Math.round((0.2 + rand() * 0.3) * 100), Math.round(mmr + Math.abs(gauss(rand)) * 30), mmr, 0);
+  }
+  return row;
+}
+
+/**
+ * Seed the world for a career. pros: [{ id, rating, name }]; today: the career date.
+ * Returns a new world object (the caller keeps it in its store).
+ */
+function seedWorld({ seed, size, today, season, pros }) {
+  const world = emptyWorld(seed, size);
+  world.day = today;
+  world.season = season;
+  world.week = dayNo(today);
+  for (const p of pros || []) seedPro(world, p);
+  const taken = new Set((pros || []).map((p) => String(p.name || "").toLowerCase()));
+  const rand = rng(`${world.seed}:randoms`);
+  const count = SIZES[world.size] || SIZES.normal;
+  for (let i = 0; i < count; i++) world.rnd.push(makeRandom(world, today, rand, taken, false));
+  return world;
+}
+
+/** add pros the world does not know yet, drop the ones that are gone (retired, not in the career) */
+function syncPros(world, pros) {
+  const ids = new Set();
+  let added = 0;
+  for (const p of pros) {
+    ids.add(String(p.id));
+    if (!world.pros[p.id]) {
+      seedPro(world, p);
+      added++;
+    }
+  }
+  let removed = 0;
+  for (const id of Object.keys(world.pros)) {
+    if (!ids.has(id)) {
+      delete world.pros[id];
+      removed++;
+    }
+  }
+  return { added, removed };
+}
+
+// ------------------------------------------------------------------ one day
+
+/**
+ * The world's players for one mode with their true skill today.
+ * proInfo(pid) -> { rating, form, cond: { fitness, mind, fatigue } } | null (not a pro any more)
+ */
+function activeFor(world, mode, today, proInfo) {
+  const out = [];
+  for (const [id, row] of Object.entries(world.pros)) {
+    const m = modeOf(row, 0, mode);
+    if (!m) continue;
+    const pid = Number(id);
+    const act = proActivity(world.seed, pid, mode);
+    if (!act) continue;
+    const info = proInfo ? proInfo(pid) : null;
+    if (!info) continue;
+    out.push({ kind: "p", id: pid, row, off: 0, act, skill: proSkill(world, pid, mode, info), spread: 1 });
+  }
+  for (const row of world.rnd) {
+    const m = modeOf(row, RND_HEAD, mode);
+    if (!m) continue;
+    const r = randomOf(row);
+    const age = ageOf(r.born, today);
+    const team = randomSkill(r.ceiling, age, r.prime);
+    const skill = mode === 1 ? soloOf(team) + r.soloOff : team;
+    // past the prime they play less
+    const fade = age > r.prime + 2 ? Math.max(0.25, 1 - (age - r.prime - 2) * 0.12) : 1;
+    out.push({ kind: "r", id: r.id, row, off: RND_HEAD, act: r.act * fade, skill, spread: spreadOf(r.cons) });
+  }
+  return out;
+}
+
+/** how far an unknown player's match form swings, by his consistency (0.3 .. 1) */
+const spreadOf = (cons) => Math.round((0.6 + (1 - R.clamp(cons, 0, 1)) * 1.0) * 100) / 100;
+
+/** a pro's true skill in a mode today: rating, mode strength, form and condition */
+function proSkill(world, pid, mode, info) {
+  const c = info.cond || {};
+  const cond = ((Number(c.mind) || 70) - 70) * 0.6 - Math.max(0, (Number(c.fatigue) || 20) - 60) * 0.8 + ((Number(c.fitness) || 85) - 85) * 0.3;
+  return R.skillOfRating(info.rating, mode) + proModeOffset(world.seed, pid, mode) + (Number(info.form) || 0) * 8 + cond;
+}
+
+/**
+ * Play one day of the world. opts: { today, proInfo, gamesPerDay?, rand? }.
+ * Returns { games, players } (how much happened, for the log).
+ */
+function simulateDay(world, opts) {
+  const today = opts.today;
+  const rand = opts.rand || rng(`${world.seed}:day:${today}`);
+  const perMode = opts.gamesPerDay || GAMES_PER_DAY[world.size] || GAMES_PER_DAY.normal;
+  let games = 0;
+  let players = 0;
+  for (const mode of R.MODES) {
+    const list = activeFor(world, mode, today, opts.proInfo);
+    if (list.length < mode * 2) continue;
+    list.sort((a, b) => b.row[b.off + base(mode)] - a.row[a.off + base(mode)]);
+    const cum = [];
+    let total = 0;
+    for (const e of list) {
+      total += Math.max(0.01, e.act);
+      cum.push(total);
+    }
+    const played = new Set();
+    const n = mode === 1 ? Math.round(perMode * 0.8) : mode === 3 ? Math.round(perMode * 0.6) : perMode;
+    const W = Math.max(mode * 2 + 2, 10);
+    for (let g = 0; g < n; g++) {
+      // the one who queues, by activity
+      const x = rand() * total;
+      let lo = 0;
+      let hi = cum.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cum[mid] < x) lo = mid + 1;
+        else hi = mid;
+      }
+      const i = lo;
+      const from = Math.max(0, i - W);
+      const to = Math.min(list.length - 1, i + W);
+      const pool = [];
+      for (let k = from; k <= to; k++) if (k !== i) pool.push(k);
+      if (pool.length < mode * 2 - 1) continue;
+      for (let k = pool.length - 1; k > 0; k--) {
+        const j = Math.floor(rand() * (k + 1));
+        [pool[k], pool[j]] = [pool[j], pool[k]];
+      }
+      const picked = [i, ...pool.slice(0, mode * 2 - 1)].map((k) => list[k]);
+      const a = picked.slice(0, mode);
+      const b = picked.slice(mode);
+      // every player's form for this game (the same draw decides the whole game)
+      const eff = (team) => R.avg(team.map((e) => e.skill + matchForm(rand, { spread: e.spread }) * R.perPoint(mode)));
+      const aWon = rand() < R.expected(eff(a), eff(b), mode);
+      const ma = a.map((e) => modeOf(e.row, e.off, mode));
+      const mb = b.map((e) => modeOf(e.row, e.off, mode));
+      const d = R.teamGame(ma, mb, aWon, mode, { zeroSum: true, rand });
+      const apply = (team, ms, ds) =>
+        team.forEach((e, k) => {
+          const m = ms[k];
+          const mmr = m.mmr + ds[k];
+          setMode(e.row, e.off, mode, { mmr, u: R.afterGame(m.u), peak: Math.max(m.peak, mmr), prev: m.prev, games: m.games + 1 });
+          played.add(e);
+        });
+      apply(a, ma, d.a);
+      apply(b, mb, d.b);
+      games++;
+    }
+    for (const e of list) {
+      if (played.has(e)) continue;
+      const m = modeOf(e.row, e.off, mode);
+      if (m && m.u < R.RULES.uIdleCap) setMode(e.row, e.off, mode, { ...m, u: R.afterIdle(m.u, 1) });
+    }
+    anchor(list, mode, played);
+    players += played.size;
+  }
+  // the weekly snapshot for the trend
+  const dn = dayNo(today);
+  if (world.week == null || dn - world.week >= 7) {
+    world.week = dn;
+    snapshotTrend(world);
+  }
+  lifeOfRandoms(world, today, rand);
+  world.day = today;
+  return { games, players };
+}
+
+/**
+ * Games between neighbours on the ladder only say who is a little better than whom: nothing ties the width of
+ * the ladder to anything, and the luck of thousands of games slowly stretches it (the best players drift
+ * hundreds of MMR above their real level over the seasons). So everybody who played today is pulled a few
+ * percent towards his real skill: the ladder stays tied to how good the players are, luck still moves it.
+ */
+const PULL = 0.03;
+function anchor(list, mode, played) {
+  let moved = 0;
+  for (const e of list) {
+    if (played && !played.has(e)) continue;
+    const b = e.off + base(mode);
+    const now = e.row[b];
+    const next = Math.round(R.clamp(now + (e.skill - now) * PULL, R.RULES.minMmr, R.RULES.maxMmr));
+    if (next === now) continue;
+    e.row[b] = next;
+    if (e.row[b + 2] < next) e.row[b + 2] = next;
+    moved++;
+  }
+  return moved;
+}
+
+function snapshotTrend(world) {
+  const each = (row, off) => {
+    for (const mode of R.MODES) {
+      const b = off + base(mode);
+      if (row[b] >= 0) row[b + 3] = row[b];
+    }
+  };
+  for (const row of Object.values(world.pros)) each(row, 0);
+  for (const row of world.rnd) each(row, RND_HEAD);
+}
+
+/** old randoms quit (more likely the further they are past their prime), teenagers come in */
+function lifeOfRandoms(world, today, rand) {
+  const taken = new Set(world.rnd.map((r) => String(r[1]).toLowerCase()));
+  for (let i = 0; i < world.rnd.length; i++) {
+    const r = randomOf(world.rnd[i]);
+    const age = ageOf(r.born, today);
+    const past = age - r.prime;
+    const p = past > 3 ? 0.0012 + (past - 3) * 0.0015 : age > 30 ? 0.01 : 0.00015;
+    if (rand() < p) {
+      world.rnd[i] = makeRandom(world, today, rand, taken, true);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ seasons
+
+/** the soft reset for every world player; `keepHall` (top 100 per mode) is written first */
+function seasonReset(world, season, names) {
+  writeHall(world, world.season, names);
+  const each = (row, off) => {
+    for (const mode of R.MODES) {
+      const m = modeOf(row, off, mode);
+      if (!m) continue;
+      const mmr = R.softReset(m.mmr, mode);
+      setMode(row, off, mode, { mmr, u: Math.max(m.u, R.RULES.uSeason), peak: mmr, prev: mmr, games: 0 });
+    }
+  };
+  for (const row of Object.values(world.pros)) each(row, 0);
+  for (const row of world.rnd) each(row, RND_HEAD);
+  world.season = season;
+}
+
+/** the final top 100 of a season per mode: [[key, mmr]]; key "p<id>" / "r<id>" / "u" */
+function writeHall(world, season, extra) {
+  if (season == null) return;
+  const out = {};
+  for (const mode of R.MODES) {
+    const list = ladder(world, mode, { extra: extra && extra[mode] ? [extra[mode]] : [] }).slice(0, HALL_TOP);
+    out[mode] = list.map((e) => [e.key, e.mmr]);
+  }
+  world.hall[season] = out;
+  const keys = Object.keys(world.hall)
+    .map(Number)
+    .sort((a, b) => b - a);
+  for (const k of keys.slice(HALL_SEASONS)) delete world.hall[k];
+}
+
+// ------------------------------------------------------------------ ladders
+
+/**
+ * Everyone ranked in a mode, highest first: [{ key, kind: "p"|"r"|"u", id, mmr, peak, trend, u, games, region? }].
+ * opts.extra: more entries (the user); opts.minGames: leave out world players with fewer games this season
+ * whose MMR is still unsure (they are "in placements").
+ */
+function ladder(world, mode, opts = {}) {
+  const out = [];
+  for (const [id, row] of Object.entries(world.pros)) {
+    const m = modeOf(row, 0, mode);
+    if (!m) continue;
+    out.push({ key: "p" + id, kind: "p", id: Number(id), mmr: m.mmr, peak: m.peak, trend: m.mmr - m.prev, u: m.u, games: m.games });
+  }
+  for (const row of world.rnd) {
+    const m = modeOf(row, RND_HEAD, mode);
+    if (!m) continue;
+    out.push({ key: "r" + row[0], kind: "r", id: row[0], mmr: m.mmr, peak: m.peak, trend: m.mmr - m.prev, u: m.u, games: m.games, region: REGIONS[row[2]] || "eu", tag: row[1] });
+  }
+  for (const e of opts.extra || []) if (e) out.push(e);
+  out.sort((a, b) => b.mmr - a.mmr || (a.kind === "u" ? -1 : b.kind === "u" ? 1 : 0) || String(a.key).localeCompare(String(b.key)));
+  return out;
+}
+
+/** a random's row by id */
+function findRandom(world, id) {
+  const n = Number(id);
+  return world.rnd.find((r) => r[0] === n) || null;
+}
+
+/** an entity's mode data: key "p12" / "r1000004" */
+function statsOf(world, key, mode) {
+  const s = String(key);
+  if (s[0] === "p") {
+    const row = world.pros[s.slice(1)];
+    return row ? modeOf(row, 0, mode) : null;
+  }
+  if (s[0] === "r") {
+    const row = findRandom(world, s.slice(1));
+    return row ? modeOf(row, RND_HEAD, mode) : null;
+  }
+  return null;
+}
+
+/** a random leaves the pool to become a pro with the id `pid`: his MMR comes with him */
+function promoteRandom(world, rid, pid) {
+  const i = world.rnd.findIndex((r) => r[0] === Number(rid));
+  if (i < 0) return false;
+  const row = world.rnd[i];
+  world.pros[pid] = row.slice(RND_HEAD, RND_HEAD + MODE_W * 3);
+  world.rnd.splice(i, 1);
+  world.signed = (world.signed || []).concat([[Number(rid), pid]]).slice(-50);
+  return true;
+}
+
+// ------------------------------------------------------------------ matchmaking
+
+/**
+ * Candidates for a ranked match near an MMR: world players of the mode within `range` (widened until
+ * enough are found), as [{ key, kind, id, mmr, skill? }] sorted by distance. `skip`: keys to leave out.
+ */
+function nearby(world, mode, mmr, need, opts = {}) {
+  const all = ladder(world, mode).filter((e) => !(opts.skip && opts.skip.has(e.key)));
+  let range = opts.range || 60;
+  let found = [];
+  while (range <= 400) {
+    found = all.filter((e) => Math.abs(e.mmr - mmr) <= range);
+    if (found.length >= need * 3) break;
+    range += 60;
+  }
+  return found.sort((a, b) => Math.abs(a.mmr - mmr) - Math.abs(b.mmr - mmr));
+}
+
+/** an unknown opponent or mate for a match below the world (generated, not kept) */
+function anonymous(seed, mode, mmr, k, region) {
+  const rand = rng(`${seed}:anon:${mode}:${mmr}:${k}`);
+  return { key: `a${hash(seed + ":" + k) % 100000}`, kind: "a", id: null, tag: tagFor(rand, null), mmr: Math.round(mmr + gauss(rand) * 25), region: region || "eu" };
+}
+
+/**
+ * Who plays a ranked match: the user's mates and the opponents, from the candidates near the user's MMR.
+ * Pros the user knows come up naturally in the high ranks; below the world the gaps are filled with
+ * anonymous players. Returns { mates, opps } of entries { key, kind, id, mmr }.
+ */
+function makeMatch(world, mode, userMmr, rand, opts = {}) {
+  const need = mode * 2 - 1;
+  const skip = new Set(opts.skip || []);
+  const fixedMates = (opts.mates || []).filter(Boolean);
+  for (const m of fixedMates) skip.add(m.key);
+  const cands = nearby(world, mode, userMmr, need, { skip, range: opts.range }).slice(0, 24);
+  for (let k = cands.length - 1; k > 0; k--) {
+    const j = Math.floor(rand() * (k + 1));
+    [cands[k], cands[j]] = [cands[j], cands[k]];
+  }
+  const people = [];
+  for (const c of cands) {
+    if (people.length >= need - fixedMates.length) break;
+    if (Math.abs(c.mmr - userMmr) > 220) continue;
+    people.push(c);
+  }
+  let k = 0;
+  while (people.length < need - fixedMates.length) people.push(anonymous(world.seed + ":" + (opts.salt || ""), mode, userMmr, k++, opts.region));
+  // balance: of every way to pick the user's mates, the one with the closest team averages
+  const fixed = fixedMates.slice(0, mode - 1);
+  const free = mode - 1 - fixed.length;
+  let best = null;
+  const combos = (start, chosen) => {
+    if (chosen.length === free) {
+      const mates = [...fixed, ...chosen.map((i) => people[i])];
+      const opps = people.filter((_, i) => !chosen.includes(i)).slice(0, mode);
+      const gap = Math.abs(R.avg([userMmr, ...mates.map((x) => x.mmr)]) - R.avg(opps.map((x) => x.mmr)));
+      if (!best || gap < best.gap) best = { gap, mates, opps };
+      return;
+    }
+    for (let i = start; i < people.length; i++) combos(i + 1, [...chosen, i]);
+  };
+  combos(0, []);
+  return best ? { mates: best.mates, opps: best.opps } : { mates: fixed, opps: people.slice(0, mode) };
+}
+
+// ------------------------------------------------------------------ creators in ranked
+
+/** how often a creator turns up in a match when one fits the user's MMR (the ranked "creators" setting) */
+const CREATOR_CHANCE = { off: 0, rare: 0.04, normal: 0.08, often: 0.15 };
+/** a creator met in ranked does not come again for this many days */
+const CREATOR_GAP_DAYS = 5;
+/** how far a creator's MMR may be from the user's */
+const CREATOR_RANGE = 160;
+
+/**
+ * A creator's MMR in a mode this season: somewhere inside their rank of the roster (`tier`, the same ladder as
+ * rating.js TIERS), fixed for the creator and season (SSL: up to 150 above its start).
+ * mmrOfTier: rating.js mmrOfTier.
+ */
+function creatorMmr(c, mode, season, mmrOfTier) {
+  const h = h01(`creator:${c.id}:${season}:${mode}`);
+  const at = mmrOfTier(c.tier, mode);
+  if (c.tier >= 21) return Math.round(at + h * 150);
+  // inside the rank: from just above its start to just below the next one
+  const width = mmrOfTier(c.tier + 1, mode) - at;
+  return Math.round(at + (h - 0.25) * width * 0.9);
+}
+
+/**
+ * Now and then a creator of the scene is in the user's ranked match: one whose level fits the user's MMR takes the
+ * place of an opponent (an unknown player first, a pro last). Creators who mainly play Rocket League queue more
+ * often than variety streamers; one met in the last days is left out.
+ * creators: the roster's entries ({ id, tier, focus, followers, opponent }).
+ * o: { mode, userMmr, rand, chance, season, today, seen: { [id]: date }, mmrOfTier, range }
+ * Returns the creator's entry { key: "c:<id>", kind: "c", id, mmr } (already in match.opps) or null.
+ */
+function withCreator(match, creators, o) {
+  if (!match || !Array.isArray(match.opps) || !match.opps.length || !Array.isArray(creators) || !creators.length) return null;
+  const rand = o.rand;
+  const chance = Number(o.chance) || 0;
+  if (!(chance > 0) || rand() >= chance) return null;
+  const range = o.range || CREATOR_RANGE;
+  const seen = o.seen || {};
+  const inMatch = new Set([...match.mates, ...match.opps].map((e) => e && e.key));
+  const fits = [];
+  for (const c of creators) {
+    if (!c || c.opponent === false || inMatch.has("c:" + c.id)) continue;
+    if (seen[c.id] && o.today && isDate(seen[c.id]) && daysBetween(seen[c.id], o.today) < CREATOR_GAP_DAYS) continue;
+    const mmr = creatorMmr(c, o.mode, o.season || 0, o.mmrOfTier);
+    const gap = Math.abs(mmr - o.userMmr);
+    if (gap > range) continue;
+    const w = (1 - gap / (range + 1)) * (c.focus === "variety" ? 0.6 : 1.6) * Math.pow(1 + (Number(c.followers) || 0) / 1000, 0.2);
+    fits.push({ c, mmr, w });
+  }
+  if (!fits.length) return null;
+  const total = fits.reduce((a, x) => a + x.w, 0);
+  let r = rand() * total;
+  let got = fits[fits.length - 1];
+  for (const x of fits) {
+    r -= x.w;
+    if (r < 0) {
+      got = x;
+      break;
+    }
+  }
+  // the opponent whose place the creator takes: an unknown one first, a pro last, the closest MMR
+  const order = { a: 0, r: 1, p: 2 };
+  let at = 0;
+  match.opps.forEach((e, i) => {
+    const a = match.opps[at];
+    const ka = order[a.kind] != null ? order[a.kind] : 1;
+    const ke = order[e.kind] != null ? order[e.kind] : 1;
+    if (ke < ka || (ke === ka && Math.abs(e.mmr - got.mmr) < Math.abs(a.mmr - got.mmr))) at = i;
+  });
+  const entry = { key: "c:" + got.c.id, kind: "c", id: got.c.id, mmr: got.mmr };
+  match.opps[at] = entry;
+  return entry;
+}
+
+// ------------------------------------------------------------------ the quick simulation of the user's match
+
+function poisson(lambda, rand) {
+  const L = Math.exp(-lambda);
+  let k = 0;
+  let p = 1;
+  do {
+    k++;
+    p *= rand();
+  } while (p > L && k < 20);
+  return k - 1;
+}
+
+/**
+ * One ranked game simulated: the skills of both sides today (MMR scale, the match form already in them) and the
+ * luck of the game. Returns { won, score: [mine, theirs], ot }.
+ */
+function simulateGame(mySkill, oppSkill, mode, rand) {
+  const p = R.expected(mySkill, oppSkill, mode);
+  const won = rand() < p;
+  const lam = mode === 1 ? 2.1 : mode === 2 ? 2.6 : 3.0;
+  const w = Math.min(9, 1 + poisson(lam * 0.8, rand));
+  const l = Math.min(w - 1, poisson(lam * 0.65, rand));
+  // a one-goal game went to overtime now and then
+  const ot = w - l === 1 && rand() < 0.22;
+  return { won, score: won ? [w, l] : [l, w], ot };
+}
+
+// ------------------------------------------------------------------ effects (what the ladder does to the career)
+
+/** fame tier of a position: 4 = #1, 3 = top 10, 2 = top 100, 1 = top 1000, 0 = nothing */
+function fameTier(pos) {
+  const p = Number(pos);
+  if (!(p >= 1)) return 0;
+  if (p === 1) return 4;
+  if (p <= 10) return 3;
+  if (p <= 100) return 2;
+  if (p <= 1000) return 1;
+  return 0;
+}
+const STRENGTH = { off: 0, light: 0.5, normal: 1 };
+/**
+ * What the best position of the day brings: { reach (for the game's bumpFollowers), fans (relation) }.
+ * Small on purpose: the user's own matches and results matter most.
+ */
+function dailyFame(tier, strength) {
+  const k = STRENGTH[strength] == null ? 1 : STRENGTH[strength];
+  const t = [0, 0.15, 0.35, 0.7, 1.2][tier] || 0;
+  const fans = [0, 0, 0.1, 0.2, 0.35][tier] || 0;
+  return { reach: Math.round(t * k * 100) / 100, fans: Math.round(fans * k * 100) / 100 };
+}
+/** a milestone (first time per season): followers reach and fans */
+function milestoneFame(tier, strength) {
+  const k = STRENGTH[strength] == null ? 1 : STRENGTH[strength];
+  const reach = [0, 2, 5, 10, 18][tier] || 0;
+  const fans = [0, 1, 2, 4, 6][tier] || 0;
+  return { reach: reach * k, fans: fans * k };
+}
+
+/**
+ * The load of a ranked game: { fatigue, mind } for the shared condition. Beyond the daily soft limit every
+ * game costs double and the head suffers; a real match in Rocket League costs a bit more than a quick sim.
+ */
+function grindCost(gamesToday, limit, opts = {}) {
+  const k = STRENGTH[opts.strength] == null ? 1 : STRENGTH[opts.strength];
+  const over = gamesToday > Math.max(1, Number(limit) || 8);
+  const base = opts.real ? 0.9 : 0.6;
+  return { fatigue: Math.round(base * (over ? 2 : 1) * k * 10) / 10, mind: over ? -Math.round(0.6 * k * 10) / 10 : 0, over };
+}
+/** the mood after a game: a win lifts a little, a loss streak weighs */
+function moodAfter(won, streak, strength) {
+  const k = STRENGTH[strength] == null ? 1 : STRENGTH[strength];
+  if (won) return Math.round((streak >= 3 ? 0.6 : 0.3) * k * 10) / 10;
+  return Math.round((streak <= -3 ? -0.8 : -0.3) * k * 10) / 10;
+}
+/** ranked form from the last results (1 = win): { n, rate, label } */
+function form(results) {
+  const list = (results || []).slice(0, 10);
+  if (!list.length) return { n: 0, rate: null, label: "none" };
+  const rate = list.filter((r) => r === 1).length / list.length;
+  const label = list.length < 5 ? "few" : rate >= 0.65 ? "hot" : rate >= 0.5 ? "good" : rate >= 0.35 ? "mixed" : "cold";
+  return { n: list.length, rate: Math.round(rate * 100) / 100, label };
+}
+/** what the coach makes of a week of ranked: relation delta and why */
+function coachWeek({ games, overDays, rate, strength }) {
+  const k = STRENGTH[strength] == null ? 1 : STRENGTH[strength];
+  if (overDays >= 3) return { d: -2 * k, why: "ranked: too much grind" };
+  if (games >= 10 && rate >= 0.6) return { d: 1.5 * k, why: "ranked: good form" };
+  if (games >= 10 && rate < 0.35) return { d: -0.5 * k, why: "ranked: poor form" };
+  return { d: 0, why: "" };
+}
+/** a duo or trio game with a pro: what he thinks of the user afterwards */
+function mateRelation(won, closeGame) {
+  if (won) return { toUser: closeGame ? 1.8 : 1.4, toMate: 1 };
+  return { toUser: -0.6, toMate: -0.2 };
+}
+
+// ------------------------------------------------------------------ the user's data
+
+function newUser() {
+  return {
+    start: null, // the start ranks per mode once chosen: { 1: mmr, 2: mmr, 3: mmr }
+    modes: {}, // mode -> { mmr, u, peak, w, l, placed, streak, sw, sl, hist: [1|0], seasonPeak }
+    log: [], // the latest matches: { id, d, mode, won, score, delta, mmr, mates, opps, how }
+    today: { date: null, games: 0, sims: 0, real: 0 },
+    week: { start: null, games: 0, wins: 0, overDays: 0 },
+    h2h: {}, // key -> [wins, losses]
+    duo: {}, // key -> [wins, losses] (2s and 3s mates)
+    flags: {}, // milestones reached: "top100:2" -> date, "tier:gc" -> date ...
+    seasons: [], // [{ s, m: { mode: [mmr, peak, tier, pos] }, rewards: [..] }]
+    rewards: [], // badges: { s, kind, mode, label }
+    invites: [], // friends asking for 2s: { pid, until }
+    passed: {}, // pros the user climbed past (per mode and season): "2:pid" -> date
+    seq: 0,
+  };
+}
+
+function userMode(u, mode) {
+  const m = (u.modes[mode] = u.modes[mode] || { mmr: null, u: 1, peak: null, w: 0, l: 0, placed: 0, streak: 0, hist: [], seasonPeak: null });
+  if (!Array.isArray(m.hist)) m.hist = [];
+  return m;
+}
+
+/** caps for everything that grows */
+const LIMITS = { log: 25, hist: 30, h2h: 80, duo: 50, seasons: 12, rewards: 40, passed: 120, invites: 3 };
+function pruneUser(u) {
+  if (u.log.length > LIMITS.log) u.log.length = LIMITS.log;
+  for (const m of Object.values(u.modes)) if (m && Array.isArray(m.hist) && m.hist.length > LIMITS.hist) m.hist.length = LIMITS.hist;
+  const trimMap = (obj, max) => {
+    const keys = Object.keys(obj);
+    if (keys.length <= max) return obj;
+    const keep = keys.sort((a, b) => obj[b][0] + obj[b][1] - (obj[a][0] + obj[a][1])).slice(0, max);
+    const out = {};
+    for (const k of keep) out[k] = obj[k];
+    return out;
+  };
+  u.h2h = trimMap(u.h2h, LIMITS.h2h);
+  u.duo = trimMap(u.duo, LIMITS.duo);
+  if (u.seasons.length > LIMITS.seasons) u.seasons.length = LIMITS.seasons;
+  if (u.rewards.length > LIMITS.rewards) u.rewards.length = LIMITS.rewards;
+  const passed = Object.keys(u.passed);
+  if (passed.length > LIMITS.passed) for (const k of passed.slice(0, passed.length - LIMITS.passed)) delete u.passed[k];
+  if (u.invites.length > LIMITS.invites) u.invites.length = LIMITS.invites;
+  return u;
+}
+
+/**
+ * Apply one of the user's games to his data: MMR change (his own K), streaks, placements, peak.
+ * Returns { delta, before, after, placedNow (placements just finished), rankBefore, rankAfter }.
+ */
+function applyUserGame(u, mode, { won, teamMmr, oppMmr, placements, air }) {
+  const m = userMode(u, mode);
+  const before = m.mmr;
+  // near the top (rating.topAir): smaller gains, bigger losses
+  const mul = air ? (won ? air.gain : air.loss) : 1;
+  const d = R.delta(teamMmr, oppMmr, won, m.u, mode, mul);
+  m.mmr = Math.round(R.clamp(before + d, R.RULES.minMmr, R.RULES.maxMmr));
+  m.u = R.afterGame(m.u);
+  if (won) m.w++;
+  else m.l++;
+  m.streak = won ? Math.max(1, (m.streak > 0 ? m.streak : 0) + 1) : Math.min(-1, (m.streak < 0 ? m.streak : 0) - 1);
+  m.hist.unshift(won ? 1 : 0);
+  const wasPlaced = R.placement(m.placed, placements).done;
+  m.placed = (m.placed || 0) + 1;
+  const placedNow = !wasPlaced && R.placement(m.placed, placements).done;
+  if (R.placement(m.placed, placements).done) {
+    m.peak = Math.max(m.peak == null ? m.mmr : m.peak, m.mmr);
+    m.seasonPeak = Math.max(m.seasonPeak == null ? m.mmr : m.seasonPeak, m.mmr);
+  }
+  pruneUser(u);
+  return { delta: m.mmr - before, before, after: m.mmr, placedNow, rankBefore: R.rankOf(before, mode), rankAfter: R.rankOf(m.mmr, mode) };
+}
+
+/** the user's entry for a ladder (only once placed) */
+function userEntry(u, mode, placements) {
+  const m = u.modes[mode];
+  if (!m || m.mmr == null || !R.placement(m.placed, placements).done) return null;
+  return { key: "u", kind: "u", id: null, mmr: m.mmr, peak: m.peak, trend: 0, u: m.u, games: m.w + m.l };
+}
+
+/** the season end for the user: history entry, rewards, soft reset with new placements */
+function userSeasonEnd(u, season, positions, placements) {
+  const entry = { s: season, m: {}, rewards: [] };
+  for (const mode of R.MODES) {
+    const m = u.modes[mode];
+    if (!m || m.mmr == null) continue;
+    const placed = R.placement(m.placed, placements).done;
+    const r = R.rankOf(m.mmr, mode);
+    const pos = positions && positions[mode] ? positions[mode] : null;
+    entry.m[mode] = [m.mmr, m.seasonPeak == null ? m.mmr : m.seasonPeak, placed ? r.i : -1, placed ? pos : null, m.w, m.l];
+    if (placed) {
+      entry.rewards.push({ s: season, kind: "rank", mode, tier: r.i });
+      if (pos && pos <= 100) entry.rewards.push({ s: season, kind: pos === 1 ? "no1" : pos <= 10 ? "top10" : "top100", mode, pos });
+    }
+    m.mmr = R.softReset(m.mmr, mode);
+    m.u = Math.max(m.u, R.RULES.uSeason);
+    m.placed = 0;
+    m.w = 0;
+    m.l = 0;
+    m.streak = 0;
+    m.seasonPeak = null;
+  }
+  u.seasons.unshift(entry);
+  u.rewards.unshift(...entry.rewards);
+  u.passed = {};
+  pruneUser(u);
+  return entry;
+}
+
+module.exports = {
+  REGIONS,
+  REGION_SHARE,
+  SIZES,
+  GAMES_PER_DAY,
+  STORE_VERSION,
+  MODE_W,
+  RND_HEAD,
+  denseOf,
+  hash,
+  rng,
+  h01,
+  gauss,
+  FORM,
+  matchForm,
+  spreadOf,
+  dayNo,
+  isoOf,
+  isDate,
+  addDays,
+  daysBetween,
+  tagFor,
+  proActivity,
+  proModeOffset,
+  randomSkill,
+  soloOf,
+  modeOf,
+  setMode,
+  randomOf,
+  ageOf,
+  emptyWorld,
+  pack,
+  unpack,
+  anchor,
+  seedPro,
+  seedWorld,
+  syncPros,
+  topFloor,
+  topCeiling,
+  makeRandom,
+  activeFor,
+  proSkill,
+  simulateDay,
+  snapshotTrend,
+  seasonReset,
+  writeHall,
+  ladder,
+  findRandom,
+  statsOf,
+  promoteRandom,
+  nearby,
+  anonymous,
+  makeMatch,
+  CREATOR_CHANCE,
+  CREATOR_GAP_DAYS,
+  creatorMmr,
+  withCreator,
+  simulateGame,
+  fameTier,
+  dailyFame,
+  milestoneFame,
+  grindCost,
+  moodAfter,
+  form,
+  coachWeek,
+  mateRelation,
+  newUser,
+  userMode,
+  pruneUser,
+  applyUserGame,
+  userEntry,
+  userSeasonEnd,
+  LIMITS,
+};

@@ -1,0 +1,318 @@
+{
+  "id": "bot-tuning",
+  "name": "Bots",
+  "version": "0.2.0",
+  "description": {
+    "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, und Quick-Chat wie im echten Spiel. Alles einzeln abschaltbar.",
+    "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, and quick chat like a real game. Each part can be switched off."
+  },
+  "features": [
+    {
+      "de": "Gleichmässige Bots: schwächer heisst später reagieren, nicht zufällig danebenhauen",
+      "en": "Steady bots: weaker means reacting later, not whiffing at random"
+    },
+    {
+      "de": "Etwa gleiche Stärke wie vorher, mit Stärke-Regler für Mitspieler und Gegner und einer Tagesform pro Match",
+      "en": "About the same strength as before, with strength sliders for team-mates and opponents and a form of the day per match"
+    },
+    {
+      "de": "Passende Stufe zuerst: ein Bot, der von sich aus etwa so stark ist, statt eines starken, stark gebremsten",
+      "en": "Matching level first: a bot that is about that strong by itself instead of a strong one held back hard"
+    },
+    {
+      "de": "Ein Bot pro Spieler für das ganze Match, kein Wechsel bei jedem Anstoss",
+      "en": "One bot per player for the whole match, no switch at every kickoff"
+    },
+    {
+      "de": "Mitspieler lassen dir den Ball, wenn du klar zuerst dran bist, und rempeln dich nicht",
+      "en": "Team-mates leave you the ball when you are clearly first and don't bump you"
+    },
+    {
+      "de": "Boost-Disziplin und Flanken zu dir, wenn du frei stehst",
+      "en": "Boost discipline, and centres to you when you are open"
+    },
+    {
+      "de": "Bots im selben Team gehen nicht beide auf den Ball",
+      "en": "Bots in the same team don't both go for the ball"
+    },
+    {
+      "de": "Quick-Chat: «Hab ihn!», «Schiess!», «Schöner Schuss!», auf Deutsch oder Englisch",
+      "en": "Quick chat: \"I got it!\", \"Take the shot!\", \"Nice shot!\", in English or German"
+    },
+    {
+      "de": "Mitspieler spielen nach Teamchemie und Zustand besser oder schlechter mit dir (in der Match-Vorschau); gegen deinen Rivalen gibt das andere Team alles",
+      "en": "Team-mates play better or worse with you by chemistry and condition (shown in the match preview); against your rival the other team gives everything"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "styles": [
+    "preview.css"
+  ],
+  "provides": [
+    "bot-strength"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "consistent",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Spielgefühl", "en": "How they play" },
+      "label": { "de": "Gleichmässig", "en": "Steady" },
+      "description": {
+        "de": "Bots spielen ohne Zufall: kein zufälliges Zögern und kein Würfeln der nächsten Aktion. Schwächere Bots sehen das Spiel dafür etwas später, wie ein Mensch mit langsamerer Reaktion. Etwa gleich stark, aber berechenbar.",
+        "en": "Bots play without chance: no random hesitating and no rolling the dice for the next action. Weaker bots see the play a little later instead, like a player with slower reactions. About as strong, but predictable."
+      }
+    },
+    {
+      "key": "consistency",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 10,
+      "default": 100,
+      "section": { "de": "Spielgefühl", "en": "How they play" },
+      "label": { "de": "Wie gleichmässig (%)", "en": "How steady (%)" },
+      "description": {
+        "de": "Wie viel vom Zufall getauscht wird. 0 = wie im Spiel, 100 = gar kein Zufall.",
+        "en": "How much of the chance is traded. 0 = as the game has it, 100 = no chance at all."
+      }
+    },
+    {
+      "key": "nativeFirst",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Spielgefühl", "en": "How they play" },
+      "label": { "de": "Passende Stufe zuerst", "en": "Matching level first" },
+      "description": {
+        "de": "Nimmt von den installierten Bots den, der von sich aus knapp über der gewünschten Stärke liegt, und bremst ihn nur ein wenig. Statt eines Top-Bots, der stark gebremst werden muss.",
+        "en": "Of the installed bots, takes the one that is by itself just above the wanted strength and holds it back only a little, instead of a top bot that has to be held back a lot."
+      }
+    },
+    {
+      "key": "oneBot",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Spielgefühl", "en": "How they play" },
+      "label": { "de": "Ein Bot pro Spieler", "en": "One bot per player" },
+      "description": {
+        "de": "Jeder Spieler wird das ganze Match vom selben Bot gespielt, statt bei jedem Anstoss zufällig von einem anderen seiner Spielweise.",
+        "en": "Each player is played by the same bot all match, instead of a random one of his playstyle at every kickoff."
+      }
+    },
+    {
+      "key": "strengthMates",
+      "type": "number",
+      "min": -10,
+      "max": 10,
+      "step": 1,
+      "default": 0,
+      "section": { "de": "Spielgefühl", "en": "How they play" },
+      "label": { "de": "Stärke Mitspieler", "en": "Team-mates' strength" },
+      "description": {
+        "de": "Punkte auf der Bot-Skala, nach oben oder unten. Etwa 3 Punkte machen einen spürbaren Unterschied.",
+        "en": "Points on the bot scale, up or down. About 3 points make a noticeable difference."
+      }
+    },
+    {
+      "key": "strengthOpponents",
+      "type": "number",
+      "min": -10,
+      "max": 10,
+      "step": 1,
+      "default": 0,
+      "section": { "de": "Spielgefühl", "en": "How they play" },
+      "label": { "de": "Stärke Gegner", "en": "Opponents' strength" },
+      "description": {
+        "de": "Punkte auf der Bot-Skala, nach oben oder unten.",
+        "en": "Points on the bot scale, up or down."
+      }
+    },
+    {
+      "key": "dayForm",
+      "type": "select",
+      "default": "normal",
+      "section": { "de": "Spielgefühl", "en": "How they play" },
+      "label": { "de": "Tagesform", "en": "Form of the day" },
+      "description": {
+        "de": "Jeder Bot hat pro Match eine Tagesform: meist etwas besser oder schlechter, manchmal ein schlechter Tag, manchmal spielt einer wie entfesselt. Kopf und Müdigkeit zählen mit. Sie gilt das ganze Match gleich, als gleichmässige Stärke, nie als Aussetzer mitten im Spiel.",
+        "en": "Every bot has a form for each match: mostly a little better or worse, now and then a bad day, now and then one plays out of his skin. Mind and fatigue count. It stays the same all match, as a steady strength, never as freezes mid-game."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "light", "label": { "de": "Leicht", "en": "Light" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "strong", "label": { "de": "Stark", "en": "Strong" } }
+      ]
+    },
+    {
+      "key": "teamBots",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Teamspiel", "en": "Team play" },
+      "label": { "de": "Teamspieler als Mitspieler", "en": "Team players as team-mates" },
+      "description": {
+        "de": "Deine Mitspieler werden nur von Bots gespielt, die Teamspiel gelernt haben (Ripple, Nexto, Seer), wenn möglich mit derselben Spielweise.",
+        "en": "Your team-mates are played only by bots that learned team play (Ripple, Nexto, Seer), with the same playstyle where possible."
+      }
+    },
+    {
+      "key": "noBump",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Teamspiel", "en": "Team play" },
+      "label": { "de": "Kein Rempeln", "en": "No bumping" },
+      "description": {
+        "de": "Mitspieler weichen dir aus, statt in dich hineinzufahren.",
+        "en": "Team-mates steer around you instead of driving into you."
+      }
+    },
+    {
+      "key": "yieldBall",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Teamspiel", "en": "Team play" },
+      "label": { "de": "Ball lassen", "en": "Leave you the ball" },
+      "description": {
+        "de": "Bist du klar zuerst am Ball, lässt dein Mitspieler ihn dir und rotiert nach hinten. Ist er klar zuerst dran, geht er und sagt es.",
+        "en": "When you are clearly first to the ball, your team-mate leaves it to you and rotates back. When he is clearly first, he goes and says so."
+      }
+    },
+    {
+      "key": "yieldWhen",
+      "type": "select",
+      "default": "normal",
+      "section": { "de": "Teamspiel", "en": "Team play" },
+      "label": { "de": "Ball lassen ab", "en": "Leave the ball from" },
+      "description": {
+        "de": "Wie klar du vorne sein musst, damit er dir den Ball lässt.",
+        "en": "How clearly ahead you must be for him to leave you the ball."
+      },
+      "options": [
+        { "value": "early", "label": { "de": "Früh (knapp vorne)", "en": "Early (just ahead)" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "late", "label": { "de": "Spät (klar vorne)", "en": "Late (well ahead)" } }
+      ]
+    },
+    {
+      "key": "boostDiscipline",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Teamspiel", "en": "Team play" },
+      "label": { "de": "Boost-Disziplin", "en": "Boost discipline" },
+      "description": {
+        "de": "Mit genug Boost fährt dein Mitspieler nicht über das grosse Pad, das du gerade brauchst.",
+        "en": "With enough boost your team-mate leaves the big pad you need."
+      }
+    },
+    {
+      "key": "passHelp",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Teamspiel", "en": "Team play" },
+      "label": { "de": "Flanken", "en": "Centring" },
+      "description": {
+        "de": "Stehst du vorne frei, legt dein Mitspieler den Ball von der Seite eher in die Mitte als aufs Tor.",
+        "en": "When you are open up front, your team-mate puts the ball from the wing to the middle rather than at the goal."
+      }
+    },
+    {
+      "key": "teamwork",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Teamspiel", "en": "Team play" },
+      "label": { "de": "Bots unter sich", "en": "Bots among themselves" },
+      "description": {
+        "de": "Zwei Bots im selben Team gehen nicht beide auf den Ball: der spätere bleibt hinten. Für beide Teams.",
+        "en": "Two bots in the same team don't both go for the ball: the later one stays back. For both teams."
+      }
+    },
+    {
+      "key": "chatAmount",
+      "type": "select",
+      "default": "normal",
+      "section": { "de": "Quick-Chat", "en": "Quick chat" },
+      "label": { "de": "Quick-Chat", "en": "Quick chat" },
+      "description": {
+        "de": "Wie oft die Bots etwas sagen, nur in wichtigen Momenten.",
+        "en": "How often the bots say something, only at moments that matter."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "few", "label": { "de": "Wenig", "en": "A little" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "many", "label": { "de": "Viel", "en": "A lot" } }
+      ]
+    },
+    {
+      "key": "chatLanguage",
+      "type": "select",
+      "default": "game",
+      "section": { "de": "Quick-Chat", "en": "Quick chat" },
+      "label": { "de": "Sprache", "en": "Language" },
+      "options": [
+        { "value": "game", "label": { "de": "Wie das Spiel", "en": "As the game" } },
+        { "value": "de", "label": { "de": "Deutsch", "en": "German" } },
+        { "value": "en", "label": { "de": "Englisch", "en": "English" } }
+      ]
+    },
+    {
+      "key": "chatOpponents",
+      "type": "boolean",
+      "default": false,
+      "section": { "de": "Quick-Chat", "en": "Quick chat" },
+      "label": { "de": "Gegner auch", "en": "Opponents too" },
+      "description": {
+        "de": "Auch Gegner sagen mal «Schöner Schuss!» oder «Was für eine Parade!».",
+        "en": "Opponents also say \"Nice shot!\" or \"What a save!\" now and then."
+      }
+    },
+    {
+      "key": "chemistry",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Teamchemie", "en": "Team chemistry" },
+      "label": { "de": "Mitspieler nach Teamchemie", "en": "Team-mates by team chemistry" },
+      "description": {
+        "de": "Gute Chemie und Form: deine Mitspieler spielen ruhiger und etwas schärfer. Schlechte: etwas später und fahriger.",
+        "en": "Good chemistry and condition: your team-mates play calmer and a little sharper. Poor: a little later and more erratic."
+      }
+    },
+    {
+      "key": "chemistryStrength",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 10,
+      "default": 100,
+      "section": { "de": "Teamchemie", "en": "Team chemistry" },
+      "label": { "de": "Stärke der Teamchemie (%)", "en": "Strength of team chemistry (%)" },
+      "description": {
+        "de": "Bei 100 % höchstens rund 4 Bewertungspunkte nach oben oder unten.",
+        "en": "At 100 % about 4 rating points up or down at most."
+      }
+    },
+    {
+      "key": "rival",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Teamchemie", "en": "Team chemistry" },
+      "label": { "de": "Rivalen geben alles", "en": "Rivals go all out" },
+      "description": {
+        "de": "Steht dein Rivale im Gegnerteam, spielt das Team ohne Zufall und er selbst etwas stärker.",
+        "en": "When your rival is in the other team, that team plays without the randomness and he himself a little stronger."
+      }
+    }
+  ]
+}

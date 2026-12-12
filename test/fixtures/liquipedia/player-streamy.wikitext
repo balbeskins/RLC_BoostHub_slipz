@@ -1,0 +1,10 @@
+{{Infobox player
+|id=Streamy
+|name=Sam Stream
+|country=Germany
+|birth_date=July 4, 2001
+|status=Active
+|roles=Streamer
+|twitter=@StreamyTV
+}}
+'''Streamy''' is a made-up content creator for the tests.

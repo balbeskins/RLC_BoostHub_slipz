@@ -1,0 +1,78 @@
+{
+  "id": "career-history",
+  "name": "Meine Karriere",
+  "version": "0.1.0",
+  "description": {
+    "de": "Jeder Club deiner Karriere als Spieler oder Manager: Zeitraum, warum du gegangen bist, Titel, RLCS-Rang und deine Statistiken Saison für Saison.",
+    "en": "Every club of your career (player or manager): dates, why you left, titles won there, the RLCS ranking and your stats season by season."
+  },
+  "features": [
+    {
+      "de": "Jeder Club deiner Karriere, als Spieler oder Manager",
+      "en": "Every club of your career, as player or manager"
+    },
+    {
+      "de": "Von wann bis wann und warum du gegangen bist",
+      "en": "From when to when and why you left"
+    },
+    {
+      "de": "Titel, die du dort gewonnen hast",
+      "en": "Titles you won there"
+    },
+    {
+      "de": "RLCS-Rang und deine Statistiken Saison für Saison",
+      "en": "RLCS ranking and your stats season by season"
+    },
+    {
+      "de": "Spielstand auf Wunsch nach dem neuen Club benennen",
+      "en": "Optionally name the save after the new club"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "provides": [
+    "career-history"
+  ],
+  "settings": [
+    {
+      "key": "renameSave",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "career-history.sec.save",
+      "label": {
+        "de": "Spielstand nach dem neuen Club benennen",
+        "en": "Name the save after the new club"
+      },
+      "description": {
+        "de": "Manager-Karriere: Wechselst du den Club, heisst der Spielstand wie dein neuer Club. Einen Namen, den du selbst gewählt hast, lässt es stehen.",
+        "en": "Manager career: when you change club, the save takes the name of your new club. A name you chose yourself is kept."
+      }
+    },
+    {
+      "key": "countOpens",
+      "type": "boolean",
+      "default": true,
+      "section": "career-history.sec.view",
+      "label": {
+        "de": "Regionale Opens als Titel zählen",
+        "en": "Count regional Opens as titles"
+      },
+      "description": {
+        "de": "Aus: nur Majors, LCQ und Weltmeisterschaft zählen als Titel.",
+        "en": "Off: only Majors, the LCQ and the World Championship count as titles."
+      }
+    }
+  ]
+}

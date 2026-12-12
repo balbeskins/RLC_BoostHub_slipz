@@ -1,0 +1,628 @@
+"use strict";
+
+/**
+ * Bots (main process).
+ *
+ * Where the game builds a bot (main.js, RL Career Hub 0.2.0-beta.38):
+ *   playMatchRlbot -> botCarFor(player, team, points, ...) -> botTomlFor(player, points, difficulty, "t<team>s<seat>")
+ *   (rebuildTalkBots calls botTomlFor again between games after a team talk). botTomlFor turns the player's rating
+ *   (engine.botRating(effRating + points, difficulty): the difficulty's botShift moves every bot) into a strength through
+ *   setup/player-bots.js (playerStrength, switchStrengths, and strengthOn/formOn/worseOn for the Ripple stand-in) or
+ *   main's own strengthForRating (Nexto), writes the bot's .bot.toml (and .relay.json for the hub's relay) and returns
+ *   the toml's path. The human always plays for team 0, so "t0" cars are the user's team-mates (none when spectating).
+ *
+ * What this plugin does, only while botTomlFor builds one bot:
+ *   - main:botTomlFor (around): works out the bot's plan (who it is, which team, chemistry, rival, strength offset);
+ *     keeps one bot per player for the whole match (the "switching" bot system becomes "players": the player's own bot,
+ *     the same at every kickoff); after the game has written the toml, puts our relay (relay/bots_relay.py) in front of
+ *     the bot's command;
+ *   - engine:botRating (around): adds the plan's points to the bot rating botTomlFor reads, so "sharper" / "later" stays
+ *     on the game's calibrated ladder (without that hook: to the player-rating `points` botTomlFor gets);
+ *   - the player-bots module's exports are wrapped (reversibly, removed on stop): playerStrength picks the bot by its
+ *     own level first (tuning.js pickNative) and each strength handed out is made steady (tuning.js steady);
+ *   - main:strengthForRating (around): the same for Nexto (steadyNexto).
+ * Outside botTomlFor every call passes through untouched (the game's own screens use the same functions).
+ *
+ * The bot's command then runs as: RLBotServer -> our relay -> the game's command (its relay, or the bot) -> bot.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const T = require("./tuning");
+
+const WRAPPED = ["playerStrength", "switchStrengths", "strengthOn", "formOn", "worseOn"];
+const RELAY_DIR = path.join(__dirname, "relay");
+const RELAY_SCRIPT = path.join(RELAY_DIR, "bots_relay.py");
+const YIELD = ["early", "normal", "late"];
+const AMOUNTS = ["off", "few", "normal", "many"];
+
+module.exports = function activate(ctx) {
+  const log = ctx.log;
+  const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+
+  function config() {
+    const get = (k) => ctx.settings.get(k);
+    const on = (k) => get(k) !== false;
+    const pct = (k, d) => {
+      const v = Number(get(k));
+      return clamp01((Number.isFinite(v) ? v : d) / 100);
+    };
+    const pts = (k) => {
+      const v = Number(get(k));
+      return Number.isFinite(v) ? Math.max(-10, Math.min(10, v)) : 0;
+    };
+    const pick = (k, list, d) => (list.includes(get(k)) ? get(k) : d);
+    return {
+      steady: on("consistent"),
+      amount: pct("consistency", 100),
+      nativeFirst: on("nativeFirst"),
+      oneBot: on("oneBot"),
+      mates: pts("strengthMates"),
+      opponents: pts("strengthOpponents"),
+      teamBots: on("teamBots"),
+      rules: {
+        noBump: on("noBump"),
+        yieldBall: on("yieldBall"),
+        yieldWhen: pick("yieldWhen", YIELD, "normal"),
+        boostDiscipline: on("boostDiscipline"),
+        passHelp: on("passHelp"),
+        teamwork: on("teamwork"),
+      },
+      chatAmount: pick("chatAmount", AMOUNTS, "normal"),
+      chatLanguage: pick("chatLanguage", ["game", "de", "en"], "game"),
+      chatOpponents: get("chatOpponents") === true,
+      dayForm: pick("dayForm", Object.keys(T.FORM_STRENGTH), "normal"),
+      chem: on("chemistry"),
+      chemAmount: pct("chemistryStrength", 100),
+      rival: on("rival"),
+    };
+  }
+
+  // ---------------------------------------------------------------- the game's parts
+
+  const fromMain = (name) => {
+    try {
+      return ctx.game.get("main", name);
+    } catch (e) {
+      return undefined;
+    }
+  };
+  const fromLeague = (name) => {
+    try {
+      const f = ctx.game.get("league", name);
+      return typeof f === "function" ? f : null;
+    } catch (e) {
+      return null;
+    }
+  };
+
+  /** setup/player-bots.js, as main.js requires it (the same module object) */
+  function playerBots() {
+    const req = fromMain("require");
+    if (typeof req !== "function") return null;
+    try {
+      const m = req("./setup/player-bots");
+      return m && typeof m === "object" && typeof m.playerStrength === "function" ? m : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  let pooled = null;
+  function pooledSlope(pb) {
+    if (pooled != null) return pooled;
+    try {
+      const data = pb && typeof pb.load === "function" ? pb.load() : null;
+      pooled = T.pooledSlope(data && data.ladders && data.ladders.bots);
+    } catch (e) {
+      pooled = T.pooledSlope(null);
+    }
+    return pooled;
+  }
+
+  /** the Python the game runs its bots with (its own copy, under the game's resources) */
+  function pythonExe() {
+    const machine = fromMain("machine");
+    const exe = machine && machine.python && machine.python.exe;
+    if (typeof exe === "string" && exe && fs.existsSync(exe)) return exe;
+    const res = typeof process.resourcesPath === "string" ? path.join(process.resourcesPath, "python", "python.exe") : "";
+    return res && fs.existsSync(res) ? res : null;
+  }
+
+  // ---------------------------------------------------------------- who the bot is
+
+  let current = null; // the bot botTomlFor is building right now
+
+  function fixtureOf(state) {
+    const id = state && state.pendingMatch;
+    if (id == null) return null;
+    return (Array.isArray(state.fixtures) ? state.fixtures : []).find((f) => f && f.id === id) || null;
+  }
+
+  /** what a directed relation scores, without creating an empty record for it */
+  function rel(from, to) {
+    const r = ctx.career.relations({ from, to })[0];
+    return r && Number.isFinite(r.score) ? r.score : 0;
+  }
+  const chemWith = (userId, mateId) => T.chemistry(rel(mateId, userId), rel(userId, mateId));
+  const rivalOf = (userId, id) => T.isRival(rel(userId, id), rel(id, userId));
+
+  function playerById(state, id) {
+    return (state.players || []).find((p) => p && p.id === id) || null;
+  }
+
+  /** the opponents' line-up for the pending match (the game's own pick), else the player's club */
+  function opponentsOf(state, player, fx) {
+    try {
+      const side = fromLeague("userSideId");
+      const team = fromLeague("teamById");
+      const lineup = fromLeague("lineupFor");
+      if (fx && side && team && lineup) {
+        const mine = side(state, fx);
+        const oppId = fx.homeId === mine ? fx.awayId : fx.homeId;
+        const ids = lineup(state, team(state, oppId), fx);
+        if (Array.isArray(ids) && ids.includes(player.id)) return ids;
+      }
+    } catch (e) {
+      // the club's roster below
+    }
+    return (state.players || []).filter((p) => p && p.teamId === player.teamId && !p.retired).map((p) => p.id);
+  }
+
+  function plan(player, slot, cfg) {
+    const state = ctx.game.state();
+    if (!player) return null;
+    const team = Number((/^t(\d+)/.exec(String(slot || "")) || [])[1]);
+    const fx = state ? fixtureOf(state) : null;
+    const mate = team === 0 && !(fx && fx.spectating);
+    const out = {
+      name: player.name || String(player.id),
+      team,
+      mate,
+      s: cfg.steady ? cfg.amount : 0,
+      rating: mate ? cfg.mates : team === 1 ? cfg.opponents : 0,
+      form: 0,
+      note: "",
+    };
+    // the form of the day: once per match and player (the same at every kickoff and in every game of the series);
+    // a ranked match of the ranked plugin brings its own form
+    if (cfg.dayForm !== "off" && fx && !fx.rlcRanked && !(state && player.id === state.userPlayerId)) {
+      const c = ctx.career.peekCondition(player);
+      out.form = T.dayForm(`${fx.id}:${player.id}`, { mind: c.mind, fatigue: c.fatigue }, cfg.dayForm);
+    }
+    const career = state && !state.kickoff && ctx.career.isPlayer(state);
+    const user = career ? ctx.career.player() : null;
+    if (user && player.id !== user.id) {
+      if (mate && cfg.chem) {
+        const chem = chemWith(user.id, player.id);
+        const c = ctx.career.peekCondition(player);
+        const eff = T.mateEffect({ chem, mind: c.mind, fatigue: c.fatigue }, cfg.chemAmount);
+        out.s = clamp01(out.s + eff.steady);
+        out.rating += eff.rating;
+        out.note = `chem ${chem > 0 ? "+" : ""}${chem}`;
+      } else if (team === 1 && cfg.rival) {
+        const rivals = opponentsOf(state, player, fx).filter((id) => rivalOf(user.id, id));
+        if (rivals.length) {
+          out.s = 1;
+          if (rivals.includes(player.id)) {
+            out.rating += T.RIVAL_POINTS;
+            out.note = "rival";
+          } else out.note = "rival's team";
+        }
+      }
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- the strengths
+
+  /** `main`: the strength the bot plays (its hold, if any, goes to our relay); form / worse keep only what is random */
+  function steadied(strength, ladder, pb, main = false) {
+    if (!current || !strength || !(current.s > 0)) return strength;
+    try {
+      const out = T.steady(strength, ladder, current.s, { pooled: pooledSlope(pb) });
+      if (out && out.hold > 0) {
+        if (main && current.relay && current.hold == null) current.hold = out.hold;
+        else if (main && !current.relay) {
+          // without our relay nothing would hold it evenly: the game's random hesitating keeps the strength honest
+          const { hold, ...rest } = out;
+          return { ...rest, hesitate: Math.min(T.RELAY.hesitate[1], Math.round(((rest.hesitate || 0) + hold) * 100) / 100) };
+        }
+      }
+      return out;
+    } catch (e) {
+      warnOnce("steady", e);
+      return strength;
+    }
+  }
+  function noteChange(label, before, after) {
+    if (!current) return;
+    const a = T.tag(before);
+    const b = T.tag(after);
+    const line = `${label ? label + " " : ""}${a === b ? a : `${a} -> ${b}`}`;
+    if (!current.changes.includes(line)) current.changes.push(line);
+  }
+  const labelOf = (ladder) => (ladder && (ladder.name || ladder.folder)) || "";
+  /** a playerStrength / switchStrengths entry: { id, ladder, strength, form, worse } */
+  function steadyEntry(entry, pb, main) {
+    if (!entry || typeof entry !== "object" || !entry.strength) return entry;
+    const strength = steadied(entry.strength, entry.ladder, pb, main);
+    noteChange(labelOf(entry.ladder) || entry.id, entry.strength, strength);
+    return { ...entry, strength, form: steadied(entry.form, entry.ladder, pb), worse: steadied(entry.worse, entry.ladder, pb) };
+  }
+
+  /** the module's own function (under our wrapper) */
+  const original = (pb, name) => (pb[name] && pb[name].botTuningOriginal) || pb[name];
+
+  /**
+   * Native level first: the bot whose own level is closest above the player's (tuning.js pickNative), from the bots
+   * that are installed; for the user's team-mates only bots that learned team play, if so set. `entry` is the game's
+   * pick (the player's own bot, or null). Returns the entry to use, null for Nexto (main.js then falls back to Nexto,
+   * below rating 90), or `entry` itself to leave the game's pick.
+   */
+  function chooseBot(entry, args, pb) {
+    const cfg = current.cfg;
+    const teamOnly = current.mate && cfg.teamBots;
+    if (!cfg.nativeFirst && !teamOnly) return entry;
+    const rating = Number(args[1]);
+    if (!Number.isFinite(rating)) return entry;
+    const data = typeof pb.load === "function" ? pb.load() : null;
+    const ladders = data && data.ladders;
+    const bots = (ladders && ladders.bots) || {};
+    const ready = fromMain("botReady");
+    const candidates = [{ id: "nexto", native: T.NEXTO_NATIVE }];
+    for (const [id, ladder] of Object.entries(bots)) {
+      const native = T.nativeLevel(ladder);
+      let ok = false;
+      try {
+        ok = typeof ready === "function" && !!ready(ladder);
+      } catch (e) {
+        ok = false;
+      }
+      if (ok && native != null) candidates.push({ id, native });
+    }
+    let own = entry ? entry.id : null;
+    // a team-mate whose own bot did not learn team play: a team-trained bot of the same playstyle, where there is one
+    if (teamOnly && own && !T.TEAM_TRAINED.includes(own) && typeof pb.switchGroup === "function") {
+      const family = (pb.switchGroup(own) || []).filter((id) => T.TEAM_TRAINED.includes(id) && candidates.some((c) => c.id === id));
+      if (family.length) own = family[0];
+    }
+    const id = T.pickNative(rating, candidates, { own, nativeFirst: cfg.nativeFirst, teamOnly });
+    if (!id || (entry && id === entry.id)) return entry;
+    if (id === "nexto") {
+      // main.js plays Nexto only up to its own level; above that its fallback is Ripple 1.1 anyway
+      if (rating > T.NEXTO_NATIVE) return entry;
+      current.pick = "Nexto (native first)";
+      return null;
+    }
+    const ladder = bots[id];
+    if (!ladder || (typeof pb.reaches === "function" && !pb.reaches(ladder, rating))) return entry;
+    const strengthOn = original(pb, "strengthOn");
+    const formOn = original(pb, "formOn");
+    const worseOn = original(pb, "worseOn");
+    current.pick = `${labelOf(ladder) || id} (${entry ? `instead of ${labelOf(entry.ladder) || entry.id}` : "native first"})`;
+    return {
+      id,
+      ladder,
+      strength: strengthOn(ladder, rating, ladders.floor, ladders.scale),
+      form: formOn(ladder, rating, data),
+      worse: worseOn(ladder, rating, data),
+    };
+  }
+
+  const transforms = {
+    playerStrength: (r, args, pb) => {
+      let entry = r;
+      if (!current.chosen) {
+        current.chosen = true; // once per bot: botTomlFor asks once, for the bot it plays
+        try {
+          entry = chooseBot(r, args, pb);
+        } catch (e) {
+          warnOnce("native", e);
+          entry = r;
+        }
+      }
+      return steadyEntry(entry, pb, true);
+    },
+    switchStrengths: (r, _args, pb) => (Array.isArray(r) ? r.map((e) => steadyEntry(e, pb, false)) : r),
+    // the Ripple stand-in (strengthOn) and its form / worse
+    strengthOn: (r, args, pb) => {
+      const out = steadied(r, args[0], pb, true);
+      noteChange(`stand-in ${labelOf(args[0])}`.trim(), r, out);
+      return out;
+    },
+    formOn: (r, args, pb) => steadied(r, args[0], pb),
+    worseOn: (r, args, pb) => steadied(r, args[0], pb),
+  };
+
+  /** reversible wrappers on the module's exports; undone on stop */
+  const wraps = [];
+  let wrappedModule = null;
+  function ensureWrapped() {
+    if (wrappedModule) return true;
+    const pb = playerBots();
+    if (!pb) return false;
+    for (const name of WRAPPED) {
+      const fn = pb[name];
+      if (typeof fn !== "function") continue;
+      const wrapper = function (...args) {
+        const r = fn.apply(this, args);
+        if (!current || !live) return r;
+        try {
+          return transforms[name](r, args, pb);
+        } catch (e) {
+          warnOnce(name, e);
+          return r;
+        }
+      };
+      wrapper.botTuningOriginal = fn;
+      pb[name] = wrapper;
+      wraps.push({ pb, name, original: fn, wrapper });
+    }
+    wrappedModule = pb;
+    log.info(`player-bots wrapped (${wraps.map((w) => w.name).join(", ")})`);
+    return true;
+  }
+  let live = true;
+  function unwrap() {
+    live = false;
+    for (const w of wraps.splice(0)) {
+      // only put the original back if nobody wrapped on top of us since; else our wrapper stays, passing through
+      if (w.pb[w.name] === w.wrapper) w.pb[w.name] = w.original;
+    }
+    wrappedModule = null;
+  }
+
+  const warned = new Set();
+  function warnOnce(what, e) {
+    if (warned.has(what)) return;
+    warned.add(what);
+    log.warn(`${what}: ${(e && e.message) || e}`);
+  }
+
+  // ---------------------------------------------------------------- our relay in front of the bot
+
+  /** does this bot need our relay: a steady hold, a rule or quick chat for it */
+  function wantsRelay(cfg, p) {
+    if (!p) return false;
+    const r = cfg.rules;
+    const teamRules = r.noBump || r.yieldBall || r.boostDiscipline || r.passHelp;
+    const chat = cfg.chatAmount !== "off";
+    // the spec is per toml, and Nexto's toml is shared by every car at the same strength (either team): whatever one
+    // of them needs, the relay works out at run time which car is whose
+    return teamRules || r.teamwork || chat || p.s > 0;
+  }
+
+  /** the game's toml rewritten to start our relay; the hub's own command goes into the spec. Returns a log word. */
+  function chain(tomlPath, cfg, p) {
+    if (typeof tomlPath !== "string" || !/\.bot\.toml$/i.test(tomlPath)) return "";
+    const exe = pythonExe();
+    if (!exe || !fs.existsSync(RELAY_SCRIPT)) return "";
+    const text = fs.readFileSync(tomlPath, "utf8");
+    const specPath = tomlPath.replace(/\.bot\.toml$/i, ".bots.json");
+    const boot = T.pythonBoot(exe, RELAY_DIR, specPath);
+    const out = T.chainToml(text, boot);
+    if (!out) return "";
+    let lang = "en";
+    try {
+      lang = T.chatLanguage(cfg.chatLanguage, ctx.game.language());
+    } catch (e) {
+      lang = T.chatLanguage(cfg.chatLanguage, "");
+    }
+    const spec = {
+      v: 1,
+      cmd: out.cmd,
+      cwd: out.cwd,
+      hold: p.hold > 0 ? p.hold : 0,
+      rules: cfg.rules,
+      chat: { amount: cfg.chatAmount, lang, opponents: cfg.chatOpponents },
+      log: logFile(),
+    };
+    fs.writeFileSync(specPath, JSON.stringify(spec, null, 1), "utf8");
+    fs.writeFileSync(tomlPath, out.text, "utf8");
+    return spec.hold > 0 ? `relay hold ${Math.round(spec.hold * 100)}%` : "relay";
+  }
+
+  /** where the relay writes its few lines: our logs folder next to core.log (<install>\logs, as core/boot finds it) */
+  function logFile() {
+    try {
+      const dir = path.resolve(process.resourcesPath, "..", "..", "logs");
+      if (fs.existsSync(dir)) return path.join(dir, "bots-relay.log");
+    } catch (e) {
+      // no file then: the lines still go to the game's RLBot output
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- one line in the log per match
+
+  let pending = [];
+  let timer = null;
+  let last = [];
+  function record(p, slot) {
+    if (!p) return;
+    const changed = p.rating || p.form || p.pick || p.relayed || p.changes.some((c) => c.includes("->"));
+    if (!changed) return;
+    const parts = [];
+    if (p.note) parts.push(p.note);
+    if (p.form) parts.push(`form ${p.form > 0 ? "+" : ""}${p.form.toFixed(2)}${T.formWord(p.form) ? ` (${T.formWord(p.form)})` : ""}`);
+    if (p.pick) parts.push(p.pick);
+    if (p.rating) parts.push(`${p.rating > 0 ? "+" : ""}${p.rating} pts`);
+    if (p.changes.length) parts.push(p.changes.join(", "));
+    if (p.relayed) parts.push(p.relayed);
+    pending.push(`${p.name} (${slot}): ${parts.join("; ")}`);
+    if (!timer) timer = setTimeout(flush, 0); // every bot of a match is built in one go
+  }
+  function flush() {
+    timer = null;
+    if (!pending.length) return;
+    last = pending;
+    pending = [];
+    log.info(`bots: ${last.join(" | ")}`);
+  }
+
+  // ---------------------------------------------------------------- the hooks
+
+  // the rating effect goes onto the game's bot scale, right where botTomlFor reads it (engine.botRating); without that
+  // hook, onto the player's rating points as a fallback (squeezed by the game, so weaker)
+  const onBotScale = ctx.hooks.has(ctx.hooks.canonical("engine:botRating"));
+  /** the ladders' scale ([[rating, theta], ...]) the form is counted on, when the game has it */
+  function scaleNow() {
+    try {
+      const pb = playerBots();
+      const data = pb && typeof pb.load === "function" ? pb.load() : null;
+      const scale = data && data.ladders && data.ladders.scale;
+      return Array.isArray(scale) ? scale : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  if (onBotScale) {
+    ctx.hooks.around("engine:botRating", (next, ...args) => {
+      const r = next(...args);
+      if (!current || (!current.rating && !current.form) || current.rated || !Number.isFinite(r)) return r;
+      current.rated = true; // once per bot
+      let out = r + (current.rating || 0);
+      if (current.form) out = T.withForm(out, current.form, scaleNow());
+      return Math.round(out * 1000) / 1000;
+    });
+  }
+
+  if (ctx.hooks.has("main:botTomlFor")) {
+    ensureWrapped() || log.warn("setup/player-bots.js was not found yet: tried again at the first match");
+    ctx.hooks.around("main:botTomlFor", (next, player, points, difficulty, slot, ...rest) => {
+      let p = null;
+      let cfg = null;
+      try {
+        cfg = config();
+        p = plan(player, slot, cfg);
+        if (p) ensureWrapped();
+      } catch (e) {
+        warnOnce("plan", e);
+        p = null;
+      }
+      if (!p) return next(player, points, difficulty, slot, ...rest);
+      // one bot per player: the player's own bot all match, not a new one of its group at every kickoff
+      let diff = difficulty;
+      if (cfg.oneBot && diff && typeof diff === "object" && diff.botSystem === "switching") diff = { ...diff, botSystem: "players" };
+      const outer = current;
+      current = { ...p, cfg, changes: [], hold: null, relay: wantsRelay(cfg, p) && !!pythonExe() && fs.existsSync(RELAY_SCRIPT) };
+      const mine = current;
+      let result;
+      try {
+        // without the bot-scale hook: onto the player's rating (the game halves it onto the bot scale)
+        const extra = onBotScale ? 0 : p.rating + p.form * T.FORM_POINTS * 2;
+        result = next(player, onBotScale ? points : (Number(points) || 0) + extra, diff, slot, ...rest);
+      } finally {
+        current = outer;
+      }
+      if (mine.relay) {
+        try {
+          mine.relayed = chain(result, cfg, mine);
+        } catch (e) {
+          // the toml stays as the game wrote it: the bot plays without us
+          warnOnce("relay", e);
+        }
+      }
+      try {
+        record(mine, slot);
+      } catch (e) {
+        warnOnce("log", e);
+      }
+      return result;
+    });
+  } else log.warn("main:botTomlFor not found: the bots stay as the game makes them");
+
+  if (ctx.hooks.has("main:strengthForRating")) {
+    ctx.hooks.around("main:strengthForRating", (next, ...args) => {
+      const r = next(...args);
+      if (!current || !(current.s > 0)) return r;
+      try {
+        const out = T.steadyNexto(r, current.s);
+        noteChange("Nexto", r, out);
+        return out;
+      } catch (e) {
+        warnOnce("nexto", e);
+        return r;
+      }
+    });
+  } else log.warn("main:strengthForRating not found: Nexto stays as the game makes it");
+
+  // Ripple by rating (the "classic" bot system's Ultimate, and the stand-in when Ripple has no ladder): its sampling too
+  if (ctx.hooks.has("main:rippleStrengthForRating")) {
+    ctx.hooks.around("main:rippleStrengthForRating", (next, ...args) => {
+      const r = next(...args);
+      if (!current || !(current.s > 0) || !r || r.stock) return r;
+      try {
+        const out = T.steady(r, null, current.s);
+        noteChange("Ripple", r, out);
+        return out;
+      } catch (e) {
+        warnOnce("ripple", e);
+        return r;
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- what the window shows
+
+  ctx.actions.register("preview", (payload) => {
+    const state = ctx.game.state();
+    const cfg = config();
+    if (!state || state.kickoff || !ctx.career.isPlayer(state)) return { show: false };
+    const user = ctx.career.player();
+    const id = payload && payload.fixtureId;
+    const fx = (state.fixtures || []).find((f) => f && f.id === id) || null;
+    if (!user || !fx) return { show: false };
+    const lineupOf = fromLeague("sideLineup");
+    let ids = [];
+    try {
+      ids = lineupOf ? lineupOf(state, fx) || [] : [];
+    } catch (e) {
+      ids = [];
+    }
+    if (!ids.includes(user.id)) return { show: false };
+    const mates = ids
+      .filter((pid) => pid !== user.id)
+      .map((pid) => playerById(state, pid))
+      .filter(Boolean)
+      .map((p) => {
+        const chem = chemWith(user.id, p.id);
+        const c = ctx.career.peekCondition(p);
+        const eff = T.mateEffect({ chem, mind: c.mind, fatigue: c.fatigue }, cfg.chemAmount);
+        return { id: p.id, name: p.name, chem, tier: T.chemTier(chem), rating: eff.rating, steady: eff.steady };
+      });
+    let rival = null;
+    if (cfg.rival) {
+      try {
+        const side = fromLeague("userSideId");
+        const team = fromLeague("teamById");
+        const lineup = fromLeague("lineupFor");
+        if (side && team && lineup) {
+          const mine = side(state, fx);
+          const opp = lineup(state, team(state, fx.homeId === mine ? fx.awayId : fx.homeId), fx) || [];
+          const r = opp.find((pid) => rivalOf(user.id, pid));
+          const p = r != null ? playerById(state, r) : null;
+          if (p) rival = { id: p.id, name: p.name };
+        }
+      } catch (e) {
+        rival = null;
+      }
+    }
+    return { show: cfg.chem, chemOn: cfg.chem, steadyOn: cfg.steady, mates, rival };
+  });
+
+  // for debugging: what the last match's bots were changed to
+  ctx.actions.register("last", () => last.slice(), { duringMatch: true });
+
+  log.info("ready");
+
+  return {
+    deactivate() {
+      if (timer) clearTimeout(timer);
+      flush();
+      unwrap();
+      current = null;
+    },
+  };
+};

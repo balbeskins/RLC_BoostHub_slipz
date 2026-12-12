@@ -1,0 +1,21 @@
+{
+  "name": "rl-career-core",
+  "version": "0.2.0-beta.1",
+  "private": true,
+  "description": "BoostHub: an unofficial plugin platform for RL Career Hub. One core, many plugins, one settings page.",
+  "homepage": "https://github.com/imikwy/RLC_BoostHub",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/imikwy/RLC_BoostHub.git"
+  },
+  "bugs": "https://github.com/imikwy/RLC_BoostHub/issues",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "install:dev": "node installer/install.js --dev",
+    "install:release": "node installer/install.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

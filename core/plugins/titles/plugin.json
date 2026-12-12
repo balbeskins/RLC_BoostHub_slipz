@@ -1,0 +1,85 @@
+{
+  "id": "titles",
+  "name": "Titel",
+  "version": "0.1.0",
+  "description": {
+    "de": "Titel über dem Auto in Rocket League: selbst wählen, 1v1- und 2v2-Titel für die Sieger, \"Nx RLCS World Champion\" für mehrfache Weltmeister.",
+    "en": "Titles above your car in Rocket League: pick your own, 1v1 and 2v2 titles for the winners, \"Nx RLCS World Champion\" for multiple world champions."
+  },
+  "features": [
+    {
+      "de": "Titel über deinem Auto selbst wählen",
+      "en": "Pick the title above your car yourself"
+    },
+    {
+      "de": "1v1- und 2v2-Titel für die Sieger",
+      "en": "1v1 and 2v2 titles for the winners"
+    },
+    {
+      "de": "«Nx RLCS World Champion» für mehrfache Weltmeister",
+      "en": "\"Nx RLCS World Champion\" for multiple world champions"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "provides": [
+    "title-pick",
+    "duel-titles",
+    "multi-world-titles"
+  ],
+  "settings": [
+    {
+      "key": "pick",
+      "type": "boolean",
+      "default": true,
+      "section": "Your choice",
+      "label": {
+        "de": "Titel selbst wählen",
+        "en": "Choose the titles yourself"
+      },
+      "description": {
+        "de": "Unter Team → Titel wählst du für deine Spieler und dich selbst, welcher Titel über dem Auto steht. \"Automatisch\" lässt das Spiel entscheiden.",
+        "en": "Under Team → Titles you choose which title your players and you show above the car. \"Automatic\" leaves it to the game."
+      }
+    },
+    {
+      "key": "duels",
+      "type": "boolean",
+      "default": true,
+      "section": "New titles",
+      "label": {
+        "de": "Titel für 1v1 und 2v2",
+        "en": "Titles for 1v1 and 2v2"
+      },
+      "description": {
+        "de": "Sieger der 1v1- und 2v2-Events des Spiels werden 1v1/2v2 World Champion oder Regional Champion, auch für Siege von früher.",
+        "en": "Winners of the game's 1v1 and 2v2 events become 1v1/2v2 World Champion or Regional Champion, also for earlier wins."
+      }
+    },
+    {
+      "key": "multi",
+      "type": "boolean",
+      "default": true,
+      "section": "New titles",
+      "label": {
+        "de": "Mehrfacher Weltmeister",
+        "en": "Multiple world champion"
+      },
+      "description": {
+        "de": "Wer die 3v3-WM mehrmals gewonnen hat, zeigt \"2x RLCS World Champion\", \"3x ...\". Echte Titel der Profis zählen mit.",
+        "en": "Players who won the 3v3 Worlds several times show \"2x RLCS World Champion\", \"3x ...\". Real titles of the pros count too."
+      }
+    }
+  ]
+}

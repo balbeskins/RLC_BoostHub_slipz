@@ -1,0 +1,477 @@
+// @ts-check
+"use strict";
+
+const path = require("path");
+const { EventBus } = require("./events");
+const { HookRegistry } = require("./hooks");
+const { ServiceRegistry } = require("./services");
+const { SettingsRegistry, SECRET_SET } = require("./settings");
+const { PluginManager } = require("./plugins");
+const { JsonFile, SaveStore } = require("./storage");
+const { Career } = require("./career");
+
+/**
+ * The kernel: one object that owns every part of the system and hands each plugin its context.
+ * It does not know Electron or the game: those are attached by the boot code (boot/main.js) and the
+ * game adapter, so the kernel can be tested on its own.
+ */
+
+const CORE_SETTINGS = [
+  {
+    key: "openKey",
+    type: "select",
+    default: "F10",
+    section: "controls",
+    label: { de: "Taste für das BoostHub-Menü", en: "Key for the BoostHub menu" },
+    options: ["F6", "F7", "F8", "F9", "F10", "F11"].map((k) => ({ value: k, label: k })),
+  },
+  {
+    key: "lite",
+    type: "boolean",
+    default: false,
+    section: "general",
+    label: { de: "Leistungsmodus", en: "Performance mode" },
+    description: {
+      de: "Für schwächere PCs: ohne Unschärfe, Schatten und Animationen.",
+      en: "For slower PCs: no blur, shadows or animations.",
+    },
+  },
+  {
+    key: "launcherButton",
+    type: "boolean",
+    default: true,
+    section: "controls",
+    label: { de: "BoostHub-Knopf im Spiel anzeigen", en: "Show the BoostHub button in the game" },
+  },
+  {
+    key: "gamepad",
+    type: "boolean",
+    default: true,
+    section: "controls",
+    label: { de: "Controller-Steuerung im Menü", en: "Controller support in the menu" },
+    description: {
+      de: "Stick/Steuerkreuz bewegt, ✕/A wählt, ○/B zurück, L1/R1 wechselt den Bereich, L2/R2 den Tab, Options/Start öffnet das Menü.",
+      en: "Stick/D-pad moves, ✕/A selects, ○/B goes back, L1/R1 switch section, L2/R2 switch tab, Options/Start opens the menu.",
+    },
+  },
+  {
+    key: "debug",
+    type: "boolean",
+    default: false,
+    section: "advanced",
+    requiresRestart: true,
+    label: { de: "Ausführliches Log", en: "Detailed log" },
+  },
+];
+
+class Kernel {
+  /**
+   * @param {{
+   *   coreVersion: string,
+   *   gameVersion?: string,
+   *   dataDir: string,
+   *   pluginDirs: { path: string, source: string }[],
+   *   logger: import("./logger").Logger,
+   * }} opts
+   */
+  constructor(opts) {
+    this.version = opts.coreVersion;
+    this.gameVersion = opts.gameVersion || "";
+    this.dataDir = opts.dataDir;
+    this.rootLog = opts.logger;
+    this.log = opts.logger.child("core");
+
+    this.events = new EventBus({ logger: this.rootLog.child("events") });
+    this.hooks = new HookRegistry({ logger: this.rootLog.child("hooks") });
+    this.services = new ServiceRegistry({ events: this.events });
+    this.career = new Career(this);
+    /** the game adapter, attached by the boot code; null in tests */
+    this.game = null;
+
+    this.settingsFile = new JsonFile(path.join(this.dataDir, "settings.json"), { values: {} });
+    this.settings = new SettingsRegistry({
+      file: this.settingsFile,
+      events: this.events,
+      getState: () => this.currentState(),
+      logger: this.log,
+    });
+    this.settings.define("core", CORE_SETTINGS, { name: "BoostHub", core: true });
+
+    /** @type {Map<string, Map<string, Function>>} target -> action -> handler */
+    this.actions = new Map();
+    /** @type {Map<string, Function>} hook prefix -> definer, e.g. "engine" -> define "engine:advance" */
+    this.hookResolvers = new Map();
+
+    this.plugins = new PluginManager({
+      coreVersion: this.version,
+      gameVersion: this.gameVersion,
+      dirs: opts.pluginDirs,
+      state: new JsonFile(path.join(this.dataDir, "plugins.json"), { enabled: {} }),
+      logger: this.log,
+      createContext: (rec) => this.createContext(rec),
+      disposeOwner: (id) => this.disposeOwner(id),
+    });
+
+    this._registerCoreActions();
+  }
+
+  /** The career that is loaded right now (or null). */
+  currentState() {
+    return this.game ? this.game.state() : null;
+  }
+
+  /** "player" | "manager" | null @param {any} [state] */
+  careerType(state) {
+    return this.game ? this.game.careerType(state || this.currentState()) : null;
+  }
+
+  /**
+   * Let a prefix define hook points on demand: "engine:advance" asks the "engine" resolver.
+   * @param {string} prefix @param {(name: string) => import("./hooks").HookTarget|null} resolver
+   */
+  addHookResolver(prefix, resolver) {
+    this.hookResolvers.set(prefix, resolver);
+  }
+
+  /** Make sure a hook point exists (defining it through its prefix if needed). @param {string} id */
+  /**
+   * One function can have two names (a game file's top-level function and the same function in its exports):
+   * both names lead to one hook point, so a handler runs once for every caller.
+   * @param {string} id
+   */
+  canonicalHook(id) {
+    for (const fn of this.hookAliases || []) {
+      const to = fn(id);
+      if (to) return to;
+    }
+    return id;
+  }
+
+  /** @param {(id: string) => string | null} fn */
+  addHookAlias(fn) {
+    (this.hookAliases = this.hookAliases || []).push(fn);
+  }
+
+  ensureHook(id) {
+    id = this.canonicalHook(id);
+    if (this.hooks.has(id)) return true;
+    const i = id.indexOf(":");
+    const resolver = i > 0 ? this.hookResolvers.get(id.slice(0, i)) : null;
+    const target = resolver ? resolver(id.slice(i + 1)) : null;
+    if (!target) return false;
+    this.hooks.define(id, target);
+    return true;
+  }
+
+  /** Discover, check and start the plugins. */
+  start() {
+    this.plugins.discover();
+    this.plugins.resolve();
+    this.plugins.activateAll();
+    const list = this.plugins.list();
+    const active = list.filter((p) => p.status === "active").length;
+    const failed = list.filter((p) => p.status === "error");
+    this.log.info(`core ${this.version} started: ${active} plugin(s) active, ${failed.length} with problems`);
+    for (const p of failed) this.log.warn(`plugin "${p.id}": ${p.problems.join("; ")}`);
+    this.events.emit("core:started", { plugins: list });
+  }
+
+  stop() {
+    this.events.emit("core:stopping", {});
+    this.plugins.deactivateAll();
+    try {
+      this.settingsFile.save();
+    } catch (e) {
+      this.log.error("could not write the settings:", e);
+    }
+  }
+
+  /** Remove everything a plugin registered. @param {string} owner */
+  disposeOwner(owner) {
+    this.events.offOwner(owner);
+    this.hooks.removeOwner(owner);
+    this.services.removeOwner(owner);
+    this.actions.delete(owner);
+    this.career.removeOwner(owner);
+  }
+
+  /**
+   * Register something the game window can ask for.
+   * @param {string} target "core" or a plugin id
+   * @param {string} name
+   * @param {(payload: any) => any} fn
+   */
+  /**
+   * @param {string} target @param {string} name @param {(payload: any) => any} fn
+   * @param {{ duringMatch?: boolean }} [opts] duringMatch: may run while a match is being played
+   */
+  registerAction(target, name, fn, opts = {}) {
+    const map = this.actions.get(target) || new Map();
+    map.set(name, { fn, duringMatch: !!opts.duringMatch });
+    this.actions.set(target, map);
+  }
+
+  /** Is a match being played right now (the game locks the career meanwhile)? */
+  matchRunning() {
+    return !!(this.game && typeof this.game.matchRunning === "function" && this.game.matchRunning());
+  }
+
+  /**
+   * Called by the bridge when the game window asks for something.
+   * @param {string} target @param {string} name @param {any} payload
+   */
+  async invoke(target, name, payload) {
+    const entry = this.actions.get(target)?.get(name);
+    if (!entry) throw new Error(`unknown action ${target}.${name}`);
+    // the game locks the career during a match: plugin actions wait for it, unless they are made for it
+    if (!entry.duringMatch && this.matchRunning()) throw new Error(`locked: ${target}.${name} is not available during a match`);
+    return await entry.fn(payload);
+  }
+
+  /** Send an event to the game window. @param {string} name @param {any} data */
+  push(name, data) {
+    this.events.emit("ui:push", { name, data });
+  }
+
+  /**
+   * Everything a plugin gets. One object, the same shape for every plugin.
+   * @param {import("./plugins").PluginRecord} rec
+   */
+  createContext(rec) {
+    const kernel = this;
+    const id = rec.id;
+    const m = rec.manifest;
+    const log = this.rootLog.child(id);
+    if (m.settings.length) this.settings.define(id, m.settings, { name: m.name, version: m.version });
+    else this.settings.owners.set(id, { name: m.name, version: m.version });
+
+    /** may this plugin act on that career? */
+    const runsFor = (/** @type {any} */ state) => {
+      const type = kernel.careerType(state);
+      return !type || m.careers.includes(type);
+    };
+
+    let defaultStore = /** @type {SaveStore|null} */ (null);
+    let dataFile = /** @type {JsonFile|null} */ (null);
+
+    const hookApi = (/** @type {"around"|"before"|"after"} */ kind) =>
+      (/** @type {string} */ hookId, /** @type {Function} */ fn, /** @type {any} */ opts) => {
+        hookId = kernel.canonicalHook(hookId);
+        if (!kernel.ensureHook(hookId)) throw new Error(`unknown hook "${hookId}"`);
+        // opts.anyCareer: also runs outside the plugin's careers (e.g. while a new career is being made)
+        if (opts && opts.anyCareer) return kernel.hooks[kind](hookId, id, /** @type {any} */ (fn), opts);
+        if (kind === "around") {
+          return kernel.hooks.around(
+            hookId,
+            id,
+            function (next, ...args) {
+              // a manager-only plugin never touches a player career, and the other way round
+              return runsFor(kernel.currentState()) ? fn.call(this, next, ...args) : next(...args);
+            },
+            opts
+          );
+        }
+        const gated = function (/** @type {any[]} */ ...a) {
+          // @ts-ignore
+          if (runsFor(kernel.currentState())) return fn.apply(this, a);
+        };
+        return kernel.hooks[kind](hookId, id, gated, opts);
+      };
+
+    return {
+      id,
+      manifest: m,
+      dir: rec.dir,
+      version: m.version,
+      core: { version: kernel.version, gameVersion: kernel.gameVersion },
+      log,
+
+      events: {
+        on: (/** @type {string} */ name, /** @type {any} */ fn) => kernel.events.on(name, fn, { owner: id }),
+        once: (/** @type {string} */ name, /** @type {any} */ fn) => kernel.events.once(name, fn, { owner: id }),
+        emit: (/** @type {string} */ name, /** @type {any} */ payload) => kernel.events.emit(name, payload),
+      },
+
+      hooks: {
+        around: hookApi("around"),
+        before: hookApi("before"),
+        after: hookApi("after"),
+        has: (/** @type {string} */ hookId) => kernel.ensureHook(hookId),
+        /** the hook point a name leads to ("engine:x" and "league:x" are one point when they are one function) */
+        canonical: (/** @type {string} */ hookId) => kernel.canonicalHook(hookId),
+      },
+
+      settings: {
+        get: (/** @type {string} */ key, /** @type {any} */ state) => kernel.settings.get(id, key, state),
+        set: (/** @type {string} */ key, /** @type {any} */ value, /** @type {any} */ state) => kernel.settings.set(id, key, value, state),
+        all: (/** @type {any} */ state) => kernel.settings.all(id, state),
+        define: (/** @type {any[]} */ defs) => kernel.settings.define(id, defs),
+        onChange: (/** @type {Function} */ fn) => kernel.events.on(`settings:changed:${id}`, /** @type {any} */ (fn), { owner: id }),
+      },
+
+      /** career data: ctx.store.get(state) is this plugin's box in the save */
+      store: {
+        define(/** @type {any} */ schema) {
+          defaultStore = new SaveStore(id, schema, { logger: log });
+          return defaultStore;
+        },
+        get(/** @type {any} */ state) {
+          defaultStore = defaultStore || new SaveStore(id, {}, { logger: log });
+          return defaultStore.get(state || kernel.currentState());
+        },
+        has(/** @type {any} */ state) {
+          defaultStore = defaultStore || new SaveStore(id, {}, { logger: log });
+          return defaultStore.has(state || kernel.currentState());
+        },
+      },
+
+      /**
+       * global data of the plugin (not tied to a career), saved as JSON in data\rlc-core\plugins\<id>.json:
+       * get() (or load()) gives the object to change in place, save() writes it a moment later, saveNow() at once
+       */
+      get data() {
+        dataFile = dataFile || new JsonFile(path.join(kernel.dataDir, "plugins", `${id}.json`), {});
+        const file = /** @type {JsonFile} */ (dataFile);
+        return {
+          get: () => file.load(),
+          load: () => file.load(),
+          save: () => file.saveSoon(),
+          saveNow: () => file.save(),
+        };
+      },
+
+      services: {
+        provide(/** @type {string} */ name, /** @type {any} */ impl) {
+          if (!m.provides.includes(name)) throw new Error(`add "${name}" to "provides" in plugin.json first`);
+          kernel.services.provide(name, id, impl);
+        },
+        get: (/** @type {string} */ name) => kernel.services.get(name),
+        has: (/** @type {string} */ name) => kernel.services.has(name),
+      },
+
+      actions: {
+        /** opts.duringMatch: the action may run while a match is played (it must not change the career then) */
+        register: (/** @type {string} */ name, /** @type {(payload: any) => any} */ fn, /** @type {{ duringMatch?: boolean }} */ opts) =>
+          kernel.registerAction(id, name, fn, opts),
+      },
+
+      ui: {
+        push: (/** @type {string} */ name, /** @type {any} */ data) => kernel.push(`${id}:${name}`, data),
+        /**
+         * Give the game window a small, plain view of this plugin's data with every snapshot (the window reads it
+         * with ctx.snapshot()). fn(state) runs each time the game sends its state to the window, only in the
+         * plugin's careers; keep it small and fast. Returns a remover.
+         */
+        snapshot: (/** @type {(state: any) => any} */ fn) => {
+          if (typeof fn !== "function") throw new TypeError("ctx.ui.snapshot needs a function");
+          return kernel.events.on(
+            "game:snapshot",
+            (/** @type {any} */ p) => {
+              const { state, core } = p || {};
+              if (!state || !core || !core.plugins || !runsFor(state)) return;
+              try {
+                const v = fn(state);
+                if (v !== undefined) core.plugins[id] = v;
+              } catch (e) {
+                log.warn("snapshot data failed:", e);
+              }
+            },
+            { owner: id }
+          );
+        },
+      },
+
+      game: {
+        state: () => kernel.currentState(),
+        careerType: (/** @type {any} */ state) => kernel.careerType(state),
+        runsFor,
+        save: () => (kernel.game ? kernel.game.save() : false),
+        /** a top-level value of a game file ("main", "league", "titles", "events", "world", "season-history") */
+        get: (/** @type {string} */ scope, /** @type {string} */ name) => (kernel.game ? kernel.game.scopeGet(scope, name) : undefined),
+        /** replace a top-level variable of a game file (prefer hooks for functions: they are undone when the plugin stops) */
+        set: (/** @type {string} */ scope, /** @type {string} */ name, /** @type {any} */ value) => {
+          if (!kernel.game) throw new Error("no game");
+          kernel.game.scopeSet(scope, name, value);
+        },
+        scopes: () => (kernel.game ? Object.keys(kernel.game.scopes).filter((s) => !!kernel.game.scopes[s]) : []),
+        /** the game's language ("de", "en", ...) */
+        language: () => (typeof kernel.language === "function" ? kernel.language() : "en"),
+        /** is a match being played right now? */
+        matchRunning: () => kernel.matchRunning(),
+      },
+
+      /** the career as one system: mail, news, posts, money, morale, player condition and shared modifiers */
+      career: kernel.career.forPlugin(id, runsFor),
+    };
+  }
+
+  /** the plugin list, with what each running plugin changes now: game functions, its actions, career effects */
+  pluginsWithUse() {
+    /** @type {Map<string, Set<string>>} */
+    const hooked = new Map();
+    for (const point of this.hooks.list()) {
+      for (const h of point.handlers) {
+        if (!hooked.has(h.owner)) hooked.set(h.owner, new Set());
+        hooked.get(h.owner)?.add(point.id);
+      }
+    }
+    /** @type {Map<string, { kind: string, label: string }[]>} */
+    const effects = new Map();
+    for (const [kind, list] of this.career ? this.career.mods : []) {
+      for (const e of list) {
+        if (!effects.has(e.owner)) effects.set(e.owner, []);
+        effects.get(e.owner)?.push({ kind, label: e.label || "" });
+      }
+    }
+    return this.plugins.list().map((p) => ({
+      ...p,
+      use: {
+        hooks: [...(hooked.get(p.id) || [])].sort(),
+        actions: [...(this.actions.get(p.id)?.keys() || [])].sort(),
+        effects: effects.get(p.id) || [],
+      },
+    }));
+  }
+
+  _registerCoreActions() {
+    // the core's own actions never touch a career: they work during a match too
+    const a = (/** @type {string} */ name, /** @type {(p: any) => any} */ fn) => this.registerAction("core", name, fn, { duringMatch: true });
+
+    a("overview", () => ({
+      version: this.version,
+      gameVersion: this.gameVersion,
+      restartNeeded: this.plugins.restartNeeded,
+      career: this.currentState() ? { type: this.careerType() } : null,
+      plugins: this.plugins.list(),
+      settings: this.settings.describe(),
+      hooks: this.hooks.list(),
+      services: this.services.list(),
+      game: this.game ? this.game.status() : null,
+    }));
+    // for plugin authors: which top-level names a game file has (typeof each), e.g. { scope: "league", names: ["finishDuel"] }
+    a("game.names", (p) => {
+      const game = this.game;
+      if (!game || !p || !Array.isArray(p.names)) return {};
+      return Object.fromEntries(p.names.map((/** @type {string} */ n) => [n, typeof game.scopeGet(String(p.scope || "main"), n)]));
+    });
+    a("settings.describe", () => this.settings.describe());
+    a("settings.set", (p) => {
+      const v = this.settings.set(p.owner, p.key, p.value);
+      return this.settings.def(p.owner, p.key).secret ? (v ? SECRET_SET : "") : v;
+    });
+    a("settings.reset", (p) => this.settings.reset(p.owner, p.key));
+    a("plugins.list", () => this.pluginsWithUse());
+    a("plugins.setEnabled", (p) => {
+      this.plugins.setEnabled(p.id, p.enabled);
+      return { restartNeeded: true };
+    });
+    a("log.tail", (p) => this.rootLog.tail((p && p.n) || 200));
+    a("log.write", (p) => {
+      const lvl = ["debug", "info", "warn", "error"].includes(p && p.level) ? p.level : "info";
+      this.rootLog.write(lvl, `ui/${(p && p.scope) || "core"}`, [String((p && p.msg) || "")]);
+      return true;
+    });
+  }
+}
+
+module.exports = { Kernel, CORE_SETTINGS };

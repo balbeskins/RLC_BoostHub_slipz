@@ -1,0 +1,2356 @@
+"use strict";
+
+const R = require("./rating");
+const W = require("./world");
+const X = require("./texts");
+const P = require("./posts");
+const LV = require("./live");
+const F = require("./forfeit");
+const fs = require("fs");
+const path = require("path");
+
+/**
+ * Ranked (main process): our own ranked mode with its own ladders, for every career.
+ *
+ *  - The ranked world (world.js): every pro of the career and a pool of unknown players have an MMR per mode;
+ *    the world plays its own games every day (game:day-advanced), randoms rise and fall, a soft reset at each
+ *    career season start (state.season changes).
+ *  - Player careers: the user picks a start rank, queues 1v1, 2v2 or 3v3, gets mates and opponents from the world
+ *    near his MMR and plays the match in Rocket League against bots of their strength, or simulates it (capped per
+ *    day). The real match is a fixture of the game's own kind for 1v1/2v2/3v3 ("kickoff" fixtures carry a team
+ *    size and the line-ups), so the game's own launcher, bots (bot-tuning included) and result reading do the work;
+ *    while such a fixture exists a few hooks keep it out of the career (no stats, form, standings, posts) and give
+ *    the unknown players a body (league:playerById). Everything goes away again once the result is in.
+ *  - The ladder reaches into the whole career through ctx.career and the services: followers and fans from
+ *    positions and milestones, news and Y posts, pros reacting when the user passes them, the coach's view of the
+ *    ranked form and of too much grind (condition load: wellbeing turns lasting load into burnout), friendships and
+ *    frustration with duo and trio mates, invites to 2s, rivalries from ranked duels (service "rivals"), orgs
+ *    signing high-ranked free agents and unknown players (the game's makePlayer / completeTransfer), agency interest
+ *    for the user, and the timeline (ctx.career.remember) for other features.
+ *  - Manager careers: the world and the ladders run too; leaderboard free agents can be opened in the game's own
+ *    player view (scouting, offers), unknown players can be invited to a trial and signed.
+ */
+module.exports = function activate(ctx) {
+  const store = ctx.store.define({
+    version: 1,
+    defaults: () => ({
+      world: null, // the packed ranked world (world.js pack)
+      me: W.newUser(), // the user's ranked (player careers)
+      pending: null, // the queued match: { id, mode, created, mates, opps, userMmr, fixtureId, started }
+      lastDay: null,
+      no1: {}, // mode -> key of the #1 (for the news when it changes)
+      no1News: null, // the date of the last #1 news
+      orgs: { last: null, season: null, count: 0, log: [] }, // signings by orgs
+      trials: [], // manager career: unknown players invited to a trial { rid, until, tag }
+      notes: [],
+      noteSeq: 0,
+      rivalQueue: [], // pros who may challenge the user to a 1v1 after ranked duels: { pid, date }
+      yDay: null, // the day of the last Y reaction of a pro to the user
+      postDay: null, // the day of the last post after a ranked game (posts.js)
+      last: null, // the last result of a ranked game in Rocket League, until the window has shown it
+      ffOpen: null, // the fixture whose forfeit profile went to our BakkesMod plugin and is not cleared yet
+      holdOpen: null, // the fixture whose first kickoff our BakkesMod plugin holds for the user (not released yet)
+      creatorSeen: {}, // creator id -> the day the user last met them in ranked (they do not come again right away)
+    }),
+  });
+
+  // ------------------------------------------------------------------ game access
+
+  const league = (name) => {
+    try {
+      const f = ctx.game.get("league", name);
+      return typeof f === "function" ? f : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  const mainFn = (name) => {
+    try {
+      const f = ctx.game.get("main", name);
+      return typeof f === "function" ? f : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  const setting = (key, state) => {
+    try {
+      return ctx.settings.get(key, state);
+    } catch (e) {
+      return undefined;
+    }
+  };
+  /** the match-found countdown that starts Rocket League by itself (0 = off) */
+  const autoStartSecs = (state) => {
+    const v = Number(setting("autoStart", state));
+    return Number.isFinite(v) ? Math.max(0, Math.min(60, Math.round(v))) : 10;
+  };
+  const safe = (what, run, fallback) => {
+    try {
+      return run();
+    } catch (e) {
+      ctx.log.error(`${what} failed:`, e);
+      return fallback;
+    }
+  };
+  const lang = () => {
+    try {
+      return ctx.game.language() === "de" ? "de" : "en";
+    } catch (e) {
+      return "en";
+    }
+  };
+  const tx = (o, vars) => X.fill(o, lang(), vars);
+
+  const isCareer = (state) => !!state && Array.isArray(state.players) && Array.isArray(state.teams) && W.isDate(state.currentDate) && ctx.game.runsFor(state);
+  const on = (state) => isCareer(state) && setting("enabled", state) !== false;
+  const isPlayer = (state) => !!state && ctx.career.isPlayer(state);
+  const effects = (state) => {
+    const v = setting("effects", state);
+    return v === "off" || v === "light" ? v : "normal";
+  };
+  const fxOn = (state) => effects(state) !== "off";
+  const placements = (state) => R.clamp(Math.round(Number(setting("placements", state)) || R.RULES.placements), 1, 10);
+  const grindLimit = (state) => R.clamp(Math.round(Number(setting("grindLimit", state)) || 8), 2, 30);
+  const simCap = (state) => R.clamp(Math.round(Number(setting("quickSims", state)) || 5), 0, 30);
+  /** the quick sims used today */
+  const simsToday = (state, d) => (d.me.today && d.me.today.date === state.currentDate ? Number(d.me.today.sims) || 0 : 0);
+  const worldSize = (state) => {
+    const v = setting("worldSize", state);
+    return W.SIZES[v] ? v : "normal";
+  };
+
+  const playerOf = (state, id) => (id == null ? null : (state.players || []).find((p) => p && p.id === id) || null);
+  const teamOf = (state, id) => (id == null || id < 0 ? null : (state.teams || []).find((t) => t && t.id === id) || null);
+  const userOf = (state) => (isPlayer(state) ? playerOf(state, state.userPlayerId) : null);
+  const score = (a, b) => (typeof ctx.career.score === "function" ? Number(ctx.career.score(a, b)) || 0 : 0);
+  const effRating = (p) => {
+    const f = league("effRating");
+    if (f) {
+      try {
+        return Number(f(p)) || Number(p.rating) || 60;
+      } catch (e) {
+        /* below */
+      }
+    }
+    return R.clamp((Number(p.rating) || 60) + (Number(p.form) || 0), 40, 99);
+  };
+  const REGION_OF_NATION = X.REGION_OF_NATION;
+  function regionOf(state, p) {
+    if (!p) return "eu";
+    const t = teamOf(state, p.teamId);
+    if (t && t.region && W.REGIONS.includes(t.region)) return t.region;
+    if (p.home && W.REGIONS.includes(p.home)) return p.home;
+    const f = league("homeOf");
+    if (f) {
+      try {
+        const r = f(state, p);
+        if (r && W.REGIONS.includes(r)) return r;
+      } catch (e) {
+        /* below */
+      }
+    }
+    return REGION_OF_NATION[p.nation] || "eu";
+  }
+  const isPro = (state, p) => !!p && !p.retired && !p.isUser && p.id !== state.userPlayerId;
+
+  // ------------------------------------------------------------------ our data and the world
+
+  function data(state) {
+    const d = store.get(state);
+    if (!d.me || typeof d.me !== "object") d.me = W.newUser();
+    const fresh = W.newUser();
+    for (const k of Object.keys(fresh)) if (d.me[k] == null || typeof d.me[k] !== typeof fresh[k] || Array.isArray(fresh[k]) !== Array.isArray(d.me[k])) d.me[k] = fresh[k];
+    for (const k of ["no1", "orgs"]) if (!d[k] || typeof d[k] !== "object") d[k] = k === "orgs" ? { last: null, season: null, count: 0, log: [] } : {};
+    for (const k of ["notes", "trials", "rivalQueue"]) if (!Array.isArray(d[k])) d[k] = [];
+    if (!Array.isArray(d.orgs.log)) d.orgs.log = [];
+    return d;
+  }
+
+  const worlds = new WeakMap(); // store data -> the unpacked world
+  function prosOf(state) {
+    return state.players.filter((p) => isPro(state, p)).map((p) => ({ id: p.id, rating: Number(p.rating) || 60, name: p.name }));
+  }
+  /** the world of this career (seeded the first time) */
+  function world(state, d) {
+    let w = worlds.get(d);
+    if (w) return w;
+    if (d.world) w = W.unpack(d.world);
+    if (!w || !w.seed) {
+      const seed = `${state.userPlayerId == null ? "m" : state.userPlayerId}:${state.startDate || state.currentDate}:${(state.players || []).length}`;
+      w = W.seedWorld({ seed, size: worldSize(state), today: state.currentDate, season: state.season == null ? 1 : state.season, pros: prosOf(state) });
+      d.world = W.pack(w);
+      ctx.log.info(`ranked world seeded: ${Object.keys(w.pros).length} pros, ${w.rnd.length} unknown players`);
+    }
+    worlds.set(d, w);
+    return w;
+  }
+  const commit = (d, w) => {
+    d.world = W.pack(w);
+  };
+
+  /** the randoms' count follows the setting */
+  function resize(state, d, w) {
+    const want = W.SIZES[worldSize(state)];
+    if (w.size === worldSize(state) && Math.abs(w.rnd.length - want) < 5) return false;
+    w.size = worldSize(state);
+    const taken = new Set(w.rnd.map((r) => String(r[1]).toLowerCase()));
+    const rand = W.rng(`${w.seed}:resize:${state.currentDate}:${want}`);
+    while (w.rnd.length < want) w.rnd.push(W.makeRandom(w, state.currentDate, rand, taken, false));
+    if (w.rnd.length > want) {
+      // the ones lowest on the 2s ladder go first
+      const val = (r) => Math.max(r[W.RND_HEAD], r[W.RND_HEAD + W.MODE_W], r[W.RND_HEAD + 2 * W.MODE_W]);
+      w.rnd.sort((a, b) => val(b) - val(a));
+      w.rnd.length = want;
+    }
+    return true;
+  }
+
+  function proInfoFn(state) {
+    const map = new Map();
+    for (const p of state.players) if (isPro(state, p)) map.set(p.id, p);
+    const memo = new Map();
+    return (pid) => {
+      if (memo.has(pid)) return memo.get(pid);
+      const p = map.get(pid);
+      const out = p ? { rating: Number(p.rating) || 60, form: Number(p.form) || 0, cond: ctx.career.peekCondition(p) } : null;
+      memo.set(pid, out);
+      return out;
+    };
+  }
+
+  // ------------------------------------------------------------------ the user
+
+  const me = (d) => d.me;
+  /** the user's skill in the quick sim (his head and legs are in his match form) */
+  function userSkill(state, u, mode) {
+    const c = ctx.career.peekCondition(u);
+    return R.skillOfRating(effRating(u), mode) + ((Number(c.fitness) || 85) - 85) * 0.3;
+  }
+  /** the start MMR "by your skill": a little below the user's level, the placements find the rest */
+  function suggestedStart(state, mode) {
+    const u = userOf(state);
+    if (!u) return R.mmrOfTier(R.CHAMP1, mode);
+    return Math.round(R.skillOfRating(Number(u.rating) || 60, mode) - 60);
+  }
+
+  function userLadderEntry(state, d, mode) {
+    return W.userEntry(d.me, mode, placements(state));
+  }
+
+  /** sorted MMRs of a ladder (optionally one region), the user left out */
+  function sortedMmrs(state, w, mode, region) {
+    const regionOfKey = region ? regionMap(state, w) : null;
+    return W.ladder(w, mode)
+      .filter((e) => !region || regionOfKey(e) === region)
+      .map((e) => e.mmr);
+  }
+  function regionMap(state, w) {
+    const cache = new Map();
+    return (e) => {
+      if (e.kind === "r") return e.region || "eu";
+      if (e.kind === "u") return regionOf(state, userOf(state));
+      if (!cache.has(e.id)) cache.set(e.id, regionOf(state, playerOf(state, e.id)));
+      return cache.get(e.id);
+    };
+  }
+  /** the user's position in a mode (global or in a region), null when not placed */
+  function userPosition(state, d, w, mode, region) {
+    const e = userLadderEntry(state, d, mode);
+    if (!e) return null;
+    return R.position(e.mmr, sortedMmrs(state, w, mode, region), mode, { dense: W.denseOf(w), share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
+  }
+
+  // ------------------------------------------------------------------ notes for the window
+
+  function note(state, d, kind, extra) {
+    const n = { id: ++d.noteSeq, kind, date: state.currentDate, ...(extra || {}) };
+    d.notes.push(n);
+    if (d.notes.length > 12) d.notes.splice(0, d.notes.length - 12);
+    if (setting("notify", state) !== false) ctx.ui.push("note", n);
+    return n;
+  }
+
+  // ------------------------------------------------------------------ posts, news, followers
+
+  const MEDIA = { name: "RL Ranked Watch", handle: "rlrankedwatch", followers: 96000 };
+  function mediaPost(state, text, targetId) {
+    return safe(
+      "media post",
+      () => ctx.career.post({ kind: "fan", authorId: -1, viewer: true, name: MEDIA.name, handle: MEDIA.handle, club: "", followers: MEDIA.followers, verified: true, text, ...(targetId != null ? { targetId, mention: true, seen: false, tone: "respect" } : {}) }, state),
+      false
+    );
+  }
+  /** a pro posts on Y (through y-social when it runs, else a plain post of ours) */
+  /** extra: more vars for y-posts (userWon: how the game went for the user, so its reply options fit) */
+  function proPost(state, p, texts, aboutUser, extra) {
+    const u = userOf(state);
+    const svc = ctx.services.get("y-posts");
+    if (svc && typeof svc.post === "function") {
+      try {
+        const id = svc.post({ author: p.id, kind: "ranked", vars: { ...(extra || {}), textEn: texts.en, textDe: texts.de, to: aboutUser && u ? u.id : undefined }, mention: !!aboutUser });
+        if (id != null && id !== false) return id;
+      } catch (e) {
+        ctx.log.warn("y-posts: " + (e && e.message));
+      }
+    }
+    const t = teamOf(state, p.teamId);
+    const handle = league("handleFor");
+    return safe(
+      "pro post",
+      () =>
+        ctx.career.post(
+          {
+            kind: "player",
+            authorId: p.id,
+            name: p.name,
+            handle: handle ? handle(p.name) : String(p.name).toLowerCase().replace(/[^a-z0-9]/g, ""),
+            club: t ? t.name : "Free agent",
+            followers: p.followers || 0,
+            verified: (p.followers || 0) >= 50000,
+            text: texts[lang()] || texts.en,
+            ...(aboutUser && u ? { targetId: u.id, mention: true, seen: false, tone: "respect" } : {}),
+          },
+          state
+        ),
+      false
+    );
+  }
+  function followers(state, p, reach, key) {
+    const bump = league("bumpFollowers");
+    if (!bump || !p || !(reach > 0)) return 0;
+    return safe("followers", () => Number(bump(state, p, reach, ctx.career.rand(`ranked:fol:${key}:${state.currentDate}`))) || 0, 0);
+  }
+
+  // ------------------------------------------------------------------ the day
+
+  let busy = false;
+  function daily(state) {
+    if (busy || !on(state)) return;
+    busy = true;
+    try {
+      const d = data(state);
+      const w = world(state, d);
+      purge(state, d);
+      const today = state.currentDate;
+      if (d.lastDay === today) return;
+      d.lastDay = today;
+      if (d.pending && !d.pending.started && d.pending.created !== today) d.pending = null; // a queue from yesterday is gone
+      resize(state, d, w);
+      W.syncPros(w, prosOf(state));
+      // the season first: a new career season resets the ladders
+      if (state.season != null && w.season != null && state.season !== w.season) seasonChange(state, d, w);
+      else if (w.season == null) w.season = state.season;
+      // the days since the last look (capped: a long jump plays the last two weeks)
+      const behind = w.day && W.isDate(w.day) ? W.daysBetween(w.day, today) : 1;
+      const days = R.clamp(behind, 0, 14);
+      const info = proInfoFn(state);
+      for (let k = days - 1; k >= 0; k--) W.simulateDay(w, { today: W.addDays(today, -k), proInfo: info });
+      if (behind > days) w.day = today;
+      commit(d, w);
+      if (isPlayer(state)) userDay(state, d, w);
+      worldFame(state, d, w);
+      orgsDay(state, d, w);
+      newsOfNo1(state, d, w);
+      commit(d, w);
+    } catch (e) {
+      ctx.log.error("ranked day failed:", e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function seasonChange(state, d, w) {
+    const old = w.season;
+    const positions = {};
+    const extra = {};
+    if (isPlayer(state)) {
+      for (const mode of R.MODES) {
+        positions[mode] = userPosition(state, d, w, mode, null);
+        extra[mode] = userLadderEntry(state, d, mode);
+      }
+    }
+    W.seasonReset(w, state.season, extra);
+    if (!isPlayer(state)) return;
+    const entry = W.userSeasonEnd(d.me, old, positions, placements(state));
+    const lines = Object.entries(entry.m).map(([mode, v]) => `${R.MODE_KEYS[mode]}: ${v[2] >= 0 ? R.rankName(R.TIERS[v[2]], lang()) : tx(X.T.unplaced)}${v[3] ? ` (#${v[3].toLocaleString("en-US")})` : ""}`);
+    if (lines.length) {
+      ctx.career.mail({ title: tx(X.T.seasonMailTitle, { s: old }), body: tx(X.T.seasonMailBody, { s: old, lines: lines.join("\n"), n: entry.rewards.length }) }, state);
+      const u = userOf(state);
+      ctx.career.remember({ type: "ranked:season", text: `${u ? u.name : "?"}: ranked season ${old} over`, players: u ? [u.id] : [], data: { season: old, modes: entry.m, rewards: entry.rewards } });
+      note(state, d, "season", { s: old, rewards: entry.rewards.length });
+    }
+    ctx.log.info(`ranked season ${old} over, soft reset for season ${state.season}`);
+  }
+
+  /** the user's day: fame from the ladder, invites, the coach's week, rivals from ranked duels */
+  function userDay(state, d, w) {
+    const u = userOf(state);
+    if (!u) return;
+    const m = d.me;
+    const today = state.currentDate;
+    // yesterday's games end; the week for the coach
+    if (m.today.date !== today) {
+      if (m.today.date && m.today.games > grindLimit(state)) m.week.overDays = (m.week.overDays || 0) + 1;
+      m.today = { date: today, games: 0, sims: 0, real: 0, coachSaw: false };
+    }
+    if (!m.week.start) m.week.start = today;
+    if (W.daysBetween(m.week.start, today) >= 7) {
+      const c = W.coachWeek({ games: m.week.games, overDays: m.week.overDays, rate: m.week.games ? m.week.wins / m.week.games : 0, strength: effects(state) });
+      if (c.d && u.teamId != null && u.teamId >= 0) ctx.career.relate(`coach:${u.teamId}`, u.id, c.d, c.why);
+      m.week = { start: today, games: 0, wins: 0, overDays: 0 };
+    }
+    if (!fxOn(state)) return;
+    // the best position of the day: a little fame every day
+    let best = 0;
+    let bestMode = null;
+    for (const mode of R.MODES) {
+      const pos = userPosition(state, d, w, mode, null);
+      const tier = W.fameTier(pos);
+      if (tier > best) {
+        best = tier;
+        bestMode = mode;
+      }
+    }
+    if (best) {
+      const f = W.dailyFame(best, effects(state));
+      followers(state, u, f.reach, `day:${bestMode}`);
+      if (f.fans) ctx.career.relate("fans", u.id, f.fans, `ranked: top of the ${R.MODE_KEYS[bestMode]} ladder`);
+    }
+    // friends ask for 2s
+    m.invites = m.invites.filter((x) => x && x.until >= today);
+    if (!m.invites.length) {
+      const rand = ctx.career.rand(`ranked:invite:${today}:${u.id}`);
+      if (rand() < 0.08) {
+        const mine = m.modes[2] && m.modes[2].mmr != null ? m.modes[2].mmr : suggestedStart(state, 2);
+        const friends = ctx.career
+          .relations({ to: u.id })
+          .filter((r) => /^\d+$/.test(r.from) && r.score >= 30)
+          .map((r) => playerOf(state, Number(r.from)))
+          .filter((p) => isPro(state, p) && w.pros[p.id])
+          .filter((p) => {
+            const s = W.statsOf(w, "p" + p.id, 2);
+            return s && Math.abs(s.mmr - mine) <= 350;
+          });
+        if (friends.length) {
+          const p = friends[Math.floor(rand() * friends.length) % friends.length];
+          m.invites.unshift({ pid: p.id, until: W.addDays(today, 2) });
+          note(state, d, "invite", { pid: p.id, name: p.name });
+        }
+      }
+    }
+    // a pro who lost ranked duels with bad blood may challenge the user (rivals plugin)
+    const rivals = ctx.services.get("rivals");
+    if (rivals && typeof rivals.challenge === "function" && d.rivalQueue.length) {
+      const q = d.rivalQueue.shift();
+      if (q && W.daysBetween(q.date, today) <= 5) {
+        const r = safe("rivals challenge", () => rivals.challenge({ from: q.pid, to: u.id, format: "1v1", why: "ranked" }), null);
+        if (r && r.ok) ctx.log.info(`ranked duels: pro ${q.pid} challenged the user (rivals)`);
+      }
+    }
+    W.pruneUser(m);
+  }
+
+  /** the best pros of every ladder get a little fame too */
+  function worldFame(state, d, w) {
+    if (!fxOn(state)) return;
+    const k = effects(state) === "light" ? 0.5 : 1;
+    for (const mode of R.MODES) {
+      const top = W.ladder(w, mode).slice(0, 10);
+      for (const e of top) {
+        if (e.kind !== "p") continue;
+        const p = playerOf(state, e.id);
+        if (p) followers(state, p, 0.15 * k, `top:${mode}:${p.id}`);
+      }
+    }
+  }
+
+  /** a new #1 in a mode makes the news (at most once a week) */
+  function newsOfNo1(state, d, w) {
+    for (const mode of R.MODES) {
+      const top = W.ladder(w, mode, { extra: isPlayer(state) ? [userLadderEntry(state, d, mode)] : [] })[0];
+      if (!top) continue;
+      const before = d.no1[mode];
+      d.no1[mode] = top.key;
+      if (!before || before === top.key) continue;
+      if (d.no1News && W.daysBetween(d.no1News, state.currentDate) < 7) continue;
+      if (top.kind === "u") continue; // the user's own #1 is a milestone of its own
+      d.no1News = state.currentDate;
+      const who = nameOf(state, w, top);
+      const t = top.kind === "p" ? teamOf(state, (playerOf(state, top.id) || {}).teamId) : null;
+      ctx.career.news(
+        {
+          headline: tx(top.kind === "r" ? X.T.no1Unknown : X.T.no1Pro, { name: who, mode: R.MODE_KEYS[mode] }),
+          body: tx(X.T.no1Body, { name: who, mode: R.MODE_KEYS[mode], mmr: top.mmr, org: t ? t.name : tx(X.T.freeAgent) }),
+          category: "league",
+          ...(top.kind === "p" ? { playerId: top.id } : {}),
+        },
+        state
+      );
+      if (fxOn(state) && top.kind === "p") {
+        const p = playerOf(state, top.id);
+        if (p) followers(state, p, 3, `no1:${mode}`);
+      }
+    }
+  }
+
+  function nameOf(state, w, e) {
+    if (!e) return "?";
+    if (e.kind === "p") return (playerOf(state, e.id) || {}).name || "?";
+    if (e.kind === "r") {
+      const row = W.findRandom(w, e.id);
+      return row ? row[1] : e.tag || "?";
+    }
+    if (e.kind === "u") return (userOf(state) || {}).name || "?";
+    return e.tag || "?";
+  }
+
+  // ------------------------------------------------------------------ orgs notice the ladder
+
+  function rosterMax() {
+    try {
+      return Number(ctx.game.get("league", "ROSTER_MAX")) || 7;
+    } catch (e) {
+      return 7;
+    }
+  }
+
+  /** an org of the region with room, for whom the player is worth it */
+  function clubFor(state, region, rating, rand) {
+    const ai = league("aiManages");
+    const list = state.teams.filter((t) => {
+      if (!t || t.national || t.duelSide || !Array.isArray(t.playerIds) || t.region !== region) return false;
+      if (ai ? !safe("aiManages", () => ai(state, t), false) : t.id === state.userTeamId) return false;
+      if (t.playerIds.length >= Math.min(5, rosterMax() - 1)) return false;
+      const ratings = t.playerIds.map((id) => playerOf(state, id)).filter((p) => p && !p.retired).map((p) => Number(p.rating) || 0).sort((a, b) => b - a);
+      const weakest = ratings.slice(0, 3).pop() || 0;
+      return rating >= weakest + 1;
+    });
+    if (!list.length) return null;
+    return list[Math.floor(rand() * list.length) % list.length];
+  }
+
+  /** a random becomes a real player of the career (the game's makePlayer), not yet in a club */
+  function makeRealPlayer(state, w, row, rand) {
+    const make = league("makePlayer");
+    if (!make) return null;
+    const r = W.randomOf(row);
+    const age = Math.max(16, Math.floor(W.ageOf(r.born, state.currentDate)));
+    const skill = W.randomSkill(r.ceiling, W.ageOf(r.born, state.currentDate), r.prime);
+    const rating = Math.round(R.clamp(R.ratingOfSkill(skill, 2), 50, 86));
+    const id = state.players.reduce((max, x) => Math.max(max, Number(x && x.id) || 0), 0) + 1;
+    const usedFn = league("usedNamesSet");
+    const used = usedFn ? safe("usedNamesSet", () => usedFn(state), new Set()) : new Set(state.players.map((x) => x && x.name));
+    let name = r.tag;
+    if (used.has(name)) name = `${name}${id % 100}`;
+    if (used.add) used.add(name);
+    const pool = league("nationPool");
+    let nation = null;
+    if (pool) {
+      const list = safe("nationPool", () => pool(state, r.region), []) || [];
+      if (list.length) nation = list[Math.floor(rand() * list.length) % list.length];
+    }
+    const p = safe("makePlayer", () => make(rand, used, { id, teamId: -1, age, rating, name, nation }), null);
+    if (!p || typeof p !== "object") return null;
+    p.home = r.region;
+    p.potential = Math.max(Number(p.potential) || rating, Math.round(R.clamp(R.ratingOfSkill(r.ceiling, 2), rating, 94)));
+    p.rankedFrom = r.id;
+    state.players.push(p);
+    W.promoteRandom(w, r.id, id);
+    return p;
+  }
+
+  function sign(state, p, club, rand, how) {
+    const done = league("completeTransfer");
+    const wage = league("wageFor");
+    if (!done) return false;
+    const w = wage ? safe("wageFor", () => Number(wage(p, state)) || p.wage, p.wage) : p.wage;
+    return safe(
+      "completeTransfer",
+      () => {
+        done(state, p, null, club, 0, how === "trial" ? 2 : 1 + Math.floor(rand() * 2), w, rand);
+        return true;
+      },
+      false
+    );
+  }
+
+  function orgsDay(state, d, w) {
+    if (!fxOn(state) || setting("orgSignings", state) === false) return;
+    const tw = league("transferWindow");
+    const win = tw ? safe("transferWindow", () => tw(state), null) : null;
+    if (!win || !win.open) return;
+    if (d.orgs.season !== state.season) {
+      d.orgs.season = state.season;
+      d.orgs.count = 0;
+    }
+    if (d.orgs.count >= 8) return;
+    if (d.orgs.last && W.daysBetween(d.orgs.last, state.currentDate) < 3) return;
+    const rand = ctx.career.rand(`ranked:orgs:${state.currentDate}`);
+    if (rand() >= (effects(state) === "light" ? 0.06 : 0.12)) return;
+    // the best free agents and unknown players of the team ladders
+    const cands = [];
+    for (const mode of [2, 3]) {
+      W.ladder(w, mode)
+        .slice(0, 150)
+        .forEach((e, i) => {
+          if (e.kind === "p") {
+            const p = playerOf(state, e.id);
+            if (p && !p.retired && !p.isUser && p.teamId === -1) cands.push({ e, pos: i + 1, mode, p });
+          } else if (e.kind === "r") {
+            const row = W.findRandom(w, e.id);
+            if (row && W.ageOf(row[3], state.currentDate) <= 25) cands.push({ e, pos: i + 1, mode, row });
+          }
+        });
+    }
+    if (!cands.length) return;
+    cands.sort((a, b) => a.pos - b.pos);
+    const c = cands[Math.floor(Math.pow(rand(), 2) * Math.min(cands.length, 40))];
+    const region = c.p ? regionOf(state, c.p) : W.REGIONS[c.row[2]] || "eu";
+    const rating = c.p ? Number(c.p.rating) || 60 : Math.round(R.clamp(R.ratingOfSkill(W.randomSkill(c.row[5], W.ageOf(c.row[3], state.currentDate), c.row[4] / 10), 2), 50, 86));
+    const club = clubFor(state, region, rating, rand);
+    if (!club) return;
+    const p = c.p || makeRealPlayer(state, w, c.row, rand);
+    if (!p) return;
+    if (!sign(state, p, club, rand, "ai")) return;
+    d.orgs.last = state.currentDate;
+    d.orgs.count++;
+    d.orgs.log.unshift({ date: state.currentDate, pid: p.id, name: p.name, club: club.id, pos: c.pos, mode: c.mode, from: c.p ? "fa" : "random" });
+    if (d.orgs.log.length > 12) d.orgs.log.length = 12;
+    const vars = { name: p.name, club: club.name, pos: c.pos, mode: R.MODE_KEYS[c.mode] };
+    ctx.career.news({ headline: tx(c.p ? X.T.signedFaTitle : X.T.signedRandomTitle, vars), body: tx(c.p ? X.T.signedFaBody : X.T.signedRandomBody, vars), category: "transfer", teamId: club.id, playerId: p.id }, state);
+    mediaPost(state, tx(X.T.signedPost, vars));
+    ctx.career.remember({ type: "ranked:signed", text: `${club.name} signed ${p.name} from the ranked ladder`, players: [p.id], teams: [club.id], data: { pos: c.pos, mode: c.mode, from: c.p ? "fa" : "random" } });
+    note(state, d, "signed", { pid: p.id, name: p.name, club: club.name, pos: c.pos, mode: c.mode });
+    ctx.log.info(`ranked: ${club.name} signed ${p.name} (#${c.pos} ${R.MODE_KEYS[c.mode]}, ${c.p ? "free agent" : "unknown player"})`);
+  }
+
+  // ------------------------------------------------------------------ a ranked match: queue
+
+  function rlStatus(state, mode) {
+    if (setting("playInRL", state) === false) return { ok: false, why: "off" };
+    if (!isPlayer(state)) return { ok: false, why: "career" };
+    if (state.freeAgency || state.sacked) return { ok: false, why: "freeAgency" };
+    if (!teamOf(state, state.userTeamId)) return { ok: false, why: "club" };
+    if (!mainFn("playMatch")) return { ok: false, why: "game" };
+    if (!LIVE_HOOKS.every((id) => ctx.hooks.has(id))) return { ok: false, why: "game" };
+    if (state.pendingMatch != null) return { ok: false, why: "match" };
+    if (mode && mode < 3) {
+      const rb = mainFn("rlbotAvailable");
+      if (rb) {
+        const ok = safe("rlbotAvailable", () => !!rb(), true);
+        if (!ok) return { ok: false, why: "bots" };
+      }
+    }
+    return { ok: true };
+  }
+
+  function entryInfo(state, w, e) {
+    if (!e) return null;
+    const base = { key: e.key, kind: e.kind, id: e.id, mmr: e.mmr };
+    if (e.kind === "p") {
+      const p = playerOf(state, e.id);
+      const t = p ? teamOf(state, p.teamId) : null;
+      return { ...base, name: p ? p.name : "?", org: t ? t.abbrev || t.name : null, orgName: t ? t.name : null, rating: p ? Number(p.rating) || null : null, followers: p ? p.followers || 0 : 0 };
+    }
+    if (e.kind === "r") {
+      const row = W.findRandom(w, e.id);
+      return { ...base, name: row ? row[1] : e.tag || "?", org: null, region: row ? W.REGIONS[row[2]] : e.region };
+    }
+    if (e.kind === "c") {
+      const c = creatorOf(e.id);
+      // the platform stands where a pro's org would (the match screen shows it as a tag)
+      return { ...base, name: c ? c.name : String(e.id || "?"), org: c ? PLATFORM_NAME[c.platform] || null : null, orgName: null, region: c ? c.region : null, followers: c ? c.followers : 0, platform: c ? c.platform : null };
+    }
+    return { ...base, name: e.tag || "?", org: null, region: e.region };
+  }
+
+  // ------------------------------------------------------------------ creators of the scene in ranked
+
+  const PLATFORM_NAME = { twitch: "Twitch", youtube: "YouTube", tiktok: "TikTok" };
+  const creatorOf = (id) => safe("creator", () => (ctx.career.creators ? ctx.career.creators.get(id) : null), null);
+
+  /** a creator in this match now and then (world.js withCreator; the "creators" setting says how often) */
+  function addCreator(state, d, mode, userMmr, m, seq) {
+    const roster = ctx.career.creators;
+    const level = setting("creators", state);
+    const chance = W.CREATOR_CHANCE[level] != null ? W.CREATOR_CHANCE[level] : W.CREATOR_CHANCE.normal;
+    if (!roster || !chance) return null;
+    if (!d.creatorSeen || typeof d.creatorSeen !== "object") d.creatorSeen = {};
+    const e = W.withCreator(m, roster.list({ opponent: true }), {
+      mode,
+      userMmr,
+      rand: ctx.career.rand(`ranked:creator:${state.currentDate}:${seq}`),
+      chance,
+      season: state.season,
+      today: state.currentDate,
+      seen: d.creatorSeen,
+      mmrOfTier: R.mmrOfTier,
+    });
+    if (e) d.creatorSeen[e.id] = state.currentDate;
+    return e;
+  }
+
+  /**
+   * After a ranked game with a creator on the other side: the career remembers it, the creator's view of the user
+   * moves (a good game earns respect either way, a win more), a win against a big one brings a little reach (their
+   * audience saw it) and a news item when they are very big, and now and then the creator posts about it on Y
+   * (y-social writes it in the creator's own style; without y-social there is no post).
+   */
+  function creatorAfter(state, d, p, res, u) {
+    const e = (p.opps || []).find((x) => x.kind === "c");
+    const c = e ? creatorOf(e.id) : null;
+    if (!c || !u) return null;
+    const won = !!res.won;
+    const margin = P.marginOf(res.score, res.ot);
+    const mode = R.MODE_KEYS[p.mode];
+    ctx.career.remember({ type: "ranked:creator", text: `${u.name} ${won ? "beat" : "lost to"} ${c.name} in ${mode} ranked`, players: [u.id], data: { creator: c.id, won, score: res.score, mode: p.mode, margin } });
+    note(state, d, "creator", { cid: c.id, name: c.name, platform: c.platform, won, mode: p.mode });
+    if (!fxOn(state)) return { c, post: null };
+    ctx.career.relate(c.key, u.id, won ? 1.5 : 0.6, won ? "ranked: beat them" : "ranked: a game against them");
+    if (won) {
+      const reach = Math.min(3, Math.round(Math.log10(1 + c.followers / 20000)));
+      if (reach > 0) followers(state, u, effects(state) === "light" ? reach / 2 : reach, `creator:${c.id}`);
+      if (c.followers >= 1000000 && margin !== "close") {
+        const vars = { name: u.name, creator: c.name, mode, platform: PLATFORM_NAME[c.platform] || "" };
+        ctx.career.news({ headline: tx(X.T.creatorNewsTitle, vars), body: tx(X.T.creatorNewsBody, vars), category: "player", playerId: u.id }, state);
+      }
+    }
+    // a post: more likely after a win (it makes the better story), at most one ranked post a day
+    const today = state.currentDate;
+    if (!c.posts || d.postDay === today || d.yDay === today) return { c, post: null };
+    const rand = ctx.career.rand(`ranked:creator-post:${p.id}:${today}`);
+    if (rand() >= (won ? 0.6 : 0.35)) return { c, post: null };
+    const svc = ctx.services.get("y-posts");
+    if (!svc || typeof svc.post !== "function") return { c, post: null };
+    const id = safe("creator post", () => svc.post({ creator: c.id, kind: "creator", vars: { sit: won ? "lost_to_you" : "beat_you", mode: p.mode, score: res.score, ot: !!res.ot, margin, userWon: won }, mention: true }), null);
+    if (id != null && id !== false) {
+      d.postDay = today;
+      ctx.log.info(`ranked: ${c.name} posted about the game (${won ? "lost" : "won"})`);
+    }
+    return { c, post: id != null && id !== false ? id : null };
+  }
+
+  function queue(state, o) {
+    if (!isPlayer(state)) return X.ERR("career");
+    const d = data(state);
+    const w = world(state, d);
+    const mode = Number(o && o.mode);
+    if (!R.MODES.includes(mode)) return X.ERR("mode");
+    if (!d.me.start) return X.ERR("start");
+    if (ctx.game.matchRunning()) return X.ERR("match");
+    // a match that was found is played (in Rocket League or simulated): no new search over it, like in the real game
+    if (d.pending && (d.pending.started || d.pending.found)) return X.ERR(d.pending.started ? "busy" : "locked");
+    // how the user plays it, chosen before the search: in Rocket League (default) or the quick sim (daily cap)
+    const how = o && o.how === "sim" ? "sim" : "rl";
+    if (how === "sim" && simsToday(state, d) >= simCap(state)) return X.ERR("simCap");
+    const u = userOf(state);
+    const mm = W.userMode(d.me, mode);
+    if (mm.mmr == null) mm.mmr = d.me.start[mode] != null ? d.me.start[mode] : suggestedStart(state, mode);
+    const seq = (d.me.seq = (Number(d.me.seq) || 0) + 1);
+    const rand = ctx.career.rand(`ranked:queue:${state.currentDate}:${seq}`);
+    let fixed = [];
+    if (o && o.with != null && mode >= 2) {
+      const inv = d.me.invites.find((x) => x.pid === Number(o.with));
+      const s = W.statsOf(w, "p" + Number(o.with), mode);
+      if (inv && s) {
+        fixed = [{ key: "p" + inv.pid, kind: "p", id: inv.pid, mmr: s.mmr }];
+        d.me.invites = d.me.invites.filter((x) => x !== inv);
+      }
+    }
+    const m = W.makeMatch(w, mode, mm.mmr, rand, { mates: fixed, salt: `${state.currentDate}:${seq}`, region: regionOf(state, u) });
+    // now and then a creator of the scene whose level fits the user's MMR (the shared roster, ctx.career.creators)
+    safe("ranked creator", () => addCreator(state, d, mode, mm.mmr, m, seq));
+    // everybody's form for this match ("Tagesform"): rolled once, the same in Rocket League and in the quick sim
+    const formRand = ctx.career.rand(`ranked:form:${state.currentDate}:${seq}`);
+    const formOf = (e) => {
+      if (e.kind === "p") {
+        const p = playerOf(state, e.id);
+        const c = p ? ctx.career.peekCondition(p) : {};
+        return W.matchForm(formRand, { mind: c.mind, fatigue: c.fatigue });
+      }
+      const row = e.kind === "r" ? W.findRandom(w, e.id) : null;
+      return W.matchForm(formRand, { spread: row ? W.spreadOf(row[7] / 100) : 1 });
+    };
+    const uc = ctx.career.peekCondition(u);
+    const myForm = W.matchForm(formRand, { mind: uc.mind, fatigue: uc.fatigue });
+    // near the top the opponents come in their better form on average (rating.topAir)
+    const pos = userPosition(state, d, w, mode, null);
+    const air = R.topAir(pos);
+    const withForm = (list, bias) => list.map((e) => ({ ...entryInfo(state, w, e), form: Math.round(R.clamp(formOf(e) + bias, -W.FORM.max, W.FORM.max) * 10) / 10 }));
+    d.pending = {
+      id: `rk${seq}`,
+      mode,
+      created: state.currentDate,
+      userMmr: mm.mmr,
+      myForm,
+      duo: fixed.length ? fixed[0].id : null,
+      mates: withForm(m.mates, 0),
+      opps: withForm(m.opps, air.form),
+      pos,
+      how,
+      // the search time of this queue (the window shows it running, like the game's queue clock)
+      wait: R.searchTime(pos, new Date().getHours(), rand()),
+      found: false,
+      failed: false,
+      fixtureId: null,
+      started: false,
+    };
+    return { ok: true, match: pendingView(state, d) };
+  }
+
+  function pendingView(state, d) {
+    const p = d.pending;
+    if (!p) return null;
+    const mine = R.avg([p.userMmr, ...p.mates.map((x) => x.mmr)]);
+    const theirs = R.avg(p.opps.map((x) => x.mmr));
+    const u = userOf(state);
+    const mm = W.userMode(d.me, p.mode);
+    const pl = R.placement(mm.placed, placements(state));
+    const ut = u ? teamOf(state, u.teamId) : null;
+    const w = world(state, d);
+    // for the match screen: each player's rank, region, peak, trend and the record with the user (the form stays hidden)
+    const show = (e, rec) => {
+      const pro = e.kind === "p" ? playerOf(state, e.id) : null;
+      const st = e.kind === "p" || e.kind === "r" ? W.statsOf(w, e.key, p.mode) : null;
+      const r = rec && rec[e.key];
+      return {
+        key: e.key,
+        kind: e.kind,
+        id: e.id,
+        name: e.name,
+        mmr: e.mmr,
+        tier: R.rankOf(e.mmr, p.mode).i,
+        org: e.org || null,
+        orgName: e.orgName || null,
+        region: e.region || (pro ? regionOf(state, pro) : null),
+        peak: st ? st.peak : null,
+        trend: st ? st.mmr - st.prev : null,
+        games: st ? st.games : null,
+        rec: Array.isArray(r) ? [r[0] | 0, r[1] | 0] : null,
+        age: pro ? pro.age || null : null,
+        rating: pro ? Number(pro.rating) || null : null,
+        creator: e.kind === "c" ? { platform: e.platform || null, followers: Number(e.followers) || 0 } : null,
+      };
+    };
+    const air = R.topAir(p.pos);
+    return {
+      id: p.id,
+      mode: p.mode,
+      me: u
+        ? {
+            key: "u",
+            kind: "u",
+            id: u.id,
+            name: u.name,
+            mmr: p.userMmr,
+            tier: pl.done ? R.rankOf(p.userMmr, p.mode).i : -1,
+            placement: pl,
+            org: ut ? ut.abbrev || ut.name : null,
+            orgName: ut ? ut.name : null,
+            region: regionOf(state, u),
+            peak: mm.peak,
+            streak: mm.streak || 0,
+            hist: (mm.hist || []).slice(0, 5),
+            rec: [mm.w || 0, mm.l || 0],
+            pos: p.pos || null,
+          }
+        : null,
+      mates: p.mates.map((e) => show(e, d.me.duo)),
+      opps: p.opps.map((e) => show(e, d.me.h2h)),
+      userMmr: p.userMmr,
+      chance: Math.round(R.expected(mine, theirs, p.mode) * 100),
+      winGain: R.delta(mine, theirs, true, (d.me.modes[p.mode] || {}).u == null ? 1 : d.me.modes[p.mode].u, p.mode, pl.done ? air.gain : 1),
+      lossCost: R.delta(mine, theirs, false, (d.me.modes[p.mode] || {}).u == null ? 1 : d.me.modes[p.mode].u, p.mode, pl.done ? air.loss : 1),
+      air: pl.done && air.gain < 1 ? air : null,
+      autoStart: autoStartSecs(state),
+      how: p.how === "sim" ? "sim" : "rl",
+      wait: Number(p.wait) || R.SEARCH.min,
+      found: !!p.found,
+      failed: !!p.failed,
+      started: !!p.started,
+      fixtureId: p.fixtureId,
+    };
+  }
+
+  // ------------------------------------------------------------------ a ranked match: the result
+
+  /** the skill of one entry of a match today (for the quick simulation) */
+  function entrySkill(state, w, e, mode) {
+    if (e.kind === "p") {
+      const p = playerOf(state, e.id);
+      if (p) return W.proSkill(w, p.id, mode, { rating: Number(p.rating) || 60, form: Number(p.form) || 0, cond: { mind: 70, fatigue: 20, fitness: 85 } });
+    }
+    if (e.kind === "r") {
+      const row = W.findRandom(w, e.id);
+      if (row) {
+        const r = W.randomOf(row);
+        const team = W.randomSkill(r.ceiling, W.ageOf(r.born, state.currentDate), r.prime);
+        return mode === 1 ? W.soloOf(team) + r.soloOff : team;
+      }
+    }
+    return e.mmr;
+  }
+
+  function simulate(state, d) {
+    const w = world(state, d);
+    const p = d.pending;
+    const u = userOf(state);
+    const pp = R.perPoint(p.mode);
+    const skill = (e) => entrySkill(state, w, e, p.mode) + (Number(e.form) || 0) * pp;
+    const mine = R.avg([userSkill(state, u, p.mode) + (Number(p.myForm) || 0) * pp, ...p.mates.map(skill)]);
+    const theirs = R.avg(p.opps.map(skill));
+    const rand = ctx.career.rand(`ranked:sim:${p.id}:${state.currentDate}`);
+    return W.simulateGame(mine, theirs, p.mode, rand);
+  }
+
+  /** apply a finished ranked game: MMR, world, relations, condition, milestones */
+  function resolve(state, d, res) {
+    const p = d.pending;
+    const w = world(state, d);
+    const u = userOf(state);
+    const mode = p.mode;
+    const m = d.me;
+    const mm = W.userMode(m, mode);
+    const teamMmr = R.avg([mm.mmr, ...p.mates.map((e) => e.mmr)]);
+    const oppMmr = R.avg(p.opps.map((e) => e.mmr));
+    const posBefore = userPosition(state, d, w, mode, null);
+    const air = posBefore ? R.topAir(posBefore) : null;
+    const out = W.applyUserGame(m, mode, { won: res.won, teamMmr, oppMmr, placements: placements(state), air });
+    // the world players of the match move too (their own uncertainty)
+    const moveWorld = (list, won) => {
+      for (const e of list) {
+        if (e.kind !== "p" && e.kind !== "r") continue;
+        const s = W.statsOf(w, e.key, mode);
+        if (!s) continue;
+        const dd = R.delta(won ? teamMmr : oppMmr, won ? oppMmr : teamMmr, won, s.u, mode);
+        const row = e.kind === "p" ? w.pros[e.id] : W.findRandom(w, e.id);
+        if (row) W.setMode(row, e.kind === "p" ? 0 : W.RND_HEAD, mode, { mmr: s.mmr + dd, u: R.afterGame(s.u), peak: Math.max(s.peak, s.mmr + dd), prev: s.prev, games: s.games + 1 });
+      }
+    };
+    moveWorld(p.mates, res.won);
+    moveWorld(p.opps, !res.won);
+    commit(d, w);
+    // head-to-head and duos
+    for (const e of p.opps) if (e.kind === "p" || e.kind === "r" || e.kind === "c") (m.h2h[e.key] = m.h2h[e.key] || [0, 0])[res.won ? 0 : 1]++;
+    for (const e of p.mates) if (e.kind === "p" || e.kind === "r") (m.duo[e.key] = m.duo[e.key] || [0, 0])[res.won ? 0 : 1]++;
+    // the day's load and the head
+    m.today = m.today && m.today.date === state.currentDate ? m.today : { date: state.currentDate, games: 0, sims: 0, real: 0 };
+    m.today.games++;
+    if (res.how === "sim") m.today.sims++;
+    else m.today.real++;
+    m.week.games = (m.week.games || 0) + 1;
+    if (res.won) m.week.wins = (m.week.wins || 0) + 1;
+    const fx = { fatigue: 0, mind: 0, followers: 0, fans: 0 };
+    if (fxOn(state)) {
+      const cost = W.grindCost(m.today.games, grindLimit(state), { real: res.how === "rl", strength: effects(state) });
+      fx.fatigue = cost.fatigue;
+      fx.mind = Math.round((cost.mind + W.moodAfter(res.won, mm.streak, effects(state))) * 10) / 10;
+      ctx.career.nudge(u, { fatigue: fx.fatigue, mind: fx.mind }, res.won ? "ranked win" : "ranked loss");
+      fx.over = cost.over;
+      relationsAfter(state, d, w, p, res, u);
+      // ranked on a match day: the coach notices
+      if (!m.today.coachSaw && officialToday(state) && u.teamId != null && u.teamId >= 0) {
+        m.today.coachSaw = true;
+        ctx.career.relate(`coach:${u.teamId}`, u.id, -1, "ranked: grinding on a match day");
+      }
+    }
+    const placedNow = out.placedNow;
+    const placed = R.placement(mm.placed, placements(state)).done;
+    const posAfter = placed ? userPosition(state, d, w, mode, null) : null;
+    const entry = {
+      id: p.id,
+      d: state.currentDate,
+      mode,
+      won: !!res.won,
+      score: res.score,
+      ot: !!res.ot,
+      delta: out.delta,
+      mmr: out.after,
+      how: res.how,
+      mates: p.mates.map((e) => ({ key: e.key, name: e.name })),
+      opps: p.opps.map((e) => ({ key: e.key, name: e.name })),
+      line: res.line || null,
+    };
+    if (res.forfeit && res.forfeit.mine) entry.ffMine = true;
+    else if (res.forfeit) entry.ff = res.forfeit.votes || 1;
+    m.log.unshift(entry);
+    const milestones = placed ? milestonesAfter(state, d, w, mode, out, posBefore, posAfter, fx) : [];
+    if (placed) passes(state, d, w, mode, out.before, out.after);
+    // a creator in the match: their reaction first (it is the better story), the usual rare post after it
+    safe("ranked creator", () => creatorAfter(state, d, p, res, u));
+    safe("ranked post", () => rankedPost(state, d, p, res, out, placed && !placedNow, u));
+    W.pruneUser(m);
+    d.pending = null;
+    const rb = R.rankOf(out.before, mode);
+    const ra = R.rankOf(out.after, mode);
+    const result = {
+      ok: true,
+      ...entry,
+      placed,
+      placedNow,
+      placement: R.placement(mm.placed, placements(state)),
+      before: out.before,
+      rankBefore: { i: out.rankBefore.i, div: out.rankBefore.div, lo: rb.lo, hi: rb.hi },
+      rankAfter: { i: out.rankAfter.i, div: out.rankAfter.div, lo: ra.lo, hi: ra.hi },
+      lines: res.lines || null,
+      forfeit: res.forfeit || null,
+      pos: posAfter,
+      posBefore,
+      streak: mm.streak,
+      effects: fx,
+      milestones,
+      today: m.today.games,
+      limit: grindLimit(state),
+    };
+    ctx.events.emit("ranked:game", { mode, won: !!res.won, delta: out.delta, mmr: out.after, pos: posAfter });
+    return result;
+  }
+
+  /** an official match of the user's club today that is not played yet */
+  function officialToday(state) {
+    return (state.fixtures || []).some((f) => f && !f.played && !f.rlcRanked && f.date === state.currentDate && (f.homeId === state.userTeamId || f.awayId === state.userTeamId));
+  }
+
+  function relationsAfter(state, d, w, p, res, u) {
+    const close = Array.isArray(res.score) && Math.abs(res.score[0] - res.score[1]) <= 1;
+    for (const e of p.mates) {
+      if (e.kind !== "p") continue;
+      const r = W.mateRelation(res.won, close);
+      ctx.career.relate(e.id, u.id, r.toUser, res.won ? "ranked: won together" : "ranked: lost together");
+      ctx.career.relate(u.id, e.id, r.toMate, res.won ? "ranked: won together" : "ranked: lost together");
+    }
+    if (p.mode !== 1) return;
+    for (const e of p.opps) {
+      if (e.kind !== "p") continue;
+      // a 1v1 duel: the loser does not forget it
+      ctx.career.relate(e.id, u.id, res.won ? -1.2 : 0.3, res.won ? "ranked: lost a 1v1 duel" : "ranked: won a 1v1 duel");
+      ctx.career.relate(u.id, e.id, res.won ? 0.3 : -1, res.won ? "ranked: won a 1v1 duel" : "ranked: lost a 1v1 duel");
+      const h = d.me.h2h[e.key] || [0, 0];
+      if (res.won && h[0] + h[1] >= 3 && score(e.id, u.id) <= -20 && !d.rivalQueue.some((q) => q.pid === e.id)) d.rivalQueue.push({ pid: e.id, date: state.currentDate });
+    }
+    if (d.rivalQueue.length > 3) d.rivalQueue.splice(0, d.rivalQueue.length - 3);
+  }
+
+  /** first GC, first SSL, Top 100, Top 10, #1 (once per season per mode, the ranks once ever) */
+  function milestonesAfter(state, d, w, mode, out, posBefore, posAfter, fx) {
+    const u = userOf(state);
+    const m = d.me;
+    const got = [];
+    const season = state.season;
+    const flag = (k) => {
+      if (m.flags[k]) return false;
+      m.flags[k] = state.currentDate;
+      return true;
+    };
+    for (const [tier, key] of [[R.CHAMP1, "champion"], [R.GC1, "gc"], [R.SSL, "ssl"]]) {
+      if (out.rankAfter.i >= tier && flag(`tier:${key}:${mode}`)) got.push({ kind: "tier", tier: key, mode });
+    }
+    const ft = W.fameTier(posAfter);
+    const fb = W.fameTier(posBefore);
+    if (ft > fb || (ft && !posBefore)) {
+      for (let t = 1; t <= ft; t++) {
+        const k = ["", "top1000", "top100", "top10", "no1"][t];
+        if (flag(`${k}:${mode}:${season}`)) got.push({ kind: k, mode, pos: posAfter, tier: t });
+      }
+    }
+    if (!got.length) return got;
+    const top = got.reduce((a, b) => ((b.tier || 0) > (a.tier || 0) && b.kind !== "tier" ? b : a), got[0]);
+    const vars = { name: u.name, mode: R.MODE_KEYS[mode], pos: posAfter ? posAfter.toLocaleString("en-US") : "?", rank: R.rankName(R.TIERS[out.rankAfter.i], lang()) };
+    for (const g of got) {
+      ctx.career.remember({ type: `ranked:${g.kind}`, text: `${u.name}: ${g.kind === "tier" ? g.tier.toUpperCase() : g.kind} in ${R.MODE_KEYS[mode]}`, players: [u.id], data: { mode, pos: posAfter, tier: g.tier, season } });
+    }
+    if (fxOn(state)) {
+      const tier = Math.max(...got.map((g) => (g.kind === "tier" ? (g.tier === "ssl" ? 2 : 1) : g.tier || 0)));
+      const f = W.milestoneFame(tier, effects(state));
+      fx.followers += followers(state, u, f.reach, `mile:${mode}:${top.kind}`);
+      if (f.fans) {
+        fx.fans += f.fans;
+        ctx.career.relate("fans", u.id, f.fans, `ranked: ${top.kind} in ${R.MODE_KEYS[mode]}`);
+      }
+      const posKinds = got.filter((g) => g.kind !== "tier");
+      const best = posKinds.length ? posKinds[posKinds.length - 1] : null;
+      if (best && best.tier >= 2) {
+        mediaPost(state, tx(X.T[`post_${best.kind}`], vars), u.id);
+        if (best.tier >= 3)
+          ctx.career.news({ headline: tx(X.T[`news_${best.kind}`], vars), body: tx(X.T.newsBody, vars), category: "player", playerId: u.id }, state);
+        if (mode >= 2 || best.tier >= 3) agencyInterest(state, d, u, best, vars);
+      } else if (got.some((g) => g.kind === "tier" && g.tier !== "champion")) {
+        const g = got.find((x) => x.kind === "tier" && x.tier !== "champion");
+        mediaPost(state, tx(g.tier === "ssl" ? X.T.post_ssl : X.T.post_gc, vars), u.id);
+      }
+    }
+    note(state, d, "milestone", { items: got, mode, pos: posAfter });
+    return got;
+  }
+
+  /** the user's agent hears from orgs after a big ranked milestone (player career) */
+  function agencyInterest(state, d, u, best, vars) {
+    const region = regionOf(state, u);
+    const mine = teamOf(state, u.teamId);
+    const rand = ctx.career.rand(`ranked:agency:${best.kind}:${best.mode}:${state.season}`);
+    const clubs = state.teams.filter((t) => t && !t.national && !t.duelSide && t.id !== u.teamId && t.region === region && Array.isArray(t.playerIds));
+    const strong = clubs
+      .map((t) => ({ t, s: t.playerIds.map((id) => playerOf(state, id)).filter(Boolean).reduce((a, p) => a + (Number(p.rating) || 0), 0) / Math.max(1, t.playerIds.length) }))
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 8);
+    const picked = [];
+    while (strong.length && picked.length < (best.tier >= 3 ? 3 : 2)) picked.push(strong.splice(Math.floor(rand() * strong.length) % strong.length, 1)[0].t);
+    if (!picked.length) return;
+    for (const t of picked) ctx.career.relate(`club:${t.id}`, u.id, best.tier >= 3 ? 4 : 2, `ranked: ${best.kind} in ${vars.mode}`);
+    ctx.career.mail({ title: tx(X.T.agencyTitle, vars), body: tx(X.T.agencyBody, { ...vars, clubs: picked.map((t) => t.name).join(", "), club: mine ? mine.name : "" }) }, state);
+    ctx.career.remember({ type: "ranked:interest", text: `${picked.map((t) => t.name).join(", ")} asked about ${u.name}`, players: [u.id], teams: picked.map((t) => t.id), data: { kind: best.kind, mode: best.mode } });
+  }
+
+  /** pros the user climbed past (known names only): a note, and now and then a word on Y */
+  function passes(state, d, w, mode, before, after) {
+    if (after <= before || !fxOn(state)) return;
+    const u = userOf(state);
+    const passed = W.ladder(w, mode)
+      .filter((e) => e.kind === "p" && e.mmr >= before && e.mmr < after)
+      .map((e) => playerOf(state, e.id))
+      .filter((p) => p && (p.followers || 0) >= 15000)
+      .sort((a, b) => (b.followers || 0) - (a.followers || 0));
+    const p = passed.find((x) => !d.me.passed[`${mode}:${x.id}`]);
+    if (!p) return;
+    d.me.passed[`${mode}:${p.id}`] = state.currentDate;
+    const rel = score(p.id, u.id);
+    const salty = rel < -10 || W.h01(`${p.id}:salt`) < 0.3;
+    ctx.career.relate(p.id, u.id, salty ? -1 : 0.8, salty ? "ranked: passed by the user" : "ranked: respect for the climb");
+    note(state, d, "passed", { pid: p.id, name: p.name, mode });
+    if (d.yDay === state.currentDate) return;
+    d.yDay = state.currentDate;
+    const vars = { target: `@${(league("handleFor") || ((n) => String(n).toLowerCase()))(u.name)}`, mode: R.MODE_KEYS[mode] };
+    const key = salty ? "passedSalty" : "passedRespect";
+    const variant = Math.floor(W.h01(`${p.id}:${state.currentDate}`) * X.T[key].length) % X.T[key].length;
+    proPost(state, p, { en: X.fill(X.T[key][variant], "en", vars), de: X.fill(X.T[key][variant], "de", vars) }, true);
+  }
+
+  /**
+   * Now and then a post after a ranked game (posts.js: most games bring none, at most one a day, none when the
+   * ranked effects are off). The opponent or the teammate (known pros) post through y-social, fans and the ranked
+   * media account post as accounts. The game's own and y-social's match posts never see a ranked game.
+   */
+  function rankedPost(state, d, p, res, out, counted, u) {
+    if (!fxOn(state) || !u) return null;
+    const today = state.currentDate;
+    if (d.postDay === today || d.yDay === today) return null;
+    const handleFor = league("handleFor") || ((n) => String(n).toLowerCase().replace(/[^a-z0-9_]/g, ""));
+    const proOf = (list) =>
+      list
+        .filter((e) => e.kind === "p")
+        .map((e) => playerOf(state, e.id))
+        .filter((x) => x && !x.isUser && !x.retired)
+        .sort((a, b) => (b.followers || 0) - (a.followers || 0))[0] || null;
+    const opp = proOf(p.opps);
+    const mate = proOf(p.mates);
+    const mm = W.userMode(d.me, p.mode);
+    const rankUp = !!counted && out.rankAfter.i > out.rankBefore.i;
+    const rank = rankUp ? { en: R.rankName(R.TIERS[out.rankAfter.i], "en"), de: R.rankName(R.TIERS[out.rankAfter.i], "de") } : null;
+    const o = {
+      mode: p.mode,
+      won: !!res.won,
+      score: res.score,
+      ot: !!res.ot,
+      forfeit: !!res.forfeit,
+      rankUp,
+      rank,
+      streak: mm.streak,
+      target: `@${handleFor(u.name)}`,
+      opp: opp ? { pro: true, id: opp.id, name: opp.name, handle: handleFor(opp.name), followers: opp.followers || 0 } : null,
+      mate: mate ? { pro: true, id: mate.id, name: mate.name, handle: handleFor(mate.name) } : null,
+    };
+    const post = P.pick(o, ctx.career.rand(`ranked:post:${p.id}:${today}`));
+    if (!post) return null;
+    d.postDay = today;
+    const texts = { en: post.en, de: post.de };
+    if (post.voice === "opp" || post.voice === "mate") proPost(state, post.voice === "opp" ? opp : mate, texts, true, { family: "ranked", userWon: !!res.won });
+    else if (post.voice === "media") mediaPost(state, texts[lang()] || texts.en, u.id);
+    else fanPost(state, post.author && post.author.handle, texts, u.id);
+    ctx.log.info(`ranked post (${post.voice}, ${post.sit}, ${post.margin})`);
+    return post;
+  }
+  function fanPost(state, handle, texts, targetId) {
+    const h = String(handle || "rankedfan");
+    return safe(
+      "fan post",
+      () =>
+        ctx.career.post(
+          { kind: "fan", authorId: -1, viewer: true, name: h, handle: h, club: "", followers: 300 + (W.hash(h) % 4000), verified: false, text: texts[lang()] || texts.en, ylang: lang(), textEn: texts.en, textDe: texts.de, ...(targetId != null ? { targetId, mention: true, seen: false, tone: "respect" } : {}) },
+          state
+        ),
+      false
+    );
+  }
+
+  // ------------------------------------------------------------------ a ranked match in Rocket League
+
+  /**
+   * The game plays 1v1, 2v2 and 3v3 for "kickoff" fixtures: { kickoff: true, teamSize, lineups: { teamId: [ids] } }
+   * (teamSizeOf, sideLineup and lineupFor read them; userSideId is the user's club). They count as side fixtures:
+   * no standings, no morale, no trust, no objectives. What the game would still do for them is switched off by
+   * our hooks while one of our fixtures exists (stats into a sink, no form, no follower posts, no post prompt, no
+   * day settling afterwards), and the unknown players get a body through league:playerById.
+   */
+  const LIVE_HOOKS = ["league:playerById", "league:withIntlStats", "league:applySeriesResult", "league:adjustUserStrength", "league:socialAfterMatch", "league:openUserPostPrompt", "league:nextUserSeries", "league:applyUserResult"];
+  const SKIP_PRIORITY = 5000; // outermost: above every plugin's own hooks on these game parts
+  let liveOff = null; // removers of the live hooks
+  let inRanked = 0; // inside the game's recording of our fixture
+  const ghosts = new Map(); // id -> the body of an unknown player
+  const isRanked = (fx) => !!(fx && fx.rlcRanked);
+  const rankedFixtures = (state) => (state && Array.isArray(state.fixtures) ? state.fixtures.filter(isRanked) : []);
+
+  function ghostOf(state, id) {
+    if (ghosts.has(id)) return ghosts.get(id);
+    for (const fx of rankedFixtures(state)) {
+      const g = (fx.rlcRanked.ghosts || []).find((x) => x.id === id);
+      if (!g) continue;
+      const body = makeGhost(g);
+      ghosts.set(id, body);
+      return body;
+    }
+    return null;
+  }
+  function makeGhost(g) {
+    const stats = () => ({ games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 });
+    const es = league("emptyStats");
+    const empty = () => (es ? safe("emptyStats", () => es(), stats()) : stats());
+    return {
+      id: g.id,
+      name: g.name,
+      teamId: -1,
+      rating: g.rating,
+      ratingExact: g.rating,
+      age: g.age || 20,
+      form: 0,
+      isUser: false,
+      nation: g.nation || null,
+      retired: false,
+      absence: null,
+      morale: 72,
+      moraleStage: "happy",
+      wantsOut: false,
+      refusing: false,
+      benchedRun: 0,
+      peakAge: 23,
+      contractSeasons: 0,
+      season: empty(),
+      career: empty(),
+      potential: g.rating,
+      followers: g.followers || 300,
+      wage: 0,
+      freeAgent: true,
+      rankedGhost: true,
+    };
+  }
+
+  function installLive() {
+    if (liveOff) return true;
+    if (!LIVE_HOOKS.every((id) => ctx.hooks.has(id))) return false;
+    const offs = [];
+    const any = { anyCareer: true };
+    offs.push(
+      ctx.hooks.around(
+        "league:playerById",
+        (next, s, id, ...rest) => {
+          const r = next(s, id, ...rest);
+          if (r || !(Number(id) >= 1000000)) return r;
+          return ghostOf(s, Number(id)) || r;
+        },
+        any
+      )
+    );
+    // our fixture's stats go into a sink: the real season, intl and duel records stay untouched
+    offs.push(
+      ctx.hooks.around("league:withIntlStats", (next, s, fx, lineups, fn, ...rest) => {
+        if (!isRanked(fx)) return next(s, fx, lineups, fn, ...rest);
+        const swapped = [];
+        const seen = new Set();
+        const byId = league("playerById");
+        for (const id of [].concat(...(lineups || []))) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const p = byId ? byId(s, id) : playerOf(s, id);
+          if (!p) continue;
+          swapped.push([p, p.season]);
+          p.season = { games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 };
+        }
+        inRanked++;
+        try {
+          return fn();
+        } finally {
+          inRanked--;
+          for (const [p, season] of swapped) p.season = season;
+        }
+      }, any)
+    );
+    // The skips run outermost (high priority): a plugin that wraps the same game part (y-social's series posts
+    // around socialAfterMatch) must not see our fixture either. Installed while a match runs, ours would else be
+    // the innermost and the others would still run.
+    const top = { anyCareer: true, priority: SKIP_PRIORITY };
+    // no form change and no strength progress from a ranked game (ranked moves the MMR, not the career rating)
+    offs.push(ctx.hooks.around("league:applySeriesResult", (next, ...args) => (inRanked > 0 ? undefined : next(...args)), top));
+    offs.push(ctx.hooks.around("league:adjustUserStrength", (next, ...args) => (inRanked > 0 ? undefined : next(...args)), top));
+    // no game posts about it (ranked has its own, rare ones: posts.js), no post prompt
+    offs.push(ctx.hooks.around("league:socialAfterMatch", (next, s, rand, fx, ...rest) => (isRanked(fx) ? undefined : next(s, rand, fx, ...rest)), top));
+    offs.push(ctx.hooks.around("league:openUserPostPrompt", (next, s, rand, fx, ...rest) => (isRanked(fx) ? undefined : next(s, rand, fx, ...rest)), top));
+    // after the series the game settles the rest of the day: not for a ranked game
+    offs.push(
+      ctx.hooks.around("league:nextUserSeries", (next, s, rand, fid, ...rest) => {
+        const fx = (s && Array.isArray(s.fixtures) ? s.fixtures : []).find((f) => f && f.id === fid);
+        return isRanked(fx) ? null : next(s, rand, fid, ...rest);
+      }, top)
+    );
+    // Rocket League's score line and kick-off card: the players, no club crests ("RANKED 1V1")
+    if (ctx.hooks.has("main:scoreBugSpec")) {
+      offs.push(
+        ctx.hooks.after(
+          "main:scoreBugSpec",
+          (spec, args) => {
+            const fx = args && args[0];
+            if (!isRanked(fx) || !spec) return spec;
+            return safe("score line", () => LV.rankedBug(spec, bugInfo(ctx.game.state(), fx)), spec);
+          },
+          any
+        )
+      );
+    }
+    // the game's full-time card in Rocket League after the series shows the clubs: none for ranked (our result
+    // screen is in the hub); the rest of the game's flow after the series stays as it is
+    if (ctx.hooks.has("main:raiseCurtain")) {
+      offs.push(
+        ctx.hooks.around(
+          "main:raiseCurtain",
+          (next, fx, kind, ...rest) => (isRanked(fx) && (kind === "game" || kind === "series") ? Promise.resolve() : next(fx, kind, ...rest)),
+          top
+        )
+      );
+    }
+    // every bot of our match at its own strength (botTomlFor reads effRating(player) + points)
+    if (ctx.hooks.has("main:botTomlFor")) {
+      offs.push(
+        ctx.hooks.around(
+          "main:botTomlFor",
+          (next, player, points, ...rest) => {
+            const s = ctx.game.state();
+            const fx = s && s.pendingMatch != null ? (s.fixtures || []).find((f) => f && f.id === s.pendingMatch) : null;
+            const want = isRanked(fx) && player ? fx.rlcRanked.bots && fx.rlcRanked.bots[player.id] : null;
+            if (!Number.isFinite(want)) return next(player, points, ...rest);
+            return next(player, (Number(points) || 0) + (want - effRating(player)), ...rest);
+          },
+          any
+        )
+      );
+    }
+    offs.push(
+      ctx.hooks.after("league:applyUserResult", (r, args) => {
+        const s = args[0];
+        const fx = args[1];
+        if (isRanked(fx) && fx.played && !fx.rlcRanked.done) safe("ranked result", () => finishLive(s, fx));
+        return r;
+      }, any)
+    );
+    liveOff = offs;
+    ctx.log.info("ranked match hooks on");
+    return true;
+  }
+  function uninstallLive() {
+    if (!liveOff) return;
+    for (const off of liveOff) safe("unhook", () => off());
+    liveOff = null;
+    ghosts.clear();
+    ctx.log.info("ranked match hooks off");
+  }
+
+  /** what the in-game score line shows for our fixture: the names of both sides and the user's rank (live.js) */
+  function bugInfo(state, fx) {
+    const d = data(state);
+    const p = d.pending && d.pending.fixtureId === fx.id ? d.pending : null;
+    const u = userOf(state);
+    const mode = Number(fx.rlcRanked.mode) || 2;
+    const mine = [u ? u.name : "You", ...(p ? p.mates.map((e) => e.name) : [])];
+    const theirs = p ? p.opps.map((e) => e.name) : [((teamOf(state, fx.awayId) || {}).name || "?")];
+    const m = W.userMode(d.me, mode);
+    const pl = R.placement(m.placed, placements(state));
+    const r = pl.done && m.mmr != null ? R.rankOf(m.mmr, mode) : null;
+    return { mode, mine, theirs, rank: r ? R.rankName(r, "en", false) : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
+  }
+
+  /** an opponent club for the fixture: the club of a pro in the other line-up, else one of the region */
+  function awayClub(state, p) {
+    const user = teamOf(state, state.userTeamId);
+    for (const e of p.opps) {
+      if (e.kind !== "p") continue;
+      const t = teamOf(state, (playerOf(state, e.id) || {}).teamId);
+      if (t && t.id !== user.id && !t.national && !t.duelSide) return t;
+    }
+    const list = state.teams.filter((t) => t && t.id !== user.id && !t.national && !t.duelSide && Array.isArray(t.playerIds));
+    const local = list.filter((t) => t.region === user.region);
+    const pool = local.length ? local : list;
+    if (!pool.length) return null;
+    return pool[W.hash(`${p.id}:${state.currentDate}`) % pool.length];
+  }
+
+  /** the top of a ranked mode: the #5 of the world plays like the five best pros of the career (their match rating) */
+  function topAnchor(state, w, mode) {
+    const list = W.ladder(w, mode);
+    const at = list[Math.min(4, list.length - 1)];
+    const best = state.players
+      .filter((p) => isPro(state, p))
+      .map((p) => effRating(p))
+      .sort((a, b) => b - a)
+      .slice(0, 5);
+    return { mmr: at ? at.mmr : R.skillOfRating(92, mode), rating: best.length ? Math.round(R.avg(best) * 10) / 10 : 90 };
+  }
+
+  function playReal(state, d) {
+    const p = d.pending;
+    const st = rlStatus(state, p.mode);
+    if (!st.ok) return X.ERR(st.why);
+    const play = mainFn("playMatch");
+    const w = world(state, d);
+    const u = userOf(state);
+    const home = teamOf(state, state.userTeamId);
+    const away = awayClub(state, p);
+    if (!home || !away) return X.ERR("club");
+    // How strong each bot plays: its MMR measured from the top of the ranked world (rating.js botRatingFor) plus its
+    // form for this match. The game puts that rating onto the user's difficulty (engine.botRating).
+    const top = topAnchor(state, w, p.mode);
+    const gs = [];
+    const bots = {};
+    const idOf = (e, k) => {
+      const want = R.botRatingFor(e.mmr, p.mode, top) + (Number(e.form) || 0);
+      if (e.kind === "p" && playerOf(state, e.id)) {
+        bots[e.id] = Math.round(want * 10) / 10;
+        return e.id;
+      }
+      const id = e.kind === "r" ? e.id : 2000000 + (W.hash(`${p.id}:${k}`) % 900000);
+      bots[id] = Math.round(want * 10) / 10;
+      const row = e.kind === "r" ? W.findRandom(w, e.id) : null;
+      gs.push({ id, name: String(e.name || "Player").slice(0, 20), rating: Math.round(R.clamp(want, 40, 99)), age: row ? Math.floor(W.ageOf(row[3], state.currentDate)) : 19 });
+      return id;
+    };
+    const mates = p.mates.map((e, k) => idOf(e, `m${k}`));
+    const opps = p.opps.map((e, k) => idOf(e, `o${k}`));
+    // without our per-bot hook (main:botTomlFor) the side's bot shift carries the average gap, as far as it goes
+    const perBot = ctx.hooks.has("main:botTomlFor");
+    const shiftOf = (ids) => {
+      if (perBot || !ids.length) return 0;
+      const gap = R.avg(ids.map((id) => bots[id] - R.clamp(effRating(playerOf(state, id) || { rating: R.clamp(bots[id], 40, 99) }), 40, 99)));
+      return Math.round(R.clamp(gap, -30, 10));
+    };
+    const fid = state.nextId++;
+    const fx = {
+      id: fid,
+      kickoff: true,
+      teamSize: p.mode,
+      lineups: { [home.id]: [u.id, ...mates], [away.id]: opps },
+      homeId: home.id,
+      awayId: away.id,
+      date: state.currentDate,
+      played: false,
+      overtime: false,
+      userPlayed: false,
+      bestOf: 1,
+      games: [],
+      homeWins: 0,
+      awayWins: 0,
+      homeGoals: 0,
+      awayGoals: 0,
+      scorerIds: [],
+      assistIds: [],
+      stage: "ranked",
+      // set only for duel events by the game; other plugins (records) leave fixtures with a mode alone
+      mode: "ranked",
+      round: 0,
+      botShift: { mine: shiftOf(mates), opp: shiftOf(opps) },
+      rlcRanked: { id: p.id, mode: p.mode, ghosts: gs, bots, top, done: false },
+    };
+    state.fixtures.push(fx);
+    if (!installLive()) {
+      state.fixtures = state.fixtures.filter((f) => f !== fx);
+      return X.ERR("game");
+    }
+    p.fixtureId = fid;
+    p.started = true;
+    p.found = true;
+    p.failed = false;
+    const ratings = (ids) => ids.map((id) => bots[id]).join("/");
+    ctx.log.info(`ranked ${R.MODE_KEYS[p.mode]} in Rocket League: fixture ${fid} (${home.name} vs ${away.name}), top #5 ${top.mmr} MMR = rating ${top.rating}, bots ${ratings(mates) || "-"} vs ${ratings(opps)}${perBot ? "" : `, bot shift ${fx.botShift.mine}/${fx.botShift.opp}`}`);
+    safe("forfeit profile", () => sendForfeitProfile(state, d, fx, p, opps));
+    safe("hold kickoff", () => sendHold(state, d, fx));
+    try {
+      const r = play(fid, false);
+      if (r && typeof r.then === "function") r.catch((e) => ctx.log.warn("playMatch: " + (e && e.message)));
+    } catch (e) {
+      ctx.log.error("playMatch failed:", e);
+      p.started = false;
+      p.fixtureId = null;
+      state.fixtures = state.fixtures.filter((f) => f !== fx);
+      return X.ERR("game");
+    }
+    return { ok: true, started: true, fixtureId: fid };
+  }
+
+  /** the stat lines of one side of our game for the result screen (names from the players and the ghosts) */
+  function linesOf(state, fx, lines) {
+    const ghostsOf = new Map(((fx.rlcRanked && fx.rlcRanked.ghosts) || []).map((g) => [g.id, g.name]));
+    return (Array.isArray(lines) ? lines : [])
+      .filter((l) => l && l.id != null)
+      .map((l) => {
+        const p = playerOf(state, l.id);
+        return {
+          id: l.id,
+          me: l.id === state.userPlayerId,
+          name: p ? p.name : ghostsOf.get(l.id) || "?",
+          score: Number(l.score) || 0,
+          goals: Number(l.goals) || 0,
+          assists: Number(l.assists) || 0,
+          saves: Number(l.saves) || 0,
+          shots: Number(l.shots) || 0,
+        };
+      })
+      .slice(0, 3);
+  }
+
+  // ------------------------------------------------------------------ forfeits: the link to our BakkesMod plugin
+  //
+  // forfeit.js decides who has which nerve; the plugin rolls in the match. Commands go to the plugin's to-game
+  // folder (one file each, the protocol of bakkesmod/README.md). Its "forfeit" event comes back through car-presets,
+  // which reads the plugin's events and passes this one on as "bm:forfeit" { match, team, score, elapsed }.
+
+  const ffReports = new Map(); // fixture id -> the plugin's report
+  let ffCounter = 0;
+  let ffWait = null; // { fid, ok, timer }: a match ended without a result while a forfeit report may still be on its way
+  let ffDone = null; // { fid, logId }: the last finished match, for a report that comes after its result
+  const FF_WAIT_MS = 2000; // car-presets reads the plugin's events every 0.8 s
+  function bmFolder() {
+    const f = mainFn("bmDir");
+    let dir = null;
+    try {
+      dir = f ? f() : null;
+    } catch (e) {
+      dir = null;
+    }
+    if (typeof dir !== "string" || !dir) return null;
+    const root = path.join(dir, "data", "rlcareercore");
+    return { root, inbox: path.join(root, "to-game") };
+  }
+  /** one command for the plugin; false when there is no plugin folder (it never ran: nobody to talk to) */
+  function bmSend(cmd) {
+    const b = bmFolder();
+    if (!b || !fs.existsSync(b.root)) return false;
+    const now = Date.now();
+    // names sort by time like the other commands; our counter starts at 5000 so a name is never the same as theirs
+    const name = `${String(now).padStart(13, "0")}-${String(5000 + (ffCounter++ % 5000)).padStart(4, "0")}.json`;
+    fs.mkdirSync(b.inbox, { recursive: true });
+    const file = path.join(b.inbox, name);
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ v: 1, kind: "rlcareercore-command", at: now, ...cmd }), "utf8");
+    fs.renameSync(tmp, file);
+    return true;
+  }
+  /** a ranked match in Rocket League: the opponents' nerve to the plugin, and whether the user may give up */
+  function sendForfeitProfile(state, d, fx, p, oppIds) {
+    const bots = setting("forfeits", state) !== false;
+    const mine = setting("forfeitMine", state) !== false;
+    if (!bots && !mine) return null;
+    const me = playerOf(state, state.userPlayerId);
+    const you = mine ? { names: [(me && (me.name || me.nick)) || "?", ...(p.mates || []).map((e) => e.name || "?")] } : null;
+    const players = p.opps.map((e, k) => {
+      const pro = e.kind === "p" ? playerOf(state, e.id) : null;
+      const c = pro ? ctx.career.peekCondition(pro) : null;
+      return { name: e.name || "?", rating: fx.rlcRanked.bots[oppIds[k]], pro: !!pro, mind: c ? c.mind : null, form: Number(e.form) || 0 };
+    });
+    const orange = bots ? F.teamProfile(players, { seed: `${p.id}:${fx.id}:${state.currentDate}` }) : null;
+    if (!orange && !you) return null;
+    if (d.ffOpen != null && d.ffOpen !== fx.id) clearForfeit(d, "a new ranked match");
+    if (!bmSend(F.command(fx.id, p.mode, { orange, blue: null }, you))) return null;
+    d.ffOpen = fx.id;
+    if (you) ctx.log.info(`ranked: you may forfeit fixture ${fx.id} (pause menu, when behind)`);
+    if (!orange) return null;
+    fx.rlcRanked.forfeit = { tolerance: orange.tolerance, perGoal: orange.perGoal, votes: orange.votes };
+    ctx.log.info(`ranked forfeit profile sent (fixture ${fx.id}): orange ${orange.names.join("/")} from ${orange.tolerance} goals down, ${orange.perGoal} a goal, time ${orange.timeWeight}, grit ${orange.grit.join("/")}`);
+    return orange;
+  }
+  /**
+   * The first kickoff waits for the user: the plugin holds the countdown of the first kickoff until Rocket League
+   * is in front and the user presses a key or a button (alt-tabbed, the match never runs away without him).
+   */
+  function sendHold(state, d, fx) {
+    if (setting("holdKickoff", state) === false) return false;
+    if (!bmSend({ cmd: "hold-kickoff", match: fx.id, on: true, release: "focus+input", timeout: 300 })) return false;
+    d.holdOpen = fx.id;
+    return true;
+  }
+  /** the profile and the kickoff hold off again (match over, cancelled, or another match starts) */
+  function clearForfeit(d, why) {
+    if (d.holdOpen != null) {
+      const hid = d.holdOpen;
+      d.holdOpen = null;
+      safe("hold clear", () => bmSend({ cmd: "hold-kickoff", match: hid, on: false }), false);
+    }
+    if (d.ffOpen == null) return;
+    const id = d.ffOpen;
+    d.ffOpen = null;
+    if (safe("forfeit clear", () => bmSend(F.command(id, null, {})), false)) ctx.log.info(`ranked forfeit profile cleared (fixture ${id}, ${why})`);
+  }
+  /** did the opponents of this fixture give up? { names, votes, elapsed, score } | null */
+  function forfeitOf(fx, p, won) {
+    const rep = ffReports.get(fx.id);
+    if (!rep) return null;
+    // the user gave up (their team is blue): a loss with the score it had
+    if (rep.team === "blue" && !won) return { team: "blue", mine: true, names: [], votes: 1, elapsed: rep.elapsed, score: rep.score };
+    if (rep.team !== "orange" || !won) return null;
+    return { team: "orange", names: p.opps.map((e) => e.name), votes: p.opps.length, elapsed: rep.elapsed, score: rep.score };
+  }
+
+  let purgeTimer = null;
+  function finishLive(state, fx, ffOnly) {
+    const d = data(state);
+    const p = d.pending;
+    fx.rlcRanked.done = true;
+    if (!p || p.id !== fx.rlcRanked.id) {
+      ctx.log.warn("ranked result without its queued match: ignored");
+      return;
+    }
+    const g = (fx.games || [])[0] || {};
+    // ffOnly: the plugin ended the match by a forfeit and the game recorded no result: the report's score counts
+    const won = ffOnly ? true : (Number(fx.homeWins) || 0) > (Number(fx.awayWins) || 0);
+    const score = ffOnly ? [ffOnly.score[0], ffOnly.score[1]] : [Number(g.homeGoals) || 0, Number(g.awayGoals) || 0];
+    const line = (g.homeLines || []).find((l) => l && l.id === state.userPlayerId) || null;
+    const lines = { mine: linesOf(state, fx, g.homeLines), theirs: linesOf(state, fx, g.awayLines) };
+    const forfeit = ffOnly ? { team: "orange", names: p.opps.map((e) => e.name), votes: p.opps.length, elapsed: ffOnly.elapsed, score: ffOnly.score } : forfeitOf(fx, p, won);
+    const r = resolve(state, d, { won, score, ot: !ffOnly && !!g.overtime, how: "rl", line: line ? { goals: line.goals | 0, assists: line.assists | 0, saves: line.saves | 0, shots: line.shots | 0, mvp: fx.mvpId === state.userPlayerId } : null, lines, forfeit });
+    clearForfeit(d, "match over");
+    ffReports.delete(fx.id);
+    ffDone = { fid: fx.id, logId: r.id, won: !!r.won, forfeit: !!forfeit };
+    ctx.log.info(`ranked result applied: ${R.MODE_KEYS[r.mode]} ${r.won ? "won" : "lost"} ${score[0]}-${score[1]}${r.ot ? " OT" : ""}${forfeit ? (forfeit.mine ? " (you forfeited)" : ` by forfeit (${forfeit.votes}/${forfeit.votes})`) : ""}, MMR ${r.before} -> ${r.mmr} (${r.delta >= 0 ? "+" : ""}${r.delta})${r.placed ? `, ${R.rankName(R.rankOf(r.mmr, r.mode), "en", true)}` : `, placement ${r.placement.played}/${r.placement.of}`} (fixture ${fx.id})`);
+    r.fixtureId = fx.id;
+    // the window may be busy (the game's own screens after a match): the result waits until it was shown
+    d.last = { ...r, seen: false };
+    ctx.ui.push("result", r);
+    // our fixture leaves the career as soon as the game is through with it (before the "match finished" listeners
+    // of other plugins and before the window asks for the state again: no full-time screen of the game, no
+    // records, no rival meetings from a ranked game)
+    const later = typeof queueMicrotask === "function" ? queueMicrotask : (f) => Promise.resolve().then(f);
+    later(() =>
+      safe("purge", () => {
+        const s = ctx.game.state();
+        if (s === state && s.pendingMatch !== fx.id && purge(s, data(s))) saveQuietly();
+      })
+    );
+    if (purgeTimer) clearTimeout(purgeTimer);
+    purgeTimer = setTimeout(() => {
+      purgeTimer = null;
+      safe("purge", () => {
+        const s = ctx.game.state();
+        if (s && s.pendingMatch == null && purge(s, data(s))) saveQuietly();
+      });
+    }, 120000);
+    if (purgeTimer && typeof purgeTimer.unref === "function") purgeTimer.unref();
+  }
+
+  /**
+   * Write the save after we cleaned up (our played fixture gone, the result seen). Without it the save on disk
+   * keeps them until the game saves next: a restart then shows the old result again, or the game's own
+   * screens of a ranked fixture.
+   */
+  function saveQuietly() {
+    if (ctx.game.matchRunning()) return;
+    try {
+      ctx.game.save();
+    } catch (e) {
+      ctx.log.warn("could not save: " + e.message);
+    }
+  }
+
+  /**
+   * Our fixtures leave the career again: played ones once the game is done with them, unplayed ones that are
+   * not being played (cancelled, the game could not start) at once; the queued match can then be played again.
+   */
+  function purge(state, d) {
+    const list = rankedFixtures(state);
+    if (!list.length) {
+      uninstallLive();
+      return 0;
+    }
+    let n = 0;
+    for (const fx of list) {
+      if (state.pendingMatch === fx.id) continue;
+      // a forfeit report may still be on its way for it (a moment after the match ended)
+      if (ffWait && ffWait.fid === fx.id && !fx.played) continue;
+      if (!fx.played && d.pending && d.pending.fixtureId === fx.id) {
+        if (d.pending.abort) {
+          // cancelled by the user: the match is gone, no MMR change
+          ctx.log.info(`ranked match cancelled: fixture ${fx.id} dropped, no MMR change`);
+          d.pending = null;
+          clearForfeit(d, "cancelled");
+        } else {
+          d.pending.fixtureId = null;
+          d.pending.started = false;
+          // found and not played: it can be started again, or simulated as a last resort (past the daily cap)
+          d.pending.failed = true;
+          clearForfeit(d, "the match did not happen");
+        }
+      }
+      state.fixtures = state.fixtures.filter((f) => f !== fx);
+      n++;
+    }
+    if (!rankedFixtures(state).length) uninstallLive();
+    else installLive();
+    return n;
+  }
+
+  // ------------------------------------------------------------------ events
+
+  ctx.events.on("game:day-advanced", ({ state }) => daily(state));
+  ctx.events.on("game:career-loaded", ({ state }) =>
+    safe("load", () => {
+      ghosts.clear();
+      if (!isCareer(state)) return;
+      const d = data(state);
+      // left over from a session that ended before the save (an old save): cleaned up, and saved so
+      const cleaned = purge(state, d);
+      if (d.ffOpen != null || d.holdOpen != null) clearForfeit(d, "left over");
+      if (cleaned) {
+        ctx.log.info(`ranked: ${cleaned} left-over ranked fixture(s) removed from the loaded career`);
+        // a moment later: the game finishes loading first
+        const t = setTimeout(() => safe("save", () => ctx.game.state() === state && saveQuietly()), 1500);
+        if (t && typeof t.unref === "function") t.unref();
+      }
+      if (on(state)) {
+        const w = world(state, d);
+        W.syncPros(w, prosOf(state));
+        commit(d, w);
+      }
+    })
+  );
+  ctx.events.on("game:career-closed", () => {
+    uninstallLive();
+    if (ffWait) clearTimeout(ffWait.timer);
+    ffWait = null;
+  });
+  // the plugin: a bot team gave up (car-presets passes the plugin's event on)
+  ctx.events.on("bm:forfeit", (ev) =>
+    safe("forfeit", () => {
+      const rep = F.readReport({ ev: "forfeit", ...(ev || {}) });
+      if (!rep || rep.match == null) return;
+      ffReports.set(rep.match, rep);
+      ctx.log.info(`ranked: forfeit report for fixture ${rep.match} (${rep.team}, ${(rep.score || []).join(":")}, ${rep.elapsed} s)`);
+      if (ffWait && ffWait.fid === rep.match) {
+        clearTimeout(ffWait.timer);
+        const ok = ffWait.ok;
+        ffWait = null;
+        settleOpen(ctx.game.state(), ok);
+      } else if (ffDone && ffDone.fid === rep.match && !ffDone.forfeit) lateForfeit(rep);
+    })
+  );
+  // tournaments and career matches never forfeit: a profile still open goes before any other match starts
+  ctx.events.on("game:match-starting", ({ state, args }) =>
+    safe("forfeit", () => {
+      if (!isCareer(state)) return;
+      const d = data(state);
+      const fid = Array.isArray(args) ? Number(args[0]) : NaN;
+      if ((d.ffOpen != null && d.ffOpen !== fid) || (d.holdOpen != null && d.holdOpen !== fid)) clearForfeit(d, "another match starts");
+    })
+  );
+  /** the report came after the result was applied: the result becomes a forfeit win afterwards (texts only) */
+  function lateForfeit(rep) {
+    const state = ctx.game.state();
+    if (!isCareer(state)) return;
+    if (rep.team === "blue" && !ffDone.won) {
+      // the user gave up: a loss as the game recorded it, only marked as a forfeit
+      const d = data(state);
+      const entry = (d.me.log || []).find((e) => e && e.id === ffDone.logId);
+      const forfeit = { team: "blue", mine: true, names: [], votes: 1, elapsed: rep.elapsed, score: rep.score };
+      if (entry) entry.ffMine = true;
+      if (d.last && d.last.fixtureId === ffDone.fid) d.last.forfeit = forfeit;
+      ffDone.forfeit = true;
+      ctx.log.info(`ranked: you forfeited fixture ${ffDone.fid} (the report came after the result)`);
+      ctx.ui.push("forfeit", { fixtureId: ffDone.fid, forfeit });
+      return;
+    }
+    if (rep.team !== "orange" || !ffDone.won) return;
+    const d = data(state);
+    const entry = (d.me.log || []).find((e) => e && e.id === ffDone.logId);
+    const votes = entry ? (entry.opps || []).length || 1 : 1;
+    const forfeit = { team: "orange", names: entry ? entry.opps.map((o) => o.name) : [], votes, elapsed: rep.elapsed, score: rep.score };
+    if (entry) entry.ff = votes;
+    if (d.last && d.last.fixtureId === ffDone.fid) d.last.forfeit = forfeit;
+    ffDone.forfeit = true;
+    ctx.log.info(`ranked: fixture ${ffDone.fid} was won by forfeit (${votes}/${votes}), the report came after the result`);
+    ctx.ui.push("forfeit", { fixtureId: ffDone.fid, forfeit });
+  }
+  /** a ranked match ended without a result of the game: a forfeit (counts from the report), a cancel or a failure */
+  function settleOpen(state, ok) {
+    if (!isCareer(state) || state.pendingMatch != null) return;
+    const d = data(state);
+    const open = rankedFixtures(state).filter((f) => !f.played);
+    // the plugin ended the match by a forfeit and the game recorded nothing: it counts with the report's score
+    if (open.length && d.pending && !d.pending.abort && d.pending.fixtureId === open[0].id) {
+      const rep = ffReports.get(open[0].id);
+      if (rep && rep.team === "orange" && rep.score) {
+        ctx.log.info(`ranked: the opponents forfeited and the game recorded no result: counted from the plugin's report (fixture ${open[0].id})`);
+        open[0].played = true;
+        finishLive(state, open[0], rep);
+        safe("save", () => ctx.game.save());
+        return;
+      }
+    }
+    if (open.length) {
+      const cancelled = !!(d.pending && d.pending.abort);
+      purge(state, d);
+      ctx.ui.push(cancelled ? "cancelled" : "failed", { ok: ok !== false });
+    }
+  }
+  ctx.events.on("game:match-finished", ({ state, ok }) =>
+    safe("match", () => {
+      if (!isCareer(state) || state.pendingMatch != null) return;
+      const d = data(state);
+      const open = rankedFixtures(state).filter((f) => !f.played);
+      // a forfeit profile was out and no report yet: car-presets may still be on its way with it (a short wait)
+      if (open.length && d.pending && !d.pending.abort && d.pending.fixtureId === open[0].id && d.ffOpen === open[0].id && !ffReports.has(open[0].id)) {
+        if (ffWait) clearTimeout(ffWait.timer);
+        const fid = open[0].id;
+        ffWait = {
+          fid,
+          ok,
+          timer: setTimeout(() => {
+            ffWait = null;
+            safe("match", () => settleOpen(ctx.game.state(), ok));
+          }, FF_WAIT_MS),
+        };
+        if (ffWait.timer && typeof ffWait.timer.unref === "function") ffWait.timer.unref();
+        return;
+      }
+      settleOpen(state, ok);
+    })
+  );
+  // the day must never stop for a ranked fixture left behind
+  if (ctx.hooks.has("engine:advance")) {
+    ctx.hooks.before("engine:advance", (state) => safe("purge", () => (isCareer(state) && rankedFixtures(state).length ? purge(state, data(state)) : 0)));
+  }
+
+  // the unknown players of a running ranked match exist in the window too (a copy of the list, never the save's)
+  ctx.events.on("game:snapshot", ({ state, snapshot, core }) =>
+    safe("snapshot", () => {
+      if (!isCareer(state)) return;
+      if (snapshot && snapshot.career && rankedFixtures(state).length) {
+        const extra = [];
+        for (const fx of rankedFixtures(state)) for (const g of fx.rlcRanked.ghosts || []) extra.push(ghostOf(state, g.id) || makeGhost(g));
+        if (extra.length && Array.isArray(snapshot.career.players)) snapshot.career.players = snapshot.career.players.concat(extra);
+        // a played ranked fixture is not the window's business (no full-time screen of the game for it: ours
+        // comes instead); snapshot.career is a copy of the state's top level, the save keeps its list
+        if (Array.isArray(snapshot.career.fixtures) && rankedFixtures(state).some((f) => f.played))
+          snapshot.career.fixtures = snapshot.career.fixtures.filter((f) => !(isRanked(f) && f.played));
+      }
+      if (core && on(state)) core.plugins[ctx.id] = compact(state);
+    })
+  );
+
+  ctx.settings.onChange(({ key }) => {
+    if (key === "worldSize") {
+      const s = ctx.game.state();
+      if (on(s)) safe("resize", () => {
+        const d = data(s);
+        const w = world(s, d);
+        if (resize(s, d, w)) commit(d, w);
+      });
+    }
+  });
+
+  // ------------------------------------------------------------------ the window
+
+  function modeSummary(state, d, w, mode) {
+    const m = d.me.modes[mode];
+    const pl = R.placement(m ? m.placed : 0, placements(state));
+    if (!m || m.mmr == null) return { mode, mmr: null, placement: pl };
+    const r = R.rankOf(m.mmr, mode);
+    const pos = pl.done ? userPosition(state, d, w, mode, null) : null;
+    const region = regionOf(state, userOf(state));
+    return {
+      mode,
+      mmr: m.mmr,
+      tier: r.i,
+      div: r.div,
+      next: r.hi,
+      lo: r.lo,
+      peak: m.peak,
+      w: m.w,
+      l: m.l,
+      streak: m.streak,
+      placement: pl,
+      pos,
+      regionPos: pl.done ? userPosition(state, d, w, mode, region) : null,
+      region,
+      form: W.form(m.hist),
+      u: Math.round((m.u || 0) * 100),
+    };
+  }
+
+  function view(state) {
+    const d = data(state);
+    purge(state, d);
+    const w = world(state, d);
+    const u = userOf(state);
+    const player = !!u;
+    const c = u ? ctx.career.peekCondition(u) : null;
+    const modes = {};
+    if (player) for (const mode of R.MODES) modes[mode] = modeSummary(state, d, w, mode);
+    const rl = {};
+    for (const mode of R.MODES) rl[mode] = rlStatus(state, mode);
+    const today = d.me.today && d.me.today.date === state.currentDate ? d.me.today : { games: 0, sims: 0, real: 0 };
+    return {
+      today: state.currentDate,
+      season: state.season,
+      career: player ? "player" : "manager",
+      started: !!d.me.start,
+      starts: player ? R.MODES.reduce((o, mode) => ((o[mode] = suggestedStart(state, mode)), o), {}) : null,
+      modes,
+      rl,
+      games: today.games,
+      sims: today.sims,
+      simCap: simCap(state),
+      limit: grindLimit(state),
+      fatigue: c ? Math.round(c.fatigue) : null,
+      mind: c ? Math.round(c.mind) : null,
+      warn: c ? (c.fatigue >= 80 ? "burnout" : c.fatigue >= 65 || today.games >= grindLimit(state) ? "tired" : null) : null,
+      pending: pendingView(state, d),
+      // the match in Rocket League right now (the game's pendingMatch is our fixture)
+      live: !!(d.pending && d.pending.started && d.pending.fixtureId != null && state.pendingMatch === d.pending.fixtureId),
+      last: d.last && !d.last.seen ? d.last : null,
+      log: d.me.log.slice(0, 12),
+      invites: d.me.invites.map((x) => ({ ...x, name: (playerOf(state, x.pid) || {}).name || "?" })),
+      seasons: d.me.seasons.slice(0, 6),
+      rewards: d.me.rewards.slice(0, 12),
+      signings: d.orgs.log.slice(0, 5),
+      placements: placements(state),
+      effects: effects(state),
+      world: { pros: Object.keys(w.pros).length, randoms: w.rnd.length, size: w.size },
+    };
+  }
+
+  function rowOf(state, w, e, pos, regionOf2) {
+    const info = entryInfo(state, w, e) || {};
+    const r = R.rankOf(e.mmr, Number(e.mode) || 2);
+    let fa = false;
+    if (e.kind === "p") fa = !info.org;
+    else if (e.kind === "r") fa = true;
+    const p = e.kind === "p" ? playerOf(state, e.id) : null;
+    return {
+      pos,
+      key: e.key,
+      kind: e.kind,
+      id: e.id,
+      name: e.kind === "u" ? (userOf(state) || {}).name : info.name,
+      org: e.kind === "u" ? ((teamOf(state, state.userTeamId) || {}).abbrev || null) : info.org,
+      orgName: e.kind === "u" ? ((teamOf(state, state.userTeamId) || {}).name || null) : info.orgName || null,
+      fa: e.kind === "u" ? !teamOf(state, state.userTeamId) : fa,
+      region: regionOf2(e),
+      mmr: e.mmr,
+      tier: r.i,
+      div: r.div,
+      trend: e.trend || 0,
+      rating: p ? Number(p.rating) || null : null,
+      known: e.kind === "p" ? (p && (p.followers || 0) >= 15000) || false : false,
+    };
+  }
+
+  /** a leaderboard: { mode, region, filter: all|fa|pros|unknown, limit } */
+  function leaderboard(state, q) {
+    const d = data(state);
+    const w = world(state, d);
+    const mode = R.MODES.includes(Number(q && q.mode)) ? Number(q.mode) : 2;
+    const region = q && W.REGIONS.includes(q.region) ? q.region : null;
+    const filter = ["fa", "pros", "unknown"].includes(q && q.filter) ? q.filter : "all";
+    const limit = R.clamp(Number(q && q.limit) || 100, 10, 200);
+    const showRandoms = setting("showRandoms", state) !== false;
+    const reg = regionMap(state, w);
+    const userE = isPlayer(state) ? userLadderEntry(state, d, mode) : null;
+    let list = W.ladder(w, mode, { extra: userE ? [userE] : [] }).map((e) => ({ ...e, mode }));
+    if (!showRandoms) list = list.filter((e) => e.kind !== "r");
+    if (region) list = list.filter((e) => reg(e) === region);
+    // positions on the full (region) ladder; the filters only hide rows
+    const ranked = list.map((e, i) => ({ e, pos: i + 1 }));
+    let rows = ranked;
+    if (filter === "fa") rows = ranked.filter(({ e }) => e.kind === "r" || (e.kind === "p" && (playerOf(state, e.id) || {}).teamId === -1));
+    else if (filter === "pros") rows = ranked.filter(({ e }) => e.kind === "p" || e.kind === "u");
+    else if (filter === "unknown") rows = ranked.filter(({ e }) => e.kind === "r");
+    const out = rows.slice(0, limit).map(({ e, pos }) => rowOf(state, w, e, pos, reg));
+    let mine = null;
+    if (userE) {
+      const sorted = list.filter((e) => e.kind !== "u").map((e) => e.mmr);
+      const pos = R.position(userE.mmr, sorted, mode, { dense: W.denseOf(w), share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
+      const r = R.rankOf(userE.mmr, mode);
+      mine = { pos, mmr: userE.mmr, tier: r.i, div: r.div, inList: out.some((x) => x.kind === "u") };
+      if (!mine.inList) {
+        // the players around the user, when he is inside the world
+        const i = list.findIndex((e) => e.kind === "u");
+        if (i >= 0 && i < list.length) mine.around = list.slice(Math.max(0, i - 2), i + 3).map((e) => rowOf(state, w, e, e.kind === "u" ? pos : null, reg));
+      }
+    } else if (isPlayer(state)) {
+      const m = d.me.modes[mode];
+      mine = { pos: null, placement: R.placement(m ? m.placed : 0, placements(state)) };
+    }
+    return { mode, region, filter, rows: out, me: mine, total: list.length, showRandoms, career: isPlayer(state) ? "player" : "manager", season: state.season };
+  }
+
+  /** a profile: a pro ("p<id>"), an unknown player ("r<id>") or the user ("u") */
+  function profile(state, q) {
+    const d = data(state);
+    const w = world(state, d);
+    const key = String((q && q.key) || "");
+    const kind = key[0];
+    const reg = regionMap(state, w);
+    const out = { key, kind, modes: {}, hall: [], h2h: d.me.h2h[key] || null, duo: d.me.duo[key] || null, career: isPlayer(state) ? "player" : "manager" };
+    if (kind === "u") {
+      const u = userOf(state);
+      if (!u) return X.ERR("player");
+      Object.assign(out, { name: u.name, org: (teamOf(state, u.teamId) || {}).name || null, region: regionOf(state, u), rating: Number(u.rating) || null, followers: u.followers || 0, age: u.age });
+      for (const mode of R.MODES) {
+        const s = modeSummary(state, d, w, mode);
+        out.modes[mode] = s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, peak: s.peak, games: s.w + s.l, trend: 0, pos: s.pos, placement: s.placement };
+      }
+      out.seasons = d.me.seasons.slice(0, 8);
+      return out;
+    }
+    if (kind === "p") {
+      const p = playerOf(state, Number(key.slice(1)));
+      if (!p) return X.ERR("player");
+      const t = teamOf(state, p.teamId);
+      const u = userOf(state);
+      Object.assign(out, {
+        id: p.id,
+        name: p.name,
+        org: t ? t.name : null,
+        orgTag: t ? t.abbrev || null : null,
+        fa: p.teamId === -1,
+        region: regionOf(state, p),
+        rating: Number(p.rating) || null,
+        age: p.age,
+        followers: p.followers || 0,
+        nation: p.nation || null,
+        rel: u ? { him: Math.round(score(p.id, u.id)), me: Math.round(score(u.id, p.id)) } : null,
+        fromRanked: p.rankedFrom != null,
+      });
+    } else if (kind === "r") {
+      const row = W.findRandom(w, Number(key.slice(1)));
+      if (!row) {
+        const signed = (w.signed || []).find((x) => x[0] === Number(key.slice(1)));
+        return signed ? { ...X.ERR("signed"), key: "p" + signed[1] } : X.ERR("player");
+      }
+      const r = W.randomOf(row);
+      const age = W.ageOf(r.born, state.currentDate);
+      const now = W.randomSkill(r.ceiling, age, r.prime);
+      const later = W.randomSkill(r.ceiling, age + 1, r.prime);
+      Object.assign(out, {
+        id: r.id,
+        name: r.tag,
+        org: null,
+        fa: true,
+        region: r.region,
+        age: Math.floor(age),
+        cons: Math.round(r.cons * 100),
+        act: Math.round(r.act * 100),
+        phase: later > now + 15 ? "rising" : later < now - 15 ? "falling" : "peak",
+        trial: d.trials.find((x) => x.rid === r.id) || null,
+      });
+    } else return X.ERR("player");
+    for (const mode of R.MODES) {
+      const s = W.statsOf(w, key, mode);
+      if (!s) {
+        out.modes[mode] = null;
+        continue;
+      }
+      const sorted = W.ladder(w, mode).map((e) => e.mmr);
+      const r = R.rankOf(s.mmr, mode);
+      out.modes[mode] = { mmr: s.mmr, tier: r.i, div: r.div, peak: s.peak, games: s.games, trend: s.mmr - s.prev, pos: R.position(s.mmr, sorted.filter((x, i) => i !== sorted.indexOf(s.mmr)), mode, { dense: W.denseOf(w) }) };
+    }
+    for (const [season, modes] of Object.entries(w.hall || {}).sort((a, b) => Number(b[0]) - Number(a[0]))) {
+      const row = { s: Number(season), m: {} };
+      for (const mode of R.MODES) {
+        const list = modes[mode] || [];
+        const i = list.findIndex((x) => x[0] === key);
+        if (i >= 0) row.m[mode] = [i + 1, list[i][1]];
+      }
+      out.hall.push(row);
+    }
+    out.region = out.region || reg({ kind, id: out.id });
+    return out;
+  }
+
+  /** manager: invite an unknown player to a trial (he answers in 3 days) */
+  function trial(state, q) {
+    if (isPlayer(state)) return X.ERR("manager");
+    const d = data(state);
+    const w = world(state, d);
+    const rid = Number(String((q && q.key) || "").slice(1));
+    const row = W.findRandom(w, rid);
+    if (!row) return X.ERR("player");
+    const team = teamOf(state, state.userTeamId);
+    if (!team) return X.ERR("club");
+    if (team.playerIds.length >= rosterMax()) return X.ERR("full");
+    if (d.trials.some((x) => x.rid === rid)) return X.ERR("open");
+    if (d.trials.length >= 3) return X.ERR("trials");
+    d.trials.push({ rid, tag: row[1], since: state.currentDate, until: W.addDays(state.currentDate, 3) });
+    return { ok: true, until: W.addDays(state.currentDate, 3) };
+  }
+
+  /** the trials end: the player says yes or no by the club's strength, a yes signs him */
+  function trialsDay(state, d, w) {
+    if (isPlayer(state) || !d.trials.length) return;
+    const team = teamOf(state, state.userTeamId);
+    const keep = [];
+    for (const t of d.trials) {
+      if (t.until > state.currentDate) {
+        keep.push(t);
+        continue;
+      }
+      const row = W.findRandom(w, t.rid);
+      if (!row || !team) continue;
+      const rand = ctx.career.rand(`ranked:trial:${t.rid}:${t.until}`);
+      const r = W.randomOf(row);
+      const skill = W.randomSkill(r.ceiling, W.ageOf(r.born, state.currentDate), r.prime);
+      const rating = R.ratingOfSkill(skill, 2);
+      const best = team.playerIds.map((id) => playerOf(state, id)).filter(Boolean).reduce((a, p) => Math.max(a, Number(p.rating) || 0), 0);
+      const chance = R.clamp(0.75 - Math.max(0, rating - best) * 0.06, 0.1, 0.9);
+      if (team.playerIds.length >= rosterMax() || rand() >= chance) {
+        ctx.career.mail({ title: tx(X.T.trialNoTitle, { name: r.tag }), body: tx(X.T.trialNoBody, { name: r.tag, club: team.name }) }, state);
+        continue;
+      }
+      const p = makeRealPlayer(state, w, row, rand);
+      if (!p || !sign(state, p, team, rand, "trial")) continue;
+      ctx.career.mail({ title: tx(X.T.trialYesTitle, { name: p.name }), body: tx(X.T.trialYesBody, { name: p.name, club: team.name, rating: p.rating }) }, state);
+      ctx.career.news({ headline: tx(X.T.signedRandomTitle, { name: p.name, club: team.name, pos: "?", mode: "2v2" }), body: tx(X.T.trialNews, { name: p.name, club: team.name }), category: "transfer", teamId: team.id, playerId: p.id }, state);
+      ctx.career.remember({ type: "ranked:signed", text: `${team.name} signed ${p.name} after a trial`, players: [p.id], teams: [team.id], data: { from: "trial" } });
+      note(state, d, "signed", { pid: p.id, name: p.name, club: team.name, mine: true });
+    }
+    d.trials = keep;
+  }
+  ctx.events.on("game:day-advanced", ({ state }) =>
+    safe("trials", () => {
+      if (!on(state) || isPlayer(state)) return;
+      const d = data(state);
+      const w = world(state, d);
+      trialsDay(state, d, w);
+      commit(d, w);
+    })
+  );
+
+  function compact(state) {
+    const d = data(state);
+    if (!worlds.get(d) && !d.world) return { ready: false };
+    const w = world(state, d);
+    const u = userOf(state);
+    const out = { ready: true, player: !!u, modes: {}, games: 0, limit: grindLimit(state), started: !!d.me.start, invites: d.me.invites.length };
+    if (!u) {
+      const top = W.ladder(w, 2)[0];
+      out.top = top ? { name: nameOf(state, w, top), mmr: top.mmr } : null;
+      return out;
+    }
+    out.games = d.me.today && d.me.today.date === state.currentDate ? d.me.today.games : 0;
+    for (const mode of R.MODES) {
+      const m = d.me.modes[mode];
+      if (!m || m.mmr == null) continue;
+      const pl = R.placement(m.placed, placements(state));
+      const r = R.rankOf(m.mmr, mode);
+      out.modes[mode] = { tier: pl.done ? r.i : null, div: pl.done ? r.div : null, mmr: pl.done ? m.mmr : null, placed: pl.played, of: pl.of, pos: pl.done ? userPosition(state, d, w, mode, null) : null };
+    }
+    return out;
+  }
+
+  const current = () => {
+    const state = ctx.game.state();
+    if (!on(state)) throw new Error("ranked:off");
+    return state;
+  };
+  const saved = (r) => {
+    if (r && r.ok && !ctx.game.matchRunning()) {
+      try {
+        ctx.game.save();
+      } catch (e) {
+        ctx.log.warn("could not save: " + e.message);
+      }
+    }
+    return r;
+  };
+  const READ = { duringMatch: true };
+
+  ctx.actions.register("view", () => view(current()), READ);
+  ctx.actions.register("leaderboard", (q) => leaderboard(current(), q), READ);
+  ctx.actions.register("profile", (q) => profile(current(), q), READ);
+  ctx.actions.register("start", (q) => {
+    const state = current();
+    if (!isPlayer(state)) return X.ERR("career");
+    const d = data(state);
+    const start = {};
+    for (const mode of R.MODES) {
+      const tier = q && q.tier != null && q.tier !== "skill" ? Number(q.tier) : null;
+      start[mode] = tier == null || !Number.isFinite(tier) ? suggestedStart(state, mode) : R.mmrOfTier(tier, mode);
+      const m = W.userMode(d.me, mode);
+      if (!m.placed) {
+        m.mmr = start[mode];
+        m.u = 1;
+      }
+    }
+    d.me.start = start;
+    const u = userOf(state);
+    ctx.career.remember({ type: "ranked:start", text: `${u ? u.name : "?"} started ranked`, players: u ? [u.id] : [], data: { start } });
+    return saved({ ok: true, start });
+  });
+  ctx.actions.register("queue", (q) => queue(current(), q));
+  /**
+   * Leave the queue: only while searching, like in the real game. Once a match is found it is played (in Rocket
+   * League or simulated): a plain cancel is refused ("locked").
+   * keep: the window's own way out of a launch that failed or a game that ended without a result. It stops the
+   * game but keeps the match: while the game still holds it, { live: true } — the window then stops it the game's
+   * own way (window.hub.cancelPlay) and calls this again; our fixture goes, the match can be started again or
+   * simulated as a last resort. Never an MMR change.
+   */
+  ctx.actions.register(
+    "cancel",
+    (q) => {
+      const state = current();
+      const d = data(state);
+      const p = d.pending;
+      // keep: stop the game but keep the queued match (after a launch that failed)
+      const keep = !!(q && q.keep);
+      if (!p) return { ok: true };
+      if (!keep && (p.found || p.started)) return X.ERR("locked");
+      if (p.started && p.fixtureId != null && state.pendingMatch === p.fixtureId) {
+        if (!keep) p.abort = true;
+        return { ok: true, live: true };
+      }
+      if (p.started) {
+        if (!keep) p.abort = true;
+        purge(state, d);
+      }
+      if (keep) return saved({ ok: true, kept: !!d.pending });
+      if (d.pending === p) {
+        if (p.started || p.fixtureId != null) ctx.log.info("ranked match cancelled before the result: no MMR change");
+        d.pending = null;
+      }
+      return saved({ ok: true });
+    },
+    { duringMatch: true }
+  );
+  ctx.actions.register(
+    "resultSeen",
+    () => {
+      const state = ctx.game.state();
+      if (!on(state)) return { ok: false };
+      const d = data(state);
+      if (!d.last) return { ok: true };
+      d.last = null;
+      // on disk too: otherwise the result shows again after the next start
+      saveQuietly();
+      return { ok: true };
+    },
+    READ
+  );
+  /** the search is over: the match is found and locked (no leaving any more; the window calls this) */
+  ctx.actions.register("found", () => {
+    const state = current();
+    const d = data(state);
+    if (!d.pending) return X.ERR("none");
+    d.pending.found = true;
+    return saved({ ok: true, match: pendingView(state, d) });
+  });
+  /**
+   * Play the found match. how "rl": in Rocket League. how "sim": the quick sim, within the daily cap; a match
+   * queued for the sim had its cap checked at the queue. rescue: the last resort after Rocket League failed (or
+   * cannot start any more): simulated past the daily cap, it counts like any game.
+   */
+  ctx.actions.register("play", (q) => {
+    const state = current();
+    const d = data(state);
+    const p = d.pending;
+    if (!p) return X.ERR("none");
+    if (p.started) return X.ERR("busy");
+    if (ctx.game.matchRunning()) return X.ERR("match");
+    if (q && q.how === "rl") return playReal(state, d);
+    const queuedForSim = p.how === "sim";
+    const rescue = !!(q && q.rescue) && p.how !== "sim" && (p.failed || !rlStatus(state, p.mode).ok);
+    if (!queuedForSim && !rescue && simsToday(state, d) >= simCap(state)) return X.ERR("simCap");
+    p.found = true;
+    if (rescue) ctx.log.info(`ranked ${R.MODE_KEYS[p.mode]}: Rocket League failed, the found match is simulated as a last resort (counts)`);
+    const res = simulate(state, d);
+    return saved(resolve(state, d, { ...res, how: "sim" }));
+  });
+  ctx.actions.register("trial", (q) => saved(trial(current(), q)));
+  ctx.actions.register(
+    "notes",
+    () => {
+      const state = ctx.game.state();
+      if (!on(state)) return [];
+      return data(state).notes.filter((n) => !n.seen);
+    },
+    READ
+  );
+  ctx.actions.register("seen", (q) => {
+    const state = ctx.game.state();
+    if (!on(state)) return { ok: false };
+    const ids = new Set(((q && q.ids) || []).map(Number));
+    for (const n of data(state).notes) if (ids.has(n.id)) n.seen = true;
+    return { ok: true };
+  });
+
+  ctx.services.provide("ranked", {
+    /** the user's rank and position in a mode: { mmr, tier, div, pos, placed } or null */
+    me: (mode) =>
+      safe(
+        "service me",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state)) return null;
+          const d = data(state);
+          const s = modeSummary(state, d, world(state, d), R.MODES.includes(Number(mode)) ? Number(mode) : 2);
+          return s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, pos: s.pos, placed: s.placement.done };
+        },
+        null
+      ),
+    /** a pro's MMR and position in a mode, or null */
+    of: (pid, mode) =>
+      safe(
+        "service of",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state)) return null;
+          const d = data(state);
+          const w = world(state, d);
+          const m = R.MODES.includes(Number(mode)) ? Number(mode) : 2;
+          const s = W.statsOf(w, "p" + Number(pid), m);
+          if (!s) return null;
+          const r = R.rankOf(s.mmr, m);
+          return { mmr: s.mmr, tier: r.i, div: r.div, pos: R.position(s.mmr, W.ladder(w, m).map((e) => e.mmr).filter((x) => x !== s.mmr), m, { dense: W.denseOf(w) }) };
+        },
+        null
+      ),
+    /** the top of a ladder: [{ key, name, mmr }] */
+    top: (mode, n) =>
+      safe(
+        "service top",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state)) return [];
+          const d = data(state);
+          const w = world(state, d);
+          const m = R.MODES.includes(Number(mode)) ? Number(mode) : 2;
+          return W.ladder(w, m, { extra: isPlayer(state) ? [userLadderEntry(state, d, m)] : [] })
+            .slice(0, R.clamp(Number(n) || 10, 1, 100))
+            .map((e) => ({ key: e.key, name: nameOf(state, w, e), mmr: e.mmr }));
+        },
+        []
+      ),
+  });
+
+  ctx.log.info("Ranked ready");
+
+  return {
+    deactivate() {
+      if (purgeTimer) clearTimeout(purgeTimer);
+      uninstallLive();
+    },
+    _internal: { data, world, daily, queue, resolve, view, leaderboard, profile, purge, playReal, finishLive, rlStatus, trial, trialsDay, orgsDay, compact, installLive, uninstallLive, isLive: () => !!liveOff },
+  };
+};

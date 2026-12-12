@@ -1,0 +1,103 @@
+{
+  "id": "awards",
+  "name": "Awards",
+  "version": "0.1.0",
+  "description": {
+    "de": "Auszeichnungen am Saisonende: eine Zeremonie, Wheel d'Or, Super Wheel d'Or, goldene Titel, ewige Ranglisten und News zu den Gewinnern.",
+    "en": "End-of-season awards: a ceremony, Wheel d'Or, Super Wheel d'Or, golden titles, all-time rankings, news and posts about the winners."
+  },
+  "features": [
+    {
+      "de": "Zeremonie am Saisonende mit allen Auszeichnungen",
+      "en": "An end-of-season ceremony with every award"
+    },
+    {
+      "de": "Wheel d'Or und Super Wheel d'Or",
+      "en": "Wheel d'Or and Super Wheel d'Or"
+    },
+    {
+      "de": "Goldene Titel für die Gewinner",
+      "en": "Golden titles for the winners"
+    },
+    {
+      "de": "Ewige Ranglisten aller Auszeichnungen",
+      "en": "All-time rankings of every award"
+    },
+    {
+      "de": "News, Posts und Preisgeld für deine Auszeichnungen",
+      "en": "News, posts and prize money for your awards"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "styles": [
+    "ceremony.css"
+  ],
+  "provides": [
+    "season-awards"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "ceremony",
+      "type": "boolean",
+      "default": true,
+      "section": "awards.section.ceremony",
+      "label": {
+        "de": "Zeremonie am Saisonende zeigen",
+        "en": "Show the ceremony at the end of the season"
+      },
+      "description": {
+        "de": "Startet von selbst, sobald die Saison vorbei ist. Aus: die Gewinner stehen nur im Tab Awards, die Zeremonie lässt sich dort abspielen.",
+        "en": "Starts by itself once the season is over. Off: the winners are only listed in the Awards tab, the ceremony can be played from there."
+      }
+    },
+    {
+      "key": "posts",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "awards.section.career",
+      "label": {
+        "de": "News und Posts zu den Gewinnern",
+        "en": "News and posts about the winners"
+      }
+    },
+    {
+      "key": "titles",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "awards.section.career",
+      "label": {
+        "de": "Goldene Titel vergeben",
+        "en": "Give golden titles"
+      },
+      "description": {
+        "de": "Wheel d'Or, Golden Striker und Co. als Titel in der Titelliste der Gewinner.",
+        "en": "Wheel d'Or, Golden Striker and the others as titles in the winners' title list."
+      }
+    },
+    {
+      "key": "prizes",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "awards.section.career",
+      "label": {
+        "de": "Preisgeld für deine Auszeichnungen",
+        "en": "Prize money for your awards"
+      }
+    }
+  ]
+}

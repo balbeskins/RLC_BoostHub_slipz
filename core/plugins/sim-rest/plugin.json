@@ -1,0 +1,57 @@
+{
+  "id": "sim-rest",
+  "name": "Rest simulieren",
+  "version": "0.1.0",
+  "description": {
+    "de": "Keine Lust, ein Karriere-Spiel fertig zu spielen? Spielstand und Uhr werden aus Rocket League gelesen, das Match-Modell des Spiels spielt den Rest.",
+    "en": "Don't want to play a career game to the end? The score and the clock are read from Rocket League and the game's own match model plays out the rest."
+  },
+  "features": [
+    {
+      "de": "Ein Karriere-Spiel nicht zu Ende spielen müssen",
+      "en": "No need to play a career game to the end"
+    },
+    {
+      "de": "Spielstand und Uhr werden aus Rocket League gelesen",
+      "en": "Score and clock are read from Rocket League"
+    },
+    {
+      "de": "Das Match-Modell des Spiels spielt den Rest fertig",
+      "en": "The game's match model plays out the rest"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "styles": [
+    "style.css"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "provides": [
+    "sim-rest"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "«Rest simulieren» im Spiel-Bildschirm",
+        "en": "\"Sim the rest\" on the match screen"
+      },
+      "description": {
+        "de": "Während ein Karrierespiel in Rocket League läuft: Stand und Uhr werden aus dem Spiel gelesen, das Spielmodell des Hubs spielt den Rest. Beendet das laufende Spiel.",
+        "en": "While a career game runs in Rocket League: the score and the clock are read from the game and the hub's match model plays the rest. Ends the live game."
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{{Infobox player
+|id=Oldtimer
+|country=United States
+|birth_date=1996-11-02
+|status=Retired
+}}

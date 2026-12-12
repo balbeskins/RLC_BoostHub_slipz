@@ -1,0 +1,139 @@
+// @ts-check
+"use strict";
+
+/**
+ * BoostHub — entry point in the game's main process.
+ *
+ * The installer adds one line at the end of the game's main.js that calls boot() with a `scope`
+ * function: it runs code inside main.js, so the core can reach the game's own top-level functions.
+ * engine/league.js gets the same kind of line (globalThis.__rlcCoreScopes.league).
+ *
+ * Everything else of the core lives outside the game, in <install>/core, so updating the core never
+ * needs the game files to be patched again.
+ */
+
+const fs = require("fs");
+const path = require("path");
+
+const CORE_DIR = path.resolve(__dirname, "..");
+
+/** @param {{ scope?: (code: string, value?: any) => any }} hostArgs */
+function boot(hostArgs) {
+  const electron = require("electron");
+  const { app } = electron;
+  const { Logger } = require("../kernel/logger");
+  const { Kernel } = require("../kernel/kernel");
+  const { GameAdapter } = require("../game/adapter");
+  const { WindowLink } = require("./window");
+
+  const coreVersion = readJson(path.join(CORE_DIR, "package.json")).version || "0.0.0";
+  const installRoot = path.resolve(process.resourcesPath, "..", "..");
+  const userData = app.getPath("userData");
+  const dataDir = path.join(userData, "rlc-core");
+  const gameAppDir = app.getAppPath();
+  const gameVersion = app.getVersion();
+
+  const debug = !!readJson(path.join(dataDir, "settings.json")).values?.core?.debug;
+  const logger = new Logger({ file: path.join(installRoot, "logs", "core.log"), level: debug ? "debug" : "info" });
+  const log = logger.child("boot");
+  log.info(`---- BoostHub ${coreVersion} on RL Career Hub ${gameVersion} ----`);
+
+  const kernel = new Kernel({
+    coreVersion,
+    gameVersion,
+    dataDir,
+    logger,
+    pluginDirs: [
+      { path: path.join(CORE_DIR, "plugins"), source: "builtin" },
+      { path: path.join(installRoot, "plugins"), source: "user" },
+    ],
+  });
+
+  const engine = findLoaded(/[\\/]engine[\\/]league\.js$/);
+  // main.js, plus every engine file the installer opened (league, titles, events, world, season-history)
+  const scopes = { ...(/** @type {any} */ (globalThis).__rlcCoreScopes || {}), main: hostArgs && hostArgs.scope };
+  new GameAdapter({ kernel, scopes, engine, logger: logger.child("game") }).attach();
+
+  /** @type {any} */
+  let languages = null;
+  const language = () => (languages ? languages.active() : readJson(path.join(userData, "language.json")).language || "en");
+  const windowLink = new WindowLink({ electron, kernel, coreDir: CORE_DIR, gameAppDir, logger: logger.child("window"), language });
+  windowLink.attach();
+
+  kernel.registerAction("core", "app.restart", () => {
+    log.info("restart asked from the core menu");
+    app.relaunch();
+    app.quit();
+    return true;
+  });
+  kernel.registerAction("core", "paths", () => ({ installRoot, dataDir, plugins: path.join(installRoot, "plugins"), logs: path.join(installRoot, "logs") }));
+  kernel.registerAction("core", "openFolder", (p) => {
+    const map = { plugins: path.join(installRoot, "plugins"), logs: path.join(installRoot, "logs"), data: dataDir };
+    const dir = map[/** @type {"plugins"|"logs"|"data"} */ (p && p.which)];
+    if (!dir) throw new Error("unknown folder");
+    fs.mkdirSync(dir, { recursive: true });
+    electron.shell.openPath(dir);
+    return true;
+  });
+
+  require("./updates").setupGameUpdates({ kernel, installRoot, logger: logger.child("update") });
+
+  kernel.start();
+  app.on("before-quit", () => kernel.stop());
+
+  // language packs: added to the game before it reads its language setting (that happens when the window asks)
+  const { Languages } = require("./languages");
+  let gameI18n = findLoaded(/[\\/]renderer[\\/]i18n\.js$/);
+  if (!gameI18n && scopes.main) {
+    try {
+      gameI18n = scopes.main("I18N");
+    } catch (e) {
+      gameI18n = null;
+    }
+  }
+  languages = new Languages({ kernel, logger: logger.child("lang"), gameAppDir, installRoot, i18n: gameI18n });
+  try {
+    languages.attach();
+  } catch (e) {
+    log.error("language packs could not be added:", e);
+  }
+  windowLink.languages = languages;
+  /** @type {any} */ (globalThis).__rlcCore = kernel;
+  return kernel;
+}
+
+/** A module the game already loaded. @param {RegExp} re */
+function findLoaded(re) {
+  for (const [file, mod] of Object.entries(require.cache)) {
+    if (re.test(file) && mod) return mod.exports;
+  }
+  return null;
+}
+
+/** @param {string} file */
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
+  } catch (e) {
+    return {};
+  }
+}
+
+module.exports = {
+  boot(/** @type {any} */ hostArgs) {
+    try {
+      return boot(hostArgs);
+    } catch (e) {
+      // the game must always start, even if the core can't
+      console.error("[rlc-core] could not start:", e);
+      try {
+        const dir = path.resolve(process.resourcesPath, "..", "..", "logs");
+        fs.mkdirSync(dir, { recursive: true });
+        fs.appendFileSync(path.join(dir, "core.log"), `${new Date().toISOString()} ERROR [boot] could not start: ${(e && /** @type {any} */ (e).stack) || e}\n`);
+      } catch (e2) {
+        /* nothing left to try */
+      }
+      return null;
+    }
+  },
+};

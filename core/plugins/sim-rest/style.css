@@ -1,0 +1,99 @@
+/* Sim the rest: the game's match screen (game DOM, not the core's shadow root). Graphite, one gold accent. */
+
+#app .btn.simrest-btn,
+#modal-root .btn.simrest-btn {
+  background: linear-gradient(180deg, #f0c773, #dca947) !important;
+  border-color: transparent !important;
+  color: #1c1406 !important;
+  font-weight: 700 !important;
+}
+#app .btn.simrest-btn:hover,
+#modal-root .btn.simrest-btn:hover {
+  background: #f2cf83 !important;
+}
+#app .btn.simrest-btn[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.simrest-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 560px;
+  margin: 6px auto 0;
+  text-align: left;
+  box-sizing: border-box;
+}
+.simrest-title {
+  font-weight: 750;
+  font-size: 1.05em;
+  color: #f3f3f5;
+}
+.simrest-now {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.simrest-team {
+  min-width: 0;
+  font-weight: 650;
+  color: #f3f3f5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.simrest-team.mine {
+  text-align: right;
+}
+.simrest-score {
+  font-size: 1.8em;
+  font-weight: 800;
+  color: #e5b453;
+  font-variant-numeric: tabular-nums;
+}
+.simrest-dash {
+  margin: 0 6px;
+  color: #a3a6ad;
+}
+.simrest-clock {
+  text-align: center;
+  font-weight: 650;
+  color: #c3c6cd;
+  font-variant-numeric: tabular-nums;
+}
+.simrest-note {
+  font-size: 0.88em;
+  color: #a3a6ad;
+}
+.simrest-warn {
+  font-size: 0.88em;
+  color: #f3f3f5;
+  border-left: 3px solid #e5b453;
+  padding-left: 10px;
+}
+.simrest-err {
+  font-weight: 600;
+  color: #ef8079;
+}
+.simrest-reading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-weight: 600;
+  color: #c3c6cd;
+}
+.simrest-last {
+  margin: 0 auto 10px;
+  padding: 8px 14px;
+  max-width: 560px;
+  border-radius: 10px;
+  background: rgba(229, 180, 83, 0.12);
+  color: #f2cf83;
+  font-weight: 650;
+  font-size: 0.9em;
+}

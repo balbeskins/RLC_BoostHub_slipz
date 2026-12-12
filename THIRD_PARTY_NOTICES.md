@@ -1,0 +1,54 @@
+# Third-party notices
+
+BoostHub is under the [BoostHub License](LICENSE), the `sdk/` folder under [MIT](sdk/LICENSE). The parts below
+are not BoostHub's own and keep their own licences.
+
+## In the release
+
+### Dear ImGui (in `RLCareerCore.dll`)
+
+BoostHub's BakkesMod plugin (`core/plugins/car-presets/bakkesmod/RLCareerCore.dll`) is built with Dear ImGui,
+compiled into the DLL. ImGui is taken from the `imgui_bm.zip` that comes with the BakkesMod SDK and unpacked into
+`bakkesmod/third_party/` at build time; it is not part of this repository.
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014-2020 Omar Cornut
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
+```
+
+The SDK ships ImGui 1.75. ImGui includes parts of the stb libraries by Sean Barrett (`imstb_truetype.h`, `imstb_rectpack.h`, `imstb_textedit.h`), which are public domain or MIT, at the user's choice. If the SDK updates ImGui, check the year line against its `LICENSE.txt`.
+
+### BakkesMod SDK (build time only)
+
+`RLCareerCore.dll` is compiled against the BakkesMod SDK (headers and `pluginsdk.lib`) from the builder's own
+BakkesMod install (`%APPDATA%\bakkesmod\bakkesmod\bakkesmodsdk`). No SDK file is part of this repository or of a
+release; the SDK's terms are those of the BakkesMod project (https://github.com/bakkesmodorg/BakkesModSDK).
+
+## Used at run time, not shipped
+
+- **RL Career Hub** (by STA & Elekid): BoostHub ships none of its code. The installer copies the RL Career Hub
+  you installed yourself and adds two lines that start BoostHub.
+- **rlbot** (MIT): the bot relay of the `bot-tuning` plugin runs on the Python and the `rlbot` package that come
+  with RL Career Hub; nothing of it is copied.
+- **BakkesMod**: BoostHub's BakkesMod plugin is loaded by your own BakkesMod.
+
+## Data
+
+- **World packs** built from Liquipedia data are CC-BY-SA 3.0 and credited inside each pack.
+- Community pictures in world packs carry their own free licence (CC0, CC-BY, CC-BY-SA or public domain), with
+  author and source in the pack.

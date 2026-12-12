@@ -1,0 +1,27 @@
+{{Infobox team
+|name=Nova Esports
+|image=Nova Esports logo.png
+|location=France
+|region=Europe
+|coach=[[Coachy]]
+|twitter=https://twitter.com/NovaEsports
+|created=2021-03-01
+}}
+'''Nova Esports''' is a made-up team for the tests of the pack builder.<ref>not a real team</ref>
+
+==Player Roster==
+===Active===
+{{ActiveSquad|
+{{SquadPlayer|id=Alpha|link=Alpha (player)|flag=fr|name=Alex Example|joindate=2024-01-10}}
+{{SquadPlayer|id=Bravo|flag=be|name=Ben Example|joindate=2024-01-10}}
+{{SquadPlayer|id=Charlie|flag=es|name=Carl Example|joindate=2025-06-01}}
+{{SquadPlayer|id=Delta|flag=de|name=Dan Example|role=Substitute|joindate=2025-06-01}}
+{{SquadPlayer|id=Coachy|flag=fr|role=Coach|joindate=2023-01-01}}
+}}
+===Former===
+{{Squad|status=former|
+{{SquadPlayer|id=Echo|flag=fr|joindate=2022-01-01|leavedate=2023-12-31}}
+}}
+
+==Results==
+{{Person|id=NotARosterRow}}

@@ -1,0 +1,312 @@
+{
+  "id": "y-social",
+  "name": "Y neu",
+  "version": "0.1.0",
+  "description": {
+    "de": "Y wird lebendig und bildschirmfüllend: Spieler, Fans und Medien reagieren auf Serien, Titel und Fehden, du postest selbst, forderst Profis zum 1v1 und antwortest im Ton, den du willst, mit echten Folgen bis zur Rivalität.",
+    "en": "Y comes alive, full screen: players, fans and media react to series, titles and feuds, you post yourself, challenge pros to a 1v1 and answer in the tone you want, with real consequences up to a rivalry."
+  },
+  "features": [
+    {
+      "de": "Y im Vollbild, im Look der Seite aus dem Spiel mit echten Spielerfotos: Für dich, Mitteilungen, Profil, Posten, rechts deine Rivalen und offene 1v1",
+      "en": "Y full screen, in the game's own site look with real player photos: For you, notifications, profile, post, your rivals and open 1v1s on the right"
+    },
+    {
+      "de": "Selbst posten mit dem Controller: Ansage, Herausforderung 1v1, Lob, Kritik oder Stimmung, an wen, in welchem Ton; der Text wird geschrieben, eigener Text geht auch",
+      "en": "Post with the controller: statement, 1v1 challenge, praise, criticism or mood, to whom, in which tone; the text is written for you, your own words work too"
+    },
+    {
+      "de": "«@zen komm 1v1» wird eine echte Herausforderung, und Profis fordern dich heraus: Annehmen oder Ablehnen direkt am Post",
+      "en": "\"@zen come 1v1\" becomes a real challenge, and pros challenge you: accept or decline right on the post"
+    },
+    {
+      "de": "Nach jeder Serie reagieren die Gegner passend zu eurer Beziehung; Rivalen und Erzfeinde sticheln härter, Medien berichten über Fehden",
+      "en": "After every series your opponents react according to your relation; rivals and nemeses jab harder, the media cover feuds"
+    },
+    {
+      "de": "Antworten unter jedem Post: schlichte Antworten, rechts kleine Marken, was sie bringen (+Fans, +Follower, −Coach, +Team, Rivalität); auch eigene Texte werden verstanden",
+      "en": "Answer under any post: plain answers with small chips on the right for what they do (+Fans, +Followers, −Coach, +Team, Rivalry); your own words are understood too"
+    },
+    {
+      "de": "Der Feed bleibt die Szene: Posts über dich etwa jeder vierte, mehr, wenn du kontrovers bist; harte Wortgefechte werden zu Fehden und Rivalitäten",
+      "en": "The feed stays the scene: about one post in four is about you, more when you are controversial; heated exchanges turn into feuds and rivalries"
+    },
+    {
+      "de": "Socials-Seite: ein grosser Feed zum Durchscrollen, Enter öffnet Y; Meiste Follower passt auf den Bildschirm",
+      "en": "Socials page: one big feed to scroll through, Enter opens Y; Most followed fits the screen"
+    },
+    {
+      "de": "Tausende Kombinationen pro Situation, kein Text wiederholt sich, auf Englisch oder Deutsch; «Post übersetzen» wie im Spiel",
+      "en": "Thousands of combinations per situation, no text repeats, in English or German; \"Translate post\" as in the game"
+    },
+    {
+      "de": "Content Creator der Szene (Twitch, YouTube, TikTok) reagieren auf dich: Siege gegen sie im Ranked, GC und SSL, Top 100, Titel und Awards, jeder in seinem Stil; du kannst antworten, und sie merken es sich",
+      "en": "Content creators of the scene (Twitch, YouTube, TikTok) react to you: wins against them in ranked, GC and SSL, the top 100, titles and awards, each in their own style; you can answer, and they remember it"
+    },
+    {
+      "de": "Optional: ein KI-Schreiber (Ollama lokal oder OpenAI-kompatibel) formuliert die Posts",
+      "en": "Optional: an AI writer (local Ollama or OpenAI-compatible) words the posts"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js",
+    "ywin.js"
+  ],
+  "styles": [
+    "style.css"
+  ],
+  "careers": [
+    "player"
+  ],
+  "defaultEnabled": true,
+  "provides": [
+    "social-feed",
+    "y-posts"
+  ],
+  "settings": [
+    {
+      "key": "frequency",
+      "type": "select",
+      "default": "normal",
+      "section": "y-social.sec.posts",
+      "label": {
+        "de": "Wie oft du auf Y erwähnt wirst",
+        "en": "How often you are tagged on Y"
+      },
+      "description": {
+        "de": "Nach Serien, Titeln und an ruhigen Tagen. Es gibt immer ein Tages- und Wochenlimit.",
+        "en": "After series, titles and on quiet days. There is always a daily and weekly limit."
+      },
+      "options": [
+        {
+          "value": "low",
+          "label": {
+            "de": "Selten",
+            "en": "Rarely"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "high",
+          "label": {
+            "de": "Oft",
+            "en": "Often"
+          }
+        }
+      ]
+    },
+    {
+      "key": "language",
+      "type": "select",
+      "default": "en",
+      "section": "y-social.sec.posts",
+      "label": {
+        "de": "Sprache der Posts",
+        "en": "Language of the posts"
+      },
+      "description": {
+        "de": "Die RL-Szene schreibt auf Y Englisch, wie die Posts des Spiels.",
+        "en": "The RL scene writes English on Y, like the game's own posts."
+      },
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "de": "Englisch",
+            "en": "English"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "de": "Deutsch",
+            "en": "German"
+          }
+        },
+        {
+          "value": "game",
+          "label": {
+            "de": "Wie das Spiel",
+            "en": "Like the game"
+          }
+        }
+      ]
+    },
+    {
+      "key": "hostility",
+      "type": "select",
+      "default": "normal",
+      "section": "y-social.sec.posts",
+      "label": {
+        "de": "Wie hart der Ton werden darf",
+        "en": "How harsh the tone may get"
+      },
+      "description": {
+        "de": "Trash Talk über das Spiel ja, Beleidigungen über echte Eigenschaften nie.",
+        "en": "Trash talk about the game yes, insults about real-world traits never."
+      },
+      "options": [
+        {
+          "value": "mild",
+          "label": {
+            "de": "Mild",
+            "en": "Mild"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "spicy",
+          "label": {
+            "de": "Scharf",
+            "en": "Spicy"
+          }
+        }
+      ]
+    },
+    {
+      "key": "replaceGame",
+      "type": "boolean",
+      "default": true,
+      "section": "y-social.sec.posts",
+      "label": {
+        "de": "Erwähnungen des Spiels neu schreiben",
+        "en": "Rewrite the game's own mentions"
+      },
+      "description": {
+        "de": "Posts des Spiels, die dich markieren, und die Reaktionen nach deinen Serien kommen aus dem neuen Textsystem.",
+        "en": "The game's posts that tag you, and the reactions after your series, come from the new text system."
+      }
+    },
+    {
+      "key": "scene",
+      "type": "boolean",
+      "default": true,
+      "section": "y-social.sec.posts",
+      "label": {
+        "de": "Mehr Szene im Feed",
+        "en": "More of the scene in the feed"
+      },
+      "description": {
+        "de": "Zusätzlich zu den Posts des Spiels: Resultate anderer Teams, das nächste Spiel, Transfers und Gerüchte, Ranked, Scrims, Streams, Clips, Reisen, Geburtstage, Gute-Besserung-Wünsche, Memes, Fans, Vereine und Medien. Lebhaft an Spieltagen, ruhig an leeren Tagen, höchstens 4 am Tag. Posts über dich bleiben etwa jeder vierte.",
+        "en": "On top of the game's own posts: other teams' results, the next match, transfers and rumours, ranked, scrims, streams, clips, travel, birthdays, get-well wishes, memes, fans, clubs and media. Lively on match days, quiet on empty days, at most 4 a day. Posts about you stay about one in four."
+      }
+    },
+    {
+      "key": "prompts",
+      "type": "boolean",
+      "default": true,
+      "section": "y-social.sec.replies",
+      "label": {
+        "de": "Hinweis mit Antwort-Knopf bei Erwähnungen",
+        "en": "Notification with a reply button when tagged"
+      }
+    },
+    {
+      "key": "consequences",
+      "type": "boolean",
+      "default": true,
+      "section": "y-social.sec.replies",
+      "label": {
+        "de": "Antworten haben Folgen",
+        "en": "Replies have consequences"
+      },
+      "description": {
+        "de": "Beziehungen zu Spielern, Fans und Trainer, dein Kopf, Follower, Fehden und 1v1-Herausforderungen.",
+        "en": "Relations with players, fans and the coach, your mind, followers, feuds and 1v1 challenges."
+      }
+    },
+    {
+      "key": "aiProvider",
+      "type": "select",
+      "default": "off",
+      "section": "y-social.sec.ai",
+      "label": {
+        "de": "KI-Schreiber",
+        "en": "AI writer"
+      },
+      "description": {
+        "de": "Schreibt Posts im Hintergrund neu. Das System entscheidet weiter, worum es geht. Bei Fehlern bleibt der Text des Textsystems.",
+        "en": "Rewrites posts in the background. The system still decides what they are about. On any error the text system's text stays."
+      },
+      "options": [
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "ollama",
+          "label": {
+            "de": "Ollama (lokal, gratis)",
+            "en": "Ollama (local, free)"
+          }
+        },
+        {
+          "value": "openai",
+          "label": {
+            "de": "OpenAI-kompatibel",
+            "en": "OpenAI-compatible"
+          }
+        }
+      ]
+    },
+    {
+      "key": "aiUrl",
+      "type": "text",
+      "default": "http://localhost:11434",
+      "section": "y-social.sec.ai",
+      "label": {
+        "de": "Adresse",
+        "en": "Address"
+      },
+      "description": {
+        "de": "Ollama: http://localhost:11434. OpenAI-kompatibel: die Basis-Adresse mit /v1.",
+        "en": "Ollama: http://localhost:11434. OpenAI-compatible: the base address with /v1."
+      }
+    },
+    {
+      "key": "aiModel",
+      "type": "text",
+      "default": "llama3.2",
+      "section": "y-social.sec.ai",
+      "label": {
+        "de": "Modell",
+        "en": "Model"
+      }
+    },
+    {
+      "key": "aiKey",
+      "type": "text",
+      "default": "",
+      "section": "y-social.sec.ai",
+      "label": {
+        "de": "API-Schlüssel",
+        "en": "API key"
+      },
+      "description": {
+        "de": "Nur für OpenAI-kompatibel. Wird nie ins Log geschrieben.",
+        "en": "Only for OpenAI-compatible. Never written to the log."
+      },
+      "secret": true
+    }
+  ]
+}

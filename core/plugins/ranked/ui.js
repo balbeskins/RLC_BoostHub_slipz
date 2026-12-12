@@ -1,0 +1,1862 @@
+"use strict";
+
+/**
+ * Ranked (game window): a "Ranked" section with "Play" (player careers) and "Leaderboards", player profiles,
+ * the result with the rank-up / rank-down animation, a home card and notices. Rank emblems are our own SVG.
+ */
+module.exports = function activate(ctx) {
+  const { h } = ctx.dom;
+  const L = (de, en) => ({ de, en });
+  const t = (x, vars) => ctx.t(x, vars);
+  const SECTION = "ranked";
+  const TAB_PLAY = "ranked.play";
+  const TAB_BOARDS = "ranked.boards";
+  const MODES = [1, 2, 3];
+  const MODE = { 1: "1v1", 2: "2v2", 3: "3v3" };
+  const MODE_NAME = { 1: L("Duell", "Duel"), 2: L("Doppel", "Doubles"), 3: L("Standard", "Standard") };
+
+  // ------------------------------------------------------------------ ranks and emblems (our own drawing)
+
+  const FAMILY = ["bronze", "bronze", "bronze", "silver", "silver", "silver", "gold", "gold", "gold", "platinum", "platinum", "platinum", "diamond", "diamond", "diamond", "champion", "champion", "champion", "gc", "gc", "gc", "ssl"];
+  const FAMILY_NAME = {
+    bronze: L("Bronze", "Bronze"),
+    silver: L("Silber", "Silver"),
+    gold: L("Gold", "Gold"),
+    platinum: L("Platin", "Platinum"),
+    diamond: L("Diamant", "Diamond"),
+    champion: L("Champion", "Champion"),
+    gc: L("Grand Champion", "Grand Champion"),
+    ssl: L("Supersonic Legend", "Supersonic Legend"),
+  };
+  const COLORS = {
+    bronze: ["#c98b5a", "#7a4a2a"],
+    silver: ["#d9e0e7", "#7d8893"],
+    gold: ["#f3cf6b", "#a8781f"],
+    platinum: ["#8fe6e0", "#2f8f95"],
+    diamond: ["#8fb4ff", "#3459c9"],
+    champion: ["#c79bff", "#6a35c2"],
+    gc: ["#ff8a80", "#b0262a"],
+    ssl: ["#ffffff", "#9aa6b8"],
+    none: ["#5b616c", "#2b2f36"],
+  };
+  const ROMAN = ["I", "II", "III", "IV"];
+  const rankLabel = (tier, div, withDiv = true) => {
+    if (tier == null || tier < 0) return t(L("Nicht platziert", "Unranked"));
+    const fam = FAMILY[tier];
+    if (fam === "ssl") return t(FAMILY_NAME.ssl);
+    const step = tier % 3;
+    const name = `${t(FAMILY_NAME[fam])} ${ROMAN[step]}`;
+    return withDiv && div ? `${name} · Div ${ROMAN[div - 1]}` : name;
+  };
+  // ------------------------------------------------------------------ our pictures (core/assets)
+  /** the URL of one of our pictures, "" when the core has none (then the drawn version shows) */
+  const art = (file) => {
+    try {
+      return typeof ctx.ui.asset === "function" ? ctx.ui.asset(file) || "" : "";
+    } catch (e) {
+      return "";
+    }
+  };
+  const cssUrl = (u) => `url("${String(u).replace(/["\\\n]/g, (c) => (c === "\n" ? "" : `\\${c}`))}")`;
+  /** a picture as a background under a dark gradient (text on top stays readable) */
+  const artBg = (file, shade) => {
+    const u = art(file);
+    return u ? { backgroundImage: `${shade}, ${cssUrl(u)}` } : null;
+  };
+  // the rank families and their pictures (ranks/*.png, 256 px): the steps I-III are drawn under them
+  const RANK_ART = { none: "unranked", bronze: "bronze", silver: "silver", gold: "gold", platinum: "platinum", diamond: "diamond", champion: "champion", gc: "grand-champion", ssl: "supersonic-legend" };
+  /** the step I-III of a rank as small chevrons under the picture (dots when the emblem is small) */
+  function stepMarks(fam, step, px) {
+    const n = step + 1;
+    const hi = COLORS[fam][0];
+    const el = h("span", { class: "rk-emb-step", "aria-hidden": "true" });
+    if (px >= 48) {
+      const hgt = Math.max(7, Math.round(px * 0.1));
+      const w = Math.round(hgt * 1.7);
+      let marks = "";
+      for (let i = 0; i < n; i++) marks += `<path d="M${i * 16 + 2} 9l6-6 6 6" fill="none" stroke="${hi}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      el.innerHTML = `<svg viewBox="0 0 ${n * 16} 11" width="${w * n}" height="${hgt}">${marks}</svg>`;
+    } else {
+      let dots = "";
+      for (let i = 0; i < n; i++) dots += `<circle cx="${i * 6 + 3}" cy="3" r="2.1" fill="${hi}"/>`;
+      el.innerHTML = `<svg viewBox="0 0 ${n * 6} 6" width="${n * 6}" height="6">${dots}</svg>`;
+    }
+    return el;
+  }
+  /** a rank emblem: our picture of the family (crisp up to 128 px) and the step; the drawn crest without it */
+  function emblem(tier, size = 40, extra) {
+    const fam = tier == null || tier < 0 ? "none" : FAMILY[tier];
+    const url = art(`ranks/${RANK_ART[fam]}.png`);
+    if (!url) return drawnEmblem(tier, size, extra);
+    const px = Math.min(128, Math.round(size));
+    const step = fam === "none" || fam === "ssl" ? -1 : tier % 3;
+    const el = h(
+      "span",
+      { class: ["rk-emb", "art", fam, extra] },
+      h("img", {
+        class: "rk-emb-img",
+        src: url,
+        alt: "",
+        width: px,
+        height: px,
+        draggable: "false",
+        decoding: "async",
+        // the picture is missing: the drawn crest instead
+        onerror: () => {
+          const d = drawnEmblem(tier, size, extra);
+          if (typeof el.replaceWith === "function") el.replaceWith(d);
+        },
+      }),
+      // the step under the picture; tiny emblems inside a line of text have the rank name beside them
+      step >= 0 && px >= 24 ? stepMarks(fam, step, px) : null
+    );
+    return el;
+  }
+  let gid = 0;
+  /** the drawn rank emblem: a faceted crest in the family's colours, one to three chevrons for the step, a star for SSL */
+  function drawnEmblem(tier, size = 40, extra) {
+    const fam = tier == null || tier < 0 ? "none" : FAMILY[tier];
+    const [hi, lo] = COLORS[fam];
+    const step = tier == null || tier < 0 ? -1 : fam === "ssl" ? 3 : tier % 3;
+    const id = `rk-g${++gid}`;
+    const top = fam === "gc" || fam === "ssl" || fam === "champion";
+    let marks = "";
+    if (fam === "ssl") marks = `<path d="M32 17l4.2 8.6 9.4 1.3-6.8 6.6 1.6 9.4L32 38.5l-8.4 4.4 1.6-9.4-6.8-6.6 9.4-1.3z" fill="#fff" stroke="${lo}" stroke-width="1.2"/>`;
+    else
+      for (let i = 0; i <= step; i++) {
+        const y = 40 - i * 8;
+        marks += `<path d="M21 ${y}l11-7 11 7" fill="none" stroke="rgba(255,255,255,.92)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+    const wings = top ? `<path d="M8 22l-5 6 7 2-3 7 9-4M56 22l5 6-7 2 3 7-9-4" fill="${hi}" opacity=".75"/>` : "";
+    const crown = fam === "gc" || fam === "ssl" ? `<path d="M22 9l4 5 6-7 6 7 4-5-1 8H23z" fill="${hi}" stroke="${lo}" stroke-width="1"/>` : "";
+    const svg = `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hi}"/><stop offset="1" stop-color="${lo}"/></linearGradient></defs>${wings}<path d="M32 6l20 9v17c0 12-9 21-20 26C21 53 12 44 12 32V15z" fill="url(#${id})" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/><path d="M32 10l16 7v15c0 9.5-7 17-16 21.5" fill="rgba(255,255,255,.12)"/>${crown}${marks}</svg>`;
+    const el = h("span", { class: ["rk-emb", fam, extra] });
+    el.innerHTML = svg;
+    return el;
+  }
+
+  // ------------------------------------------------------------------ words
+
+  const ERR = {
+    career: L("Ranked spielst du in einer Spieler-Karriere.", "You play ranked in a player career."),
+    mode: L("Diesen Modus gibt es nicht.", "No such mode."),
+    start: L("Wähle zuerst deinen Start-Rang.", "Pick your start rank first."),
+    match: L("Gerade läuft ein Match.", "A match is running."),
+    busy: L("Dieses Spiel läuft schon in Rocket League.", "This game is already running in Rocket League."),
+    none: L("Kein Spiel in der Queue.", "No game in the queue."),
+    simCap: L("Für heute sind alle schnellen Simulationen aufgebraucht. Spiel in Rocket League oder morgen wieder.", "No quick sims left today. Play in Rocket League, or again tomorrow."),
+    off: L("Spielen in Rocket League ist in den Einstellungen aus.", "Playing in Rocket League is off in the settings."),
+    freeAgency: L("Ohne Team startet das Spiel keine Matches in Rocket League. Simuliere oder finde zuerst ein Team.", "Without a team the game starts no matches in Rocket League. Simulate, or find a team first."),
+    club: L("Ohne Team startet das Spiel keine Matches in Rocket League.", "Without a team the game starts no matches in Rocket League."),
+    game: L("Diese Spielversion lässt Ranked nicht in Rocket League starten. Schnell simulieren geht.", "This game version does not let ranked start in Rocket League. Quick sim works."),
+    bots: L("1v1 und 2v2 brauchen die Community-Bots (Setup, Bots installieren). Bis dahin: simulieren.", "1v1 and 2v2 need the community bots (Setup, install bots). Until then: simulate."),
+    player: L("Diesen Spieler gibt es nicht mehr.", "This player is gone."),
+    signed: L("Er ist jetzt Profi.", "He is a pro now."),
+    manager: L("Nur als Manager.", "Managers only."),
+    full: L("Dein Kader ist voll.", "Your roster is full."),
+    open: L("Er ist schon eingeladen.", "He is already invited."),
+    trials: L("Höchstens drei Probetrainings gleichzeitig.", "At most three trials at a time."),
+    "ranked:off": L("Ranked ist in dieser Karriere aus.", "Ranked is off in this career."),
+    locked: L("Ranked-Matches können nach dem Finden nicht abgebrochen werden.", "Ranked matches cannot be cancelled once found."),
+  };
+  const errText = (code) => t(ERR[code] || L("Das ging nicht.", "That did not work.")) ;
+  const REGION = { eu: "EU", na: "NA", sam: "SAM", mena: "MENA", oce: "OCE", apac: "APAC", ssa: "SSA" };
+  // numbers like the game and the other screens: 1,437
+  const fmt = (n) => (n == null || !Number.isFinite(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"));
+  const pos = (n) => (n == null ? "–" : `#${fmt(n)}`);
+  const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "±0");
+
+  const snap = () => ctx.game.snapshot() || {};
+  const compact = () => {
+    const s = snap();
+    const c = s.rlcCore && s.rlcCore.plugins && s.rlcCore.plugins[ctx.id];
+    return c && c.ready ? c : null;
+  };
+  const isPlayer = () => {
+    const c = compact();
+    return !!c && c.player;
+  };
+
+  // ------------------------------------------------------------------ calls
+
+  async function call(action, payload, quiet) {
+    try {
+      const r = await ctx.invoke(action, payload);
+      if (r && r.ok === false) {
+        if (!quiet) ctx.ui.toast(errText(r.error), "error");
+        return null;
+      }
+      return r;
+    } catch (e) {
+      const m = e && e.message ? e.message : String(e);
+      if (!quiet) ctx.ui.toast(ERR[m] ? errText(m) : m, "error");
+      return null;
+    }
+  }
+  async function refresh() {
+    try {
+      await ctx.game.refresh();
+    } catch (e) {
+      /* the next snapshot brings it */
+    }
+    loadPlay();
+    loadBoards();
+  }
+
+  // ------------------------------------------------------------------ play
+
+  let playHost = null;
+  let playView = null;
+  let playLoading = false;
+
+  function loadPlay() {
+    if (!playHost || playLoading) return;
+    playLoading = true;
+    ctx
+      .invoke("view")
+      .then(
+        (v) => {
+          playView = v;
+          drawPlay();
+        },
+        (e) => {
+          playView = { error: e && e.message };
+          drawPlay();
+        }
+      )
+      .finally(() => {
+        playLoading = false;
+      });
+  }
+  function drawPlay() {
+    if (!playHost || !playHost.isConnected) return;
+    ctx.dom.keepFocus(playHost, () => {
+      playHost.textContent = "";
+      playHost.append(playPage(playView));
+    });
+  }
+
+  function playPage(v) {
+    if (!v) return h("div", { class: "rk-page" }, h("p", { class: "rk-note" }, t(L("Lädt …", "Loading …"))));
+    if (v.error) return h("div", { class: "rk-page" }, h("p", { class: "rk-note" }, errText(v.error)));
+    if (v.career !== "player") return h("div", { class: "rk-page" }, h("p", { class: "rk-note" }, t(L("Als Manager hast du keinen eigenen Ranked-Account. Die Ranglisten und das Scouting stehen dir offen.", "As a manager you have no ranked account of your own. The leaderboards and scouting are open to you."))));
+    if (!v.started) return startPage(v);
+    if (v.pending) return h("div", { class: "rk-page" }, matchPanel(v));
+    return h(
+      "div",
+      { class: "rk-page" },
+      dayBar(v),
+      v.invites.length ? invitesPanel(v) : null,
+      h("div", { class: "rk-modes" }, MODES.map((m) => modeCard(v, m))),
+      h("div", { class: "rk-cols" }, logPanel(v), seasonsPanel(v))
+    );
+  }
+
+  function startPage(v) {
+    const pick = async (tier) => {
+      const r = await call("start", { tier });
+      if (r) refresh();
+    };
+    const opt = (tier, label, hint, key) =>
+      h("button", { class: "rlc-ov-opt", "data-focus-key": `ranked/start/${key}`, onclick: () => pick(tier) }, h("b", null, label), h("small", null, hint));
+    return h(
+      "div",
+      { class: "rk-page" },
+      h(
+        "div",
+        { class: "rlc-card rk-start" },
+        h("div", { class: "rk-kicker" }, t(L("Ranked", "Ranked"))),
+        h("h2", null, t(L("Wo fängst du an?", "Where do you start?"))),
+        h("p", { class: "rk-note" }, t(L("Wähle deinen Start-Rang. Danach spielst du in jedem Modus {n} Platzierungsspiele, bevor dein Rang sichtbar wird.", "Pick your start rank. Then you play {n} placement matches in each mode before your rank shows."), { n: v.placements })),
+        h(
+          "div",
+          { class: "rlc-ov-opts rk-start-opts" },
+          opt("skill", t(L("Nach meinem Können", "By my skill")), t(L("Etwa {r} in 2v2, aus deinem Rating.", "About {r} in 2v2, from your rating."), { r: rankLabel(rankOfMmr(v.starts[2], 2), 0, false) }), "skill"),
+          opt(12, rankLabel(12, 0, false), t(L("Ruhiger Einstieg", "A gentle start")), "d1"),
+          opt(15, rankLabel(15, 0, false), t(L("Wie viele Profis privat", "Like many pros in private")), "c1"),
+          opt(18, rankLabel(18, 0, false), t(L("Direkt oben mitspielen", "Straight into the top")), "gc1")
+        )
+      )
+    );
+  }
+  // the ladder's bounds (rating.js BOUNDS), for the start choice only
+  const BOUNDS_TEAM = [0, 160, 225, 290, 350, 410, 470, 530, 590, 655, 715, 775, 835, 915, 995, 1075, 1195, 1315, 1435, 1575, 1715, 1860];
+  const BOUNDS_SOLO = BOUNDS_TEAM.map((x, i) => (i === 0 ? 0 : 150 + (i - 1) * 60));
+  const rankOfMmr = (mmr, mode) => {
+    const b = mode === 1 ? BOUNDS_SOLO : BOUNDS_TEAM;
+    let i = 0;
+    while (i < b.length - 1 && mmr >= b[i + 1]) i++;
+    return i;
+  };
+
+  function dayBar(v) {
+    const simsLeft = Math.max(0, v.simCap - v.sims);
+    return h(
+      "div",
+      { class: "rk-day" },
+      h("span", { class: "rk-day-v" }, h("b", null, String(v.games)), t(v.games === 1 ? L("Spiel heute", "game today") : L("Spiele heute", "games today"))),
+      h("span", { class: ["rk-day-v", v.games >= v.limit ? "warn" : ""] }, t(L("Grenze {n}", "Limit {n}"), { n: v.limit })),
+      h("span", { class: "rk-day-v" }, h("b", null, String(simsLeft)), t(simsLeft === 1 ? L("Simulation übrig", "sim left") : L("Simulationen übrig", "sims left"))),
+      v.fatigue != null ? h("span", { class: ["rk-day-v", v.fatigue >= 65 ? "warn" : ""] }, t(L("Müdigkeit {n}", "Fatigue {n}"), { n: v.fatigue })) : null,
+      v.warn === "burnout"
+        ? h("span", { class: "rlc-chip bad" }, t(L("Burnout droht: mach eine Pause", "Burnout ahead: take a break")))
+        : v.warn === "tired"
+        ? h("span", { class: "rlc-chip warn" }, t(L("Du bist müde: jedes Spiel kostet mehr", "You are tired: every game costs more")))
+        : null
+    );
+  }
+
+  function invitesPanel(v) {
+    return h(
+      "div",
+      { class: "rlc-card rk-invites" },
+      v.invites.map((x) =>
+        h(
+          "div",
+          { class: "rk-inv" },
+          h("span", null, ctx.icon ? ctx.icon("users", 16) : null, t(L("{name} fragt, ob du 2v2 spielst.", "{name} asks if you want to play 2v2."), { name: x.name })),
+          h("button", { class: "rlc-btn small gold", "data-focus-key": `ranked/invite/${x.pid}`, onclick: () => queue(2, x.pid, v.rl && v.rl[2] && v.rl[2].ok ? "rl" : "sim") }, t(L("Zusammen spielen", "Play together")))
+        )
+      )
+    );
+  }
+
+  function modeCard(v, mode) {
+    const m = v.modes[mode] || {};
+    const placed = m.placement && m.placement.done;
+    const tier = placed ? m.tier : -1;
+    const toNext = placed && m.next != null && m.lo != null ? Math.max(0, Math.min(1, (m.mmr - m.lo) / Math.max(1, m.next - m.lo))) : 0;
+    const rl = (v.rl && v.rl[mode]) || { ok: false, why: "game" };
+    const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
+    // the mode's picture (subject in the middle and right) under a dark veil: the emblem and the text stay readable
+    const bg = artBg(`ranked/mode-${MODE[mode]}.jpg`, "radial-gradient(ellipse 70% 60% at 50% 32%, rgba(10,12,16,.35), rgba(10,12,16,.7) 70%), linear-gradient(180deg, rgba(10,12,16,.25) 0%, rgba(10,12,16,.72) 48%, rgba(10,12,16,.94) 100%)");
+    return h(
+      "div",
+      { class: ["rlc-card", "rk-mode", bg ? "art" : ""], style: bg || undefined },
+      h("div", { class: "rk-mode-h" }, h("b", null, MODE[mode]), h("small", null, t(MODE_NAME[mode]))),
+      h("div", { class: "rk-mode-e" }, emblem(tier, 128)),
+      h("div", { class: "rk-mode-r" }, placed ? rankLabel(m.tier, m.div) : m.mmr == null ? t(L("Noch nicht gespielt", "Not played yet")) : t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: m.placement.played, b: m.placement.of })),
+      placed ? h("div", { class: "rk-bar" }, h("i", { style: { width: `${Math.round(toNext * 100)}%` } })) : m.mmr != null ? h("div", { class: "rk-pips" }, [...Array(m.placement.of).keys()].map((i) => h("i", { class: i < m.placement.played ? "on" : "" }))) : null,
+      h(
+        "div",
+        { class: "rk-mode-s" },
+        placed ? h("span", null, h("b", null, fmt(m.mmr)), " MMR") : null,
+        placed ? h("span", null, h("b", null, pos(m.pos)), t(L(" weltweit", " worldwide"))) : null,
+        placed && m.regionPos ? h("span", null, h("b", null, pos(m.regionPos)), ` ${REGION[m.region] || ""}`) : null,
+        m.mmr != null ? h("span", null, `${m.w}-${m.l}`) : null,
+        m.streak ? h("span", { class: m.streak > 0 ? "up" : "down" }, m.streak > 0 ? many(m.streak, L("{n} Sieg in Folge", "{n} win in a row"), L("{n} Siege in Folge", "{n} wins in a row")) : many(-m.streak, L("{n} Niederlage in Folge", "{n} loss in a row"), L("{n} Niederlagen in Folge", "{n} losses in a row"))) : null,
+        placed && m.peak ? h("span", { class: "rk-faint" }, t(L("Bestwert {n}", "Peak {n}"), { n: fmt(m.peak) })) : null
+      ),
+      // how you play is chosen here, before the search (like the game: the queue button starts the search):
+      // "Suchen" plays it in Rocket League; the quick sim is the smaller choice with its daily cap
+      h(
+        "div",
+        { class: "rk-mode-go" },
+        h("button", { class: "rlc-btn gold", "data-focus-key": `ranked/queue/${mode}`, disabled: !rl.ok, onclick: () => queue(mode, null, "rl") }, ctx.icon ? ctx.icon("play", 16) : null, t(L("Suchen", "Queue"))),
+        h("button", { class: "rlc-btn small rk-mode-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0, onclick: () => queue(mode, null, "sim") }, ctx.icon ? ctx.icon("forward", 14) : null, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
+        !rl.ok ? h("small", { class: "rk-mode-why" }, errText(rl.why)) : null
+      )
+    );
+  }
+
+  // ------------------------------------------------------------------ the match screen (ours, over the game's)
+  //
+  // Like real ranked: how you play (Rocket League or the quick sim) is chosen on the mode card, before the search.
+  // searching (at least 5 s, the queue clock runs; the only step that can be left: button, Back, Esc, Circle) ->
+  // match found (both sides: name, rank, MMR, region, org or free agent, win chance, +/- MMR; a countdown, then
+  // it starts by itself; no way out any more) -> loading (the game's own progress, read from its window) -> live in
+  // Rocket League -> our result screen. Loading and live have no buttons at all: a controller mashed in the hub
+  // window cannot hit anything there. The only way out of a found match is a real failure (the launch failed, or
+  // the game ended without a result): then "start again" or, as a last resort, the sim (it counts). For that the
+  // game's own cancel (window.hub.cancelPlay) still runs inside, never offered to the user.
+
+  /** a card window of the game (the picture it renders for Rocket League): no screens of ours there */
+  const isCard = () => typeof location !== "undefined" && /[?&]card=/.test(String(location.search || ""));
+  const many = (n, one, more) => t(Number(n) === 1 ? one : more, { n });
+  const orgOf = (e) => (e.org ? e.org : t(L("Free Agent", "Free agent")));
+  const regionOf = (e) => REGION[e.region] || "";
+
+  let ms = null; // { o, stage, v, busy, t0, until, timer, refs, err, errAt, cdUntil, cdTotal, cancelling, locking, closing }
+  // the buttons of the error screen only count a moment after it opened (a button pressed over and over, e.g. a
+  // controller while Rocket League closes, never starts or simulates by accident)
+  const ARM_MS = 1200;
+
+  async function freshView() {
+    try {
+      const v = await ctx.invoke("view");
+      playView = v;
+      drawPlay();
+      return v;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const howOf = (p) => (p && p.how === "sim" ? "sim" : "rl");
+  /** the countdown of the match-found screen: then Rocket League starts (or the sim runs) by itself */
+  function armCountdown() {
+    if (!ms) return;
+    const v = ms.v || {};
+    const p = v.pending;
+    const secs = p ? Number(p.autoStart) || 0 : 0;
+    const rl = p && v.rl && v.rl[p.mode];
+    if (ms.stage === "found" && secs > 0 && p && !p.started && (howOf(p) === "sim" || (rl && rl.ok))) {
+      ms.cdTotal = secs * 1000;
+      ms.cdUntil = Date.now() + ms.cdTotal;
+    } else ms.cdUntil = null;
+  }
+  /** the step a queued match is in (after a window reload, from the play page) */
+  function stageOf(v) {
+    const p = v && v.pending;
+    if (!p) return null;
+    if (p.started) return hubLoad().phase === "inmatch" ? "live" : "loading";
+    if (p.failed) return "error";
+    return p.found ? "found" : "search";
+  }
+  /** the search time of the queue: from the main part (the ladder position, the hour), at least 5 s */
+  const waitOf = (v) => Math.max(5000, Number(v && v.pending && v.pending.wait) || 5000 + Math.floor(Math.random() * 4000));
+  function openMatch(stage, v, err) {
+    if (isCard()) return;
+    if (ms) {
+      const was = ms.stage;
+      ms.stage = stage;
+      if (v) ms.v = v;
+      if (err !== undefined) ms.err = err;
+      if (stage === "error" && was !== "error") ms.errAt = Date.now();
+      if (stage !== "found") ms.cdUntil = null;
+      else if (was === "search") armCountdown();
+      // only the search can be left by "back": the screen is opened again without that way out when it ends
+      if ((was === "search") !== (stage === "search")) mountOverlay();
+      else drawMatch();
+      return;
+    }
+    const now = Date.now();
+    ms = { stage, v, busy: false, t0: now, until: now + waitOf(v), timer: null, refs: {}, err: err || null, errAt: stage === "error" ? now : 0 };
+    armCountdown();
+    mountOverlay();
+    ms.timer = setInterval(tickMatch, 150);
+  }
+  /**
+   * Our screen above everything. While searching it can be dismissed ("back", Esc, Circle, the X): that leaves
+   * the queue. From "match found" on it cannot: back does nothing there.
+   */
+  function mountOverlay() {
+    const self = ms;
+    const old = self.o;
+    const searching = self.stage === "search";
+    const o = ctx.ui.overlay({
+      kind: "full",
+      className: "rk-ms-ov",
+      dismiss: searching,
+      render: (body) => drawMatchInto(body),
+      onClose: () => {
+        // an overlay that was swapped for a new one, or a screen that is already gone
+        if (ms !== self || self.o !== o) return;
+        if (self.timer) clearInterval(self.timer);
+        ms = null;
+        // "back" while searching: leave the queue
+        if (!self.closing && self.stage === "search" && !self.locking) leaveQueue();
+      },
+    });
+    self.o = o;
+    if (old) old.close(null);
+  }
+  function closeMatch() {
+    if (ms) {
+      ms.closing = true;
+      if (ms.o) ms.o.close(null);
+      if (ms && ms.timer) clearInterval(ms.timer);
+    }
+    ms = null;
+  }
+  function drawMatch() {
+    if (ms && ms.o) ms.o.update();
+  }
+
+  /** the game's own launch progress (its loading screen keeps counting under ours) */
+  function hubLoad() {
+    const g = ctx.game;
+    const S = g.snapshot() || {};
+    const st = S.matchStatus || null;
+    let pct = null;
+    let label = null;
+    try {
+      const lv = g.get("loadValue");
+      const ln = g.get("loadNow");
+      if (typeof lv === "function" && typeof ln === "function") pct = Number(lv(ln()));
+    } catch (e) {
+      pct = null;
+    }
+    try {
+      const lb = g.get("loadBar");
+      const steps = g.get("LOAD_STEPS");
+      const tl = g.get("tl");
+      const s = lb && steps ? steps[lb.step] : null;
+      if (s) label = typeof tl === "function" ? tl(s.label) : s.label;
+    } catch (e) {
+      label = null;
+    }
+    return { phase: st ? st.phase : null, msg: st ? st.msg : null, pct: Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : null, label };
+  }
+
+  function tickMatch() {
+    if (!ms) return;
+    const r = ms.refs;
+    if (ms.stage === "search") {
+      if (r.clock) r.clock.textContent = clock(Date.now() - ms.t0);
+      if (Date.now() >= ms.until && !ms.locking) lockFound();
+      return;
+    }
+    if (ms.stage === "found") {
+      if (!ms.cdUntil || ms.busy) return;
+      const left = ms.cdUntil - Date.now();
+      if (r.cdNum) r.cdNum.textContent = String(Math.max(0, Math.ceil(left / 1000)));
+      if (r.cdFill) r.cdFill.style.width = `${Math.max(0, Math.min(100, (left / ms.cdTotal) * 100)).toFixed(1)}%`;
+      if (left <= 0) {
+        ms.cdUntil = null;
+        startNow();
+      }
+      return;
+    }
+    if (ms.stage !== "loading" && ms.stage !== "live") return;
+    const x = hubLoad();
+    if (x.phase === "error" && !ms.busy) {
+      openMatch("error", null, x.msg || t(L("Das Spiel konnte nicht starten.", "The game could not start.")));
+      return;
+    }
+    if (x.phase === "inmatch" && ms.stage === "loading") {
+      openMatch("live");
+      return;
+    }
+    if (ms.stage === "loading") {
+      if (r.fill && x.pct != null) r.fill.style.width = `${x.pct.toFixed(1)}%`;
+      if (r.pct && x.pct != null) r.pct.textContent = `${Math.floor(x.pct)}%`;
+      if (r.step) r.step.textContent = x.label || t(L("Wird vorbereitet", "Getting ready"));
+      if (r.msg) r.msg.textContent = x.msg || "";
+    }
+  }
+  const clock = (ms0) => {
+    const s = Math.max(0, Math.floor(ms0 / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+
+  // the match-found screen is laid out like the game's Kick Off screen: you on the left, the opponents on the right,
+  // two big cards with a few facts about each player, the VS and the stakes in the middle, a big start at the bottom
+  const shortCount = (n) => (n >= 1e6 ? `${(Math.round(n / 1e5) / 10).toString()}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+  const recOf = (r) => (Array.isArray(r) && r[0] + r[1] > 0 ? `${r[0]}:${r[1]}` : "–");
+  const streakShort = (n) => (!n ? "–" : n > 0 ? t(L("{n} S", "{n} W"), { n }) : t(L("{n} N", "{n} L"), { n: -n }));
+  function statRow(items) {
+    return h("div", { class: "rk-pb-stats" }, items.map(([k, v, cls]) => h("div", { class: ["rk-pb-stat", cls || ""] }, h("small", null, k), h("b", null, v))));
+  }
+  function playerBlock(e, role, big) {
+    const placed = e.tier != null && e.tier >= 0;
+    const rankText = placed ? rankLabel(e.tier, 0, false) : e.placement ? t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: e.placement.played, b: e.placement.of }) : t(L("Nicht platziert", "Unranked"));
+    const third =
+      role === "me"
+        ? [t(L("Serie", "Streak")), streakShort(e.streak), e.streak > 0 ? "up" : e.streak < 0 ? "down" : ""]
+        : [role === "opp" ? t(L("Gegen dich", "Vs you")) : t(L("Zusammen", "Together")), recOf(e.rec)];
+    const stats = statRow([["MMR", fmt(e.mmr)], [t(L("Bestwert", "Peak")), e.peak != null ? fmt(e.peak) : "–"], third]);
+    const tags = h(
+      "div",
+      { class: "rk-pb-tags" },
+      regionOf(e) ? h("i", null, regionOf(e)) : null,
+      h("i", { class: e.org ? "org" : "fa" }, orgOf(e)),
+      e.kind === "p" && e.age ? h("i", null, t(L("{n} Jahre", "{n} yrs"), { n: e.age })) : null,
+      e.kind === "c" && e.creator && e.creator.followers ? h("i", null, t(L("{n} Follower", "{n} followers"), { n: shortCount(e.creator.followers) })) : null
+    );
+    let extra = null;
+    if (role === "me" && Array.isArray(e.hist) && e.hist.length) extra = h("div", { class: "rk-pb-x" }, h("span", null, t(L("Form", "Form"))), h("span", { class: "rk-pb-form" }, e.hist.slice(0, 5).map((x) => h("i", { class: x ? "w" : "l" }))));
+    else if (role !== "me" && e.trend) extra = h("div", { class: ["rk-pb-x", e.trend > 0 ? "up" : "down"] }, t(e.trend > 0 ? L("▲ {n} MMR zuletzt", "▲ {n} MMR lately") : L("▼ {n} MMR zuletzt", "▼ {n} MMR lately"), { n: Math.abs(e.trend) }));
+    else if (role !== "me" && e.games != null) extra = h("div", { class: "rk-pb-x" }, many(e.games, L("{n} Spiel diese Saison", "{n} game this season"), L("{n} Spiele diese Saison", "{n} games this season")));
+    return h(
+      "div",
+      { class: ["rk-pb", big ? "big" : "row", e.kind === "p" ? "pro" : e.kind === "c" ? "creator" : "", role] },
+      h("div", { class: "rk-pb-e" }, emblem(placed ? e.tier : -1, big ? 124 : 76)),
+      h("div", { class: "rk-pb-t" }, h("b", { class: "rk-pb-n" }, e.name || "?"), h("span", { class: "rk-pb-r" }, rankText), tags),
+      stats,
+      extra
+    );
+  }
+  function ghostBlock(big) {
+    return h("div", { class: ["rk-pb", big ? "big" : "row", "ghost"] }, h("div", { class: "rk-pb-e" }, emblem(-1, big ? 124 : 76)), h("div", { class: "rk-pb-t" }, h("b", { class: "rk-pb-n" }, "?"), h("span", { class: "rk-pb-r" }, "···")));
+  }
+  function sideCard(side, title, sub, blocks) {
+    return h("div", { class: ["rk-sd", side, blocks.length > 1 ? "team" : "solo"] }, h("div", { class: "rk-sd-h" }, h("b", null, title), sub ? h("small", null, sub) : null), h("div", { class: "rk-sd-b" }, blocks));
+  }
+
+  function vsBlock(p, hidden) {
+    const me = p.me || { name: t(L("Du", "You")), mmr: p.userMmr, tier: -1, kind: "u" };
+    const big = p.mode === 1;
+    const avg = (list) => Math.round(list.reduce((a, e) => a + (Number(e.mmr) || 0), 0) / Math.max(1, list.length));
+    const mineList = [me, ...p.mates];
+    const mine = sideCard("mine", t(big ? L("Du", "You") : L("Dein Team", "Your team")), big ? null : t(L("Ø {n} MMR", "avg {n} MMR"), { n: fmt(avg(mineList)) }), [playerBlock(me, "me", big), ...p.mates.map((e) => playerBlock(e, "mate", big))]);
+    const theirs = sideCard(
+      "theirs",
+      t(L("Gegner", "Opponents")),
+      hidden || big ? null : t(L("Ø {n} MMR", "avg {n} MMR"), { n: fmt(avg(p.opps)) }),
+      hidden ? p.opps.map(() => ghostBlock(big)) : p.opps.map((e) => playerBlock(e, "opp", big))
+    );
+    return h(
+      "div",
+      { class: ["rk-ms-vs", hidden ? "searching" : ""] },
+      mine,
+      h(
+        "div",
+        { class: "rk-ms-mid" },
+        h("b", { class: "rk-ms-vs-t" }, "VS"),
+        hidden
+          ? null
+          : [
+              h("div", { class: "rk-ms-chance" }, h("span", null, t(L("Siegchance", "Win chance"))), h("b", null, `${p.chance}%`)),
+              h("div", { class: "rk-ms-cbar" }, h("i", { style: { width: `${Math.max(4, Math.min(96, p.chance))}%` } })),
+              h("div", { class: "rk-ms-stakes" }, h("span", { class: "up" }, `${sign(p.winGain)}`), h("small", null, "MMR"), h("span", { class: "down" }, `${sign(p.lossCost)}`)),
+              p.air ? h("div", { class: "rk-ms-air" }, t(L("Dünne Luft an der Spitze: Siege bringen weniger, Niederlagen kosten mehr.", "Thin air at the top: wins bring less, losses cost more."))) : null,
+            ],
+        h("div", { class: "rk-ms-mode" }, `${MODE[p.mode]} · ${t(MODE_NAME[p.mode])}`)
+      ),
+      theirs
+    );
+  }
+
+  /** the search radar: our picture, turning slowly (still in the performance mode); drawn rings without it */
+  function radar(small) {
+    const u = art("ranked/searching.png");
+    if (u) return h("div", { class: ["rk-search-art", small ? "small" : ""] }, h("img", { src: u, alt: "", draggable: "false", decoding: "async" }));
+    return h("div", { class: ["rk-radar", small ? "small" : ""] }, h("i"), h("i"), h("i"));
+  }
+  function drawMatchInto(body) {
+    if (!ms) return;
+    ms.refs = {};
+    const v = ms.v || {};
+    const p = v.pending;
+    if (!p) {
+      body.append(h("div", { class: "rk-ms" }, h("p", { class: "rk-note" }, t(L("Kein Spiel in der Queue.", "No game in the queue."))), h("div", { class: "rk-ms-actions" }, h("button", { class: "rlc-btn", "data-focus-key": "ranked/ms/close", onclick: () => closeMatch() }, t(L("Schliessen", "Close"))))));
+      return;
+    }
+    const stage = ms.stage;
+    const how = howOf(p);
+    const titles = {
+      search: L("Suche Gegner", "Searching for opponents"),
+      found: L("Match gefunden", "Match found"),
+      loading: L("Rocket League lädt", "Rocket League is loading"),
+      live: L("Live in Rocket League", "Live in Rocket League"),
+      error: L("Das Spiel ist nicht zustande gekommen", "The game did not happen"),
+      restart: L("Einen Moment", "One moment"),
+      simulating: L("Wird simuliert", "Simulating"),
+    };
+    const top = h(
+      "div",
+      { class: "rk-ms-top" },
+      h("div", { class: "rk-kicker" }, `Ranked · ${MODE[p.mode]} · ${t(MODE_NAME[p.mode])}${how === "sim" ? ` · ${t(L("Simulation", "Simulation"))}` : ""}`),
+      h("h2", { class: ["rk-ms-title", stage] }, stage === "live" ? h("span", { class: "rk-live-dot" }) : null, t(titles[stage] || titles.found))
+    );
+    let mid = null;
+    let acts = [];
+    const rl = (v.rl && v.rl[p.mode]) || { ok: false, why: "game" };
+    // no match found yet: the one step that can be left (the button, or back / Esc / Circle)
+    if (stage === "search") {
+      const clk = h("b", null, clock(Date.now() - ms.t0));
+      ms.refs.clock = clk;
+      mid = h("div", { class: "rk-ms-search" }, radar(false), h("div", { class: "rk-faint" }, t(L("Region {r} · Suche ", "Region {r} · searching "), { r: regionOf(p.me || {}) || "–" }), clk));
+      acts = [h("button", { class: "rlc-btn", "data-focus-key": "ranked/ms/leave", onclick: () => leaveQueue() }, t(L("Suche abbrechen", "Cancel search")))];
+    } else if (stage === "found") {
+      // the countdown: it starts by itself when it runs out (setting "autoStart"; 0 = only by the button).
+      // No way out here, like in the real game.
+      const cdOn = !!ms.cdUntil;
+      const cdNum = h("em", { class: "rk-cd-n" }, cdOn ? String(Math.max(0, Math.ceil((ms.cdUntil - Date.now()) / 1000))) : "");
+      const cdFill = h("i", { style: { width: cdOn ? `${Math.max(0, Math.min(100, ((ms.cdUntil - Date.now()) / ms.cdTotal) * 100)).toFixed(1)}%` : "0%" } });
+      ms.refs.cdNum = cdNum;
+      ms.refs.cdFill = cdFill;
+      const sim = how === "sim";
+      acts = [
+        h(
+          "div",
+          { class: ["rk-go", cdOn ? "counting" : ""] },
+          h(
+            "button",
+            { class: "rlc-btn gold rk-go-btn", "data-focus-key": "ranked/ms/go", disabled: !!ms.busy, onclick: () => startNow() },
+            ctx.icon ? ctx.icon(sim ? "forward" : "car", 22) : null,
+            h("span", null, t(sim ? L("Jetzt simulieren", "Simulate now") : L("Jetzt starten", "Start now"))),
+            cdOn ? cdNum : null
+          ),
+          h(
+            "div",
+            { class: "rk-cd" },
+            cdOn ? h("div", { class: "rk-cd-track" }, cdFill) : null,
+            h(
+              "small",
+              null,
+              sim
+                ? t(cdOn ? L("Das Spiel wird gleich simuliert.", "The game is simulated in a moment.") : L("Das Spiel wird simuliert, sobald du startest.", "The game is simulated when you start."))
+                : t(cdOn ? L("Rocket League startet von selbst. Der erste Anstoss wartet, bis du im Spiel bist.", "Rocket League starts by itself. The first kickoff waits until you are in the game.") : L("Der erste Anstoss wartet, bis du im Spiel bist.", "The first kickoff waits until you are in the game."))
+            ),
+            h("small", { class: "rk-ms-lock" }, t(ERR.locked))
+          )
+        ),
+      ];
+    } else if (stage === "loading" || stage === "live" || stage === "restart" || stage === "simulating") {
+      // no buttons at all: nothing to hit by accident while Rocket League starts or runs
+      if (stage === "loading") {
+        const x = hubLoad();
+        const fill = h("i", { style: { width: `${(x.pct || 0).toFixed(1)}%` } });
+        const pct = h("b", null, `${Math.floor(x.pct || 0)}%`);
+        const step = h("span", null, x.label || t(L("Wird vorbereitet", "Getting ready")));
+        const msg = h("div", { class: "rk-faint rk-ms-msg" }, x.msg || "");
+        ms.refs = { fill, pct, step, msg };
+        mid = h("div", { class: "rk-ms-load" }, h("div", { class: "rk-ms-track" }, fill), h("div", { class: "rk-ms-lrow" }, step, pct), msg);
+      } else if (stage === "live") {
+        mid = h("div", { class: "rk-ms-load" }, h("p", { class: "rk-note" }, t(L("Das Spiel läuft in Rocket League. Das Ergebnis kommt hierher, sobald es vorbei ist.", "The game is on in Rocket League. The result comes here the moment it ends."))));
+      } else {
+        mid = h("div", { class: "rk-ms-search" }, radar(true), h("p", { class: "rk-note" }, stage === "simulating" ? t(L("Das Spiel wird simuliert …", "Simulating the game …")) : t(L("Rocket League wird vorbereitet …", "Getting Rocket League ready …"))));
+      }
+      dropFocus();
+    } else if (stage === "error") {
+      // the only way out of a found match: start it again, or simulate it as a last resort (it counts)
+      const armed = () => ms && Date.now() - (ms.errAt || 0) >= ARM_MS;
+      mid = h(
+        "div",
+        { class: "rk-ms-load" },
+        h("p", { class: "rk-note rk-ms-err" }, ms.err || t(L("Rocket League hat kein Ergebnis gemeldet.", "Rocket League reported no result."))),
+        h("p", { class: "rk-faint" }, t(L("Bisher zählt nichts. Starte das Spiel nochmals in Rocket League. Geht das nicht, kannst du es simulieren: Das Ergebnis zählt dann wie jedes Spiel für dein MMR, auch wenn deine Simulationen für heute aufgebraucht sind.", "Nothing counts so far. Start the game again in Rocket League. If that does not work, simulate it: the result then counts for your MMR like any game, even with no quick sims left today."))),
+        !rl.ok && rl.why !== "match" ? h("p", { class: "rk-note" }, errText(rl.why)) : null
+      );
+      acts = [
+        h("button", { class: "rlc-btn gold", "data-focus-key": "ranked/ms/retry", disabled: !!ms.busy || (!rl.ok && rl.why !== "match"), onclick: () => armed() && recover("rl") }, ctx.icon ? ctx.icon("car", 16) : null, t(L("Nochmals starten", "Start again"))),
+        h("button", { class: "rlc-btn", "data-focus-key": "ranked/ms/rescue", disabled: !!ms.busy, onclick: () => armed() && recover("sim") }, ctx.icon ? ctx.icon("forward", 16) : null, t(L("Simulieren (zählt)", "Simulate (counts)"))),
+      ];
+    }
+    body.append(h("div", { class: ["rk-ms", stage] }, top, vsBlock(p, stage === "search"), mid, h("div", { class: "rk-ms-actions" }, acts)));
+  }
+
+  /** how: "rl" (Rocket League) or "sim" (the quick sim), chosen on the mode card before the search */
+  async function queue(mode, withPid, how) {
+    const r = await call("queue", { mode, with: withPid, how: how === "sim" ? "sim" : "rl" });
+    if (!r) return;
+    const v = await freshView();
+    if (v && v.pending) openMatch("search", v);
+  }
+  /** the search is over: the main part locks the match (no leaving from here on), then the found screen */
+  async function lockFound() {
+    if (!ms || ms.locking) return;
+    const self = ms;
+    self.locking = true;
+    const r = await call("found", null, true);
+    self.locking = false;
+    if (!r) {
+      // the queue is gone (a new day, the career closed)
+      if (ms === self) closeMatch();
+      loadPlay();
+      return;
+    }
+    const v = await freshView();
+    // the screen went in the same moment ("back" just as the search ended): the match is found, it comes back
+    if (ms !== self) {
+      if (!ms && v && v.pending) openMatch("found", v);
+      return;
+    }
+    const p = v && v.pending;
+    // a match for Rocket League that cannot start there any more (the bots went, the setting...): the way out of
+    // a failure right away (start again, or simulate it as a last resort)
+    const rl = p && v.rl && v.rl[p.mode];
+    if (p && howOf(p) === "rl" && !(rl && rl.ok)) openMatch("error", v, errText(rl ? rl.why : "game"));
+    else openMatch("found", v || undefined);
+  }
+  /** the countdown ran out, or "start now" */
+  function startNow() {
+    if (!ms || ms.busy || ms.stage !== "found") return;
+    const p = ms.v && ms.v.pending;
+    if (howOf(p) === "sim") playSim(false);
+    else playRL();
+  }
+  /** an error code of the main part (the toast of call() would say it too; here the error screen says it) */
+  async function invokeCode(action, payload) {
+    try {
+      const r = await ctx.invoke(action, payload);
+      return r && r.ok === false ? { error: r.error || "x" } : { r };
+    } catch (e) {
+      return { error: (e && e.message) || "x" };
+    }
+  }
+  async function playRL() {
+    if (!ms || ms.busy) return;
+    ms.busy = true;
+    ms.cdUntil = null;
+    ms.err = null;
+    openMatch("loading");
+    const { r, error } = await invokeCode("play", { how: "rl" });
+    if (!ms || ms.cancelling) return;
+    ms.busy = false;
+    if (!r) {
+      // it did not start: the match stays found, the error screen offers "start again" or the sim
+      const v = await freshView();
+      if (ms) openMatch("error", v || undefined, errText(error));
+      return;
+    }
+    const v = await freshView();
+    if (ms && v) {
+      ms.v = v;
+      if (!v.pending) closeMatch();
+    }
+  }
+  /** rescue: the last resort after Rocket League failed (it counts, past the daily cap) */
+  async function playSim(rescue) {
+    if (!ms || ms.busy) return;
+    ms.busy = true;
+    ms.cdUntil = null;
+    openMatch("simulating");
+    const { r, error } = await invokeCode("play", { how: "sim", rescue: !!rescue });
+    if (!ms) return;
+    ms.busy = false;
+    if (!r) {
+      const v = await freshView();
+      if (ms) openMatch("error", v || undefined, errText(error));
+      return;
+    }
+    closeMatch();
+    showResult(r);
+    refresh();
+  }
+  /** leave the queue: only while searching (the main part refuses it once the match was found) */
+  async function leaveQueue() {
+    if (ms) {
+      if (ms.stage !== "search" || ms.locking) return;
+      ms.cdUntil = null;
+    }
+    const { r, error } = await invokeCode("cancel");
+    if (r) {
+      closeMatch();
+      loadPlay();
+      return;
+    }
+    // found in the very same moment: then it is played
+    if (error === "locked") {
+      const v = await freshView();
+      const st = stageOf(v);
+      if (st) openMatch(st, v);
+    } else ctx.ui.toast(errText(error), "error");
+  }
+  /**
+   * After a failure only: stop what the game still holds of the match (the game's own cancel, what its "Cancel
+   * match" does) and keep the found match. Never offered as a button.
+   */
+  async function stopLive() {
+    let r = await call("cancel", { keep: true }, true);
+    if (r && r.live) {
+      const hub = typeof window !== "undefined" ? window.hub : null;
+      if (hub && typeof hub.cancelPlay === "function") {
+        try {
+          const s = await hub.cancelPlay();
+          if (s && typeof s === "object") ctx.game.set("S", s);
+          const st = ctx.game.get("setStatus");
+          if (typeof st === "function") st(null);
+          ctx.game.render();
+        } catch (e) {
+          return false;
+        }
+      }
+      r = await call("cancel", { keep: true }, true);
+    }
+    return !!r;
+  }
+  /** the error screen: start it again in Rocket League, or simulate it (it counts) */
+  async function recover(how) {
+    if (!ms || ms.busy || ms.cancelling) return;
+    ms.busy = true;
+    ms.cancelling = true; // the "failed" push of our own stop is no news
+    openMatch("restart");
+    let ok = false;
+    try {
+      ok = await stopLive();
+    } finally {
+      if (ms) ms.cancelling = false;
+    }
+    if (!ms) return;
+    const v = await freshView();
+    if (!ms) return;
+    ms.busy = false;
+    if (!ok || !v || !v.pending) {
+      if (v && !v.pending) {
+        closeMatch();
+        loadPlay();
+        return;
+      }
+      openMatch("error", v || undefined, t(L("Rocket League liess sich nicht schliessen. Versuch es nochmals.", "Could not close Rocket League. Please try again.")));
+      return;
+    }
+    ms.v = v;
+    if (how === "rl") playRL();
+    else playSim(true);
+  }
+  /** loading and live have no buttons: the keyboard focus goes too (Enter or a pad press then hits nothing) */
+  function dropFocus() {
+    setTimeout(() => {
+      try {
+        const a = typeof document !== "undefined" ? document.activeElement : null;
+        if (a && a !== document.body && typeof a.blur === "function") a.blur();
+      } catch (e) {
+        /* nothing focused */
+      }
+    }, 0);
+  }
+
+  /** the compact card on the Play page while a match is queued (the big screen is ours, above everything) */
+  function matchPanel(v) {
+    const p = v.pending;
+    const st = stageOf(v);
+    const kicker = {
+      search: L("Suche läuft · {m}", "Searching · {m}"),
+      found: L("Match gefunden · {m}", "Match found · {m}"),
+      error: L("Nicht zustande gekommen · {m}", "Did not happen · {m}"),
+      loading: L("Läuft in Rocket League · {m}", "Running in Rocket League · {m}"),
+      live: L("Läuft in Rocket League · {m}", "Running in Rocket League · {m}"),
+    };
+    return h(
+      "div",
+      { class: "rlc-card rk-match" },
+      h("div", { class: "rk-kicker" }, t(kicker[st] || kicker.found, { m: MODE[p.mode] })),
+      st === "search"
+        ? h("div", { class: "rk-match-mini" }, h("b", null, (p.me && p.me.name) || t(L("Du", "You"))), h("span", { class: "rk-faint" }, t(L("sucht Gegner …", "is looking for opponents …"))))
+        : h("div", { class: "rk-match-mini" }, h("b", null, (p.me && p.me.name) || t(L("Du", "You"))), h("span", { class: "rk-faint" }, "vs"), h("b", null, p.opps.map((e) => e.name).join(", ")), h("span", { class: "rk-faint" }, t(L("Siegchance {n}%", "Win chance {n}%"), { n: p.chance }))),
+      h(
+        "div",
+        { class: "rk-actions" },
+        h("button", { class: "rlc-btn gold", "data-focus-key": "ranked/match/open", onclick: () => openMatch(stageOf(v) || "found", v) }, t(L("Match-Bildschirm öffnen", "Open the match screen"))),
+        st === "search" ? h("button", { class: "rlc-btn", "data-focus-key": "ranked/cancel", onclick: () => leaveQueue() }, t(L("Suche abbrechen", "Cancel search"))) : null
+      )
+    );
+  }
+
+  function logPanel(v) {
+    return h(
+      "div",
+      { class: "rlc-card rk-log" },
+      h("h3", null, t(L("Letzte Spiele", "Recent games"))),
+      v.log.length
+        ? v.log.map((g) =>
+            h(
+              "div",
+              { class: ["rk-log-r", g.won ? "w" : "l"] },
+              h("b", null, g.won ? t(L("S", "W")) : t(L("N", "L"))),
+              h("span", null, MODE[g.mode]),
+              h("span", null, Array.isArray(g.score) ? `${g.score[0]}-${g.score[1]}${g.ot ? " OT" : ""}` : ""),
+              h("span", { class: "rk-log-o" }, g.opps.map((o) => o.name).join(", ")),
+              h("span", { class: g.delta >= 0 ? "up" : "down" }, sign(g.delta)),
+              h("small", null, g.how === "sim" ? t(L("Sim", "Sim")) : g.ff ? "RL · FF" : "RL")
+            )
+          )
+        : h("p", { class: "rk-note" }, t(L("Noch keine Spiele.", "No games yet.")))
+    );
+  }
+
+  function seasonsPanel(v) {
+    return h(
+      "div",
+      { class: "rlc-card rk-seasons" },
+      h("h3", null, t(L("Saisons", "Seasons"))),
+      v.rewards.length
+        ? h(
+            "div",
+            { class: "rk-rewards" },
+            v.rewards.map((r) =>
+              h(
+                "span",
+                { class: ["rk-badge", r.kind] },
+                r.kind === "rank" ? emblem(r.tier, 20) : ctx.icon ? ctx.icon("medal", 14) : null,
+                `S${r.s} ${MODE[r.mode]} `,
+                r.kind === "rank" ? rankLabel(r.tier, 0, false) : r.kind === "no1" ? "#1" : r.kind === "top10" ? "Top 10" : "Top 100"
+              )
+            )
+          )
+        : null,
+      v.seasons.length
+        ? v.seasons.map((s) =>
+            h(
+              "div",
+              { class: "rk-season" },
+              h("b", null, `${t(L("Saison", "Season"))} ${s.s}`),
+              Object.entries(s.m).map(([mode, x]) => h("span", null, emblem(x[2], 18), `${MODE[mode]} ${x[2] >= 0 ? rankLabel(x[2], 0, false) : "–"}${x[3] ? ` ${pos(x[3])}` : ""}`))
+            )
+          )
+        : h("p", { class: "rk-note" }, t(L("Die erste Saison läuft.", "The first season is running.")))
+    );
+  }
+
+  // ------------------------------------------------------------------ the result screen (ours, no clubs)
+
+  const shownResults = new Set();
+  const rankedFx = new Set(); // fixtures of ours: the game's full-time screen never opens for them
+
+  let openResult = null; // { r, el }: the result screen on show
+  function showResult(r) {
+    if (!r || isCard()) return;
+    const key = String(r.id || "") + ":" + String(r.mmr);
+    if (shownResults.has(key)) return;
+    shownResults.add(key);
+    if (r.fixtureId != null) rankedFx.add(Number(r.fixtureId));
+    closeMatch();
+    // the game's own full-time screen, if it opened anyway, goes away under ours
+    const big = ctx.game.get("bigList");
+    if (big === "fulltime" && r.fixtureId != null && Number(ctx.game.get("ftFx")) === Number(r.fixtureId)) {
+      try {
+        ctx.game.set("bigList", null);
+        ctx.game.set("ftFx", null);
+        ctx.game.render();
+      } catch (e) {
+        /* it stays below ours */
+      }
+    }
+    ctx.ui.overlay({
+      kind: "full",
+      className: "rk-rs-ov",
+      dismiss: true,
+      render: (body, o) => {
+        const el = resultPage(r, () => o.close(null));
+        openResult = { r, el };
+        body.append(el);
+      },
+      onClose: () => {
+        openResult = null;
+        ctx.invoke("resultSeen").catch(() => {});
+        refresh();
+      },
+    });
+  }
+
+  const frac = (mmr, lo, hi) => (hi == null || lo == null || hi <= lo ? 1 : Math.max(0, Math.min(1, (mmr - lo) / (hi - lo))));
+
+  /** "nory hat aufgegeben" / "Gegner haben aufgegeben (2/2)" */
+  function forfeitText(r) {
+    const f = r.forfeit || {};
+    if (f.mine) return L("Du hast aufgegeben", "You forfeited");
+    const n = Number(f.votes) || (r.opps || []).length || 1;
+    if (n <= 1) return t(L("{name} hat aufgegeben", "{name} forfeited"), { name: (f.names && f.names[0]) || ((r.opps || [])[0] || {}).name || "?" });
+    return t(L("Gegner haben aufgegeben ({n}/{n})", "Opponents forfeited ({n}/{n})"), { n });
+  }
+  /** "X hat aufgegeben", with the white flag */
+  function forfeitChip(r) {
+    const u = art("ranked/forfeit.png");
+    return h("div", { class: "rk-rs-ff" }, u ? h("img", { class: "rk-rs-ff-img", src: u, alt: "", draggable: "false" }) : null, h("span", null, forfeitText(r)));
+  }
+  function resultPage(r, close) {
+    const mode = r.mode;
+    const ra = r.rankAfter || {};
+    const rb = r.rankBefore || {};
+    const tierChange = r.placed && !r.placedNow && ra.i !== rb.i;
+    const up = ra.i > rb.i || (ra.i === rb.i && ra.div > rb.div);
+    const down = ra.i < rb.i || (ra.i === rb.i && ra.div < rb.div);
+    const score = Array.isArray(r.score) ? r.score : [0, 0];
+    const opps = (r.opps || []).map((o) => o.name).join(", ");
+    const mates = (r.mates || []).map((o) => o.name).join(", ");
+
+    // the rank: emblem (changes at the end), name, chip, division bar or placement pips
+    // a promotion (or the end of the placements): the rank-up light behind the emblem when it changes
+    const burstUrl = (tierChange && up) || r.placedNow ? art("ranked/rank-up.png") : "";
+    const burst = burstUrl ? h("img", { class: "rk-rs-burst", src: burstUrl, alt: "", draggable: "false" }) : null;
+    const em = h("div", { class: ["rk-rs-emb", tierChange ? (up ? "rank-up" : "rank-down") : r.placedNow ? "rank-up" : ""] }, burst, emblem(r.placed ? (tierChange ? rb.i : ra.i) : -1, 128));
+    const chip = r.placedNow
+      ? h("span", { class: "rlc-chip gold" }, t(L("Platzierung abgeschlossen", "Placements done")))
+      : !r.placed
+      ? null
+      : up && tierChange
+      ? h("span", { class: "rlc-chip gold" }, t(L("Aufstieg!", "Rank up!")))
+      : down && tierChange
+      ? h("span", { class: "rlc-chip bad" }, t(L("Abstieg", "Rank down")))
+      : up
+      ? h("span", { class: "rlc-chip ok" }, t(L("Division hoch", "Division up")))
+      : down
+      ? h("span", { class: "rlc-chip warn" }, t(L("Division runter", "Division down")))
+      : null;
+    let progress = null;
+    let barFill = null;
+    let barFrom = 0;
+    let barTo = 0;
+    if (r.placed) {
+      barTo = frac(r.mmr, ra.lo, ra.hi);
+      barFrom = tierChange ? (up ? 0 : 1) : r.placedNow ? 0 : frac(r.before, ra.lo, ra.hi);
+      barFill = h("i", { style: { width: `${(barFrom * 100).toFixed(1)}%` } });
+      progress = h(
+        "div",
+        { class: "rk-rs-prog" },
+        h("div", { class: "rk-rs-track" }, barFill, h("s", { style: { left: "25%" } }), h("s", { style: { left: "50%" } }), h("s", { style: { left: "75%" } })),
+        h("div", { class: "rk-rs-prow" }, h("span", null, ra.hi == null ? t(L("Höchster Rang", "Top rank")) : `Div ${["I", "II", "III", "IV"][Math.max(0, (ra.div || 1) - 1)]}`), ra.hi != null ? h("span", { class: "rk-faint" }, t(L("{n} MMR bis zum nächsten Rang", "{n} MMR to the next rank"), { n: fmt(Math.max(0, ra.hi - r.mmr)) })) : null)
+      );
+    } else if (r.placement) {
+      const pl = r.placement;
+      progress = h(
+        "div",
+        { class: "rk-rs-prog" },
+        h("div", { class: "rk-pips big" }, [...Array(pl.of).keys()].map((i) => h("i", { class: [i < pl.played ? "on" : "", i === pl.played - 1 ? "new" : "", i === pl.played - 1 ? (r.won ? "w" : "l") : ""] }))),
+        h("div", { class: "rk-faint" }, t(L("Platzierung {a}/{b}: dein Rang zeigt sich nach dem letzten Spiel.", "Placement {a}/{b}: your rank shows after the last game."), { a: pl.played, b: pl.of }))
+      );
+    }
+    const rankBlock = h(
+      "div",
+      { class: "rlc-card rk-rs-rank" },
+      em,
+      h("div", { class: "rk-rs-rname" }, r.placed ? rankLabel(ra.i, ra.div) : t(L("Platzierungsspiele", "Placement matches"))),
+      chip,
+      progress
+    );
+
+    // the MMR: counts from before to after
+    const num = h("b", { class: "rk-rs-mmr" }, fmt(r.before));
+    const mmrBlock = h(
+      "div",
+      { class: "rlc-card rk-rs-mmrbox" },
+      h("div", { class: "rk-kicker" }, "MMR"),
+      num,
+      h("div", { class: ["rk-rs-delta", r.delta >= 0 ? "up" : "down"] }, `${sign(r.delta)} MMR`),
+      r.placed && r.pos ? h("div", { class: "rk-rs-fact" }, t(L("Weltweit {p}", "Worldwide {p}"), { p: pos(r.pos) }), r.posBefore && r.posBefore !== r.pos ? h("span", { class: r.pos < r.posBefore ? "up" : "down" }, ` ${r.pos < r.posBefore ? "▲" : "▼"} ${fmt(Math.abs(r.posBefore - r.pos))}`) : null) : null,
+      r.streak && Math.abs(r.streak) >= 2 ? h("div", { class: "rk-rs-fact" }, r.streak > 0 ? many(r.streak, L("{n} Sieg in Folge", "{n} win in a row"), L("{n} Siege in Folge", "{n} wins in a row")) : many(-r.streak, L("{n} Niederlage in Folge", "{n} loss in a row"), L("{n} Niederlagen in Folge", "{n} losses in a row"))) : null,
+      (r.milestones || []).length ? h("div", { class: "rk-res-miles" }, r.milestones.map((m) => h("span", { class: "rlc-chip gold" }, mileLabel(m)))) : null,
+      r.effects && (r.effects.fatigue || r.effects.followers)
+        ? h(
+            "div",
+            { class: "rk-faint" },
+            [r.effects.followers ? many(r.effects.followers, L("+{n} Follower", "+{n} follower"), L("+{n} Follower", "+{n} followers")) : null, r.effects.fatigue ? t(L("Müdigkeit +{n}", "Fatigue +{n}"), { n: r.effects.fatigue }) : null, r.effects.over ? t(L("über deiner Grind-Grenze", "over your grind limit")) : null].filter(Boolean).join(" · ")
+          )
+        : null
+    );
+
+    // the game: your side against theirs (stat lines from Rocket League; a quick sim has the score only)
+    const lines = r.lines && (r.lines.mine || []).length ? r.lines : null;
+    let stats = null;
+    if (lines) {
+      const sum = (list, k) => (list || []).reduce((a, x) => a + (Number(x[k]) || 0), 0);
+      const row = (label, k) => {
+        const a = sum(lines.mine, k);
+        const b = sum(lines.theirs, k);
+        const m = Math.max(a, b, 1);
+        return h("div", { class: "rk-rs-row" }, h("span", { class: "rk-rs-n" }, String(a)), h("span", { class: "rk-rs-bar l" }, h("i", { style: { width: `${Math.round((a / m) * 100)}%` } })), h("span", { class: "rk-rs-k" }, t(label)), h("span", { class: "rk-rs-bar r" }, h("i", { style: { width: `${Math.round((b / m) * 100)}%` } })), h("span", { class: "rk-rs-n" }, String(b)));
+      };
+      const sheet = (list, mine) =>
+        h(
+          "div",
+          { class: ["rk-rs-sheet", mine ? "mine" : ""] },
+          h("div", { class: "rk-rs-sh head" }, h("span", null, mine ? t(L("Dein Team", "Your side")) : t(L("Gegner", "Opponents"))), h("span", null, t(L("Pkt", "Pts"))), h("span", null, "G"), h("span", null, "A"), h("span", null, t(L("Par", "Sv"))), h("span", null, t(L("Sch", "Sh")))),
+          (list || []).map((x) => h("div", { class: ["rk-rs-sh", x.me ? "me" : ""] }, h("b", null, x.name), h("span", null, String(x.score || 0)), h("span", null, String(x.goals)), h("span", null, String(x.assists)), h("span", null, String(x.saves)), h("span", null, String(x.shots))))
+        );
+      stats = h(
+        "div",
+        { class: "rlc-card rk-rs-stats" },
+        row(L("Tore", "Goals"), "goals"),
+        row(L("Vorlagen", "Assists"), "assists"),
+        row(L("Paraden", "Saves"), "saves"),
+        row(L("Schüsse", "Shots"), "shots"),
+        h("div", { class: "rk-rs-sheets" }, sheet(lines.mine, true), sheet(lines.theirs, false))
+      );
+    } else if (r.line) {
+      stats = h("div", { class: "rlc-card rk-rs-stats" }, h("div", { class: "rk-faint" }, t(L("Dein Spiel: {g} Tore · {a} Vorlagen · {s} Paraden · {sh} Schüsse", "Your game: {g} goals · {a} assists · {s} saves · {sh} shots"), { g: r.line.goals, a: r.line.assists, s: r.line.saves, sh: r.line.shots })));
+    }
+
+    const page = h(
+      "div",
+      { class: ["rk-rs", r.won ? "win" : "loss"] },
+      h(
+        "div",
+        { class: "rk-rs-head" },
+        h("div", { class: "rk-kicker" }, `Ranked · ${MODE[mode]} · ${t(MODE_NAME[mode])} · ${r.how === "sim" ? t(L("Simuliert", "Simulated")) : "Rocket League"}`),
+        h("div", { class: "rk-rs-verdict" }, t(r.won ? L("Sieg", "Victory") : L("Niederlage", "Defeat"))),
+        r.forfeit ? forfeitChip(r) : null,
+        h("div", { class: "rk-rs-score" }, h("b", null, String(score[0])), h("span", null, ":"), h("b", null, String(score[1])), r.ot ? h("em", null, t(L("OT", "OT"))) : null),
+        h("div", { class: "rk-rs-names" }, h("span", null, [t(L("Du", "You")), mates].filter(Boolean).join(", ")), h("small", null, "vs"), h("span", null, opps))
+      ),
+      h("div", { class: "rk-rs-grid" }, rankBlock, mmrBlock),
+      stats,
+      h("div", { class: "rk-ms-actions" }, h("button", { class: "rlc-btn gold", "data-focus-key": "ranked/result/close", onclick: () => close() }, ctx.icon ? ctx.icon("play", 16) : null, t(L("Weiter", "Continue"))))
+    );
+
+    // the count, the bar and the emblem change
+    const from = Number(r.before) || 0;
+    const to = Number(r.mmr) || 0;
+    const t0 = Date.now();
+    const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (f) => setTimeout(f, 16);
+    const tick = () => {
+      const k = Math.min(1, (Date.now() - t0) / 1200);
+      const e = 1 - Math.pow(1 - k, 3);
+      num.textContent = fmt(Math.round(from + (to - from) * e));
+      if (barFill) barFill.style.width = `${((barFrom + (barTo - barFrom) * e) * 100).toFixed(1)}%`;
+      if (k < 1) raf(tick);
+      else if (tierChange || r.placedNow) {
+        em.textContent = "";
+        if (burst) em.append(burst);
+        em.append(emblem(ra.i, 128));
+        em.classList.add("done");
+      }
+    };
+    setTimeout(() => raf(tick), 350);
+    // behind it all: the win burst or the dark loss picture, darkened (the page keeps its own width)
+    const bg = r.won
+      ? artBg("ranked/win-burst.jpg", "linear-gradient(180deg, rgba(10,12,16,.72) 0%, rgba(10,12,16,.82) 45%, rgba(10,12,16,.95) 100%)")
+      : artBg("ranked/loss-bg.jpg", "linear-gradient(180deg, rgba(10,12,16,.78) 0%, rgba(10,12,16,.88) 45%, rgba(10,12,16,.96) 100%)");
+    return bg ? h("div", { class: ["rk-rs-bg", r.won ? "win" : "loss"], style: bg }, page) : page;
+  }
+  function mileLabel(m) {
+    if (m.kind === "tier") return t(L("Erstmals {r} im {m}", "First {r} in {m}"), { r: m.tier === "ssl" ? "SSL" : m.tier === "gc" ? "Grand Champion" : "Champion", m: MODE[m.mode] });
+    const k = { top1000: "Top 1000", top100: "Top 100", top10: "Top 10", no1: "#1" }[m.kind] || m.kind;
+    return `${k} · ${MODE[m.mode]}`;
+  }
+
+  // ------------------------------------------------------------------ leaderboards
+
+  let boardsHost = null;
+  let boardsView = null;
+  const q = { mode: 2, region: null, filter: "all" };
+  function loadBoards() {
+    if (!boardsHost) return;
+    ctx.invoke("leaderboard", { ...q, limit: 100 }).then(
+      (v) => {
+        boardsView = v;
+        drawBoards();
+      },
+      (e) => {
+        boardsView = { error: e && e.message };
+        drawBoards();
+      }
+    );
+  }
+  function drawBoards() {
+    if (!boardsHost || !boardsHost.isConnected) return;
+    ctx.dom.keepFocus(boardsHost, () => {
+      boardsHost.textContent = "";
+      boardsHost.append(boardsPage(boardsView));
+    });
+  }
+  const setQ = (k, v) => {
+    q[k] = v;
+    loadBoards();
+  };
+  function chip(label, on, key, run) {
+    return h("button", { class: ["rk-tab", on ? "on" : ""], "data-focus-key": key, onclick: run }, label);
+  }
+  function boardsPage(v) {
+    const bar = h(
+      "div",
+      { class: "rk-filters" },
+      h("div", { class: "rk-tabs" }, MODES.map((m) => chip(MODE[m], q.mode === m, `ranked/lb/mode/${m}`, () => setQ("mode", m)))),
+      h("div", { class: "rk-tabs" }, [chip(t(L("Welt", "World")), !q.region, "ranked/lb/r/all", () => setQ("region", null)), ...Object.keys(REGION).map((r) => chip(REGION[r], q.region === r, `ranked/lb/r/${r}`, () => setQ("region", r)))]),
+      h(
+        "div",
+        { class: "rk-tabs" },
+        chip(t(L("Alle", "All")), q.filter === "all", "ranked/lb/f/all", () => setQ("filter", "all")),
+        chip(t(L("Free Agents", "Free agents")), q.filter === "fa", "ranked/lb/f/fa", () => setQ("filter", "fa")),
+        chip(t(L("Profis", "Pros")), q.filter === "pros", "ranked/lb/f/pros", () => setQ("filter", "pros")),
+        v && v.showRandoms !== false ? chip(t(L("Unbekannte", "Unknown")), q.filter === "unknown", "ranked/lb/f/unknown", () => setQ("filter", "unknown")) : null
+      )
+    );
+    if (!v) return h("div", { class: "rk-page" }, bar, h("p", { class: "rk-note" }, t(L("Lädt …", "Loading …"))));
+    if (v.error) return h("div", { class: "rk-page" }, bar, h("p", { class: "rk-note" }, errText(v.error)));
+    const me = v.me;
+    return h(
+      "div",
+      { class: "rk-page" },
+      bar,
+      me
+        ? h(
+            "div",
+            { class: "rlc-card rk-me" },
+            me.pos ? emblem(me.tier, 34) : emblem(-1, 34),
+            me.pos
+              ? h("span", null, t(L("Deine Position: {p} · {r} · {m} MMR", "Your position: {p} · {r} · {m} MMR"), { p: pos(me.pos), r: rankLabel(me.tier, me.div), m: fmt(me.mmr) }))
+              : h("span", null, me.placement ? t(L("Nach den Platzierungsspielen ({a}/{b}) erscheinst du hier.", "You appear here after your placements ({a}/{b})."), { a: me.placement.played, b: me.placement.of }) : t(L("Noch nicht platziert.", "Not placed yet.")))
+          )
+        : null,
+      h(
+        "div",
+        { class: "rlc-card rk-board" },
+        h("div", { class: "rk-row head" }, h("span", null, "#"), h("span", null, ""), h("span", null, "MMR"), h("span", null, t(L("Spieler", "Player"))), h("span", null, t(L("Org", "Org"))), h("span", null, t(L("Region", "Region"))), h("span", null, t(L("Trend", "Trend")))),
+        v.rows.map((r) => boardRow(r)),
+        me && me.around && !me.inList ? [h("div", { class: "rk-gap" }, "···"), me.around.map((r) => boardRow(r))] : null
+      )
+    );
+  }
+  function boardRow(r) {
+    return h(
+      "button",
+      { class: ["rk-row", r.kind === "u" ? "me" : "", r.kind === "p" && r.known ? "known" : ""], "data-focus-key": `ranked/lb/${r.key}`, onclick: () => openProfile(r.key) },
+      h("span", { class: "rk-pos" }, r.pos ? fmt(r.pos) : "–"),
+      h("span", null, emblem(r.tier, 24)),
+      h("span", { class: "rk-mmr" }, fmt(r.mmr)),
+      h("span", { class: "rk-name" }, r.name || "?", r.kind === "r" ? h("small", null, t(L(" unbekannt", " unknown"))) : null),
+      h("span", { class: r.fa ? "rk-fa" : "" }, r.org || (r.fa ? t(L("Free Agent", "Free agent")) : "")),
+      h("span", null, REGION[r.region] || ""),
+      h("span", { class: r.trend > 0 ? "up" : r.trend < 0 ? "down" : "" }, r.trend ? `${r.trend > 0 ? "▲" : "▼"} ${Math.abs(r.trend)}` : "–")
+    );
+  }
+
+  // ------------------------------------------------------------------ profiles
+
+  function press(action, attrs) {
+    if (typeof document === "undefined") return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.hidden = true;
+    b.setAttribute("data-action", action);
+    for (const [k, v] of Object.entries(attrs || {})) b.setAttribute(k, v);
+    (document.querySelector("#office-root .xs") || document.getElementById("app") || document.body).appendChild(b);
+    b.click();
+    b.remove();
+  }
+
+  async function openProfile(key) {
+    const p = await call("profile", { key });
+    if (!p) return;
+    const o = ctx.ui.overlay({
+      kind: "wide",
+      kicker: L("Ranked-Profil", "Ranked profile"),
+      title: p.name || "?",
+      dismiss: true,
+      render: (body) => {
+        const facts = [
+          p.org ? p.org : p.kind === "u" ? null : t(L("Free Agent", "Free agent")),
+          REGION[p.region] || null,
+          p.age != null ? t(L("{n} Jahre", "age {n}"), { n: Math.floor(p.age) }) : null,
+          p.rating ? t(L("Rating {n}", "rating {n}"), { n: p.rating }) : null,
+          p.followers ? t(p.followers === 1 ? L("{n} Follower", "{n} follower") : L("{n} Follower", "{n} followers"), { n: fmt(p.followers) }) : null,
+          p.kind === "r" ? t(L("unbekannter Grinder", "unknown grinder")) : null,
+          p.kind === "r" && p.phase ? t(p.phase === "rising" ? L("im Aufstieg", "on the rise") : p.phase === "falling" ? L("auf dem absteigenden Ast", "past his best") : L("in Bestform", "at his best")) : null,
+          p.fromRanked ? t(L("kam über Ranked in die Szene", "came up through ranked")) : null,
+        ].filter(Boolean);
+        body.append(
+          h(
+            "div",
+            { class: "rk-prof" },
+            h("div", { class: "rk-faint" }, facts.join(" · ")),
+            h(
+              "div",
+              { class: "rk-prof-modes" },
+              MODES.map((m) => {
+                const x = p.modes[m];
+                return h(
+                  "div",
+                  { class: "rlc-card rk-prof-m" },
+                  h("b", null, MODE[m]),
+                  emblem(x ? x.tier : -1, 56),
+                  x
+                    ? [
+                        h("div", null, rankLabel(x.tier, x.div)),
+                        h("div", { class: "rk-faint" }, `${fmt(x.mmr)} MMR · ${pos(x.pos)}`),
+                        h("div", { class: "rk-faint" }, t((x.games || 0) === 1 ? L("Bestwert {n} · {g} Spiel", "Peak {n} · {g} game") : L("Bestwert {n} · {g} Spiele", "Peak {n} · {g} games"), { n: fmt(x.peak), g: x.games || 0 })),
+                        x.trend ? h("div", { class: x.trend > 0 ? "up" : "down" }, `${x.trend > 0 ? "▲" : "▼"} ${Math.abs(x.trend)} ${t(L("diese Woche", "this week"))}`) : null,
+                      ]
+                    : h("div", { class: "rk-faint" }, t(L("Spielt diesen Modus nicht", "Does not play this mode")))
+                );
+              })
+            ),
+            p.h2h || p.duo || p.rel
+              ? h(
+                  "div",
+                  { class: "rk-prof-you" },
+                  p.h2h ? h("span", null, t(L("Gegen dich: {w}-{l}", "Against you: {w}-{l}"), { w: p.h2h[0], l: p.h2h[1] })) : null,
+                  p.duo ? h("span", null, t(L("Mit dir: {w}-{l}", "With you: {w}-{l}"), { w: p.duo[0], l: p.duo[1] })) : null,
+                  p.rel ? h("span", null, t(L("Beziehung {a} / {b}", "Relation {a} / {b}"), { a: p.rel.me, b: p.rel.him })) : null
+                )
+              : null,
+            (p.hall || []).length
+              ? h("div", { class: "rk-prof-hall" }, h("b", null, t(L("Saisons in den Top 100", "Seasons in the top 100"))), p.hall.filter((x) => Object.keys(x.m).length).map((x) => h("span", null, `S${x.s}: ${Object.entries(x.m).map(([m, v]) => `${MODE[m]} #${v[0]}`).join(", ")}`)))
+              : null,
+            (p.seasons || []).length ? h("div", { class: "rk-prof-hall" }, p.seasons.map((s) => h("span", null, `S${s.s}: ${Object.entries(s.m).map(([m, v]) => `${MODE[m]} ${v[2] >= 0 ? rankLabel(v[2], 0, false) : "–"}`).join(", ")}`))) : null,
+            profileActions(p, () => o.close(null))
+          )
+        );
+      },
+    });
+  }
+
+  function profileActions(p, close) {
+    const out = [];
+    if (p.kind === "p" && p.id != null) {
+      out.push(
+        h("button", { class: "rlc-btn small", "data-focus-key": "ranked/prof/detail", onclick: () => (close(), press("player-detail", { "data-pid": String(p.id) })) }, ctx.icon ? ctx.icon("user", 14) : null, t(L("Spielerakte", "Player file")))
+      );
+      if (p.career === "manager" && p.fa)
+        out.push(h("button", { class: "rlc-btn small gold", "data-focus-key": "ranked/prof/scout", onclick: () => (close(), press("scout-player", { "data-pid": String(p.id) })) }, ctx.icon ? ctx.icon("target", 14) : null, t(L("Scouten", "Scout"))));
+    }
+    if (p.kind === "r" && p.career === "manager") {
+      out.push(
+        p.trial
+          ? h("span", { class: "rlc-chip" }, t(L("Probetraining bis {d}", "Trial until {d}"), { d: p.trial.until }))
+          : h(
+              "button",
+              {
+                class: "rlc-btn small gold",
+                "data-focus-key": "ranked/prof/trial",
+                onclick: async () => {
+                  const r = await call("trial", { key: p.key });
+                  if (r) {
+                    ctx.ui.toast(t(L("Eingeladen. Er antwortet in drei Tagen.", "Invited. He answers in three days.")));
+                    close();
+                  }
+                },
+              },
+              t(L("Zum Probetraining einladen", "Invite to a trial"))
+            )
+      );
+    }
+    return out.length ? h("div", { class: "rk-actions" }, out) : null;
+  }
+
+  // ------------------------------------------------------------------ section, tabs, home card
+
+  ctx.ui.addSection({ id: SECTION, title: L("Ranked", "Ranked"), icon: "medal", order: 35 });
+  ctx.ui.addTab({
+    id: TAB_PLAY,
+    section: SECTION,
+    title: L("Spielen", "Play"),
+    order: 1,
+    visible: () => isPlayer(),
+    render(el) {
+      playHost = el;
+      drawPlay();
+      loadPlay();
+      return () => {
+        playHost = null;
+      };
+    },
+  });
+  ctx.ui.addTab({
+    id: TAB_BOARDS,
+    section: SECTION,
+    title: L("Ranglisten", "Leaderboards"),
+    order: 2,
+    visible: () => !!compact(),
+    render(el) {
+      boardsHost = el;
+      drawBoards();
+      loadBoards();
+      return () => {
+        boardsHost = null;
+      };
+    },
+  });
+
+  ctx.ui.addHomeCard({
+    id: "ranked.home",
+    order: 32,
+    title: L("Ranked", "Ranked"),
+    icon: "medal",
+    visible: () => !!compact(),
+    badge: () => {
+      const c = compact();
+      return c && c.invites ? c.invites : 0;
+    },
+    hint: () => {
+      const c = compact();
+      if (!c) return null;
+      if (!c.player) return c.top ? t(L("Nummer 1 im 2v2: {n} ({m})", "#1 in 2v2: {n} ({m})"), { n: c.top.name, m: fmt(c.top.mmr) }) : null;
+      if (!c.started) return t(L("Wähle deinen Start-Rang", "Pick your start rank"));
+      const parts = MODES.filter((m) => c.modes[m]).map((m) => {
+        const x = c.modes[m];
+        return x.tier != null ? `${MODE[m]} ${rankLabel(x.tier, 0, false)}${x.pos ? ` ${pos(x.pos)}` : ""}` : `${MODE[m]} ${x.placed}/${x.of}`;
+      });
+      return parts.join(" · ") || t(L("Noch nicht gespielt", "Not played yet"));
+    },
+    render(el) {
+      const c = compact();
+      if (!c) return;
+      if (!c.player) {
+        el.append(h("div", { class: "rk-hc" }, h("button", { class: "rlc-btn small", "data-focus-key": "home/ranked/boards", onclick: () => ctx.ui.select(TAB_BOARDS) }, t(L("Ranglisten ansehen", "View leaderboards")))));
+        return;
+      }
+      el.append(
+        h(
+          "div",
+          { class: "rk-hc" },
+          h(
+            "div",
+            { class: "rk-hc-modes" },
+            MODES.map((m) => {
+              const x = c.modes[m];
+              return h("div", { class: "rk-hc-m" }, emblem(x && x.tier != null ? x.tier : -1, 44), h("b", null, MODE[m]), h("small", null, x ? (x.tier != null ? rankLabel(x.tier, 0, false) : t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: x.placed, b: x.of })) : "–"), x && x.pos ? h("small", { class: "rk-faint" }, pos(x.pos)) : null);
+            })
+          ),
+          c.games ? h("div", { class: "rk-faint" }, t(c.games === 1 ? L("{n} Spiel heute (Grenze {l})", "{n} game today (limit {l})") : L("{n} Spiele heute (Grenze {l})", "{n} games today (limit {l})"), { n: c.games, l: c.limit })) : null,
+          h(
+            "div",
+            { class: "rk-actions" },
+            h("button", { class: "rlc-btn small gold", "data-focus-key": "home/ranked/play", onclick: () => ctx.ui.select(TAB_PLAY) }, t(L("Ranked spielen", "Play ranked"))),
+            h("button", { class: "rlc-btn small", "data-focus-key": "home/ranked/boards", onclick: () => ctx.ui.select(TAB_BOARDS) }, t(L("Ranglisten", "Leaderboards")))
+          )
+        )
+      );
+    },
+  });
+
+  // ------------------------------------------------------------------ pushes and notices
+
+  ctx.on("result", (r) => {
+    if (r && r.ok !== false) showResult(r);
+    refresh();
+  });
+  // the launch failed or the game ended without a result: the error screen (start again, or simulate it)
+  ctx.on("failed", async () => {
+    if (isCard()) return;
+    // our own stop after a failure, or a start still on its way: no news
+    const ours = () => !!(ms && (ms.cancelling || ms.busy));
+    if (ours()) return;
+    const v = await freshView();
+    if (ours()) return;
+    if (!v || !v.pending) {
+      if (ms) closeMatch();
+      return;
+    }
+    if (v.pending.started) {
+      if (ms) ms.v = v;
+      return;
+    }
+    if (ms) ms.busy = false;
+    openMatch("error", v, t(L("Rocket League hat kein Ergebnis gemeldet: Das Spiel wurde beendet, bevor es fertig war.", "Rocket League reported no result: the game ended before it was over.")));
+  });
+  // the forfeit report came after the result: the screen on show says it now
+  ctx.on("forfeit", (m) => {
+    if (!m || !openResult || openResult.r.forfeit || Number(openResult.r.fixtureId) !== Number(m.fixtureId)) return;
+    openResult.r.forfeit = m.forfeit;
+    const v = openResult.el.querySelector(".rk-rs-verdict");
+    if (v) v.after(forfeitChip(openResult.r));
+  });
+  ctx.on("cancelled", () => {
+    if (isCard()) return;
+    if (ms && !ms.cancelling) closeMatch();
+    loadPlay();
+  });
+
+  // the game's full-time screen is not for our fixtures (the main part hides them from the window too)
+  try {
+    ctx.hooks.around("hub:openFullTime", (next, id, ...rest) => (rankedFx.has(Number(id)) ? undefined : next(id, ...rest)));
+  } catch (e) {
+    /* a game version without it: the main part's filter is enough */
+  }
+  // "back" on our match screen: the core's overlay stack takes it first. While searching the screen is dismissable
+  // (back leaves the queue, see mountOverlay); from "match found" on it is not, and back does nothing.
+  /** after a window (re)load: a result that was not shown yet, or the screen of the queued or running match */
+  async function resume() {
+    if (isCard()) return;
+    let v = null;
+    try {
+      v = await ctx.invoke("view");
+    } catch (e) {
+      return;
+    }
+    if (!v || v.career !== "player") return;
+    if (v.last) showResult(v.last);
+    else if (v.pending && !ms) {
+      const st = stageOf(v);
+      if (!st) return;
+      openMatch(st, v);
+      // a found match after a reload (or a loaded save) waits for "start now": Rocket League never starts by
+      // itself without the countdown on screen first
+      if (ms && ms.stage === "found" && ms.cdUntil) {
+        ms.cdUntil = null;
+        drawMatch();
+      }
+    }
+  }
+  ctx.events.on("game:career-loaded", () => setTimeout(resume, 400));
+  setTimeout(resume, 1200);
+
+  const NOTE = {
+    milestone: { title: L("Ranked-Meilenstein", "Ranked milestone"), action: L("Ansehen", "View"), tab: TAB_PLAY },
+    invite: { title: L("{name} lädt dich zu 2v2 ein", "{name} invites you to 2v2"), text: L("Zusammen spielen stärkt die Freundschaft.", "Playing together builds the friendship."), action: L("Ansehen", "View"), tab: TAB_PLAY },
+    signed: { title: L("{name} unterschreibt bei {club}", "{name} signs with {club}"), text: L("Von der Ranked-Rangliste zu den Profis.", "From the ranked ladder to the pros."), action: L("Ranglisten", "Leaderboards"), tab: TAB_BOARDS },
+    creator: { title: L("{name} war im Gegnerteam", "{name} was on the other team"), text: L("Ein Content Creator der Szene. Mal sehen, ob das auf Y landet.", "A content creator of the scene. Let's see if it ends up on Y."), action: L("Ansehen", "View"), tab: TAB_PLAY },
+    passed: { title: L("Du hast {name} überholt", "You passed {name}"), text: L("Auf der {m}-Rangliste stehst du jetzt vor ihm.", "On the {m} ladder you are ahead of him now."), action: L("Ranglisten", "Leaderboards"), tab: TAB_BOARDS },
+    season: { title: L("Ranked-Saison {s} vorbei", "Ranked season {s} over"), text: L("Soft Reset: neue Platzierungsspiele. Deine Belohnungen sind im Verlauf.", "Soft reset: new placement matches. Your rewards are in the history."), action: L("Ansehen", "View"), tab: TAB_PLAY },
+  };
+  const shown = new Set();
+  function notify(list) {
+    const fresh = (list || []).filter((n) => n && !shown.has(n.id));
+    if (!fresh.length) return;
+    for (const n of fresh) shown.add(n.id);
+    ctx.invoke("seen", { ids: fresh.map((n) => n.id) }).catch(() => {});
+    for (const n of fresh.slice(-2)) {
+      const def = NOTE[n.kind];
+      if (!def) continue;
+      const vars = { name: n.name || "?", club: n.club || "", m: MODE[n.mode] || "", s: n.s || "" };
+      const text = n.kind === "milestone" ? (n.items || []).map(mileLabel).join(" · ") : t(def.text, vars);
+      ctx.ui.notify({ kicker: L("Ranked", "Ranked"), icon: ctx.icon ? ctx.icon("medal", 16) : null, title: t(def.title, vars), text, action: { label: def.action, run: () => ctx.ui.select(def.tab) } });
+    }
+  }
+  ctx.on("note", (n) => notify([n]));
+  ctx
+    .invoke("notes")
+    .then((list) => notify(list))
+    .catch(() => {});
+
+  ctx.ui.addStyle(CSS);
+};
+
+const CSS = `
+/* full width and left-aligned, like every page of the shell */
+.rk-page { display: grid; gap: 22px; padding: 18px 0 32px; width: 100%; margin: 0; box-sizing: border-box; }
+.rk-note { color: var(--rlc-text-dim); margin: 0; }
+.rk-faint { color: var(--rlc-text-faint); font-size: 13px; }
+.rk-kicker { color: var(--rlc-gold); font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.rk-emb { display: inline-grid; place-items: center; line-height: 0; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
+.rk-emb.none { opacity: .55; }
+.rk-emb.art { display: inline-grid; justify-items: center; align-content: start; gap: 3px; }
+.rk-emb.art.none { opacity: .9; }
+.rk-emb-img { display: block; object-fit: contain; image-rendering: auto; }
+.rk-emb-step { display: block; line-height: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.7)); }
+.rk-mode.art { position: relative; overflow: hidden; background-size: cover; background-position: 62% center; background-repeat: no-repeat; border-color: rgba(255,255,255,.1); }
+.rk-day { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: flex-start; }
+.rk-day > .rk-day-v { padding: 8px 16px; border-radius: 999px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.03); font-size: 15px; }
+.rk-day-v { display: inline-flex; gap: 6px; align-items: baseline; color: var(--rlc-text-dim); }
+.rk-day-v b { color: var(--rlc-text); font-family: var(--rlc-font-num); font-size: 20px; }
+.rk-day-v.warn, .rk-day-v.warn b { color: var(--rlc-warn, #e6a23c); }
+.rk-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.rk-mode { display: grid; gap: 14px; justify-items: center; align-content: start; text-align: center; padding: 30px 26px 28px; border-radius: 22px; min-height: 430px; box-sizing: border-box; }
+.rk-mode-h { display: flex; gap: 10px; align-items: baseline; }
+.rk-mode-h b { font-size: 34px; font-weight: 800; }
+.rk-mode-h small { color: var(--rlc-text-faint); font-size: 15px; }
+.rk-mode-e { margin: 6px 0; filter: drop-shadow(0 10px 26px rgba(0,0,0,.45)); }
+.rk-mode-r { font-weight: 800; font-size: 22px; }
+.rk-mode .rk-bar { height: 8px; }
+.rk-mode-s { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; font-size: 15px; color: var(--rlc-text-dim); }
+.rk-mode-go { margin-top: auto; display: grid; gap: 10px; justify-items: center; }
+.rk-mode-go > .rlc-btn.gold { min-height: 50px; min-width: 200px; justify-content: center; font-size: 17px; display: inline-flex; gap: 10px; align-items: center; }
+.rk-mode-go > .rk-mode-sim { display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-width: 200px; font-size: 13.5px; }
+.rk-mode-why { max-width: 280px; color: var(--rlc-text-faint); font-size: 12.5px; line-height: 1.35; }
+.rk-mode-s b { color: var(--rlc-text); font-family: var(--rlc-font-num); }
+.rk-bar { width: 80%; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.rk-bar i { display: block; height: 100%; background: var(--rlc-gold); }
+.rk-pips { display: flex; gap: 4px; }
+.rk-pips i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.1); }
+.rk-pips i.on { background: var(--rlc-gold); }
+.up { color: var(--rlc-ok, #59c27a); }
+.down { color: var(--rlc-bad, #e8665f); }
+.rk-cols { display: grid; grid-template-columns: 3fr 2fr; gap: 22px; }
+.rk-log h3, .rk-seasons h3 { margin: 0 0 8px; font-size: 15px; }
+.rk-log-r { display: grid; grid-template-columns: 26px 42px 58px minmax(0, 1fr) 52px max-content; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--rlc-line); font-size: 13.5px; }
+.rk-log-r b { text-align: center; border-radius: 6px; }
+.rk-log-r small { white-space: nowrap; color: var(--rlc-text-faint); }
+.rk-log-r.w b { color: var(--rlc-ok, #59c27a); }
+.rk-log-r.l b { color: var(--rlc-bad, #e8665f); }
+.rk-log-o { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rlc-text-dim); }
+.rk-season { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--rlc-line); font-size: 13px; }
+.rk-season span, .rk-badge { display: inline-flex; gap: 4px; align-items: center; }
+.rk-rewards { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.rk-badge { padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--rlc-line); font-size: 12px; }
+.rk-badge.no1, .rk-badge.top10, .rk-badge.top100 { border-color: rgba(229,180,83,.5); color: var(--rlc-gold); }
+.rk-invites .rk-inv { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rk-inv span { display: inline-flex; gap: 8px; align-items: center; }
+.rk-start { display: grid; gap: 8px; max-width: 640px; }
+.rk-start h2 { margin: 0; }
+.rk-start-opts { padding: 8px 0 0; }
+.rk-match { display: grid; gap: 16px; justify-items: center; text-align: center; padding: 30px; }
+.rk-match .rk-actions .rlc-btn { min-height: 48px; }
+.rk-vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; }
+.rk-side { display: grid; gap: 8px; }
+.rk-side.theirs { text-align: right; }
+.rk-vs-mid { display: grid; justify-items: center; gap: 4px; }
+.rk-vs-mid b { font-size: 28px; color: var(--rlc-gold); }
+.rk-vs-mid small { color: var(--rlc-text-dim); }
+.rk-who { display: grid; gap: 2px; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.035); border: 1px solid var(--rlc-line); }
+.rk-who.pro { border-color: rgba(229,180,83,.35); }
+.rk-who small { color: var(--rlc-text-faint); }
+.rk-who-m { display: inline-flex; gap: 6px; align-items: center; font-family: var(--rlc-font-num); font-size: 13px; color: var(--rlc-text-dim); }
+.rk-side.theirs .rk-who-m { justify-content: flex-end; }
+.rk-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.rk-actions .rlc-btn { display: inline-flex; gap: 8px; align-items: center; }
+.rk-filters { display: grid; gap: 8px; }
+.rk-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.rk-tab { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--rlc-line-2, var(--rlc-line)); background: rgba(255,255,255,.03); color: var(--rlc-text-dim); font: 600 13px var(--rlc-font); cursor: pointer; }
+.rk-tab.on { background: var(--rlc-gold); border-color: transparent; color: var(--rlc-gold-ink, #111); }
+.rk-tab:hover, .rk-tab.gp-focus { border-color: var(--rlc-gold); }
+.rk-me { display: flex; gap: 12px; align-items: center; }
+.rk-board { display: grid; padding: 6px 10px; }
+.rk-row { display: grid; grid-template-columns: 56px 30px 70px minmax(0, 1fr) 110px 60px 70px; gap: 10px; align-items: center; padding: 6px 8px; border: 0; border-top: 1px solid var(--rlc-line);
+  background: none; color: var(--rlc-text); font: 14px var(--rlc-font); text-align: left; cursor: pointer; border-radius: 8px; }
+.rk-row.head { color: var(--rlc-text-faint); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; border-top: 0; cursor: default; }
+.rk-row:not(.head):hover, .rk-row.gp-focus { background: var(--rlc-gold-soft); }
+.rk-row.me { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
+.rk-row.known .rk-name { font-weight: 700; }
+.rk-pos, .rk-mmr { font-family: var(--rlc-font-num); }
+.rk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-name small { color: var(--rlc-text-faint); }
+.rk-fa { color: var(--rlc-text-faint); }
+.rk-gap { text-align: center; color: var(--rlc-text-faint); padding: 4px; }
+.rk-prof { display: grid; gap: 14px; }
+.rk-prof-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.rk-prof-m { display: grid; gap: 4px; justify-items: center; text-align: center; padding: 12px; }
+.rk-prof-you, .rk-prof-hall { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13.5px; color: var(--rlc-text-dim); }
+.rk-res { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 6px 0 10px; }
+.rk-res-name { font-size: 20px; font-weight: 800; }
+.rk-res-r { display: grid; gap: 6px; justify-items: center; }
+.rk-res-line { display: flex; gap: 10px; align-items: baseline; }
+.rk-res-mmr { font-family: var(--rlc-font-num); font-size: 30px; }
+.rk-res-miles { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.rk-res-emb.rank-up .rk-emb { animation: rk-up 1.3s cubic-bezier(.2,.9,.3,1.2) both; }
+.rk-res-emb.rank-down .rk-emb { animation: rk-down 1.1s ease-in-out both; }
+@keyframes rk-up { 0% { transform: scale(.7); filter: brightness(.6); } 55% { transform: scale(1.18); filter: brightness(1.6) drop-shadow(0 0 22px rgba(229,180,83,.8)); } 100% { transform: scale(1); } }
+@keyframes rk-down { 0% { transform: translateY(0); } 40% { transform: translateY(10px) scale(.94); filter: grayscale(.6); } 100% { transform: none; } }
+.rk-hc { display: grid; gap: 10px; }
+.rk-hc-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rk-hc-m { display: grid; gap: 2px; justify-items: center; text-align: center; font-size: 13px; }
+.rk-hc-m small { color: var(--rlc-text-dim); }
+@media (max-width: 1100px) { .rk-modes, .rk-prof-modes { grid-template-columns: 1fr; } .rk-cols { grid-template-columns: 1fr; } }
+.rk-match-mini { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; font-size: 16px; }
+
+/* the match screen: ours, full size, above the game's loading screen */
+.rlc-ov.rk-ms-ov, .rlc-ov.rk-rs-ov { background: radial-gradient(1400px 700px at 50% -10%, rgba(229,180,83,.10), transparent 60%), radial-gradient(900px 600px at 0% 100%, rgba(47,116,216,.08), transparent 60%), radial-gradient(900px 600px at 100% 100%, rgba(224,123,44,.07), transparent 60%), #0b0d11; }
+.rk-ms-ov .rlc-ov-body, .rk-rs-ov .rlc-ov-body { padding: 0; overflow: auto; }
+.rk-ms { width: min(1640px, 100%) !important; gap: 20px !important; padding-top: calc(var(--rlc-ui-top, 0px) + 12px) !important; }
+.rk-ms, .rk-rs { box-sizing: border-box; min-height: 100vh; width: min(1180px, 100%); margin: 0 auto; padding: calc(var(--rlc-ui-top, 0px) + 30px) 40px 84px; display: flex; flex-direction: column; gap: 26px; justify-content: safe center; }
+/* the result screen covers the top bar, so it does not leave room for it: it sits in the middle of the whole window */
+.rk-rs { padding-top: 44px; padding-bottom: 96px; gap: 22px; }
+.rk-ms-top { display: grid; gap: 8px; justify-items: center; text-align: center; }
+.rk-ms-title { margin: 0; display: inline-flex; align-items: center; gap: 12px; font-size: 40px; font-weight: 800; letter-spacing: -.01em; }
+.rk-ms-title.found { color: var(--rlc-gold); }
+.rk-ms-title.error { color: var(--rlc-bad, #e8665f); font-size: 30px; }
+.rk-live-dot { width: 14px; height: 14px; border-radius: 50%; background: #e8665f; box-shadow: 0 0 0 0 rgba(232,102,95,.6); animation: rk-pulse 1.4s infinite; }
+@keyframes rk-pulse { 0% { box-shadow: 0 0 0 0 rgba(232,102,95,.55); } 70% { box-shadow: 0 0 0 14px rgba(232,102,95,0); } 100% { box-shadow: 0 0 0 0 rgba(232,102,95,0); } }
+.rk-ms-vs { display: grid; grid-template-columns: minmax(0, 1fr) 260px minmax(0, 1fr); gap: 34px; align-items: stretch; }
+.rk-ms-vs > .rk-ms-mid { align-self: center; }
+/* the two big cards (like the game's Kick Off screen) */
+.rk-sd { animation: rk-in .35s ease-out both; display: grid; grid-template-rows: auto 1fr; border-radius: 22px; border: 1px solid rgba(255,255,255,.08); background: linear-gradient(180deg, #181b22, #12141a); box-shadow: 0 24px 60px rgba(0,0,0,.4); overflow: hidden; }
+.rk-sd.mine { border-color: rgba(229,180,83,.55); }
+.rk-sd-h { display: grid; gap: 2px; justify-items: center; padding: 12px 18px 10px; border-bottom: 1px solid rgba(255,255,255,.06); background: rgba(255,255,255,.02); }
+.rk-sd-h b { font-size: 34px; font-weight: 800; letter-spacing: -.01em; }
+.rk-sd.mine .rk-sd-h b { color: var(--rlc-gold); }
+.rk-sd-h small { color: var(--rlc-text-faint); font-size: 14px; font-family: var(--rlc-font-num, var(--rlc-font)); }
+.rk-sd-b { display: grid; align-content: center; gap: 12px; padding: 18px; }
+.rk-pb { display: grid; gap: 10px; }
+.rk-pb.big { justify-items: center; text-align: center; padding: 4px 6px 8px; gap: 12px; }
+.rk-pb.big .rk-pb-e { filter: drop-shadow(0 12px 30px rgba(0,0,0,.5)); }
+.rk-pb.row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 18px; padding: 10px 16px; border-radius: 16px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.05); }
+.rk-pb.row .rk-pb-x { grid-column: 2 / 4; }
+.rk-sd.mine .rk-pb.row { box-shadow: inset 4px 0 0 #2f74d8; }
+.rk-sd.theirs .rk-pb.row { box-shadow: inset 4px 0 0 #e07b2c; }
+.rk-pb.me.row { background: rgba(229,180,83,.06); }
+.rk-pb-t { display: grid; gap: 4px; min-width: 0; }
+.rk-pb.big .rk-pb-t { justify-items: center; }
+.rk-pb-n { font-size: 24px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-pb.big .rk-pb-n { font-size: 36px; letter-spacing: -.01em; }
+.rk-pb.creator .rk-pb-n::after { content: "CREATOR"; margin-left: 10px; padding: 2px 7px; border-radius: 6px; background: rgba(145,110,255,.16); color: #b9a4ff; font-size: 11px; letter-spacing: .08em; vertical-align: middle; }
+.rk-pb.pro .rk-pb-n::after { content: "PRO"; margin-left: 10px; padding: 2px 7px; border-radius: 6px; background: var(--rlc-gold-soft, rgba(229,180,83,.16)); color: var(--rlc-gold); font-size: 11px; letter-spacing: .08em; vertical-align: middle; }
+.rk-pb-r { color: var(--rlc-text-dim); font-weight: 700; font-size: 15px; }
+.rk-pb.big .rk-pb-r { font-size: 19px; }
+.rk-pb-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.rk-pb.big .rk-pb-tags { justify-content: center; }
+.rk-pb-tags i { font-style: normal; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--rlc-line); font-size: 12.5px; color: var(--rlc-text-dim); }
+.rk-pb-tags i.org { color: var(--rlc-text); }
+.rk-pb-tags i.fa { color: var(--rlc-text-faint); }
+.rk-pb-stats { display: flex; gap: 20px; justify-content: center; }
+.rk-pb.big .rk-pb-stats { gap: 46px; margin-top: 4px; }
+.rk-pb-stat { display: grid; justify-items: center; gap: 2px; min-width: 52px; }
+.rk-pb-stat small { color: var(--rlc-text-faint); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.rk-pb-stat b { font: 800 19px var(--rlc-font-num, var(--rlc-font)); }
+.rk-pb.big .rk-pb-stat b { font-size: 32px; }
+.rk-pb-stat.up b { color: var(--rlc-ok, #59c27a); }
+.rk-pb-stat.down b { color: var(--rlc-bad, #e8665f); }
+.rk-pb-x { display: flex; gap: 8px; align-items: center; justify-content: center; color: var(--rlc-text-faint); font-size: 13px; }
+.rk-pb.row .rk-pb-x { justify-content: flex-start; }
+.rk-pb-x.up { color: var(--rlc-ok, #59c27a); }
+.rk-pb-x.down { color: var(--rlc-bad, #e8665f); }
+.rk-pb-form { display: inline-flex; gap: 4px; }
+.rk-pb-form i { width: 10px; height: 10px; border-radius: 50%; }
+.rk-pb-form i.w { background: #59c27a; }
+.rk-pb-form i.l { background: #e8665f; }
+.rk-pb.ghost { opacity: .45; animation: rk-breathe 1.6s ease-in-out infinite; }
+.rk-ms-air { max-width: 240px; color: var(--rlc-warn, #e6a23c); font-size: 12.5px; }
+.rk-ms-mode { margin-top: 8px; color: var(--rlc-text-dim); font-weight: 750; font-size: 16px; }
+/* the big start with its countdown */
+.rk-go { display: grid; gap: 10px; justify-items: center; flex-basis: 100%; }
+.rk-go-btn { min-width: 440px; min-height: 68px !important; justify-content: center; font-size: 26px !important; font-weight: 800; border-radius: 16px !important; }
+.rk-cd-n { font-style: normal; min-width: 44px; padding: 2px 10px; border-radius: 10px; background: rgba(0,0,0,.18); font-family: var(--rlc-font-num, var(--rlc-font)); }
+.rk-cd { display: grid; gap: 6px; justify-items: center; width: 440px; }
+.rk-cd-track { width: 100%; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.rk-cd-track i { display: block; height: 100%; background: linear-gradient(90deg, #a8781f, #f2cf83); transition: width .15s linear; }
+.rk-cd small { color: var(--rlc-text-faint); font-size: 12.5px; }
+.rk-rs-ff { margin-top: -2px; padding: 4px 14px; border-radius: 999px; background: rgba(229,180,83,.12); color: var(--rlc-gold); font-weight: 750; letter-spacing: .02em; display: inline-flex; gap: 8px; align-items: center; }
+.rk-rs-ff-img { width: 26px; height: 26px; object-fit: contain; margin-left: -6px; }
+.rk-rs-bg { min-height: 100vh; background-size: cover; background-position: center; background-repeat: no-repeat; }
+.rk-rs-emb { position: relative; display: grid; place-items: center; }
+.rk-rs-emb > .rk-emb { position: relative; z-index: 1; }
+.rk-rs-burst { position: absolute; left: 50%; top: 50%; width: 240px; height: 240px; transform: translate(-50%, -50%); z-index: 0; pointer-events: none; opacity: 0; }
+.rk-rs-emb.done .rk-rs-burst { opacity: .9; animation: rk-burst 1.4s ease-out both; }
+@keyframes rk-burst { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 60% { opacity: 1; } 100% { opacity: .9; transform: translate(-50%, -50%) scale(1); } }
+.rk-ms-side { display: grid; gap: 12px; }
+.rk-ms-mid { display: grid; gap: 10px; justify-items: center; text-align: center; }
+.rk-ms-vs-t { font: italic 800 54px "Bahnschrift", var(--rlc-font); color: rgba(255,255,255,.85); text-shadow: 0 6px 30px rgba(0,0,0,.5); }
+.rk-ms-vs.searching .rk-ms-vs-t { animation: rk-breathe 1.6s ease-in-out infinite; }
+@keyframes rk-breathe { 50% { opacity: .45; transform: scale(.94); } }
+.rk-ms-chance { display: grid; gap: 2px; }
+.rk-ms-chance span { color: var(--rlc-text-faint); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.rk-ms-chance b { font: 800 30px var(--rlc-font-num, var(--rlc-font)); }
+.rk-ms-cbar { width: 180px; height: 6px; border-radius: 3px; background: rgba(224,123,44,.55); overflow: hidden; }
+.rk-ms-cbar i { display: block; height: 100%; background: linear-gradient(90deg, #2f74d8, #6aa4ff); }
+.rk-ms-stakes { display: flex; gap: 10px; align-items: baseline; font: 700 17px var(--rlc-font-num, var(--rlc-font)); }
+.rk-ms-stakes small { color: var(--rlc-text-faint); font-size: 11px; letter-spacing: .1em; }
+@keyframes rk-in { from { opacity: 0; transform: translateY(10px); } }
+.rk-ms-search { display: grid; gap: 14px; justify-items: center; }
+.rk-search-art { width: 176px; height: 176px; animation: rk-pulse 2.6s ease-in-out infinite; }
+.rk-search-art.small { width: 96px; height: 96px; }
+.rk-search-art img { display: block; width: 100%; height: 100%; object-fit: contain; animation: rk-spin 9s linear infinite; }
+@keyframes rk-spin { to { transform: rotate(360deg); } }
+@keyframes rk-pulse { 0%, 100% { transform: scale(.97); opacity: .85; } 50% { transform: scale(1.03); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rk-search-art, .rk-search-art img { animation: none; } }
+:host(.lite) .rk-search-art, :host(.lite) .rk-search-art img, .rlc-lite .rk-search-art, .rlc-lite .rk-search-art img { animation: none !important; }
+.rk-radar { position: relative; width: 120px; height: 120px; }
+.rk-radar.small { width: 70px; height: 70px; }
+.rk-radar i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(229,180,83,.7); animation: rk-ring 2.1s ease-out infinite; }
+.rk-radar i:nth-child(2) { animation-delay: .7s; }
+.rk-radar i:nth-child(3) { animation-delay: 1.4s; }
+@keyframes rk-ring { from { transform: scale(.15); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+.rk-ms-info, .rk-ms-load { display: grid; gap: 10px; justify-items: center; text-align: center; max-width: 760px; margin: 0 auto; width: 100%; }
+.rk-ms-track { width: 100%; height: 12px; border-radius: 6px; background: rgba(255,255,255,.07); overflow: hidden; }
+.rk-ms-track i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #a8781f, #f2cf83); transition: width .15s linear; }
+.rk-ms-lrow { width: 100%; display: flex; justify-content: space-between; font-weight: 700; }
+.rk-ms-lrow b { font-family: var(--rlc-font-num, var(--rlc-font)); color: var(--rlc-text-dim); }
+.rk-ms-msg { min-height: 18px; }
+.rk-ms-err { color: var(--rlc-bad, #e8665f); }
+.rk-ms-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; }
+.rk-ms-actions .rlc-btn { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 22px; }
+.rk-cd .rk-ms-lock { font-size: 12px; opacity: .8; }
+
+/* the result screen */
+.rk-rs-head { display: grid; gap: 6px; justify-items: center; text-align: center; }
+.rk-rs-verdict { font-size: 46px; font-weight: 850; letter-spacing: .02em; text-transform: uppercase; }
+.rk-rs.win .rk-rs-verdict { color: #f2cf83; text-shadow: 0 0 40px rgba(229,180,83,.35); }
+.rk-rs.loss .rk-rs-verdict { color: #e8a19c; }
+.rk-rs-score { display: flex; gap: 14px; align-items: center; font: 800 72px/1 "Bahnschrift", var(--rlc-font); font-variant-numeric: tabular-nums; }
+.rk-rs-score span { color: rgba(255,255,255,.25); }
+.rk-rs-score em { font: 700 14px var(--rlc-font); font-style: normal; padding: 3px 10px; border-radius: 999px; background: var(--rlc-gold-soft, rgba(229,180,83,.16)); color: var(--rlc-gold); }
+.rk-rs-names { display: flex; gap: 10px; align-items: baseline; color: var(--rlc-text-dim); font-size: 16px; }
+.rk-rs-names small { color: var(--rlc-text-faint); }
+.rk-rs-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; }
+.rk-rs-rank, .rk-rs-mmrbox { display: grid; gap: 10px; justify-items: center; align-content: center; text-align: center; padding: 22px; }
+.rk-rs-rname { font-size: 24px; font-weight: 800; }
+.rk-rs-emb.done.rank-up .rk-emb { animation: rk-up 1.3s cubic-bezier(.2,.9,.3,1.2) both; }
+.rk-rs-emb.done.rank-down .rk-emb { animation: rk-down 1.1s ease-in-out both; }
+.rk-rs-prog { width: min(420px, 100%); display: grid; gap: 8px; justify-items: center; }
+.rk-rs-track { position: relative; width: 100%; height: 10px; border-radius: 5px; background: rgba(255,255,255,.08); overflow: hidden; }
+.rk-rs-track i { display: block; height: 100%; background: linear-gradient(90deg, #a8781f, #f2cf83); }
+.rk-rs-track s { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(11,13,17,.85); }
+.rk-rs-prow { width: 100%; display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 650; }
+.rk-pips.big i { width: 16px; height: 16px; }
+.rk-pips i.new.w { background: #59c27a; animation: rk-pip .6s .4s ease-out both; }
+.rk-pips i.new.l { background: #e8665f; animation: rk-pip .6s .4s ease-out both; }
+@keyframes rk-pip { from { transform: scale(.2); opacity: 0; } 60% { transform: scale(1.4); } }
+.rk-rs-mmr { font: 800 56px/1 var(--rlc-font-num, var(--rlc-font)); font-variant-numeric: tabular-nums; }
+.rk-rs-delta { font: 800 20px var(--rlc-font-num, var(--rlc-font)); }
+.rk-rs-fact { color: var(--rlc-text-dim); font-weight: 600; }
+.rk-rs-stats { display: grid; gap: 8px; padding: 18px 22px; }
+.rk-rs-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 110px minmax(0, 1fr) 40px; gap: 12px; align-items: center; }
+.rk-rs-n { font: 700 16px var(--rlc-font-num, var(--rlc-font)); text-align: center; }
+.rk-rs-k { color: var(--rlc-text-faint); font-size: 12px; letter-spacing: .08em; text-align: center; text-transform: uppercase; }
+.rk-rs-bar { display: flex; height: 7px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+.rk-rs-bar.l { justify-content: flex-end; }
+.rk-rs-bar.l i { background: linear-gradient(90deg, #2f74d8, #6aa4ff); }
+.rk-rs-bar.r i { background: linear-gradient(90deg, #f0a160, #e07b2c); }
+.rk-rs-bar i { display: block; height: 100%; border-radius: 4px; }
+.rk-rs-sheets { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+.rk-rs-sheet { display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.025); border: 1px solid var(--rlc-line); }
+.rk-rs-sheet.mine { border-color: rgba(47,116,216,.4); }
+.rk-rs-sh { display: grid; grid-template-columns: minmax(0, 1fr) 52px 30px 30px 36px 36px; gap: 6px; align-items: center; padding: 5px 8px; border-radius: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rk-rs-sh > span { text-align: center; color: var(--rlc-text-dim); }
+.rk-rs-sh b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-rs-sh.head { color: var(--rlc-text-faint); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
+.rk-rs-sh.head > span:first-child { text-align: left; color: var(--rlc-text-dim); }
+.rk-rs-sh.me { background: rgba(229,180,83,.1); box-shadow: inset 3px 0 0 var(--rlc-gold); }
+@media (max-width: 1100px) { .rk-ms-vs { grid-template-columns: 1fr; } .rk-go-btn, .rk-cd { min-width: 0; width: 100%; } .rk-rs-grid, .rk-rs-sheets { grid-template-columns: 1fr; } }
+`;

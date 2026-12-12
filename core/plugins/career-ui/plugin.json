@@ -1,0 +1,60 @@
+{
+  "id": "career-ui",
+  "name": "Karriere-Ansicht",
+  "version": "0.1.0",
+  "description": {
+    "de": "Das Karriere-Menü im Look von BoostHub: Spieler-Badge, Bereiche, neue Startseite und Controller-Steuerung für jeden Bildschirm.",
+    "en": "The career menu in the BoostHub look: player badge, sections, home dashboard, controller support for every screen."
+  },
+  "features": [
+    {
+      "de": "Das Karriere-Menü im Look von BoostHub",
+      "en": "The career menu in the BoostHub look"
+    },
+    {
+      "de": "Neue Startseite mit den wichtigsten Infos auf einen Blick",
+      "en": "A new home with what matters at a glance"
+    },
+    {
+      "de": "Spieler-Badge, Bereiche und Seiten statt verschachtelter Menüs",
+      "en": "Player badge, sections and pages instead of nested menus"
+    },
+    {
+      "de": "Jeder Bildschirm mit dem Controller bedienbar",
+      "en": "Every screen works with a controller"
+    },
+    {
+      "de": "Andere Plugins hängen ihre Seiten und Karten hier ein",
+      "en": "Other plugins add their pages and cards here"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "renderer": [
+    "ui.js",
+    "chat.js"
+  ],
+  "styles": [
+    "skin.css",
+    "chat.css"
+  ],
+  "provides": [
+    "career-menu"
+  ],
+  "settings": [
+    {
+      "key": "dashboard",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Neue Startseite",
+        "en": "New home screen"
+      },
+      "description": {
+        "de": "Aus: die Startseite des Spiels im neuen Look.",
+        "en": "Off: the game's own home screen in the new look."
+      }
+    }
+  ]
+}

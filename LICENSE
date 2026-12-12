@@ -1,0 +1,81 @@
+BoostHub License
+Version 1.0, 2026
+
+Copyright (c) 2026 imikwy. All rights reserved.
+
+BoostHub is source-available, not open source. You may use it and read its code, but the code stays the
+author's. This licence covers everything in this repository and in BoostHub releases, except:
+
+  - the folder sdk/, which is under the MIT licence (see sdk/LICENSE), so plugin authors can copy its
+    templates and examples freely;
+  - third-party parts named in THIRD_PARTY_NOTICES.md, which keep their own licences;
+  - community world packs and their pictures, which keep the licences stated in each pack.
+
+"BoostHub" below means the software in this repository and its releases (the core, the built-in plugins, the
+installer, the BakkesMod plugin, scripts, pictures and documentation), and any part of it.
+
+
+1. What you may do
+
+  a) Use. Download, install and use BoostHub on your own computers for personal, non-commercial use.
+
+  b) Read. Read and study the source code, and change it on your own computer for your own use.
+
+  c) Make plugins. Write your own plugins that run on BoostHub through its plugin API (plugin.json, ctx and
+     the files in sdk/), and share them with anyone, under any licence you choose. Your plugins belong to
+     you. A plugin is "your own" when it is your work: it may use the plugin API and the sdk/ files, but it
+     must not contain code, pictures or other files copied from BoostHub outside sdk/.
+
+  d) Contribute. Open issues and pull requests, and fork this repository on GitHub for the sole purpose of
+     preparing a pull request.
+
+  e) Talk about it. Show BoostHub in videos, streams, screenshots and reviews, and link to this repository.
+
+
+2. What you may not do without the author's written permission
+
+  a) Redistribute BoostHub or a changed version of it, in whole or in part: no re-uploads, mirrors, other
+     download pages, or bundles with other software. Point people to this repository instead.
+
+  b) Rebrand it or present BoostHub, or any part of it, as your own work, or remove or change the copyright
+     and licence notices.
+
+  c) Copy BoostHub's code, pictures or other files into other projects (sdk/ excepted).
+
+  d) Sell BoostHub, charge for access to it, or use it commercially in any other way.
+
+
+3. Pull requests and other contributions
+
+  By sending a contribution (a pull request, a patch, code or pictures in an issue) you confirm that it is
+  your own work, or that you have the right to give it under these terms, and you grant the author a
+  perpetual, worldwide, free, non-exclusive, irrevocable licence to use, change, publish and relicense it as
+  part of BoostHub. You keep the copyright of your contribution. The author may credit you in the changelog
+  or the feature list.
+
+
+4. Unofficial project
+
+  BoostHub is an unofficial fan project. It is not affiliated with, endorsed, sponsored or approved by Psyonix,
+  Epic Games or the makers of RL Career Hub (STA & Elekid). Rocket League is a trademark of Psyonix LLC; all
+  other names and trademarks belong to their owners. BoostHub contains no code of RL Career Hub: its installer
+  copies the copy of RL Career Hub that you installed yourself.
+
+
+5. No warranty, no liability
+
+  BoostHub is provided "as is", without warranty of any kind, express or implied, including but not limited
+  to the warranties of merchantability, fitness for a particular purpose and non-infringement. Use it at your
+  own risk and back up your saves. In no event shall the author or contributors be liable for any claim,
+  damages or other liability, whether in an action of contract, tort or otherwise, arising from, out of or in
+  connection with BoostHub or its use, including lost or damaged saves.
+
+
+6. Ending
+
+  If you break these terms, your rights under this licence end automatically. They come back if you stop the
+  breach within 30 days of being told about it, unless it happens again.
+
+
+For permissions beyond this licence, open an issue at https://github.com/imikwy/RLC_BoostHub/issues or
+contact the author through GitHub.

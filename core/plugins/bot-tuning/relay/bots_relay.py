@@ -1,0 +1,398 @@
+"""Bots (BoostHub): our relay in front of each bot.
+
+    RLBotServer  <->  this relay  <->  the command the hub wrote (its relay.py, or the bot itself)  <->  bot
+
+The plugin (main.js) rewrites the run_command of each bot.toml the hub generates so RLBotServer starts
+this file instead; the hub's own command is kept in the spec and started from here, pointed at our
+listener (RLBOT_SERVER_PORT) instead of the server. Everything passes through as it came, in both
+directions. Only two things are added:
+
+  - the car's controls, when a rule fires (rules.py: no double commits, no bumping a team-mate, boost
+    discipline, centring) or a steady hold applies (rules.held_window);
+  - quick chat lines (chat.py), sent as MatchComm messages with a `display` text, which RLBotServer
+    shows in the game's quick chat.
+
+The server's messages go on to the bot first and are read afterwards, so the bot never waits for our
+thinking. It runs on the hub's bundled Python, for its rlbot package (MIT). Our own code, written for RL
+Career Core; the hub's relay is only started, never imported.
+
+Never in the way: anything that goes wrong in our logic is logged once and from then on this car's
+messages pass through untouched; if the relay cannot even start (no rlbot, no socket), the hub's command
+is run directly, as if we were not there. A bot must never stand still because of us.
+
+    spec (JSON, written by main.js next to the bot.toml):
+      {"v": 1, "cmd": hub's run_command, "cwd": hub's root_dir, "hold": share,
+       "rules": {"noBump", "yieldBall", "yieldWhen", "boostDiscipline", "passHelp", "teamwork"},
+       "chat": {"amount": off|few|normal|many, "lang": de|en, "opponents": bool},
+       "log": file for our few lines}
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import chat as C  # noqa: E402
+import rules as R  # noqa: E402
+
+LOG_FILE = None
+DECIDE_EVERY = 4           # ticks between decisions (30 a second): rules change slower than that
+MAX_MESSAGE = 65535
+
+
+def note(msg):
+    line = f"[bots relay {os.getpid()}] {msg}"
+    print(line, flush=True)
+    if LOG_FILE:
+        try:
+            with open(LOG_FILE, "a", encoding="utf-8") as out:
+                out.write(time.strftime("%Y-%m-%d %H:%M:%S ") + line + "\n")
+        except OSError:
+            pass
+
+
+def read_exact(sock, n):
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            return None
+        buf += chunk
+    return bytes(buf)
+
+
+def read_message(sock):
+    head = read_exact(sock, 2)
+    if head is None:
+        return None
+    return read_exact(sock, int.from_bytes(head, "big"))
+
+
+def framed(body):
+    return len(body).to_bytes(2, "big") + body
+
+
+CONTROL_FIELDS = ("throttle", "steer", "pitch", "yaw", "roll", "jump", "boost", "handbrake", "use_item")
+
+
+class Brain:
+    """Watches the game for this relay's cars and works out their overrides and their lines. Shared by
+    every connection of one relay (a hivemind may open several)."""
+
+    def __init__(self, spec, flat):
+        self.flat = flat
+        self.cfg = R.Config(spec.get("rules"))
+        self.rules = R.Rules(self.cfg)
+        self.moments = R.Moments()
+        talk = spec.get("chat") or {}
+        self.chat_amount = str(talk.get("amount", "off"))
+        self.chat_lang = str(talk.get("lang", "en"))
+        self.chat_opponents = bool(talk.get("opponents", False))
+        self.chatters = {}
+        self.hold = max(0.0, min(0.98, float(spec.get("hold") or 0.0)))
+        self.own = set()
+        self.team = None
+        self.pads = []             # (pad index, x, y) of the big pads
+        self.frame = 0
+        self.live = False
+        self.kickoff = True
+        self.last_decided = None
+        self.overrides = {}
+        self.held = {}
+        self.lock = threading.Lock()
+        self.broken = False
+
+    def fail(self, where, exc):
+        if not self.broken:
+            self.broken = True
+            note(f"{where}: {exc!r}; this car's messages pass through untouched from now on")
+
+    # ---- server -> bot (read after it has gone on to the bot)
+    def server_message(self, body):
+        """A server message: returns interface messages to send to the server (quick chat), maybe none."""
+        if self.broken:
+            return []
+        try:
+            msg = self.flat.CorePacket.unpack(body).message
+            if isinstance(msg, self.flat.ControllableTeamInfo):
+                self.own = {c.index for c in msg.controllables}
+                self.team = msg.team
+            elif isinstance(msg, self.flat.FieldInfo):
+                self.pads = [(i, p.location.x, p.location.y) for i, p in enumerate(msg.boost_pads) if p.is_full_boost]
+            elif isinstance(msg, self.flat.GamePacket):
+                return self.observe(msg)
+        except Exception as exc:          # never stop a message over this
+            self.fail("reading the game", exc)
+        return []
+
+    def world_of(self, packet):
+        f = self.flat
+        info = packet.match_info
+        phase = info.match_phase
+        if phase in (f.MatchPhase.Countdown, f.MatchPhase.Kickoff):
+            self.kickoff = True
+        ball = None
+        if packet.balls:
+            b = packet.balls[0].physics
+            ball = (b.location.x, b.location.y, b.location.z, b.velocity.x, b.velocity.y, b.velocity.z)
+            # The kickoff is the bots' own (and the hub's kickoff calls) until the ball is touched.
+            if self.kickoff and phase == f.MatchPhase.Active and (
+                    abs(ball[0]) + abs(ball[1]) > 30.0 or abs(ball[3]) + abs(ball[4]) > 30.0):
+                self.kickoff = False
+        cars = []
+        for i, p in enumerate(packet.players):
+            ph = p.physics
+            s = p.score_info
+            touch = p.latest_touch.game_seconds if p.latest_touch is not None else -1.0
+            cars.append(R.Car(i, p.team, human=not p.is_bot, x=ph.location.x, y=ph.location.y, z=ph.location.z,
+                              vx=ph.velocity.x, vy=ph.velocity.y, vz=ph.velocity.z, yaw=ph.rotation.yaw,
+                              boost=p.boost, grounded=p.air_state == f.AirState.OnGround,
+                              demolished=p.demolished_timeout > 0.0, touch=touch, goals=s.goals, saves=s.saves,
+                              own_goals=s.own_goals, assists=s.assists, name=p.name))
+        states = packet.boost_pads
+        pads = [(x, y, states[i].is_active) for i, x, y in self.pads if i < len(states)]
+        live = phase == f.MatchPhase.Active and not self.kickoff and ball is not None
+        scores = tuple(t.score for t in packet.teams)
+        phase_name = str(phase).split(".")[-1].lower()
+        return R.World(time=info.seconds_elapsed, frame=info.frame_num, live=live, phase=phase_name,
+                       ball=ball or (0.0, 0.0, R.BALL_RADIUS, 0.0, 0.0, 0.0), cars=cars, pads=pads, scores=scores)
+
+    def observe(self, packet):
+        frame = packet.match_info.frame_num
+        self.frame = frame
+        if not self.own:
+            return []
+        if self.last_decided is not None and 0 <= frame - self.last_decided < DECIDE_EVERY:
+            return []
+        self.last_decided = frame
+        world = self.world_of(packet)
+        self.live = world.live
+        path = R.ball_path(world.ball)
+        overrides = {}
+        if world.live:
+            for index in self.own:
+                ov = self.rules.decide(world, index, path)
+                if ov is not None:
+                    overrides[index] = ov
+        else:
+            for index in self.own:
+                self.rules.decide(world, index, path)   # clears its memory
+        with self.lock:
+            self.overrides = overrides
+        return self.lines(world, path)
+
+    def lines(self, world, path):
+        if self.chat_amount == "off" or world.human() is None:
+            self.rules.take_events()
+            return []
+        said = []
+        for kind, data in self.rules.take_events():
+            k = C.kind_for(kind, data)
+            if k:
+                said.append((k, data["index"]))
+        said += self.moments.update(world, self.own, self.chat_opponents, self.cfg.margin, path)
+        out = []
+        for kind, index in said:
+            me = world.car(index)
+            if me is None:
+                continue
+            human = next((c for c in world.cars if c.human), None)
+            if human is not None and me.team != human.team and kind not in ("nice_shot", "what_save"):
+                continue                  # opponents only acknowledge the human's play
+            chatter = self.chatters.get(index)
+            if chatter is None:
+                chatter = self.chatters[index] = C.Chatter(self.chat_lang, self.chat_amount,
+                                                           seed=(os.getpid() * 7919 + index))
+            line = chatter.say(kind, world.time)
+            if line:
+                comm = self.flat.MatchComm(index=index, team=me.team, team_only=False, display=line, content=b"")
+                out.append(self.flat.InterfacePacket(comm).pack())
+        return out
+
+    # ---- bot -> server
+    def controls(self, index, wanted):
+        """The controls car `index` gets when its bot asks for `wanted` (a ControllerState), or None for
+        the bot's own."""
+        if self.broken or index not in self.own:
+            return None
+        try:
+            with self.lock:
+                ov = self.overrides.get(index)
+            out = wanted
+            if self.hold > 0.0:
+                if self.live and index in self.held and R.held_window(self.frame, self.hold):
+                    out = self.held[index]
+                else:
+                    self.held[index] = wanted
+            if ov is not None:
+                values = {k: getattr(out, k) for k in CONTROL_FIELDS}
+                values = R.apply(values, ov)
+                values["jump"], values["boost"] = bool(values["jump"]), bool(values["boost"])
+                values["handbrake"], values["use_item"] = bool(values["handbrake"]), bool(values["use_item"])
+                out = self.flat.ControllerState(**values)
+            return None if out is wanted else out
+        except Exception as exc:
+            self.fail("changing the controls", exc)
+            return None
+
+
+class Link:
+    """One connection of the bot side (the hub's relay or the bot), and ours on to the server."""
+
+    def __init__(self, bot, server, brain, flat):
+        self.bot, self.server, self.brain, self.flat = bot, server, brain, flat
+        self.closed = False
+        self.up_lock = threading.Lock()
+        for s in (bot, server):
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        threading.Thread(target=self.upstream, daemon=True).start()
+        threading.Thread(target=self.downstream, daemon=True).start()
+
+    def close(self):
+        self.closed = True
+        for s in (self.bot, self.server):
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def send_up(self, body):
+        with self.up_lock:
+            self.server.sendall(framed(body))
+
+    def upstream(self):
+        """Bot -> server: as it came, but for the controls of a car a rule or the hold changes."""
+        try:
+            while True:
+                body = read_message(self.bot)
+                if body is None:
+                    break
+                if not self.brain.broken and self.brain.own:
+                    try:
+                        msg = self.flat.InterfacePacket.unpack(body).message
+                        if isinstance(msg, self.flat.PlayerInput):
+                            new = self.brain.controls(msg.player_index, msg.controller_state)
+                            if new is not None:
+                                body = self.flat.InterfacePacket(
+                                    self.flat.PlayerInput(player_index=msg.player_index, controller_state=new)).pack()
+                    except Exception as exc:
+                        self.brain.fail("reading the bot", exc)
+                self.send_up(body)
+        except OSError:
+            pass
+        self.close()
+
+    def downstream(self):
+        """Server -> bot: untouched; read after it has gone on."""
+        try:
+            while True:
+                body = read_message(self.server)
+                if body is None:
+                    break
+                self.bot.sendall(framed(body))
+                for extra in self.brain.server_message(body):
+                    if len(extra) <= MAX_MESSAGE:
+                        self.send_up(extra)
+        except OSError:
+            pass
+        self.close()
+
+
+def kill_tree(proc):
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        import psutil
+        for child in psutil.Process(proc.pid).children(recursive=True):
+            try:
+                child.kill()
+            except psutil.Error:
+                pass
+    except Exception:
+        pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
+def run_plain(spec):
+    """The hub's command as if we were not there: same environment, so it talks to the server itself."""
+    note("running the bot without our relay")
+    return subprocess.call(spec["cmd"], cwd=spec.get("cwd") or None, shell=True)
+
+
+def serve(spec, flat, listener, server, brain, child_env=None):
+    """Runs the hub's command behind `listener` until it and the server are done with each other."""
+    port = listener.getsockname()[1]
+    env = dict(child_env if child_env is not None else os.environ,
+               RLBOT_SERVER_IP="127.0.0.1", RLBOT_SERVER_PORT=str(port))
+    child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=env, shell=True)
+    links = []
+    try:
+        while True:
+            if child.poll() is not None and all(l.closed for l in links):
+                break
+            try:
+                bot, _ = listener.accept()
+            except socket.timeout:
+                if links and all(l.closed for l in links):
+                    # The server has hung up on every link: the match is over.
+                    end = time.time() + 3.0
+                    while child.poll() is None and time.time() < end:
+                        time.sleep(0.1)
+                    break
+                continue
+            try:
+                up = socket.create_connection(server)
+            except OSError as exc:
+                note(f"no server at {server[1]}: {exc!r}")
+                bot.close()
+                continue
+            links.append(Link(bot, up, brain, flat))
+    finally:
+        kill_tree(child)
+        for l in links:
+            l.close()
+    code = child.poll()
+    return 0 if links else (code or 0)
+
+
+def boot(spec_path):
+    """What the bot.toml's run_command calls."""
+    global LOG_FILE
+    with open(spec_path, encoding="utf-8") as f:
+        spec = json.load(f)
+    LOG_FILE = spec.get("log") or None
+    try:
+        import rlbot.flat as flat
+        listener = socket.create_server(("127.0.0.1", 0))
+        listener.settimeout(0.5)
+        server = (os.environ.get("RLBOT_SERVER_IP", "127.0.0.1"), int(os.environ.get("RLBOT_SERVER_PORT", "23234")))
+        brain = Brain(spec, flat)
+    except Exception as exc:
+        note(f"could not start: {exc!r}")
+        return run_plain(spec)
+    rules = spec.get("rules") or {}
+    on = [k for k, v in rules.items() if v is True]
+    note(f"in front of the bot (hold {float(spec.get('hold') or 0):g}, rules {', '.join(on) or 'none'}, "
+         f"chat {(spec.get('chat') or {}).get('amount', 'off')})")
+    try:
+        return serve(spec, flat, listener, server, brain)
+    finally:
+        listener.close()
+
+
+if __name__ == "__main__":
+    sys.exit(boot(sys.argv[1]))

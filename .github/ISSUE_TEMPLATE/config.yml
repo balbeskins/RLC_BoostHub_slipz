@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: RL Career Hub (the game itself)
+    url: https://github.com/Elekid123/RLCareerHub-releases
+    about: Problems that also happen without BoostHub belong to RL Career Hub, not here.
+  - name: Feature list
+    url: https://github.com/imikwy/RLC_BoostHub/blob/main/FEATURES.md
+    about: What BoostHub already does, what is in the works and what is planned.

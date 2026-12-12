@@ -1,0 +1,120 @@
+// @ts-check
+"use strict";
+
+/**
+ * Everything the installer says, in German (Swiss spelling: "ss") and English. The language follows the Windows
+ * display language (Install.bat passes it as BOOSTHUB_LANG): German for a German Windows, English for every other.
+ * Install.bat and installer\run.cmd say the few things they need themselves, in the same two languages.
+ */
+
+/** @typedef {Record<string, any>} Vars */
+/** @type {Record<string, { de: string | ((v: Vars) => string), en: string | ((v: Vars) => string) }>} */
+const MESSAGES = {
+  title: { de: (v) => `${v.app} – Installation`, en: (v) => `${v.app} – installation` },
+  error: { de: "FEHLER", en: "ERROR" },
+
+  hubGivenBad: {
+    de: (v) => `In "${v.dir}" liegt kein RL Career Hub ("RL Career Hub.exe" und "resources\\app.asar" fehlen). Lass --hub weg, dann sucht Install.bat selbst.`,
+    en: (v) => `"${v.dir}" is not an RL Career Hub folder ("RL Career Hub.exe" and "resources\\app.asar" are missing). Leave out --hub and Install.bat looks by itself.`,
+  },
+  hubNotFound: {
+    de: (v) =>
+      `RL Career Hub wurde auf diesem PC nicht gefunden.\n` +
+      `Installiere zuerst RL Career Hub (${v.url}) und starte Install.bat danach noch einmal.\n` +
+      `Liegt RL Career Hub in einem besonderen Ordner, gib ihn an: Install.bat --hub "D:\\Ordner\\RL Career Hub"`,
+    en: (v) =>
+      `RL Career Hub was not found on this PC.\n` +
+      `Install RL Career Hub first (${v.url}), then start Install.bat again.\n` +
+      `If RL Career Hub is in a special folder, name it: Install.bat --hub "D:\\Folder\\RL Career Hub"`,
+  },
+  hubFound: { de: (v) => `RL Career Hub ${v.version} gefunden: ${v.hub}`, en: (v) => `Found RL Career Hub ${v.version}: ${v.hub}` },
+  hubRunning: {
+    de: "RL Career Hub (oder BoostHub) ist noch offen. Bitte schliessen, auch im Infobereich der Taskleiste.\nDie Installation wartet und geht danach von selbst weiter (abbrechen: Strg+C).",
+    en: "RL Career Hub (or BoostHub) is still open. Please close it, also in the system tray.\nThe installation waits and then carries on by itself (cancel: Ctrl+C).",
+  },
+  hubClosed: { de: "Geschlossen, es geht weiter.", en: "Closed, carrying on." },
+
+  foreignClean: {
+    de: (v) => `Dein RL Career Hub wurde von einem anderen Mod verändert. BoostHub nimmt die unveränderte Sicherung: ${v.file}`,
+    en: (v) => `Your RL Career Hub was changed by another mod. BoostHub uses the untouched backup: ${v.file}`,
+  },
+  foreignNoClean: {
+    de: (v) =>
+      `Dein RL Career Hub in ${v.hub} wurde von einem anderen Mod (z. B. RLC Hub Addon Manager) verändert,\n` +
+      `und eine unveränderte Sicherung von Version ${v.version} gibt es nicht.\n` +
+      `Installiere RL Career Hub neu (Installer von ${v.url} nochmals ausführen) und starte Install.bat danach noch einmal.`,
+    en: (v) =>
+      `Your RL Career Hub in ${v.hub} was changed by another mod (e.g. RLC Hub Addon Manager),\n` +
+      `and there is no untouched backup of version ${v.version}.\n` +
+      `Reinstall RL Career Hub (run the installer from ${v.url} again), then start Install.bat again.`,
+  },
+
+  copyUpdate: { de: (v) => `Spiel-Update ${v.from} -> ${v.to}: das Spiel wird neu kopiert ...`, en: (v) => `Game update ${v.from} -> ${v.to}: copying the game again ...` },
+  copyFirst: { de: "Das Spiel wird kopiert (einmalig, ein paar hundert MB) ...", en: "Copying the game (once, a few hundred MB) ..." },
+  copyLabel: { de: "Spiel", en: "Game" },
+  patching: { de: (v) => `${v.app}-Anbindung wird ins Spiel eingetragen ...`, en: (v) => `Adding the ${v.app} hook to the game ...` },
+  placedDev: {
+    de: (v) => `${v.app} verlinkt (Entwicklermodus): Änderungen im Repository gelten nach einem Spielneustart.`,
+    en: (v) => `${v.app} linked (developer mode): changes in the repository apply after a game restart.`,
+  },
+  placed: { de: (v) => `${v.app} installiert.`, en: (v) => `${v.app} installed.` },
+  placedSelf: {
+    de: (v) => `${v.app} läuft aus diesem Ordner und bleibt, wie es ist. Für eine neue Version: neues ZIP herunterladen, Install.bat starten.`,
+    en: (v) => `${v.app} runs from this folder and stays as it is. For a new version: download the new ZIP and start its Install.bat.`,
+  },
+
+  savesBackup: { de: (v) => `Bisherige Spielstände gesichert: ${v.dir}`, en: (v) => `Earlier saves backed up: ${v.dir}` },
+  savesImport: { de: (v) => `Spielstände und Einstellungen werden übernommen aus: ${v.dir}`, en: (v) => `Taking over saves and settings from: ${v.dir}` },
+  savesNone: { de: "Keine Spielstände gefunden: Start mit leerem Spielstand-Ordner.", en: "No saves found: starting with an empty save folder." },
+  savesKept: { de: "Vorhandene Spielstände bleiben unverändert.", en: "Existing saves stay as they are." },
+
+  shortcutOk: { de: "Verknüpfung auf dem Desktop erstellt.", en: "Desktop shortcut created." },
+  shortcutFail: { de: (v) => `Verknüpfung konnte nicht erstellt werden: starte mit "Start ${v.app}.bat".`, en: (v) => `Could not create the shortcut: start with "Start ${v.app}.bat".` },
+  oldFileRemoved: { de: (v) => `Alte Datei entfernt: ${v.file}`, en: (v) => `Old file removed: ${v.file}` },
+
+  pluginsOn: {
+    de: (v) => `Alle Plugins eingeschaltet, auch: ${v.list} (abschalten im BoostHub-Menü unter Plugins).`,
+    en: (v) => `Every plugin turned on, also: ${v.list} (turn off in the BoostHub menu under Plugins).`,
+  },
+
+  bmInstalled: { de: "BakkesMod-Plugin RLCareerCore eingerichtet.", en: "BakkesMod plugin RLCareerCore set up." },
+  bmCurrent: { de: "BakkesMod-Plugin RLCareerCore ist schon aktuell.", en: "BakkesMod plugin RLCareerCore is already up to date." },
+  bmOff: { de: "BakkesMod-Plugin: in den Einstellungen ausgeschaltet, bleibt draussen.", en: "BakkesMod plugin: turned off in the settings, left out." },
+  bmMissing: {
+    de: "BakkesMod nicht gefunden: kein Problem. Installierst du BakkesMod später, richtet BoostHub sein Plugin beim Spielstart selbst ein.",
+    en: "BakkesMod not found: no problem. If you install BakkesMod later, BoostHub sets up its plugin by itself when the game starts.",
+  },
+  bmRlRunning: {
+    de: "Rocket League läuft gerade: das BakkesMod-Plugin richtet BoostHub selbst ein, sobald Rocket League geschlossen ist.",
+    en: "Rocket League is running: BoostHub sets up the BakkesMod plugin by itself once Rocket League is closed.",
+  },
+  bmUnknown: {
+    de: "Ob Rocket League läuft, liess sich nicht prüfen: das BakkesMod-Plugin richtet BoostHub später selbst ein.",
+    en: "Could not check whether Rocket League runs: BoostHub sets up the BakkesMod plugin later by itself.",
+  },
+  bmLater: {
+    de: (v) => `BakkesMod-Plugin noch nicht eingerichtet (${v.why}): BoostHub versucht es beim Spielstart selbst wieder.`,
+    en: (v) => `BakkesMod plugin not set up yet (${v.why}): BoostHub tries again by itself when the game starts.`,
+  },
+
+  done: { de: (v) => `Fertig! ${v.app} ${v.core} für RL Career Hub ${v.game} ist in ${v.root}`, en: (v) => `Done! ${v.app} ${v.core} for RL Career Hub ${v.game} is in ${v.root}` },
+  howToStart: {
+    de: (v) => `Starte das Spiel mit der Verknüpfung "${v.app}". Im Spiel öffnet F10 (oder Start am Controller) das ${v.app}-Menü.`,
+    en: (v) => `Start the game with the "${v.app}" shortcut. In the game, F10 (or Start on a controller) opens the ${v.app} menu.`,
+  },
+  starting: { de: (v) => `${v.app} startet ...`, en: (v) => `Starting ${v.app} ...` },
+  startFailed: { de: (v) => `${v.app} liess sich nicht starten (${v.why}): starte es mit der Verknüpfung.`, en: (v) => `Could not start ${v.app} (${v.why}): start it with the shortcut.` },
+};
+
+/**
+ * A message in a language, with its values filled in. Unknown keys come back as the key, never an error.
+ * @param {"de"|"en"|string} lang @param {string} key @param {Vars} [vars]
+ */
+function message(lang, key, vars = {}) {
+  const m = MESSAGES[key];
+  if (!m) return key;
+  const text = lang === "de" ? m.de : m.en;
+  return typeof text === "function" ? text(vars) : text;
+}
+
+module.exports = { MESSAGES, message };

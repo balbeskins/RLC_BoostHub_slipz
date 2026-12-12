@@ -1,0 +1,237 @@
+{
+  "id": "tournaments",
+  "name": "Turniere",
+  "version": "0.1.0",
+  "description": {
+    "de": "Richte dein eigenes Turnier aus, als Org oder als Spieler mit eigenem Geld, oder frag deinen Club, Sponsoren oder befreundete Orgs, ob sie es bezahlen: Vorlagen wie EWC, Worlds, Major oder Open, eigenes Feld, Gruppen, Swiss, Upper und Lower Bracket, Termine im Saisonkalender, Preisgeld, Sponsoren und ein echtes Budget.",
+    "en": "Host your own tournament, as an org or as a player with your own money, or ask your club, sponsors or friendly orgs to pay for it: presets like EWC, Worlds, Major or Open, your own field, groups, Swiss, upper and lower brackets, dates on the season calendar, prize money, sponsors and a real budget."
+  },
+  "features": [
+    {
+      "de": "Turnier hosten: Vorlage, Feld, Format, Serien, Termin, Austragung, Preisgeld, Budget",
+      "en": "Host a tournament: preset, field, format, series, dates, venue, prize pool, budget"
+    },
+    {
+      "de": "K.-o., Double Elimination mit Reset, Gruppen (Jeder gegen jeden oder GSL), Swiss, Open-Qualifikation",
+      "en": "Knockout, double elimination with reset, groups (round robin or GSL), Swiss, open qualifier"
+    },
+    {
+      "de": "Kosten und Einnahmen wie im echten Leben: Produktion, Halle, Personal, Reisen, Lizenz, Sponsoren, Tickets, Stream, Merch",
+      "en": "Costs and income like real life: production, venue, staff, travel, licence, sponsors, tickets, stream, merch"
+    },
+    {
+      "de": "Ohne eigenes Geld: frag deinen Club, Coach, Sponsoren oder befreundete Orgs, ob sie ausrichten; Antwort mit Gründen, vielleicht ein Gegenangebot",
+      "en": "Without money of your own: ask your club, coach, sponsors or friendly orgs to host; an answer with reasons, maybe a counter-offer"
+    },
+    {
+      "de": "Einladungen und Sponsoring-Angebote per Mail; Teams sagen zu oder ab",
+      "en": "Invitations and sponsor offers by mail; teams accept or decline"
+    },
+    {
+      "de": "Dein Team spielt mit: echte Spieltage, Preisgeld, Ruhm oder ein Flop",
+      "en": "Your team plays: real match days, prize money, fame or a flop"
+    },
+    {
+      "de": "Vorlagen speichern und laden, Archiv mit Platzierungen und Abrechnung",
+      "en": "Save and load templates, an archive with placings and the money sheet"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "provides": [
+    "tournaments"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "tournaments.section.career",
+      "label": {
+        "de": "Eigene Turniere in dieser Karriere",
+        "en": "Own tournaments in this career"
+      },
+      "description": {
+        "de": "Aus: geplante Turniere werden abgesagt (mit Rückzahlung wie bei einer Absage), offene Spiele entfernt.",
+        "en": "Off: planned tournaments are cancelled (refunded like a cancellation), open matches are removed."
+      }
+    },
+    {
+      "key": "money",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "tournaments.section.career",
+      "label": {
+        "de": "Geld",
+        "en": "Money"
+      },
+      "description": {
+        "de": "Locker: alle Kosten 15 % tiefer, alle Einnahmen 15 % höher.",
+        "en": "Easy: every cost 15% lower, every income 15% higher."
+      },
+      "options": [
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal (wie im echten Leben)",
+            "en": "Normal (like real life)"
+          }
+        },
+        {
+          "value": "easy",
+          "label": {
+            "de": "Locker",
+            "en": "Easy"
+          }
+        }
+      ]
+    },
+    {
+      "key": "sponsorMails",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "tournaments.section.career",
+      "label": {
+        "de": "Sponsoring-Angebote per Mail",
+        "en": "Sponsor offers by mail"
+      },
+      "description": {
+        "de": "Aus: jedes Angebot wird gleich angenommen.",
+        "en": "Off: every offer is accepted right away."
+      }
+    },
+    {
+      "key": "smallMatches",
+      "type": "select",
+      "default": "play",
+      "scope": "save",
+      "section": "tournaments.section.career",
+      "label": {
+        "de": "1v1- und 2v2-Spiele deines Teams",
+        "en": "Your team's 1v1 and 2v2 matches"
+      },
+      "description": {
+        "de": "Spielbar braucht die Community-Bots des Spiels (wie seine eigenen 1v1/2v2-Events).",
+        "en": "Playable needs the game's community bots (like its own 1v1/2v2 events)."
+      },
+      "options": [
+        {
+          "value": "play",
+          "label": {
+            "de": "Echte Spieltage (spielen, zuschauen oder simulieren)",
+            "en": "Real match days (play, watch or simulate)"
+          }
+        },
+        {
+          "value": "sim",
+          "label": {
+            "de": "Immer simulieren",
+            "en": "Always simulate"
+          }
+        }
+      ]
+    },
+    {
+      "key": "aiHosts",
+      "type": "boolean",
+      "default": false,
+      "scope": "save",
+      "section": "tournaments.section.career",
+      "label": {
+        "de": "Andere Orgs hosten kleine Turniere",
+        "en": "Other orgs host small tournaments"
+      },
+      "description": {
+        "de": "Ab und zu richtet ein Club deiner Region einen kleinen Online-Cup aus und lädt vielleicht dein Team ein.",
+        "en": "Now and then a club of your region hosts a small online cup and may invite your team."
+      }
+    },
+    {
+      "key": "hostRequests",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "tournaments.section.career",
+      "label": {
+        "de": "Gastgeber anfragen",
+        "en": "Ask a host"
+      },
+      "description": {
+        "de": "Frag deinen Club, deinen Coach, Sponsoren oder befreundete Orgs, ob sie dein Turnier ausrichten und bezahlen. Aus: nur noch selbst bezahlen; offene Anfragen werden zurückgezogen.",
+        "en": "Ask your club, your coach, sponsors or friendly orgs to host and pay for your tournament. Off: pay yourself only; open requests are taken back."
+      }
+    },
+    {
+      "key": "hostDifficulty",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "tournaments.section.career",
+      "label": {
+        "de": "Zusagen von Gastgebern",
+        "en": "Yes from hosts"
+      },
+      "description": {
+        "de": "Leicht: Gastgeber sagen öfter zu und nehmen ein Nein schneller zurück. Schwer: seltener, und ein Nein wirkt länger nach.",
+        "en": "Easy: hosts say yes more often and get over a no sooner. Hard: less often, and a no lasts longer."
+      },
+      "options": [
+        {
+          "value": "easy",
+          "label": {
+            "de": "Leicht",
+            "en": "Easy"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "hard",
+          "label": {
+            "de": "Schwer",
+            "en": "Hard"
+          }
+        }
+      ]
+    },
+    {
+      "key": "calendar",
+      "type": "boolean",
+      "default": true,
+      "section": "tournaments.section.window",
+      "label": {
+        "de": "Turniere im Kalender des Spiels",
+        "en": "Tournaments in the game's calendar"
+      }
+    },
+    {
+      "key": "homeCard",
+      "type": "boolean",
+      "default": true,
+      "section": "tournaments.section.window",
+      "label": {
+        "de": "Karte auf der Startseite, solange ein Turnier läuft",
+        "en": "A card on the home screen while a tournament runs"
+      }
+    }
+  ]
+}

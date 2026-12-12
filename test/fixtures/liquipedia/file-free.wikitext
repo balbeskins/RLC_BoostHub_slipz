@@ -1,0 +1,8 @@
+== Summary ==
+{{Information
+|description=Alpha at a made-up event
+|author=Jane Photographer
+|source=own work
+}}
+== Licensing ==
+{{cc-by-sa-4.0}}

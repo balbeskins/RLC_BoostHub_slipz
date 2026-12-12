@@ -1,0 +1,174 @@
+{
+  "id": "youth-academy",
+  "name": "Nachwuchs-Akademie",
+  "version": "0.2.0",
+  "description": {
+    "de": "Eine Nachwuchs-Akademie bauen, Talente finden lassen, Woche für Woche entwickeln, unter Vertrag nehmen und ausleihen.",
+    "en": "Build a youth academy, let your scouts find prospects, develop them week by week, sign them and loan graduates out through the staff's loan manager."
+  },
+  "features": [
+    {
+      "de": "Eigene Nachwuchs-Akademie bauen: 8 Stufen, Plätze nach Budget dazukaufen",
+      "en": "Build your own youth academy: 8 levels, buy as many places as the budget allows"
+    },
+    {
+      "de": "Scouts finden Talente an festen Sichtungstagen der Saison",
+      "en": "Scouts find prospects on fixed intake days of the season"
+    },
+    {
+      "de": "Talente Woche für Woche entwickeln und unter Vertrag nehmen",
+      "en": "Develop prospects week by week and sign them"
+    },
+    {
+      "de": "Absolventen über den Leihmanager ausleihen: Spielpraxis bringt sie schneller voran",
+      "en": "Loan graduates out through the loan manager: game time makes them grow faster"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "dependsOn": {
+    "staff": "^0.1.0"
+  },
+  "provides": [
+    "youth-academy"
+  ],
+  "careers": [
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "growth",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "academy.section.difficulty",
+      "label": {
+        "de": "Entwicklung der Talente",
+        "en": "Prospect development"
+      },
+      "description": {
+        "de": "Wie schnell Talente in der Akademie und auf Leihe besser werden.",
+        "en": "How fast prospects improve in the academy and on loan."
+      },
+      "options": [
+        {
+          "value": "slow",
+          "label": {
+            "de": "Langsam",
+            "en": "Slow"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "fast",
+          "label": {
+            "de": "Schnell",
+            "en": "Fast"
+          }
+        }
+      ]
+    },
+    {
+      "key": "talent",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "academy.section.difficulty",
+      "label": {
+        "de": "Talent der Funde",
+        "en": "Talent of finds"
+      },
+      "description": {
+        "de": "Verschiebt das Potenzial gefundener Talente.",
+        "en": "Shifts the potential of prospects that are found."
+      },
+      "options": [
+        {
+          "value": "low",
+          "label": {
+            "de": "Seltener gut",
+            "en": "Rarely good"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "high",
+          "label": {
+            "de": "Häufiger gut",
+            "en": "Often good"
+          }
+        }
+      ]
+    },
+    {
+      "key": "intakes",
+      "type": "number",
+      "default": 3,
+      "min": 2,
+      "max": 4,
+      "step": 1,
+      "scope": "save",
+      "section": "academy.section.difficulty",
+      "label": {
+        "de": "Sichtungen pro Saison",
+        "en": "Intakes per season"
+      },
+      "description": {
+        "de": "Nur an diesen Tagen kommen neue Talente: die erste vier Wochen nach Saisonstart, die anderen nach Events über die Saison verteilt. Scouts suchen in den vier Wochen davor.",
+        "en": "New prospects only come on these days: the first four weeks after the season starts, the others after events spread over the season. Scouts search in the four weeks before."
+      }
+    },
+    {
+      "key": "costs",
+      "type": "number",
+      "default": 100,
+      "min": 50,
+      "max": 200,
+      "step": 10,
+      "scope": "save",
+      "section": "academy.section.costs",
+      "label": {
+        "de": "Bau-, Such- und Unterhaltskosten (%)",
+        "en": "Building, search and upkeep costs (%)"
+      },
+      "description": {
+        "de": "100 = normal. Gilt für Ausbau, Plätze, Talentsuchen und den wöchentlichen Unterhalt.",
+        "en": "100 = normal. Applies to upgrades, places, talent searches and the weekly upkeep."
+      }
+    },
+    {
+      "key": "mails",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "academy.section.costs",
+      "label": {
+        "de": "Berichte im Posteingang",
+        "en": "Reports in the inbox"
+      },
+      "description": {
+        "de": "Mails zu Talentsuchen, Abgängen und zurückkehrenden Leihspielern.",
+        "en": "Mails about talent searches, departures and returning loan players."
+      }
+    }
+  ]
+}

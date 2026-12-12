@@ -1,0 +1,111 @@
+{
+  "id": "keep-rl-open",
+  "name": "Rocket League offen lassen",
+  "version": "0.2.0",
+  "description": {
+    "de": "Rocket League bleibt nach einer Serie und nach dem Training offen; das nächste Match oder Training startet im schon offenen Spiel.",
+    "en": "Rocket League stays open after a series and after training; the next match or drill starts in the game that is already open."
+  },
+  "features": [
+    {
+      "de": "Rocket League bleibt nach einer Serie offen",
+      "en": "Rocket League stays open after a series"
+    },
+    {
+      "de": "Auch nach dem Training",
+      "en": "After training too"
+    },
+    {
+      "de": "Das nächste Match startet im offenen Spiel, ohne Neustart",
+      "en": "The next match starts in the open game, no restart"
+    },
+    {
+      "de": "Event-Plakate bleiben hängen: das nächste Match desselben Events startet ohne Neustart",
+      "en": "Event posters stay up: the next match of the same event starts without a restart"
+    },
+    {
+      "de": "Nach der Serie bist du wieder im Karriere-Menü",
+      "en": "After a series you're back in the career menu"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "provides": [
+    "rl-close-control"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Rocket League offen lassen",
+        "en": "Keep Rocket League open"
+      },
+      "description": {
+        "de": "Das Spiel bleibt offen, wo es aufgehört hat. Der Hub startet Rocket League nur neu, wenn er muss (z. B. für ein Event-Plakat in der Arena).",
+        "en": "The game stays open where it ended. The hub only restarts Rocket League when it has to (e.g. for an event poster in the arena)."
+      }
+    },
+    {
+      "key": "afterSeries",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Nach einer Serie",
+        "en": "After a series"
+      },
+      "description": {
+        "de": "Das nächste Spiel startet im offenen Rocket League, wie zwischen den Spielen einer Serie.",
+        "en": "The next match starts in the open game, as between the games of a series."
+      }
+    },
+    {
+      "key": "hubToFront",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Danach zurück ins Karriere-Menü",
+        "en": "Back to the career menu afterwards"
+      },
+      "description": {
+        "de": "Nach der Serie holt der Hub sich den Vordergrund zurück, sobald die Serienkarte vorbei ist. Rocket League läuft im Hintergrund weiter.",
+        "en": "After a series the hub comes back to the front once the series card is done. Rocket League keeps running behind it."
+      }
+    },
+    {
+      "key": "gameToFront",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Beim nächsten Spiel zu Rocket League",
+        "en": "To Rocket League for the next match"
+      },
+      "description": {
+        "de": "Startet ein Spiel im offenen Rocket League, kommt das Spiel nach vorne, damit du nicht im Hub hängen bleibst.",
+        "en": "When a match starts in the open Rocket League, the game comes to the front, so you are not left in the hub."
+      }
+    },
+    {
+      "key": "afterTraining",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Nach dem Training",
+        "en": "After training"
+      },
+      "description": {
+        "de": "Nach einer Übung kommt der Hub sofort zurück, Rocket League bleibt für die nächste Übung oder das nächste Spiel offen.",
+        "en": "After a drill the hub comes back at once; Rocket League stays open for the next drill or match."
+      }
+    }
+  ]
+}

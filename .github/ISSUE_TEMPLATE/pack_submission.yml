@@ -1,0 +1,99 @@
+name: Community pack submission
+description: Offer a world pack (world-plus JSON pack) to ship with BoostHub.
+title: "[Pack] "
+labels: ["pack"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for making a pack! The format is described in
+        [core/plugins/world-plus/README.md](https://github.com/imikwy/RLC_BoostHub/blob/main/core/plugins/world-plus/README.md).
+        Test it first in your own folder (`Documents\RL Career Core\data\world-plus\`): the dialog in the game shows
+        every problem the pack has.
+
+        **Pictures:** only pictures with a free licence that allows sharing and changes (CC0, CC-BY, CC-BY-SA,
+        public domain) can be shipped. No NC/ND licences, no "fair use", no screenshots or item pictures from
+        Rocket League, no logos you only found on the web. Every picture needs `logoCredit` / `photoCredit` in the pack.
+  - type: input
+    id: pack-id
+    attributes:
+      label: Pack id and name
+      placeholder: "my-pack (Mein Pack / My pack)"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - rl-active (real RL pros, active)
+        - rl-legends (RL pros, inactive / legends)
+        - creators (content creators)
+        - fortnite (Fortnite pros)
+        - football (footballers)
+        - custom (own packs)
+    validations:
+      required: true
+  - type: textarea
+    id: contents
+    attributes:
+      label: What is in it
+      description: Number of orgs, players, staff; regions; what it fixes or adds.
+    validations:
+      required: true
+  - type: input
+    id: data-source
+    attributes:
+      label: Data source
+      description: Where the data comes from (your own research, Liquipedia, ...). A URL if there is one.
+    validations:
+      required: true
+  - type: input
+    id: data-licence
+    attributes:
+      label: Data licence and attribution
+      description: The licence of the data and the attribution text (the pack's `manifest.source`).
+      placeholder: "CC-BY-SA 3.0, Liquipedia contributors"
+    validations:
+      required: true
+  - type: dropdown
+    id: has-pictures
+    attributes:
+      label: Does the pack include pictures (logos, photos)?
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures, licences and authors
+      description: |
+        One line per picture or per group of pictures: file, licence, author, source URL.
+        This must match the `logoCredit` / `photoCredit` fields in the pack.
+      placeholder: |
+        logos/nova.png | CC-BY-SA-4.0 | Jane Doe | https://...
+        photos/*.png | CC0-1.0 | own photos (taken by me)
+    validations:
+      required: false
+  - type: textarea
+    id: file
+    attributes:
+      label: The pack
+      description: Attach the pack as a .zip (the JSON file plus its picture folder), or link to it.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmations
+      options:
+        - label: I made this pack or have the right to share it, and the data source allows it.
+          required: true
+        - label: Every picture in the pack has a free licence (CC0, CC-BY, CC-BY-SA or public domain) with author and source in the pack.
+          required: true
+        - label: The pack contains no pictures or files from Rocket League, Psyonix, Epic Games or RL Career Hub.
+          required: true
+        - label: The pack loads without errors in the game's world pack dialog.
+          required: true

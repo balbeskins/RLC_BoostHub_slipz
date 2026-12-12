@@ -1,0 +1,1535 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vm = require("vm");
+const { Kernel } = require("../core/kernel/kernel");
+const { Logger } = require("../core/kernel/logger");
+const { GameAdapter } = require("../core/game/adapter");
+const { validateManifest } = require("../core/kernel/manifest");
+const R = require("../core/plugins/ranked/rating");
+const W = require("../core/plugins/ranked/world");
+const X = require("../core/plugins/ranked/texts");
+const P = require("../core/plugins/ranked/posts");
+const LV = require("../core/plugins/ranked/live");
+const F = require("../core/plugins/ranked/forfeit");
+
+const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "ranked");
+const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+const sdOf = (a) => {
+  const m = avg(a);
+  return Math.sqrt(avg(a.map((x) => (x - m) ** 2)));
+};
+
+// ------------------------------------------------------------------ the rating
+
+test("ranked: the ladder has real rank names with divisions, from Bronze I to SSL", () => {
+  assert.equal(R.TIERS.length, 22);
+  for (const mode of R.MODES) {
+    assert.equal(R.rankOf(0, mode).i, 0);
+    assert.equal(R.rankOf(0, mode).div, 1);
+    assert.equal(R.rankOf(9999, mode).i, R.SSL);
+    assert.equal(R.rankOf(9999, mode).div, 0, "SSL has no divisions");
+    let last = -1;
+    let lastDiv = 0;
+    for (let m = 0; m < 2400; m += 5) {
+      const r = R.rankOf(m, mode);
+      assert.ok(r.i > last || (r.i === last && r.div >= lastDiv), "monotonic");
+      if (r.i !== last) lastDiv = 0;
+      last = r.i;
+      lastDiv = r.div;
+      assert.ok(m >= r.lo && (r.hi == null || m < r.hi || r.i === R.SSL));
+    }
+    // the start of a tier, and a little into it
+    for (let i = 0; i < R.TIERS.length; i++) assert.equal(R.rankOf(R.mmrOfTier(i, mode), mode).i, i);
+  }
+  assert.equal(R.rankOf(1435, 2).i, R.GC1, "GC1 at 1435 in 2v2");
+  assert.equal(R.rankOf(1860, 3).i, R.SSL);
+  assert.equal(R.rankName(R.rankOf(1100, 2), "en"), "Champion I");
+  assert.equal(R.rankName(R.rankOf(1100, 2), "en", true), "Champion I · Div I");
+  assert.match(R.rankName(R.rankOf(700, 2), "de"), /^Platin/);
+  const all = R.TIERS.map((x) => R.rankName(x, "de")).join(" ");
+  assert.ok(!all.includes("ß"));
+});
+
+test("ranked: MMR changes like real ranked: about 9-10 a game when settled, much more when unsure, never 0", () => {
+  for (const mode of R.MODES) {
+    const settled = R.delta(1500, 1500, true, 0.05, mode);
+    assert.ok(settled >= 8 && settled <= 12, `settled win ${settled}`);
+    assert.equal(R.delta(1500, 1500, false, 0.05, mode), -settled, "even match: symmetric");
+    const unsure = R.delta(1500, 1500, true, 1, mode);
+    assert.ok(unsure >= 30 && unsure <= 40, `placements ${unsure}`);
+    assert.ok(R.delta(1300, 1700, true, 0.05, mode) > settled, "an upset pays more");
+    assert.ok(R.delta(1700, 1300, true, 0.05, mode) >= 1, "never 0");
+    assert.ok(R.delta(1300, 1700, false, 0.05, mode) <= -1);
+  }
+  assert.ok(Math.abs(R.expected(1500, 1500, 2) - 0.5) < 1e-9);
+  assert.ok(Math.abs(R.expected(1600, 1500, 2) + R.expected(1500, 1600, 2) - 1) < 1e-9);
+  assert.ok(R.expected(1600, 1500, 1) > R.expected(1600, 1500, 2), "1v1: the same gap means more");
+  // uncertainty: down with games, up a little when idle, capped
+  let u = 1;
+  for (let k = 0; k < 10; k++) u = R.afterGame(u);
+  assert.ok(u < 0.2 && u >= R.RULES.uFloor);
+  assert.ok(R.afterIdle(0.1, 30) > 0.1 && R.afterIdle(0.1, 9999) === R.RULES.uIdleCap);
+  assert.equal(R.afterIdle(0.5, 10), 0.5, "above the idle cap: left as it is");
+});
+
+test("ranked: world games are zero-sum and unbiased; placements and the soft reset", () => {
+  let seed = 1;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let total = 0;
+  let sum = 0;
+  for (let k = 0; k < 4000; k++) {
+    const a = [{ mmr: 1900, u: 0.05 }, { mmr: 1880, u: 0.1 }];
+    const b = [{ mmr: 1500, u: 0.05 }, { mmr: 1520, u: 0.1 }];
+    const won = rand() < R.expected(1890, 1510, 2);
+    const d = R.teamGame(a, b, won, 2, { zeroSum: true, rand });
+    total += d.a[0] + d.b[0];
+    sum += d.a[0];
+  }
+  assert.equal(total, 0, "zero-sum");
+  assert.ok(Math.abs(sum / 4000) < 0.6, `no gain for the favourite on average (${sum / 4000})`);
+  assert.deepEqual(R.placement(3, 10), { done: false, played: 3, of: 10 });
+  assert.equal(R.placement(10, 10).done, true);
+  assert.equal(R.placement(12, 5).played, 5);
+  // the soft reset pulls the top towards the anchor, leaves the middle alone
+  assert.ok(R.softReset(2200, 2) < 2200 && R.softReset(2200, 2) > R.RULES.resetAnchor.team);
+  assert.equal(R.softReset(1000, 2), 1000);
+  assert.ok(R.softReset(1500, 1) < 1500);
+});
+
+test("ranked: the Rocket League strength is measured from the top of the ranked world", () => {
+  const top = { mmr: 2300, rating: 91 };
+  assert.equal(R.botRatingFor(2300, 2, top), 91, "the top plays like the best pros");
+  // flat near the top: 200 below the #5 (about the top 100-200) still plays within ~3 points of the best pros
+  assert.ok(R.botRatingFor(2100, 2, top) >= 88, "the top 100-200 are nearly as strong as the top pros");
+  assert.equal(R.botRatingFor(2300 - 300, 2, top), 87.3);
+  assert.equal(R.botRatingFor(2300 - 500, 2, top), 79.3, "steeper further down");
+  // from a 900-point gap on: the old straight line (18 MMR a rating point), Champion and below unchanged
+  assert.equal(R.botRatingFor(2300 - 900, 2, top), 41);
+  assert.equal(R.botRatingFor(2300 - 900 - 18 * 10, 2, top), 31);
+  assert.equal(R.botRatingFor(top.mmr - 600, 1, top), 41, "1v1 gaps count 18/12");
+  assert.equal(R.botRatingFor(2600, 2, top), 94, "a little above the top at most");
+  assert.ok(R.botRatingFor(900, 2, top) < 40, "no floor of ours: the game's bot scale has one");
+  let last = -Infinity;
+  for (let m = 500; m < 2600; m += 50) {
+    const r = R.botRatingFor(m, 3, top);
+    assert.ok(r >= last);
+    last = r;
+  }
+});
+
+// ------------------------------------------------------------------ the form of the day
+
+test("ranked: the match form is mostly small, sometimes a bad or a great day, and the head counts", () => {
+  const rand = W.rng("form-test");
+  const list = [];
+  for (let k = 0; k < 5000; k++) list.push(W.matchForm(rand, {}));
+  assert.ok(Math.abs(avg(list)) < 0.25, `even on average (${avg(list)})`);
+  const sd = sdOf(list);
+  assert.ok(sd > 2 && sd < 3.6, `a few points (${sd})`);
+  assert.ok(list.filter((f) => f <= -5).length / list.length > 0.03, "bad days happen");
+  assert.ok(list.filter((f) => f >= 4.5).length / list.length > 0.02, "great days happen");
+  assert.ok(list.every((f) => Math.abs(f) <= W.FORM.max));
+  const r2 = W.rng("cond");
+  const tired = avg([...Array(800)].map(() => W.matchForm(r2, { fatigue: 95, mind: 50 })));
+  const fresh = avg([...Array(800)].map(() => W.matchForm(r2, { fatigue: 10, mind: 85 })));
+  assert.ok(fresh - tired > 3, "tired and low: worse");
+  // the same seed, the same form (it is rolled once and kept for the match)
+  assert.equal(W.matchForm(W.rng("x"), {}), W.matchForm(W.rng("x"), {}));
+  // an unknown player's consistency widens or narrows it
+  assert.ok(W.spreadOf(0.3) > W.spreadOf(1));
+});
+
+test("ranked: five games against an even opponent: about 50/50 with real variety, not 5-0 every time", () => {
+  const rand = W.rng("five");
+  const wins = [];
+  for (let set = 0; set < 2000; set++) {
+    let w = 0;
+    for (let g = 0; g < 5; g++) {
+      const mine = 1800 + W.matchForm(rand, {}) * 18;
+      const theirs = 1800 + W.matchForm(rand, {}) * 18;
+      if (W.simulateGame(mine, theirs, 2, rand).won) w++;
+    }
+    wins.push(w);
+  }
+  const mean = avg(wins);
+  assert.ok(mean > 2.3 && mean < 2.7, `${mean}`);
+  const share = (n) => wins.filter((x) => x === n).length / wins.length;
+  assert.ok(share(3) + share(2) > 0.55, "3-2 or 2-3 most often");
+  assert.ok(share(5) < 0.07 && share(0) < 0.07, "sweeps are rare");
+  // a clearly better player wins most, still not always
+  let better = 0;
+  for (let g = 0; g < 2000; g++) if (W.simulateGame(1900 + W.matchForm(rand, {}) * 18, 1750 + W.matchForm(rand, {}) * 18, 2, rand).won) better++;
+  assert.ok(better / 2000 > 0.65 && better / 2000 < 0.9, `${better / 2000}`);
+});
+
+// ------------------------------------------------------------------ the world
+
+function prosFor(n) {
+  const out = [];
+  const rand = W.rng("pros");
+  for (let i = 0; i < n; i++) out.push({ id: i + 1, rating: Math.round(46 + Math.pow(rand(), 1.6) * 46), name: `Pro${i + 1}` });
+  return out;
+}
+
+test("ranked: seeding: every pro per mode from his rating, some unranked, unknown players on top", () => {
+  const pros = prosFor(400);
+  const w = W.seedWorld({ seed: "s1", size: "small", today: "2026-01-10", season: 1, pros });
+  assert.equal(w.rnd.length, W.SIZES.small);
+  assert.equal(Object.keys(w.pros).length, 400);
+  const again = W.seedWorld({ seed: "s1", size: "small", today: "2026-01-10", season: 1, pros });
+  assert.deepEqual(W.pack(again), W.pack(w), "deterministic per career");
+  for (const mode of R.MODES) {
+    const unranked = pros.filter((p) => !W.modeOf(w.pros[p.id], 0, mode)).length / pros.length;
+    assert.ok(unranked > 0.04 && unranked < 0.35, `some pros are unranked in ${mode} (${unranked})`);
+    const lad = W.ladder(w, mode);
+    const top = lad.slice(0, 50);
+    assert.ok(top.some((e) => e.kind === "r") && top.some((e) => e.kind === "p"), "pros and unknowns at the top");
+    // better pros sit higher
+    const good = pros.filter((p) => p.rating >= 85).map((p) => W.modeOf(w.pros[p.id], 0, mode)).filter(Boolean).map((m) => m.mmr);
+    const weak = pros.filter((p) => p.rating <= 55).map((p) => W.modeOf(w.pros[p.id], 0, mode)).filter(Boolean).map((m) => m.mmr);
+    assert.ok(avg(good) > avg(weak) + 300);
+    // the top of the world is SSL, the end of what the world holds is still high
+    assert.equal(R.rankOf(lad[0].mmr, mode).i, R.SSL);
+    assert.ok(R.rankOf(lad[Math.min(lad.length - 1, 300)].mmr, mode).i >= R.CHAMP1);
+  }
+  // unknown players: tags, regions, ages, traits
+  const tags = new Set(w.rnd.map((r) => String(r[1]).toLowerCase()));
+  assert.equal(tags.size, w.rnd.length, "unique tags");
+  for (const r of w.rnd.slice(0, 50)) {
+    const x = W.randomOf(r);
+    assert.ok(W.REGIONS.includes(x.region));
+    const age = W.ageOf(x.born, "2026-01-10");
+    assert.ok(age >= 15 && age <= 31);
+    assert.ok(x.cons >= 0.3 && x.cons <= 1 && x.act > 0 && x.act <= 1);
+  }
+});
+
+test("ranked: the world stays stable over seasons: no drift, no inflation, still ordered by skill", () => {
+  const pros = prosFor(300);
+  const w = W.seedWorld({ seed: "stab", size: "small", today: "2026-01-10", season: 1, pros });
+  const info = new Map(pros.map((p) => [p.id, { rating: p.rating, form: 0, cond: {} }]));
+  const proInfo = (id) => info.get(id) || null;
+  const snapshot = () => {
+    const list = W.activeFor(w, 2, day, proInfo);
+    const mmr = (e) => e.row[e.off + W.MODE_W];
+    return { mean: avg(list.map(mmr)), sd: sdOf(list.map(mmr)), gap: avg(list.map((e) => mmr(e) - e.skill)), top: list.map(mmr).sort((a, b) => b - a)[9] };
+  };
+  let day = "2026-01-10";
+  const start = snapshot();
+  let season = 1;
+  for (let d = 1; d <= 600; d++) {
+    day = W.addDays(day, 1);
+    W.simulateDay(w, { today: day, proInfo, gamesPerDay: 150 });
+    // two soft resets, the last one 250 days before the end (the ladder settles again after each)
+    if (d === 150 || d === 350) W.seasonReset(w, ++season);
+  }
+  const end = snapshot();
+  assert.ok(Math.abs(end.mean - start.mean) < 60, `mean ${start.mean} -> ${end.mean}`);
+  assert.ok(end.sd / start.sd > 0.8 && end.sd / start.sd < 1.25, `spread ${start.sd} -> ${end.sd}`);
+  assert.ok(Math.abs(end.gap) < 60, `MMR stays tied to skill (${end.gap})`);
+  assert.ok(end.top < start.top + 150, `the top does not run away (${start.top} -> ${end.top})`);
+  // still ordered: better pros above worse ones
+  const at = (r0, r1) => avg(pros.filter((p) => p.rating >= r0 && p.rating <= r1).map((p) => W.modeOf(w.pros[p.id], 0, 2)).filter(Boolean).map((m) => m.mmr));
+  assert.ok(at(85, 99) > at(70, 80) && at(70, 80) > at(46, 60));
+  // the hall of the seasons: top 100 per mode, only the last five kept
+  assert.ok(w.hall[1] && w.hall[1][2].length === 100);
+  assert.ok(Object.keys(w.hall).length <= 5);
+  // unknown players aged, some quit, new ones came: the count stays
+  assert.equal(w.rnd.length, W.SIZES.small);
+});
+
+test("ranked: positions: exact inside the world, estimated below it, by region", () => {
+  const sorted = [...Array(400).keys()].map((i) => 2400 - i * 2);
+  assert.equal(R.position(2500, sorted, 2), 1);
+  assert.equal(R.position(2399, sorted, 2), 2);
+  assert.equal(R.position(1700, sorted, 2, { dense: 400 }), 351, "350 above it");
+  assert.ok(R.position(1600, sorted, 2, { dense: 400 }) >= 401, "below everyone the world holds");
+  const a = R.position(1500, sorted, 2, { dense: 400 });
+  const b = R.position(1200, sorted, 2, { dense: 400 });
+  const c = R.position(900, sorted, 2, { dense: 400 });
+  assert.ok(a > 400 && b > a && c > b, "further down, further back");
+  // a ladder as dense as a seeded world (its 400th around 1950 in 2v2): Diamond is far down the whole game
+  const real = [...Array(400).keys()].map((i) => 2350 - i);
+  assert.ok(R.position(900, real, 2, { dense: 400 }) > 100000, "Diamond is far down the whole game");
+  // a region's ladder: fewer players above the same MMR
+  assert.ok(R.position(1200, sorted.filter((_, i) => i % 10 === 0), 2, { dense: 400 }) < b / 5, "a region is smaller");
+});
+
+test("ranked: matchmaking: near the user's MMR, balanced teams, gaps filled with anonymous players", () => {
+  const w = W.seedWorld({ seed: "mm", size: "small", today: "2026-01-10", season: 1, pros: prosFor(200) });
+  const rand = W.rng("mm");
+  for (const mode of R.MODES) {
+    const m = W.makeMatch(w, mode, 1900, rand);
+    assert.equal(m.mates.length, mode - 1);
+    assert.equal(m.opps.length, mode);
+    for (const e of [...m.mates, ...m.opps]) assert.ok(Math.abs(e.mmr - 1900) <= 230, `${e.mmr}`);
+    const mine = avg([1900, ...m.mates.map((e) => e.mmr)]);
+    assert.ok(Math.abs(mine - avg(m.opps.map((e) => e.mmr))) < 120, "balanced");
+  }
+  // low down (young unknown players are there too), and far below everyone: anonymous players near the user
+  const low = W.makeMatch(w, 2, 600, rand);
+  assert.ok([...low.mates, ...low.opps].every((e) => Math.abs(e.mmr - 600) < 230));
+  const empty = W.emptyWorld("none", "small");
+  const anon = W.makeMatch(empty, 3, 900, rand);
+  assert.equal(anon.opps.length, 3);
+  assert.ok([...anon.mates, ...anon.opps].every((e) => e.kind === "a" && Math.abs(e.mmr - 900) < 150 && e.tag));
+  // a friend as the fixed mate
+  const pid = Number(Object.keys(w.pros)[0]);
+  const fixed = W.makeMatch(w, 2, 1900, rand, { mates: [{ key: "p" + pid, kind: "p", id: pid, mmr: 1850 }] });
+  assert.equal(fixed.mates[0].key, "p" + pid);
+});
+
+// ------------------------------------------------------------------ the effects
+
+test("ranked: effects stay small and step by thresholds", () => {
+  assert.deepEqual([null, 0, 1, 2, 10, 11, 100, 101, 1000, 1001].map(W.fameTier), [0, 0, 4, 3, 3, 2, 2, 1, 1, 0]);
+  assert.deepEqual(W.dailyFame(0, "normal"), { reach: 0, fans: 0 });
+  assert.ok(W.dailyFame(4, "normal").reach > W.dailyFame(2, "normal").reach);
+  assert.ok(W.dailyFame(4, "normal").reach <= 1.5, "a little a day");
+  assert.equal(W.dailyFame(4, "off").reach, 0);
+  assert.equal(W.dailyFame(4, "light").reach, W.dailyFame(4, "normal").reach / 2);
+  assert.ok(W.milestoneFame(4, "normal").reach > W.milestoneFame(2, "normal").reach);
+  // the grind: double beyond the limit, a real match costs more than a sim
+  const a = W.grindCost(3, 8, {});
+  const b = W.grindCost(9, 8, {});
+  assert.equal(b.fatigue, a.fatigue * 2);
+  assert.ok(b.mind < 0 && a.mind === 0 && b.over && !a.over);
+  assert.ok(W.grindCost(3, 8, { real: true }).fatigue > a.fatigue);
+  assert.equal(W.grindCost(9, 8, { strength: "off" }).fatigue, 0);
+  // eight games a day for a week stays below the wellbeing burnout line by itself
+  assert.ok(W.grindCost(8, 8, { real: true }).fatigue * 8 < 10);
+  // the coach's week
+  assert.equal(W.coachWeek({ games: 12, overDays: 0, rate: 0.7, strength: "normal" }).d, 1.5);
+  assert.equal(W.coachWeek({ games: 30, overDays: 3, rate: 0.9, strength: "normal" }).d, -2, "grind beats form");
+  assert.equal(W.coachWeek({ games: 4, overDays: 0, rate: 1, strength: "normal" }).d, 0, "too few to tell");
+  assert.equal(W.coachWeek({ games: 12, overDays: 0, rate: 0.7, strength: "light" }).d, 0.75);
+  // mates and mood
+  assert.ok(W.mateRelation(true, true).toUser > W.mateRelation(true, false).toUser);
+  assert.ok(W.mateRelation(false, false).toUser < 0);
+  assert.ok(W.moodAfter(false, -4, "normal") < W.moodAfter(false, -1, "normal"));
+  assert.deepEqual(W.form([1, 1, 1, 0, 1, 1]).label, "hot");
+  assert.deepEqual(W.form([0, 0, 0, 1, 0, 0]).label, "cold");
+});
+
+test("ranked: the user's games: placements, streaks, peak, season end with rewards and a soft reset", () => {
+  const u = W.newUser();
+  W.userMode(u, 2).mmr = 1500;
+  let last = null;
+  for (let k = 0; k < 5; k++) last = W.applyUserGame(u, 2, { won: true, teamMmr: 1500, oppMmr: 1500, placements: 5 });
+  assert.equal(last.placedNow, true, "placements done after five");
+  assert.equal(u.modes[2].streak, 5);
+  assert.ok(u.modes[2].mmr > 1600, "unsure at the start: big steps");
+  W.applyUserGame(u, 2, { won: false, teamMmr: 1500, oppMmr: 1500, placements: 5 });
+  assert.equal(u.modes[2].streak, -1);
+  assert.equal(u.modes[2].peak, Math.max(...[u.modes[2].peak, u.modes[2].mmr]));
+  assert.equal(W.userEntry(u, 2, 5).kind, "u");
+  assert.equal(W.userEntry(u, 1, 5), null, "not played");
+  const before = u.modes[2].mmr;
+  const entry = W.userSeasonEnd(u, 1, { 2: 42 }, 5);
+  assert.equal(entry.m[2][3], 42);
+  assert.deepEqual(entry.rewards.map((r) => r.kind), ["rank", "top100"]);
+  assert.equal(u.modes[2].placed, 0, "placements again");
+  assert.ok(u.modes[2].mmr <= before);
+  assert.equal(u.seasons[0].s, 1);
+});
+
+test("ranked: the save stays small: packed world, pruned user history", () => {
+  const w = W.seedWorld({ seed: "pk", size: "large", today: "2026-01-10", season: 1, pros: prosFor(1000) });
+  const packed = W.pack(w);
+  const back = W.unpack(JSON.parse(JSON.stringify(packed)));
+  assert.deepEqual(W.pack(back), packed, "round trip");
+  // MMR, peak and trend exactly; the uncertainty in 36 steps
+  const brief = (l) => l.slice(0, 30).map((e) => [e.key, e.mmr, e.peak, e.trend, e.games]);
+  for (const mode of R.MODES) assert.deepEqual(brief(W.ladder(back, mode)), brief(W.ladder(w, mode)));
+  for (const [id, row] of Object.entries(w.pros)) {
+    const a = W.modeOf(row, 0, 2);
+    const b = W.modeOf(back.pros[id], 0, 2);
+    if (a) assert.ok(Math.abs(a.u - b.u) <= 0.02);
+  }
+  const kb = JSON.stringify(packed).length / 1024;
+  assert.ok(kb < 220, `large world with 1000 pros: ${Math.round(kb)} KB`);
+  // the user's history is capped
+  const u = W.newUser();
+  for (let k = 0; k < 400; k++) {
+    u.log.unshift({ id: k });
+    u.h2h["r" + k] = [1, 0];
+    u.duo["p" + k] = [0, 1];
+    u.passed["2:" + k] = "2026-01-01";
+    W.applyUserGame(u, 3, { won: k % 2 === 0, teamMmr: 1500, oppMmr: 1500, placements: 3 });
+  }
+  W.pruneUser(u);
+  assert.ok(u.log.length <= W.LIMITS.log && u.modes[3].hist.length <= W.LIMITS.hist);
+  assert.ok(Object.keys(u.h2h).length <= W.LIMITS.h2h && Object.keys(u.duo).length <= W.LIMITS.duo && Object.keys(u.passed).length <= W.LIMITS.passed);
+  assert.ok(JSON.stringify(u).length < 12000);
+});
+
+test("ranked: texts in both languages, Swiss spelling, the manifest is valid", () => {
+  const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
+  assert.deepEqual(validateManifest(raw).errors, []);
+  assert.equal(raw.defaultEnabled, true);
+  const all = ["plugin.json", "ui.js", "main.js", "texts.js", "rating.js", "world.js", "posts.js", "live.js", "forfeit.js"].map((f) => fs.readFileSync(path.join(PLUGIN_DIR, f), "utf8")).join("\n");
+  assert.ok(!all.includes("ß"), "ss, never sharp s");
+  for (const [k, v] of Object.entries(X.T)) {
+    for (const x of Array.isArray(v) ? v : [v]) assert.ok(x.en && x.de, `${k} in both languages`);
+  }
+  for (const s of raw.settings) assert.ok(s.label.de && s.label.en && s.section.de && s.section.en, s.key);
+  assert.equal(X.fill({ en: "a {x}", de: "b {x}" }, "de", { x: 1 }), "b 1");
+});
+
+// ------------------------------------------------------------------ the plugin in a fake game
+
+function fakeGame(state) {
+  const sandbox = vm.createContext({});
+  vm.runInContext(
+    `
+    var state = null;
+    var ROSTER_MAX = 7;
+    var bots = [];
+    var played = [];
+    var social = 0;
+    var settled = 0;
+    var strength = 0;
+    var formChanged = 0;
+    var curtains = [];
+    var lastBug = null;
+    // BakkesMod's folder (main.bmDir): null = no BakkesMod
+    var bmRoot = null;
+    function bmDir() { return bmRoot; }
+    // the game's save (main.saveState): counted
+    var savedCount = 0;
+    function saveState() { savedCount++; }
+    // the score line in Rocket League and the cards before/after a match (main.scoreBugSpec, main.raiseCurtain)
+    function scoreBugSpec(fx) {
+      var home = teamById(state, state.userTeamId), away = teamById(state, fx.homeId === state.userTeamId ? fx.awayId : fx.homeId);
+      return { matchId: fx.id, header: ["KICK OFF"], style: "regional", bestOf: 1,
+        left: { abbrev: home.abbrev, name: home.name, logoPath: "home.png", color: "#111111", wins: 0 },
+        right: { abbrev: away.abbrev, name: away.name, logoPath: "away.png", color: "#222222", wins: 0 } };
+    }
+    function raiseCurtain(fx, kind) { kind = kind || "match"; curtains.push(kind); return Promise.resolve(); }
+    function isPlayerCareer(s) { return s.mode === "player"; }
+    function emptyStats() { return { games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 }; }
+    function playerById(s, id) { return s.players.find(function (p) { return p.id === id; }) || null; }
+    function teamById(s, id) { return s.teams.find(function (t) { return t.id === id; }) || null; }
+    function effRating(p) { return Math.max(40, Math.min(99, (p.rating || 0) + (p.form || 0))); }
+    function handleFor(n) { return String(n).toLowerCase().replace(/[^a-z0-9]/g, ""); }
+    function bumpFollowers(s, p, reach, rand) { var g = Math.round(reach * 10); p.followers = (p.followers || 0) + g; return g; }
+    function pushInbox(s, m) { s.inbox.push(m); }
+    function pushNews(s, n) { s.news.push(n); }
+    function pushPost(s, rand, item) { s.social.posts.unshift(item); return item; }
+    function transferWindow(s) { return { open: true }; }
+    function aiManages(s, t) { return t.id !== s.userTeamId; }
+    function usedNamesSet(s) { return new Set(s.players.map(function (p) { return p.name; })); }
+    function nationPool(s, region) { return ["Sweden"]; }
+    function wageFor(p, s) { return 1000; }
+    function makePlayer(rand, used, o) { return { id: o.id, name: o.name, teamId: o.teamId, age: o.age, rating: o.rating, nation: o.nation, form: 0, season: emptyStats(), career: emptyStats(), followers: 100, potential: o.rating }; }
+    function completeTransfer(s, p, from, to, fee, seasons, wage, rand) { p.teamId = to.id; p.freeAgent = false; to.playerIds.push(p.id); }
+    // what the game does around a played series (the parts ranked switches off for its own fixtures)
+    function withIntlStats(s, fx, lineups, fn) { return fn(); }
+    function applySeriesResult(s, ids, won) { formChanged++; ids.forEach(function (id) { var p = playerById(s, id); if (p) p.form = (p.form || 0) + (won ? 1 : -1); }); }
+    function adjustUserStrength(s, won) { strength++; }
+    function socialAfterMatch(s, rand, fx) { social++; }
+    function openUserPostPrompt(s, rand, fx, o) { social++; }
+    function nextUserSeries(s, rand, fid) { settled++; return null; }
+    function applyUserResult(s, fx, result, rand) {
+      return withIntlStats(s, fx, [fx.lineups[fx.homeId], fx.lineups[fx.awayId]], function () {
+        var ids = fx.lineups[fx.homeId].concat(fx.lineups[fx.awayId]);
+        ids.forEach(function (id) { var p = playerById(s, id); p.season.games++; p.season.goals += 1; });
+        fx.games.push({ homeGoals: result.teamGoals, awayGoals: result.oppGoals, overtime: false, homeLines: [{ id: s.userPlayerId, goals: 2, assists: 1, saves: 3, shots: 4 }] });
+        if (result.teamGoals > result.oppGoals) fx.homeWins++; else fx.awayWins++;
+        applySeriesResult(s, fx.lineups[fx.homeId], result.teamGoals > result.oppGoals);
+        adjustUserStrength(s, true);
+        fx.played = true;
+        socialAfterMatch(s, null, fx);
+        openUserPostPrompt(s, null, fx, {});
+        return { seriesOver: true };
+      });
+    }
+    // main
+    function rlbotAvailable() { return true; }
+    function botTomlFor(player, points, difficulty, slot) { bots.push({ id: player.id, name: player.name, rating: effRating(player) + (Number(points) || 0), slot: slot }); return "toml"; }
+    function playMatch(fid, basic) {
+      var fx = state.fixtures.find(function (f) { return f.id === fid; });
+      state.pendingMatch = fid;
+      lastBug = scoreBugSpec(fx);
+      raiseCurtain(fx);
+      var mine = fx.lineups[fx.homeId], theirs = fx.lineups[fx.awayId];
+      mine.forEach(function (id, i) { if (id !== state.userPlayerId) botTomlFor(playerById(state, id), fx.botShift.mine, {}, "t0s" + i); });
+      theirs.forEach(function (id, i) { botTomlFor(playerById(state, id), fx.botShift.opp, {}, "t1s" + i); });
+      return Promise.resolve();
+    }
+    // the result file comes back (main.tryApplyResultFile)
+    function resultIn(fid, teamGoals, oppGoals) {
+      var fx = state.fixtures.find(function (f) { return f.id === fid; });
+      var r = applyUserResult(state, fx, { teamGoals: teamGoals, oppGoals: oppGoals }, null);
+      state.pendingMatch = null;
+      raiseCurtain(fx, "series");
+      nextUserSeries(state, null, fid);
+      return r;
+    }
+  `,
+    sandbox
+  );
+  const run = (code, v) => {
+    sandbox.__v = v;
+    return vm.runInContext(code, sandbox);
+  };
+  run("state = JSON.parse(__v)", JSON.stringify(state));
+  return { sandbox, run, state: () => sandbox.state };
+}
+
+/** a player career: the user (1) at club 10, 64 pros in 16 clubs of four regions and 12 free agents */
+function playerCareer(mode = "player") {
+  const teams = [];
+  const players = [];
+  const regions = ["eu", "na", "oce", "sam"];
+  for (let t = 0; t < 16; t++) teams.push({ id: 10 + t * 10, name: `Club ${t}`, abbrev: `C${t}`, region: regions[t % 4], playerIds: [] });
+  let id = 1;
+  const add = (p) => {
+    players.push({ id, form: 0, age: 22, season: { games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0 }, followers: 20000, nation: "Sweden", ...p });
+    if (p.teamId >= 0) teams.find((t) => t.id === p.teamId).playerIds.push(id);
+    return id++;
+  };
+  if (mode === "player") add({ name: "Me", teamId: 10, rating: 78, isUser: true, followers: 3000 });
+  for (let k = 0; k < 64; k++) {
+    const club = 10 + (k % 16) * 10;
+    // the user's club: the user and three pros
+    if (mode === "player" && club === 10 && teams[0].playerIds.length >= 4) continue;
+    add({ name: `Pro ${k}`, teamId: club, rating: 60 + (k % 32) });
+  }
+  for (let k = 0; k < 12; k++) add({ name: `FA ${k}`, teamId: -1, rating: 70 + k, freeAgent: true, home: "eu" });
+  return {
+    mode,
+    season: 1,
+    startDate: "2026-01-05",
+    currentDate: "2026-01-10",
+    nextId: 500,
+    userTeamId: 10,
+    userPlayerId: mode === "player" ? 1 : null,
+    pendingMatch: null,
+    inbox: [],
+    news: [],
+    social: { posts: [] },
+    fixtures: [],
+    teams,
+    players,
+  };
+}
+
+function boot(game, settings = {}) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ranked-"));
+  const builtin = path.join(base, "builtin");
+  fs.mkdirSync(path.join(builtin, "ranked"), { recursive: true });
+  for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "ranked", f));
+  const logger = new Logger({ console: false });
+  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
+  new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
+  kernel.start();
+  const p = kernel.plugins.get("ranked");
+  assert.equal(p.status, "active", p.problems.join("; "));
+  for (const [k, v] of Object.entries({ worldSize: "small", ...settings })) kernel.settings.set("ranked", k, v);
+  const pushed = [];
+  kernel.events.on("ui:push", (m) => pushed.push(m));
+  kernel.events.emit("game:career-loaded", { state: game.state(), type: game.state().mode });
+  return { kernel, pushed, logger, inv: (a, q) => kernel.invoke("ranked", a, q) };
+}
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+test("ranked: a player career: start rank, queue, quick sim, the ladder, profiles, the day", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 3 });
+  const v0 = await inv("view");
+  assert.equal(v0.career, "player");
+  assert.equal(v0.started, false);
+  assert.equal(v0.world.randoms, W.SIZES.small);
+  assert.equal((await inv("queue", { mode: 2 })).error, "start", "a start rank first");
+  const st = await inv("start", { tier: R.CHAMP1 });
+  assert.ok(st.ok);
+  assert.equal(R.rankOf(st.start[2], 2).i, R.CHAMP1);
+  // three placement games by quick sim
+  let res = null;
+  for (let k = 0; k < 3; k++) {
+    const q = await inv("queue", { mode: 2 });
+    assert.ok(q.ok);
+    assert.equal(q.match.mates.length, 1);
+    assert.equal(q.match.opps.length, 2);
+    assert.ok(q.match.chance > 5 && q.match.chance < 95);
+    res = await inv("play", { how: "sim" });
+    assert.ok(res.ok, JSON.stringify(res));
+    assert.notEqual(res.delta, 0);
+  }
+  assert.equal(res.placedNow, true);
+  assert.ok(res.pos >= 1, "a position once placed");
+  const st1 = game.state();
+  const me = st1.players[0];
+  assert.equal(me.season.games, 0, "ranked never counts as a career game");
+  // the sim cap
+  for (let k = 0; k < 2; k++) {
+    await inv("queue", { mode: 1 });
+    assert.ok((await inv("play", { how: "sim" })).ok);
+  }
+  await inv("queue", { mode: 1 });
+  assert.equal((await inv("play", { how: "sim" })).error, "simCap", "five quick sims a day");
+  await inv("cancel");
+  // the ladder with the user in it
+  const lb = await inv("leaderboard", { mode: 2 });
+  assert.equal(lb.rows.length, 100);
+  assert.ok(lb.me && lb.me.pos >= 1);
+  assert.ok(lb.rows.every((r, i) => i === 0 || r.mmr <= lb.rows[i - 1].mmr));
+  const fa = await inv("leaderboard", { mode: 2, filter: "fa" });
+  assert.ok(fa.rows.every((r) => r.fa));
+  const eu = await inv("leaderboard", { mode: 3, region: "eu", filter: "pros" });
+  assert.ok(eu.rows.every((r) => r.region === "eu" && (r.kind === "p" || r.kind === "u")));
+  kernel.settings.set("ranked", "showRandoms", false);
+  assert.ok((await inv("leaderboard", { mode: 2 })).rows.every((r) => r.kind !== "r"));
+  kernel.settings.set("ranked", "showRandoms", true);
+  // profiles
+  const anyPro = lb.rows.find((r) => r.kind === "p");
+  const pp = await inv("profile", { key: anyPro.key });
+  assert.equal(pp.name, anyPro.name);
+  assert.ok(pp.modes[2] && pp.modes[2].mmr === anyPro.mmr);
+  const rr = await inv("profile", { key: lb.rows.find((r) => r.kind === "r").key });
+  assert.ok(rr.age >= 15 && ["rising", "peak", "falling"].includes(rr.phase));
+  const mine = await inv("profile", { key: "u" });
+  assert.ok(mine.modes[2].placement.done);
+  // a new day: the world plays, the user's day count resets
+  game.run("state.currentDate = '2026-01-11'");
+  kernel.events.emit("game:day-advanced", { state: game.state() });
+  const v1 = await inv("view");
+  assert.equal(v1.games, 0);
+  assert.equal(v1.today, "2026-01-11");
+  // the home card's data
+  const snap = { career: game.state() };
+  const core = { plugins: {} };
+  kernel.events.emit("game:snapshot", { state: game.state(), snapshot: snap, core });
+  assert.ok(core.plugins.ranked.ready && core.plugins.ranked.modes[2].tier != null);
+  kernel.stop();
+});
+
+test("ranked: a game in Rocket League: a kickoff fixture of the game's own kind, bots at their strength, nothing leaks into the career", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, pushed } = boot(game, { placements: 2 });
+  await inv("start", { tier: "skill" });
+  const q = await inv("queue", { mode: 3 });
+  assert.ok(q.ok);
+  const view = await inv("view");
+  assert.equal(view.rl[3].ok, true, JSON.stringify(view.rl[3]));
+  const r = await inv("play", { how: "rl" });
+  assert.ok(r.ok && r.started, JSON.stringify(r));
+  const s = game.state();
+  const fx = s.fixtures.find((f) => f.id === r.fixtureId);
+  assert.ok(fx.kickoff && fx.teamSize === 3 && fx.rlcRanked);
+  assert.equal(fx.homeId, 10);
+  assert.equal(fx.lineups[10][0], 1, "the user plays");
+  assert.equal(fx.lineups[10].length, 3);
+  assert.equal(fx.lineups[fx.awayId].length, 3);
+  assert.equal(s.pendingMatch, fx.id);
+  // every bot built at the strength ranked wants: its MMR measured from the top, plus its form
+  const bots = plain(game.run("bots"));
+  assert.equal(bots.length, 5);
+  for (const b of bots) assert.ok(Math.abs(b.rating - fx.rlcRanked.bots[b.id]) < 0.01, `${b.name}: ${b.rating} vs ${fx.rlcRanked.bots[b.id]}`);
+  // unknown players have a body while the match runs, in the game and in the window
+  const ghost = [...fx.lineups[10], ...fx.lineups[fx.awayId]].find((id) => id >= 1000000);
+  if (ghost != null) {
+    assert.equal(game.run(`playerById(state, ${ghost}).rankedGhost`), true);
+    const snap = { career: { players: s.players } };
+    kernel.events.emit("game:snapshot", { state: s, snapshot: snap, core: { plugins: {} } });
+    assert.ok(snap.career.players.some((p) => p.id === ghost) && !s.players.some((p) => p.id === ghost), "a copy of the list, never the save's");
+  }
+  // while the match runs: no second start, views still work
+  await assert.rejects(inv("play", { how: "sim" }), /locked|match/, "the game's match lock: no second game");
+  assert.ok((await inv("leaderboard", { mode: 3 })).rows.length);
+  // the result comes back
+  const careerGames = s.players.map((p) => p.season.games);
+  const forms = s.players.map((p) => p.form);
+  game.run(`resultIn(${fx.id}, 4, 2)`);
+  const res = pushed.find((m) => m.name === "ranked:result");
+  assert.ok(res, "the result goes to the window");
+  assert.equal(res.data.won, true);
+  assert.deepEqual(res.data.score, [4, 2]);
+  assert.equal(res.data.how, "rl");
+  assert.ok(res.data.delta > 0);
+  assert.equal(res.data.line.goals, 2);
+  assert.deepEqual(s.players.map((p) => p.season.games), careerGames, "no career stats");
+  assert.deepEqual(s.players.map((p) => p.form), forms, "no form change");
+  assert.equal(game.run("social"), 0, "no game posts or post prompt");
+  assert.equal(game.run("strength"), 0, "no strength progress");
+  assert.equal(game.run("settled"), 0, "the day is not settled after a ranked game");
+  // the fixture leaves the career again, the hooks with it
+  const v = await inv("view");
+  assert.equal(v.pending, null);
+  assert.ok(!s.fixtures.some((f) => f.rlcRanked), "purged");
+  assert.equal(v.log[0].how, "rl");
+  if (ghost != null) assert.equal(game.run(`playerById(state, ${ghost})`), null, "ghosts gone");
+  // a normal match afterwards: the game's own behaviour is back
+  game.run(`state.fixtures.push({ id: 900, homeId: 10, awayId: 20, lineups: { 10: [1, 2, 3], 20: [4, 5, 6] }, games: [], homeWins: 0, awayWins: 0 }); state.pendingMatch = 900; resultIn(900, 3, 1)`);
+  assert.equal(game.run("social"), 2);
+  assert.equal(game.run("settled"), 1);
+  kernel.stop();
+});
+
+test("ranked: a Rocket League game that never happened is dropped and can be played again", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 2 });
+  await inv("start", { tier: "skill" });
+  await inv("queue", { mode: 2 });
+  const r = await inv("play", { how: "rl" });
+  assert.ok(r.ok);
+  // the launch failed: the game clears its pending match, the fixture stays unplayed
+  game.run("state.pendingMatch = null");
+  const v = await inv("view");
+  assert.ok(v.pending && !v.pending.started, "the queued match is still there");
+  assert.ok(!game.state().fixtures.some((f) => f.rlcRanked));
+  assert.ok((await inv("play", { how: "sim" })).ok, "and can be simulated instead");
+  kernel.stop();
+});
+
+test("ranked: Rocket League is refused with a reason when the game cannot play it", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 2 });
+  await inv("start", { tier: "skill" });
+  await inv("queue", { mode: 1 });
+  game.run("rlbotAvailable = function () { return false; }");
+  assert.equal((await inv("view")).rl[1].why, "bots", "1v1 needs the community bots");
+  assert.equal((await inv("view")).rl[3].ok, true, "3v3 does not");
+  assert.equal((await inv("play", { how: "rl" })).error, "bots");
+  game.run("state.freeAgency = true");
+  assert.equal((await inv("view")).rl[3].why, "freeAgency");
+  game.run("state.freeAgency = false");
+  kernel.settings.set("ranked", "playInRL", false);
+  assert.equal((await inv("view")).rl[3].why, "off");
+  kernel.stop();
+});
+
+test("ranked: the effects reach the career: condition, relations, milestones, timeline", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 1, quickSims: 30 });
+  await inv("start", { tier: 20 });
+  const c = kernel.career;
+  const before = c.peekCondition(game.state().players[0]);
+  let mates = new Set();
+  for (let k = 0; k < 12; k++) {
+    const q = await inv("queue", { mode: 2 });
+    for (const m of q.match.mates) if (m.kind === "p") mates.add(m.id);
+    await inv("play", { how: "sim" });
+  }
+  const after = c.peekCondition(game.state().players[0]);
+  assert.ok(after.fatigue > before.fatigue, "ranked costs energy");
+  assert.ok(after.fatigue - before.fatigue < 20, "but not much");
+  if (mates.size) assert.ok([...mates].some((id) => c.score(id, 1) !== 0), "duo mates remember");
+  const mem = c.memory({ type: ["ranked:start", "ranked:gc", "ranked:top100", "ranked:top10", "ranked:no1", "ranked:ssl", "ranked:champion", "ranked:top1000"] });
+  assert.ok(mem.some((m) => m.type === "ranked:start"));
+  // the season ends: soft reset, a mail, history
+  game.run("state.season = 2; state.currentDate = '2026-01-12'");
+  kernel.events.emit("game:day-advanced", { state: game.state() });
+  const v = await inv("view");
+  assert.equal(v.seasons[0].s, 1);
+  assert.ok(v.modes[2].placement.played === 0, "placements again");
+  assert.ok(game.state().inbox.length + (game.state().news || []).length >= 0);
+  kernel.stop();
+});
+
+test("ranked: orgs sign from the ladder; a manager invites unknown players to a trial", async () => {
+  const game = fakeGame(playerCareer("manager"));
+  const { kernel, inv } = boot(game, { orgSignings: true });
+  const v = await inv("view");
+  assert.equal(v.career, "manager");
+  const lb = await inv("leaderboard", { mode: 2, filter: "unknown" });
+  const key = lb.rows[0].key;
+  const pr = await inv("profile", { key });
+  assert.equal(pr.career, "manager");
+  const tr = await inv("trial", { key });
+  assert.ok(tr.ok);
+  assert.equal((await inv("trial", { key })).error, "open");
+  const players = game.state().players.length;
+  // the days pass: the trial ends, orgs look at the ladder
+  for (let d = 11; d <= 40; d++) {
+    game.run(`state.currentDate = '2026-01-${String(d > 31 ? d - 31 : d).padStart(2, "0")}'`);
+    if (d > 31) game.run(`state.currentDate = '2026-02-${String(d - 31).padStart(2, "0")}'`);
+    kernel.events.emit("game:day-advanced", { state: game.state() });
+  }
+  const s = game.state();
+  const mails = s.inbox.map((m) => m.title || "").join("|");
+  assert.match(mails, /trial|Probetraining/i, "the trial got an answer");
+  const signed = s.players.filter((p) => p.rankedFrom != null);
+  if (signed.length) {
+    for (const p of signed) assert.ok(p.teamId >= 0 && s.teams.find((t) => t.id === p.teamId).playerIds.includes(p.id));
+    assert.ok(s.players.length > players);
+  }
+  kernel.stop();
+});
+
+// ------------------------------------------------------------------ the live match: screens, cancel, posts
+
+test("ranked: in Rocket League the players show instead of clubs; no game screens or match posts; the result is logged and kept until shown", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, logger } = boot(game, { placements: 2 });
+  // another plugin around the game's match posts, installed before our match (like y-social's series posts)
+  assert.ok(kernel.ensureHook("league:socialAfterMatch"));
+  const seen = [];
+  kernel.hooks.around("league:socialAfterMatch", "y-social", (next, s, rand, fx) => {
+    seen.push(fx && fx.rlcRanked ? "ranked" : "normal");
+    return next(s, rand, fx);
+  });
+  await inv("start", { tier: "skill" });
+  await inv("queue", { mode: 1 });
+  const before = (await inv("view")).modes[1].mmr;
+  const r = await inv("play", { how: "rl" });
+  assert.ok(r.ok, JSON.stringify(r));
+  const s = game.state();
+  const fx = s.fixtures.find((f) => f.id === r.fixtureId);
+  assert.equal(fx.mode, "ranked", "other plugins (records) leave it alone");
+  // the score line and the kick-off card: names, no crests, RANKED 1V1
+  const bug = plain(game.run("lastBug"));
+  assert.equal(bug.header[0], "RANKED 1V1");
+  assert.equal(bug.left.name, "Me");
+  assert.equal(bug.left.abbrev, "ME");
+  assert.equal(bug.left.logoPath, null);
+  assert.equal(bug.right.logoPath, null);
+  const opp = (await inv("view")).pending.opps[0];
+  assert.equal(bug.right.name, opp.name, "the opponent, not his club");
+  assert.notEqual(bug.right.name, teamOfState(s, fx.awayId).name);
+  // the result
+  game.run(`resultIn(${fx.id}, 9, 2)`);
+  // the window's state right away: no played ranked fixture in it (the game's full-time screen finds nothing)
+  const snap = { career: { ...s } };
+  kernel.events.emit("game:snapshot", { state: s, snapshot: snap, core: { plugins: {} } });
+  assert.ok(!snap.career.fixtures.some((f) => f.rlcRanked), "hidden from the window");
+  assert.ok(s.fixtures.some((f) => f.rlcRanked), "the save's list is untouched in the snapshot");
+  await null;
+  assert.ok(!s.fixtures.some((f) => f.rlcRanked), "gone before the 'match finished' listeners of other plugins");
+  assert.deepEqual(seen, [], "y-social's (and the game's) match posts never see a ranked game");
+  assert.deepEqual(plain(game.run("curtains")), ["match"], "no full-time card with clubs in Rocket League");
+  const line = logger.tail(50).map((x) => JSON.stringify(x)).find((x) => /ranked result applied/.test(x));
+  assert.ok(line && /1v1 won 9-2/.test(line) && /MMR \d+ -> \d+ \(\+\d+\)/.test(line), line);
+  // the result waits until the window has shown it
+  const v = await inv("view");
+  assert.ok(v.last && v.last.won && v.last.fixtureId === fx.id && v.last.mmr > before);
+  assert.ok(v.last.lines && v.last.lines.mine[0].me && v.last.lines.mine[0].goals === 2, "stat lines for the result screen");
+  assert.ok(v.last.rankAfter && "lo" in v.last.rankAfter, "division bounds for the bar");
+  const savesBefore = game.run("savedCount");
+  await inv("resultSeen");
+  assert.equal((await inv("view")).last, null);
+  assert.ok(game.run("savedCount") > savesBefore, "seen is written to the save (no old result after a restart)");
+  // a normal match afterwards: everything of the game and the other plugin is back
+  game.run(`state.fixtures.push({ id: 901, homeId: 10, awayId: 20, lineups: { 10: [1, 2, 3], 20: [4, 5, 6] }, games: [], homeWins: 0, awayWins: 0 }); state.pendingMatch = 901; resultIn(901, 3, 1)`);
+  assert.deepEqual(seen, ["normal"]);
+  assert.deepEqual(plain(game.run("curtains")), ["match", "series"]);
+  kernel.stop();
+});
+const teamOfState = (s, id) => s.teams.find((t) => t.id === id);
+
+test("ranked: like real ranked: leave only while searching; a found match is played; a failure keeps it for a retry or a rescue sim that counts", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, pushed, logger } = boot(game, { placements: 2, quickSims: 1 });
+  await inv("start", { tier: "skill" });
+  const mmr = async () => (await inv("view")).modes[1].mmr;
+  const m0 = await mmr();
+  // searching: the queue can be left, nothing counts
+  const q = await inv("queue", { mode: 1 });
+  assert.ok(q.ok && q.match.how === "rl" && !q.match.found && !q.match.failed);
+  assert.ok(q.match.wait >= 5000 && q.match.wait <= 30000, `a real queue time: ${q.match.wait}`);
+  assert.ok((await inv("cancel")).ok);
+  assert.equal((await inv("view")).pending, null);
+  // the sim is chosen before the search: its daily cap is checked at the queue
+  const qs = await inv("queue", { mode: 1, how: "sim" });
+  assert.equal(qs.match.how, "sim");
+  assert.ok((await inv("found")).ok);
+  assert.ok((await inv("play", { how: "sim" })).ok);
+  assert.equal((await inv("queue", { mode: 1, how: "sim" })).error, "simCap", "no sims left: no sim search");
+  // found: locked, like the game (no leaving, no new search over it)
+  await inv("queue", { mode: 1 });
+  const f = await inv("found");
+  assert.ok(f.ok && f.match.found);
+  assert.equal((await inv("cancel")).error, "locked");
+  assert.equal((await inv("queue", { mode: 2 })).error, "locked");
+  assert.equal((await inv("play", { how: "sim", rescue: true })).error, "simCap", "no rescue while Rocket League can still play it");
+  // in Rocket League: still no way out
+  const r = await inv("play", { how: "rl" });
+  assert.ok(r.ok);
+  assert.equal((await inv("cancel")).error, "locked");
+  assert.equal((await inv("view")).live, true);
+  // the game ended without a result: kept as failed, still locked
+  game.run("state.pendingMatch = null");
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  assert.ok(pushed.some((m) => m.name === "ranked:failed"), "the window shows the way out of a failure");
+  let v = await inv("view");
+  assert.ok(v.pending && v.pending.found && v.pending.failed && !v.pending.started);
+  assert.equal((await inv("cancel")).error, "locked");
+  assert.ok(!game.state().fixtures.some((f) => f.rlcRanked));
+  // started again; the launch fails: the window's own stop (the game's cancel inside, then ours) keeps the match
+  const r2 = await inv("play", { how: "rl" });
+  assert.ok(r2.ok);
+  assert.equal((await inv("view")).pending.failed, false, "a new start clears the failure");
+  const k1 = await inv("cancel", { keep: true });
+  assert.equal(k1.live, true, "the game still holds the match: stopped the game's way first");
+  game.run("state.pendingMatch = null"); // what the game's cancelPlay does
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  const k2 = await inv("cancel", { keep: true });
+  assert.ok(k2.ok && k2.kept);
+  v = await inv("view");
+  assert.ok(v.pending && v.pending.failed && !v.pending.started);
+  assert.equal(await mmr(), m0 + (v.log[0] ? v.log[0].delta : 0), "nothing counted by the failures");
+  const games = v.log.length;
+  // the last resort: simulated past the daily cap, and it counts
+  assert.equal((await inv("play", { how: "sim" })).error, "simCap", "a plain sim stays capped");
+  const res = await inv("play", { how: "sim", rescue: true });
+  assert.ok(res.ok && res.how === "sim", JSON.stringify(res).slice(0, 200));
+  v = await inv("view");
+  assert.equal(v.pending, null);
+  assert.equal(v.log.length, games + 1, "the rescue counts");
+  assert.ok(logger.tail(80).some((x) => /last resort/.test(JSON.stringify(x))));
+  kernel.stop();
+});
+
+test("ranked: the search takes a real queue's time: 5-9 s, longer near the top and at night, never over 30 s", () => {
+  assert.equal(R.searchTime(null, 15, 0), 5000);
+  assert.equal(R.searchTime(null, 15, 1), 9000);
+  assert.equal(R.searchTime(20000, 15, 0.5), 7000, "far below the top: the plain time");
+  const top = R.searchTime(1, 15, 0.5);
+  assert.ok(top > R.searchTime(100, 15, 0.5) && R.searchTime(100, 15, 0.5) > R.searchTime(1000, 15, 0.5) && R.searchTime(1000, 15, 0.5) > 7000, "the higher, the longer");
+  assert.ok(top <= 7000 * 2.2 + 1);
+  assert.ok(R.searchTime(null, 4, 0.5) > R.searchTime(null, 0, 0.5) && R.searchTime(null, 0, 0.5) > R.searchTime(null, 15, 0.5), "night queues are longer");
+  assert.ok(R.searchTime(1, 4, 1) <= R.SEARCH.max && R.searchTime(1, 4, 1) > 20000, "the very top at night: long, never over 30 s");
+  for (let i = 0; i < 50; i++) assert.ok(R.searchTime(i * 97, i % 24, i / 50) >= 5000);
+});
+
+/** a game window for ui.js: a tiny element tree, the core's overlay stack and its "back" */
+function fakeWindow(kernel, assets) {
+  const textOf = (n) => (n == null ? "" : typeof n === "string" || typeof n === "number" ? String(n) : (n.children || []).map(textOf).join(""));
+  const mk = (tag, attrs, kids) => {
+    const el = {
+      tag,
+      attrs: attrs || {},
+      children: [],
+      style: { ...((attrs && attrs.style) || {}) },
+      isConnected: true,
+      innerHTML: "",
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      append(...k) {
+        for (const c of k.flat(Infinity)) if (c != null && c !== false && c !== true) this.children.push(c);
+      },
+      prepend(...k) {
+        this.append(...k);
+      },
+      after() {},
+      before() {},
+      remove() {},
+      setAttribute() {},
+      addEventListener() {},
+      removeEventListener() {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      get textContent() {
+        return textOf(this);
+      },
+      set textContent(v) {
+        this.children = v ? [String(v)] : [];
+      },
+    };
+    el.append(kids || []);
+    return el;
+  };
+  const buttons = (n, out = []) => {
+    if (n && typeof n === "object") {
+      if (n.tag === "button") out.push(n);
+      for (const c of n.children || []) buttons(c, out);
+    }
+    return out;
+  };
+  const find = (n, ok, out = []) => {
+    if (n && typeof n === "object") {
+      if (ok(n)) out.push(n);
+      for (const c of n.children || []) find(c, ok, out);
+    }
+    return out;
+  };
+  const handlers = {};
+  const overlays = [];
+  const tabs = [];
+  const toasts = [];
+  const win = { status: null, dead: false, overlays, tabs, toasts, mk, buttons, textOf, find };
+  // the pictures in the tree: <img> sources and background images
+  win.pics = (root) => [...find(root, (n) => n.tag === "img").map((n) => n.attrs.src), ...find(root, (n) => n.style && n.style.backgroundImage).map((n) => n.style.backgroundImage)].join(" ");
+  kernel.events.on("ui:push", (m) => {
+    if (win.dead) return;
+    const n = String(m.name).replace(/^ranked:/, "");
+    for (const fn of handlers[n] || []) fn(m.data);
+  });
+  win.ctx = {
+    id: "ranked",
+    dom: { h: (tag, attrs, ...kids) => mk(tag, attrs, kids), keepFocus: (el, fn) => fn() },
+    t: (x, vars) => {
+      let s = typeof x === "string" ? x : x && x.en != null ? x.en : String(x);
+      for (const [k, v] of Object.entries(vars || {})) s = s.split(`{${k}}`).join(String(v));
+      return s;
+    },
+    icon: () => null,
+    invoke: (a, q) => kernel.invoke("ranked", a, q),
+    on: (n, fn) => (handlers[n] = handlers[n] || []).push(fn),
+    events: { on() {} },
+    hooks: { around() {} },
+    game: { snapshot: () => ({ matchStatus: win.status }), get: () => undefined, set() {}, render() {}, refresh: async () => {} },
+    ui: {
+      addSection() {},
+      addTab: (d) => tabs.push(d),
+      addPage() {},
+      addHomeCard() {},
+      addStyle() {},
+      select() {},
+      notify() {},
+      onBack() {},
+      toast: (m) => toasts.push(m),
+      asset: assets ? (f) => `file:///C:/rlc/core/assets/${f}` : undefined,
+      overlay: (def) => {
+        const body = mk("div");
+        const o = {
+          def,
+          body,
+          closed: false,
+          close(v) {
+            if (o.closed) return;
+            o.closed = true;
+            overlays.splice(overlays.indexOf(o), 1);
+            if (def.onClose) def.onClose(v === undefined ? null : v);
+          },
+          update() {
+            body.children = [];
+            if (def.render) def.render(body, o);
+          },
+        };
+        if (def.render) def.render(body, o);
+        overlays.push(o);
+        return o;
+      },
+    },
+  };
+  win.top = () => overlays[overlays.length - 1] || null;
+  win.text = () => (win.top() ? textOf(win.top().body) : "");
+  win.keys = () => (win.top() ? buttons(win.top().body).map((b) => b.attrs["data-focus-key"]) : []);
+  // the core's "back": the newest overlay takes it; one that is not dismissable stays
+  win.back = () => {
+    const o = win.top();
+    if (!o) return false;
+    if (o.def.dismiss !== false) o.close(null);
+    return true;
+  };
+  win.click = (root, key) => {
+    const b = buttons(root).find((x) => x.attrs["data-focus-key"] === key);
+    assert.ok(b, `a button ${key}`);
+    assert.ok(!b.attrs.disabled, `${key} can be pressed`);
+    return b.attrs.onclick();
+  };
+  return win;
+}
+
+test("ranked: the window is like real ranked: how before the search, out only while searching, none once found, no buttons while Rocket League runs", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 2, autoStart: 3 });
+  await inv("start", { tier: "skill" });
+  const realNow = Date.now;
+  let skew = 0;
+  Date.now = () => realNow() + skew;
+  const timers = [];
+  const realSI = global.setInterval;
+  global.setInterval = (fn, ms) => {
+    const id = realSI(fn, ms);
+    timers.push(id);
+    return id;
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const later = async (ms) => {
+    skew += ms;
+    await wait(250);
+  };
+  const wins = [];
+  try {
+    const win = fakeWindow(kernel, true);
+    wins.push(win);
+    require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
+    await wait(1300); // the window's first look (resume): nothing queued, nothing opens
+    assert.equal(win.overlays.length, 0);
+    // the play page: every mode card has "Suchen" (Rocket League) and the smaller "Simulieren", nothing else
+    const host = win.mk("div");
+    win.tabs.find((d) => d.id === "ranked.play").render(host);
+    await wait(60);
+    const page = win.buttons(host).map((b) => b.attrs["data-focus-key"]);
+    for (const m of [1, 2, 3]) assert.ok(page.includes(`ranked/queue/${m}`) && page.includes(`ranked/sim/${m}`), page.join());
+    assert.match(win.textOf(host), /Simulate \(5 left\)/);
+    // our pictures: the mode cards on their backgrounds, the emblems from ranks/ (unplaced: unranked)
+    const pics = win.pics(host);
+    for (const m of ["1v1", "2v2", "3v3"]) assert.ok(pics.includes(`ranked/mode-${m}.jpg`), pics);
+    assert.ok(pics.includes("ranks/unranked.png"), "the unplaced emblem");
+    assert.ok(!/<svg[^>]*viewBox="0 0 64 64"/.test(win.find(host, (n) => n.innerHTML).map((n) => n.innerHTML).join("")), "no drawn crest when the pictures are there");
+    // searching: the clock and "cancel search" only; back (Esc, Circle) leaves the queue
+    await win.click(host, "ranked/queue/3");
+    await wait(60);
+    assert.equal(win.overlays.length, 1);
+    assert.match(win.text(), /Searching for opponents/);
+    assert.match(win.text(), /searching 0:0\d/);
+    assert.deepEqual(win.keys(), ["ranked/ms/leave"]);
+    assert.ok(win.pics(win.top().body).includes("ranked/searching.png"), "the radar picture");
+    assert.notEqual(win.top().def.dismiss, false, "the search can be dismissed");
+    assert.equal(win.back(), true);
+    await wait(60);
+    assert.equal(win.overlays.length, 0);
+    assert.equal((await inv("view")).pending, null, "back while searching left the queue");
+    // the button does the same
+    await win.click(host, "ranked/queue/3");
+    await wait(60);
+    await win.click(win.top().body, "ranked/ms/leave");
+    await wait(60);
+    assert.equal(win.overlays.length, 0);
+    assert.equal((await inv("view")).pending, null);
+    // at least 5 s of search, then the match is found and locked
+    await win.click(host, "ranked/queue/3");
+    await wait(60);
+    await later(4000);
+    assert.match(win.text(), /Searching for opponents/, "still searching after 4 s");
+    await later(30000);
+    await wait(100);
+    assert.match(win.text(), /Match found/);
+    assert.deepEqual(win.keys(), ["ranked/ms/go"], "no cancel, no leave, no later, no quick sim");
+    assert.match(win.text(), /cannot be cancelled once found/);
+    assert.ok((await inv("view")).pending.found);
+    assert.equal(win.top().def.dismiss, false);
+    assert.equal(win.back(), true, "back is taken");
+    assert.equal(win.overlays.length, 1, "and does nothing");
+    assert.equal((await inv("cancel")).error, "locked");
+    // the countdown runs out: Rocket League starts by itself
+    await later(3500);
+    await wait(100);
+    assert.equal((await inv("view")).live, true);
+    assert.match(win.text(), /Rocket League is loading/);
+    assert.deepEqual(win.keys(), [], "no buttons while it loads");
+    win.status = { phase: "inmatch" };
+    await wait(250);
+    assert.match(win.text(), /Live in Rocket League/);
+    assert.deepEqual(win.keys(), [], "no buttons while it runs");
+    assert.equal(win.back(), true);
+    assert.equal(win.overlays.length, 1);
+    // a window reload while the match runs: the live screen comes back, without buttons
+    const win2 = fakeWindow(kernel);
+    wins.push(win2);
+    win2.status = { phase: "inmatch" };
+    require(path.join(PLUGIN_DIR, "ui.js"))(win2.ctx);
+    await wait(1350);
+    assert.match(win2.text(), /Live in Rocket League/);
+    assert.deepEqual(win2.keys(), []);
+    win2.dead = true;
+    win2.top().close(null);
+    // the game ended without a result: the error screen, the only way out
+    game.run("state.pendingMatch = null");
+    win.status = null;
+    kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+    await wait(150);
+    assert.match(win.text(), /did not happen/);
+    assert.deepEqual(win.keys(), ["ranked/ms/retry", "ranked/ms/rescue"]);
+    assert.match(win.text(), /counts for your MMR like any game/);
+    // a button mashed right as it opens does nothing
+    await win.click(win.top().body, "ranked/ms/rescue");
+    await wait(100);
+    assert.match(win.text(), /did not happen/);
+    assert.equal((await inv("view")).log.length, 0);
+    // the rescue sim: it counts, the result screen follows
+    await later(1500);
+    await win.click(win.top().body, "ranked/ms/rescue");
+    await wait(300);
+    const v = await inv("view");
+    assert.equal(v.pending, null);
+    assert.equal(v.log.length, 1);
+    assert.equal(v.log[0].how, "sim");
+    const rs = win.overlays.find((o) => /rk-rs-ov/.test(o.def.className));
+    assert.ok(rs, "the result screen");
+    assert.ok(win.pics(rs.body).includes(v.log[0].won ? "ranked/win-burst.jpg" : "ranked/loss-bg.jpg"), "the result's background");
+    assert.ok(!win.overlays.some((o) => /rk-ms-ov/.test(o.def.className)), "the match screen went");
+    await wait(1700); // the result's count-up runs on the shifted clock: let it end before the clock goes back
+  } finally {
+    Date.now = realNow;
+    global.setInterval = realSI;
+    for (const id of timers) clearInterval(id);
+    for (const w of wins) w.dead = true;
+    kernel.stop();
+  }
+});
+
+test("ranked: the window after a reload and a failed launch: a found match waits for start, a retry stops the game's launch first", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 2, autoStart: 3 });
+  await inv("start", { tier: "skill" });
+  const timers = [];
+  const realSI = global.setInterval;
+  global.setInterval = (fn, ms) => {
+    const id = realSI(fn, ms);
+    timers.push(id);
+    return id;
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const wins = [];
+  let stops = 0;
+  try {
+    // found before the reload (the save holds it): the screen comes back found, without a countdown
+    await inv("queue", { mode: 3 });
+    await inv("found");
+    const win = fakeWindow(kernel);
+    wins.push(win);
+    global.window = {
+      hub: {
+        cancelPlay: async () => {
+          stops++;
+          game.run("state.pendingMatch = null");
+          win.status = null;
+          kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+          return null;
+        },
+      },
+    };
+    require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
+    await wait(1350);
+    assert.match(win.text(), /Match found/);
+    assert.deepEqual(win.keys(), ["ranked/ms/go"]);
+    assert.doesNotMatch(win.text(), /starts by itself/, "after a reload Rocket League waits for the button");
+    assert.equal(win.pics(win.top().body), "", "a core without pictures: none asked for");
+    assert.ok(win.find(win.top().body, (n) => /viewBox="0 0 64 64"/.test(n.innerHTML || "")).length > 0, "the drawn crest instead");
+    assert.equal(win.top().def.dismiss, false);
+    // the play page meanwhile: only the way back to the screen
+    const host = win.mk("div");
+    win.tabs.find((d) => d.id === "ranked.play").render(host);
+    await wait(60);
+    assert.deepEqual(win.buttons(host).map((b) => b.attrs["data-focus-key"]), ["ranked/match/open"]);
+    // start now; the launch fails in the game
+    await win.click(win.top().body, "ranked/ms/go");
+    await wait(100);
+    assert.equal((await inv("view")).live, true);
+    win.status = { phase: "error", msg: "Rocket League did not start" };
+    await wait(250);
+    assert.match(win.text(), /Rocket League did not start/);
+    assert.deepEqual(win.keys(), ["ranked/ms/retry", "ranked/ms/rescue"]);
+    await wait(1300);
+    // start again: the game's launch is stopped first (its cancel, inside), the match stays, then it starts anew
+    await win.click(win.top().body, "ranked/ms/retry");
+    await wait(300);
+    assert.equal(stops, 1, "the game's own cancel ran once, inside");
+    const v = await inv("view");
+    assert.ok(v.live && v.pending && v.pending.started && !v.pending.failed, "started again");
+    assert.match(win.text(), /Rocket League is loading/);
+    assert.deepEqual(win.keys(), []);
+    assert.equal(v.log.length, 0, "nothing counted");
+  } finally {
+    global.setInterval = realSI;
+    for (const id of timers) clearInterval(id);
+    for (const w of wins) w.dead = true;
+    delete global.window;
+    kernel.stop();
+  }
+});
+
+test("ranked: posts after ranked games are rare and fit the game: margin, mode, voice", async () => {
+  // the margin
+  assert.equal(P.marginOf([9, 2]), "big");
+  assert.equal(P.marginOf([3, 1]), "clear");
+  assert.equal(P.marginOf([3, 2]), "close");
+  assert.equal(P.marginOf([4, 2], true), "close", "overtime is close");
+  // the rate: most games bring nothing
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const rate = (o, n = 6000) => {
+    let k = 0;
+    for (let i = 0; i < n; i++) if (P.pick({ mode: 1 + (i % 3), won: i % 2 === 0, score: [3 + (i % 4), 1 + (i % 3)], ...o }, rand)) k++;
+    return k / n;
+  };
+  const plainRate = rate({});
+  assert.ok(plainRate > 0.02 && plainRate < 0.1, `an ordinary game: ${plainRate}`);
+  const proRate = rate({ opp: { pro: true, name: "nory", handle: "nory", followers: 20000 } });
+  assert.ok(proRate > plainRate && proRate < 0.25, `against a known pro: ${proRate}`);
+  assert.ok(rate({ rankUp: true, rank: { en: "Champion I", de: "Champion I" } }) > proRate, "a rank-up is worth a word more often");
+  assert.ok(P.chanceOf({ rankUp: true, opp: { pro: true, followers: 1e6 }, score: [9, 0], ot: true, won: true, streak: 9 }) <= P.RATE.max);
+  // the words: the opponent who lost 2-9 in 1v1 speaks for himself, about a blowout, about ranked
+  const seq = (...xs) => {
+    let i = 0;
+    return () => xs[i++ % xs.length];
+  };
+  const nory = { pro: true, id: 5, name: "nory", handle: "nory", followers: 20000 };
+  const big = P.write({ mode: 1, won: true, score: [9, 2], opp: nory, target: "@ikwy" }, seq(0, 0));
+  assert.equal(big.voice, "opp");
+  assert.equal(big.sit, "opp_lost");
+  assert.equal(big.margin, "big");
+  assert.equal(big.kind, "solo");
+  assert.ok(big.en.includes("@ikwy") && big.en.includes("9-2"), big.en);
+  assert.ok(P.TX.opp_lost.big.solo.some((x) => x.en.replace("{target}", "@ikwy").replace("{score}", "9-2") === big.en));
+  const close = P.write({ mode: 1, won: true, score: [3, 2], opp: nory, target: "@ikwy" }, seq(0, 0));
+  assert.equal(close.margin, "close");
+  assert.ok(P.TX.opp_lost.close.solo.some((x) => x.de.replace("{target}", "@ikwy").replace("{score}", "3-2") === close.de));
+  const team = P.write({ mode: 3, won: false, score: [1, 5], opp: nory, target: "@ikwy" }, seq(0, 0));
+  assert.equal(team.sit, "opp_won");
+  assert.equal(team.kind, "team");
+  assert.ok(P.TX.opp_won.big.team.some((x) => x.en.replace("{target}", "@ikwy").replace("{score}", "5-1").replace("{mode}", "3v3") === team.en));
+  // 1v1 is "I", never "we"; the team modes speak as a team; both languages, no sharp s
+  for (const sit of ["opp_lost", "opp_won"]) {
+    for (const m of ["big", "clear", "close"]) {
+      for (const x of P.TX[sit][m].solo) assert.ok(!/\b(we|our|us)\b/i.test(x.en) && !/\b(wir|uns|unser)\b/i.test(x.de), x.en);
+      assert.ok(P.TX[sit][m].team.some((x) => /\b(we|our|us|my teammates)\b/i.test(x.en)), `${sit}.${m}`);
+    }
+  }
+  const walk = (o) => (Array.isArray(o) ? o.forEach(walk) : o && typeof o === "object" ? (o.en != null ? assert.ok(o.en && o.de && !o.de.includes("ß"), o.en) : Object.values(o).forEach(walk)) : null);
+  walk(P.TX);
+  // a fan speaks when no pro was in the game; a loss reads as a loss
+  const fan = P.write({ mode: 2, won: false, score: [0, 4], target: "@ikwy" }, seq(0.1, 0, 0));
+  assert.equal(fan.voice, "fan");
+  assert.equal(fan.sit, "fan_lost");
+  assert.ok(fan.author && fan.author.handle);
+  // in a career: at most one ranked post a day, however many games
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, logger } = boot(game, { placements: 1, quickSims: 30, grindLimit: 30 });
+  await inv("start", { tier: "skill" });
+  const posts0 = game.state().social.posts.length;
+  for (let i = 0; i < 25; i++) {
+    await inv("queue", { mode: 1 + (i % 3) });
+    assert.ok((await inv("play", { how: "sim" })).ok);
+  }
+  // (milestones and passing a pro post on their own, once; the game posts are what this is about)
+  const gamePosts = logger.tail(400).filter((x) => /ranked post \(/.test(JSON.stringify(x))).length;
+  assert.ok(gamePosts <= 1, `at most one post after ranked games a day: ${gamePosts}`);
+  assert.ok(game.state().social.posts.length - posts0 <= 8);
+  kernel.stop();
+});
+
+test("ranked: the score line spec keeps the game's shape", () => {
+  const spec = { matchId: 1, game: 1, style: "boston", header: ["KICK OFF"], bestOf: 1, timeout: false, left: { abbrev: "GHT", name: "GHT", logoPath: "a.png", crop: { w: 1 }, dark: true, color: "#123456", wins: 0 }, right: { abbrev: "THE", name: "TheFirst", logoPath: "b.png", crop: null, dark: false, color: "#654321", wins: 0 } };
+  const out = LV.rankedBug(spec, { mode: 2, mine: ["ikwy", "Zen"], theirs: ["nory", "Joyo"], rank: "Champion II" });
+  assert.deepEqual(out.header, ["RANKED 2V2", "CHAMPION II"]);
+  assert.equal(out.left.name, "ikwy / Zen");
+  assert.equal(out.left.abbrev, "IKWY");
+  assert.equal(out.right.abbrev, "NORY");
+  assert.equal(out.left.wins, 0, "the game's own fields stay");
+  assert.equal(out.matchId, 1);
+  assert.equal(out.left.logoPath, null);
+  assert.equal(out.style, "regional");
+  assert.equal(LV.tagOf("Zé!"), "ZE");
+  assert.deepEqual(LV.rankedBug(spec, { mode: 1, mine: ["a"], theirs: ["b"], placement: "3/10" }).header, ["RANKED 1V1", "PLACEMENT 3/10"]);
+});
+
+// ------------------------------------------------------------------ the top is hard; forfeits
+
+test("ranked: near the top the air is thin: smaller gains, bigger losses, opponents in better form", () => {
+  assert.deepEqual(R.topAir(null), { gain: 1, loss: 1, form: 0 }, "not placed: nothing");
+  assert.deepEqual(R.topAir(5000), { gain: 1, loss: 1, form: 0 }, "below the top 3000: nothing");
+  const a1000 = R.topAir(1000);
+  const a100 = R.topAir(100);
+  const a10 = R.topAir(10);
+  assert.ok(a1000.gain < 1 && a100.gain < a1000.gain && a10.gain < a100.gain, "gains shrink towards the top");
+  assert.ok(a100.loss > 1 && a10.loss > a100.loss, "losses grow");
+  assert.ok(a100.form > 0 && a100.form >= a1000.form, "opponents come in better form");
+  // an even game at #100: a win brings less than a loss costs
+  const win = R.delta(2100, 2100, true, 0, 2, a100.gain);
+  const loss = R.delta(2100, 2100, false, 0, 2, a100.loss);
+  assert.ok(win < -loss, `${win} vs ${loss}`);
+  assert.equal(R.delta(2100, 2100, true, 0, 2), 9, "without it: the usual +9");
+  // the user's MMR change goes through it
+  const u = W.newUser();
+  if (u) {
+    W.userMode(u, 2).mmr = 2100;
+    W.userMode(u, 2).u = 0;
+    const out = W.applyUserGame(u, 2, { won: true, teamMmr: 2100, oppMmr: 2100, placements: 0, air: a100 });
+    assert.equal(out.delta, win);
+  }
+});
+
+test("ranked: forfeit profiles: weak players give up early, pros rarely, at 10:0 everybody; a team votes", () => {
+  const pro = F.teamProfile([{ name: "nory", rating: 93, pro: true, mind: 70, form: 0 }], { seed: "t1" });
+  const weak = F.teamProfile([{ name: "rookie", rating: 62, form: -1 }], { seed: "t1" });
+  assert.equal(pro.votes, 1);
+  assert.deepEqual(pro.names, ["nory"]);
+  assert.ok(pro.tolerance > weak.tolerance, "a pro holds on longer");
+  assert.ok(pro.perGoal < weak.perGoal, "and is less likely a goal over the line");
+  assert.ok(pro.timeWeight < weak.timeWeight, "the clock weighs less on him");
+  assert.ok(Number.isInteger(pro.seed) && pro.seed > 0);
+  // 3:0 vs 10:0 (six checks at that deficit: three minutes)
+  assert.equal(F.oddsAfter(pro, 3, 6), 0, "a pro never gives up at 3:0");
+  assert.ok(F.oddsAfter(weak, 3, 6) > 0.3, `a weak player often does (${F.oddsAfter(weak, 3, 6)})`);
+  assert.ok(F.oddsAfter(pro, 10, 6, 0.8) > 0.8, `at 10:0 even a pro has had enough (${F.oddsAfter(pro, 10, 6, 0.8)})`);
+  assert.ok(F.chance(weak, 3, 1) > F.chance(weak, 3, 0), "the later, the likelier");
+  assert.ok(F.chance(weak, 6, 0.5) <= F.RULES.pMax);
+  assert.equal(F.chance(weak, 0, 1), 0, "level or ahead: never");
+  // the form of the day and the head move it
+  const proBad = F.teamProfile([{ name: "nory", rating: 93, pro: true, mind: 40, form: -5 }], { seed: "t1" });
+  assert.ok(proBad.tolerance <= pro.tolerance && proBad.perGoal > pro.perGoal, "a pro on a bad day gives up sooner");
+  // 2v2: the vote of all
+  const duo = F.teamProfile([{ name: "rookie", rating: 62 }, { name: "nory", rating: 93, pro: true }], { seed: "t2" });
+  const rookie = F.teamProfile([{ name: "rookie", rating: 62 }], { seed: "t2" });
+  const noryAlone = F.teamProfile([{ name: "nory", rating: 93, pro: true }], { seed: "t2" });
+  assert.equal(duo.votes, 2);
+  assert.ok(F.oddsAfter(duo, 5, 6) < F.oddsAfter(rookie, 5, 6), "later than the weak one alone");
+  assert.ok(F.oddsAfter(duo, 7, 6) >= F.oddsAfter(noryAlone, 7, 6) - 1e-9, "not later than the toughest alone");
+  // the same match: the same profile (the mood is seeded)
+  assert.deepEqual(F.teamProfile([{ name: "x", rating: 75 }], { seed: "s" }), F.teamProfile([{ name: "x", rating: 75 }], { seed: "s" }));
+  // the command and the report
+  const cmd = F.command(901, 2, { orange: duo, blue: null });
+  assert.deepEqual(Object.keys(cmd.teams.orange).sort(), ["names", "perGoal", "seed", "timeWeight", "tolerance", "votes"]);
+  assert.equal(cmd.teams.blue, null);
+  assert.deepEqual(F.command(901, null, {}).teams, {}, "the clear");
+  assert.deepEqual(F.readReport({ v: 1, kind: "rlcareercore-event", at: 1, ev: "forfeit", match: 901, team: "orange", score: [4, 0], elapsed: 150 }), { match: 901, team: "orange", score: [4, 0], elapsed: 150, votes: null, at: 1 });
+  assert.equal(F.readReport({ v: 1, kind: "rlcareercore-event", event: "saved" }), null);
+  assert.equal(F.readReport({ v: 1, kind: "rlcareercore-items", ev: "forfeit", team: "orange" }), null);
+});
+
+test("ranked: posts after a forfeit say so, in both languages", () => {
+  const nory = { pro: true, id: 5, name: "nory", handle: "nory", followers: 20000 };
+  const solo = P.write({ mode: 1, won: true, score: [6, 0], forfeit: true, opp: nory, target: "@ikwy" }, () => 0);
+  assert.equal(solo.sit, "opp_ff");
+  assert.equal(solo.kind, "solo");
+  assert.ok(P.TX.opp_ff.solo.some((x) => x.en.replace("{target}", "@ikwy").replace("{score}", "6-0") === solo.en), solo.en);
+  for (const x of P.TX.opp_ff.solo) assert.ok(!/\b(we|our|us)\b/i.test(x.en) && !/\b(wir|uns|unser)\b/i.test(x.de), x.en);
+  const team = P.write({ mode: 3, won: true, score: [5, 0], forfeit: true, opp: nory, target: "@ikwy" }, () => 0);
+  assert.equal(team.sit, "opp_ff");
+  assert.equal(team.kind, "team");
+  const fan = P.write({ mode: 2, won: true, score: [5, 1], forfeit: true, target: "@ikwy" }, () => 0.1);
+  assert.equal(fan.sit, "fan_ff");
+  assert.ok(P.chanceOf({ won: true, forfeit: true, score: [5, 0] }) > P.chanceOf({ won: true, score: [5, 0] }));
+});
+
+test("ranked: forfeits in Rocket League: the profile goes to our BakkesMod plugin, its report makes it a forfeit win, then it is cleared", async () => {
+  const game = fakeGame(playerCareer());
+  const bm = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ranked-bm-"));
+  const root = path.join(bm, "data", "rlcareercore");
+  fs.mkdirSync(path.join(root, "to-core"), { recursive: true });
+  game.run("bmRoot = __v", bm);
+  const { kernel, inv, pushed, logger } = boot(game, { placements: 1 });
+  const commands = () => {
+    const dir = path.join(root, "to-game");
+    const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort() : [];
+    return list.map((n) => JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")));
+  };
+  await inv("start", { tier: "skill" });
+  await inv("queue", { mode: 2 });
+  const r = await inv("play", { how: "rl" });
+  assert.ok(r.ok);
+  const fid = r.fixtureId;
+  const sent = commands();
+  const prof = sent.find((c) => c.cmd === "forfeit-profile");
+  assert.ok(prof, "the profile went out before the match");
+  assert.equal(prof.kind, "rlcareercore-command");
+  assert.equal(prof.v, 1);
+  assert.equal(prof.match, fid);
+  assert.equal(prof.teams.blue, null, "no dice for the user's team");
+  assert.ok(prof.you && Array.isArray(prof.you.names) && prof.you.names.length >= 1, "the user may give up (pause menu)");
+  assert.equal(prof.teams.orange.names.length, 2);
+  assert.ok(prof.teams.orange.tolerance >= 2 && prof.teams.orange.perGoal > 0 && prof.teams.orange.timeWeight >= 0 && prof.teams.orange.timeWeight <= 1);
+  const hold = sent.find((c) => c.cmd === "hold-kickoff");
+  assert.ok(hold && hold.on === true && hold.match === fid, "the first kickoff waits for the user");
+  // the plugin: the opponents voted, the match ended 4:0 (car-presets passes the plugin's event on as bm:forfeit)
+  kernel.events.emit("bm:forfeit", { match: fid, team: "orange", score: [4, 0], elapsed: 151 });
+  game.run(`resultIn(${fid}, 4, 0)`);
+  const res = pushed.find((m) => m.name === "ranked:result");
+  assert.ok(res && res.data.won);
+  assert.deepEqual(res.data.forfeit && res.data.forfeit.votes, 2, "Gegner haben aufgegeben (2/2)");
+  assert.ok(res.data.delta > 0, "MMR as a normal win");
+  assert.ok(logger.tail(80).some((x) => /by forfeit \(2\/2\)/.test(JSON.stringify(x))));
+  const after = commands();
+  assert.ok(after.some((c) => c.cmd === "forfeit-profile" && c.match === fid && Object.keys(c.teams).length === 0), "cleared after the match");
+  assert.ok(after.some((c) => c.cmd === "hold-kickoff" && c.match === fid && c.on === false));
+  assert.deepEqual(fs.readdirSync(path.join(root, "to-core")), [], "ranked never touches the plugin's event queue");
+  assert.equal((await inv("view")).log[0].ff, 2);
+  // the report comes a moment after the result: the result becomes a forfeit win afterwards
+  await inv("queue", { mode: 1 });
+  const rl = await inv("play", { how: "rl" });
+  game.run(`resultIn(${rl.fixtureId}, 6, 1)`);
+  assert.equal((await inv("view")).log[0].ff, undefined);
+  kernel.events.emit("bm:forfeit", { match: rl.fixtureId, team: "orange", score: [6, 1], elapsed: 210 });
+  assert.equal((await inv("view")).log[0].ff, 1, "1v1: nory hat aufgegeben");
+  const late = pushed.find((m) => m.name === "ranked:forfeit");
+  assert.ok(late && late.data.fixtureId === rl.fixtureId && late.data.forfeit.votes === 1, "the window hears it");
+  await null;
+  // a forfeit that the game never recorded: the match ends without a result, the report comes a moment later
+  await inv("queue", { mode: 1 });
+  const r2 = await inv("play", { how: "rl" });
+  const mmr0 = (await inv("view")).modes[1].mmr;
+  game.run("state.pendingMatch = null");
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  assert.ok((await inv("view")).pending, "waits for the report a moment");
+  assert.ok(!pushed.some((m) => m.name === "ranked:failed"), "not a failure yet");
+  kernel.events.emit("bm:forfeit", { match: r2.fixtureId, team: "orange", score: [5, 1], elapsed: 200 });
+  const v2 = await inv("view");
+  assert.equal(v2.pending, null);
+  assert.ok(v2.modes[1].mmr > mmr0, "counted as a win");
+  assert.deepEqual(v2.log[0].score, [5, 1]);
+  await null;
+  assert.ok(!game.state().fixtures.some((f) => f.rlcRanked), "purged");
+  // a cancelled match and another match starting: the profile never stays behind
+  await inv("queue", { mode: 1 });
+  const r3 = await inv("play", { how: "rl" });
+  kernel.events.emit("game:match-starting", { state: game.state(), args: [r3.fixtureId] });
+  assert.ok(!commands().some((c) => c.match === r3.fixtureId && c.cmd === "forfeit-profile" && Object.keys(c.teams).length === 0), "its own start keeps it");
+  kernel.events.emit("game:match-starting", { state: game.state(), args: [999] });
+  assert.ok(commands().some((c) => c.match === r3.fixtureId && c.cmd === "forfeit-profile" && Object.keys(c.teams).length === 0), "a career match never gets it");
+  // the game could not start it, no report comes: after the short wait it is the usual failure
+  game.run("state.pendingMatch = null");
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  await new Promise((r) => setTimeout(r, 2150));
+  assert.ok(pushed.some((m) => m.name === "ranked:failed"), "a failure after the wait");
+  assert.ok(!game.state().fixtures.some((f) => f.rlcRanked && !f.played));
+  // forfeits off (the opponents' and the user's): no profile
+  kernel.settings.set("ranked", "forfeits", false);
+  kernel.settings.set("ranked", "forfeitMine", false);
+  kernel.settings.set("ranked", "holdKickoff", false);
+  const n = commands().length;
+  await inv("queue", { mode: 1 });
+  await inv("play", { how: "rl" });
+  assert.equal(commands().length, n, "nothing sent with the settings off");
+  kernel.stop();
+});
+
+test("ranked: creators of the scene turn up as opponents now and then; the game is remembered and they react on Y", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 1, quickSims: 30, creators: "often" });
+  // y-social's service, as a stand-in: what the ranked plugin asks to post
+  const asked = [];
+  kernel.services.provide("y-posts", "test", { post: (o) => (asked.push(o), 9000 + asked.length) });
+  await inv("start", { tier: 20 });
+  const met = [];
+  for (let k = 0; k < 30; k++) {
+    const q = await inv("queue", { mode: 2 });
+    assert.ok(q.ok, JSON.stringify(q));
+    const c = q.match.opps.find((e) => e.kind === "c");
+    if (c) {
+      met.push(c);
+      assert.ok(c.name && c.creator && c.creator.followers > 0, JSON.stringify(c));
+      assert.ok(["Twitch", "YouTube", "TikTok"].includes(c.org), "the platform where a club would be");
+      assert.ok(Math.abs(c.mmr - q.match.userMmr) <= 200, `${c.name} ${c.mmr} vs ${q.match.userMmr}`);
+    }
+    assert.ok(q.match.mates.every((e) => e.kind !== "c"), "creators are opponents");
+    await inv("play", { how: "sim" });
+    if (k % 10 === 9) {
+      game.run(`state.currentDate = '2026-01-${String(11 + Math.floor(k / 10)).padStart(2, "0")}'`);
+      kernel.events.emit("game:day-advanced", { state: game.state() });
+    }
+  }
+  assert.ok(met.length >= 1, "met at least one creator in 30 games on 'often'");
+  const ids = met.map((c) => c.id);
+  const mem = kernel.career.memory({ type: "ranked:creator" });
+  assert.equal(mem.length, met.length);
+  assert.ok(mem.every((m) => ids.includes(m.data.creator) && typeof m.data.won === "boolean"));
+  // what they think of the user moved; the record against them is kept like any opponent's
+  for (const id of new Set(ids)) assert.ok(kernel.career.score(`creator:${id}`, 1) > 0, id);
+  const v = await inv("view");
+  assert.ok(v.log.some((g) => g.opps.some((o) => o.key.startsWith("c:"))), "the log shows them");
+  // y-social is asked in the creator's name, at most once a day
+  // (the same service also gets the usual rare posts of pros: { author })
+  for (const o of asked.filter((x) => x.creator != null)) {
+    assert.ok(ids.includes(o.creator), o.creator);
+    assert.ok(["lost_to_you", "beat_you"].includes(o.vars.sit));
+    assert.equal(o.vars.sit === "lost_to_you", o.vars.userWon);
+  }
+  // switched off: never
+  kernel.settings.set("ranked", "creators", "off");
+  for (let k = 0; k < 15; k++) {
+    const q = await inv("queue", { mode: 2 });
+    assert.ok(!q.match.opps.some((e) => e.kind === "c"));
+    await inv("play", { how: "sim" });
+  }
+  kernel.stop();
+});

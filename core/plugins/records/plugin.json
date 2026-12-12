@@ -1,0 +1,122 @@
+{
+  "id": "records",
+  "name": "Rekorde",
+  "version": "1.0.0",
+  "description": {
+    "de": "Das Rekordbuch der Karriere: Spiel-, Match-, Saison-, Karriere- und Team-Rekorde mit Top 10 und einer Meldung, wenn ein Rekord fällt.",
+    "en": "The record book of the career: game, match, season, career and team records with a top ten each, and a popup when a record is broken."
+  },
+  "features": [
+    {
+      "de": "Rekordbuch der Karriere: Spiel, Match, Saison, Karriere und Team",
+      "en": "The career's record book: game, match, season, career and team"
+    },
+    {
+      "de": "Die Top 10 für jeden Rekord",
+      "en": "A top ten for every record"
+    },
+    {
+      "de": "Meldung im Spiel, wenn ein Rekord fällt",
+      "en": "A notification in game when a record falls"
+    },
+    {
+      "de": "Rekorde landen auf Wunsch im Posteingang",
+      "en": "Records can go to the inbox"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "book.js",
+    "ui.js"
+  ],
+  "provides": [
+    "record-book"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "notify",
+      "type": "select",
+      "default": "all",
+      "scope": "save",
+      "section": "records.notify",
+      "label": {
+        "de": "Neue Rekorde melden",
+        "en": "Report new records"
+      },
+      "description": {
+        "de": "Popup und Posteingang, wenn nach einem Spiel ein Rekord fällt.",
+        "en": "Popup and inbox when a record falls after a match."
+      },
+      "options": [
+        {
+          "value": "all",
+          "label": {
+            "de": "Alle",
+            "en": "All"
+          }
+        },
+        {
+          "value": "mine",
+          "label": {
+            "de": "Nur meine (mein Spieler, mein Team)",
+            "en": "Only mine (my player, my team)"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "de": "Keine",
+            "en": "None"
+          }
+        }
+      ]
+    },
+    {
+      "key": "popup",
+      "type": "boolean",
+      "default": true,
+      "section": "records.notify",
+      "label": {
+        "de": "Popup im Spiel",
+        "en": "Popup in the game"
+      }
+    },
+    {
+      "key": "mail",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "records.notify",
+      "label": {
+        "de": "Nachricht im Posteingang",
+        "en": "Message in the inbox"
+      }
+    },
+    {
+      "key": "minGames",
+      "type": "number",
+      "min": 0,
+      "max": 1000,
+      "step": 25,
+      "default": 100,
+      "section": "records.notify",
+      "label": {
+        "de": "Meldungen erst ab so vielen Spielen im Buch",
+        "en": "Report only after this many games in the book"
+      },
+      "description": {
+        "de": "Am Anfang einer Karriere fällt sonst fast nach jedem Spiel ein Rekord.",
+        "en": "Early in a career almost every game would break a record otherwise."
+      }
+    }
+  ]
+}

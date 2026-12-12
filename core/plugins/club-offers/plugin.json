@@ -1,0 +1,131 @@
+{
+  "id": "club-offers",
+  "name": "Vereinsangebote",
+  "version": "0.1.0",
+  "description": {
+    "de": "Manager-Karriere: andere Clubs bieten dir in den Transferfenstern ihren Job an, je nach deinem Ruf. Entlassen? Clubs von unten geben dir einen Neustart.",
+    "en": "Manager career: other clubs offer you their job during the transfer windows, based on a reputation you build over seasons. Sacked? Clubs near the bottom give you a new start."
+  },
+  "features": [
+    {
+      "de": "Andere Clubs bieten dir in den Transferfenstern ihren Job an",
+      "en": "Other clubs offer you their job in the transfer windows"
+    },
+    {
+      "de": "Dein Ruf wächst über die Saisons",
+      "en": "Your reputation grows over the seasons"
+    },
+    {
+      "de": "Weltklasse-Clubs melden sich erst nach einem grossen Titel",
+      "en": "World-class clubs call only after a big title"
+    },
+    {
+      "de": "Entlassen? Ein Club von unten gibt dir einen Neustart",
+      "en": "Sacked? A club near the bottom gives you a new start"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "provides": [
+    "club-offers"
+  ],
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "club-offers.sec.offers",
+      "label": {
+        "de": "Angebote in den Transferfenstern",
+        "en": "Offers during the transfer windows"
+      }
+    },
+    {
+      "key": "amount",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "club-offers.sec.offers",
+      "label": {
+        "de": "Wie viele Clubs anrufen",
+        "en": "How many clubs call"
+      },
+      "options": [
+        {
+          "value": "few",
+          "label": {
+            "de": "Wenige",
+            "en": "Few"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "many",
+          "label": {
+            "de": "Viele",
+            "en": "Many"
+          }
+        }
+      ]
+    },
+    {
+      "key": "offerDays",
+      "type": "number",
+      "default": 8,
+      "min": 3,
+      "max": 14,
+      "step": 1,
+      "section": "club-offers.sec.offers",
+      "label": {
+        "de": "Bedenkzeit (Tage)",
+        "en": "Time to answer (days)"
+      }
+    },
+    {
+      "key": "bigClubsNeedTitle",
+      "type": "boolean",
+      "default": true,
+      "section": "club-offers.sec.offers",
+      "label": {
+        "de": "Weltklasse-Clubs erst nach einem grossen Titel",
+        "en": "World-class clubs only after a big title"
+      },
+      "description": {
+        "de": "Die besten Clubs der Welt melden sich erst, wenn du in dieser oder der letzten Saison ein Major oder die WM gewonnen hast.",
+        "en": "The best clubs in the world only call after you won a Major or the Worlds this season or the last one."
+      }
+    },
+    {
+      "key": "sackOffers",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "club-offers.sec.sacked",
+      "label": {
+        "de": "Neustart nach einer Entlassung",
+        "en": "A new start after being sacked"
+      },
+      "description": {
+        "de": "Wirst du entlassen, bieten dir drei Clubs aus dem unteren Teil der Tabelle sofort einen neuen Job an.",
+        "en": "When you are sacked, three clubs near the bottom of the table offer you a job straight away."
+      }
+    }
+  ]
+}

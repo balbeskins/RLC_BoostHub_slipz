@@ -1,0 +1,46 @@
+/* Rivals & challenges: one line on the game's match preview when your rival or nemesis is in the other line-up.
+   In the game's own preview it sits under the head lines; with career-ui it closes the form panel. */
+#office-root .rv-mp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  max-width: 100%;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: #e9e2d0;
+}
+#office-root .rv-mp-chip {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(229, 180, 83, 0.45);
+  color: #f0c873;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#office-root .rv-mp.nemesis .rv-mp-chip {
+  border-color: rgba(229, 180, 83, 0.8);
+  background: rgba(229, 180, 83, 0.16);
+  color: #e5b453;
+}
+#office-root .rv-mp-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#office-root .cu-mp-form > .rv-mp {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(229, 180, 83, 0.22);
+}
+#office-root .cu-mp-form > .rv-mp .rv-mp-t {
+  white-space: normal;
+  color: #d9d4c7;
+}

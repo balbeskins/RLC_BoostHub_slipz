@@ -1,0 +1,254 @@
+{
+  "id": "ranked",
+  "name": "Ranked",
+  "version": "0.1.0",
+  "description": {
+    "de": "Eine lebendige Ranked-Welt neben deiner Karriere: Jeder Profi und tausend unbekannte Grinder haben ein MMR in 1v1, 2v2 und 3v3, spielen jeden Tag weiter, steigen auf und fallen ab. Du spielst Ranked in Rocket League gegen Bots in der Stärke deiner Gegner, kletterst die Ranglisten hoch, und das wirkt auf Fans, Coach, Freundschaften und Angebote.",
+    "en": "A living ranked world next to your career: every pro and a thousand unknown grinders have an MMR in 1v1, 2v2 and 3v3, keep playing every day, rise and fall. You play ranked in Rocket League against bots at your opponents' strength, climb the leaderboards, and it reaches your fans, your coach, your friendships and your offers."
+  },
+  "features": [
+    {
+      "de": "MMR pro Modus mit Unsicherheit, echte Ränge von Bronze I bis Supersonic Legend mit Divisionen, Platzierungsspiele, Serien, Soft Reset jede Saison",
+      "en": "MMR per mode with uncertainty, real ranks from Bronze I to Supersonic Legend with divisions, placement matches, streaks, a soft reset every season"
+    },
+    {
+      "de": "Eine lebendige Welt: Profis mit Ranked-Eifer und Tagesform, unbekannte Talente, die aufsteigen und wieder verschwinden, jeden Tag neue Spiele",
+      "en": "A living world: pros who grind more or less, with a form of the day, unknown talents who rise and fade, new games every day"
+    },
+    {
+      "de": "Ranglisten weltweit und pro Region, Top 100 und deine Position, Filter für Free Agents und Profis, Profil zu jedem Spieler",
+      "en": "Leaderboards worldwide and per region, top 100 and your position, filters for free agents and pros, a profile for every player"
+    },
+    {
+      "de": "Ranked in Rocket League: 1v1, 2v2 und 3v3 gegen Bots in der Stärke deiner Gegner, auf deinen Schwierigkeitsgrad bezogen; oder schnell simulieren",
+      "en": "Ranked in Rocket League: 1v1, 2v2 and 3v3 against bots at your opponents' strength, measured against your difficulty; or a quick sim"
+    },
+    {
+      "de": "Wirkt auf die Karriere: Follower und Fans, News und Y-Posts bei Meilensteinen, Coach, Ermüdung, Freundschaften mit Duo-Partnern, Rivalen, Interesse von Orgs",
+      "en": "Reaches your career: followers and fans, news and Y posts at milestones, your coach, fatigue, friendships with duo partners, rivals, interest from orgs"
+    },
+    {
+      "de": "Content Creator der Szene tauchen ab und zu als Gegner auf, passend zu deinem MMR: Streamer, YouTuber, Neulinge; danach reagieren sie auf Y",
+      "en": "Content creators of the scene turn up as opponents now and then, matching your MMR: streamers, YouTubers, newcomers; afterwards they react on Y"
+    },
+    {
+      "de": "Orgs holen Free Agents und unbekannte Grinder von der Rangliste; als Manager lädst du sie zum Probetraining ein",
+      "en": "Orgs sign free agents and unknown grinders off the ladder; as a manager you invite them to a trial"
+    },
+    {
+      "de": "Eigene Rang-Embleme, Saison-Belohnungen und Saison-Verlauf, Startseiten-Karte mit deinen Rängen",
+      "en": "Own rank emblems, season rewards and season history, a home card with your ranks"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "provides": ["ranked"],
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Ranked", "en": "Ranked" },
+      "label": { "de": "Ranked an", "en": "Ranked on" },
+      "description": {
+        "de": "Die Ranked-Welt läuft in dieser Karriere mit.",
+        "en": "The ranked world runs in this career."
+      }
+    },
+    {
+      "key": "worldSize",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": { "de": "Ranked", "en": "Ranked" },
+      "label": { "de": "Grösse der Welt", "en": "World size" },
+      "description": {
+        "de": "Wie viele unbekannte Spieler neben den Profis mitspielen. Grösser heisst dichtere Ranglisten, aber etwas mehr Rechenzeit pro Tag.",
+        "en": "How many unknown players play next to the pros. Larger means fuller leaderboards, but a little more work per day."
+      },
+      "options": [
+        { "value": "small", "label": { "de": "Klein (500)", "en": "Small (500)" } },
+        { "value": "normal", "label": { "de": "Normal (1000)", "en": "Normal (1000)" } },
+        { "value": "large", "label": { "de": "Gross (2000)", "en": "Large (2000)" } }
+      ]
+    },
+    {
+      "key": "showRandoms",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Ranked", "en": "Ranked" },
+      "label": { "de": "Unbekannte Spieler zeigen", "en": "Show unknown players" },
+      "description": {
+        "de": "Die Ranglisten zeigen neben den Profis auch die unbekannten Grinder.",
+        "en": "The leaderboards show the unknown grinders next to the pros."
+      }
+    },
+    {
+      "key": "creators",
+      "type": "select",
+      "default": "normal",
+      "section": { "de": "Ranked", "en": "Ranked" },
+      "label": { "de": "Creator im Ranked", "en": "Creators in ranked" },
+      "description": {
+        "de": "Ab und zu sitzt ein Content Creator der Szene im Gegnerteam, einer, der zu deinem MMR passt. Schlägst du ihn, reagiert er auf Y.",
+        "en": "Now and then a content creator of the scene is on the other team, one who fits your MMR. Beat them and they react on Y."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Ab und zu", "en": "Now and then" } },
+        { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+      ]
+    },
+    {
+      "key": "placements",
+      "type": "number",
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "default": 10,
+      "scope": "save",
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Platzierungsspiele", "en": "Placement matches" },
+      "description": {
+        "de": "So viele Spiele pro Modus und Saison, bis dein Rang sichtbar ist.",
+        "en": "This many games per mode and season before your rank shows."
+      }
+    },
+    {
+      "key": "playInRL",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "In Rocket League spielen", "en": "Play in Rocket League" },
+      "description": {
+        "de": "Ranked-Spiele in Rocket League gegen Bots. Aus: nur schnell simulieren.",
+        "en": "Ranked games in Rocket League against bots. Off: quick sim only."
+      }
+    },
+    {
+      "key": "autoStart",
+      "type": "number",
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "default": 10,
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Countdown bis Rocket League startet", "en": "Countdown until Rocket League starts" },
+      "description": {
+        "de": "Sekunden nach \"Match gefunden\", bis das Spiel von selbst in Rocket League startet (oder simuliert wird, wenn du \"Simulieren\" gewählt hast). 0: nur per Knopf.",
+        "en": "Seconds after \"Match found\" until the game starts in Rocket League by itself (or is simulated, if you chose \"Simulate\"). 0: only by the button."
+      }
+    },
+    {
+      "key": "holdKickoff",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Erster Anstoss wartet auf dich", "en": "First kickoff waits for you" },
+      "description": {
+        "de": "Der erste Anstoss eines Ranked-Spiels beginnt erst, wenn du in Rocket League bist und eine Taste drückst. Braucht das BakkesMod-Plugin von BoostHub.",
+        "en": "The first kickoff of a ranked game starts only once you are in Rocket League and press a button. Needs the BoostHub BakkesMod plugin."
+      }
+    },
+    {
+      "key": "forfeits",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Gegner können aufgeben", "en": "Opponents may forfeit" },
+      "description": {
+        "de": "Nur Ranked in Rocket League: Liegen die Gegner weit zurück, stimmen sie über Aufgeben ab. Schwache und nervöse Spieler früher, Profis selten. Braucht das BakkesMod-Plugin von BoostHub.",
+        "en": "Ranked in Rocket League only: opponents far behind vote on a forfeit. Weak and shaky players sooner, pros rarely. Needs the BoostHub BakkesMod plugin."
+      }
+    },
+    {
+      "key": "forfeitMine",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Du kannst aufgeben", "en": "You may forfeit" },
+      "description": {
+        "de": "Nur Ranked in Rocket League, wenn du zurückliegst: Pause drücken, dann Viereck (Xbox: X) oder F 1.5 Sekunden halten. Zählt als Niederlage mit dem aktuellen Stand. Braucht das BakkesMod-Plugin von BoostHub.",
+        "en": "Ranked in Rocket League only, when you are behind: pause, then hold Square (Xbox: X) or F for 1.5 seconds. Counts as a loss with the current score. Needs the BoostHub BakkesMod plugin."
+      }
+    },
+    {
+      "key": "quickSims",
+      "type": "number",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "default": 5,
+      "scope": "save",
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Schnell simulieren pro Tag", "en": "Quick sims per day" },
+      "description": {
+        "de": "So viele Ranked-Spiele pro Tag lassen sich simulieren, statt sie selbst zu spielen.",
+        "en": "This many ranked games a day can be simulated instead of played."
+      }
+    },
+    {
+      "key": "grindLimit",
+      "type": "number",
+      "min": 2,
+      "max": 30,
+      "step": 1,
+      "default": 8,
+      "scope": "save",
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Grind-Grenze pro Tag", "en": "Daily grind limit" },
+      "description": {
+        "de": "Ab so vielen Spielen am Tag kostet jedes weitere doppelt Kraft und drückt auf den Kopf. Dein Coach merkt, wenn du zu oft drüber bist.",
+        "en": "From this many games a day, each more costs double the energy and weighs on your head. Your coach notices when you go over too often."
+      }
+    },
+    {
+      "key": "effects",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": { "de": "Wirkung", "en": "Effects" },
+      "label": { "de": "Wirkung auf die Karriere", "en": "Effect on the career" },
+      "description": {
+        "de": "Wie stark Ranked auf Follower, Fans, Coach, Kopf, Müdigkeit und Beziehungen wirkt. Klein gehalten: deine Spiele zählen am meisten.",
+        "en": "How much ranked reaches followers, fans, coach, head, fatigue and relations. Kept small: your matches count most."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "light", "label": { "de": "Leicht", "en": "Light" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } }
+      ]
+    },
+    {
+      "key": "orgSignings",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Wirkung", "en": "Effects" },
+      "label": { "de": "Orgs holen Spieler von der Rangliste", "en": "Orgs sign players off the ladder" },
+      "description": {
+        "de": "Im offenen Transferfenster verpflichten KI-Orgs ab und zu starke Free Agents und unbekannte Grinder.",
+        "en": "In an open transfer window, AI orgs now and then sign strong free agents and unknown grinders."
+      }
+    },
+    {
+      "key": "notify",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Wirkung", "en": "Effects" },
+      "label": { "de": "Hinweise", "en": "Notices" },
+      "description": {
+        "de": "Kurze Hinweise bei Meilensteinen, Einladungen und Verpflichtungen.",
+        "en": "Short notices for milestones, invites and signings."
+      }
+    }
+  ]
+}

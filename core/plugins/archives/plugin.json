@@ -1,0 +1,122 @@
+{
+  "id": "archives",
+  "name": "Archiv",
+  "version": "1.0.0",
+  "description": {
+    "de": "Jede Saison, Region und jedes Event deiner Karriere zum Nachschlagen: Schlusstabellen, Preisgeld, Serien, RLCS-Rangliste und eine Seite pro Team.",
+    "en": "Every season, region and event of the career: final standings with shared places, prize money and every series, the RLCS ranking of each season and a page per team. Read only."
+  },
+  "features": [
+    {
+      "de": "Jede Saison, jede Region und jedes Event der Karriere nachschlagen",
+      "en": "Look up every season, region and event of the career"
+    },
+    {
+      "de": "Schlusstabellen mit geteilten Plätzen und Preisgeld",
+      "en": "Final standings with shared places and prize money"
+    },
+    {
+      "de": "Jede Serie eines Events mit Resultat",
+      "en": "Every series of an event with its result"
+    },
+    {
+      "de": "RLCS-Rangliste jeder Saison",
+      "en": "The RLCS ranking of every season"
+    },
+    {
+      "de": "Eine Seite pro Team mit seiner Geschichte",
+      "en": "A page per team with its history"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "renderer": [
+    "lib.js",
+    "ui.js"
+  ],
+  "provides": [
+    "career-archive"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "startView",
+      "type": "select",
+      "default": "events",
+      "section": "archives.view",
+      "label": {
+        "de": "Startansicht",
+        "en": "Opens on"
+      },
+      "options": [
+        {
+          "value": "events",
+          "label": {
+            "de": "Turniere",
+            "en": "Events"
+          }
+        },
+        {
+          "value": "ranking",
+          "label": {
+            "de": "RLCS-Ranking",
+            "en": "RLCS ranking"
+          }
+        },
+        {
+          "value": "teams",
+          "label": {
+            "de": "Teams",
+            "en": "Teams"
+          }
+        }
+      ]
+    },
+    {
+      "key": "region",
+      "type": "select",
+      "default": "all",
+      "section": "archives.view",
+      "label": {
+        "de": "Region beim Öffnen",
+        "en": "Region when opened"
+      },
+      "options": [
+        {
+          "value": "all",
+          "label": {
+            "de": "Alle Regionen",
+            "en": "All regions"
+          }
+        },
+        {
+          "value": "mine",
+          "label": {
+            "de": "Meine Region",
+            "en": "My region"
+          }
+        }
+      ]
+    },
+    {
+      "key": "duels",
+      "type": "boolean",
+      "default": true,
+      "section": "archives.view",
+      "label": {
+        "de": "1v1- und 2v2-Turniere zeigen",
+        "en": "Show 1v1 and 2v2 events"
+      },
+      "description": {
+        "de": "Die Einzel- und Doppelturniere des Spiels in der Turnierliste.",
+        "en": "The game's solo and duo events in the event list."
+      }
+    }
+  ]
+}

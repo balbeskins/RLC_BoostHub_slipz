@@ -1,0 +1,130 @@
+{
+  "id": "staff",
+  "name": "Staff",
+  "version": "0.1.0",
+  "description": {
+    "de": "Staff für Manager: Scouts, Coaches, Physio, Medien, Techniker und Leihmanager mit je drei Stufen, verbunden mit Training und Scouting des Spiels.",
+    "en": "Staff for manager careers: scouts, coaches, physio, media, engineer and loan manager with three tiers each, hooked into the game's own staff, training and scouting."
+  },
+  "features": [
+    {
+      "de": "Scouts, Coaches, Physio, Medien, Techniker und Leihmanager",
+      "en": "Scouts, coaches, physio, media, engineer and loan manager"
+    },
+    {
+      "de": "Drei Stufen pro Rolle, höhere brauchen das HQ",
+      "en": "Three tiers per role, higher ones need the HQ"
+    },
+    {
+      "de": "Wirkt auf Training, Scouting und Leihen des Spiels",
+      "en": "Works on the game's training, scouting and loans"
+    },
+    {
+      "de": "Löhne und Handgelder im Club-Budget",
+      "en": "Wages and signing fees in the club budget"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "provides": [
+    "staff"
+  ],
+  "careers": [
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "difficulty",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "staff.section.difficulty",
+      "label": {
+        "de": "Wirkung des Staffs",
+        "en": "Staff strength"
+      },
+      "description": {
+        "de": "Leicht: alle Prozent-Effekte +25 %. Schwer: −25 %.",
+        "en": "Easy: every percentage effect +25%. Hard: −25%."
+      },
+      "options": [
+        {
+          "value": "easy",
+          "label": {
+            "de": "Leicht",
+            "en": "Easy"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "hard",
+          "label": {
+            "de": "Schwer",
+            "en": "Hard"
+          }
+        }
+      ]
+    },
+    {
+      "key": "hqUnlocks",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "staff.section.difficulty",
+      "label": {
+        "de": "Höhere Stufen brauchen das HQ",
+        "en": "Higher tiers need the HQ"
+      },
+      "description": {
+        "de": "Stufe II und III einer Rolle lassen sich erst mit einem bestimmten Hauptquartier einstellen.",
+        "en": "Tier II and III of a role can only be hired with a certain headquarters."
+      }
+    },
+    {
+      "key": "costs",
+      "type": "number",
+      "default": 100,
+      "min": 50,
+      "max": 200,
+      "step": 10,
+      "scope": "save",
+      "section": "staff.section.costs",
+      "label": {
+        "de": "Löhne und Handgelder (%)",
+        "en": "Wages and signing fees (%)"
+      },
+      "description": {
+        "de": "100 = normal. Gilt für neue Verträge.",
+        "en": "100 = normal. Applies to new contracts."
+      }
+    },
+    {
+      "key": "keepEmpty",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "staff.section.costs",
+      "label": {
+        "de": "Entlassene Scouts nicht ersetzen",
+        "en": "Do not replace fired scouts"
+      },
+      "description": {
+        "de": "Das Spiel stellt beim Laden sonst wieder drei Scouts ein, wenn keiner mehr da ist.",
+        "en": "Otherwise the game hires three scouts again on load when none are left."
+      }
+    }
+  ]
+}

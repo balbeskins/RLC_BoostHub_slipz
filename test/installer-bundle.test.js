@@ -1,0 +1,91 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vm = require("vm");
+const asar = require("../installer/asar");
+const { patchArchive, modState, MARK } = require("../installer/patch");
+const { buildRendererBundle, coreRendererModules, topLevelNames } = require("../core/kernel/bundle");
+
+/** Write a small asar the way Electron lays it out. */
+function makeAsar(file, files) {
+  const header = { files: {} };
+  const bufs = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const parts = name.split("/");
+    let node = header;
+    for (const p of parts.slice(0, -1)) node = node.files[p] = node.files[p] || { files: {} };
+    const buf = Buffer.from(text);
+    node.files[parts[parts.length - 1]] = { size: buf.length, offset: String(offset) };
+    offset += buf.length;
+    bufs.push(buf);
+  }
+  const json = Buffer.from(JSON.stringify(header));
+  const pad = (4 - (json.length % 4)) % 4;
+  const hp = Buffer.alloc(8 + json.length + pad);
+  hp.writeUInt32LE(4 + json.length + pad, 0);
+  hp.writeUInt32LE(json.length, 4);
+  json.copy(hp, 8);
+  const sp = Buffer.alloc(8);
+  sp.writeUInt32LE(4, 0);
+  sp.writeUInt32LE(hp.length, 4);
+  fs.writeFileSync(file, Buffer.concat([sp, hp, ...bufs]));
+}
+
+test("patcher: adds the two lines, keeps every other file byte for byte", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-asar-"));
+  const clean = path.join(dir, "app.asar.original");
+  const out = path.join(dir, "app.asar");
+  makeAsar(clean, {
+    "package.json": JSON.stringify({ version: "0.2.0-beta.38" }),
+    "main.js": "'use strict';let state={a:1};",
+    "engine/league.js": "'use strict';function advance(){}",
+    "renderer/app.js": "x".repeat(5000),
+  });
+  assert.equal(modState(asar.readArchive(clean)), "clean");
+  const { version } = patchArchive(clean, out);
+  assert.equal(version, "0.2.0-beta.38");
+  const a = asar.readArchive(out);
+  assert.equal(modState(a), "core");
+  assert.ok(asar.readFile(a, "main.js").toString().includes(MARK));
+  assert.ok(asar.readFile(a, "engine/league.js").toString().includes("__rlcCoreScopes"));
+  assert.equal(asar.readFile(a, "renderer/app.js").toString(), "x".repeat(5000));
+  assert.ok(asar.entry(a, "main.js").integrity.hash);
+  assert.throws(() => patchArchive(out, path.join(dir, "again.asar")), /not original/);
+});
+
+test("patcher: the main.js line really reaches the file's own variables", () => {
+  const { APPENDS } = require("../installer/patch");
+  // run main.js + appended line with a fake core boot that reads `state` through the scope
+  let seen = null;
+  const fakeRequire = (p) => (p === "path" ? path : { boot: ({ scope }) => { seen = scope("state.a"); scope("state = __v", { a: 2 }); } });
+  const code = `'use strict';let state={a:1};` + APPENDS["main.js"] + `;result = state.a;`;
+  const sandbox = { require: fakeRequire, process: { resourcesPath: "/x/game/resources" }, console, result: 0 };
+  vm.runInNewContext(code, sandbox);
+  assert.equal(seen, 1);
+  assert.equal(sandbox.result, 2);
+});
+
+test("bundle: the window script compiles and exposes game globals", () => {
+  const coreDir = path.join(__dirname, "..", "core");
+  const code = buildRendererBundle({
+    modules: coreRendererModules(coreDir),
+    entry: "renderer/main",
+    boot: { version: "0.1.0", language: "de", settings: [] },
+    globals: ["S", "render", "homeHtml"],
+    plugins: [{ id: "p", info: { name: "P" }, styles: [], files: [{ name: "ui.js", code: "module.exports = function (ctx) {}" }] }],
+  });
+  assert.doesNotThrow(() => new vm.Script(code, { filename: "bundle.js" }));
+  assert.ok(code.includes(`"homeHtml": { get: function () { return typeof homeHtml`));
+});
+
+test("bundle: top-level names of minified code", () => {
+  const names = topLevelNames("'use strict';const _0xabc=1;function homeHtml(){}let S=null;var x=2,y;async function go(){}");
+  assert.deepEqual(names.sort(), ["S", "go", "homeHtml", "x", "y"].sort());
+  // every name of a statement, also after values with commas inside
+  assert.deepEqual(topLevelNames("let S=null,tab=f(1,2),o={a:1,b:[2,3]},s='a,b',drillScreen=null;").sort(), ["S", "drillScreen", "o", "s", "tab"].sort());
+});

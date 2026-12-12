@@ -1,0 +1,325 @@
+{
+  "id": "car-presets",
+  "name": "Auto-Presets",
+  "version": "0.3.0",
+  "description": {
+    "de": "Bis zu 8 Looks für dein eigenes Auto, mit dem Auto in 3D vor Augen. Eines ist aktiv und fährt in deinen Karriere-Spielen mit, auch in Anstoss.",
+    "en": "Up to 8 looks for your own car, with the car in 3D in front of you. One is active and drives in your career matches, in Kick Off too."
+  },
+  "features": [
+    { "de": "Das Auto gross links in 3D, die Teile rechts auswählen", "en": "The car big on the left in 3D, pick the parts on the right" },
+    { "de": "Darüberfahren zeigt ein Teil sofort am Auto, Bestätigen setzt es", "en": "Moving over a part shows it on the car at once, confirming sets it" },
+    { "de": "Farben, Lackierung, Felgenfarbe und Esport-Aufkleber direkt am Auto", "en": "Colours, finish, wheel paint and esports decals right on the car" },
+    { "de": "Ein aktives Preset, klar markiert, mit eigenem Look fürs orange Team", "en": "One active preset, clearly marked, with its own look for the orange team" },
+    { "de": "\"Dein Auto\" auf dem Home und in der Spielvorschau", "en": "\"Your car\" on the home screen and in the match preview" },
+    { "de": "Looks echter Pros übernehmen, Vereinsfarben auf Knopfdruck", "en": "Take real pros' looks, wear your club's colours at a press" },
+    { "de": "Übernimmt die Presets aus \"My Car Presets\"", "en": "Takes over the presets from \"My Car Presets\"" },
+    { "de": "Auch in Anstoss: wähle eines deiner Presets als \"Mein Auto\"", "en": "In Kick Off too: pick one of your presets as \"My car\"" },
+    { "de": "In Rocket League: dein Look live am echten Auto im Freeplay und ein Editor direkt im Spiel, mit dem Bild jedes Teils (eigenes BakkesMod-Plugin)", "en": "In Rocket League: your look live on your real car in freeplay and an editor right in the game, with every part's picture (our own BakkesMod plugin)" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["look.js", "stage.js", "ui.js"],
+  "styles": ["kickoff.css"],
+  "provides": ["car-locker", "bm-plugin"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "wear",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "car-presets.career",
+      "label": { "de": "Ausgerüstetes Preset in Karriere-Spielen tragen", "en": "Wear the equipped preset in career matches" },
+      "description": { "de": "Aus: dein Auto bleibt in Karriere-Spielen, wie es in Rocket League ist.", "en": "Off: career matches leave your car as it is in Rocket League." }
+    },
+    {
+      "key": "clubKit",
+      "type": "boolean",
+      "default": false,
+      "scope": "save",
+      "section": "car-presets.career",
+      "label": { "de": "Vereinsfarben und Vereins-Sticker tragen", "en": "Wear my club's colours and decal" },
+      "description": { "de": "Die Farben deines Vereins (und sein Sticker, wenn er zu deinem Auto passt) statt der Farben des Presets.", "en": "Your club's colours (and its decal when it fits your car) instead of the preset's colours." }
+    },
+    {
+      "key": "body",
+      "type": "boolean",
+      "default": true,
+      "section": "car-presets.general",
+      "label": { "de": "Karosserie aus dem Preset tragen", "en": "Wear the preset's body" },
+      "description": { "de": "Nur das Aussehen ändert sich: Hitbox und Fahrverhalten bleiben die deines Autos in Rocket League.", "en": "Only the look changes: hitbox and handling stay those of your car in Rocket League." }
+    },
+    {
+      "key": "kickoff",
+      "type": "boolean",
+      "default": true,
+      "section": "car-presets.kickoff",
+      "label": { "de": "\"Mein Auto\" in Anstoss", "en": "\"My car\" in Kick Off" },
+      "description": { "de": "In der Spielvorschau von Anstoss eines deiner Presets wählen (die Presets deiner letzten Karriere).", "en": "Pick one of your presets on Kick Off's match preview (the presets of your last career)." }
+    },
+    {
+      "key": "importOld",
+      "type": "boolean",
+      "default": true,
+      "section": "car-presets.general",
+      "label": { "de": "Presets aus \"My Car Presets\" übernehmen", "en": "Take over presets from \"My Car Presets\"" },
+      "description": { "de": "Einmal pro Karriere, wenn sie noch keine Auto-Presets hat. Die alten Daten werden nur gelesen.", "en": "Once per career, when it has no presets here yet. The old data is only read." }
+    },
+    {
+      "key": "inGame",
+      "type": "boolean",
+      "default": true,
+      "section": "car-presets.rl",
+      "label": { "de": "Editor in Rocket League (BakkesMod-Plugin)", "en": "Editor in Rocket League (BakkesMod plugin)" },
+      "description": { "de": "Richtet das eigene BakkesMod-Plugin \"RLCareerCore\" ein, wenn Rocket League geschlossen ist. Aus: es wird beim nächsten Schliessen wieder entfernt.", "en": "Sets up our own BakkesMod plugin \"RLCareerCore\" while Rocket League is closed. Off: it is removed again once Rocket League is closed." }
+    },
+    {
+      "key": "live",
+      "type": "boolean",
+      "default": true,
+      "section": "car-presets.rl",
+      "label": { "de": "Live-Vorschau in Rocket League", "en": "Live preview in Rocket League" },
+      "description": { "de": "Was du im Editor anschaust, zeigt dein Auto im Freeplay sofort. Nie in Online-Spielen; dein eigener Look kommt danach zurück.", "en": "What you look at in the editor shows on your car in freeplay at once. Never in online matches; your own look comes back afterwards." }
+    },
+    {
+      "key": "thumbs",
+      "type": "boolean",
+      "default": true,
+      "section": "car-presets.rl",
+      "label": { "de": "Teilebilder für den Editor im Spiel erstellen", "en": "Make item pictures for the in-game editor" },
+      "description": { "de": "Im Hintergrund, aus den Dateien deines Rocket League. Aus: der Editor im Spiel zeigt nur Namen.", "en": "In the background, from your Rocket League's files. Off: the in-game editor shows names only." }
+    },
+    {
+      "key": "noticePosition",
+      "type": "select",
+      "default": "top-center",
+      "section": "car-presets.rl",
+      "label": { "de": "Hinweise im Spiel", "en": "Notices in the match" },
+      "description": { "de": "Wo die Hinweise unseres BakkesMod-Plugins im Spiel erscheinen: Aufgabe, «Aufgeben?» in der Pause und «Bereit? Drück eine Taste» beim ersten Anstoss. Schlichter Text ohne Kasten; oben Mitte sitzt direkt unter der Anzeigetafel. Gilt sofort, auch während eines Spiels.", "en": "Where our BakkesMod plugin's notices show in a match: forfeit, the forfeit offer in the pause and \"Ready? Press any button\" at the first kickoff. Plain text without a box; top centre sits right under the scoreboard. Applies at once, also during a match." },
+      "options": [
+        { "value": "top-left", "label": { "de": "Oben links", "en": "Top left" } },
+        { "value": "top-center", "label": { "de": "Oben Mitte (unter der Anzeigetafel)", "en": "Top centre (under the scoreboard)" } },
+        { "value": "top-right", "label": { "de": "Oben rechts", "en": "Top right" } },
+        { "value": "middle-left", "label": { "de": "Mitte links", "en": "Middle left" } },
+        { "value": "middle-right", "label": { "de": "Mitte rechts", "en": "Middle right" } },
+        { "value": "bottom-left", "label": { "de": "Unten links", "en": "Bottom left" } },
+        { "value": "bottom-center", "label": { "de": "Unten Mitte", "en": "Bottom centre" } },
+        { "value": "bottom-right", "label": { "de": "Unten rechts (über der Boost-Anzeige)", "en": "Bottom right (above the boost meter)" } }
+      ]
+    },
+    {
+      "key": "matchBinds",
+      "type": "select",
+      "default": "hub",
+      "section": "car-presets.binds",
+      "label": { "de": "Taktik- und Anstoss-Tasten im Karriere-Spiel", "en": "Tactic and kickoff keys in career matches" },
+      "description": { "de": "Das Hub-Plugin legt in jedem Karriere-Spiel Taktik und Anstoss-Ansagen auf das Steuerkreuz und die Tasten 1–4; dein Schnellchat dort ist dann weg. \"Eigene Tasten\": Steuerkreuz und 1–4 behalten deine Belegung, die vier Knöpfe liegen auf Tasten deiner Wahl. \"Aus\": Steuerkreuz und 1–4 bleiben frei, Taktik und Ansagen nur im Hub. Nach dem Spiel kommt alles zurück, wie es war.", "en": "The hub plugin puts tactics and kickoff calls on the D-pad and the keys 1–4 in every career match; your quick chat there is gone then. \"My own keys\": the D-pad and 1–4 keep your binds, the four buttons go on keys you choose. \"Off\": the D-pad and 1–4 stay free, tactics and calls only in the hub. After the match everything is back as it was." },
+      "options": [
+        { "value": "hub", "label": { "de": "Wie der Hub (Steuerkreuz und 1–4)", "en": "As the hub does it (D-pad and 1–4)" } },
+        { "value": "own", "label": { "de": "Eigene Tasten", "en": "My own keys" } },
+        { "value": "off", "label": { "de": "Aus (Steuerkreuz und 1–4 frei, Taktik nur im Hub)", "en": "Off (D-pad and 1–4 free, tactics only in the hub)" } }
+      ]
+    },
+    {
+      "key": "bindTacticUp",
+      "type": "select",
+      "default": "Five",
+      "section": "car-presets.binds",
+      "label": { "de": "Taktik offensiver", "en": "Tactic more attacking" },
+      "description": { "de": "Im Hub: 1 / Steuerkreuz oben. Nur bei \"Eigene Tasten\". \"(in RL: …)\" heisst: Rocket League braucht die Taste schon.", "en": "In the hub: 1 / D-pad up. Only with \"My own keys\". \"(in RL: …)\" means Rocket League uses that key already." },
+      "options": [
+        { "value": "", "label": { "de": "Keine", "en": "None" } },
+        { "value": "XboxTypeS_LeftThumbStick", "label": { "de": "Controller: linken Stick drücken (L3)", "en": "Controller: left stick click (L3)" } },
+        {
+          "value": "XboxTypeS_RightThumbStick",
+          "label": { "de": "Controller: rechten Stick drücken (R3) (in RL: Rückansicht)", "en": "Controller: right stick click (R3) (in RL: rear view)" }
+        },
+        { "value": "XboxTypeS_Back", "label": { "de": "Controller: View/Back (in RL: Punktetafel)", "en": "Controller: View/Back (in RL: scoreboard)" } },
+        { "value": "XboxTypeS_LeftShoulder", "label": { "de": "Controller: LB (in RL: Luftrolle)", "en": "Controller: LB (in RL: air roll)" } },
+        {
+          "value": "XboxTypeS_RightShoulder",
+          "label": { "de": "Controller: RB (in RL: oft belegt (Luftrolle, Boost))", "en": "Controller: RB (in RL: often bound (air roll, boost))" }
+        },
+        { "value": "XboxTypeS_DPad_Up", "label": { "de": "Controller: Steuerkreuz oben (in RL: Schnellchat)", "en": "Controller: D-pad up (in RL: quick chat)" } },
+        { "value": "XboxTypeS_DPad_Down", "label": { "de": "Controller: Steuerkreuz unten (in RL: Schnellchat)", "en": "Controller: D-pad down (in RL: quick chat)" } },
+        { "value": "XboxTypeS_DPad_Left", "label": { "de": "Controller: Steuerkreuz links (in RL: Schnellchat)", "en": "Controller: D-pad left (in RL: quick chat)" } },
+        {
+          "value": "XboxTypeS_DPad_Right",
+          "label": { "de": "Controller: Steuerkreuz rechts (in RL: Schnellchat)", "en": "Controller: D-pad right (in RL: quick chat)" }
+        },
+        { "value": "One", "label": { "de": "Tastatur: 1 (in RL: Schnellchat)", "en": "Keyboard: 1 (in RL: quick chat)" } },
+        { "value": "Two", "label": { "de": "Tastatur: 2 (in RL: Schnellchat)", "en": "Keyboard: 2 (in RL: quick chat)" } },
+        { "value": "Three", "label": { "de": "Tastatur: 3 (in RL: Schnellchat)", "en": "Keyboard: 3 (in RL: quick chat)" } },
+        { "value": "Four", "label": { "de": "Tastatur: 4 (in RL: Schnellchat)", "en": "Keyboard: 4 (in RL: quick chat)" } },
+        { "value": "Five", "label": { "de": "Tastatur: 5", "en": "Keyboard: 5" } },
+        { "value": "Six", "label": { "de": "Tastatur: 6", "en": "Keyboard: 6" } },
+        { "value": "Seven", "label": { "de": "Tastatur: 7", "en": "Keyboard: 7" } },
+        { "value": "Eight", "label": { "de": "Tastatur: 8", "en": "Keyboard: 8" } },
+        { "value": "Nine", "label": { "de": "Tastatur: 9", "en": "Keyboard: 9" } },
+        { "value": "Zero", "label": { "de": "Tastatur: 0", "en": "Keyboard: 0" } },
+        { "value": "F1", "label": { "de": "Tastatur: F1", "en": "Keyboard: F1" } },
+        { "value": "F3", "label": { "de": "Tastatur: F3 (in RL: oft das Hub-Menü in BakkesMod)", "en": "Keyboard: F3 (in RL: often the hub's menu in BakkesMod)" } },
+        { "value": "F4", "label": { "de": "Tastatur: F4", "en": "Keyboard: F4" } },
+        { "value": "F5", "label": { "de": "Tastatur: F5", "en": "Keyboard: F5" } },
+        { "value": "F7", "label": { "de": "Tastatur: F7", "en": "Keyboard: F7" } },
+        { "value": "F8", "label": { "de": "Tastatur: F8", "en": "Keyboard: F8" } },
+        { "value": "Up", "label": { "de": "Tastatur: Pfeil hoch", "en": "Keyboard: arrow up" } },
+        { "value": "Down", "label": { "de": "Tastatur: Pfeil runter", "en": "Keyboard: arrow down" } },
+        { "value": "Left", "label": { "de": "Tastatur: Pfeil links", "en": "Keyboard: arrow left" } },
+        { "value": "Right", "label": { "de": "Tastatur: Pfeil rechts", "en": "Keyboard: arrow right" } }
+      ]
+    },
+    {
+      "key": "bindTacticDown",
+      "type": "select",
+      "default": "Six",
+      "section": "car-presets.binds",
+      "label": { "de": "Taktik defensiver", "en": "Tactic more defensive" },
+      "description": { "de": "Im Hub: 2 / Steuerkreuz unten. Nur bei \"Eigene Tasten\". \"(in RL: …)\" heisst: Rocket League braucht die Taste schon.", "en": "In the hub: 2 / D-pad down. Only with \"My own keys\". \"(in RL: …)\" means Rocket League uses that key already." },
+      "options": [
+        { "value": "", "label": { "de": "Keine", "en": "None" } },
+        { "value": "XboxTypeS_LeftThumbStick", "label": { "de": "Controller: linken Stick drücken (L3)", "en": "Controller: left stick click (L3)" } },
+        {
+          "value": "XboxTypeS_RightThumbStick",
+          "label": { "de": "Controller: rechten Stick drücken (R3) (in RL: Rückansicht)", "en": "Controller: right stick click (R3) (in RL: rear view)" }
+        },
+        { "value": "XboxTypeS_Back", "label": { "de": "Controller: View/Back (in RL: Punktetafel)", "en": "Controller: View/Back (in RL: scoreboard)" } },
+        { "value": "XboxTypeS_LeftShoulder", "label": { "de": "Controller: LB (in RL: Luftrolle)", "en": "Controller: LB (in RL: air roll)" } },
+        {
+          "value": "XboxTypeS_RightShoulder",
+          "label": { "de": "Controller: RB (in RL: oft belegt (Luftrolle, Boost))", "en": "Controller: RB (in RL: often bound (air roll, boost))" }
+        },
+        { "value": "XboxTypeS_DPad_Up", "label": { "de": "Controller: Steuerkreuz oben (in RL: Schnellchat)", "en": "Controller: D-pad up (in RL: quick chat)" } },
+        { "value": "XboxTypeS_DPad_Down", "label": { "de": "Controller: Steuerkreuz unten (in RL: Schnellchat)", "en": "Controller: D-pad down (in RL: quick chat)" } },
+        { "value": "XboxTypeS_DPad_Left", "label": { "de": "Controller: Steuerkreuz links (in RL: Schnellchat)", "en": "Controller: D-pad left (in RL: quick chat)" } },
+        {
+          "value": "XboxTypeS_DPad_Right",
+          "label": { "de": "Controller: Steuerkreuz rechts (in RL: Schnellchat)", "en": "Controller: D-pad right (in RL: quick chat)" }
+        },
+        { "value": "One", "label": { "de": "Tastatur: 1 (in RL: Schnellchat)", "en": "Keyboard: 1 (in RL: quick chat)" } },
+        { "value": "Two", "label": { "de": "Tastatur: 2 (in RL: Schnellchat)", "en": "Keyboard: 2 (in RL: quick chat)" } },
+        { "value": "Three", "label": { "de": "Tastatur: 3 (in RL: Schnellchat)", "en": "Keyboard: 3 (in RL: quick chat)" } },
+        { "value": "Four", "label": { "de": "Tastatur: 4 (in RL: Schnellchat)", "en": "Keyboard: 4 (in RL: quick chat)" } },
+        { "value": "Five", "label": { "de": "Tastatur: 5", "en": "Keyboard: 5" } },
+        { "value": "Six", "label": { "de": "Tastatur: 6", "en": "Keyboard: 6" } },
+        { "value": "Seven", "label": { "de": "Tastatur: 7", "en": "Keyboard: 7" } },
+        { "value": "Eight", "label": { "de": "Tastatur: 8", "en": "Keyboard: 8" } },
+        { "value": "Nine", "label": { "de": "Tastatur: 9", "en": "Keyboard: 9" } },
+        { "value": "Zero", "label": { "de": "Tastatur: 0", "en": "Keyboard: 0" } },
+        { "value": "F1", "label": { "de": "Tastatur: F1", "en": "Keyboard: F1" } },
+        { "value": "F3", "label": { "de": "Tastatur: F3 (in RL: oft das Hub-Menü in BakkesMod)", "en": "Keyboard: F3 (in RL: often the hub's menu in BakkesMod)" } },
+        { "value": "F4", "label": { "de": "Tastatur: F4", "en": "Keyboard: F4" } },
+        { "value": "F5", "label": { "de": "Tastatur: F5", "en": "Keyboard: F5" } },
+        { "value": "F7", "label": { "de": "Tastatur: F7", "en": "Keyboard: F7" } },
+        { "value": "F8", "label": { "de": "Tastatur: F8", "en": "Keyboard: F8" } },
+        { "value": "Up", "label": { "de": "Tastatur: Pfeil hoch", "en": "Keyboard: arrow up" } },
+        { "value": "Down", "label": { "de": "Tastatur: Pfeil runter", "en": "Keyboard: arrow down" } },
+        { "value": "Left", "label": { "de": "Tastatur: Pfeil links", "en": "Keyboard: arrow left" } },
+        { "value": "Right", "label": { "de": "Tastatur: Pfeil rechts", "en": "Keyboard: arrow right" } }
+      ]
+    },
+    {
+      "key": "bindKickoffLeft",
+      "type": "select",
+      "default": "Seven",
+      "section": "car-presets.binds",
+      "label": { "de": "Anstoss-Ansage links", "en": "Kickoff call left" },
+      "description": { "de": "Die erste deiner zwei Anstoss-Ansagen aus dem Hub (dort: 3 / Steuerkreuz links), mit dem Teamgespräch zwischen den Spielen. Nur bei \"Eigene Tasten\". \"(in RL: …)\" heisst: Rocket League braucht die Taste schon.", "en": "The first of your two kickoff calls from the hub (there: 3 / D-pad left), with the team talk between games. Only with \"My own keys\". \"(in RL: …)\" means Rocket League uses that key already." },
+      "options": [
+        { "value": "", "label": { "de": "Keine", "en": "None" } },
+        { "value": "XboxTypeS_LeftThumbStick", "label": { "de": "Controller: linken Stick drücken (L3)", "en": "Controller: left stick click (L3)" } },
+        {
+          "value": "XboxTypeS_RightThumbStick",
+          "label": { "de": "Controller: rechten Stick drücken (R3) (in RL: Rückansicht)", "en": "Controller: right stick click (R3) (in RL: rear view)" }
+        },
+        { "value": "XboxTypeS_Back", "label": { "de": "Controller: View/Back (in RL: Punktetafel)", "en": "Controller: View/Back (in RL: scoreboard)" } },
+        { "value": "XboxTypeS_LeftShoulder", "label": { "de": "Controller: LB (in RL: Luftrolle)", "en": "Controller: LB (in RL: air roll)" } },
+        {
+          "value": "XboxTypeS_RightShoulder",
+          "label": { "de": "Controller: RB (in RL: oft belegt (Luftrolle, Boost))", "en": "Controller: RB (in RL: often bound (air roll, boost))" }
+        },
+        { "value": "XboxTypeS_DPad_Up", "label": { "de": "Controller: Steuerkreuz oben (in RL: Schnellchat)", "en": "Controller: D-pad up (in RL: quick chat)" } },
+        { "value": "XboxTypeS_DPad_Down", "label": { "de": "Controller: Steuerkreuz unten (in RL: Schnellchat)", "en": "Controller: D-pad down (in RL: quick chat)" } },
+        { "value": "XboxTypeS_DPad_Left", "label": { "de": "Controller: Steuerkreuz links (in RL: Schnellchat)", "en": "Controller: D-pad left (in RL: quick chat)" } },
+        {
+          "value": "XboxTypeS_DPad_Right",
+          "label": { "de": "Controller: Steuerkreuz rechts (in RL: Schnellchat)", "en": "Controller: D-pad right (in RL: quick chat)" }
+        },
+        { "value": "One", "label": { "de": "Tastatur: 1 (in RL: Schnellchat)", "en": "Keyboard: 1 (in RL: quick chat)" } },
+        { "value": "Two", "label": { "de": "Tastatur: 2 (in RL: Schnellchat)", "en": "Keyboard: 2 (in RL: quick chat)" } },
+        { "value": "Three", "label": { "de": "Tastatur: 3 (in RL: Schnellchat)", "en": "Keyboard: 3 (in RL: quick chat)" } },
+        { "value": "Four", "label": { "de": "Tastatur: 4 (in RL: Schnellchat)", "en": "Keyboard: 4 (in RL: quick chat)" } },
+        { "value": "Five", "label": { "de": "Tastatur: 5", "en": "Keyboard: 5" } },
+        { "value": "Six", "label": { "de": "Tastatur: 6", "en": "Keyboard: 6" } },
+        { "value": "Seven", "label": { "de": "Tastatur: 7", "en": "Keyboard: 7" } },
+        { "value": "Eight", "label": { "de": "Tastatur: 8", "en": "Keyboard: 8" } },
+        { "value": "Nine", "label": { "de": "Tastatur: 9", "en": "Keyboard: 9" } },
+        { "value": "Zero", "label": { "de": "Tastatur: 0", "en": "Keyboard: 0" } },
+        { "value": "F1", "label": { "de": "Tastatur: F1", "en": "Keyboard: F1" } },
+        { "value": "F3", "label": { "de": "Tastatur: F3 (in RL: oft das Hub-Menü in BakkesMod)", "en": "Keyboard: F3 (in RL: often the hub's menu in BakkesMod)" } },
+        { "value": "F4", "label": { "de": "Tastatur: F4", "en": "Keyboard: F4" } },
+        { "value": "F5", "label": { "de": "Tastatur: F5", "en": "Keyboard: F5" } },
+        { "value": "F7", "label": { "de": "Tastatur: F7", "en": "Keyboard: F7" } },
+        { "value": "F8", "label": { "de": "Tastatur: F8", "en": "Keyboard: F8" } },
+        { "value": "Up", "label": { "de": "Tastatur: Pfeil hoch", "en": "Keyboard: arrow up" } },
+        { "value": "Down", "label": { "de": "Tastatur: Pfeil runter", "en": "Keyboard: arrow down" } },
+        { "value": "Left", "label": { "de": "Tastatur: Pfeil links", "en": "Keyboard: arrow left" } },
+        { "value": "Right", "label": { "de": "Tastatur: Pfeil rechts", "en": "Keyboard: arrow right" } }
+      ]
+    },
+    {
+      "key": "bindKickoffRight",
+      "type": "select",
+      "default": "Eight",
+      "section": "car-presets.binds",
+      "label": { "de": "Anstoss-Ansage rechts", "en": "Kickoff call right" },
+      "description": { "de": "Die zweite deiner zwei Anstoss-Ansagen aus dem Hub (dort: 4 / Steuerkreuz rechts), mit dem Teamgespräch zwischen den Spielen. Nur bei \"Eigene Tasten\". \"(in RL: …)\" heisst: Rocket League braucht die Taste schon.", "en": "The second of your two kickoff calls from the hub (there: 4 / D-pad right), with the team talk between games. Only with \"My own keys\". \"(in RL: …)\" means Rocket League uses that key already." },
+      "options": [
+        { "value": "", "label": { "de": "Keine", "en": "None" } },
+        { "value": "XboxTypeS_LeftThumbStick", "label": { "de": "Controller: linken Stick drücken (L3)", "en": "Controller: left stick click (L3)" } },
+        {
+          "value": "XboxTypeS_RightThumbStick",
+          "label": { "de": "Controller: rechten Stick drücken (R3) (in RL: Rückansicht)", "en": "Controller: right stick click (R3) (in RL: rear view)" }
+        },
+        { "value": "XboxTypeS_Back", "label": { "de": "Controller: View/Back (in RL: Punktetafel)", "en": "Controller: View/Back (in RL: scoreboard)" } },
+        { "value": "XboxTypeS_LeftShoulder", "label": { "de": "Controller: LB (in RL: Luftrolle)", "en": "Controller: LB (in RL: air roll)" } },
+        {
+          "value": "XboxTypeS_RightShoulder",
+          "label": { "de": "Controller: RB (in RL: oft belegt (Luftrolle, Boost))", "en": "Controller: RB (in RL: often bound (air roll, boost))" }
+        },
+        { "value": "XboxTypeS_DPad_Up", "label": { "de": "Controller: Steuerkreuz oben (in RL: Schnellchat)", "en": "Controller: D-pad up (in RL: quick chat)" } },
+        { "value": "XboxTypeS_DPad_Down", "label": { "de": "Controller: Steuerkreuz unten (in RL: Schnellchat)", "en": "Controller: D-pad down (in RL: quick chat)" } },
+        { "value": "XboxTypeS_DPad_Left", "label": { "de": "Controller: Steuerkreuz links (in RL: Schnellchat)", "en": "Controller: D-pad left (in RL: quick chat)" } },
+        {
+          "value": "XboxTypeS_DPad_Right",
+          "label": { "de": "Controller: Steuerkreuz rechts (in RL: Schnellchat)", "en": "Controller: D-pad right (in RL: quick chat)" }
+        },
+        { "value": "One", "label": { "de": "Tastatur: 1 (in RL: Schnellchat)", "en": "Keyboard: 1 (in RL: quick chat)" } },
+        { "value": "Two", "label": { "de": "Tastatur: 2 (in RL: Schnellchat)", "en": "Keyboard: 2 (in RL: quick chat)" } },
+        { "value": "Three", "label": { "de": "Tastatur: 3 (in RL: Schnellchat)", "en": "Keyboard: 3 (in RL: quick chat)" } },
+        { "value": "Four", "label": { "de": "Tastatur: 4 (in RL: Schnellchat)", "en": "Keyboard: 4 (in RL: quick chat)" } },
+        { "value": "Five", "label": { "de": "Tastatur: 5", "en": "Keyboard: 5" } },
+        { "value": "Six", "label": { "de": "Tastatur: 6", "en": "Keyboard: 6" } },
+        { "value": "Seven", "label": { "de": "Tastatur: 7", "en": "Keyboard: 7" } },
+        { "value": "Eight", "label": { "de": "Tastatur: 8", "en": "Keyboard: 8" } },
+        { "value": "Nine", "label": { "de": "Tastatur: 9", "en": "Keyboard: 9" } },
+        { "value": "Zero", "label": { "de": "Tastatur: 0", "en": "Keyboard: 0" } },
+        { "value": "F1", "label": { "de": "Tastatur: F1", "en": "Keyboard: F1" } },
+        { "value": "F3", "label": { "de": "Tastatur: F3 (in RL: oft das Hub-Menü in BakkesMod)", "en": "Keyboard: F3 (in RL: often the hub's menu in BakkesMod)" } },
+        { "value": "F4", "label": { "de": "Tastatur: F4", "en": "Keyboard: F4" } },
+        { "value": "F5", "label": { "de": "Tastatur: F5", "en": "Keyboard: F5" } },
+        { "value": "F7", "label": { "de": "Tastatur: F7", "en": "Keyboard: F7" } },
+        { "value": "F8", "label": { "de": "Tastatur: F8", "en": "Keyboard: F8" } },
+        { "value": "Up", "label": { "de": "Tastatur: Pfeil hoch", "en": "Keyboard: arrow up" } },
+        { "value": "Down", "label": { "de": "Tastatur: Pfeil runter", "en": "Keyboard: arrow down" } },
+        { "value": "Left", "label": { "de": "Tastatur: Pfeil links", "en": "Keyboard: arrow left" } },
+        { "value": "Right", "label": { "de": "Tastatur: Pfeil rechts", "en": "Keyboard: arrow right" } }
+      ]
+    }
+  ]
+}

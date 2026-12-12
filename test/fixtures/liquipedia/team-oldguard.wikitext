@@ -1,0 +1,14 @@
+{{Infobox team
+|name=Old Guard
+|location=United States
+|region=North America
+|disbanded=2024-05-02
+}}
+A made-up team in the old page format (rows between SquadStart and SquadEnd).
+
+==Roster==
+{{SquadStart}}
+{{SquadPlayer|id=Foxtrot|flag=us}}
+{{SquadPlayer|id=Golf|flag=ca}}
+{{SquadPlayer|id=Hotel|flag=us|inactivedate=2024-04-01}}
+{{SquadEnd}}

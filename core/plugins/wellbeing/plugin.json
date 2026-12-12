@@ -1,0 +1,176 @@
+{
+  "id": "wellbeing",
+  "name": "Spieler-Zustand",
+  "version": "0.1.0",
+  "description": {
+    "de": "Körper, Kopf und Belastung jedes Spielers deines Clubs: müde nach vielen Spielen, Burnout nach Wochen am Limit, Teamchemie aus gemeinsamen Spielen. Ruhetag, Physio, Sportpsychologe und Kurzurlaub helfen.",
+    "en": "Body, head and load of every player of your club: tired after many games, burnout after weeks at the limit, a low head pulls the team down, chemistry grows from games played together. Rest day, physio, sports psychologist and short holiday help."
+  },
+  "features": [
+    {
+      "de": "Körper, Kopf und Belastung für dich und deine Mitspieler",
+      "en": "Body, head and load for you and your teammates"
+    },
+    {
+      "de": "Spiele und Training ermüden, Ruhetage erholen",
+      "en": "Games and training tire, rest days recover"
+    },
+    {
+      "de": "Burnout nach Wochen am Limit",
+      "en": "Burnout after weeks at the limit"
+    },
+    {
+      "de": "Dein Kopf zieht das Team mit, Teamchemie wächst aus gemeinsamen Spielen",
+      "en": "Your head pulls the team along, chemistry grows from games together"
+    },
+    {
+      "de": "Ruhetag, Physio, Sportpsychologe und Kurzurlaub",
+      "en": "Rest day, physio, sports psychologist and short holiday"
+    },
+    {
+      "de": "Startseiten-Karte und eigene Seite mit Verlauf und «Warum ist mein Rating so?»",
+      "en": "A home card and a page with history and \"Why is my rating like this?\""
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "provides": [
+    "player-condition"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "effects",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "wellbeing.sec.effects",
+      "label": {
+        "de": "Zustand wirkt auf Rating, Moral und Training",
+        "en": "Condition affects rating, morale and training"
+      },
+      "description": {
+        "de": "Aus: Körper, Kopf und Belastung werden weiter verfolgt und angezeigt, ändern aber nichts im Spiel.",
+        "en": "Off: body, head and load are still tracked and shown, but change nothing in the game."
+      }
+    },
+    {
+      "key": "strength",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "wellbeing.sec.effects",
+      "label": {
+        "de": "Stärke der Auswirkungen",
+        "en": "Strength of the effects"
+      },
+      "description": {
+        "de": "Normal: höchstens drei Ratingpunkte pro Bereich. Tief halbiert alles, hoch gibt die Hälfte dazu.",
+        "en": "Normal: at most three rating points per part. Low halves everything, high adds half."
+      },
+      "options": [
+        {
+          "value": "low",
+          "label": {
+            "de": "Tief",
+            "en": "Low"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "high",
+          "label": {
+            "de": "Hoch",
+            "en": "High"
+          }
+        }
+      ]
+    },
+    {
+      "key": "teamEffect",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "wellbeing.sec.effects",
+      "label": {
+        "de": "Deine Stimmung und die Chemie wirken aufs Team",
+        "en": "Your mood and the chemistry affect the team"
+      },
+      "description": {
+        "de": "Ist dein Kopf unten, spielen deine Mitspieler etwas schwächer; bist du obenauf und einer der Besten, etwas stärker. Gute Chemie mit dir gibt bis zu zwei Punkte, schlechte nimmt sie.",
+        "en": "When your head is down your mates play a little worse; when you are flying and one of the best, a little better. Good chemistry with you gives up to two points, bad chemistry takes them."
+      }
+    },
+    {
+      "key": "absences",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "wellbeing.sec.effects",
+      "label": {
+        "de": "Ausfälle bei sehr tiefer Fitness (Mitspieler)",
+        "en": "Drop-outs at very low fitness (teammates)"
+      },
+      "description": {
+        "de": "Ein völlig ausgelaugter Mitspieler kann für ein paar Tage ausfallen, über die Ausfälle des Spiels. Dich selbst trifft das nie.",
+        "en": "A completely worn out teammate may drop out for a few days, through the game's own absences. Never you."
+      }
+    },
+    {
+      "key": "helpCosts",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "wellbeing.sec.help",
+      "label": {
+        "de": "Hilfe kostet Geld",
+        "en": "Help costs money"
+      },
+      "description": {
+        "de": "Physio, Sportpsychologe und Kurzurlaub kosten einen Teil deines Wochenlohns. Aus: alles gratis, die Wartezeiten bleiben.",
+        "en": "Physio, sports psychologist and short holiday cost part of your weekly wage. Off: everything is free, the waiting times stay."
+      }
+    },
+    {
+      "key": "mail",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "wellbeing.sec.notify",
+      "label": {
+        "de": "Nachricht im Posteingang bei Burnout",
+        "en": "Inbox message on a burnout"
+      }
+    },
+    {
+      "key": "notify",
+      "type": "boolean",
+      "default": true,
+      "section": "wellbeing.sec.notify",
+      "label": {
+        "de": "Hinweise oben rechts",
+        "en": "Notifications at the top right"
+      },
+      "description": {
+        "de": "Wenn etwas eine Grenze überschreitet: Burnout, Kopf ganz unten, Verletzungsgefahr.",
+        "en": "When something crosses a line: burnout, head at the bottom, risk of injury."
+      }
+    }
+  ]
+}

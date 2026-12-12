@@ -1,0 +1,113 @@
+{
+  "id": "lifestyle",
+  "name": "Geld & Leben",
+  "version": "0.1.0",
+  "description": {
+    "de": "Endlich etwas, wofür sich dein Geld lohnt: ein eigenes Zuhause zum Einrichten, Geldanlagen mit Auf und Ab, Wetten auf andere Spiele und ein bisschen Luxus. Alles über dein Konto, alles in derselben Karriere.",
+    "en": "Finally something worth spending your money on: a home of your own to furnish, investments that go up and down, bets on other matches and a little luxury. Everything through your wallet, everything in the same career."
+  },
+  "features": [
+    { "de": "Drei Zuhause zur Wahl: mieten oder kaufen, später wieder verkaufen", "en": "Three homes to choose from: rent or buy, sell again later" },
+    { "de": "Räume einrichten und ausbauen: Gaming-Raum, Gym, Schlafzimmer, Studio, Lounge", "en": "Furnish and upgrade rooms: gaming room, gym, bedroom, studio, lounge" },
+    { "de": "Ein gutes Zuhause fängt dich auf, wenn Kopf oder Körper unten sind, nur ein kleines Extra", "en": "A good home cushions you when head or body are down, only a small extra" },
+    { "de": "Sparkonto, Indexfonds, RL-Startup und Anlagewohnungen mit eigenem Kursverlauf", "en": "Savings, an index fund, an RL startup and investment flats, each with its own price history" },
+    { "de": "Wetten auf Serien anderer Teams, mit Quoten aus der Teamstärke, Wochenlimit und Pause", "en": "Bets on other teams' series, odds from team strength, a weekly limit and a pause" },
+    { "de": "Wetten auf eigene Spiele sind gesperrt", "en": "Betting on your own matches is blocked" },
+    { "de": "Auto, Uhr, Reisen und Spenden, die deine Fans bemerken", "en": "A car, a watch, trips and donations your fans notice" },
+    { "de": "Startseiten-Karte mit Vermögen, Wochenbilanz und nächstem Lohn", "en": "Home card with net worth, the week's change and your next salary" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["lifestyle"],
+  "careers": ["player"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "strength",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "lifestyle.sec.home",
+      "label": { "de": "Wirkung des Zuhauses", "en": "Effect of your home" },
+      "description": {
+        "de": "Normal: ein voll eingerichtetes Zuhause gibt höchstens ein paar Punkte, und nur wenn Kopf, Körper oder Belastung nicht gut sind. Aus: das Zuhause ist nur noch Besitz.",
+        "en": "Normal: a fully furnished home gives a few points at most, and only when head, body or load are not good. Off: the home is only property."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "low", "label": { "de": "Tief", "en": "Low" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "high", "label": { "de": "Hoch", "en": "High" } }
+      ]
+    },
+    {
+      "key": "upkeep",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "lifestyle.sec.home",
+      "label": { "de": "Unterhaltskosten", "en": "Upkeep costs" },
+      "description": {
+        "de": "Eigenes Zuhause, Räume und Auto kosten jede Woche etwas. Die Miete bleibt auch ohne Unterhalt.",
+        "en": "Your own home, the rooms and the car cost a little every week. Rent stays even without upkeep."
+      }
+    },
+    {
+      "key": "riskEvents",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "lifestyle.sec.invest",
+      "label": { "de": "Kurssprünge und Crashs", "en": "Price jumps and crashes" },
+      "description": {
+        "de": "Seltene grosse Bewegungen bei Indexfonds und Startup, mit einer Meldung in den News. Aus: ruhigere Kurse ohne Sprünge.",
+        "en": "Rare big moves of the index fund and the startup, with a news article. Off: calmer prices without jumps."
+      }
+    },
+    {
+      "key": "betting",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "lifestyle.sec.bets",
+      "label": { "de": "Wetten", "en": "Betting" },
+      "description": {
+        "de": "Aus: keine neuen Wetten, die Seite ist ausgeblendet. Offene Wetten werden noch ausbezahlt.",
+        "en": "Off: no new bets, the page is hidden. Open bets are still paid out."
+      }
+    },
+    {
+      "key": "betLimit",
+      "type": "select",
+      "default": "25",
+      "scope": "save",
+      "section": "lifestyle.sec.bets",
+      "label": { "de": "Wochenlimit für Wetten", "en": "Weekly betting limit" },
+      "description": {
+        "de": "Anteil an deinem Monatslohn, den du pro Woche höchstens setzen kannst.",
+        "en": "Share of your monthly salary you can stake per week at most."
+      },
+      "options": [
+        { "value": "10", "label": { "de": "10 % des Monatslohns", "en": "10% of the monthly salary" } },
+        { "value": "25", "label": { "de": "25 % des Monatslohns", "en": "25% of the monthly salary" } },
+        { "value": "50", "label": { "de": "50 % des Monatslohns", "en": "50% of the monthly salary" } },
+        { "value": "100", "label": { "de": "Ein ganzer Monatslohn", "en": "A whole monthly salary" } }
+      ]
+    },
+    {
+      "key": "notify",
+      "type": "boolean",
+      "default": true,
+      "section": "lifestyle.sec.notify",
+      "label": { "de": "Hinweise oben rechts", "en": "Notifications at the top right" },
+      "description": {
+        "de": "Grosser Wettgewinn, Kurssprung bei deinen Anlagen, offene Zahlungen fürs Zuhause.",
+        "en": "A big betting win, a price jump in your investments, unpaid home costs."
+      }
+    }
+  ]
+}

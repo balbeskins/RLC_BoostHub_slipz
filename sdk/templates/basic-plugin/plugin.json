@@ -1,0 +1,29 @@
+{
+  "id": "my-plugin",
+  "name": "My Plugin",
+  "version": "0.1.0",
+  "description": {
+    "de": "Was das Plugin macht, in einem Satz.",
+    "en": "What the plugin does, in one sentence."
+  },
+  "features": [
+    { "de": "Eine Seite unter Karriere mit deinen gespielten Matches", "en": "A page under Career with the matches you played" }
+  ],
+  "author": "your-name",
+  "license": "MIT",
+  "homepage": "https://github.com/your-name/my-plugin",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "careers": ["player", "manager"],
+  "settings": [
+    {
+      "key": "notify",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Meldung nach jedem Match", "en": "Note after every match" },
+      "description": { "de": "Eine kurze Meldung, wenn ein Match gezählt wurde.", "en": "A short note when a match was counted." }
+    }
+  ]
+}

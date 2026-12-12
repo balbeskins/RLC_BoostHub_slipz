@@ -1,0 +1,274 @@
+# BoostHub: Features
+
+A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full controller support and a plugin system. Every feature is its own plugin and can be switched on and off on its own. All features share **one career**: what one system changes, all the others see.
+
+**Legend**
+- ✅ done
+- 🛠️ in progress
+- 📋 planned
+- 👤 player career
+- 🧠 manager career
+- no marker: both careers
+
+---
+
+## 🧩 Platform & Installation
+- ✅ **Install with a double-click** (`Install.bat`). Your saves are carried over, the game itself stays unchanged. Only a few lines are appended.
+- 🛠️ **Setup wizard.** Opens once on the first start: checks Rocket League, BakkesMod and its parts, bots, plugins and saves, says what each is for, fixes with one click where it can, explains "BakkesMod did not connect", and ends with what works and what is missing. Again under Settings → Setup.
+- 🛠️ **Plug and play.** Unpack, double-click `Install.bat`, play: no questions, no Node.js, hub found by itself, every plugin on, BakkesMod optional.
+- ✅ **Repair & update.** The installer detects the current state and rebuilds. After a game update, a double-click is all it takes.
+- ✅ **Plugin system.** A folder with a `plugin.json` is enough. Plugins get:
+  - dependencies, conflicts and capabilities (`provides`): only one plugin runs per capability, so no more duplicate systems;
+  - their own data in the save, with versions and migrations;
+  - settings, global or per career, shown automatically on the settings page.
+- ✅ **Safe start.** A broken plugin is skipped and logged, the game keeps running.
+- ✅ **Access to the game engine** for plugins: league, titles, events, world and season archive. A change applies to every call in the game, not just to part of it.
+- ✅ **One career, one system.** All features use the same building blocks:
+  - **Every player's condition:** body, head (mental health) and load, shared by all features;
+  - **Relationships:** what every player, coach and club thinks of you (and of others), with the reasons;
+  - **Career memory:** a timeline every feature writes into (records, awards, rivals …), so later stories, replies and rivals can refer back to it;
+  - **Effects add up:** fatigue, mental coach, team atmosphere and so on change rating, morale and training in one place; "Why is my rating like this?" can be broken down at any time;
+  - mails, news, posts and money all go through one path and adapt to the career.
+- ✅ **Dialogs, decisions and notifications** in the menu look, stackable and usable with a controller. The basis for events, replies on Y and challenges.
+- ✅ **Home screen cards** for features.
+- ✅ **Safe during matches.** While a match is running, only what is built for it is allowed (e.g. "Sim the rest").
+- ✅ **System page.** Shows which game parts were found, with log, folders and restart.
+- ✅ **Language packs.** New languages as a plugin; "Create language pack" exports all texts for translation.
+- 📋 **Italian and Polish.** Complete and translated by people, no machine translation.
+- ✅ **BoostHub updates** from inside the game.
+- 📋 **Plugin browser.** Find, install and update plugins right in the game.
+- 📋 **Save backups** with restore in the menu.
+
+## 🎮 Menu & Controls
+- ✅ **New menu** in the graphite-and-gold look:
+  - player badge on the left, date, money and profile picture on the right;
+  - no blue, no bar backgrounds.
+- ✅ **Controller, mouse and keyboard everywhere.** Something is always selected.
+- ✅ **L1/R1 and L2/R2.** Sections and tabs, in game windows too (tournaments, events, tables).
+- ✅ **Quick navigation.** Holding L2 shows every page of the career in one list.
+- ✅ **Right stick scrolls** every list and every window.
+- ✅ **Button bar** with PlayStation or Xbox symbols, depending on the controller, without duplicate buttons.
+- ✅ **Dropdowns for the controller.** Our own selection list: open with ✕, choose, close with ○.
+- ✅ **Lists respond instantly.** Inbox, goals, regions, tables and kickoff strategies show their content as soon as you move onto them.
+- ✅ **Selection is kept.** After closing a window, the selection stays where it was; the page doesn't jump.
+- ✅ **Reworked pages:**
+  - home, training, kickoff strategies, inbox (full width);
+  - agency, socials, goals, tables;
+  - season window, world map with region highlight, calendar tile.
+- ✅ **New match preview.** Form of both teams, match details, the pitch in the middle, a gold "Play match" button.
+- ✅ **New Kick Off menu.** Cards instead of white panels; squad and world as a selection at the top.
+- 🛠️ **Kick Off mode and series on the screen.** 1v1, 2v2 or 3v3 and single game, Bo3, Bo5 or Bo7 with ◀ ▶ under the clubs and in the match preview (the hub's own settings; 1v1/2v2 with the community bots).
+- ✅ **Game windows** sit directly on the menu background instead of in large cards.
+- 🛠️ **Chat choices as a compact menu.** Categories in a row, slim actions below, quick with a controller (left/right switches the category) and a keyboard.
+- 🛠️ **Home fits the window** at 1920x1080, 1600x900 and 1366x768, without scrolling.
+- ✅ **Main menu fixes.** You can get back out of the settings with ○, ○ closes the language menu.
+- ✅ **New plugin page.** The list on the left, on the right everything the plugin brings as soon as you move onto it with the controller: functions, where to find it, what it changes in the game, settings.
+- 📋 **Player cards & better ratings.** FUT-style cards with attributes, form and condition, in the squad and in the match preview.
+- 📋 **Menu themes.** Choose the accent colour and backgrounds, gold stays the default.
+- 📋 **Couch transitions.** The hub comes to the front automatically after a series and disappears when the match starts.
+
+## 🏆 Titles & Prestige
+- 🛠️ **Title selection.** For each player of your club (and for yourself), choose which title is shown above the car, with a preview. "Automatic" leaves the choice to the game.
+- 🛠️ **1v1 & 2v2 titles.** Winners of the 1v1/2v2 events get real RL titles (Regional and World Champion), retroactively too.
+- 🛠️ **Multiple world champions.** "2x RLCS World Champion", "3x …" for players with several Worlds titles.
+- 📋 **Custom titles** for records, awards, achievements, ranked ranks and rivalries, e.g. "Nemesis Slayer".
+
+## 📚 History & Stats
+- 🛠️ **Archive** in Liquipedia style:
+  - every season, region and event, with final standings, prize money and all series;
+  - RLCS rankings;
+  - a page per team.
+- 🛠️ **Records.** Match, season, career and team records with a top 10; a notification when a record falls.
+- 🛠️ **Awards gala at the end of the season.** Categories are revealed one after another, plus gold titles, the "Wheel d'Or", an all-time ranking and news about the winners.
+- 🛠️ **My career.** Clubs with dates and reason for leaving, titles, ranking and stats season by season.
+- 📋 **Achievements with rewards.** Like the accomplishments of the old FIFA career mode, with Bronze, Silver and Gold tiers. Every achievement gives a small attribute bonus, so every play style pays off:
+  - "Overtime winner" → stamina;
+  - "Power shot" (goal over 120 km/h) → shot power;
+  - "Long shot" → accuracy;
+  - "Playmaker" (several assists) → passing;
+  - plus "Hat-trick hero", "Winning streak", "Clutch goal in the last seconds", "Golden goal".
+- 🛠️ **World stats.** One leaderboard for every region: goals, assists, saves, shots, MVPs, games and wins, season or career, totals or per game, with a player search and a profile per player (photo, club, rating, titles, awards, records, ranked, every season as a bar). The other regions' series, which the game plays as results only, are estimated per player (marked ≈, optional).
+- 📋 **World MVP and records over all regions**, from the World stats numbers.
+- 📋 **Season Wrapped.** A year in review like Spotify's: best moments, favourite teammate, your nemesis.
+- 📋 **Hall of Fame.** Pros (and you) retire with a farewell ceremony; the jersey number is retired.
+- 📋 **Heatmap & kickoff stats** after the match.
+- 📋 **Goal of the month.** Your best goals are saved, the community on Y votes.
+
+## ❤️ Player Life 👤
+- 🛠️ **Player condition.** Body, head and load for you and your teammates, day by day:
+  - matches and training add load, rest days help recovery;
+  - wins, losses, titles, the bench and Y affect the head;
+  - a card on the home screen, plus its own page with history and "Why is my rating like this?".
+- 🛠️ **Get help.** Rest day, sports psychologist, physio, short holiday, with costs and waiting time. A holiday right before a match costs trust with the coach.
+- 📋 **Health in detail.** Sleep, wrist and back, travel fatigue at LANs (jet lag), illnesses and injuries.
+  - Affects form and training.
+  - Serious cases mean a break or a substitute.
+- 📋 **Mental health.** Confidence, pressure, motivation and tilt.
+  - Drops through losing streaks, hate on Y, fights in the team, LAN pressure and rivals.
+  - Affects sim performance, the lineup and the replies you can give.
+- 🛠️ **Your condition affects the team.** When you're in a slump, it drags your teammates down a little. A leader in form carries the team. The team sees how you're doing and reacts to it.
+- 🛠️ **Burnout.** Too much training and ranked without a break.
+  - Training gets weaker, mistakes pile up.
+  - Rest days help against it.
+- 🛠️ **Wealth.** A section of its own for your money, with a home screen card.
+  - **Home:** city apartment, house or villa, rent or buy, furnish rooms. Helps only a little, and only when you're not doing well; your game and your head matter more.
+  - **Investments:** savings account, funds, startup shares, rental apartments with rent income.
+  - **Betting** on other matches with a limit and a break, never on your own team.
+  - **Luxury:** cars, watches, trips, donations.
+- 📋 **Weekly plan.** Training, ranked, streaming, content, rest, bootcamp or family; every choice costs something and brings something.
+- 📋 **Equipment.** A broken controller before the match, an internet outage, buying a new setup.
+
+## 🗣️ Coach & Team
+- 🛠️ **Your say in the team** 👤. Propose roster changes in the coach chat and in the player profile:
+  - start a bench player or bench a starter: the coach decides by trust, standing, ratings, chemistry, mood and his style, and judges the change after its series;
+  - suggest a signing or a departure: the org answers after a few days, a yes is a real transfer;
+  - morale, relations, chemistry, news, the timeline and Y posts follow from it.
+- 📋 **Talk to the coach** about more. The more weight your word carries in the team (rating, achievements, trust), the more you can ask for:
+  - complain about role or training;
+  - ask for a break when your body or head can't go on.
+- 📋 **Talk to the team.** Praise, criticise, encourage or confront teammates. They remember what you say.
+- 🛠️ **Team chemistry.** Wins together, losses and strong games change how you and each teammate get along. This affects the sim and how your mates play with you in Rocket League.
+- 📋 **Fights and making up** in the team, with decisions.
+
+## 🎯 Ranked & Training 👤
+- 📋 **Own ranked system** for 1v1, 2v2 and 3v3 with MMR and the real ranks.
+  - At the start you choose where you begin (e.g. Champion 1) and work your way up.
+  - Placement matches, season resets, top 100 leaderboards.
+  - Played in Rocket League against bots at your rank's strength.
+  - Bot strength is based on the top of the leaderboard and your difficulty level; every bot has its form of the day. Top 100–200 is very hard (thin air).
+  - Match found with a countdown; the first kickoff waits until you're ready.
+  - Opponents can forfeit (ranked only), in teams by vote.
+- 📋 **A living ranked world.** Every player in the database has their own 1v1 and 2v2 MMR.
+  - Everyone keeps playing without you too: skill, luck, form and mental state decide.
+  - In the high ranks you run into pros you know.
+  - Players climb, reach their peak or fall off.
+- 🛠️ **Creators in ranked.** Now and then a content creator whose rank fits your MMR is on the other team: streamers, YouTubers, newcomers who just started Rocket League. After the game they may post about it on Y.
+- 📋 **Coach and team see your ranked.** Good ranked form brings trust; too much grinding costs load.
+- 📋 **Warm-up before the match.** 1v1 or 2v2 against a teammate, freeplay or a pack. The coach sees whether you prepare.
+- 📋 **Freeplay as training.** Free training counts if it's in your plan.
+- 📋 **Ranked connects.** Players remember duos with you:
+  - wins build friendships, losses frustration;
+  - friends message you, want to play 2s with you and recommend you to orgs;
+  - ranked duos become RLCS rosters;
+  - your ranked reputation opens RLCS doors.
+- 📋 **Player profiles.** Current and highest MMR, former teams, head-to-head, duo win rates and what the player thinks of you.
+
+## ⚔️ Rivals & Challenges
+- 🛠️ **Rivals system.** First part built: "Rivals" tab, rival from −40 mutual, arch-rival from −70, simulated 1v1 showmatches.
+  - A pro becomes your rival: through close losses, trash talk on Y, ranked duels or a transfer.
+  - With a rivalry value, backstory and head-to-head stats.
+  - Rivalries from ranked carry on in the RLCS.
+- 📋 **Challenge rivals and teammates.**
+  - A real 1v1 or 2v2 as a separate match of the game: play it in Rocket League or simulate it.
+  - Your opponent drives their real car preset.
+  - Followers, confidence, reputation and money are at stake; the winner gets to tease on Y.
+- 📋 **Creator showmatches.** A host invites you to a 1v1 against a pro, with money at stake. Bo1, Bo3 or Bo5 depending on series length.
+- 📋 **Nemesis.** The rival bot adapts to your style.
+- 📋 **Weekly challenges.** For example "3 aerial goals this week", "Win without conceding", "Kickoff win rate over 60 %".
+  - Reward: money, followers or attributes.
+  - Judged on the real match stats.
+- 📋 **Clutch moments.** Pressure scenarios like "0:2, 90 seconds left in the Grand Final" or "Overtime without boost".
+- 📋 **Sponsor goals.** A sponsor wants to see something specific, with a bonus on success.
+- 📋 **Ironman mode.** A single save without reloading; decisions stick.
+
+## 📱 Y, Media & Story
+- 🛠️ **New Y: posts without repetition.** Tweets are put together from building blocks, matching the situation:
+  - who is writing (every player has a fixed character: humble, cheeky, funny, salty, serious);
+  - what happened (win, title, upset, record, transfer, strong game);
+  - how they feel about you: friend, neutral, rival or arch-rival;
+  - tens of thousands of combinations; what came up recently doesn't come again.
+- 🛠️ **Replies on Y with a tone.** Nice, Cool, Classy, Bold, Critical or Hostile, or ignore:
+  - the game writes your reply in the chosen tone, the other side replies back, the fans react;
+  - consequences for the relationship, head, followers, coach and team;
+  - a fight can turn into a rivalry, a 1v1 callout is remembered.
+- 🛠️ **AI texts (optional).** A local, free AI (Ollama) or your own AI service writes the tweets; the system decides what kind of tweet it is. Without AI, everything runs on our own building blocks.
+- 📋 **Trends, memes, leaks and transfer rumours** on Y.
+- 🛠️ **Creators of the scene.** One editable list (`core/data/creators.json`) of Rocket League creators and variety streamers, each with platform, followers, style and skill, shared by every feature:
+  - they post about your wins against them, rank-ups, top places on the ladder, titles and awards, in their own style;
+  - you can answer them, and each creator remembers what you said;
+  - they turn up in ranked and can host your tournaments.
+- 📋 **An esports account** that announces events worldwide.
+- 📋 **Sketchy offers.** A media deal pays much more, but can cost you your account:
+  - a hacker posts hot takes in your name;
+  - you challenge them to a 1v1 or pay an expert;
+  - afterwards you decide how to react on Y.
+- 📋 **Event chains with decisions.** A rumour comes up, you reply, your teammate reacts, the press picks it up.
+- 📋 **Press conferences** before and after big matches. Your answers affect morale, reputation and rivals.
+- 📋 **Streaming career.** Your own streams with viewers, subs and clips; too much streaming costs training time.
+- 📋 **Fan events & merch.** Meet & greets, signing sessions, your own merch line.
+- 📋 **Transfer deadline day.** A live ticker with last-minute offers.
+
+## 🏟️ Competitions & Events
+- 📋 **Season 2026/27 like the real one.** Club Kickoff instead of Majors, so more matches per season.
+- 📋 **Real teams, up to date.** Teams from the real Kickoff qualifiers instead of teams that never played. Plus current logos, and the RL logo for teams without one.
+- 📋 **Invitationals.** Tournaments outside the calendar with prize money:
+  - the invitation depends on hidden conditions;
+  - you accept or decline;
+  - playable, watchable and simulable.
+- 🛠️ **Esports World Cup** 🧠. Between Major 2 and the LCQ: 15 invited clubs, EWC LCQ, GSL groups, playoffs, $1'000'000 prize money.
+- 🛠️ **Host a tournament: premium setup.** A template carousel (controller left/right; prize pool, teams, LAN/Online and format big on every card), large choice tiles in every step, step headers and a live summary of your picks and budget.
+- 🛠️ **1v1 & 2v2 lineup** 🧠. Your 1v1 player and your 2v2 duo for the game's events.
+- 📋 **Tournament builder.** Your own events as a package (community cups, showmatches) with format, prize money and banner.
+- 📋 **Home advantage.** A fixed home arena per club with its own goal anthem.
+- 📋 **Meta patches per split.** Slightly different rules per split (ball speed, boost, arena pool).
+- 📋 **Road to Pro** 👤. Start on the ranked ladder with community cups and trials before the first contract comes.
+- 📋 **Historical mode.** Start in RLCS Season 1 with the teams of that time.
+
+## 🚗 Match & Rocket League
+- 🛠️ **Steady bots.** Until now, weaker bots are made weaker by randomness: sometimes they play like pros, sometimes completely clueless, and a different bot plays at every kickoff. Now they pick their best action, stay the same per player and are evenly weaker (reacting later instead of randomly missing). *(built and on)*
+  - Teammates like in a real team: no bumping, leaving the ball, boost discipline, passes and centres to you, quick chat.
+  - Everything adjustable on its own, teammate and opponent strength separately.
+- 🛠️ **Mates by team chemistry.** With good chemistry your teammate bots play cleaner and sharper with you, with bad chemistry sloppier. Against your rival, the opponent gives everything.
+- 🛠️ **Rocket League stays open** after series and training; the next match starts in the already open game.
+- 🛠️ **Sim the rest.** Simulate a running match to the end from its current state.
+- 🛠️ **Car presets.** Up to 8 looks of your own (body, decal, wheels, boost, trail, goal explosion, paints), starting from a pro's look, in Kick Off as "My car".
+  - New editor: the car in 3D on the left, the parts on the right, preview as you move onto them.
+  - Club stickers, colours, paint finish and rims right on the car.
+  - 2D pictures of the parts in the list, on the tiles and next to the car, from your Rocket League's files. With the BakkesMod plugin, 4621 parts get their exact picture; without it, about every ninth.
+  - Editor right in Rocket League (BakkesMod plugin), with a live look on the real car in freeplay. *(live look in game not tested yet)*
+  - "Your car" on the home screen, in the match preview and in Kick Off.
+- 🛠️ **Play as a pro** 👤. Start the player career as a real pro of your club.
+- 🛠️ **In-game notices without a box.** Forfeit, forfeit offer and kickoff hold as plain text under the scoreboard, or at one of eight spots of your choice ("Notices in the match").
+- 📋 **Timeouts with tactics.** A timeout gets a real purpose:
+  - a one-minute countdown;
+  - you switch the play style: boost control, aggressive, defensive;
+  - the bots really play differently afterwards.
+- 📋 **Watch instead of play** 👤. Follow career matches as a spectator; a bot plays your player in the chosen play style.
+- 📋 **Away on Orange.** Away matches on the orange side, the display follows along.
+- 📋 **Quick sim to a date.** Simulate many days at once without waiting day by day.
+- 📋 **Match rating from real games.** A 1–10 rating from your real stats.
+  - Affects form, market value and starting spot.
+- 📋 **Training packs count.** Your hit rate in real custom training packs improves attributes.
+- 📋 **Replay coach.** Concrete feedback after the match, e.g. "double-committed 7×".
+- 📋 **New drills.** Wall reads, passing drills with a bot teammate, kickoff duels.
+
+## 🏢 Club, Staff & Academy 🧠
+- 🛠️ **Staff.** 8 roles with 3 tiers (weak, medium, top), wages by tier:
+  - Scout: shorter scouting.
+  - Mental coach: less ego, more morale, player chats do less harm.
+  - Media coach: more sponsor money, shorter sponsor breaks, more followers.
+  - Assistant coach: shorter training breaks, stronger training effect, auto-training at the top tier.
+  - Engineer: cheaper facilities.
+  - Physio, youth coach and loan manager.
+- 📋 **Small start.** Small clubs start with just one staff member, so wages are affordable at the beginning.
+- 🛠️ **Youth academy.** Build it, scout talents worldwide, develop, sign and loan them out.
+- 🛠️ **Club offers.** Other clubs try to poach you, depending on your reputation over several seasons; after being fired, you get a fresh start.
+- 🛠️ **Club business.** Club shop, stream studio and bootcamp rentals with weekly income.
+- 📋 **From player to coach to owner.** After retiring, carry on as a coach, later found your own org.
+
+---
+
+### 🙏 Inspiration & Thanks
+Many ideas come from the community. They are built here independently and from scratch.
+- **Milan**: Addon Manager and addons.
+- **Billy**: Staff Rework and Youth Academy.
+- **Axou**: First Touch Awards.
+- **Yami**: Records Book.
+- **Fibby**: Cross Regional Stats.
+- **r1nnit**: Keep RL Open, Sim the Rest, Car Presets, Play as a Pro.
+- **Liam (LMDZN)**: Liam's X-tra (Invitationals, Creator Showmatches, Sketchy Offers, Quick Sim, Away on Orange, Creators+, Keep Open, Match Skip).
+- **Jinxy**: RL Career+.
+- **Modifier** and **Overhaul**.
+- The **Discord community** for the suggestions in the suggestion channel: ranked, achievements, timeouts, coach talks, staff tiers, season 2026/27, real teams, new languages.
+
+And of course **STA & Elekid** for RL Career Hub.

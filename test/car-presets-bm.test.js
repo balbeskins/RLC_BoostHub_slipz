@@ -1,0 +1,455 @@
+"use strict";
+// car-presets and our BakkesMod plugin: the file protocol, the game's item list, exact pictures, installing.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const link = require("../core/plugins/car-presets/bm-link");
+const items = require("../core/plugins/car-presets/bm-items");
+const install = require("../core/plugins/car-presets/bm-install");
+const thumbs = require("../core/plugins/car-presets/thumbs");
+const model = require("../core/plugins/car-presets/model");
+
+const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), "rlcc-" + name + "-"));
+
+// ------------------------------------------------------------------ protocol
+
+test("bm link: queue names sort by time, then by counter", () => {
+  assert.equal(link.queueName(1700000000123, 7), "1700000000123-0007.json");
+  assert.equal(link.queueName(5, 12345), "0000000000005-2345.json");
+  const names = [link.queueName(2000, 1), link.queueName(1000, 9), link.queueName(1000, 2)].sort();
+  assert.deepEqual(names, ["0000000001000-0002.json", "0000000001000-0009.json", "0000000002000-0001.json"]);
+});
+
+test("bm link: a command carries version, kind and its name; unknown commands are refused", () => {
+  const c = link.command("preview", { preset: { name: "A" }, team: "orange", v: 99, kind: "x" }, 42);
+  assert.equal(c.v, link.PROTOCOL);
+  assert.equal(c.kind, "rlcareercore-command");
+  assert.equal(c.cmd, "preview");
+  assert.equal(c.at, 42);
+  assert.equal(c.team, "orange");
+  assert.throws(() => link.command("format c:", {}));
+});
+
+test("bm link: commands land in the inbox as whole JSON files, in order", () => {
+  const dir = tmp("link");
+  const p = link.paths(dir);
+  link.send(p, "hello", {}, 1000);
+  link.send(p, "stop", { reason: "test" }, 1000);
+  const names = fs.readdirSync(p.inbox).sort();
+  assert.equal(names.length, 2);
+  assert.ok(names.every((n) => /^\d{13}-\d{4}\.json$/.test(n)));
+  const second = JSON.parse(fs.readFileSync(path.join(p.inbox, names[1]), "utf8"));
+  assert.equal(second.cmd, "stop");
+  assert.equal(second.reason, "test");
+  assert.ok(!fs.readdirSync(p.inbox).some((n) => n.endsWith(".tmp")));
+});
+
+test("bm link: events are read oldest first and deleted, broken or foreign ones too", () => {
+  const dir = tmp("events");
+  const p = link.paths(dir);
+  fs.mkdirSync(p.outbox, { recursive: true });
+  const ev = (event, extra) => JSON.stringify({ v: 1, kind: "rlcareercore-event", at: 1, event, ...extra });
+  fs.writeFileSync(path.join(p.outbox, "0000000000002-0000.json"), ev("closed", { saved: true }));
+  fs.writeFileSync(path.join(p.outbox, "0000000000001-0000.json"), "﻿" + ev("saved", { index: 2 }));
+  fs.writeFileSync(path.join(p.outbox, "0000000000003-0000.json"), "{ half");
+  fs.writeFileSync(path.join(p.outbox, "0000000000004-0000.json"), JSON.stringify({ v: 9, kind: "rlcareercore-event", event: "future" }));
+  fs.writeFileSync(path.join(p.outbox, "0000000000005-0000.json"), JSON.stringify({ v: 1, kind: "other", event: "x" }));
+  const got = link.takeEvents(p);
+  assert.deepEqual(got.map((e) => e.event), ["saved", "closed"]);
+  assert.equal(got[0].index, 2);
+  assert.deepEqual(fs.readdirSync(p.outbox), []);
+  assert.deepEqual(link.takeEvents(link.paths(path.join(dir, "nothing"))), []);
+});
+
+test("bm link: the plugin is alive only with a fresh status", () => {
+  const dir = tmp("status");
+  const p = link.paths(dir);
+  assert.equal(link.readStatus(p).alive, false);
+  link.writeJsonAtomic(p.status, { v: 1, kind: "rlcareercore-status", at: 10000, loaded: true, where: "freeplay", live: { on: true } });
+  assert.equal(link.readStatus(p, 12000).alive, true);
+  assert.equal(link.readStatus(p, 12000).where, "freeplay");
+  assert.equal(link.readStatus(p, 10000 + link.ALIVE_MS + 1).alive, false);
+  link.writeJsonAtomic(p.status, { v: 1, kind: "rlcareercore-status", at: 10000, loaded: false });
+  assert.equal(link.readStatus(p, 10001).alive, false);
+});
+
+test("bm link: presets.json is written whole, with its career", () => {
+  const dir = tmp("presets");
+  const p = link.paths(dir);
+  link.writePresets(p, { career: "save-7", careerName: "Meine Karriere", lang: "de", active: 1, presets: [{ name: "A" }, { name: "B" }] }, 5);
+  const j = JSON.parse(fs.readFileSync(p.presets, "utf8"));
+  assert.equal(j.kind, "rlcareercore-presets");
+  assert.equal(j.v, 1);
+  assert.equal(j.career, "save-7");
+  assert.equal(j.active, 1);
+  assert.equal(j.presets.length, 2);
+  link.writePresets(p, { lang: "fr" });
+  assert.equal(JSON.parse(fs.readFileSync(p.presets, "utf8")).lang, "de");
+});
+
+// ------------------------------------------------------------------ the game's item list
+
+const ITEMS = {
+  v: 1,
+  kind: "rlcareercore-items",
+  build: "test",
+  products: [
+    { id: 23, slot: 0, label: "Octane", thumb: "Body_Octane_T_SF" },
+    { id: 4284, slot: 0, label: "Fennec", thumb: "Body_Fennec_T_SF" },
+    { id: 1924, slot: 1, label: "Stripes", thumb: "Skin_Octane_Stripes_T_SF", bodies: [23] },
+    { id: 9001, slot: 1, label: "Hexed", thumb: "Skin_Hexed_T_SF", bodies: [23, 4284] },
+    { id: 9002, slot: 1, label: "Gradient", thumb: "Skin_Generic_Gradient_T_SF" },
+    { id: 376, slot: 2, label: "Cristiano", thumb: "Wheel_Cristiano_T_SF" },
+    { id: 541, slot: 12, label: "Matte", thumb: "PaintFinish_Matte_T_SF" },
+    { id: 777, slot: 2, label: "Blueprint wheel", blueprint: true },
+    { id: 778, slot: 9, label: "Banner" },
+    { id: 779, slot: 3, label: "Bad thumb", thumb: "../../evil" },
+    { id: 0, slot: 0, label: "nothing" },
+  ],
+};
+
+test("bm items: read only accepts our items.json", () => {
+  const dir = tmp("items");
+  const f = path.join(dir, "items.json");
+  assert.equal(items.read(f), null);
+  fs.writeFileSync(f, JSON.stringify({ kind: "other", products: [] }));
+  assert.equal(items.read(f), null);
+  fs.writeFileSync(f, "﻿" + JSON.stringify(ITEMS));
+  assert.equal(items.read(f).products.length, ITEMS.products.length);
+});
+
+test("bm items: products become the hub's lists; decals keep their bodies", () => {
+  const idx = items.index(ITEMS);
+  assert.deepEqual(idx.lists.body, [[23, "Octane"], [4284, "Fennec"]]);
+  assert.deepEqual(idx.lists.decal, [[1924, "Stripes", 23], [9001, "Hexed", 23, [23, 4284]], [9002, "Gradient", 0]]);
+  assert.deepEqual(idx.lists.finish, [[541, "Matte"]]);
+  assert.ok(!idx.lists.wheels.some((x) => x[0] === 777), "blueprints are not offered");
+  assert.equal(idx.lists.banner, undefined, "slots we do not edit are left out");
+  assert.equal(idx.thumb(376), "Wheel_Cristiano_T_SF");
+  assert.equal(idx.thumb("376"), "Wheel_Cristiano_T_SF");
+  assert.equal(idx.thumb(779), null, "a package name with path characters is not trusted");
+  assert.equal(idx.thumb(123456), null);
+});
+
+test("bm items: the hub's names win, new ids are added, a several-bodies decal gains its bodies", () => {
+  const hub = { body: [[23, "Octane (hub)"]], decal: [[1924, "Stripes", 23], [9001, "Hexed", 23]], wheels: [[376, "Cristiano"]] };
+  const m = items.merge(hub, items.index(ITEMS));
+  assert.deepEqual(m.lists.body, [[23, "Octane (hub)"], [4284, "Fennec"]]);
+  assert.deepEqual(m.lists.decal, [[1924, "Stripes", 23], [9001, "Hexed", 23, [23, 4284]], [9002, "Gradient", 0]]);
+  assert.equal(m.added, 4); // Fennec, Gradient, the bad-thumb boost, Matte
+  assert.deepEqual(hub.body, [[23, "Octane (hub)"]], "the hub's own lists are not changed");
+  const find = items.finder(m.lists);
+  assert.deepEqual(find("body", 4284), [4284, "Fennec"]);
+  assert.equal(find("body", 1), null);
+});
+
+test("bm items: the picture packages to make, bodies first, each once", () => {
+  const pk = items.thumbPackages(items.index(ITEMS));
+  assert.equal(pk[0], "Body_Octane_T_SF");
+  assert.ok(pk.includes("Wheel_Cristiano_T_SF"));
+  assert.ok(!pk.includes("../../evil"));
+  assert.equal(new Set(pk).size, pk.length);
+});
+
+test("decals made for several bodies fit each of them (game's list)", () => {
+  const idx = items.index(ITEMS);
+  const m = items.merge({}, idx).lists;
+  const find = items.finder(m);
+  const cat = { has: (list, id) => find(list, id) };
+  assert.equal(model.decalFits(cat, 9001, 4284), true);
+  assert.equal(model.decalFits(cat, 9001, 23), true);
+  assert.equal(model.decalSure(cat, 9001, 9999), false);
+  assert.equal(model.decalSure(cat, 9002, 9999), true, "made for every car");
+  assert.equal(model.decalSure(cat, 1924, 4284), false);
+});
+
+// ------------------------------------------------------------------ exact pictures
+
+test("thumbs: an exact package from the game's list beats a name guess", () => {
+  const idx = thumbs.indexFiles(["Wheel_Cristiano_T_SF.upk", "WHEEL_Crypt_T_SF.upk", "Body_Octane_T_SF.upk", "Wheel_Cristiano_SF.upk"]);
+  assert.equal(thumbs.exactFile(idx, "Wheel_Cristiano_T_SF"), "Wheel_Cristiano_T_SF.upk");
+  assert.equal(thumbs.exactFile(idx, "wheel_crypt_t_sf"), "WHEEL_Crypt_T_SF.upk");
+  assert.equal(thumbs.exactFile(idx, "Wheel_Cristiano_T_SF.upk"), "Wheel_Cristiano_T_SF.upk");
+  assert.equal(thumbs.exactFile(idx, "Wheel_Missing_T_SF"), null);
+  // what BakkesMod really reports: the package without the cooked file's "_SF"
+  assert.equal(thumbs.exactFile(idx, "Wheel_Cristiano_T"), "Wheel_Cristiano_T_SF.upk");
+  assert.equal(thumbs.exactFile(idx, "WHEEL_Crypt_T"), "WHEEL_Crypt_T_SF.upk");
+  assert.equal(thumbs.exactFile(idx, ""), null);
+  assert.equal(thumbs.exactFile(null, "Wheel_Cristiano_T_SF"), null);
+});
+
+// ------------------------------------------------------------------ installing into BakkesMod
+
+function fakeBakkes() {
+  const bm = tmp("bm");
+  fs.mkdirSync(path.join(bm, "plugins"), { recursive: true });
+  fs.mkdirSync(path.join(bm, "cfg"), { recursive: true });
+  fs.writeFileSync(path.join(bm, "cfg", "plugins.cfg"), "plugin load rlcareermode\r\nplugin load bakkesmod");
+  const src = tmp("src");
+  const dll = path.join(src, install.DLL);
+  fs.writeFileSync(dll, "dll v1");
+  return { bm, dll };
+}
+
+test("bm install: only while Rocket League is closed", () => {
+  const { bm, dll } = fakeBakkes();
+  assert.equal(install.install({ bmDir: bm, dll, running: true }).ok, false);
+  assert.equal(install.install({ bmDir: bm, dll, running: null }).ok, false);
+  assert.equal(install.uninstall({ bmDir: bm, running: true }).ok, false);
+  assert.ok(!fs.existsSync(path.join(bm, "plugins", install.DLL)));
+});
+
+test("bm install: copies the DLL, adds the load line once, keeps the others", () => {
+  const { bm, dll } = fakeBakkes();
+  const r = install.install({ bmDir: bm, dll, running: false });
+  assert.equal(r.ok, true);
+  assert.equal(r.changed, true);
+  assert.equal(r.actions.length, 2);
+  assert.equal(fs.readFileSync(path.join(bm, "plugins", install.DLL), "utf8"), "dll v1");
+  const cfg = fs.readFileSync(path.join(bm, "cfg", "plugins.cfg"), "utf8");
+  assert.equal(cfg, "plugin load rlcareermode\r\nplugin load bakkesmod\r\nplugin load rlcareercore\r\n");
+  assert.deepEqual(install.state({ bmDir: bm, dll }), { bm: true, dll: true, line: true, same: true });
+  // again: nothing to do
+  const again = install.install({ bmDir: bm, dll, running: false });
+  assert.equal(again.changed, false);
+  assert.equal(fs.readFileSync(path.join(bm, "cfg", "plugins.cfg"), "utf8"), cfg);
+  // a new build is copied over the old one
+  fs.writeFileSync(dll, "dll v2");
+  assert.equal(install.state({ bmDir: bm, dll }).same, false);
+  const upd = install.install({ bmDir: bm, dll, running: false });
+  assert.equal(upd.actions.length, 1);
+  assert.match(upd.actions[0], /^updated /);
+  assert.equal(fs.readFileSync(path.join(bm, "plugins", install.DLL), "utf8"), "dll v2");
+});
+
+test("bm install: uninstall takes out exactly what install put in", () => {
+  const { bm, dll } = fakeBakkes();
+  const before = fs.readFileSync(path.join(bm, "cfg", "plugins.cfg"), "utf8");
+  install.install({ bmDir: bm, dll, running: false });
+  fs.mkdirSync(path.join(bm, "data", "rlcareercore", "thumbs"), { recursive: true });
+  fs.writeFileSync(path.join(bm, "data", "rlcareercore", "thumbs", "x.png"), "png");
+  const r = install.uninstall({ bmDir: bm, running: false });
+  assert.equal(r.ok, true);
+  assert.equal(r.actions.length, 3);
+  assert.ok(!fs.existsSync(path.join(bm, "plugins", install.DLL)));
+  assert.ok(!fs.existsSync(path.join(bm, "data", "rlcareercore", "thumbs")));
+  assert.equal(fs.readFileSync(path.join(bm, "cfg", "plugins.cfg"), "utf8"), before + "\r\n");
+  assert.deepEqual(install.state({ bmDir: bm, dll }), { bm: true, dll: false, line: false, same: false });
+  assert.equal(install.uninstall({ bmDir: bm, running: false }).changed, false);
+});
+
+test("bm install: no BakkesMod or no DLL is said, not thrown", () => {
+  const { dll } = fakeBakkes();
+  const none = path.join(tmp("none"), "missing");
+  assert.match(install.install({ bmDir: none, dll, running: false }).why, /BakkesMod/);
+  const { bm } = fakeBakkes();
+  assert.match(install.install({ bmDir: bm, dll: path.join(bm, "nope.dll"), running: false }).why, /missing/);
+  // no plugins.cfg yet: it is made
+  fs.rmSync(path.join(bm, "cfg"), { recursive: true });
+  assert.equal(install.install({ bmDir: bm, dll, running: false }).ok, true);
+  assert.equal(fs.readFileSync(path.join(bm, "cfg", "plugins.cfg"), "utf8"), "plugin load rlcareercore\n");
+});
+
+// ------------------------------------------------------------------ the main side, with a stand-in game and BakkesMod
+
+const { SaveStore } = require("../core/kernel/storage");
+
+function hubWithBakkes(settings = {}) {
+  const bm = tmp("hub-bm");
+  fs.mkdirSync(path.join(bm, "plugins"), { recursive: true });
+  const LISTS = { body: [[23, "Octane"]], decal: [], wheels: [[376, "Cristiano"]], boost: [[32, "Standard"]], antenna: [], topper: [], finish: [[270, "Glossy"]], engine: [], trail: [], goal: [], anthem: [] };
+  const itemIn = (list, id) => (LISTS[list] || []).find((x) => x[0] === Number(id)) || null;
+  const lk = { SLOTS: model.FALLBACK_SLOTS, PAINTS: ["None", "Crimson"], items: () => LISTS, itemIn, encode: (x) => "CODE:" + JSON.stringify(x), decode: () => null };
+  const handlers = {};
+  const actions = {};
+  const pushed = [];
+  const globalData = {};
+  const state = { mode: "player", teams: [{ id: 10, name: "Club" }], players: [], userTeamId: 10 };
+  const vars = { locker: lk, LOCKER_READY: false, bmDir: () => bm, saveId: "save-1", saveName: "Karriere 1", isProcessRunning: async () => false, drivenBody: () => 23, ownItemModCode: () => "", bmDataFile: (n) => path.join(bm, "data", "rlcareermode", n) };
+  let store = null;
+  const ctx = {
+    log: { info() {}, warn() {}, error() {}, debug() {} },
+    hooks: { has: () => false, after() {}, around() {} },
+    events: { on: (name, fn) => (handlers[name] = handlers[name] || []).push(fn), emit: (name, payload) => (handlers[name] || []).forEach((fn) => fn(payload)) },
+    settings: { get: (k) => settings[k], set() {}, onChange() {} },
+    store: { define: (schema) => (store = new SaveStore("car-presets", schema)), has: (s) => store.has(s) },
+    data: { get: () => globalData, save() {} },
+    actions: { register: (name, fn) => (actions[name] = fn) },
+    ui: { push: (ch, m) => pushed.push([ch, m]) },
+    game: { state: () => state, get: (_s, name) => vars[name], save() {}, language: () => "de" },
+  };
+  const inst = require("../core/plugins/car-presets/main.js")(ctx);
+  return { bm, p: link.paths(bm), actions, handlers, pushed, globalData, vars, inst, state };
+}
+
+test("bm main: live and edit need the plugin running; commands carry the look", () => {
+  const g = hubWithBakkes();
+  try {
+    assert.deepEqual(g.actions.live({ preset: { name: "x", items: {} } }), { ok: false, why: "rl" });
+    // the plugin runs (fresh status)
+    link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: "freeplay" });
+    const r = g.actions.live({ preset: { name: "x", items: { wheels: { id: 376, paint: 1 }, boost: { id: 99999 } } }, team: "orange" });
+    assert.equal(r.ok, true);
+    // a newer look replaces one not read yet
+    g.actions.live({ preset: { name: "y", items: { body: { id: 23 } } } });
+    const cmds = fs.readdirSync(g.p.inbox).map((n) => JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8")));
+    assert.equal(cmds.length, 1);
+    assert.equal(cmds[0].cmd, "preview");
+    assert.equal(cmds[0].preset.name, "y");
+    assert.equal(cmds[0].team, "blue");
+    g.actions.save({ active: 0, presets: [{ name: "Mein Auto", items: { wheels: { id: 376, paint: 1 } } }] });
+    assert.equal(g.actions.editInGame({ index: 0 }).ok, true);
+    const edit = fs.readdirSync(g.p.inbox).map((n) => JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8"))).find((c) => c.cmd === "edit");
+    assert.equal(edit.career, "save-1");
+    assert.equal(edit.presets[0].name, "Mein Auto");
+    // online: refused here already
+    link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: "online" });
+    assert.deepEqual(g.actions.editInGame({}), { ok: false, why: "online" });
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+test("bm main: a bot team giving up in the game goes on the event bus as bm:forfeit", async () => {
+  const g = hubWithBakkes();
+  try {
+    const got = [];
+    g.handlers["bm:forfeit"] = [(p) => got.push(p)];
+    assert.equal(link.command("forfeit-profile", { match: 7, teams: {} }).cmd, "forfeit-profile");
+    // the ranked plugin's other match command: the first kickoff waits for the user
+    assert.deepEqual(link.command("hold-kickoff", { match: 7, on: true, release: "focus+input", timeout: 300 }, 5), { v: 1, kind: "rlcareercore-command", at: 5, cmd: "hold-kickoff", match: 7, on: true, release: "focus+input", timeout: 300 });
+    fs.mkdirSync(g.p.outbox, { recursive: true });
+    const file = path.join(g.p.outbox, link.queueName(Date.now(), 1));
+    fs.writeFileSync(file, JSON.stringify({ v: 1, kind: "rlcareercore-event", at: 1, event: "forfeit", ev: "forfeit", match: 7, team: "orange", score: [4, 1], elapsed: 212 }));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.deepEqual(got, [{ match: 7, team: "orange", score: [4, 1], elapsed: 212 }]);
+    assert.deepEqual(fs.readdirSync(g.p.outbox), []);
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+test("bm main: the controls setting for career matches goes to the plugin as match-binds, again after a restart", async () => {
+  const g = hubWithBakkes({ matchBinds: "own", bindTacticUp: "XboxTypeS_LeftThumbStick", bindKickoffRight: "" });
+  try {
+    const cmds = () => (fs.existsSync(g.p.inbox) ? fs.readdirSync(g.p.inbox).map((n) => JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8"))) : []).filter((c) => c.cmd === "match-binds");
+    // not running: nothing sent
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.deepEqual(cmds(), []);
+    link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: "menu", pid: 11 });
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    let got = cmds();
+    assert.equal(got.length, 1);
+    assert.equal(got[0].mode, "own");
+    assert.deepEqual(got[0].keys, { tacticUp: "XboxTypeS_LeftThumbStick", tacticDown: "Six", kickoffLeft: "Seven", kickoffRight: "" });
+    // the same plugin: not again; Rocket League restarted (another pid): again
+    link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: "menu", pid: 11 });
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.equal(cmds().length, 1);
+    link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: "menu", pid: 12 });
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.equal(cmds().length, 2);
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+test("bm notices: the spot of the match notices is one of eight, anything else is top centre", () => {
+  const notices = require("../core/plugins/car-presets/notices");
+  assert.deepEqual(notices.POSITIONS, ["top-left", "top-center", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-center", "bottom-right"]);
+  assert.equal(notices.DEFAULT, "top-center");
+  for (const p of notices.POSITIONS) assert.deepEqual(notices.config((k) => (k === "noticePosition" ? p : undefined)), { position: p });
+  for (const bad of [undefined, null, "", "center", "middle-center", "Top-Left", " top-left", 3, true, {}, ["top-left"]]) {
+    assert.deepEqual(notices.config(() => bad), { position: "top-center" }, String(bad));
+  }
+  assert.deepEqual(notices.config(), { position: "top-center" });
+  // the hub's setting: a select with the same eight spots, top centre by default, in German and English
+  const manifest = require("../core/plugins/car-presets/plugin.json");
+  const s = manifest.settings.find((x) => x.key === notices.SETTING);
+  assert.ok(s);
+  assert.equal(s.type, "select");
+  assert.equal(s.default, notices.DEFAULT);
+  assert.equal(s.section, "car-presets.rl");
+  assert.deepEqual(s.options.map((o) => o.value), notices.POSITIONS);
+  for (const o of s.options) assert.ok(o.label.de && o.label.en, o.value);
+  assert.ok(s.label.de && s.label.en && s.description.de && s.description.en);
+  assert.ok(!JSON.stringify(s).includes("ß"));
+  // the command the plugin reads
+  assert.deepEqual(link.command("notices", { position: "top-left" }, 5), { v: 1, kind: "rlcareercore-command", at: 5, cmd: "notices", position: "top-left" });
+});
+
+test("bm main: the notices setting goes to the plugin as notices (an unknown spot as top centre), again after a restart", async () => {
+  const sent = (h) => (fs.existsSync(h.p.inbox) ? fs.readdirSync(h.p.inbox).map((n) => JSON.parse(fs.readFileSync(path.join(h.p.inbox, n), "utf8"))) : []).filter((c) => c.cmd === "notices");
+  const alive = (h, extra) => link.writeJsonAtomic(h.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: "menu", pid: 11, ...extra });
+  const g = hubWithBakkes({ noticePosition: "bottom-left" });
+  const odd = hubWithBakkes({ noticePosition: "middle-center" });
+  const none = hubWithBakkes();
+  try {
+    // not running: nothing sent
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.deepEqual(sent(g), []);
+    for (const h of [g, odd, none]) alive(h);
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.deepEqual(sent(g).map((c) => c.position), ["bottom-left"]);
+    assert.equal(sent(g)[0].v, link.PROTOCOL);
+    assert.deepEqual(sent(odd).map((c) => c.position), ["top-center"]);
+    assert.deepEqual(sent(none).map((c) => c.position), ["top-center"]);
+    // the plugin shows it there now: not again; Rocket League restarted (another pid): again
+    alive(g, { notices: "bottom-left" });
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.equal(sent(g).length, 1);
+    alive(g, { notices: "top-center", pid: 12 });
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.deepEqual(sent(g).map((c) => c.position), ["bottom-left", "bottom-left"]);
+  } finally {
+    for (const h of [g, odd, none]) h.inst.deactivate();
+  }
+});
+
+test("bm main: the held first kickoff going on reaches the event bus as bm:kickoff-released", async () => {
+  const g = hubWithBakkes();
+  try {
+    const got = [];
+    g.handlers["bm:kickoff-released"] = [(p) => got.push(p)];
+    fs.mkdirSync(g.p.outbox, { recursive: true });
+    const file = path.join(g.p.outbox, link.queueName(Date.now(), 2));
+    fs.writeFileSync(file, JSON.stringify({ v: 1, kind: "rlcareercore-event", at: 1, event: "kickoff-released", ev: "kickoff-released", match: 9, how: "timeout", held: 300 }));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.deepEqual(got, [{ match: 9, how: "timeout" }]);
+    assert.deepEqual(fs.readdirSync(g.p.outbox), []);
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+test("bm main: a preset saved in the game comes into its career, another career's waits", async () => {
+  const g = hubWithBakkes();
+  // presets.json is only written once the plugin is in BakkesMod
+  fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
+  try {
+    g.actions.save({ active: 0, presets: [{ name: "A", items: {} }] });
+    fs.mkdirSync(g.p.outbox, { recursive: true });
+    const ev = (n, extra) => fs.writeFileSync(path.join(g.p.outbox, link.queueName(Date.now(), n)), JSON.stringify({ v: 1, kind: "rlcareercore-event", at: 1, ...extra }));
+    ev(1, { event: "saved", career: "save-1", index: -1, preset: { name: "Aus RL", items: { wheels: { id: 376, paint: 1 } } } });
+    ev(2, { event: "saved", career: "save-2", index: 0, preset: { name: "Fremd", items: {} } });
+    // the events are read every 800 ms
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const v = g.actions.state();
+    assert.deepEqual(v.data.presets.map((p) => p.name), ["A", "Aus RL"]);
+    assert.deepEqual(v.data.presets[1].items.wheels, { id: 376, paint: 1 });
+    assert.equal(g.globalData.bmPending.length, 1);
+    assert.equal(g.globalData.bmPending[0].preset.name, "Fremd");
+    assert.ok(g.pushed.some(([ch, m]) => ch === "bm" && m.kind === "saved" && m.index === 1));
+    assert.deepEqual(fs.readdirSync(g.p.outbox), []);
+    // the presets were published for the game
+    const pj = JSON.parse(fs.readFileSync(g.p.presets, "utf8"));
+    assert.equal(pj.career, "save-1");
+    assert.equal(pj.careerName, "Karriere 1");
+    assert.equal(pj.presets.length, 2);
+  } finally {
+    g.inst.deactivate();
+  }
+});

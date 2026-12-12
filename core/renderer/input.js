@@ -1,0 +1,286 @@
+"use strict";
+
+const { EventBus } = require("../kernel/events");
+
+/**
+ * Keyboard and controller, turned into actions every screen understands:
+ *
+ *   up down left right   move          (stick, d-pad, arrow keys)
+ *   confirm  back        ✕/A  ○/B      (Enter, Esc)
+ *   aux  aux2            □/X  △/Y
+ *   prev next            L1/R1 LB/RB   (Q, E)     sections
+ *   prevTab nextTab      L2/R2 LT/RT   (1, 3)     tabs
+ *   menu                 Options/Start (F10)
+ *   scroll               right stick   (sent every frame while it is pushed, with { dx, dy } in pixels)
+ *
+ * Also knows what the player uses right now (mode: "ps", "xbox" or "keyboard"), so the button bar
+ * shows the right symbols. The controller is only read while the game window has focus.
+ */
+
+const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+const REPEAT_DELAY = 360;
+/** holding L2 (or the 1 key) this long opens the quick navigation instead of going one tab back */
+const HOLD_QUICK = 320;
+const REPEAT_EVERY = 95;
+const STICK = 0.5;
+const MOVES = new Set(["up", "down", "left", "right"]);
+/** controller buttons that press something (the input guard holds them back right after a screen change) */
+const PRESSES = new Set(["confirm", "aux", "aux2"]);
+
+const KEYS = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  Escape: "back",
+  Enter: "confirm",
+  q: "prev",
+  e: "next",
+  Q: "prev",
+  E: "next",
+  1: "prevTab",
+  3: "nextTab",
+};
+
+class Input {
+  constructor({ logger }) {
+    this.log = logger;
+    this.events = new EventBus({ logger });
+    this.gamepadEnabled = true;
+    this.menuKey = "F10";
+    this.held = new Map();
+    this.raf = 0;
+    this.mode = "keyboard";
+    this.padType = "ps";
+    /** the input guard (input-guard.js), when the core set one */
+    this.guard = null;
+    /** true while the mouse is in use; false after a key or pad press (the start counts as keys) */
+    this.pointer = false;
+  }
+
+  /** @param {(action: string, source: string, event?: KeyboardEvent) => boolean|void} fn return true when handled */
+  onAction(fn) {
+    return this.events.on("action", ({ action, source, event }) => fn(action, source, event));
+  }
+
+  onMode(fn) {
+    return this.events.on("mode", fn);
+  }
+
+  /** @param {(pointer: boolean) => void} fn */
+  onPointer(fn) {
+    return this.events.on("pointer", fn);
+  }
+
+  setPointer(on) {
+    if (this.pointer === on) return;
+    this.pointer = on;
+    this.events.emit("pointer", on);
+  }
+
+  setMode(mode) {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    this.events.emit("mode", mode);
+  }
+
+  emit(action, source, event) {
+    return this.events.emit("action", { action, source: source || "code", event }).some(Boolean);
+  }
+
+  start() {
+    window.addEventListener("keydown", (e) => this.onKey(e), true);
+    window.addEventListener(
+      "keyup",
+      (e) => {
+        if (e.isTrusted && KEYS[e.key] === "prevTab" && this.holdDown) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.holdEnd("key");
+        }
+      },
+      true
+    );
+    window.addEventListener("mousemove", (e) => {
+      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) {
+        this.setMode("keyboard");
+        this.setPointer(true);
+      }
+    }, { passive: true });
+    window.addEventListener("gamepadconnected", (e) => {
+      this.log.info(`controller connected: ${e.gamepad.id}`);
+      this.loop();
+    });
+    if (this.pads().length) this.loop();
+  }
+
+  onKey(e) {
+    if (!e.isTrusted) return; // our own synthetic keys (sent to the game) are not input
+    if (e.key === this.menuKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.setMode("keyboard");
+      this.emit("menu", "keyboard", e);
+      return;
+    }
+    const action = KEYS[e.key];
+    if (!action || e.ctrlKey || e.altKey || e.metaKey) return;
+    // letters, digits and arrows belong to text fields
+    if (isTyping(e.target) && action !== "back") return;
+    this.setMode("keyboard");
+    this.setPointer(false);
+    if (action === "prevTab") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) this.holdStart("key");
+      return;
+    }
+    if (this.emit(action, "keyboard", e)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
+  /** L2 / the 1 key went down: a short press is "prevTab", a long one "quick" */
+  holdStart(source) {
+    clearTimeout(this.holdTimer);
+    this.holdDown = true;
+    this.holdFired = false;
+    this.holdTimer = setTimeout(() => {
+      if (!this.holdDown) return;
+      this.holdFired = true;
+      this.emit("quick", source === "key" ? "keyboard" : "gamepad");
+    }, HOLD_QUICK);
+  }
+
+  holdEnd(source) {
+    if (!this.holdDown) return;
+    this.holdDown = false;
+    clearTimeout(this.holdTimer);
+    if (!this.holdFired) this.emit("prevTab", source === "key" ? "keyboard" : "gamepad");
+  }
+
+  pads() {
+    try {
+      // headsets and other devices that call themselves "gamepads" are left out
+      return [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((p) => p && (p.mapping === "standard" || (p.buttons.length >= 10 && p.axes.length >= 2)));
+    } catch (err) {
+      return [];
+    }
+  }
+
+  loop() {
+    if (this.raf) return;
+    const tick = () => {
+      this.raf = 0;
+      const pads = this.pads();
+      if (!pads.length) return; // started again by "gamepadconnected"
+      if (this.gamepadEnabled && document.hasFocus()) for (const p of pads) this.readPad(p);
+      else this.held.clear();
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
+  }
+
+  readPad(pad) {
+    const now = performance.now();
+    const b = (i) => !!(pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.6));
+    const ax = pad.axes[0] || 0;
+    const ay = pad.axes[1] || 0;
+    const state = {
+      up: b(PAD.UP) || ay < -STICK,
+      down: b(PAD.DOWN) || ay > STICK,
+      left: b(PAD.LEFT) || ax < -STICK,
+      right: b(PAD.RIGHT) || ax > STICK,
+      confirm: b(PAD.A),
+      back: b(PAD.B),
+      aux: b(PAD.X),
+      aux2: b(PAD.Y),
+      prev: b(PAD.LB),
+      next: b(PAD.RB),
+      prevTab: b(PAD.LT),
+      nextTab: b(PAD.RT),
+      menu: b(PAD.START),
+    };
+    const key = pad.index + ":";
+    // right stick: smooth scrolling, faster the further it is pushed
+    const rx = deadzone(pad.axes[2] || 0);
+    const ry = deadzone(pad.axes[3] || 0);
+    if (rx || ry) {
+      if (!this.held.has(key + "scroll")) {
+        this.held.set(key + "scroll", { since: now, last: now });
+        this.padType = padType(pad.id);
+        this.setMode(this.padType);
+        this.setPointer(false);
+      }
+      this.emit("scroll", "gamepad", { dx: Math.round(rx * 26), dy: Math.round(ry * 26) });
+    } else this.held.delete(key + "scroll");
+    for (const [action, down] of Object.entries(state)) {
+      const id = key + action;
+      const hold = this.held.get(id);
+      if (!down) {
+        if (hold && action === "prevTab") this.holdEnd("pad");
+        this.held.delete(id);
+        continue;
+      }
+      if (!hold) {
+        this.held.set(id, { since: now, last: now });
+        this.padType = padType(pad.id);
+        this.setMode(this.padType);
+        this.setPointer(false);
+        if (action === "prevTab") this.holdStart("pad");
+        // right after a screen change (a save just loaded) the press buttons wait (input-guard.js)
+        else if (PRESSES.has(action) && this.guard && !this.guard.allows(now, now)) continue;
+        else this.emit(action, "gamepad");
+      } else if (MOVES.has(action) && now - hold.since > REPEAT_DELAY && now - hold.last > REPEAT_EVERY) {
+        hold.last = now;
+        this.emit(action, "gamepad");
+      }
+    }
+  }
+}
+
+/** 0 inside the dead zone, then rising gently to ±1 */
+function deadzone(v) {
+  const a = Math.abs(v);
+  if (a < 0.22) return 0;
+  const x = (a - 0.22) / 0.78;
+  return Math.sign(v) * x * x * 1.0 + Math.sign(v) * x * 0.4;
+}
+
+function padType(id) {
+  if (/xbox|xinput|045e/i.test(id)) return "xbox";
+  return "ps"; // PlayStation pads and everything unknown
+}
+
+function isTyping(el) {
+  if (!el || !el.tagName) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === "TEXTAREA") return true;
+  return el.tagName === "INPUT" && !/^(checkbox|radio|range|button|submit|color)$/i.test(el.type);
+}
+
+/** Left/right on a select or slider changes its value; returns true when it did. */
+function adjust(el, direction) {
+  if (!el) return false;
+  const step = direction === "left" ? -1 : 1;
+  if (el.tagName === "SELECT") {
+    const i = Math.max(0, Math.min(el.options.length - 1, el.selectedIndex + step));
+    if (i !== el.selectedIndex) {
+      el.selectedIndex = i;
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    return true;
+  }
+  if (el.tagName === "INPUT" && el.type === "range") {
+    const s = Number(el.step) || 1;
+    const v = Math.max(Number(el.min), Math.min(Number(el.max), Number(el.value) + step * s));
+    el.value = String(v);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+  return false;
+}
+
+module.exports = { Input, adjust, isTyping, PAD };

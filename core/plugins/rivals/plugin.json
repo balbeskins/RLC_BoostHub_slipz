@@ -1,0 +1,123 @@
+{
+  "id": "rivals",
+  "name": "Rivalen & Herausforderungen",
+  "version": "0.1.0",
+  "description": {
+    "de": "Aus bösen Worten werden Rivalitäten mit Folgen für Kopf und Fans, und 1v1-Herausforderungen auf Y werden echte Showmatches: annehmen, ablehnen, spielen lassen, danach Respekt zeigen oder nachtreten.",
+    "en": "Bad blood turns into rivalries that weigh on your head and your fans, and 1v1 challenges on Y become real showmatches: accept, decline, play them out, then show respect or rub it in."
+  },
+  "features": [
+    {
+      "de": "Rivale ab −40 in beide Richtungen, Erzfeind ab −70, vorbei nach einer Woche Ruhe; mit Grund, Direktvergleich und letztem Duell",
+      "en": "Rival at −40 both ways, nemesis at −70, over after a quiet week; with the reasons, head-to-head and the last meeting"
+    },
+    {
+      "de": "Spiele gegen das Team deines Rivalen: Druck am Spieltag, ein Sieg gibt klar Auftrieb, eine Niederlage trifft härter",
+      "en": "Matches against your rival's team: pressure on match day, a win lifts you clearly, a loss hits harder"
+    },
+    {
+      "de": "Fordere Profis zum 1v1 heraus; sie antworten am nächsten Tag nach Charakter, Beziehung, Stärke und Bekanntheit",
+      "en": "Challenge pros to a 1v1; they answer the next day by personality, relation, strength and fame"
+    },
+    {
+      "de": "Profis fordern dich heraus: nach Wortgefechten, nach Duellen mit dir oder einfach aus Grossmaul",
+      "en": "Pros challenge you: after heated exchanges, after meeting you, or just because they have a big mouth"
+    },
+    {
+      "de": "Showmatch am nächsten freien Tag, gespielt mit dem Spielmodell des Spiels; zählt nie für Tabelle und Saisonstatistik",
+      "en": "Showmatch on the next free day, played with the game's match model; never counts for standings or season stats"
+    },
+    {
+      "de": "Sieg, Niederlage, Ablehnen und deine Reaktion danach wirken auf Kopf, Fans, Follower und die Beziehung",
+      "en": "Wins, losses, declines and your reaction afterwards change your head, fans, followers and the relation"
+    },
+    {
+      "de": "Seite «Rivalen», Startseiten-Symbol mit Zähler, Markierung in der Spielvorschau",
+      "en": "A \"Rivals\" page, a home icon with a count, a mark in the match preview"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "styles": ["preview.css"],
+  "careers": ["player"],
+  "defaultEnabled": true,
+  "provides": ["rivals"],
+  "settings": [
+    {
+      "key": "rivalries",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "rivals.sec.rivalries",
+      "label": { "de": "Rivalitäten verfolgen", "en": "Track rivalries" },
+      "description": {
+        "de": "Aus den Beziehungen zu anderen Profis werden Rivalen und Erzfeinde, mit Folgen in Spielen gegen ihr Team.",
+        "en": "Relations with other pros turn into rivals and nemeses, with consequences in matches against their team."
+      }
+    },
+    {
+      "key": "strength",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "rivals.sec.rivalries",
+      "label": { "de": "Stärke der Auswirkungen auf den Kopf", "en": "How strongly it affects your head" },
+      "description": {
+        "de": "Normal: Druck −1 (Erzfeind −2) am Spieltag, Sieg +3 (+5), Niederlage −3 (−5); Showmatch ±3, gegen Rivalen ±4.5, gegen Erzfeinde ±6.",
+        "en": "Normal: pressure −1 (nemesis −2) on match day, win +3 (+5), loss −3 (−5); showmatch ±3, against rivals ±4.5, against nemeses ±6."
+      },
+      "options": [
+        { "value": "low", "label": { "de": "Schwach (halb)", "en": "Low (half)" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "high", "label": { "de": "Stark (1,5-fach)", "en": "High (1.5 times)" } }
+      ]
+    },
+    {
+      "key": "previewBadge",
+      "type": "boolean",
+      "default": true,
+      "section": "rivals.sec.rivalries",
+      "label": { "de": "Rivale in der Spielvorschau markieren", "en": "Mark your rival in the match preview" }
+    },
+    {
+      "key": "npcChallenges",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "rivals.sec.challenges",
+      "label": { "de": "Profis fordern dich heraus", "en": "Pros challenge you" },
+      "description": {
+        "de": "Nach Wortgefechten auf Y, nach Duellen mit einem Rivalen und ab und zu von einem Grossmaul. Nie an Spieltagen.",
+        "en": "After heated exchanges on Y, after meeting a rival and now and then from a big mouth. Never on match days."
+      }
+    },
+    {
+      "key": "frequency",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": "rivals.sec.challenges",
+      "label": { "de": "Wie oft einfach so", "en": "How often out of the blue" },
+      "description": {
+        "de": "Herausforderungen ohne Anlass. Selten: höchstens alle 14 Tage, Normal: alle 7, Oft: alle 4.",
+        "en": "Challenges without a reason. Rarely: at most every 14 days, Normal: every 7, Often: every 4."
+      },
+      "options": [
+        { "value": "low", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "high", "label": { "de": "Oft", "en": "Often" } }
+      ]
+    },
+    {
+      "key": "notify",
+      "type": "boolean",
+      "default": true,
+      "section": "rivals.sec.challenges",
+      "label": { "de": "Hinweis oben rechts bei Herausforderungen und Rivalitäten", "en": "Notification at the top right for challenges and rivalries" }
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "id": "squad-voice",
+  "name": "Mitsprache im Team",
+  "version": "0.1.0",
+  "description": {
+    "de": "Als Spieler redest du beim Kader mit: schlag dem Trainer vor, wer spielt und wer auf die Bank geht, und der Org, wen sie holt oder abgibt. Vertrauen, Chemie, Ratings und Stimmung entscheiden, die Folgen spürt die ganze Kabine.",
+    "en": "As a player you have a say in the squad: tell the coach who should start and who should sit, and the org whom to sign or let go. Trust, chemistry, ratings and mood decide, and the whole dressing room feels the outcome."
+  },
+  "features": [
+    {
+      "de": "Spieler für die Startformation oder die Bank vorschlagen",
+      "en": "Suggest a player for the starting three or the bench"
+    },
+    {
+      "de": "Der Org Verpflichtungen und Abgänge vorschlagen",
+      "en": "Suggest signings and departures to the org"
+    },
+    {
+      "de": "Trainer und Org entscheiden nach Vertrauen, Chemie, Ratings und Stimmung",
+      "en": "The coach and the org decide by trust, chemistry, ratings and mood"
+    },
+    {
+      "de": "Folgen für Moral, Kabinenstimmung, Beziehungen und Y-Posts",
+      "en": "Outcomes reach morale, the dressing room, relations and Y posts"
+    },
+    {
+      "de": "Im Spielerprofil und im Trainer-Chat",
+      "en": "In the player profile and the coach chat"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "styles": ["voice.css"],
+  "provides": ["squad-voice"],
+  "careers": ["player"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Mitsprache im Team", "en": "Your say in the team" },
+      "label": { "de": "Vorschläge an Trainer und Org", "en": "Proposals to the coach and the org" },
+      "description": { "de": "Im Spielerprofil deiner Mitspieler und im Trainer-Chat.", "en": "In your teammates' player profiles and in the coach chat." }
+    },
+    {
+      "key": "openness",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": { "de": "Mitsprache im Team", "en": "Your say in the team" },
+      "label": { "de": "Wie offen der Trainer ist", "en": "How open the coach is" },
+      "description": {
+        "de": "Streng: er hört selten auf Spieler. Offen: gute Argumente überzeugen ihn schneller.",
+        "en": "Strict: he rarely listens to players. Open: good arguments win him over sooner."
+      },
+      "options": [
+        { "value": "strict", "label": { "de": "Streng", "en": "Strict" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "open", "label": { "de": "Offen", "en": "Open" } }
+      ]
+    },
+    {
+      "key": "orgWishes",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Mitsprache im Team", "en": "Your say in the team" },
+      "label": { "de": "Verpflichtungen und Abgänge vorschlagen", "en": "Suggest signings and departures" },
+      "description": { "de": "Die Org antwortet nach ein paar Tagen; ein Ja ist ein echter Transfer.", "en": "The org answers after a few days; a yes is a real transfer." }
+    },
+    {
+      "key": "yPosts",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Mitsprache im Team", "en": "Your say in the team" },
+      "label": { "de": "Mitspieler posten auf Y darüber", "en": "Teammates post about it on Y" }
+    }
+  ]
+}

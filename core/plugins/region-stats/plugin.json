@@ -1,0 +1,38 @@
+{
+  "id": "region-stats",
+  "name": "Weltstatistik",
+  "version": "1.0.0",
+  "description": {
+    "de": "Alle Spieler aller Regionen auf einer Bestenliste: Tore, Vorlagen, Paraden, Schüsse, MVPs, Spiele und Siege, pro Saison oder Karriere, mit Suche und einem Profil pro Spieler. Liest nur.",
+    "en": "Every player of every region on one leaderboard: goals, assists, saves, shots, MVPs, games and wins, per season or career, with a search and a profile per player. Read only."
+  },
+  "features": [
+    { "de": "Bestenliste über alle Regionen oder pro Region", "en": "A leaderboard of all regions or of one region" },
+    { "de": "Saison oder Karriere, Total oder pro Spiel", "en": "Season or career, totals or per game" },
+    { "de": "Spielersuche über die ganze Welt", "en": "Player search across the whole world" },
+    { "de": "Spielerprofil: Foto, Club, Wertung, Erfolge, Awards, Rekorde, Ranked und jede Saison als Balken", "en": "Player profile: photo, club, rating, achievements, awards, records, ranked and every season as a bar" },
+    { "de": "Spiele der anderen Regionen fest geschätzt aus den echten Serienergebnissen, klar markiert und abschaltbar", "en": "Games of the other regions estimated, always the same, from the real series results, clearly marked and optional" },
+    { "de": "Mit Controller, Tastatur und Maus", "en": "With controller, keyboard and mouse" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["lib.js", "ui.js"],
+  "provides": ["region-stats"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "estimate",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Spiele der anderen Regionen schätzen", "en": "Estimate the games of the other regions" },
+      "description": {
+        "de": "Das Spiel führt Tore, Paraden und MVPs nur für deine Region und die internationalen Turniere. Die anderen Regionen spielt es nur als Serienresultat. Eingeschaltet schätzt die Weltstatistik ihre Werte daraus, immer gleich und mit ≈ markiert. Gespeichert wird nichts.",
+        "en": "The game keeps goals, saves and MVPs only for your region and the international events. It plays the other regions as series results only. When on, World stats estimates their numbers from those results, always the same and marked with ≈. Nothing is saved."
+      }
+    }
+  ]
+}

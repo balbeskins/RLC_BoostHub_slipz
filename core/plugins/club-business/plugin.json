@@ -1,0 +1,101 @@
+{
+  "id": "club-business",
+  "name": "Vereinsgeschäft",
+  "version": "0.1.0",
+  "description": {
+    "de": "Manager-Karriere: ein Fanshop, ein Stream-Studio und ein Bootcamp zum Vermieten. Wöchentliche Einnahmen, Follower und Mietanfragen, alles im Kassenbuch.",
+    "en": "Manager career: a club store, a stream studio and a bootcamp to rent out. Weekly income and followers, rental requests by mail, everything in the club ledger."
+  },
+  "features": [
+    {
+      "de": "Fanshop, Stream-Studio und Bootcamp für deinen Club",
+      "en": "A fan shop, a stream studio and a bootcamp for your club"
+    },
+    {
+      "de": "Wöchentliche Einnahmen und neue Follower",
+      "en": "Weekly income and new followers"
+    },
+    {
+      "de": "Mietanfragen fürs Bootcamp per Mail",
+      "en": "Bootcamp rental requests by mail"
+    },
+    {
+      "de": "Alles im Kassenbuch des Clubs",
+      "en": "Everything in the club ledger"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "provides": [
+    "club-business"
+  ],
+  "settings": [
+    {
+      "key": "incomeScale",
+      "type": "number",
+      "default": 100,
+      "min": 50,
+      "max": 200,
+      "step": 10,
+      "scope": "save",
+      "section": "club-business.sec.income",
+      "label": {
+        "de": "Einnahmen (%)",
+        "en": "Income (%)"
+      },
+      "description": {
+        "de": "100 = normal. Gilt für Fanshop, Stream-Studio und Bootcamp-Mieten.",
+        "en": "100 = normal. For the club store, the stream studio and bootcamp rents."
+      }
+    },
+    {
+      "key": "studioFollowers",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "club-business.sec.income",
+      "label": {
+        "de": "Stream-Studio bringt Follower",
+        "en": "The stream studio brings followers"
+      }
+    },
+    {
+      "key": "bootcampPerSeason",
+      "type": "number",
+      "default": 3,
+      "min": 0,
+      "max": 6,
+      "step": 1,
+      "scope": "save",
+      "section": "club-business.sec.bootcamp",
+      "label": {
+        "de": "Bootcamp-Vermietungen pro Saison",
+        "en": "Bootcamp rentals per season"
+      }
+    },
+    {
+      "key": "rentMails",
+      "type": "boolean",
+      "default": true,
+      "section": "club-business.sec.bootcamp",
+      "label": {
+        "de": "Mietanfragen per Mail",
+        "en": "Rental requests by mail"
+      },
+      "description": {
+        "de": "Aus: Die Anfragen stehen nur unter Karriere › Vereinsgeschäft.",
+        "en": "Off: requests only show under Career › Club business."
+      }
+    }
+  ]
+}

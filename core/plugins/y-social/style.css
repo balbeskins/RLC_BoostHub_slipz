@@ -1,0 +1,378 @@
+/*
+ * New Y: the game's own Y (X) look, kept. Everything here uses the game's tokens (--text, --text-dim, --rule,
+ * --card, --card-hover, --red, --link ...) and the game's own classes (.xs-nav, .xs-box, .xs-row, .xs-follow, .xm-*),
+ * so our parts read as native parts of the site. Gold only for the controller focus ring.
+ */
+
+/* ---------------------------------------------------------------- the game's X ramp, back on its site */
+/* The career skin repaints every screen in graphite, .xs and .xm-wrap included (its token list, with !important).
+   Y is a website inside the game with its own white and black themes: the game's values, for its site only.
+   Copied from the game's renderer/style.css (".two-blocks, .xs, .xm-wrap ..." and ".xs.dark, .xm-wrap.dark"). */
+html:root #office-root .xs,
+html:root .xm-wrap {
+  --ground: #e4e4ea !important;
+  --navy-0: #e4e4ea !important;
+  --navy-1: hsl(280 8% 94%) !important;
+  --navy-2: hsl(300 6% 95%) !important;
+  --navy-3: hsl(330 3% 98%) !important;
+  --panel: hsl(320 4% 97%) !important;
+  --panel-2: #ffffff !important;
+  --card: hsl(320 4% 97%) !important;
+  --card-hover: hsl(70 0% 95%) !important;
+  --raise: hsl(70 0% 95%) !important;
+  --raise-line: hsl(200 0% 84%) !important;
+  --raise-ink: hsl(70 44% 11%) !important;
+  --blue: hsl(130 0% 90%) !important;
+  --blue-ink: hsl(130 44% 11%) !important;
+  --text: hsl(0 30% 10%) !important;
+  --text-dim: hsl(0 22% 26%) !important;
+  --rule: rgba(0, 0, 0, 0.12) !important;
+  --link: hsl(212 100% 38%) !important;
+  --accent: hsl(186 73% 49%) !important;
+  --accent-ink: hsl(186 44% 11%) !important;
+  --neon: hsl(186 73% 62%) !important;
+  --neon-ink: hsl(0 0% 9%) !important;
+  --red: hsl(356 84% 43%) !important;
+  --red-fill: #c62733 !important;
+  --red-ink: #ffffff !important;
+  --red-deep: hsl(356 84% 43%) !important;
+  --red-deep-ink: #ffffff !important;
+  --teal: hsl(184 64% 28%) !important;
+  --teal-ink: #ffffff !important;
+  --teal-deep: hsl(184 70% 27%) !important;
+  --teal-deep-ink: #ffffff !important;
+  --gold: hsl(45 100% 25%) !important;
+  --gold-ink: #ffffff !important;
+  --gold-deep: hsl(45 88% 26%) !important;
+  --gold-deep-ink: #ffffff !important;
+  --green: hsl(142 69% 27%) !important;
+  --green-ink: #ffffff !important;
+  --advance: hsl(356 72% 60%) !important;
+  --advance-2: hsl(356 78% 62%) !important;
+  --advance-deep: hsl(356 85% 48%) !important;
+  --advance-ink: hsl(356 90% 40%) !important;
+  --brk-one: hsl(356 70% 62%) !important;
+  --brk-one-ink: hsl(356 44% 11%) !important;
+  --brk-two: hsl(186 73% 62%) !important;
+  --brk-two-ink: hsl(186 44% 11%) !important;
+  --line: #d81f2a !important;
+  --head: var(--red) !important;
+  --accent-deep: var(--red) !important;
+  /* the game's body font (the site does not set its own) */
+  font-family: "Bahnschrift", "Segoe UI", Arial, sans-serif !important;
+  color: var(--text);
+}
+html:root #office-root .xs.dark,
+html:root .xm-wrap.dark {
+  --ground: #000000 !important;
+  --navy-0: #000000 !important;
+  --navy-1: #0a0a0b !important;
+  --navy-2: #101114 !important;
+  --navy-3: #16181c !important;
+  --panel: #000000 !important;
+  --panel-2: #000000 !important;
+  --card: #16181c !important;
+  --card-hover: #1d1f23 !important;
+  --raise: #1d1f23 !important;
+  --raise-line: #3a3f44 !important;
+  --raise-ink: #d7dbde !important;
+  --blue: #1d1f23 !important;
+  --blue-ink: #e7e9ea !important;
+  --text: #e7e9ea !important;
+  --text-dim: #8b98a5 !important;
+  --rule: rgba(255, 255, 255, 0.14) !important;
+  --link: #6cb8f6 !important;
+  --accent: #2ec9d3 !important;
+  --accent-ink: #06181a !important;
+  --neon: #57e0e8 !important;
+  --neon-ink: #06181a !important;
+  --red: hsl(356 84% 62%) !important;
+  --red-fill: hsl(356 84% 62%) !important;
+  --red-ink: #14060a !important;
+  --red-deep: hsl(356 84% 56%) !important;
+  --red-deep-ink: #14060a !important;
+  --green: hsl(142 52% 52%) !important;
+  --teal: hsl(184 62% 62%) !important;
+  --green-ink: #06170d !important;
+  --gold: hsl(45 92% 62%) !important;
+  --gold-ink: #1a1200 !important;
+  --line: #e7e9ea !important;
+}
+
+/* ---------------------------------------------------------------- the Y window, full screen (layout only) */
+#office-root .office-window.ow-x {
+  padding: var(--rlc-win-top, 0px) 0 var(--rlc-ui-bottom, 0px) !important;
+}
+#office-root .office-window.ow-x .ow-panel {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+/* the site's three columns, centred like X on a wide screen: the rail and the side keep the game's widths */
+#office-root .xs:not(.chatting) {
+  grid-template-columns: minmax(296px, 1fr) minmax(0, 720px) minmax(358px, 1fr);
+}
+#office-root .xs:not(.chatting) > .xs-rail {
+  justify-self: end;
+  width: 296px;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+#office-root .xs:not(.chatting) > .xs-side {
+  justify-self: start;
+  width: min(400px, 100%);
+  box-sizing: border-box;
+}
+/* the side scrolls as a whole: its boxes keep their full height (they were squeezed and cut off at the bottom) */
+#office-root .xs:not(.chatting) > .xs-side > * {
+  flex-shrink: 0;
+}
+/* a long German label ("Benachrichtigungen") stays on one line inside the rail */
+#office-root .xs-rail .xs-nav span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the core's L/R key marks inside the site's tab row keep their own size */
+#office-root .xs-tabs {
+  position: relative;
+}
+#office-root .xs-tabs > .rlc-inline-key {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto !important;
+  margin: 0 !important;
+}
+#office-root .xs-tabs > .rlc-inline-key.first {
+  left: 12px;
+}
+#office-root .xs-tabs > .rlc-inline-key.last {
+  right: 12px;
+}
+/* the rail: the less used places after the Post button, a little quieter */
+#office-root .ys-rail-more {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#office-root .ys-rail-more .xs-nav {
+  font-size: var(--f-lg);
+  color: var(--text-dim);
+}
+
+/* ---------------------------------------------------------------- the reply list: the answer, and what it does */
+.ys-rbox-h {
+  display: flex;
+  margin-bottom: 6px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-dim);
+  font-size: var(--f-small, 0.85em);
+  font-weight: 700;
+}
+/* the site's own round close button (like .xm-x), small */
+.ys-rbox-x {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ys-rbox-x:hover {
+  background: var(--card-hover);
+}
+.x-reply-opt.ys-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ys-opt-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* small chips: + in the site's repost green, − in its like red, the rest grey */
+.ys-chips {
+  flex: 0 1 auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 46%;
+}
+.ys-chip {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--text-dim) 12%, transparent);
+}
+.ys-chip.up {
+  color: #00ba7c;
+  background: color-mix(in srgb, #00ba7c 12%, transparent);
+}
+.ys-chip.down {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+
+/* ---------------------------------------------------------------- a post: the picture opens the profile */
+#office-root article.ys-post[data-prof] > :not(.x-body) {
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- 1v1 on a post: the site's own pill buttons */
+.ys-duel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 2px;
+}
+.ys-duel .xs-follow.sm {
+  padding: 7px 18px;
+}
+.ys-note {
+  color: var(--text-dim);
+  font-size: var(--f-body);
+}
+.ys-note b {
+  color: var(--text);
+}
+
+/* ---------------------------------------------------------------- the side column: rivals and challenges */
+.ys-box .xs-row {
+  cursor: pointer;
+}
+.ys-box .xs-row.ys-static {
+  cursor: default;
+}
+.ys-box .xs-row.ys-static:hover {
+  background: none;
+}
+.ys-lvl.nemesis {
+  color: var(--red);
+  font-weight: 700;
+}
+.ys-box .ys-duel-side {
+  margin: 0;
+  padding: 0 16px 12px 70px;
+}
+.ys-box .ys-empty {
+  margin: 0;
+  padding: 2px 16px 14px;
+  color: var(--text-dim);
+  font-size: var(--f-body);
+  line-height: 1.4;
+}
+
+/* ---------------------------------------------------------------- the composer: the site's own panel (.xm) */
+.xm-wrap.ys-xm .xm {
+  width: min(640px, 100%);
+  border-radius: 16px;
+  /* like X's dark mode: the panel stands out from the black page with a grey backdrop and a thin edge */
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 24px 70px rgba(0, 0, 0, 0.7);
+}
+.xm-wrap.ys-xm .xm-back {
+  background: rgba(91, 112, 131, 0.4);
+}
+.xm-wrap.ys-xm:not(.dark) .xm {
+  box-shadow: 0 0 0 1px rgba(15, 20, 25, 0.12), 0 24px 70px rgba(15, 20, 25, 0.35);
+}
+.ys-xm .xm-title small {
+  display: block;
+  font-size: var(--f-body);
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.ys-xm .ys-list {
+  padding: 0 0 8px;
+}
+.ys-xm button.xs-row {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.ys-xm button.xs-row:hover {
+  background: var(--card-hover);
+}
+.ys-xm .xs-row-handle {
+  white-space: normal;
+}
+.ys-xm .xs-search {
+  margin: 4px 16px 10px;
+}
+.ys-xm .ys-sub {
+  margin: 0 20px 8px;
+  color: var(--text-dim);
+  font-size: var(--f-body);
+}
+.ys-xm .ys-ro {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+.ys-xm .ys-effect {
+  margin: 4px 20px 0 86px;
+  color: var(--text-dim);
+  font-size: var(--f-body);
+}
+.ys-xm .ys-effect .ys-chips {
+  max-width: none;
+  justify-content: flex-start;
+}
+.ys-xm button.xs-row .ys-chips {
+  margin-left: auto;
+}
+/* the site's foot: our buttons on the left, its count and Post button on the right */
+.ys-xm .xm-foot {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.ys-xm .xm-foot .xm-count {
+  margin-left: auto;
+}
+
+/* ---------------------------------------------------------------- the controller focus: the one gold thing */
+#office-root .xs .rlc-gp-focus,
+.xm-wrap .rlc-gp-focus,
+#app .ys-card.rlc-gp-focus {
+  outline: 2px solid #e5b453 !important;
+  outline-offset: 2px;
+}
+#office-root .xs article.x-post.rlc-gp-focus {
+  outline: none !important;
+  box-shadow: inset 0 0 0 2px #e5b453;
+}
+/* on a post the text is the stop (the name beside it opens the profile): the ring hugs the text */
+#office-root .xs .x-text.ys-focus {
+  border-radius: 4px;
+}
+#office-root .xs .x-text.ys-focus:focus {
+  outline: none;
+}
+#office-root .xs .x-text.ys-focus.rlc-gp-focus {
+  outline-offset: 3px;
+}
+/* the post the focus is in gets the site's own hover tint */
+#office-root .xs article.ys-post:has(.rlc-gp-focus) {
+  background: var(--card-hover, rgba(255, 255, 255, 0.03));
+}

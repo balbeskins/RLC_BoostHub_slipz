@@ -1,0 +1,167 @@
+{
+  "id": "ewc",
+  "name": "Esports World Cup",
+  "version": "0.1.0",
+  "description": {
+    "de": "Die 3v3 Esports World Cup zwischen Major 2 und LCQ: 15 eingeladene Clubs, eigener LCQ, zwei GSL-Gruppen, Playoffs und 1'000'000 $ Preisgeld.",
+    "en": "The 3v3 Esports World Cup between Major 2 and the LCQ: 15 invited clubs, an EWC Last Chance Qualifier, two GSL groups of 8, playoffs with a third place match, a $1,000,000 prize pool. Your matches are real match days."
+  },
+  "features": [
+    {
+      "de": "Esports World Cup zwischen Major 2 und LCQ",
+      "en": "The Esports World Cup between Major 2 and the LCQ"
+    },
+    {
+      "de": "15 eingeladene Clubs und ein eigener Last Chance Qualifier",
+      "en": "15 invited clubs and its own Last Chance Qualifier"
+    },
+    {
+      "de": "Zwei GSL-Gruppen, Playoffs und Spiel um Platz 3",
+      "en": "Two GSL groups, playoffs and a third-place match"
+    },
+    {
+      "de": "1'000'000 $ Preisgeld und Follower für die Besten",
+      "en": "A $1,000,000 prize pool and followers for the best"
+    },
+    {
+      "de": "Deine Matches sind echte Spieltage, mit Tableau auf der Startseite",
+      "en": "Your matches are real match days, with a bracket on the home screen"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "provides": [
+    "events-engine",
+    "esports-world-cup"
+  ],
+  "careers": [
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "ewc.section.career",
+      "label": {
+        "de": "Esports World Cup in dieser Karriere",
+        "en": "Esports World Cup in this career"
+      },
+      "description": {
+        "de": "Aus: keine EWC mehr, offene EWC-Spiele werden entfernt.",
+        "en": "Off: no more EWC, open EWC matches are removed."
+      }
+    },
+    {
+      "key": "lcq",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "ewc.section.career",
+      "label": {
+        "de": "EWC Last Chance Qualifier",
+        "en": "EWC Last Chance Qualifier"
+      },
+      "description": {
+        "de": "Die nächsten 16 Clubs spielen um den letzten Platz. Aus: der nächste Club nach RLCS-Punkten bekommt ihn.",
+        "en": "The next 16 clubs play for the last place. Off: the next club by RLCS points gets it."
+      }
+    },
+    {
+      "key": "series",
+      "type": "select",
+      "default": "authentic",
+      "scope": "save",
+      "section": "ewc.section.career",
+      "label": {
+        "de": "Serienlänge",
+        "en": "Series length"
+      },
+      "description": {
+        "de": "Gilt ab der nächsten Auslosung.",
+        "en": "Applies from the next draw."
+      },
+      "options": [
+        {
+          "value": "authentic",
+          "label": {
+            "de": "Wie die echte EWC (Bo5 Gruppen, sonst Bo7)",
+            "en": "Like the real EWC (Bo5 groups, Bo7 otherwise)"
+          }
+        },
+        {
+          "value": "career",
+          "label": {
+            "de": "Wie in der Karriere eingestellt",
+            "en": "As set for the career"
+          }
+        }
+      ]
+    },
+    {
+      "key": "prizes",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "ewc.section.career",
+      "label": {
+        "de": "Preisgeld (1'000'000 $)",
+        "en": "Prize money ($1,000,000)"
+      }
+    },
+    {
+      "key": "fame",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "ewc.section.career",
+      "label": {
+        "de": "Follower für Sieger und Finalist",
+        "en": "Followers for the winner and the finalist"
+      }
+    },
+    {
+      "key": "board",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "ewc.section.career",
+      "label": {
+        "de": "Bonusziel des Boards",
+        "en": "Bonus target from the board"
+      },
+      "description": {
+        "de": "Der Titel senkt den Druck des Boards. Ein Ausscheiden kostet nichts.",
+        "en": "The title eases the board's pressure. Going out costs nothing."
+      }
+    },
+    {
+      "key": "homeTab",
+      "type": "boolean",
+      "default": true,
+      "section": "ewc.section.window",
+      "label": {
+        "de": "Tableau auf der Startseite während der EWC",
+        "en": "Bracket on the home screen during the EWC"
+      }
+    },
+    {
+      "key": "calendar",
+      "type": "boolean",
+      "default": true,
+      "section": "ewc.section.window",
+      "label": {
+        "de": "EWC im Kalender des Spiels",
+        "en": "EWC in the game's calendar"
+      }
+    }
+  ]
+}

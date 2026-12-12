@@ -1,0 +1,581 @@
+"use strict";
+
+/**
+ * World plus (main process).
+ *
+ * Packs (lib/packs.js) bring orgs, players, staff and pictures. When a career is made, the game's real data
+ * is copied and the packs are merged into the copy (lib/merge.js); the game then builds the career from it as usual.
+ * The game's own shared data object is never changed.
+ *
+ * Game parts used (hooks, all undone when the plugin stops):
+ *   engine:clubPreview      the new-career screen lists the merged world (new orgs, corrected rosters and logos)
+ *   engine:generateLeague   the career is made from the merged world (same copy as the screen showed)
+ *   league:knownFollowers   while a career is made: followers a pack knows
+ *   league:newClubManager   club coaches from the packs' staff when the game makes up a new one
+ *   league:eventField       regions with more than 16 orgs: a fair qualifier for the opens (lib/qualifier.js)
+ *   league:handleFor        Y handles from the packs (careers made with packs only)
+ * Read only: main worlds() (the game's picture store), league freeAgentList, REAL_ABBREV, softenTop,
+ * careerStartFor, rankingPoints, managerNamesInUse, EVENT_FIELD; main realFor / defaultRosterYear for the preview.
+ *
+ * Service "world-plus": staffName(used, rand), profileOf(name), orgProfile(name), packs(), report(state).
+ */
+
+const fs = require("fs");
+const path = require("path");
+const { loadPacks, categoriesPresent, CATEGORIES, playerCategory } = require("./lib/packs");
+const { mergeWorld, buildIndex, yHandle } = require("./lib/merge");
+const { qualifierField, rememberedField, FIELD } = require("./lib/qualifier");
+const { ArtBank, PLACEHOLDER } = require("./lib/art");
+const { fold, hash32 } = require("./lib/util");
+
+module.exports = function activate(ctx) {
+  const store = ctx.store.define({
+    version: 1,
+    defaults: () => ({ applied: false, packs: [], categories: [], mode: null, report: null, fields: {} }),
+  });
+
+  let electron = null;
+  try {
+    electron = require("electron");
+  } catch (e) {
+    electron = null;
+  }
+
+  // ------------------------------------------------------------------ folders and packs
+
+  /** <install>\data\world-plus: the game's user data folder, next to the core's own data (rlc-core) */
+  function userDir() {
+    if (process.env.RLC_WORLD_PLUS_DIR) return process.env.RLC_WORLD_PLUS_DIR;
+    try {
+      if (electron && electron.app) return path.join(electron.app.getPath("userData"), "world-plus");
+    } catch (e) {
+      /* not ready */
+    }
+    return null;
+  }
+  function packDirs() {
+    const dirs = [{ path: path.join(ctx.dir, "packs"), source: "builtin" }];
+    const u = userDir();
+    if (u) dirs.push({ path: u, source: "user" });
+    return dirs;
+  }
+
+  let loaded = { packs: [], problems: [] };
+  let present = [];
+  let index = null;
+  /** real object -> { sig, result } */
+  let cache = new WeakMap();
+
+  function reload() {
+    try {
+      loaded = loadPacks(packDirs());
+    } catch (e) {
+      ctx.log.error("packs could not be read:", e);
+      loaded = { packs: [], problems: [] };
+    }
+    present = categoriesPresent(loaded.packs);
+    index = null;
+    cache = new WeakMap();
+    for (const p of loaded.problems) {
+      for (const e of p.errors) ctx.log.warn(`pack ${path.basename(p.file)} not used: ${e.en}`);
+      for (const w of p.warnings.slice(0, 20)) ctx.log.info(`pack ${path.basename(p.file)}: ${w.en}`);
+      if (p.warnings.length > 20) ctx.log.info(`pack ${path.basename(p.file)}: ${p.warnings.length - 20} more notes`);
+    }
+    ctx.log.info(`${loaded.packs.length} pack(s): ${loaded.packs.map((p) => `${p.pack.manifest.id} ${p.pack.manifest.version}`).join(", ") || "none"}`);
+    describeSettings();
+    preloadArt();
+  }
+
+  // ------------------------------------------------------------------ settings
+
+  const S = (key, fallback) => {
+    try {
+      const v = ctx.settings.get(key);
+      return v === undefined || v === null ? fallback : v;
+    } catch (e) {
+      return fallback;
+    }
+  };
+  function categoriesOn() {
+    return CATEGORIES.filter((c) => present.includes(c.id) && S("cat." + c.id, c.id === "rl-active" || c.id === "custom")).map((c) => c.id);
+  }
+  const active = () => loaded.packs.length > 0 && categoriesOn().length > 0;
+
+  /** the category switches show only when a pack of them is there; their text names the packs and their sources */
+  function describeSettings() {
+    try {
+      const defs = (ctx.manifest.settings || []).map((d) => JSON.parse(JSON.stringify(d)));
+      for (const d of defs) {
+        if (!d.key.startsWith("cat.")) continue;
+        const cat = d.key.slice(4);
+        d.hidden = !present.includes(cat);
+        const packs = loaded.packs.filter((e) => e.pack.manifest.category === cat || e.pack.players.some((p) => playerCategory(e.pack.manifest.category, p) === cat));
+        if (packs.length) {
+          const line = (e, lang) => {
+            const m = e.pack.manifest;
+            const s = m.source || {};
+            return `${m.name[lang] || m.name.en} ${m.version}${m.date ? ` (${m.date})` : ""}: ${s.name || "?"}, ${s.licence || "?"}${s.attribution ? ". " + s.attribution : ""}`;
+          };
+          d.description = {
+            de: `Packs: ${packs.map((e) => line(e, "de")).join(" · ")}`,
+            en: `Packs: ${packs.map((e) => line(e, "en")).join(" · ")}`,
+          };
+        }
+      }
+      const bad = loaded.problems.filter((p) => p.errors.length);
+      const modeDef = defs.find((d) => d.key === "mode");
+      if (modeDef && bad.length) {
+        const de = bad.map((p) => `${path.basename(p.file)}: ${p.errors[0].de}`).join(" · ");
+        const en = bad.map((p) => `${path.basename(p.file)}: ${p.errors[0].en}`).join(" · ");
+        modeDef.description = { de: `${(modeDef.description && modeDef.description.de) || ""} Nicht geladen: ${de}`.trim(), en: `${(modeDef.description && modeDef.description.en) || ""} Not loaded: ${en}`.trim() };
+      }
+      ctx.settings.define(defs);
+    } catch (e) {
+      ctx.log.warn("settings text: " + e.message);
+    }
+  }
+
+  // ------------------------------------------------------------------ pictures
+
+  const assets = path.join(ctx.dir, "..", "..", "assets", "misc");
+  const art = new ArtBank({
+    worlds: () => {
+      const w = ctx.game.get("main", "worlds");
+      return typeof w === "function" ? w() : null;
+    },
+    nativeImage: electron && electron.nativeImage,
+    log: ctx.log,
+    placeholders: { logo: path.join(assets, "org-placeholder.png"), silhouette: path.join(assets, "player-silhouette.png") },
+  });
+  const photosOn = () => S("photos", true) !== false;
+
+  /** write every picture of the switched-on packs in the background, so the new-career screen has them */
+  let preloadTimer = null;
+  function preloadArt() {
+    if (preloadTimer) clearTimeout(preloadTimer);
+    preloadTimer = setTimeout(() => {
+      preloadTimer = null;
+      if (!active() || !photosOn()) return;
+      const keys = [PLACEHOLDER.logo, PLACEHOLDER.silhouette];
+      const cats = new Set(categoriesOn());
+      for (const e of loaded.packs) {
+        const packOn = cats.has(e.pack.manifest.category);
+        if (packOn) for (const o of e.pack.orgs) if (o.logo) keys.push(art.register(e, o.logo));
+        for (const p of e.pack.players) if (p.photo && cats.has(playerCategory(e.pack.manifest.category, p))) keys.push(art.register(e, p.photo));
+      }
+      art.ensure(keys);
+    }, 8000);
+  }
+
+  // ------------------------------------------------------------------ the merged world
+
+  const league = (name) => ctx.game.get("league", name);
+  function call(name, ...args) {
+    const fn = league(name);
+    try {
+      return typeof fn === "function" ? fn(...args) : undefined;
+    } catch (e) {
+      return undefined;
+    }
+  }
+  function signature(onDate) {
+    return JSON.stringify([
+      categoriesOn(),
+      S("mode", "expand"),
+      S("maxPerRegion", 24),
+      S("freeAgents", true),
+      S("maxFreeAgents", 400),
+      S("removeCreators", true),
+      S("dropped", "free"),
+      photosOn(),
+      S("respectWorlds", true),
+      S("staffNames", true),
+      onDate,
+      loaded.packs.map((e) => `${e.pack.manifest.id}@${e.pack.manifest.version}@${e.file}`),
+    ]);
+  }
+  /** the day the career starts: the same for the new-career screen and the career, so both show one world */
+  function startDay(real) {
+    const year = Number(real && real.season) || 2026;
+    const d = call("careerStartFor", year);
+    return typeof d === "string" ? d : (real && real.fetched) || null;
+  }
+  function usedTags() {
+    const map = league("REAL_ABBREV");
+    return new Set(map && typeof map === "object" ? Object.values(map).map(String) : []);
+  }
+  /** does the game have this logo file (its data\logos, inside app.asar)? null when the folder is unknown */
+  function logoExists() {
+    const dir = ctx.game.get("main", "LOGO_SRC");
+    if (typeof dir !== "string" || !fs.existsSync(dir)) return null;
+    return (file) => {
+      try {
+        return fs.existsSync(path.join(dir, String(file)));
+      } catch (e) {
+        return true;
+      }
+    };
+  }
+  function hubFreeAgents(real) {
+    const list = call("freeAgentList", { rosterYear: Number(real && real.season) || 2026 });
+    return Array.isArray(list) ? list.map((f) => ({ handle: f.handle, rating: f.rating })) : [];
+  }
+
+  /** the merged copy of a real-data object (cached per object and settings), or null when nothing is switched on */
+  function mergedFor(real) {
+    if (!real || typeof real !== "object" || !Array.isArray(real.regions) || !active()) return null;
+    const onDate = startDay(real);
+    const sig = signature(onDate);
+    const hit = cache.get(real);
+    if (hit && hit.sig === sig) return hit.result;
+    const soften = league("softenTop");
+    const result = mergeWorld(real, loaded.packs, {
+      categories: categoriesOn(),
+      mode: S("mode", "expand"),
+      maxPerRegion: S("maxPerRegion", 24),
+      freeAgents: S("freeAgents", true),
+      maxFreeAgents: S("maxFreeAgents", 400),
+      removeCreators: S("removeCreators", true),
+      dropped: S("dropped", "free"),
+      photos: photosOn(),
+      respectCustom: S("respectWorlds", true),
+      coaches: S("staffNames", true),
+      onDate,
+      art: (entry, rel) => art.register(entry, rel),
+      placeholderLogo: PLACEHOLDER.logo,
+      silhouette: PLACEHOLDER.silhouette,
+      hubFreeAgents: hubFreeAgents(real),
+      usedTags: usedTags(),
+      soften: typeof soften === "function" ? (r) => soften(r) : null,
+      logoExists: logoExists(),
+    });
+    cache.set(real, { sig, result });
+    const r = result.report;
+    ctx.log.info(`world: ${r.corrected.length} orgs corrected, ${r.replaced.length} replaced, ${r.added.length} added, ${r.creators.length} creators off pro rosters, ${r.moved.length} moves, ${r.dropped.length} dropped, ${r.freeAgents} free agents, ${r.fillers} made-up players`);
+    if (r.defunctKept.length) ctx.log.info(`no replacement in the packs for: ${r.defunctKept.join(", ")}`);
+    return result;
+  }
+  function idx() {
+    if (!index) index = buildIndex(loaded.packs, categoriesOn());
+    return index;
+  }
+  const teamNames = (real) => new Set((real.regions || []).flatMap((r) => (r.teams || []).map((t) => fold(t.name))));
+
+  // ------------------------------------------------------------------ career data
+
+  /** the loaded career, when it was made with packs */
+  let appliedState = null;
+  /** fold(name) -> Y handle, for the loaded career */
+  let yMap = null;
+  /** a career is being made right now */
+  let generating = null;
+
+  const applied = (state) => !!(state && store.has(state) && store.get(state).applied);
+
+  function afterNew(state, m) {
+    const data = store.get(state);
+    data.applied = true;
+    data.packs = loaded.packs.map((e) => ({ id: e.pack.manifest.id, version: e.pack.manifest.version }));
+    data.categories = categoriesOn();
+    data.mode = S("mode", "expand");
+    const r = m.report;
+    data.report = {
+      corrected: r.corrected.length,
+      replaced: r.replaced.slice(0, 40),
+      added: r.added.slice(0, 80).map((a) => a.name),
+      creators: r.creators.slice(0, 40).map((c) => c.name),
+      freeAgents: r.freeAgents,
+      fillers: r.fillers,
+    };
+    if (S("yProfiles", true) !== false) {
+      for (const t of state.teams || []) {
+        const o = t && idx().orgs.get(fold(t.name));
+        if (o && o.y && !t.handle) t.handle = o.y.toLowerCase();
+      }
+    }
+    if (photosOn()) art.ensure(ArtBank.keysOf(m.real, state));
+  }
+
+  function useCareer(state) {
+    appliedState = applied(state) ? state : null;
+    yMap = null;
+    if (!appliedState) return;
+    if (S("yProfiles", true) !== false) {
+      yMap = new Map();
+      for (const [k, p] of idx().players) if (p.y) yMap.set(k, p.y.toLowerCase());
+    }
+    if (photosOn()) {
+      // pictures of this career that are not on disk (a new install, a cleaned folder): written again
+      for (const e of loaded.packs) {
+        for (const o of e.pack.orgs) if (o.logo) art.register(e, o.logo);
+        for (const p of e.pack.players) if (p.photo) art.register(e, p.photo);
+      }
+      art.ensure(ArtBank.keysOf(null, state));
+    }
+  }
+  ctx.events.on("game:career-loaded", ({ state }) => useCareer(state));
+  ctx.events.on("game:career-closed", () => useCareer(null));
+  ctx.settings.onChange(() => {
+    index = null;
+    if (appliedState) useCareer(appliedState);
+    preloadArt();
+  });
+
+  // ------------------------------------------------------------------ hooks
+
+  const hook = (id, kind, fn, opts) => {
+    if (!ctx.hooks.has(id)) {
+      ctx.log.warn(`game part not found: ${id}`);
+      return false;
+    }
+    ctx.hooks[kind](id, fn, opts);
+    return true;
+  };
+
+  hook(
+    "engine:clubPreview",
+    "around",
+    (next, real, ...rest) => {
+      let m = null;
+      try {
+        m = mergedFor(real);
+      } catch (e) {
+        ctx.log.error("world merge failed (new-career screen keeps the game's world):", e);
+      }
+      if (m && photosOn()) art.ensure(ArtBank.keysOf(m.real));
+      return next(m ? m.real : real, ...rest);
+    },
+    { anyCareer: true }
+  );
+
+  hook(
+    "engine:generateLeague",
+    "around",
+    (next, opts, ...rest) => {
+      if (!opts || !opts.real) return next(opts, ...rest);
+      let m = null;
+      try {
+        m = mergedFor(opts.real);
+      } catch (e) {
+        ctx.log.error("world merge failed (the career uses the game's world):", e);
+      }
+      if (!m) return next(opts, ...rest);
+      if (opts.teamName && !teamNames(m.real).has(fold(opts.teamName))) {
+        ctx.log.warn(`"${opts.teamName}" is not in the merged world (settings changed?): the career uses the game's world`);
+        return next(opts, ...rest);
+      }
+      generating = m;
+      let state;
+      try {
+        state = next({ ...opts, real: m.real }, ...rest);
+      } finally {
+        generating = null;
+      }
+      if (state && typeof state === "object") {
+        try {
+          afterNew(state, m);
+        } catch (e) {
+          ctx.log.error("after the new career:", e);
+        }
+      }
+      return state;
+    },
+    { anyCareer: true, priority: 50 }
+  );
+
+  if (ctx.hooks.has("league:knownFollowers")) {
+    ctx.hooks.around(
+      "league:knownFollowers",
+      (next, name, ...rest) => {
+        if (generating) {
+          const p = idx().players.get(fold(name));
+          if (p && p.followers != null) return Math.max(0, Math.round(p.followers));
+        }
+        return next(name, ...rest);
+      },
+      { anyCareer: true }
+    );
+  }
+
+  hook(
+    "league:newClubManager",
+    "around",
+    (next, state, team, name, ...rest) => {
+      if (!name && team && S("staffNames", true) !== false && (generating || applied(state))) {
+        try {
+          name = pickCoach(state, team) || name;
+        } catch (e) {
+          ctx.log.debug("coach name: " + e.message);
+        }
+      }
+      return next(state, team, name, ...rest);
+    },
+    { anyCareer: true }
+  );
+  function pickCoach(state, team) {
+    const staff = idx().staff.filter((s) => s.role === "coach" || s.role === "manager");
+    if (!staff.length) return null;
+    const inUse = call("managerNamesInUse", state);
+    const used = new Set([...(inUse instanceof Set ? inUse : [])].map(fold));
+    for (const p of state.players || []) if (p && p.name) used.add(fold(p.name));
+    const free = staff.filter((s) => !used.has(fold(s.name)));
+    if (!free.length) return null;
+    return free[hash32(`${team.id}:${state.managerSeq || 0}:${state.currentDate || ""}`) % free.length].name;
+  }
+
+  hook("league:eventField", "around", (next, state, ev, regionId, ...rest) => {
+    const res = next(state, ev, regionId, ...rest);
+    try {
+      if (!ev || ev.kind !== "open" || !state || !Array.isArray(state.teams)) return res;
+      const region = regionId || state.userRegion;
+      if (!region) return res;
+      const teams = state.teams.filter((t) => t && t.region === region && !t.national);
+      const size = Number(league("EVENT_FIELD")) || FIELD;
+      if (teams.length <= size) return res;
+      const data = store.get(state);
+      data.fields = data.fields && typeof data.fields === "object" ? data.fields : {};
+      const key = `${ev.id == null ? "" : ev.id}|${ev.name || ""}|${ev.startDate || ""}|${ev.split == null ? "" : ev.split}`;
+      const ratings = new Map();
+      for (const p of state.players || []) {
+        if (!p || p.retired || p.teamId == null || p.teamId < 0) continue;
+        if (!ratings.has(p.teamId)) ratings.set(p.teamId, []);
+        ratings.get(p.teamId).push(Number(p.rating) || 0);
+      }
+      const strength = (id) => {
+        const top = (ratings.get(id) || []).sort((a, b) => b - a).slice(0, 3);
+        return top.length ? top.reduce((s, r) => s + r, 0) / top.length : 0;
+      };
+      const last = state.lastRanking && typeof state.lastRanking === "object" ? state.lastRanking : {};
+      const ids = rememberedField(data.fields, region, key, (history) =>
+        qualifierField({
+          teams: teams.map((t) => ({ id: t.id, points: Number(call("rankingPoints", state, t.id)) || 0, last: Number(last[t.id]) || 0, strength: strength(t.id) })),
+          size,
+          slots: S("qualifierSlots", 4),
+          userTeamId: teams.some((t) => t.id === state.userTeamId) ? state.userTeamId : null,
+          key,
+          history,
+        }).ids
+      );
+      const exist = new Set(teams.map((t) => t.id));
+      const field = ids.filter((id) => exist.has(id));
+      return field.length >= Math.min(4, size) ? field : res;
+    } catch (e) {
+      ctx.log.warn("qualifier: " + e.message);
+      return res;
+    }
+  });
+
+  if (ctx.hooks.has("league:handleFor")) {
+    ctx.hooks.around(
+      "league:handleFor",
+      (next, name, ...rest) => {
+        if (yMap) {
+          const h = yMap.get(fold(name));
+          if (h) return h;
+        }
+        return next(name, ...rest);
+      },
+      { anyCareer: true }
+    );
+  }
+
+  // ------------------------------------------------------------------ service
+
+  ctx.services.provide("world-plus", {
+    /** a staff name from the packs that `used` does not have yet, or null (the caller then uses its own pool) */
+    staffName(used, rand = Math.random) {
+      if (S("staffNames", true) === false || !active()) return null;
+      const taken = new Set([...(used || [])].map(fold));
+      const free = idx().staff.filter((s) => !taken.has(fold(s.name)));
+      return free.length ? free[Math.floor(rand() * free.length)].name : null;
+    },
+    /** what the packs know about a person: { handle, name, y, followers, status, category, pack } or null */
+    profileOf(name) {
+      return active() ? idx().players.get(fold(name)) || null : null;
+    },
+    /** an org of the packs: { name, y, followers, region, pack } or null */
+    orgProfile(name) {
+      return active() ? idx().orgs.get(fold(name)) || null : null;
+    },
+    packs: () => overview().packs,
+    /** what the packs did to a career, or null */
+    report: (state) => (applied(state) ? store.get(state).report : null),
+    yHandle,
+  });
+
+  // ------------------------------------------------------------------ actions for the window
+
+  function overview() {
+    const on = new Set(categoriesOn());
+    return {
+      folder: userDir(),
+      packs: loaded.packs.map((e) => ({
+        id: e.pack.manifest.id,
+        name: e.pack.manifest.name,
+        category: e.pack.manifest.category,
+        version: e.pack.manifest.version,
+        date: e.pack.manifest.date,
+        description: e.pack.manifest.description,
+        source: e.pack.manifest.source,
+        origin: e.source,
+        file: path.basename(e.file),
+        orgs: e.pack.orgs.length,
+        players: e.pack.players.length,
+        staff: e.pack.staff.length,
+        photos: e.pack.players.filter((p) => p.photo).length + e.pack.orgs.filter((o) => o.logo).length,
+      })),
+      problems: loaded.problems.map((p) => ({ file: path.basename(p.file), origin: p.source, errors: p.errors, warnings: p.warnings.slice(0, 30), more: Math.max(0, p.warnings.length - 30) })),
+      categories: CATEGORIES.map((c) => ({ id: c.id, label: c.label, present: present.includes(c.id), on: on.has(c.id) })),
+      career: appliedState ? store.get(appliedState).report : null,
+    };
+  }
+  ctx.actions.register("overview", () => overview(), { duringMatch: true });
+  ctx.actions.register("reload", () => {
+    reload();
+    return overview();
+  });
+  ctx.actions.register("openFolder", () => {
+    const dir = userDir();
+    if (!dir) return { ok: false };
+    fs.mkdirSync(dir, { recursive: true });
+    if (electron && electron.shell) electron.shell.openPath(dir);
+    return { ok: true, folder: dir };
+  });
+  /** what a new career would get, without making one ("fix the world": see what the packs correct) */
+  ctx.actions.register(
+    "preview",
+    () => {
+      const realFor = ctx.game.get("main", "realFor");
+      const year = ctx.game.get("main", "defaultRosterYear");
+      if (typeof realFor !== "function") return { ok: false, error: "realFor not found" };
+      const real = realFor(typeof year === "function" ? year() : 2026);
+      const m = mergedFor(real);
+      if (!m) return { ok: true, report: null };
+      const r = m.report;
+      return {
+        ok: true,
+        report: {
+          corrected: r.corrected.slice(0, 200),
+          replaced: r.replaced,
+          added: r.added,
+          defunctKept: r.defunctKept,
+          creators: r.creators,
+          moved: r.moved.slice(0, 200),
+          dropped: r.dropped.slice(0, 200),
+          freeAgents: r.freeAgents,
+          fillers: r.fillers,
+        },
+      };
+    },
+    { duringMatch: true }
+  );
+
+  reload();
+
+  return {
+    deactivate() {
+      art.stop();
+      if (preloadTimer) clearTimeout(preloadTimer);
+    },
+  };
+};

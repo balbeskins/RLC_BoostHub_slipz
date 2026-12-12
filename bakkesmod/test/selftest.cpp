@@ -1,0 +1,631 @@
+// Self test of the plugin's parts that need no game: the item mod code, presets, JSON, the file protocol,
+// the item list, the showroom stage's math, where the match notices go. Run by scripts\build-bakkesmod.cmd after every build; exits with 1 when something fails.
+//
+//   rlcc_selftest                 run the checks
+//   rlcc_selftest --print-codes   print the codes of the fixed setups below (to check them with another decoder)
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <string>
+
+#include "catalog.h"
+#include "forfeit.h"
+#include "kickoff.h"
+#include "notices.h"
+#include "binds.h"
+#include "json.h"
+#include "loadout_code.h"
+#include "preset.h"
+#include "protocol.h"
+#include "stage.h"
+#include "util.h"
+
+using namespace rlcc;
+
+static int failed = 0, passed = 0;
+#define CHECK(cond)                                                              \
+	do {                                                                         \
+		if (cond) passed++;                                                      \
+		else {                                                                   \
+			failed++;                                                            \
+			std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);          \
+		}                                                                        \
+	} while (0)
+
+// fixed setups; their codes were checked against an independent decoder of the same format
+static LoadoutCode sampleSame() {
+	LoadoutCode c;
+	c.blue.items[0] = {23, 0};     // Octane
+	c.blue.items[1] = {1924, 0};   // a decal
+	c.blue.items[2] = {376, 12};   // wheels, Titanium White
+	c.blue.items[3] = {32, 0};     // boost
+	c.blue.items[7] = {266, 0};    // paint finish
+	c.blue.items[12] = {541, 0};   // accent finish
+	return c;
+}
+static LoadoutCode sampleTeams() {
+	LoadoutCode c = sampleSame();
+	c.blue.hasColors = true;
+	c.blue.primary = {0x24, 0x63, 0xc9};
+	c.blue.accent = {229, 180, 83};
+	CodeTeam o = c.blue;
+	o.items[3] = {4773, 10};
+	o.primary = {0xe8, 0x76, 0x1e};
+	o.wheelTeam = 5;
+	c.orange = o;
+	return c;
+}
+
+// the codes of the samples: the same bytes another, independent encoder of this format writes for them
+static const char* kSameCode = "hAU1DVwACIQHBF5AZoAAOAoBWIcAAA==";
+static const char* kTeamsCode = "hA3CDFwACIQHBF5AZoAAOAoBWIeAJGPJ5bRTgIELAIHwgMALyIxSicpRCMA6BES38yinnSoA";
+
+static void testCode() {
+	std::vector<uint8_t> bytes = {0, 1, 2, 250, 251, 255, 7};
+	for (size_t n = 0; n <= bytes.size(); n++) {
+		std::vector<uint8_t> b(bytes.begin(), bytes.begin() + static_cast<long>(n));
+		auto back = base64Decode(base64Encode(b));
+		CHECK(back && *back == b);
+	}
+	CHECK(base64Encode({'M', 'a', 'n'}) == "TWFu");
+
+	for (const LoadoutCode& c : {sampleSame(), sampleTeams()}) {
+		std::string code = encodeLoadout(c);
+		CHECK(!code.empty());
+		auto d = decodeLoadout(code);
+		CHECK(d.has_value());
+		if (!d) continue;
+		CHECK(d->version == kCodeVersion);
+		CHECK(d->blue == c.blue);
+		CHECK(d->orange.has_value() == c.orange.has_value());
+		if (d->orange && c.orange) CHECK(*d->orange == *c.orange);
+		// one changed byte: the check byte catches it
+		auto raw = *base64Decode(code);
+		raw[raw.size() - 1] ^= 0x10;
+		CHECK(!decodeLoadout(base64Encode(raw)).has_value());
+	}
+	if (std::strlen(kSameCode)) CHECK(encodeLoadout(sampleSame()) == kSameCode);
+	if (std::strlen(kTeamsCode)) CHECK(encodeLoadout(sampleTeams()) == kTeamsCode);
+
+	// at most 15 items; ids up to 65535
+	LoadoutCode many;
+	for (int k = 0; k < 15; k++) many.blue.items[k] = {100 + k, 0};
+	CHECK(!encodeLoadout(many).empty());
+	many.blue.items[20] = {9, 0};
+	CHECK(encodeLoadout(many).empty());
+	LoadoutCode big;
+	big.blue.items[2] = {65535, 18};
+	auto d = decodeLoadout(encodeLoadout(big));
+	CHECK(d && d->blue.items[2].id == 65535 && d->blue.items[2].paint == 18);
+	CHECK(!decodeLoadout("not a code").has_value());
+	CHECK(!decodeLoadout("").has_value());
+}
+
+static void testJson() {
+	std::string err;
+	Json j = Json::parse(u8"{\"a\":[1,2.5,-3e2,true,null],\"s\":\"R\\u00e4der \\\"x\\\"\\n\",\"o\":{}}", &err);
+	CHECK(err.empty());
+	CHECK(j["a"].size() == 5 && j["a"][1].asNumber() == 2.5 && j["a"][2].asInt() == -300 && j["a"][3].asBool() && j["a"][4].isNull());
+	CHECK(j["s"].str() == u8"Räder \"x\"\n");
+	CHECK(Json::parse(j.dump()).dump() == j.dump());
+	CHECK(Json::parse("{\"a\":1,}").isNull());
+	CHECK(Json::parse("\xEF\xBB\xBF{\"bom\":1}")["bom"].asInt() == 1);
+	Json o = Json::object();
+	o.set("z", 1);
+	o.set("a", 2);
+	CHECK(o.dump() == "{\"z\":1,\"a\":2}");
+}
+
+static void testPreset() {
+	const char* raw = R"({"name":"  Mein   Auto  ","items":{"body":{"id":23,"paint":0},"wheels":{"id":376,"paint":12},"finish":{"id":266,"paint":5},
+		"decal":{"id":500,"paint":0}},"orange":{"wheels":{"id":376,"paint":12},"boost":{"id":0},"engine":{"id":0},"decal":{"id":0}},
+		"colors":{"blue":"#2463C9","accent":"nope"}})";
+	Preset p = Preset::fromJson(Json::parse(raw));
+	CHECK(p.name == "Mein Auto");
+	CHECK(p.items.size() == 4 && p.items["finish"].paint == 0);  // finishes are not painted
+	CHECK(p.orange.size() == 1 && p.orange.count("decal") && p.orange["decal"].id == 0);  // same-as-blue and own-without-blue dropped
+	CHECK(p.colors.size() == 1 && p.colors["blue"] == "#2463c9");
+	CHECK(Preset::fromJson(p.toJson()) == p);
+	auto orangeSide = p.side(true);
+	CHECK(!orangeSide.count("decal") && orangeSide.count("wheels"));
+
+	Preset q;
+	q.setItem("boost", false, PresetItem{32, 0});
+	q.setItem("boost", true, PresetItem{4773, 3});
+	CHECK(q.side(true)["boost"].id == 4773 && q.side(false)["boost"].id == 32);
+	q.setItem("boost", true, PresetItem{32, 0});  // the same as blue: no orange change left
+	CHECK(q.orange.empty());
+
+	// the look on a team: own items stay where the preset leaves a slot free; decals that do not fit go
+	CodeTeam own;
+	own.items[1] = {700, 0};  // own decal, for every car
+	own.items[4] = {11, 0};   // own antenna
+	DecalFits fits = [](int decal, int body) { return decal == 700 || (decal == 500 && body == 23); };
+	CodeTeam t = teamLook(p, false, own, 403, fits);
+	CHECK(t.items[0].id == 23 && t.items[1].id == 500 && t.items[4].id == 11 && t.items[2].paint == 12);
+	CHECK(t.hasColors && t.primary[0] == 0x24 && t.accent[0] == 229);
+	Preset noBody = p;
+	noBody.items.erase("body");
+	CodeTeam t2 = teamLook(noBody, false, own, 403, fits);  // a Dominus: the Octane decal does not fit, own one stays
+	CHECK(t2.items[1].id == 700);
+	CodeTeam t3 = teamLook(p, true, own, 403, fits);  // orange: "your own" decal
+	CHECK(t3.items[1].id == 700 && !t3.hasColors);  // orange: no orange colour and no accent, so your own colours
+	CodeTeam full;
+	for (int k = 0; k < 19; k++) full.items[k] = {900 + k, 0};
+	CodeTeam t4 = teamLook(p, false, full, 0, nullptr);
+	CHECK(t4.items.size() == 15 && t4.items[0].id == 23 && t4.items[2].id == 376);
+	CHECK(!encodeLoadout(LoadoutCode{4, t4, std::nullopt}).empty());
+}
+
+static void testProtocol() {
+	CHECK(queueName(1700000000123LL, 7) == "1700000000123-0007.json");
+	CHECK(queueName(5, 1) < queueName(10, 0));
+	Json c = Json::parse(R"({"v":1,"kind":"rlcareercore-command","cmd":"preview","preset":{}})");
+	std::string why;
+	CHECK(validCommand(c, &why));
+	CHECK(!validCommand(Json::parse(R"({"v":99,"kind":"rlcareercore-command","cmd":"x"})"), &why) && why.find("newer") != std::string::npos);
+	CHECK(!validCommand(Json::parse(R"({"v":1,"kind":"other","cmd":"x"})"), &why));
+
+	fs::path dir = fs::temp_directory_path() / ("rlcc-selftest-" + std::to_string(nowMs()));
+	Mailbox box(dir);
+	fs::create_directories(box.inbox());
+	writeTextAtomic(box.inbox() / L"0000000000002-0000.json", R"({"v":1,"kind":"rlcareercore-command","cmd":"second"})");
+	writeTextAtomic(box.inbox() / L"0000000000001-0000.json", R"({"v":1,"kind":"rlcareercore-command","cmd":"first"})");
+	writeTextAtomic(box.inbox() / L"0000000000003-0000.json", "{broken");
+	{
+		std::ofstream half(box.inbox() / L"0000000000000-0000.json.tmp");
+		half << "{";
+	}
+	std::vector<std::string> bad;
+	auto cmds = box.takeCommands(&bad);
+	CHECK(cmds.size() == 2 && cmds[0]["cmd"].str() == "first" && cmds[1]["cmd"].str() == "second");
+	CHECK(bad.size() == 1);
+	CHECK(box.takeCommands().empty());
+	CHECK(box.sendEvent("saved", Json::parse(R"({"index":2})")));
+	int events = 0;
+	for (auto& e : fs::directory_iterator(box.outbox())) {
+		Json j = Json::parse(*readText(e.path()));
+		CHECK(j["kind"].str() == "rlcareercore-event" && j["event"].str() == "saved" && j["index"].asInt() == 2 && j["v"].asInt() == kProtocol);
+		events++;
+	}
+	CHECK(events == 1);
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+}
+
+static void testCatalog() {
+	const char* raw = R"({"kind":"rlcareercore-items","build":"b1","products":[
+		{"id":23,"slot":0,"label":"Octane","quality":1,"thumb":"Body_Octane_T_SF"},
+		{"id":403,"slot":0,"label":"Dominus"},
+		{"id":500,"slot":1,"label":"Flames","bodies":[23]},
+		{"id":700,"slot":1,"label":"Stripes"},
+		{"id":701,"slot":1,"label":"(Alpha Reward) Gold Stripes"},
+		{"id":801,"slot":7,"label":"Matte"},
+		{"id":802,"slot":12,"label":"Pearlescent"},
+		{"id":999,"slot":1,"label":"Blueprint","blueprint":true},
+		{"id":1000,"slot":30,"label":"A banner"}],
+		"paints":[{"id":1,"label":"Crimson","hex":"#c41e2a"}]})";
+	auto c = Catalog::fromJson(Json::parse(raw));
+	CHECK(c->size() == 9);
+	CHECK(c->list("decal").size() == 3);  // not the blueprint
+	CHECK(c->list("decal")[0]->label == "Flames" && c->list("decal")[1]->label.find("Gold") != std::string::npos);  // "(Alpha Reward)" sorts under G
+	CHECK(c->list("finish").size() == 2);
+	CHECK(c->decalFits(500, 23) && !c->decalFits(500, 403) && c->decalFits(700, 403) && !c->decalFits(500, 0));
+	CHECK(c->byId(23)->thumb == "Body_Octane_T_SF");
+	CHECK(c->paints().size() == 1);
+	CHECK(foldForSearch(u8"Fennec (Away) Räder ß") == "fennec away rader ss");
+	CHECK(safeFileStem("Wheel_Crypt_T_SF/../x") == "Wheel_Crypt_T_SFx");
+	CHECK(listOfProductSlot(12) == "finish" && listOfProductSlot(30).empty());
+}
+
+static bool approx(float a, float b, float eps = 1e-3f) { return std::fabs(a - b) <= eps; }
+
+static void testStage() {
+	using namespace stage;
+	// angles and limits
+	CHECK(approx(wrapDeg(-30.f), 330.f) && approx(wrapDeg(725.f), 5.f) && wrapDeg(360.f) == 0.f);
+	CHECK(toUnrealAngle(90.f) == 16384 && toUnrealAngle(-90.f) == -16384 && toUnrealAngle(180.f) == -32768 && toUnrealAngle(450.f) == 16384);
+	CHECK(clampElevation(-5.f) == kMinElevation && clampElevation(90.f) == kMaxElevation && clampElevation(12.f) == 12.f);
+	CHECK(clampZoom(0.1f) == kMinZoom && clampZoom(9.f) == kMaxZoom && clampZoom(1.f) == 1.f);
+
+	// the hitbox: the game's full size is halved, a half size stays, nothing known = an Octane
+	V3 oct = hitboxHalf({118.f, 84.2f, 36.2f});
+	CHECK(approx(oct.x, 59.f, 0.01f) && approx(oct.y, 42.1f, 0.01f) && approx(oct.z, 18.1f, 0.01f));
+	CHECK(approx(hitboxHalf({64.4f, 42.f, 14.7f}).x, 64.4f));
+	CHECK(approx(hitboxHalf({0.f, 0.f, 0.f}).x, 59.f));
+	// the platform holds the turning box with room to spare; a bigger car gets a bigger one
+	float r = platformRadius(oct);
+	CHECK(r > std::hypot(oct.x, oct.y + 2.f) * 1.1f && r < 140.f);
+	CHECK(platformRadius({65.f, 44.f, 18.f}) > r);
+	const auto& rr = platformRadii();
+	CHECK(std::is_sorted(rr.begin(), rr.end()) && rr.back() == kGlowOuter);
+	for (float want : {kRimInner, 1.f, 0.715f, 0.725f, 0.93f})
+		CHECK(std::find(rr.begin(), rr.end(), want) != rr.end());
+
+	// framing: no panel = the middle; a panel from 56 % on: the middle of the 44 % left of it
+	CHECK(approx(freeCenterNdc(1.f), 0.f));
+	CHECK(approx(freeCenterNdc(0.44f), -0.56f));
+	const float T = std::tan(27.5f * kPi / 180.f);
+	float sh = framingShift(freeCenterNdc(0.44f), T);
+	CHECK(sh > 0.f);                                // turned right: the car moves left
+	CHECK(approx(std::tan(-sh) / T, -0.56f));        // and lands where it should (pinhole)
+	// whatever the game's FOV rule is, the measured spot leads to it (here an ultrawide's wider view)
+	float est = T;
+	for (int i = 0; i < 80; i++) {
+		float s2 = framingShift(-0.56f, est);
+		est = updateTanHalf(est, s2, std::tan(-s2) / 0.75f);
+	}
+	CHECK(approx(est, 0.75f, 0.01f));
+	CHECK(updateTanHalf(0.5f, 0.f, -0.5f) == 0.5f && updateTanHalf(0.5f, 0.3f, 0.4f) == 0.5f && updateTanHalf(0.5f, 0.3f, -9.f) == 0.5f);
+
+	// distance: the platform takes kFill of the free width; zoom and less room move the camera
+	float d = stageDistance(95.f, 60.f, T, 9.f / 16.f, 0.44f, 1.f);
+	CHECK(approx(95.f / (d * T), kFill * 0.44f, 0.005f));
+	CHECK(stageDistance(95.f, 60.f, T, 9.f / 16.f, 0.44f, 1.5f) > d && stageDistance(95.f, 60.f, T, 9.f / 16.f, 0.44f, 0.6f) < d);
+	CHECK(stageDistance(95.f, 60.f, T, 9.f / 16.f, 0.30f, 1.f) > d);
+	CHECK(stageDistance(95.f, 60.f, T, 10.f / 16.f, 0.42f, 1.f) > 0.f);  // 16:10
+	float ultra = stageDistance(95.f, 60.f, T, 1440.f / 3440.f, 0.53f, 1.f);  // 21:9: the height decides
+	CHECK(ultra * T * (1440.f / 3440.f) * 0.62f >= 60.f * 0.5f + 95.f * 0.3f - 0.01f);
+	CHECK(95.f / (ultra * T) <= kFill * 0.53f + 1e-4f);
+
+	// the camera: from the middle of the pitch, above the car, looking at it
+	V3 t{0.f, -2300.f, 25.f};
+	V3 eye = orbitPoint(t, 90.f, 9.f, 500.f);
+	CHECK(approx(eye.x, 0.f, 0.01f) && approx(eye.y, -2300.f + 500.f * std::cos(9.f * kPi / 180.f), 0.05f) && eye.z > t.z);
+	float pitch = 0, yaw = 0;
+	lookAt(eye, t, &pitch, &yaw);
+	CHECK(approx(pitch, -9.f, 0.01f) && approx(wrapDeg(yaw), 270.f, 0.01f));
+	V2 tv = turn({10.f, 0.f}, 90.f);
+	CHECK(approx(tv.x, 0.f) && approx(tv.y, 10.f));
+
+	// the car's shape: wheels standing on the floor, the body inside the hitbox and never down to the floor
+	auto wheels = defaultWheels({13.9f, 0.f, 20.8f}, oct);
+	CHECK(wheels.size() == 4 && approx(wheels[0].x, 51.1f, 0.5f) && approx(wheels[2].x, -33.3f, 0.5f));
+	auto box = carShape({0.f, 0.f, 17.f}, 0.f, {13.9f, 0.f, 20.8f}, oct, wheels, 0.f);
+	CHECK(box.size() == 4 * 12 + 3 * 8);
+	std::vector<int> parts;
+	carShape({0.f, 0.f, 17.f}, 0.f, {13.9f, 0.f, 20.8f}, oct, wheels, 0.f, &parts);
+	CHECK(parts == std::vector<int>({12, 12, 12, 12, 24}));
+	float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f, y1 = -1e9f;
+	for (auto& c : box) x0 = std::min(x0, c.x), x1 = std::max(x1, c.x), z0 = std::min(z0, c.z), z1 = std::max(z1, c.z), y1 = std::max(y1, c.y);
+	CHECK(approx(z0, 0.f, 0.01f) && approx(z1, 17.f + 20.8f + 18.1f, 0.01f));  // the wheels touch the floor
+	CHECK(x1 < 13.9f + 59.f * 1.04f && x0 > 13.9f - 59.f * 1.04f - 4.f && y1 < 42.1f + 0.01f);  // about the hitbox
+	for (auto& c : box)                                                                         // near the floor: only the tyres
+		if (c.z < 8.f) CHECK(c.x < 51.1f + 12.6f && c.x > -33.3f - 15.1f);
+	auto turned = carShape({0.f, 0.f, 17.f}, 90.f, {13.9f, 0.f, 20.8f}, oct, wheels, 0.f);
+	float ty = -1e9f;
+	for (auto& c : turned) ty = std::max(ty, c.y);
+	CHECK(ty > 60.f && ty < 13.9f + 59.f * 1.04f);  // turned right: the nose points to +y
+
+	// the car's outline on screen, and what is outside it
+	auto hull = convexHull({{0, 0}, {10, 0}, {10, 10}, {0, 10}, {5, 5}, {2, 8}});
+	CHECK(hull.size() == 4);
+	CHECK(approx(hullDistance(hull, {5, 5}), -5.f) && approx(hullDistance(hull, {15, 5}), 5.f) && approx(hullDistance(hull, {13, 14}), 5.f));
+	auto poly = [](std::initializer_list<V2> pts) {
+		Poly p;
+		for (V2 q : pts) {
+			CV v;
+			v.p = q;
+			v.c[3] = 1.f;
+			p.push_back(v);
+		}
+		return p;
+	};
+	float total = 0;
+	for (auto& piece : outsideHull(poly({{-10, -10}, {30, -10}, {30, 30}, {-10, 30}}), hull)) total += polyArea(piece);
+	CHECK(approx(total, 1600.f - 100.f, 0.05f));  // the car's square cut out of a bigger one, nothing lost or doubled
+	CHECK(outsideHull(poly({{2, 2}, {8, 2}, {5, 8}}), hull).empty());  // behind the car: hidden
+	{  // two parts (a wheel, the body): what lies between them stays
+		std::vector<std::vector<V2>> parts{hull, convexHull({{20, 0}, {30, 0}, {30, 10}, {20, 10}})};
+		float sum = 0;
+		for (auto& piece : outsideHulls(poly({{0, 0}, {30, 0}, {30, 10}, {0, 10}}), parts)) sum += polyArea(piece);
+		CHECK(approx(sum, 100.f, 0.01f));  // 300 minus the two 10 x 10 parts
+		CHECK(outsideHulls(poly({{50, 50}, {60, 50}, {55, 60}}), parts).size() == 1);
+	}
+	auto far = outsideHull(poly({{50, 50}, {60, 50}, {55, 60}}), hull);
+	CHECK(far.size() == 1 && approx(polyArea(far[0]), 50.f));
+	total = 0;
+	for (auto& piece : outsideHull(poly({{5, 2}, {15, 2}, {15, 8}, {5, 8}}), hull)) total += polyArea(piece);
+	CHECK(approx(total, 30.f, 0.01f));  // half of it in front of the car's edge
+	// colours run on along a cut
+	Poly band = poly({{0, 0}, {10, 0}, {10, 1}, {0, 1}});
+	band[1].c[0] = band[2].c[0] = 1.f;
+	Poly right = clipHalfPlane(band, {5, -1}, {5, 5}, false);  // keeps x >= 5
+	CHECK(right.size() == 4 && approx(polyArea(right), 5.f));
+	bool half = false;
+	for (auto& v : right)
+		if (approx(v.p.x, 5.f)) half = approx(v.c[0], 0.5f);
+	CHECK(half);
+
+	// the dim: clear in the middle, full strength outside, soft between
+	CHECK(vignetteAlpha(0.f, 0.5f) == 0.f && approx(vignetteAlpha(1.f, 0.5f), 0.5f) && vignetteAlpha(0.5f, 0.5f) > 0.f && vignetteAlpha(0.5f, 0.5f) < 0.5f);
+	CHECK(vignetteAlpha(2.f, 0.5f) == vignetteAlpha(1.f, 0.5f) && vignetteAlpha(1.f, 3.f) == 1.f);
+}
+
+static void testForfeit() {
+	using namespace forfeit;
+	// the command as the core sends it
+	std::string err;
+	Json c = Json::parse(R"({"v":1,"kind":"rlcareercore-command","at":1,"cmd":"forfeit-profile","match":7,
+		"teams":{"orange":{"names":["nory","Kai"],"tolerance":2,"perGoal":0.2,"timeWeight":0.5,"seed":123456789012},"blue":null}})", &err);
+	CHECK(err.empty() && validCommand(c, nullptr));
+	Profile p;
+	std::string why;
+	CHECK(parse(c, &p, &why));
+	CHECK(p.match == 7 && !p.team[0].on && p.team[1].on && p.any());
+	CHECK(p.team[1].names.size() == 2 && p.team[1].names[0] == "nory");
+	CHECK(approx(p.team[1].tolerance, 2.f) && approx(p.team[1].perGoal, 0.2f) && approx(p.team[1].timeWeight, 0.5f) && p.team[1].seed == 123456789012ull);
+	Profile cleared;
+	CHECK(parse(Json::parse(R"({"cmd":"forfeit-profile","match":7,"teams":{}})"), &cleared, nullptr) && !cleared.any());
+	CHECK(parse(Json::parse(R"({"cmd":"forfeit-profile","teams":{"blue":{"perGoal":5,"timeWeight":-1}}})"), &cleared, nullptr));
+	CHECK(cleared.team[0].on && cleared.team[0].perGoal == 1.f && cleared.team[0].timeWeight == 0.f && cleared.match == -1);
+	CHECK(!parse(Json::parse(R"({"cmd":"forfeit-profile"})"), &cleared, &why) && !why.empty());
+	CHECK(!parse(Json::parse(R"({"cmd":"forfeit-profile","teams":{"orange":"yes"}})"), &cleared, nullptr));
+	// the user may give up: "you" with the names (the user first), no dice for blue
+	Profile you;
+	CHECK(parse(Json::parse(R"({"cmd":"forfeit-profile","match":9,"teams":{"orange":null},"you":{"names":["Me","Mate"]}})"), &you, nullptr));
+	CHECK(you.you && you.any() && !you.team[0].on && you.youNames.size() == 2 && you.youNames[0] == "Me");
+	CHECK(chance(5, you.team[0], 1.f) == 0.f);
+	CHECK(youLine(1, true) == "Du gibst auf" && youLine(2, false) == "Your team forfeits" && !offerLine(true).empty());
+	CHECK(!p.you);  // no "you": the user can not give up
+
+	// how much of the match is played
+	CHECK(approx(elapsedFraction(150.f, 150.f, false), 0.5f) && elapsedFraction(300.f, 0.f, true) == 1.f && elapsedFraction(0.f, 0.f, false) == 0.f);
+	// the chance: from `tolerance` goals behind, more per goal and later
+	const Team& o = p.team[1];
+	CHECK(chance(0, o, 1.f) == 0.f && chance(-2, o, 1.f) == 0.f);   // not behind
+	CHECK(chance(1, o, 1.f) == 0.f);                                 // (1 - 2 + 1) = 0: not yet
+	CHECK(approx(chance(2, o, 0.f), 0.2f) && approx(chance(2, o, 0.5f), 0.25f) && approx(chance(3, o, 1.f), 0.6f));
+	CHECK(chance(9, o, 1.f) == kMaxChance);                          // never certain
+	CHECK(chance(5, p.team[0], 1.f) == 0.f);                         // no profile: never
+	// the dice: the same for the same seed and roll, in [0, 1), about even
+	CHECK(roll(42, 0) == roll(42, 0) && roll(42, 0) != roll(42, 1) && roll(42, 0) != roll(43, 0));
+	double sum = 0, lo = 1, hi = 0;
+	for (int i = 0; i < 20000; i++) {
+		double r = roll(o.seed, i);
+		sum += r, lo = std::min(lo, r), hi = std::max(hi, r);
+	}
+	CHECK(lo >= 0.0 && hi < 1.0 && std::fabs(sum / 20000 - 0.5) < 0.01);
+	int under = 0;  // a chance of 0.25 comes up about a quarter of the time
+	for (int i = 0; i < 20000; i++) under += roll(99, i) < 0.25 ? 1 : 0;
+	CHECK(std::abs(under - 5000) < 300);
+	// the notice's words
+	Team one;
+	one.names = {"nory"};
+	CHECK(giveUpLine(one, 1, true) == "nory gibt auf" && giveUpLine(one, 1, false) == "nory forfeits");
+	CHECK(giveUpLine(o, 1, true) == "Team Orange gibt auf" && giveUpLine(o, 0, false) == "Team Blue forfeits");
+	CHECK(voteLine(1, 1, 2, true) == "Team Orange: Aufgabe 1/2" && voteLine(0, 2, 3, false) == "Team Blue: forfeit 2/3");
+}
+
+static void testKickoff() {
+	using namespace kickoff;
+	std::string err, why;
+	Json c = Json::parse(R"({"v":1,"kind":"rlcareercore-command","at":1,"cmd":"hold-kickoff","match":12,"on":true,"release":"focus+input","timeout":300})", &err);
+	CHECK(err.empty() && validCommand(c, nullptr));
+	Hold h;
+	CHECK(parse(c, &h, &why) && why.empty());
+	CHECK(h.on && h.match == 12 && h.release == "focus+input" && h.timeoutS == 300 && h.lang == -1);
+	CHECK(parse(Json::parse(R"({"cmd":"hold-kickoff","match":12,"on":false})"), &h, &why) && !h.on && h.match == 12);
+	CHECK(!parse(Json::parse(R"({"cmd":"hold-kickoff","match":12})"), &h, &why) && !why.empty());  // on is required
+	why.clear();
+	CHECK(parse(Json::parse(R"({"cmd":"hold-kickoff","on":true,"timeout":1,"release":"input","lang":"en"})"), &h, &why));
+	CHECK(h.timeoutS == kMinTimeoutS && h.release == "focus+input" && !why.empty() && h.lang == 0 && h.match == -1);
+	CHECK(parse(Json::parse(R"({"cmd":"hold-kickoff","on":true,"timeout":99999,"lang":"de"})"), &h, &why) && h.timeoutS == kMaxTimeoutS && h.lang == 1);
+	CHECK(parse(Json::parse(R"({"cmd":"hold-kickoff","on":true})"), &h, &why) && h.timeoutS == kDefaultTimeoutS);
+	// the words (German with "ss", never the sharp s)
+	CHECK(readyLine(true) == "Bereit? Drück eine Taste" && readyLine(false) == "Ready? Press any button");
+	CHECK(startsInLine(272, true) == "Startet von selbst in 4:32" && startsInLine(5, false) == "Starts by itself in 0:05");
+	CHECK(startsInLine(-3, false) == "Starts by itself in 0:00");
+	// when a press counts
+	PressWatch w;
+	std::vector<bool> none(8, false), alt = none, key = none, both = none;
+	alt[0] = true;
+	key[3] = true;
+	both[0] = both[3] = true;
+	CHECK(!w.update(false, 0, key));      // not in front: nothing counts
+	CHECK(!w.update(true, 100, alt));     // Alt+Tab brought it in front, Alt still held
+	CHECK(!w.update(true, 200, both));    // a press in the first 0.3 s: the click or the switch
+	CHECK(!w.settled(399) && w.settled(400));
+	CHECK(!w.update(true, 450, both));    // held from before: no new press
+	CHECK(!w.update(true, 500, none));
+	CHECK(w.update(true, 550, key));      // down now: ready
+	CHECK(!w.update(true, 600, key));     // still held: once
+	CHECK(!w.update(false, 700, none) && !w.settled(700));
+	CHECK(!w.update(true, 800, none) && !w.update(true, 900, key));  // back in front: settles again first
+	CHECK(!w.update(true, 1150, none) && w.update(true, 1200, key));
+	w.reset();
+	CHECK(!w.update(true, 5000, key) && !w.update(true, 5400, key));  // first frame only reads
+}
+
+static void testNotices() {
+	using namespace notices;
+	// the command: one of eight spots, an unknown or missing one is top centre (and said)
+	std::string err, why;
+	Json c = Json::parse(R"({"v":1,"kind":"rlcareercore-command","at":1,"cmd":"notices","position":"bottom-right"})", &err);
+	CHECK(err.empty() && validCommand(c, nullptr));
+	CHECK(parse(c, &why) == Pos::BottomRight && why.empty());
+	CHECK(parse(Json::parse(R"({"cmd":"notices","position":"top-center"})"), &why) == Pos::TopCenter && why.empty());
+	CHECK(parse(Json::parse(R"({"cmd":"notices","position":"middle-center"})"), &why) == kDefault && !why.empty());
+	why.clear();
+	CHECK(parse(Json::parse(R"({"cmd":"notices","position":3})"), &why) == Pos::TopCenter && !why.empty());
+	why.clear();
+	CHECK(parse(Json::parse(R"({"cmd":"notices"})"), &why) == Pos::TopCenter && !why.empty());
+	CHECK(kDefault == Pos::TopCenter && std::string(name(kDefault)) == "top-center");
+	const char* all[] = {"top-left", "top-center", "top-right", "middle-left", "middle-right", "bottom-left", "bottom-center", "bottom-right"};
+	for (int i = 0; i < kPositions; i++) {
+		Pos p = Pos::TopCenter;
+		CHECK(fromName(all[i], &p) && static_cast<int>(p) == i && std::string(name(p)) == all[i]);
+	}
+	Pos keep = Pos::BottomLeft;
+	CHECK(!fromName("center", &keep) && !fromName("", &keep) && !fromName("Top-Left", &keep) && keep == Pos::BottomLeft);
+	CHECK(align(Pos::TopLeft) == -1 && align(Pos::MiddleLeft) == -1 && align(Pos::BottomLeft) == -1);
+	CHECK(align(Pos::TopRight) == 1 && align(Pos::MiddleRight) == 1 && align(Pos::BottomRight) == 1);
+	CHECK(align(Pos::TopCenter) == 0 && align(Pos::BottomCenter) == 0);
+
+	// top centre: centred, just under the scoreboard, the same share of the height at 1080p, 1440p and 4K
+	Spot s = place(Pos::TopCenter, 1920, 1080, 400, 120);
+	CHECK(s.x == 760 && s.y == 124);
+	const float heights[] = {1080.f, 1440.f, 2160.f};
+	for (float h : heights) {
+		const float w = h * 16.f / 9.f;
+		Spot t = place(Pos::TopCenter, w, h, 400.f * h / 1080.f, 120.f * h / 1080.f);
+		CHECK(t.y == std::round(h * kUnderScoreboard) && t.y / h > 0.1f && t.y / h < 0.13f);
+		CHECK(std::fabs(t.x + 200.f * h / 1080.f - w * 0.5f) <= 1.f);
+	}
+	CHECK(place(Pos::TopCenter, 2560, 1080, 400, 120).x == 1080);  // 21:9: still the middle
+	// the other spots: a little off the edges; bottom right above the boost meter
+	s = place(Pos::TopLeft, 1920, 1080, 400, 120);
+	CHECK(s.x == 38 && s.y == 38);
+	s = place(Pos::TopRight, 1920, 1080, 400, 120);
+	CHECK(s.x == 1482 && s.y == 38);
+	s = place(Pos::MiddleLeft, 1920, 1080, 400, 120);
+	CHECK(s.x == 38 && s.y == 480);
+	s = place(Pos::MiddleRight, 1920, 1080, 400, 120);
+	CHECK(s.x == 1482 && s.y == 480);
+	s = place(Pos::BottomLeft, 1920, 1080, 400, 120);
+	CHECK(s.x == 38 && s.y == 922);
+	s = place(Pos::BottomCenter, 1920, 1080, 400, 120);
+	CHECK(s.x == 760 && s.y == 922);
+	s = place(Pos::BottomRight, 1920, 1080, 400, 120);
+	CHECK(s.x == 1482 && s.y == 636 && s.y + 120 <= 1080 * (1.f - kAboveBoost) + 1);
+	// two at once: the second under the first (above it at the bottom)
+	CHECK(gap(1080) == 13);
+	CHECK(place(Pos::TopCenter, 1920, 1080, 400, 120, 133).y == 257);
+	CHECK(place(Pos::BottomCenter, 1920, 1080, 400, 120, 133).y == 789);
+	CHECK(place(Pos::MiddleRight, 1920, 1080, 400, 120, 133).y == 613);
+	// never off the screen
+	s = place(Pos::TopRight, 300, 200, 400, 50);
+	CHECK(s.x == 0 && s.y >= 0);
+	s = place(Pos::BottomCenter, 1920, 1080, 400, 120, 5000);
+	CHECK(s.y == 0);
+	s = place(Pos::TopCenter, 1920, 1080, 400, 120, 5000);
+	CHECK(s.y == 960);
+	s = place(Pos::TopLeft, 0, 0, 0, 0);
+	CHECK(s.x == 0 && s.y == 0);
+}
+
+static void testBinds() {
+	using namespace binds;
+	// what is on the 8 keys before the hub takes them (as in a real binds.cfg) and what the hub puts there
+	Binds user = {{"XboxTypeS_DPad_Up", "default_up"},     {"XboxTypeS_DPad_Down", "default_down"}, {"XboxTypeS_DPad_Left", "default_left;"},
+	              {"XboxTypeS_DPad_Right", "default_right;"}, {"One", "default_down"},                {"Two", "default_left"},
+	              {"Three", "default_right"},                  {"Four", "default_up"}};
+	Binds hub = {{"XboxTypeS_DPad_Up", "rlcareer_tactic up"},
+	             {"XboxTypeS_DPad_Down", "rlcareer_tactic down"},
+	             {"XboxTypeS_DPad_Left", "rlcareer_talk next; rlcareer_kickoff left"},
+	             {"XboxTypeS_DPad_Right", "rlcareer_talk motivate; rlcareer_kickoff right;"},
+	             {"One", "rlcareer_tactic up"},
+	             {"Two", "rlcareer_tactic down"},
+	             {"Three", "rlcareer_talk motivate; rlcareer_kickoff left"},
+	             {"Four", "rlcareer_talk next; rlcareer_kickoff right"}};
+	CHECK(hubKeys().size() == 8 && isHubKey("One") && !isHubKey("F5"));
+	CHECK(!hubHolds(user) && hubHolds(hub));
+	CHECK(isCareerBind("rlcareer_kickoff left") && !isCareerBind("togglemenu rlcareermode") && !isCareerBind(""));
+	// an action takes the hub's D-pad bind (with its team talk), else the plain command
+	CHECK(actionCommand(TacticUp, hub) == "rlcareer_tactic up");
+	CHECK(actionCommand(KickoffRight, hub) == "rlcareer_talk motivate; rlcareer_kickoff right");
+	CHECK(actionCommand(KickoffLeft, user) == "rlcareer_kickoff left" && actionCommand(TacticDown, {}) == "rlcareer_tactic down");
+
+	// the command from the core
+	std::string why;
+	Config c;
+	CHECK(parse(Json::parse(R"({"cmd":"match-binds","mode":"own","keys":{"tacticUp":"XboxTypeS_LeftThumbStick","tacticDown":"F5","kickoffLeft":"","kickoffRight":"Six"}})"), &c, &why));
+	CHECK(c.mode == "own" && c.key[TacticUp] == "XboxTypeS_LeftThumbStick" && c.key[TacticDown] == "F5" && c.key[KickoffLeft].empty() && c.key[KickoffRight] == "Six");
+	Config back;
+	CHECK(parse(toJson(c), &back, &why) && back.key[KickoffRight] == "Six");
+	CHECK(!parse(Json::parse(R"({"mode":"mine","keys":{}})"), &c, &why) && !why.empty());
+	CHECK(!parse(Json::parse(R"({"mode":"own","keys":{"tacticUp":"F5; quit"}})"), &c, &why));
+	CHECK(parse(Json::parse(R"({"mode":"off"})"), &c, &why) && c.mode == "off" && c.key[0].empty());
+
+	// "hub": nothing changes
+	Config hubMode;
+	CHECK(planMatch(hubMode, user, hub).set.empty());
+
+	// "off": the 8 keys back to yours, nothing else; after the match nothing more to do (the hub puts back the same)
+	Config off;
+	off.mode = "off";
+	Plan p = planMatch(off, user, hub);
+	CHECK(p.set.size() == 8 && p.ours == user && p.restore == user);
+	Binds after = hub;
+	for (auto& kv : p.set) after[kv.first] = kv.second;
+	CHECK(after == user && !hubHolds(after));
+	CHECK(planRestore(p.restore, p.ours, after).empty());
+
+	// "own": your keys carry the career's commands, the 8 keys yours again
+	Config own;
+	own.mode = "own";
+	own.key[TacticUp] = "XboxTypeS_LeftThumbStick";
+	own.key[TacticDown] = "F5";
+	own.key[KickoffLeft] = "F7";
+	own.key[KickoffRight] = "F7";  // two on one key: both
+	Binds now = hub;
+	now["XboxTypeS_LeftThumbStick"] = "";
+	now["F5"] = "my_macro";
+	now["F7"] = "";
+	p = planMatch(own, user, now);
+	CHECK(p.set.size() == 8 + 3);
+	CHECK(p.ours["XboxTypeS_LeftThumbStick"] == "rlcareer_tactic up" && p.ours["F5"] == "rlcareer_tactic down");
+	CHECK(p.ours["F7"] == "rlcareer_talk next; rlcareer_kickoff left; rlcareer_talk motivate; rlcareer_kickoff right");
+	CHECK(p.restore["F5"] == "my_macro" && p.restore["XboxTypeS_LeftThumbStick"].empty() && p.restore["One"] == "default_down");
+	CHECK(!p.notes.empty());  // F7 carries two
+	for (auto& kv : p.set) now[kv.first] = kv.second;
+	// the hub sets its keys again mid-match: only those change again, the first "before" stays
+	Binds again = now;
+	for (auto& kv : hub) again[kv.first] = kv.second;
+	Plan p2 = planMatch(own, user, again, p.restore);
+	CHECK(p2.set.size() == 8 && p2.restore["F5"] == "my_macro");
+	// full time: the hub put its keys back itself; ours go back, the unbound one is unbound again
+	Binds end = now;
+	for (auto& kv : user) end[kv.first] = kv.second;
+	auto r = planRestore(p.restore, p.ours, end);
+	CHECK(r.size() == 3);
+	Binds done = end;
+	for (auto& kv : r) done[kv.first] = kv.second;
+	CHECK(done["F5"] == "my_macro" && done["XboxTypeS_LeftThumbStick"].empty() && done["F7"].empty() && done["One"] == "default_down");
+	// a key you bound again yourself during the match stays as you made it
+	end["F5"] = "something_new";
+	std::vector<std::string> notes;
+	r = planRestore(p.restore, p.ours, end, &notes);
+	CHECK(r.size() == 2 && notes.size() == 1);
+	// the hub never put its keys back (a crash): they get yours
+	Binds crashed = now;
+	for (auto& kv : hub) crashed[kv.first] = kv.second;
+	r = planRestore(p.restore, p.ours, crashed);
+	CHECK(r.size() == 8 + 3);
+
+	// a hub key chosen for an action: it carries only that
+	Config onHub;
+	onHub.mode = "own";
+	onHub.key[TacticUp] = "One";
+	p = planMatch(onHub, user, hub);
+	CHECK(p.ours["One"] == "rlcareer_tactic up" && p.restore["One"] == "default_down" && p.set.size() == 7);
+	// your binds from before are not known: the hub's keys stay, the chosen keys still work
+	p = planMatch(own, {}, now);
+	CHECK(!p.ours.count("One") && p.ours.count("F5") && !p.notes.empty());
+}
+
+int main(int argc, char** argv) {
+	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
+		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
+		return 0;
+	}
+	testCode();
+	testJson();
+	testPreset();
+	testProtocol();
+	testCatalog();
+	testStage();
+	testForfeit();
+	testKickoff();
+	testNotices();
+	testBinds();
+	{
+		auto b = parseMenuBinds("bind F2 \"togglemenu settings\"\n  bind F6 \"togglemenu console2; \"\r\nbind W \"togglemenu x\"\nbind F3 \"say hi\"\nbind F13 \"togglemenu y\"\n");
+		CHECK(b.size() == 2 && b[0].vk == 0x71 && b[0].command == "togglemenu settings" && b[1].vk == 0x75 && b[1].command == "togglemenu console2");
+		CHECK(parseMenuBinds("").size() == 2);  // no file: BakkesMod's defaults
+	}
+	std::printf("rlcc_selftest: %d passed, %d failed\n", passed, failed);
+	return failed ? 1 : 0;
+}

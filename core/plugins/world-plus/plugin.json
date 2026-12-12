@@ -1,0 +1,142 @@
+{
+  "id": "world-plus",
+  "name": "Welt erweitern",
+  "version": "0.1.0",
+  "description": {
+    "de": "Bringt die ganze Szene ins Spiel: vollständige Orgs, Spieler mit Bildern und Y-Profilen, korrigierte Kader und Logos, aus Packs wie Liquipedia. Eigene Packs (Fussballer, Fortnite-Pros, Creator) legst du einfach in einen Ordner.",
+    "en": "Brings the whole scene into the game: complete orgs, players with pictures and Y profiles, corrected rosters and logos, from packs such as Liquipedia. Own packs (footballers, Fortnite pros, creators) just go into a folder."
+  },
+  "features": [
+    { "de": "Neue Karriere: Orgs und Kader des Spiels aus den Packs korrigiert (Kader, Logo, Farben, Coach, ob es die Org noch gibt)", "en": "New career: the game's orgs and rosters corrected from the packs (roster, logo, colours, coach, whether the org still exists)" },
+    { "de": "Mehr Orgs pro Region (bis 32) und viele vereinslose Spieler, keine neuen Regionen", "en": "More orgs per region (up to 32) and many free agents, no new regions" },
+    { "de": "Content Creator raus aus den Profi-Kadern", "en": "Content creators off the pro rosters" },
+    { "de": "Faire Qualifikation für die Opens, wenn eine Region mehr als 16 Orgs hat", "en": "A fair qualifier for the opens when a region has more than 16 orgs" },
+    { "de": "Wertungen nachvollziehbar aus Team-Niveau, Resultaten und Alter, auf der Skala des Spiels", "en": "Ratings worked out from team level, results and age, on the game's own scale" },
+    { "de": "Logos und Fotos mit freier Lizenz, sonst Platzhalter; Y-Handles der Spieler und Orgs", "en": "Logos and photos with a free licence, else placeholders; Y handles of players and orgs" },
+    { "de": "Kategorien einzeln wählbar: aktive Pros, Legenden, Creator, Fortnite-Pros, Fussballer, eigene Packs", "en": "Categories one by one: active pros, legends, creators, Fortnite pros, footballers, own packs" },
+    { "de": "Packs im Ordner data\\world-plus, mit klaren Fehlermeldungen", "en": "Packs in the folder data\\world-plus, with clear error messages" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": false,
+  "provides": ["world-plus"],
+  "settings": [
+    {
+      "key": "mode",
+      "type": "select",
+      "default": "expand",
+      "section": "World plus",
+      "label": { "de": "Was die Packs tun", "en": "What the packs do" },
+      "description": {
+        "de": "Gilt für neue Karrieren. «Nur korrigieren» repariert die Welt des Spiels (Kader, Logos, Orgs, die es nicht mehr gibt) und fügt nichts hinzu.",
+        "en": "For new careers. \"Only correct\" repairs the game's world (rosters, logos, orgs that no longer exist) and adds nothing."
+      },
+      "options": [
+        { "value": "expand", "label": { "de": "Korrigieren und erweitern", "en": "Correct and expand" } },
+        { "value": "fix", "label": { "de": "Nur korrigieren", "en": "Only correct" } }
+      ]
+    },
+    { "key": "cat.rl-active", "type": "boolean", "default": true, "hidden": true, "section": "Categories", "label": { "de": "Echte RL-Pros (aktiv)", "en": "Real RL pros (active)" } },
+    { "key": "cat.rl-legends", "type": "boolean", "default": false, "hidden": true, "section": "Categories", "label": { "de": "RL-Pros (inaktiv/Legenden)", "en": "RL pros (inactive/legends)" } },
+    { "key": "cat.creators", "type": "boolean", "default": false, "hidden": true, "section": "Categories", "label": { "de": "Content Creator", "en": "Content creators" } },
+    { "key": "cat.fortnite", "type": "boolean", "default": false, "hidden": true, "section": "Categories", "label": { "de": "Fortnite-Pros", "en": "Fortnite pros" } },
+    { "key": "cat.football", "type": "boolean", "default": false, "hidden": true, "section": "Categories", "label": { "de": "Fussballer", "en": "Footballers" } },
+    { "key": "cat.custom", "type": "boolean", "default": true, "hidden": true, "section": "Categories", "label": { "de": "Eigene Packs", "en": "Own packs" } },
+    {
+      "key": "maxPerRegion",
+      "type": "number",
+      "min": 16,
+      "max": 32,
+      "step": 1,
+      "default": 24,
+      "section": "World plus",
+      "label": { "de": "Orgs pro Region höchstens", "en": "Orgs per region at most" },
+      "description": { "de": "Das Spiel hat 16. Mehr Orgs spielen eine Qualifikation für die Opens.", "en": "The game has 16. More orgs play a qualifier for the opens." }
+    },
+    {
+      "key": "freeAgents",
+      "type": "boolean",
+      "default": true,
+      "section": "World plus",
+      "label": { "de": "Vereinslose Spieler aus den Packs", "en": "Free agents from the packs" }
+    },
+    {
+      "key": "maxFreeAgents",
+      "type": "number",
+      "min": 0,
+      "max": 2000,
+      "step": 50,
+      "default": 400,
+      "section": "World plus",
+      "label": { "de": "Vereinslose Spieler höchstens", "en": "Free agents at most" },
+      "description": { "de": "Die besten zuerst. Viele Spieler machen Speicherstände grösser.", "en": "The best first. Many players make saves bigger." }
+    },
+    {
+      "key": "removeCreators",
+      "type": "boolean",
+      "default": true,
+      "section": "World plus",
+      "label": { "de": "Content Creator aus Profi-Kadern nehmen", "en": "Take content creators off pro rosters" }
+    },
+    {
+      "key": "dropped",
+      "type": "select",
+      "default": "free",
+      "section": "World plus",
+      "label": { "de": "Spieler, die nicht mehr im Kader stehen", "en": "Players who are no longer on a roster" },
+      "options": [
+        { "value": "free", "label": { "de": "Bleiben als Vereinslose", "en": "Stay as free agents" } },
+        { "value": "remove", "label": { "de": "Verschwinden", "en": "Leave the world" } }
+      ]
+    },
+    {
+      "key": "respectWorlds",
+      "type": "boolean",
+      "default": true,
+      "section": "World plus",
+      "label": { "de": "Clubs aus eigenen Welten nicht anfassen", "en": "Leave clubs of your own worlds alone" },
+      "description": { "de": "Clubs, die du im Welt-Editor des Spiels geändert hast, bleiben genau so.", "en": "Clubs you changed in the game's world editor stay exactly as they are." }
+    },
+    {
+      "key": "qualifierSlots",
+      "type": "number",
+      "min": 2,
+      "max": 8,
+      "step": 1,
+      "default": 4,
+      "section": "Events",
+      "label": { "de": "Qualifikationsplätze pro Open", "en": "Qualifier places per open" },
+      "description": {
+        "de": "Bei mehr als 16 Orgs: die besten 16 minus diese Zahl nach Punkten sind dabei, der Rest spielt um diese Plätze (Stärke, +3 pro verpasstem Open in Folge, etwas Glück). Dein Club ist immer dabei.",
+        "en": "With more than 16 orgs: the best 16 minus this number by points are in, the rest play for these places (strength, +3 for each open missed in a row, some luck). Your club always plays."
+      }
+    },
+    {
+      "key": "photos",
+      "type": "boolean",
+      "default": true,
+      "section": "Pictures and Y",
+      "label": { "de": "Logos und Fotos der Packs", "en": "Logos and photos of the packs" },
+      "description": { "de": "Nur Bilder mit freier Lizenz; sonst Platzhalter.", "en": "Only pictures with a free licence; else placeholders." }
+    },
+    {
+      "key": "yProfiles",
+      "type": "boolean",
+      "default": true,
+      "section": "Pictures and Y",
+      "label": { "de": "Y-Handles aus den Packs", "en": "Y handles from the packs" }
+    },
+    {
+      "key": "staffNames",
+      "type": "boolean",
+      "default": true,
+      "section": "Pictures and Y",
+      "label": { "de": "Coaches und Staff aus den Packs", "en": "Coaches and staff from the packs" }
+    }
+  ]
+}

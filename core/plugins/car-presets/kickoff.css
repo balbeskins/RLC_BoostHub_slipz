@@ -1,0 +1,104 @@
+/* Car presets: the "My car" row on Kick Off's match preview (the game's screen, in the career-ui look) */
+#app .pm.ko .cp-ko-row {
+  align-items: center;
+}
+#app .pm.ko .cp-ko-row > span:first-child {
+  color: #e5b453;
+  font-weight: 700;
+  opacity: 1;
+}
+#app .pm.ko .cp-ko-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  opacity: 1 !important;
+}
+#app .pm.ko .cp-ko-pick b {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f3f3f5;
+}
+#app .pm.ko .cp-ko-arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #c9ccd3;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+#app .pm.ko .cp-ko-arrow:hover,
+#app .pm.ko .cp-ko-arrow.rlc-gp-focus {
+  border-color: #e5b453;
+  color: #e5b453;
+  outline: none;
+}
+#app .pm.ko .cp-ko-arrow[disabled] {
+  opacity: 0.35;
+  cursor: default;
+}
+#app .pm.ko .cp-ko-sub {
+  margin: -2px 0 8px;
+  color: #8d9098;
+  font-size: 12px;
+  line-height: 1.35;
+}
+#app .pm.ko .cp-ko-car {
+  display: none;
+  margin: 0 0 6px;
+}
+#app .pm.ko .cp-ko-car.on {
+  display: block;
+}
+#app .pm.ko .cp-ko-img {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 2 / 1;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+/* the match preview of a career game: "Your car" under the match details (career-ui's panel) */
+#office-root .cu-mp-info .cp-mp-car {
+  margin-top: 14px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+#office-root .cp-mp-h {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+#office-root .cp-mp-h span {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #e5b453;
+  font-size: 14px;
+  font-weight: 650;
+}
+#office-root .cp-mp-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: contain;
+  margin: 6px 0 2px;
+}
+#office-root .cp-mp-sum {
+  color: #a3a6ad;
+  font-size: 13px;
+  line-height: 1.4;
+}

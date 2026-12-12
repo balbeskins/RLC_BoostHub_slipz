@@ -1,0 +1,55 @@
+# dependencies and build output
+node_modules/
+dist/
+out/
+bakkesmod/build/
+bakkesmod/build-*/
+bakkesmod/out/
+bakkesmod/third_party/
+bakkesmod/CMakeUserPresets.json
+.vs/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+
+# Python
+__pycache__/
+*.pyc
+
+# caches, logs
+.liquipedia-cache/
+*.log
+logs/
+
+# local data: saves, settings, backups, a local install (never public)
+/data/
+/saves/
+/backups/
+/game/
+*.local.json
+.env
+.env.*
+
+# editor, OS and assistant files
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# scratch
+*.tmp
+*.bak
+*.orig
+scratch/
+tmp/
+/shot*.png
+
+# rendered videos (made with media/*/render.js)
+media/**/*.mp4
+media/**/*.wav
+media/**/*.tmp.mp4
+media/**/x264pass*

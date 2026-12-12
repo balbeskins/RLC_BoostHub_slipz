@@ -1,0 +1,609 @@
+"use strict";
+
+/**
+ * Car presets (main process): Rocket League itself, through BoostHub's own BakkesMod plugin.
+ *
+ *  - installs the plugin into BakkesMod while Rocket League is closed (bm-install.js), or takes it out again
+ *    when "Editor in Rocket League" is switched off
+ *  - reads the game's item list the plugin writes (bm-items.js): exact pictures, every item
+ *  - live: what you look at in the hub's editor shows on your real car in freeplay
+ *  - "Edit in game": opens the editor inside Rocket League; presets saved there come back into the career
+ *  - makes the item pictures the in-game editor shows (thumbs-worker.js, in the background)
+ *
+ * Files only (bm-link.js): no RCON, no ports. The plugin reads its inbox about 5 times a second.
+ */
+
+const fs = require("fs");
+const path = require("path");
+const link = require("./bm-link");
+const bmItems = require("./bm-items");
+const bmInstall = require("./bm-install");
+const model = require("./model");
+const matchBinds = require("./match-binds");
+const notices = require("./notices");
+
+/**
+ * @param {any} ctx the plugin's ctx
+ * @param {{ game: Function, call: Function, isCareer: Function, dataOf: Function, setData: Function, view: Function,
+ *           cookedDir: Function, packageKey: Function, cat: Function }} api main.js's helpers
+ */
+module.exports = function bakkes(ctx, api) {
+  const log = ctx.log;
+  const { game, call, isCareer, dataOf, setData, view, cookedDir, packageKey, cat } = api;
+  const DLL_SRC = path.join(__dirname, "bakkesmod", bmInstall.DLL);
+  const enabled = () => ctx.settings.get("inGame") !== false;
+  const liveAllowed = () => enabled() && ctx.settings.get("live") !== false;
+  const timers = [];
+  const every = (ms, fn) => {
+    const t = setInterval(() => {
+      try {
+        fn();
+      } catch (e) {
+        log.warn("BakkesMod link:", e);
+      }
+    }, ms);
+    if (t.unref) t.unref();
+    timers.push(t);
+  };
+
+  function bmDir() {
+    const d = call("bmDir");
+    return typeof d === "string" && d ? d : null;
+  }
+  function files() {
+    const d = bmDir();
+    return d ? link.paths(d) : null;
+  }
+  function installed() {
+    const d = bmDir();
+    if (!d) return { bm: false, dll: false, line: false, same: false };
+    return bmInstall.state({ bmDir: d, dll: DLL_SRC });
+  }
+  const lang = () => (String(ctx.game.language() || "").toLowerCase().startsWith("de") ? "de" : "en");
+  const careerKey = () => String(game("saveId") || "");
+  const careerName = () => String(game("saveName") || game("saveId") || "");
+
+  // ---------------------------------------------------------------- the game's item list (items.json)
+
+  let itemsIdx = null;
+  let itemsStamp = "";
+  let itemsChecked = 0;
+  /** the index of items.json, read again when the file changes (looked at every 2 s at most) */
+  function items() {
+    const now = Date.now();
+    if (now - itemsChecked < 2000) return itemsIdx;
+    itemsChecked = now;
+    const f = files();
+    if (!f) return itemsIdx;
+    let st = null;
+    try {
+      st = fs.statSync(f.items);
+    } catch (e) {
+      st = null;
+    }
+    const stamp = st ? `${st.size}:${st.mtimeMs}` : "";
+    if (stamp === itemsStamp) return itemsIdx;
+    itemsStamp = stamp;
+    const j = st ? bmItems.read(f.items) : null;
+    itemsIdx = j ? bmItems.index(j) : null;
+    if (itemsIdx) log.info(`the game's item list: ${itemsIdx.count} products (from our BakkesMod plugin)`);
+    merged = null;
+    if (api.onItems) api.onItems(itemsIdx);
+    return itemsIdx;
+  }
+
+  let merged = null;
+  let mergedFrom = null;
+  /** the hub's lists with what only the game's list knows */
+  function lists(hubLists) {
+    const idx = items();
+    if (!idx) return hubLists;
+    if (merged && mergedFrom === hubLists) return merged;
+    const m = bmItems.merge(hubLists, idx);
+    if (m.added) log.info(`${m.added} item(s) the hub's list does not know were added from the game's list`);
+    merged = m.lists;
+    mergedFrom = hubLists;
+    return merged;
+  }
+  let finderFor = null;
+  let finderLists = null;
+  /** an item only the game's list knows: [id, name, body?] */
+  function find(list, id) {
+    const idx = items();
+    if (!idx) return null;
+    if (!finderFor || finderLists !== idx) {
+      finderFor = bmItems.finder(idx.lists);
+      finderLists = idx;
+    }
+    return finderFor(list, id);
+  }
+  /** the exact picture package of an item, or null */
+  const thumbOf = (id) => {
+    const idx = items();
+    return idx ? idx.thumb(id) : null;
+  };
+
+  // ---------------------------------------------------------------- installing the plugin
+
+  let saidInstall = "";
+  const sayOnce = (msg) => {
+    if (msg !== saidInstall) log.info(msg);
+    saidInstall = msg;
+  };
+
+  async function rlRunning() {
+    const fn = game("isProcessRunning");
+    if (typeof fn !== "function") return null;
+    try {
+      const r = await fn("RocketLeague.exe", { unknownOnError: true });
+      return r === true ? true : r === false ? false : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  let installing = false;
+  /** the last install attempt, for the setup wizard: { ok, changed, why, at } */
+  let lastInstall = null;
+  async function ensureInstalled() {
+    if (installing) return;
+    const dir = bmDir();
+    if (!dir) return;
+    const st = installed();
+    if (!st.bm) return sayOnce("BakkesMod plugin: BakkesMod was not found yet");
+    const want = enabled();
+    if (want && !fs.existsSync(DLL_SRC)) return sayOnce(`BakkesMod plugin: ${DLL_SRC} is missing (build it with scripts\\build-bakkesmod.cmd)`);
+    const needed = want ? !st.same || !st.line : st.dll || st.line;
+    if (!needed) return;
+    const f = files();
+    // the plugin answering means Rocket League runs: BakkesMod holds the DLL, wait until it is closed
+    if (f && link.readStatus(f).alive) return sayOnce("BakkesMod plugin: waiting until Rocket League is closed to " + (want ? "install" : "remove") + " it");
+    installing = true;
+    try {
+      const running = await rlRunning();
+      const r = want ? bmInstall.install({ bmDir: dir, dll: DLL_SRC, running }) : bmInstall.uninstall({ bmDir: dir, running });
+      lastInstall = { ok: r.ok, changed: r.changed, why: r.why || null, at: Date.now() };
+      if (r.ok && r.changed) {
+        saidInstall = "";
+        log.info(`BakkesMod plugin ${want ? "installed" : "removed"}: ${r.actions.join("; ")}`);
+      } else if (!r.ok) sayOnce(`BakkesMod plugin not ${want ? "installed" : "removed"} yet: ${r.why}`);
+    } catch (e) {
+      lastInstall = { ok: false, changed: false, why: String((e && e.message) || e), at: Date.now() };
+      log.warn("BakkesMod plugin: " + ((e && e.message) || e));
+    } finally {
+      installing = false;
+    }
+  }
+
+  // the setup wizard looks at the install and starts it now (same rules: only while Rocket League is closed)
+  const bmPluginState = () => ({ ...installed(), dir: bmDir(), enabled: enabled(), shipped: fs.existsSync(DLL_SRC), alive: !!status().alive, last: lastInstall });
+  if (ctx.services && typeof ctx.services.provide === "function") {
+    ctx.services.provide("bm-plugin", {
+      state: bmPluginState,
+      async installNow() {
+        if (enabled()) await ensureInstalled();
+        return bmPluginState();
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------- the career's presets for the game
+
+  let published = "";
+  /** presets.json: the editor in the game starts from these (also when it is opened with a key there) */
+  function publish(state) {
+    const f = files();
+    if (!f || !isCareer(state) || !installed().dll) return;
+    const d = dataOf(state);
+    const body = { career: careerKey(), careerName: careerName(), lang: lang(), active: d.active, presets: d.presets };
+    const text = JSON.stringify(body);
+    if (text === published) return;
+    try {
+      link.writePresets(f, body);
+      published = text;
+      if (link.readStatus(f).alive) link.send(f, "presets", {});
+    } catch (e) {
+      log.warn("presets.json not written: " + ((e && e.message) || e));
+    }
+  }
+
+  // ---------------------------------------------------------------- events from the game
+
+  function pending() {
+    const d = ctx.data.get();
+    if (!Array.isArray(d.bmPending)) d.bmPending = [];
+    return d.bmPending;
+  }
+
+  /** a preset saved in the editor inside Rocket League: into its career */
+  function importSaved(ev, state) {
+    const preset = ev && ev.preset && typeof ev.preset === "object" ? ev.preset : null;
+    if (!preset) return false;
+    const d = JSON.parse(JSON.stringify(dataOf(state)));
+    let i = Number.isInteger(ev.index) ? ev.index : -1;
+    if (i >= 0 && i < d.presets.length) d.presets[i] = preset;
+    else if (d.presets.length < model.MAX_PRESETS) {
+      d.presets.push(preset);
+      i = d.presets.length - 1;
+    } else {
+      i = 0;
+      d.presets[0] = preset;
+    }
+    setData(state, d);
+    const name = (dataOf(state).presets[i] || {}).name || "";
+    log.info(`preset "${name}" was saved in Rocket League (slot ${i + 1})`);
+    ctx.ui.push("bm", { kind: "saved", index: i, name, view: view(state) });
+    return true;
+  }
+
+  function onEvent(ev) {
+    if (ev.event === "saved") {
+      const state = ctx.game.state();
+      const mine = isCareer(state) && (!ev.career || ev.career === careerKey());
+      if (mine) importSaved(ev, state);
+      else {
+        // another career (or none loaded): kept until that career is loaded
+        const list = pending();
+        list.push(ev);
+        while (list.length > 20) list.shift();
+        ctx.data.save();
+        log.info(`a preset saved in Rocket League waits for its career "${ev.careerName || ev.career || "?"}"`);
+      }
+    } else if (ev.event === "closed") ctx.ui.push("bm", { kind: "closed", saved: !!ev.saved });
+    else if (ev.event === "thumbs") want(Array.isArray(ev.want) ? ev.want : []);
+    else if (ev.event === "items") {
+      itemsChecked = 0;
+      items();
+      feed(true);
+    } else if (ev.event === "refused") ctx.ui.push("bm", { kind: "refused", why: ev.why || "" });
+    else if (ev.event === "forfeit") {
+      // a bot team gave up in the hub's match (the ranked plugin listens); passed on as it came
+      const score = Array.isArray(ev.score) ? ev.score.slice(0, 2).map((n) => Number(n) || 0) : [0, 0];
+      const team = ev.team === "blue" || ev.team === "orange" ? ev.team : "";
+      log.info(`Rocket League: ${team || "?"} gave up in match ${ev.match} at ${score[0]}:${score[1]}`);
+      ctx.events.emit("bm:forfeit", { match: ev.match, team, score, elapsed: Number(ev.elapsed) || 0 });
+    } else if (ev.event === "kickoff-released") {
+      // the held first kickoff of the hub's match goes on: a key or button ("input"), the "timeout", or "failed"
+      const how = typeof ev.how === "string" ? ev.how : "";
+      log.info(`Rocket League: the first kickoff of match ${ev.match} goes on (${how || "?"})`);
+      ctx.events.emit("bm:kickoff-released", { match: ev.match, how });
+    }
+  }
+
+  function poll() {
+    const f = files();
+    if (!f || !fs.existsSync(f.outbox)) return;
+    for (const ev of link.takeEvents(f)) {
+      try {
+        onEvent(ev);
+      } catch (e) {
+        log.warn(`event "${ev.event}" from Rocket League failed:`, e);
+      }
+    }
+  }
+
+  ctx.events.on("game:career-loaded", ({ state }) => {
+    try {
+      const list = pending();
+      const mine = list.filter((ev) => ev.career === careerKey());
+      if (mine.length) {
+        ctx.data.get().bmPending = list.filter((ev) => !mine.includes(ev));
+        for (const ev of mine) importSaved(ev, state);
+        ctx.data.save();
+      }
+      publish(state);
+    } catch (e) {
+      log.warn("presets from Rocket League:", e);
+    }
+  });
+
+  // ---------------------------------------------------------------- live and the editor in the game
+
+  let lastPreview = null;
+  function status() {
+    const f = files();
+    return f ? link.readStatus(f) : { alive: false, where: "none" };
+  }
+
+  /** stop the live look before a career match (the hub's Locker owns the item mod then); waits up to 1.5 s */
+  async function stopForMatch() {
+    const f = files();
+    if (!f) return;
+    const st = link.readStatus(f);
+    if (!st.alive || !((st.live && st.live.on) || (st.editor && st.editor.open))) return;
+    if (lastPreview) fs.rmSync(lastPreview, { force: true });
+    lastPreview = null;
+    link.send(f, "stop", { reason: "career match" });
+    if (st.editor && st.editor.open) link.send(f, "close", {});
+    const until = Date.now() + 1500;
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 100));
+      const now = link.readStatus(f);
+      if (!now.alive || !(now.live && now.live.on)) return;
+    }
+    log.warn("the live look in Rocket League did not confirm its stop before the match");
+  }
+  /** is a live look or the in-game editor on (then the match start waits for stopForMatch) */
+  function busy() {
+    const st = status();
+    return !!(st.alive && ((st.live && st.live.on) || (st.editor && st.editor.open)));
+  }
+
+  ctx.events.on("game:match-starting", () => {
+    if (busy()) stopForMatch().catch(() => {});
+  });
+
+  ctx.actions.register(
+    "bmState",
+    () => {
+      const st = status();
+      const ins = installed();
+      return {
+        enabled: enabled(),
+        liveAllowed: liveAllowed(),
+        bm: ins.bm,
+        installed: ins.dll && ins.line,
+        upToDate: ins.same,
+        shipped: fs.existsSync(DLL_SRC),
+        alive: st.alive,
+        where: st.where || "none",
+        live: st.live || null,
+        editor: st.editor || null,
+        items: (itemsIdx && itemsIdx.count) || 0,
+        thumbs: { made: thumbMade, total: thumbTotal, busy: !!worker },
+      };
+    },
+    { duringMatch: true }
+  );
+
+  ctx.actions.register("live", (p) => {
+    if (!liveAllowed()) return { ok: false, why: "off" };
+    const f = files();
+    const st = f ? link.readStatus(f) : { alive: false };
+    if (!st.alive) return { ok: false, why: "rl" };
+    const preset = model.cleanPreset(p && p.preset, 0, cat());
+    // the newest look wins: one the plugin has not read yet is replaced
+    if (lastPreview) fs.rmSync(lastPreview, { force: true });
+    lastPreview = link.send(f, "preview", { preset, team: p && p.team === "orange" ? "orange" : "blue", lang: lang() });
+    return { ok: true, where: st.where, live: st.live || null };
+  });
+
+  ctx.actions.register("liveStop", () => {
+    const f = files();
+    if (!f || !link.readStatus(f).alive) return { ok: false };
+    if (lastPreview) fs.rmSync(lastPreview, { force: true });
+    lastPreview = null;
+    link.send(f, "stop", { reason: "the hub's editor" });
+    return { ok: true };
+  });
+
+  ctx.actions.register("editInGame", (p) => {
+    const state = ctx.game.state();
+    if (!isCareer(state)) throw new Error("no career loaded");
+    const f = files();
+    const st = f ? link.readStatus(f) : { alive: false };
+    if (!enabled()) return { ok: false, why: "off" };
+    if (!st.alive) return { ok: false, why: "rl" };
+    if (st.where === "online") return { ok: false, why: "online" };
+    const d = dataOf(state);
+    const index = Number.isInteger(p && p.index) && p.index >= 0 && p.index < d.presets.length ? p.index : d.active;
+    published = "";
+    publish(state);
+    link.send(f, "edit", {
+      career: careerKey(),
+      careerName: careerName(),
+      lang: lang(),
+      active: d.active,
+      index,
+      team: p && p.team === "orange" ? "orange" : "blue",
+      presets: d.presets,
+    });
+    return { ok: true, where: st.where };
+  });
+
+  // ---------------------------------------------------------------- the hub's match keys (match-binds.js)
+
+  let bindsSent = "";
+  let bindsPid = null;
+  let bindsWarned = "";
+  /** "Tactic and kickoff keys in career matches" to the plugin: when it changes, and again when Rocket League
+   *  restarted (the plugin keeps it in its own file too, so a match without the hub running still has it) */
+  function sendMatchBinds() {
+    const f = files();
+    if (!f || !enabled()) return;
+    const st = link.readStatus(f);
+    if (!st.alive) return;
+    const cfg = matchBinds.config((k) => ctx.settings.get(k));
+    const text = JSON.stringify(cfg);
+    const pid = st.pid === undefined ? null : st.pid;
+    if (text === bindsSent && pid === bindsPid) return;
+    link.send(f, "match-binds", cfg);
+    bindsSent = text;
+    bindsPid = pid;
+    if (text !== bindsWarned) {
+      bindsWarned = text;
+      log.info(`controls in career matches: ${cfg.mode}${cfg.mode === "own" ? " " + JSON.stringify(cfg.keys) : ""}`);
+      for (const w of matchBinds.warnings(cfg)) {
+        if (w.why === "rl") log.warn(`controls in career matches: ${w.key} (${w.action}) is used by Rocket League too (${w.what.en})`);
+        else if (w.why === "hub") log.warn(`controls in career matches: ${w.key} (${w.action}) is one of the hub's own keys: it carries only that button in the match`);
+        else log.warn(`controls in career matches: ${w.key} carries ${w.with} and ${w.action}`);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- where the match notices show (notices.js)
+
+  let noticesSent = "";
+  let noticesPid = null;
+  let noticesAt = 0;
+  /** "Notices in the match" to the plugin: when it changes, again when Rocket League restarted, and when the
+   *  plugin says another spot (reloaded in the same game: it keeps the spot only in memory) */
+  function sendNotices() {
+    const f = files();
+    if (!f || !enabled()) return;
+    const st = link.readStatus(f);
+    if (!st.alive) return;
+    const cfg = notices.config((k) => ctx.settings.get(k));
+    const text = JSON.stringify(cfg);
+    const pid = st.pid === undefined ? null : st.pid;
+    const now = Date.now();
+    const other = typeof st.notices === "string" && st.notices !== cfg.position && now - noticesAt > 3000;
+    if (text === noticesSent && pid === noticesPid && !other) return;
+    link.send(f, "notices", cfg);
+    if (text !== noticesSent) log.info(`notices in the match: ${cfg.position}`);
+    noticesSent = text;
+    noticesPid = pid;
+    noticesAt = now;
+  }
+
+  // ---------------------------------------------------------------- pictures for the in-game editor
+
+  let worker = null;
+  let workerIdleAt = 0;
+  let thumbMade = 0;
+  let thumbTotal = 0;
+  let swept = false;
+  /** a full pass is running: its result is logged once when the worker runs dry */
+  let sweeping = false;
+  /** pictures that cannot be made from this Rocket League (other encryption, no picture inside): not tried again */
+  const unmakeable = new Set();
+  let fileIdx = null;
+  const thumbsWanted = () => enabled() && ctx.settings.get("thumbs") !== false;
+
+  function cookedFiles() {
+    if (fileIdx) return fileIdx;
+    const dir = cookedDir();
+    if (!dir) return null;
+    try {
+      fileIdx = require("./thumbs").indexFiles(fs.readdirSync(dir));
+    } catch (e) {
+      fileIdx = null;
+    }
+    return fileIdx;
+  }
+
+  function startWorker() {
+    if (worker) return worker;
+    const f = files();
+    const dir = cookedDir();
+    const key = packageKey();
+    if (!f || !dir || !key) return null;
+    let Worker;
+    try {
+      ({ Worker } = require("worker_threads"));
+    } catch (e) {
+      return null;
+    }
+    try {
+      fs.mkdirSync(f.thumbs, { recursive: true });
+      worker = new Worker(path.join(__dirname, "thumbs-worker.js"), { workerData: { cookedDir: dir, key: Buffer.from(key), outDir: f.thumbs, size: 128 } });
+    } catch (e) {
+      log.warn("item pictures for Rocket League: no worker (" + ((e && e.message) || e) + ")");
+      worker = null;
+      return null;
+    }
+    if (worker.unref) worker.unref();
+    workerIdleAt = 0;
+    worker.on("message", (m) => {
+      if (m && m.idle) {
+        workerIdleAt = Date.now();
+        if (sweeping) log.info(`item pictures for Rocket League: ${thumbMade} made (of ${thumbTotal})`);
+        sweeping = false;
+        return;
+      }
+      workerIdleAt = 0;
+      // the plugin looks for a missing picture again every few seconds: no need to tell it
+      if (m && (m.result === "made" || m.result === "kept")) thumbMade++;
+      else if (m && m.pkg && (m.result === "none" || m.result === "error")) unmakeable.add(String(m.pkg).toLowerCase());
+    });
+    worker.on("error", (e) => log.warn("item pictures for Rocket League:", e));
+    worker.on("exit", () => {
+      worker = null;
+    });
+    return worker;
+  }
+
+  /** the pictures the in-game editor asked for, first */
+  function want(list) {
+    if (!thumbsWanted() || !installed().dll) return;
+    const idx = cookedFiles();
+    const jobs = list.filter(
+      (p) => typeof p === "string" && !unmakeable.has(p.toLowerCase()) && (!idx || require("./thumbs").exactFile(idx, p)),
+    );
+    if (!jobs.length) return;
+    const w = startWorker();
+    if (w) w.postMessage({ jobs, first: true });
+  }
+
+  /** every picture of the game's list, once per session, in the background */
+  function feed(again) {
+    if (!thumbsWanted()) return;
+    if (swept && !again) return;
+    const ins = installed();
+    const idx = items();
+    const cooked = cookedFiles();
+    if (!ins.dll || !idx || !cooked) return;
+    const thumbsMod = require("./thumbs");
+    const jobs = bmItems.thumbPackages(idx).filter((p) => thumbsMod.exactFile(cooked, p));
+    if (!jobs.length) return;
+    const w = startWorker();
+    if (!w) return;
+    swept = true;
+    sweeping = true;
+    thumbTotal = jobs.length;
+    thumbMade = 0;
+    w.postMessage({ jobs });
+  }
+
+  function idleWorker() {
+    // a worker with nothing to do for a minute goes; it comes back when pictures are wanted
+    if (worker && workerIdleAt && Date.now() - workerIdleAt > 60000) {
+      worker.postMessage({ stop: true });
+      worker = null;
+    }
+  }
+
+  // ---------------------------------------------------------------- timers
+
+  const first = setTimeout(() => {
+    ensureInstalled();
+    items();
+    feed(false);
+  }, 8000);
+  if (first.unref) first.unref();
+  every(120000, () => {
+    ensureInstalled();
+    feed(false);
+    idleWorker();
+  });
+  every(800, poll);
+  every(1000, sendMatchBinds);
+  every(1000, sendNotices);
+  ctx.settings.onChange &&
+    ctx.settings.onChange((e) => {
+      const key = e && e.key;
+      if (key === "inGame") ensureInstalled();
+      if (key === "matchBinds" || Object.values(matchBinds.SETTING).includes(key)) sendMatchBinds();
+      if (key === notices.SETTING) sendNotices();
+      if (key === "live" && ctx.settings.get("live") === false) {
+        const f = files();
+        if (f && link.readStatus(f).alive) link.send(f, "stop", { reason: "live preview switched off" });
+      }
+    });
+
+  return {
+    items,
+    lists,
+    find,
+    thumbOf,
+    publish,
+    busy,
+    stopForMatch,
+    dispose() {
+      clearTimeout(first);
+      for (const t of timers) clearInterval(t);
+      if (worker) worker.postMessage({ stop: true });
+      worker = null;
+    },
+  };
+};

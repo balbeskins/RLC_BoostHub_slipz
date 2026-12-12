@@ -1,0 +1,1620 @@
+"use strict";
+
+/**
+ * Career UI: puts the game's career screens into the core frame.
+ *
+ *  - sections Home · Career · Team · Competitions · Stats · Settings,
+ *    filled with the game's own tabs (found on screen, so new or modded tabs show up by themselves)
+ *  - the player badge, date, money and avatar menu in the header
+ *  - a new home screen made from what the game's home screen shows
+ *  - controller focus inside the game's screens and dialogs
+ *
+ * It reads the game's screen and presses the game's own buttons; it never changes game data.
+ */
+module.exports = function activate(ctx) {
+  const { h } = ctx.dom;
+  const icon = ctx.icon;
+  const ui = ctx.ui;
+  const L = (de, en) => ({ de, en });
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => [...(root || document).querySelectorAll(sel)];
+  const text = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
+
+  // ------------------------------------------------------------------ the game's screen
+
+  const snap = () => ctx.game.snapshot() || {};
+  const career = () => {
+    const s = snap();
+    return s.career && s.career.teams ? s.career : null;
+  };
+  const find = (list, id) => (Array.isArray(list) ? list.find((x) => x && x.id === id) : list ? list[id] : null);
+  const me = () => {
+    const c = career();
+    return c && c.userPlayerId != null ? find(c.players, c.userPlayerId) : null;
+  };
+  const myTeam = () => {
+    const c = career();
+    return c ? find(c.teams, c.userTeamId) : null;
+  };
+  const inCareer = () => !!career() && !!$("#app .navrow");
+
+  function hubTabs() {
+    return $$("#app .navrow .nav [data-action='tab'][data-tab]").map((b, i) => {
+      const own = [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").trim();
+      // the game's own badges: a number, or a dot (".nav-badge.dot": something new without a count)
+      const badge = $$("*", b).map(text).find((t) => /^\d+$/.test(t));
+      const dot = !badge && b.querySelector(".nav-badge.dot:not(.bad)");
+      return { id: b.dataset.tab, label: own || text(b), badge: badge ? Number(badge) : dot ? "dot" : 0, index: i, active: b.classList.contains("active") };
+    });
+  }
+  const activeHubTab = () => {
+    const b = $("#app .navrow .nav [data-action='tab'].active");
+    return b ? b.dataset.tab : null;
+  };
+  function pressTab(id) {
+    const b = $(`#app .navrow [data-action='tab'][data-tab='${id}']`);
+    if (b) b.click();
+  }
+  /** press a button of the game, found again at the moment of the press */
+  function press(selector, index) {
+    const list = $$(selector);
+    const el = list[index || 0];
+    if (el) el.click();
+    else ctx.log.warn(`button not found: ${selector}`);
+  }
+  function careerMenu(action) {
+    press("#app [data-action='career-menu']");
+    requestAnimationFrame(() => press(`[data-action='${action}']`));
+  }
+
+  function readIdent() {
+    const id = $("#app .topbar .ident");
+    if (!id) return null;
+    const img = $(".crest img", id);
+    return {
+      logo: img ? img.getAttribute("src") : null,
+      name: text($(".ident-name", id)),
+      club: text($(".ident-club", id)),
+      ovr: text($(".ident-ovr", id)),
+    };
+  }
+  function readStrip() {
+    return $$("#app .topbar .statstrip .ss").map((s, i) => ({ key: text($(".ss-k", s)), value: text($(".ss-v", s)), action: s.dataset.action || null, index: i }));
+  }
+
+  // ------------------------------------------------------------------ sections and tabs
+
+  const SECTIONS = [
+    { id: "home", title: L("Home", "Home"), icon: "home", order: 0 },
+    { id: "career", title: L("Karriere", "Career"), icon: "trophy", order: 10 },
+    { id: "team", title: L("Team", "Team"), icon: "users", order: 20 },
+    { id: "competitions", title: L("Wettbewerbe", "Competitions"), icon: "bracket", order: 30 },
+    { id: "stats", title: L("Statistiken", "Stats"), icon: "chart", order: 40 },
+  ];
+  for (const s of SECTIONS) ui.addSection({ ...s, visible: inCareer });
+
+  const SECTION_OF = {
+    home: "home",
+    squad: "team", lineup: "team", tactics: "team", training: "team", staff: "team", youth: "team", academy: "team",
+    transfers: "team", scouting: "team", market: "team", roster: "team",
+    objectives: "career", agency: "career", socials: "career", inbox: "career", finances: "career", club: "career",
+    board: "career", office: "career", sponsors: "career", contract: "career",
+    season: "competitions", events: "competitions", calendar: "competitions", table: "competitions",
+    standings: "competitions", bracket: "competitions", schedule: "competitions",
+    stats: "stats", records: "stats", history: "stats", archives: "stats",
+    setup: "settings",
+  };
+  const TITLE_OF = { setup: L("Spiel", "Game"), season: L("Saison", "Season") };
+
+  const useDashboard = () => ctx.settings.get("dashboard") !== false;
+  const registered = new Map(); // hub tab id -> remove()
+  function syncTabs() {
+    const tabs = inCareer() ? hubTabs() : [];
+    const seen = new Set();
+    for (const t of tabs) {
+      seen.add(t.id);
+      if (t.id === "home" && useDashboard()) continue;
+      const key = `${t.id}|${t.label}`;
+      const old = registered.get(t.id);
+      if (old && old.key === key) continue;
+      if (old) old.off();
+      const off = ui.addTab({
+        id: "hub." + t.id,
+        section: SECTION_OF[t.id] || "career",
+        title: TITLE_OF[t.id] || t.label,
+        order: t.id === "setup" ? 5 : 10 + t.index,
+        visible: inCareer,
+        activate: () => pressTab(t.id),
+        isActive: () => activeHubTab() === t.id,
+        badge: () => (hubTabs().find((x) => x.id === t.id) || {}).badge || 0,
+      });
+      registered.set(t.id, { key, off });
+    }
+    for (const [id, r] of registered) {
+      if (!seen.has(id) || (id === "home" && useDashboard())) {
+        r.off();
+        registered.delete(id);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ header
+
+  ui.setIdentity(() => {
+    const id = readIdent();
+    if (!id) return null;
+    return h(
+      "div",
+      { class: "cu-badge", title: id.name },
+      h(
+        "div",
+        { class: "cu-badge-in" },
+        h("div", { class: "cu-logo" }, id.logo ? h("img", { src: id.logo, alt: id.club }) : h("span", null, id.club.slice(0, 3))),
+        h("div", { class: "cu-sep" }),
+        h("div", { class: "cu-names" }, h("b", null, id.name), h("span", null, id.club))
+      ),
+      id.ovr ? h("div", { class: "cu-ovr num" }, h("span", null, id.ovr)) : null
+    );
+  });
+
+  ui.addHeaderItem({
+    id: "career-ui.date",
+    order: 10,
+    render: () => {
+      const c = career();
+      if (!c || !inCareer()) return null;
+      return h("div", { class: "rlc-head-item" }, icon("calendar", 20), formatDate(c.currentDate));
+    },
+  });
+  ui.addHeaderItem({
+    id: "career-ui.money",
+    order: 20,
+    separator: true,
+    render: () => {
+      const c = career();
+      if (!c || !inCareer()) return null;
+      const t = myTeam();
+      const value = c.mode === "player" ? c.wallet && c.wallet.balance : t && t.budget;
+      if (typeof value !== "number") return null;
+      return h("div", { class: "rlc-head-item rlc-coin num", title: ctx.t(L("Dein Geld", "Your money")) }, icon("coin", 20), ctx.ui.money(value, { full: true }));
+    },
+  });
+  ui.setAvatar(() => {
+    const c = career();
+    return c && c.profile && typeof c.profile.avatar === "string" && inCareer() ? c.profile.avatar : null;
+  });
+
+  const MENU = [
+    { id: "settings", title: L("Einstellungen", "Settings"), icon: "gear", run: () => ui.select("core.settings") },
+    { id: "saves", title: L("Spielstände", "Saved games"), icon: "save", run: () => careerMenu("switch-career"), visible: inCareer },
+    { id: "main", title: L("Speichern und Hauptmenü", "Save and main menu"), icon: "exit", run: () => careerMenu("close-career"), visible: inCareer },
+    { id: "reset", title: L("Karriere löschen", "Delete career"), icon: "trash", danger: true, run: () => careerMenu("reset-career"), visible: inCareer },
+    { id: "quit", title: L("Spiel beenden", "Quit game"), icon: "exit", danger: true, run: () => press("#hub-quit") },
+  ];
+  MENU.forEach((m, i) => ui.addMenuItem({ ...m, id: "career-ui." + m.id, order: i * 10 }));
+
+  // ------------------------------------------------------------------ home dashboard
+
+  ui.addTab({
+    id: "home.dashboard",
+    section: "home",
+    title: L("Home", "Home"),
+    order: 0,
+    full: true,
+    visible: () => inCareer() && useDashboard(),
+    activate: () => {
+      if (activeHubTab() !== "home") pressTab("home");
+    },
+    isActive: () => activeHubTab() === "home",
+    render: (el) => renderHome(el),
+  });
+
+  function readHome() {
+    const home = $("#app .grid-home");
+    if (!home) return null;
+    const choices = $$(".match-choice [data-action]", home).map((b, i) => ({
+      action: b.dataset.action,
+      index: i,
+      title: text($(".mc-title", b)) || text(b),
+      when: text($(".mc-when", b)),
+      sub: text($(".mc-sub", b)),
+      comp: text($(".mc-comp", b)),
+      crest: ($(".mc-crest img", b) || {}).src || null,
+    }));
+    const notif = $(".notif-card", home);
+    const news = $(".news-panel", home);
+    const stand = $(".stand-card", home);
+    const tile = $(".tile[data-action]", home);
+    const poster = news && $(".gfx-poster", news);
+    return {
+      choices,
+      advance: readAdvance(home),
+      messages: notif ? $$(".msg", notif).map((m) => ({ date: text($(".msg-date", m)), title: text($(".msg-title", m)) })) : [],
+      news: news ? { tag: text($(".hero-tag", news)), line: text($(".hero-line", news)).replace(text($(".hero-sub", news)), "").trim(), poster: poster ? poster.style.backgroundImage : "" } : null,
+      stand: stand ? readStand(stand) : null,
+      training: tile ? { title: text($(".tile-title", tile)), desc: text($(".tile-desc", tile)), action: tile.dataset.action } : null,
+    };
+  }
+
+  // the game's own "Advance" card on a day without a match: a click starts fast-forwarding the calendar,
+  // a second click stops it; while it runs the card carries the class "running" (paint-in/out are only its animation).
+  // Its week strip (5 days from today, with matches and events) is read too, so the date is right on the card.
+  function readAdvance(home) {
+    const card = $("[data-action='advance-day']", home || $("#app .grid-home"));
+    if (!card) return null;
+    const days = $$(".adv-day", card).map((d) => {
+      const vs = $(".adv-vs", d);
+      return {
+        dow: text($(".adv-dow", d)),
+        num: text($(".adv-num", d)),
+        today: d.classList.contains("today"),
+        match: d.classList.contains("match"),
+        event: d.classList.contains("event"),
+        title: (vs && vs.getAttribute("title")) || "",
+        tag: text($(".adv-ev", d)),
+        crests: $$(".adv-vs img", d).map((i) => i.src).slice(0, 2),
+      };
+    });
+    const flag = ctx.game.has("autoAdvance") ? ctx.game.get("autoAdvance") : undefined;
+    return { running: typeof flag === "boolean" ? flag : card.classList.contains("running"), meta: text($(".card-meta", card)), days };
+  }
+  function topDate() {
+    const bar = $("#app .topbar");
+    const m = bar && bar.innerText.match(/(?:Datum|Date)\s*([^\n]+)/i);
+    return m ? m[1].trim() : "";
+  }
+  function advSig() {
+    const a = readAdvance();
+    return a ? (a.running ? "run" : "stop") + "|" + a.meta + "|" + topDate() + "|" + (advPending ? "p" : "") : "none";
+  }
+  // a click: the game waits about 2 s before the first day, so the button says "starting" meanwhile;
+  // every click is logged with what the game did, so a click that does nothing can be traced.
+  // The game stops fast-forwarding on any click that is not on one of its own buttons, and it listens on the whole
+  // window: our click must not travel on to it, or it stops what it has just started.
+  let advPending = 0;
+  let advNote = "";
+  // one press = one action: a key or pad press can arrive as two clicks; the second one within 500 ms is ignored
+  let advLastPress = 0;
+  function pressAdvance(ev) {
+    if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+    if (Date.now() - advLastPress < 500) return;
+    advLastPress = Date.now();
+    const card = $("#app .grid-home [data-action='advance-day']");
+    const cur = readAdvance();
+    const before = { date: topDate(), running: !!(cur && cur.running) };
+    // stop: the game's own stop (what Escape does), no toggle that could start it again
+    const stop = ctx.game.get("stopAutoAdvance");
+    if (before.running && typeof stop === "function") {
+      try {
+        stop();
+        ctx.game.render();
+      } catch (e) {
+        ctx.log.warn("advance: stop failed:", e);
+      }
+      advPending = 0;
+      advNote = ctx.t(L("Angehalten am ", "Stopped on ")) + topDate();
+      ctx.log.info("advance: stopped by the button on " + topDate());
+      ui.refresh();
+      return;
+    }
+    if (!card) {
+      ctx.log.warn("advance: the game's advance card is not there (date " + before.date + ")");
+      ui.refresh();
+      return;
+    }
+    card.click();
+    advNote = "";
+    advPending = before.running ? 0 : Date.now();
+    ui.refresh();
+    setTimeout(() => {
+      const now = readAdvance();
+      const after = { date: topDate(), running: !!(now && now.running) };
+      const modal = ["modal-root", "office-root"].some((id) => {
+        const r = document.getElementById(id);
+        return !!r && [...r.children].some((c) => c.getClientRects().length > 0);
+      });
+      ctx.log.info(`advance: click (${before.running ? "stop" : "start"}) ${before.date} -> ${after.date}, running ${after.running}, popup ${modal}`);
+      if (!before.running && !after.running && after.date === before.date) {
+        advNote = modal
+          ? ctx.t(L("Angehalten: das Spiel wartet auf eine Entscheidung.", "Stopped: the game is waiting for a decision."))
+          : (career() || {}).mode === "player"
+            ? ctx.t(L("Dein Training läuft noch: schliess Rocket League, dann spult der Hub weiter.", "Your training is still running: close Rocket League, then the hub advances."))
+            : ctx.t(L("Das Spiel hat nicht weitergespult. Nochmal versuchen.", "The game did not advance. Try again."));
+        if ((career() || {}).mode === "player" && !modal && ui.toast) ui.toast(advNote, "error");
+      } else if (!before.running && !after.running) {
+        advNote = ctx.t(L("Angehalten am ", "Stopped on ")) + after.date;
+      }
+      advPending = 0;
+      ui.refresh();
+    }, 3200);
+  }
+  function advanceLabel(a) {
+    if (advPending) return ctx.t(L("Startet …", "Starting …"));
+    return a && a.running ? ctx.t(L("Vorspulen stoppen", "Stop advancing")) : ctx.t(L("Vorspulen", "Advance"));
+  }
+  function weekStrip(a) {
+    if (!a || !a.days || !a.days.length) return null;
+    return h(
+      "div",
+      { class: "cu-week" },
+      a.days.map((d) =>
+        h(
+          "div",
+          { class: ["cu-wday", d.today && "today", d.match && "match", d.event && "event"], title: d.title || null },
+          h("span", { class: "dow" }, d.dow),
+          h("b", null, d.num),
+          d.crests.length ? h("span", { class: "crests" }, d.crests.map((src) => h("img", { src }))) : h("span", { class: "tag" }, d.tag || "")
+        )
+      )
+    );
+  }
+
+  function readStand(card) {
+    const tabs = $$(".ptabs [data-action]", card).map((b, i) => ({ label: text(b), active: b.classList.contains("active"), index: i }));
+    // tournament view: group tables drawn as rows of spans
+    const groups = $$(".gfx-group", card);
+    if (groups.length) {
+      const group = groups.find((g) => $(".gfx-row.mine", g)) || groups[0];
+      let rows = $$(".gfx-row", group).map((r, i) => {
+        const img = $(".gfx-badge img", r);
+        return { me: r.classList.contains("mine"), cells: [String(i + 1), text($(".gfx-name", r)), text($(".gfx-pts", r)), text($(".gfx-gd", r))], logo: img ? img.src : null };
+      });
+      const mine = rows.findIndex((r) => r.me);
+      if (rows.length > 5 && mine > 3) rows = rows.slice(0, 3).concat(rows.slice(mine - 1, mine + 1));
+      return { group: true, title: null, event: text($(".gfx-event", card)), tabs, head: ["#", "", "Pkt", "TD"], rows: rows.slice(0, 5) };
+    }
+    const tables = $$("table", card);
+    const table = tables.find((t) => $("tr.me", t)) || tables[0];
+    if (!table) return { title: text($(".card-h", card)), tabs, head: [], rows: [] };
+    const head = $$("thead th", table).map(text);
+    let rows = $$("tbody tr", table).map((tr) => {
+      const cells = $$("td", tr);
+      const img = $("img", tr);
+      return { me: tr.classList.contains("me"), cells: cells.map(text), logo: img ? img.src : null };
+    });
+    // around the player's own row when the table is long
+    const mine = rows.findIndex((r) => r.me);
+    if (rows.length > 5 && mine > 3) rows = rows.slice(0, 3).concat(rows.slice(mine - 1, mine + 1));
+    return { title: text($(".card-h", card)), tabs, head, rows: rows.slice(0, 5) };
+  }
+
+  function renderHome(el) {
+    const data = readHome();
+    const id = readIdent() || {};
+    const c = career();
+    const player = c && c.mode === "player";
+    const t = ctx.t;
+    const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg-image").trim();
+
+    const play = data && data.choices[0];
+    const rest = data ? data.choices.slice(1) : [];
+    const buttons = [];
+    if (play) {
+      buttons.push(
+        h(
+          "button",
+          { class: "cu-cta", "data-focus-key": "home/play", onclick: () => press(".grid-home .match-choice [data-action]", play.index) },
+          icon("play", 18),
+          h("span", null, play.title),
+          icon("chevron", 18)
+        )
+      );
+    }
+    for (const r of rest) {
+      buttons.push(
+        h("button", { class: "cu-ghost", "data-focus-key": "home/c" + r.index, onclick: () => press(".grid-home .match-choice [data-action]", r.index) }, icon("forward", 18), r.title)
+      );
+    }
+    if (!play && data && data.advance) {
+      buttons.push(
+        h(
+          "button",
+          { class: ["cu-cta", (data.advance.running || advPending) && "running"], "data-focus-key": "home/advance", onclick: pressAdvance },
+          icon(data.advance.running || advPending ? "pause" : "forward", 18),
+          h("span", null, advanceLabel(data.advance)),
+          icon("chevron", 18)
+        )
+      );
+    }
+    buttons.push(h("button", { class: "cu-ghost", "data-focus-key": "home/season", onclick: () => ui.select("hub.season") }, icon("chart", 18), t(L("Saisonübersicht", "Season overview"))));
+
+    const hero = h(
+      "section",
+      { class: "cu-hero" },
+      h("div", { class: "cu-hero-bg", style: bg ? { backgroundImage: bg } : null }),
+      h("div", { class: "cu-hero-car" }),
+      h(
+        "div",
+        { class: "cu-hero-text" },
+        h("span", { class: "rlc-chip gold" }, t(L("Willkommen zurück", "Welcome back"))),
+        h("h1", null, id.name || (me() || {}).name || ""),
+        h(
+          "p",
+          null,
+          t(
+            player
+              ? L("Kämpfe um Titel, steig im Ranking auf und schreibe deine eigene Rocket League Geschichte.", "Fight for titles, climb the rankings and write your own Rocket League story.")
+              : L("Verwalte dein Team, kämpfe um Titel und schreibe deine eigene Rocket League Geschichte.", "Run your team, fight for titles and write your own Rocket League story.")
+          )
+        ),
+        h("div", { class: "cu-hero-actions" }, buttons)
+      )
+    );
+
+    if (!data) {
+      el.append(h("div", { class: "cu-home" }, hero));
+      return;
+    }
+
+    const cards = h("div", { class: "cu-cards" }, matchCard(data, id), seasonCard(), standCard(data.stand));
+    const tiles = h("div", { class: "cu-tiles" }, quickTiles(data));
+    el.append(h("div", { class: "cu-home" }, hero, quickRow(), cards, tiles));
+    watchQuick(el);
+  }
+
+  // ------------------------------------------------------------------ quick icons (other plugins' home cards)
+
+  // ctx.ui.addHomeCard: the home does not scroll, so a plugin's card is a small round button above the table card;
+  // it shows a gold count (badge()) and opens the card in a popup
+  const valueOf = (/** @type {any} */ v) => {
+    if (typeof v !== "function") return v;
+    try {
+      return v();
+    } catch (e) {
+      return null;
+    }
+  };
+  const quickBadge = (/** @type {any} */ c) => {
+    const b = valueOf(c.badge);
+    return b === "dot" || (typeof b === "number" && b > 0) ? b : 0;
+  };
+  function quickRow() {
+    const list = ui.homeCards ? ui.homeCards() : [];
+    if (!list.length) return null;
+    return h(
+      "div",
+      { class: "cu-qrow" },
+      h(
+        "div",
+        { class: "cu-quick" },
+        list.map((c) => {
+          const badge = quickBadge(c);
+          const title = ctx.t(c.title || c.id);
+          const hint = valueOf(c.hint);
+          return h(
+            "button",
+            {
+              class: ["cu-qbtn", badge && "has"],
+              "data-focus-key": "home/q/" + c.id,
+              "data-home-card": c.id,
+              "aria-label": title,
+              onclick: () => openCard(c),
+            },
+            c.glyph ? h("span", { class: "cu-qglyph" }, c.glyph) : icon(c.icon || "star", 24),
+            badge === "dot" ? h("i", { class: "cu-qbadge dot" }) : badge ? h("i", { class: "cu-qbadge" }, badge > 99 ? "99+" : String(badge)) : null,
+            h("span", { class: "cu-qtip" }, h("b", null, title), hint ? h("small", null, ctx.t(String(hint))) : null)
+          );
+        })
+      )
+    );
+  }
+  function openCard(c) {
+    const chip = valueOf(c.chip);
+    ui.overlay({
+      kicker: chip || chip === 0 ? ctx.t(String(chip)) : null,
+      title: ctx.t(c.title || c.id),
+      dismiss: true,
+      render: (body, o) => {
+        const box = h("div", { class: "cu-qcard" });
+        body.append(box);
+        try {
+          c.render(box, { close: () => o && o.close && o.close() });
+        } catch (e) {
+          ctx.log.error(`home card ${c.id} failed:`, e);
+        }
+        // a button inside that leaves the home (to a page) closes the popup with it
+        box.addEventListener("click", (e) => {
+          const b = e.target && e.target.closest && e.target.closest("button,[role=button]");
+          if (b && !b.hasAttribute("data-keep-open")) setTimeout(() => { if (ui.page !== "home.dashboard" && o && o.close) o.close(); }, 0);
+        });
+      },
+    });
+  }
+  // the counts change while the home is open (a mention, a warning): redraw only the icons
+  let quickTimer = null;
+  function watchQuick(el) {
+    if (quickTimer) clearInterval(quickTimer);
+    const sig = () => (ui.homeCards ? ui.homeCards() : []).map((c) => c.id + ":" + quickBadge(c)).join("|");
+    let last = sig();
+    let lastAdv = advSig();
+    quickTimer = setInterval(() => {
+      if (!el.isConnected) {
+        clearInterval(quickTimer);
+        quickTimer = null;
+        return;
+      }
+      const adv = advSig();
+      if (adv !== lastAdv) {
+        lastAdv = adv;
+        ui.refresh();
+        return;
+      }
+      const now = sig();
+      if (now === last) return;
+      last = now;
+      const old = el.querySelector(".cu-qrow");
+      const fresh = quickRow();
+      if (old && fresh) ctx.dom.keepFocus(el, () => old.replaceWith(fresh));
+      else ui.refresh();
+    }, 700);
+  }
+
+  function cardHead(iconName, title, chip) {
+    return h("div", { class: "cu-card-h" }, icon(iconName, 20), h("b", null, title), chip ? h("span", { class: "cu-pill" }, chip) : null);
+  }
+
+  function matchCard(data, id) {
+    const t = ctx.t;
+    const m = data.choices.find((x) => x.sub) || data.choices[0];
+    if (!m) {
+      const a = data.advance;
+      if (!a) return h("div", { class: "cu-card featured" }, cardHead("star", t(L("Nächstes Spiel", "Next match"))), h("div", { class: "rlc-empty small cu-empty" }, t(L("Heute kein Spiel.", "No match today."))));
+      const today = a.days.find((d) => d.today) || a.days[0];
+      const busy = a.running || !!advPending;
+      const idle = advNote || (today && today.title ? today.title + " · " + t(L("kein Spiel für dich", "no match for you")) : t(L("Heute kein Spiel.", "No match today.")));
+      return h(
+        "div",
+        { class: ["cu-card featured clickable cu-adv", busy && "running"], role: "button", tabindex: "0", "data-focus-key": "home/advance-card", onclick: pressAdvance },
+        cardHead("calendar", t(L("Heute", "Today")), topDate() || a.meta || null),
+        h(
+          "div",
+          { class: "cu-adv-top" },
+          h("div", { class: "cu-adv-date" }, h("b", null, today ? today.dow + " " + today.num + "." : topDate()), h("span", null, a.meta)),
+          h("div", { class: "cu-adv-state" }, busy ? t(L("Kalender läuft … klick zum Stoppen.", "Calendar running … click to stop.")) : idle)
+        ),
+        weekStrip(a),
+        h("div", { class: "cu-adv-btn" }, h("span", { class: "rlc-chip gold" }, icon(busy ? "pause" : "forward", 16), " ", advanceLabel(a)))
+      );
+    }
+    const vs = m.sub.split(/\s+vs\.?\s+/i);
+    const opponent = vs.length > 1 ? vs[1] : m.sub;
+    const home = /^(heim|home)/i.test(vs[0] || "");
+    const mine = h("div", { class: "cu-team" }, h("div", { class: "cu-crest" }, id.logo ? h("img", { src: id.logo }) : null), h("b", null, (myTeam() || {}).name || id.club));
+    const theirs = h("div", { class: "cu-team" }, h("div", { class: "cu-crest" }, m.crest ? h("img", { src: m.crest }) : null), h("b", null, opponent));
+    return h(
+      "div",
+      { class: "cu-card featured clickable", role: "button", tabindex: "0", "data-focus-key": "home/match", onclick: () => press(".grid-home .match-choice [data-action]", m.index) },
+      cardHead("star", t(L("Nächstes Spiel", "Next match")), m.comp),
+      h("div", { class: "cu-vs" }, home ? mine : theirs, h("span", { class: "cu-vs-x" }, "VS"), home ? theirs : mine),
+      h("div", { class: "cu-when" }, icon("calendar", 16), capitalise(m.when.toLowerCase()), h("span", { class: "dim" }, home ? t(L("Heimspiel", "Home")) : t(L("Auswärts", "Away"))))
+    );
+  }
+
+  function seasonCard() {
+    const t = ctx.t;
+    const c = career() || {};
+    const strip = readStrip().filter((s) => !/datum|date|geld|money/i.test(s.key));
+    const meter = strip.find((s) => /\d+\s*\/\s*\d+/.test(s.value));
+    const others = strip.filter((s) => s !== meter);
+    const p = me();
+    const ss = p && p.season;
+    let bar = null;
+    if (meter) {
+      const [a, b] = meter.value.match(/\d+/g).map(Number);
+      bar = h(
+        "div",
+        { class: "cu-meter" },
+        h("div", { class: "cu-meter-row" }, h("span", null, meter.key), h("b", { class: "num" }, meter.value)),
+        h("div", { class: "rlc-progress" }, h("i", { style: { width: Math.max(2, Math.min(100, (a / (b || 1)) * 100)) + "%" } }))
+      );
+    }
+    const headline = others.find((s) => /stand|status/i.test(s.key)) || others[0];
+    return h(
+      "div",
+      { class: "cu-card clickable", role: "button", tabindex: "0", "data-focus-key": "home/season-card", onclick: () => ui.select("hub.season") },
+      cardHead("trophy", t(L("Saisonübersicht", "Season overview")), t(L("Saison ", "Season ")) + (c.season || "")),
+      h(
+        "div",
+        { class: "cu-season" },
+        h("div", { class: "cu-emblem" }, icon("medal", 40)),
+        h(
+          "div",
+          null,
+          headline ? h("div", { class: "cu-label" }, headline.key) : null,
+          h("div", { class: "cu-big" }, headline ? headline.value : "—"),
+          facts(others.filter((s) => s !== headline))
+        )
+      ),
+      ss
+        ? h(
+            "div",
+            { class: "cu-mini" },
+            mini(t(L("Spiele", "Games")), ss.games),
+            mini(t(L("Siege", "Wins")), ss.wins),
+            mini(t(L("Tore", "Goals")), ss.goals),
+            mini(t(L("Vorlagen", "Assists")), ss.assists),
+            mini("MVPs", ss.mvps)
+          )
+        : null,
+      bar
+    );
+  }
+
+  /** the game's top strip as short label/value lines: "S1 · 1." is the season and the table position, the
+      training button says what is due this week */
+  function facts(list) {
+    const t = ctx.t;
+    const rows = list.map((s) => {
+      if (/^S\d+\s*·/.test(s.value)) return [t(L("Tabellenplatz", "Table position")), s.value.split("·").pop().trim()];
+      if (s.action === "see-all") return [t(L("Training diese Woche", "Training this week")), s.value];
+      return [s.key, s.value];
+    });
+    if (!rows.length) return null;
+    return h("div", { class: "cu-facts" }, rows.map(([k, v]) => h("div", null, h("span", null, k), h("b", null, v))));
+  }
+
+  function mini(label, value) {
+    return h("div", null, h("b", { class: "num" }, String(value ?? 0)), h("span", null, label));
+  }
+
+  function standCard(stand) {
+    const t = ctx.t;
+    if (!stand) return h("div", { class: "cu-card" }, cardHead("users", t(L("Tabelle", "Table"))));
+    const active = stand.tabs.find((x) => x.active);
+    const valueCols = stand.head.length > 2 ? [stand.head.length - 2, stand.head.length - 1] : [];
+    const title = stand.group ? t(L("Gruppenphase", "Group stage")) : stand.title || t(L("Tabelle", "Table"));
+    return h(
+      "div",
+      { class: "cu-card clickable", role: "button", tabindex: "0", "data-focus-key": "home/table", onclick: () => press(".grid-home .stand-card") },
+      cardHead("users", title, stand.event || (active ? active.label : null)),
+      h(
+        "div",
+        { class: "cu-table" },
+        stand.rows.map((r) =>
+          h(
+            "div",
+            { class: ["cu-tr", r.me && "me"] },
+            h("span", { class: "pos num" }, r.cells[0]),
+            r.logo ? h("img", { src: r.logo }) : h("i"),
+            h("span", { class: "name" }, r.cells[1] || ""),
+            valueCols.map((i) => h("span", { class: "v num" }, r.cells[i] || ""))
+          )
+        )
+      )
+    );
+  }
+
+  function quickTiles(data) {
+    const t = ctx.t;
+    const tiles = [
+      {
+        key: "comp",
+        icon: "trophy",
+        title: L("Wettbewerbe", "Competitions"),
+        desc: data.choices[0] && data.choices[0].comp ? data.choices[0].comp : L("Turniere & Ligen", "Events & leagues"),
+        art: "art/modes/door-load.webp",
+        run: () => ui.select("hub.season"),
+      },
+      { key: "team", icon: "users", title: L("Mein Team", "My team"), desc: L("Kader & Aufstellung", "Squad & line-up"), art: "art/modes/coach-car.webp", run: () => ui.selectSection("team") },
+      data.training && {
+        key: "training",
+        icon: "dumbbell",
+        title: data.training.title || L("Training", "Training"),
+        desc: data.training.desc,
+        art: "art/modes/agents-cars.webp",
+        run: () => press(".grid-home .tile[data-action]"),
+      },
+      {
+        key: "inbox",
+        icon: "inbox",
+        title: L("Posteingang", "Inbox"),
+        desc: data.messages[0] ? data.messages[0].title : L("Keine neuen Nachrichten", "No new messages"),
+        run: () => press(".grid-home .notif-card"),
+      },
+      data.news && {
+        key: "news",
+        icon: "news",
+        title: L("News", "News"),
+        desc: data.news.line || data.news.tag,
+        poster: data.news.poster,
+        run: () => press(".grid-home .news-panel"),
+      },
+    ].filter(Boolean);
+    return tiles.map((x) =>
+      h(
+        "button",
+        { class: "cu-tile", "data-focus-key": "home/tile-" + x.key, onclick: x.run },
+        h("div", { class: "cu-tile-art", style: x.poster ? { backgroundImage: x.poster } : x.art ? { backgroundImage: `url("${x.art}")` } : null }),
+        h("div", { class: "cu-tile-body" }, icon(x.icon, 26), h("b", null, t(x.title)), h("span", null, t(x.desc))),
+        h("span", { class: "cu-tile-go" }, icon("chevron", 20))
+      )
+    );
+  }
+
+  // ------------------------------------------------------------------ stats page
+
+  ui.addTab({
+    id: "stats.me",
+    section: "stats",
+    title: L("Meine Karriere", "My career"),
+    order: 0,
+    visible: () => inCareer() && !!me(),
+    render: (el) => renderStats(el),
+  });
+
+  function renderStats(el) {
+    const t = ctx.t;
+    const p = me();
+    const c = career();
+    if (!p || !c) return;
+    const ss = p.season || {};
+    const total = {};
+    for (const k of Object.keys(ss)) total[k] = (ss[k] || 0) + ((p.career || {})[k] || 0);
+    const LABELS = [
+      ["games", L("Spiele", "Games")],
+      ["wins", L("Siege", "Wins")],
+      ["losses", L("Niederlagen", "Losses")],
+      ["goals", L("Tore", "Goals")],
+      ["assists", L("Vorlagen", "Assists")],
+      ["saves", L("Paraden", "Saves")],
+      ["shots", L("Schüsse", "Shots")],
+      ["mvps", "MVPs"],
+    ];
+    const statGrid = (o) =>
+      h(
+        "div",
+        { class: "cu-statgrid" },
+        LABELS.map(([k, label]) => h("div", { class: "cu-stat" }, h("b", { class: "num" }, formatNumber(o[k] || 0)), h("span", null, t(label)))),
+        h("div", { class: "cu-stat" }, h("b", { class: "num" }, pct(o.wins, (o.wins || 0) + (o.losses || 0))), h("span", null, t(L("Siegquote (Serien)", "Series win rate")))),
+        h("div", { class: "cu-stat" }, h("b", { class: "num" }, ratio(o.goals, o.shots)), h("span", null, t(L("Trefferquote", "Shot accuracy"))))
+      );
+    el.append(
+      h("div", { class: "rlc-section-title" }, t(L("Diese Saison", "This season")) + ` · ${t(L("Saison", "Season"))} ${c.season}`),
+      statGrid(ss),
+      h("div", { class: "rlc-section-title" }, t(L("Gesamte Karriere", "Whole career"))),
+      statGrid(total)
+    );
+    // the game's own wording ("RLCS 2026 Regionalmeister"), the same as on the Titles page
+    const titles = (p.titles || []).map((x) => (x.y ? t({ en: "RLCS {year} " + humanize(x.k) }, { year: x.y }) : t({ en: humanize(x.k) })));
+    const awards = (p.awards || []).map((a) => `${a.kind === "mvp" ? "MVP" : humanize(a.kind)} · ${a.event || ""}`);
+    if (titles.length || awards.length) {
+      el.append(
+        h("div", { class: "rlc-section-title" }, t(L("Titel und Auszeichnungen", "Titles and awards"))),
+        h(
+          "div",
+          { class: "rlc-card" },
+          titles.map((x) => h("div", { class: "rlc-row" }, icon("trophy", 20), h("div", { class: "label" }, h("b", null, x)))),
+          awards.map((x) => h("div", { class: "rlc-row" }, icon("medal", 20), h("div", { class: "label" }, h("b", null, x))))
+        )
+      );
+    }
+  }
+
+  // ------------------------------------------------------------------ focus inside the game
+
+  ctx.focus.setModalFinder(() => {
+    for (const id of ["modal-root", "office-root"]) {
+      const root = document.getElementById(id);
+      if (root && [...root.children].some((c) => c.getClientRects().length && c.getBoundingClientRect().height > 20)) return root;
+    }
+    const menu = $("#app .career-menu-wrap .cm, #app .career-menu-wrap [role='menu']");
+    if (menu && menu.getClientRects().length) return menu;
+    return null;
+  });
+  ctx.focus.setGameRoot(() => document.getElementById("app"));
+
+  // ---- save list ("Laden"): the game wants a click to pick a save and a second one to load it.
+  // Here a click on a save loads it; with keys or a pad the game's gold highlight follows the selection
+  // and ✕ loads.
+  let pickOnly = false;
+  // Clicks or Enter given while the save loads (the game's own list wants two clicks; a long load invites
+  // another) would land on the career's first screen: the core holds input back until it shows (input-guard.js).
+  const loadPicked = () => {
+    const open = $('#app [data-action="pre-open"]');
+    if (!open || open.disabled) return;
+    open.click();
+    if (typeof ui.holdInput === "function") ui.holdInput();
+  };
+  document.addEventListener("click", (e) => {
+    const target = /** @type {any} */ (e.target);
+    const row = target && target.closest && target.closest("#app .pl-row");
+    if (!row || pickOnly) return;
+    if (target.closest(".pl-act") || (target.closest("button") && !target.closest("button").classList.contains("pl-row"))) return;
+    setTimeout(loadPicked, 0);
+  });
+  document.addEventListener("focusin", (e) => {
+    const target = /** @type {any} */ (e.target);
+    const row = target && target.closest && target.closest("#app .pl-row");
+    if (!row || row.classList.contains("on") || ctx.input.pointer) return;
+    pickOnly = true;
+    try {
+      row.click();
+    } finally {
+      pickOnly = false;
+    }
+  });
+
+  // ------------------------------------------------------------------ "back" where the game has none
+
+  /** go to one of the game's screens (also the start screen "home", which has no button of its own) */
+  function goTab(id) {
+    const b = document.createElement("button");
+    b.dataset.action = "tab";
+    b.dataset.tab = id;
+    b.style.display = "none";
+    const app = document.getElementById("app");
+    if (!app) return;
+    app.appendChild(b);
+    try {
+      b.click();
+    } finally {
+      b.remove();
+    }
+  }
+  const shown = (el) => !!(el && el.getClientRects().length);
+  /** the game's settings page opened from the start screen ("Einrichtung & Community-Bots") */
+  const preSetupOpen = () => !career() && !!$("#app .doc-page") && !$("#app .pm-tile");
+  ui.onBack(() => {
+    // the language list (flag button): the game only closes it with another click on the flag
+    if (ctx.game.get("langMenuOpen")) {
+      press("#app [data-action='lang-menu']");
+      return true;
+    }
+    const cm = $("#app .career-menu-wrap .cm, #app .career-menu-wrap [role='menu']");
+    if (shown(cm)) {
+      press("#app [data-action='career-menu']");
+      return true;
+    }
+    if (preSetupOpen()) {
+      goTab("home");
+      return true;
+    }
+    // Kick Off, match preview: the game has no Esc there, only its Back tile (back to the clubs)
+    const koBack = $("#app .pm.ko.ko-pv .mp-tile[data-action='ko-teams']");
+    if (koBack && !$("#app .ko-over")) {
+      koBack.click();
+      return true;
+    }
+    return false;
+  });
+  // the training window opens on its overview every time (the game keeps the last sub view, e.g. kickoffs)
+  let trainingOpen = false;
+  function syncTraining() {
+    const open = !!$("#office-root .ow-training");
+    if (trainingOpen && !open && ctx.game.has("drillScreen") && ctx.game.get("drillScreen")) {
+      try {
+        ctx.game.set("drillScreen", null);
+      } catch (e) {
+        ctx.log.warn("could not reset the training view: " + e.message);
+      }
+    }
+    trainingOpen = open;
+  }
+  const office = document.getElementById("office-root");
+  if (office) {
+    new MutationObserver(() => syncTraining()).observe(office, { childList: true });
+    new MutationObserver(() => queue()).observe(office, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  }
+
+  // the inbox's reading pane: who wrote it and when, above the message
+  function syncInbox() {
+    const read = $("#office-root .ib-read");
+    const row = $("#office-root .ib-row.on");
+    if (!read || !row) return;
+    const key = row.dataset.mid || text(row);
+    const old = read.querySelector(":scope > .cu-ib-head");
+    if (old && old.dataset.key === key) return;
+    if (old) old.remove();
+    read.prepend(
+      h(
+        "div",
+        { class: "cu-ib-head", "data-key": key },
+        h("span", { class: "cu-ib-from" }, text($(".ib-row-from", row))),
+        h("span", { class: "cu-ib-date" }, text($(".ib-row-date", row)))
+      )
+    );
+  }
+
+  // ---- match preview: form of both clubs on the left, the match facts on the right (like the mock-up)
+  function teamForm(teamId, before) {
+    const c = career();
+    if (!c || teamId == null) return [];
+    const list = (Array.isArray(c.fixtures) ? c.fixtures : Object.values(c.fixtures || {}))
+      .filter((f) => f && f.played && (f.homeId === teamId || f.awayId === teamId) && (!before || f.date <= before))
+      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id))
+      .slice(0, 5)
+      .reverse();
+    return list.map((f) => {
+      const home = f.homeId === teamId;
+      const mine = home ? f.homeWins : f.awayWins;
+      const theirs = home ? f.awayWins : f.homeWins;
+      return mine > theirs;
+    });
+  }
+  function syncPreview() {
+    const board = $("#office-root .mp-board");
+    if (!board) return;
+    const id = ctx.game.get("previewFx");
+    const c = career();
+    const f = c && (c.fixtures || []).find && c.fixtures.find((x) => x && x.id === id);
+    const key = String(id) + "|" + ctx.t(L("de", "en"));
+    const old = board.querySelector(":scope > .cu-mp-form");
+    if (old && old.dataset.key === key) return;
+    board.querySelectorAll(":scope > .cu-mp-side").forEach((x) => x.remove());
+    if (!f) return;
+    const t = ctx.t;
+    const side = (sel) => {
+      const el = $(sel, board);
+      const img = el && $(".mh-crest img", el);
+      return { name: text(el && $(".mh-name", el)), logo: img ? img.getAttribute("src") : null };
+    };
+    const home = side(".mh-home");
+    const away = side(".mh-away");
+    const pills = (wins) =>
+      wins.length
+        ? wins.map((w) => h("span", { class: ["cu-form-pill", w ? "w" : "l"] }, w ? t(L("S", "W")) : t(L("N", "L"))))
+        : [h("span", { class: "cu-form-none" }, t(L("Noch keine Spiele", "No games yet")))];
+    const row = (club, teamId) =>
+      h(
+        "div",
+        { class: "cu-form-row" },
+        h("div", { class: "cu-form-crest" }, club.logo ? h("img", { src: club.logo, alt: "" }) : null),
+        h("div", { class: "cu-form-text" }, h("b", null, club.name), h("div", { class: "cu-form-pills" }, pills(teamForm(teamId, f.date))))
+      );
+    const ev = ctx.game.has("eventById") ? safeCall(() => ctx.game.get("eventById")(f.eventId)) : null;
+    const evName = (ev && ev.name) || "";
+    const mode = /1v1/i.test(evName) ? "1v1" : /2v2/i.test(evName) ? "2v2" : "3v3";
+    const date = ctx.game.has("fmtDate") ? safeCall(() => ctx.game.get("fmtDate")(f.date)) : f.date;
+    const fact = (iconName, label, value) => (value ? h("div", { class: "cu-fact" }, icon(iconName, 18), h("span", null, label), h("b", null, value)) : null);
+    const where = text($(".mh-where", board));
+    board.append(
+      h("aside", { class: "cu-mp-side cu-mp-form", "data-key": key }, h("div", { class: "cu-side-h" }, t(L("Form", "Form"))), row(home, f.homeId), row(away, f.awayId)),
+      h(
+        "aside",
+        { class: "cu-mp-side cu-mp-info" },
+        h("div", { class: "cu-side-h" }, t(L("Matchdetails", "Match details"))),
+        fact("globe", t(L("Arena", "Arena")), where),
+        fact("users", t(L("Modus", "Mode")), mode),
+        fact("trophy", t(L("Wettbewerb", "Competition")), evName),
+        fact("medal", t(L("Format", "Format")), "Best of " + (f.bestOf || 1)),
+        fact("calendar", t(L("Datum", "Date")), date)
+      )
+    );
+  }
+  function safeCall(fn) {
+    try {
+      return fn();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function syncPreBack() {
+    const page = $("#app .doc-page");
+    if (!page || !preSetupOpen() || page.querySelector(":scope > .cu-pre-back")) return;
+    page.prepend(
+      h("button", { class: "cu-pre-back", type: "button", "data-focus-key": "pre/back", onclick: () => goTab("home") }, icon("back", 18), ctx.t(L("Zurück zum Hauptmenü", "Back to the main menu")))
+    );
+  }
+
+  // ---- lists where the selection is the choice: with keys or a pad, moving onto an entry picks it
+  // (no "move, then ✕" for a kickoff strategy, an objectives group or a region on the world map)
+  const PICK_ON_FOCUS = [
+    '[data-action="kick-strat-pick"]',
+    '[data-action="obj-group"]',
+    '[data-action="world-region"]',
+    '[data-action="stand-view"]',
+    '[data-action="pick-region"]',
+    '[data-action="inbox-open"]',
+    '[data-action="news-open"]',
+  ].join(",");
+  const isOn = (el) => /(^|\s)(on|active|picked|sel|selected)(\s|$)/.test(el.className);
+  ctx.focus.onMark((target) => {
+    const el = target && target.closest && target.closest(PICK_ON_FOCUS);
+    if (!el || isOn(el)) return;
+    // after the selection has settled (the game redraws on the click)
+    setTimeout(() => {
+      if (el.isConnected && !isOn(el) && ctx.focus.current === el) el.click();
+    }, 0);
+  });
+
+  // ------------------------------------------------------------------ Kick Off: difficulty and bots right where they show
+  // The game changes a setting with its own "ko-set" action, the arrows on its settings screen.
+  // These are the same buttons (same data-action, key and step): the game's own click handler makes
+  // the change and draws the screen again; nothing here keeps a setting of its own.
+  function koPick(key, value, labels) {
+    const arrow = (step, label) =>
+      h(
+        "button",
+        { type: "button", class: "cu-ko-arrow", "data-action": "ko-set", "data-key": key, "data-step": String(step), "aria-label": label, title: label },
+        step < 0 ? "◀" : "▶"
+      );
+    return h("span", { class: "cu-ko-pick" }, arrow(-1, labels[0]), typeof value === "string" ? h("b", null, value) : value, arrow(1, labels[1]));
+  }
+  let koPreviewWas = false;
+  function syncKickoff() {
+    // the preview just opened (not drawn again after an arrow): the controller starts on Play, as before
+    const preview = !!$("#app .pm.ko.ko-pv");
+    if (preview && !koPreviewWas) {
+      requestAnimationFrame(() => {
+        if (ctx.focus.pointer || !ctx.focus.mark) return;
+        const play = $("#app .pm.ko.ko-pv .mp-tile[data-action='ko-play']:not([disabled])");
+        if (play) ctx.focus.mark(play, true);
+      });
+    }
+    koPreviewWas = preview;
+    const root = $("#app .pm.ko");
+    if (!root) return;
+    const t = ctx.t;
+    const tl = ctx.game.get("tl");
+    const gameText = (s) => (typeof tl === "function" ? safeCall(() => tl(s)) || s : s);
+    const levels = [t(L("Vorherige Stufe", "Previous level")), t(L("Nächste Stufe", "Next level"))];
+    const bots = [t(L("Vorherige Bots", "Previous bots")), t(L("Nächste Bots", "Next bots"))];
+    const modes = [t(L("Vorheriger Modus", "Previous mode")), t(L("Nächster Modus", "Next mode"))];
+    // The game plays Kick Off as 1v1, 2v2 or 3v3 ("Team size", its settings key teamSize): it fills the starters
+    // by rating, keeps your own player among them and asks for the community bots below 3v3. Here only the
+    // switch comes forward, out of the settings screen.
+    const size = () => {
+      const n = ctx.game.has("koSize") ? Number(safeCall(() => ctx.game.get("koSize")())) : NaN;
+      return [1, 2, 3].includes(n) ? n : null;
+    };
+    const sizeNote = (n) => {
+      const s = koSizeNote(n);
+      return s ? gameText(s) : null;
+    };
+    // The series is the game's too ("Series length", key bestOf: single game, Bo3, Bo5, Bo7). The game keeps it
+    // on the fixture and plays, counts and shows the series by itself, for every team size.
+    const series = [t(L("Kürzere Serie", "Shorter series")), t(L("Längere Serie", "Longer series"))];
+    const seriesText = () => {
+      const k = ctx.game.has("ko") ? safeCall(() => ctx.game.get("ko")) : null;
+      const f = ctx.game.has("koBestOfText") ? ctx.game.get("koBestOfText") : null;
+      const n = k && k.settings ? Number(k.settings.bestOf) : NaN;
+      return typeof f === "function" && [1, 3, 5, 7].includes(n) ? safeCall(() => String(f(n))) : null;
+    };
+
+    // the clubs: under "3v3 · Best of 5", where the game only names the difficulty
+    const foot = $(".ko-mid-foot", root);
+    const mid = foot && $(".ko-mid-k", foot);
+    if (mid && !$(".cu-ko-diff", foot)) {
+      // "3v3 · Best of 5": the mode and the series each get their own arrows (the line itself is hidden then)
+      const line = $(".ko-mid-v", foot);
+      const m = koModeLine(text(line), size());
+      if (m.mode) foot.append(h("div", { class: "cu-ko-diff cu-ko-mode" }, h("span", { class: "cu-ko-diff-k" }, t(L("Modus", "Mode"))), koPick("teamSize", m.mode, modes)));
+      const bo = m.rest || seriesText();
+      if (bo) foot.append(h("div", { class: "cu-ko-diff cu-ko-series" }, h("span", { class: "cu-ko-diff-k" }, t(L("Serie", "Series"))), koPick("bestOf", bo, series)));
+      if (line && m.mode && bo) line.classList.add("cu-ko-hidden");
+      foot.append(h("div", { class: "cu-ko-diff" }, h("span", { class: "cu-ko-diff-k" }, t(L("Schwierigkeit", "Difficulty"))), koPick("difficulty", text(mid), levels)));
+    }
+
+    // the match preview: the settings beside the pitch
+    const box = $(".ko-pv-set", root);
+    if (!box || box.classList.contains("cu-ko-done")) return;
+    box.classList.add("cu-ko-done");
+    const rows = $$(":scope > .ko-pv-row", box).filter((r) => !r.classList.contains("cp-ko-row"));
+    // found by the game's own label, or by place while the panel has its usual eight rows
+    // (team size, series, game length, difficulty, bots, arena, boost, kits)
+    const rowOf = (label, i) => rows.find((r) => text($(":scope > span", r)) === gameText(label)) || (rows.length === 8 ? rows[i] : null);
+    const make = (row, key, labels) => {
+      const b = row && $(":scope > b", row);
+      if (!b) return null;
+      row.classList.add("cu-ko-row");
+      row.append(koPick(key, b, labels));
+      return row;
+    };
+    const team = make(rowOf("Team size", 0), "teamSize", modes);
+    const note = team && sizeNote(size());
+    if (note) team.after(h("div", { class: "cu-ko-note" }, note));
+    make(rowOf("Series length", 1), "bestOf", series);
+    const diff = make(rowOf("Difficulty", 3), "difficulty", levels);
+    make(rowOf("Bots", 4), "botSystem", bots);
+    const d = ctx.game.has("koDifficulty") ? safeCall(() => ctx.game.get("koDifficulty")()) : null;
+    if (diff && d && d.blurb) diff.after(h("div", { class: "cu-ko-note" }, String(d.blurb)));
+    const head = $(".ko-pv-k", box);
+    const change = $(".ko-btn", box);
+    if (head) {
+      head.after(
+        h(
+          "div",
+          { class: "cu-ko-hint" },
+          t(L("◀ ▶ ändert es direkt hier · «{btn}» zeigt alle Einstellungen", "◀ ▶ changes it right here · “{btn}” shows every setting"), {
+            btn: text(change) || t(L("Ändern", "Change")),
+          })
+        )
+      );
+    }
+  }
+  // right away, not a frame later: the core's focus looks for the pressed arrow again in the next frame
+  const appRoot = document.getElementById("app");
+  if (appRoot)
+    new MutationObserver(() => {
+      try {
+        syncKickoff();
+      } catch (e) {
+        ctx.log.warn("kick off: " + (e && e.message));
+      }
+    }).observe(appRoot, { childList: true, subtree: true });
+
+  // ------------------------------------------------------------------ keep in step with the game
+
+  let lastSig = "";
+  let homeSig = "";
+  let queued = false;
+  // the game's own key strip on its start screens ("Esc Back", "Enter Load"): shown in the core bar instead
+  let lastKeys = "";
+  function syncGameKeys() {
+    // "Load" on the save list is ✕ on the save itself now: no second key for it
+    // "Select" is the confirm key anyway: no second Enter in the bar
+    const buttons = $$("#app .pre-hint").filter((b) => !b.disabled && !["pre-open", "ko-select"].includes(b.dataset.action));
+    const sig = buttons.map((b) => text(b)).join("|");
+    if (sig === lastKeys) return;
+    lastKeys = sig;
+    const slots = ["aux", "aux2"];
+    ui.setContextHints(
+      "career-ui.game-keys",
+      buttons.slice(0, 2).map((b, i) => {
+        const key = text($(".pre-key", b));
+        const label = text(b).replace(key, "").trim();
+        const action = b.dataset.action;
+        return {
+          action: slots[i],
+          key,
+          label,
+          run: () => {
+            const live = $(`#app .pre-hint[data-action="${action}"]`);
+            if (live) live.click();
+          },
+        };
+      })
+    );
+  }
+
+  // ---- language packs, inside the game's own language section (Settings → Game)
+  const langForm = { open: false, code: "", name: "", base: "", note: "" };
+  function syncLanguageBlock() {
+    const section = $('#app .doc-page .doc-section:has([data-action="set-language"])');
+    if (!section || section.querySelector(".cu-lang")) return;
+    const t = ctx.t;
+    const core = window.RLC && window.RLC.bridge;
+    const block = h("div", { class: "cu-lang" });
+    const draw = () => {
+      block.textContent = "";
+      block.append(
+        h(
+          "div",
+          { class: "cu-lang-head" },
+          h("span", null, t(L("Deine Sprache fehlt? Erstelle ein Sprachpaket, übersetze es und teile es mit anderen.", "Missing your language? Make a language pack, translate it and share it."))),
+          h(
+            "button",
+            { class: "btn", type: "button", onclick: () => ((langForm.open = !langForm.open), draw()) },
+            t(langForm.open ? L("Schliessen", "Close") : L("Sprachpaket erstellen", "Create language pack"))
+          )
+        )
+      );
+      if (!langForm.open) return;
+      const input = (key, ph, w) =>
+        h("input", { class: "cu-lang-input", value: langForm[key], placeholder: ph, style: `width:${w}px`, oninput: (e) => (langForm[key] = e.target.value) });
+      const langs = window.I18N && window.I18N.languages ? window.I18N.languages().filter((l) => l.code !== "en" && !l.dev) : [];
+      const base = h(
+        "select",
+        { class: "cu-lang-input", onchange: (e) => (langForm.base = e.target.value) },
+        h("option", { value: "" }, t(L("Leer (Englisch)", "Empty (English)"))),
+        langs.map((l) => h("option", { value: l.code, selected: langForm.base === l.code }, l.name))
+      );
+      const field = (label, el) => h("label", { class: "cu-lang-field" }, h("span", null, t(label)), el);
+      block.append(
+        h(
+          "div",
+          { class: "cu-lang-form" },
+          field(L("Sprachcode", "Language code"), input("code", "pl", 110)),
+          field(L("Name", "Name"), input("name", "Polski", 200)),
+          field(L("Ausgehend von", "Start from"), base),
+          h(
+            "button",
+            {
+              class: "btn primary",
+              type: "button",
+              onclick: () => {
+                const code = langForm.code.trim().toLowerCase();
+                core
+                  .invoke("core", "lang.template", { code, name: langForm.name.trim(), locale: code, base: langForm.base || undefined })
+                  .then(
+                    (r) => {
+                      langForm.note =
+                        t(L("Erstellt in {dir}. Übersetze {file} und starte das Spiel neu.", "Created in {dir}. Translate {file} and restart the game."), { dir: r.dir, file: code + ".json" }) +
+                        " " +
+                        t(L("{game} Spieltexte und {core} BoostHub-Texte zum Übersetzen.", "{game} game texts and {core} BoostHub texts to translate."), r);
+                      draw();
+                    },
+                    (e) => {
+                      langForm.note = t("core.error", { msg: e.message });
+                      draw();
+                    }
+                  );
+              },
+            },
+            t(L("Erstellen", "Create"))
+          ),
+          h("button", { class: "btn", type: "button", onclick: () => core.invoke("core", "openFolder", { which: "plugins" }) }, t(L("Ordner öffnen", "Open folder")))
+        )
+      );
+      if (langForm.note) block.append(h("p", { class: "doc-intro" }, langForm.note));
+    };
+    draw();
+    section.append(block);
+  }
+
+  function sync() {
+    queued = false;
+    syncGameKeys();
+    syncLanguageBlock();
+    syncPreBack();
+    syncInbox();
+    syncPreview();
+    const on = inCareer();
+    document.documentElement.classList.toggle("cu-on", on);
+    syncTabs();
+    ui.setChrome(on);
+    // the game is on its home screen: show the dashboard (unless a core page is open)
+    if (on && useDashboard() && activeHubTab() === "home" && !ui.page) ui.select("home.dashboard");
+    const sig = [on, activeHubTab(), JSON.stringify(readIdent()), text($("#app .topbar .statstrip")), hubTabs().map((x) => x.id + x.badge).join()].join("|");
+    if (sig !== lastSig) {
+      lastSig = sig;
+      ui.update();
+    }
+    if (ui.page === "home.dashboard") {
+      const hs = text($("#app .grid-home")) + "|" + $$("#app .grid-home img").map((i) => i.src).join();
+      if (hs !== homeSig) {
+        homeSig = hs;
+        ui.refresh();
+      }
+    }
+  }
+  const queue = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(sync);
+  };
+  const app = document.getElementById("app");
+  if (app) new MutationObserver(queue).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"], characterData: true });
+  ctx.events.on("settings:changed", queue);
+  queue();
+
+  ui.addStyle(CSS);
+
+  // ------------------------------------------------------------------ agency: the contract tile shows the contract
+
+  // The game leaves this tile empty (it only opens the contract). It now shows the main terms, in the game's own
+  // words (its tl), so the four tiles on top all say something.
+  try {
+    ctx.hooks.around("hub:agencyContractPanelHtml", (next, ...args) => {
+      const html = next(...args);
+      try {
+        const body = contractTileBody();
+        return body ? html.replace('<div class="panel-body"></div>', () => `<div class="panel-body cu-contract">${body}</div>`) : html;
+      } catch (e) {
+        ctx.log.warn("contract tile:", e);
+        return html;
+      }
+    });
+  } catch (e) {
+    ctx.log.warn("game window part not found: agencyContractPanelHtml");
+  }
+
+  // the agent and coach tiles only showed a car: they now say who works for you (the car stays, smaller, below)
+  const tileHook = (id, body) => {
+    try {
+      ctx.hooks.around(id, (next, ...args) => {
+        const html = next(...args);
+        try {
+          const text = body();
+          // a function, not a string: "$10K" in the text must not be read as "$1"
+          return text ? html.replace(/<div class="panel-body">(<div class="agy-cars?" aria-hidden="true"><\/div>)<\/div>/, (m, art) => `<div class="panel-body cu-agy">${text}${art}</div>`) : html;
+        } catch (e) {
+          ctx.log.warn(`${id}:`, e);
+          return html;
+        }
+      });
+    } catch (e) {
+      ctx.log.warn(`game window part not found: ${id}`);
+    }
+  };
+  const escHtml = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  const tileRow = (k, v) => `<div class="cu-ct-row"><span>${escHtml(k)}</span><b>${escHtml(v)}</b></div>`;
+  const pctText = (x) => `${Math.round((Number(x) || 0) * 1000) / 10} %`;
+  tileHook("hub:agencyAgentsPanelHtml", () => {
+    const s = ctx.game.snapshot();
+    const list = (s && s.careerChat && s.careerChat.agents) || [];
+    const a = list.find((x) => x.current);
+    if (!a) {
+      const open = list.filter((x) => x.willTake).length;
+      return `<div class="cu-agy-name dim">${escHtml(ctx.t(L("Kein Berater", "No agent")))}</div>${tileRow(ctx.t(L("Würden dich nehmen", "Would take you")), String(open))}`;
+    }
+    return `<div class="cu-agy-name">${escHtml(a.name)}</div>${tileRow(ctx.t(L("Agentur", "Agency")), a.agency || "")}${tileRow(ctx.t(L("Provision", "Commission")), pctText(a.cut))}`;
+  });
+  tileHook("hub:agencyCoachPanelHtml", () => {
+    const s = ctx.game.snapshot();
+    const c = s && s.player && s.player.coaches;
+    if (!c) return "";
+    const list = c.coaches || [];
+    const cur = list.find((x) => x.current) || (c.current && list.find((x) => x.tier === c.current)) || null;
+    if (cur) return `<div class="cu-agy-name">${escHtml(cur.name)}</div>${tileRow(ctx.t(L("Rolle", "Role")), cur.title || "")}${tileRow(ctx.t(L("Training", "Training")), `XP ×${cur.xp}`)}`;
+    const cheapest = list.reduce((m, x) => (m == null || x.cost < m ? x.cost : m), null);
+    return `<div class="cu-agy-name dim">${escHtml(ctx.t(L("Kein Trainer", "No coach")))}</div>${tileRow(ctx.t(L("Zur Wahl", "To choose from")), String(list.length))}${cheapest != null ? tileRow(ctx.t(L("Ab", "From")), ctx.ui.money(cheapest)) : ""}`;
+  });
+
+  function contractTileBody() {
+    const s = ctx.game.snapshot();
+    const c = s && s.player && s.player.contract;
+    if (!c || c.clubId == null) return "";
+    const tl = ctx.game.get("tl");
+    const tln = ctx.game.get("tln");
+    const money = (n) => ctx.ui.money(n, { full: true });
+    const team = ctx.game.has("teamById") ? safeCall(() => ctx.game.get("teamById")(c.clubId)) : null;
+    const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+    const row = (k, v) => `<div class="cu-ct-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
+    const name = (team && team.name) || c.club || "";
+    const earned = c.earned || {};
+    const rows = [
+      row(tl("Wage"), tl("{money} / wk", { money: money(c.wage || 0) })),
+      c.seasons != null ? row(tl("Contract Length"), tln("{n} season left", "{n} seasons left", c.seasons)) : "",
+      earned.prize ? row(ctx.t(L("Preisgeld diese Saison", "Prize money this season")), money(earned.prize)) : "",
+      earned.paid ? row(ctx.t(L("Boni diese Saison", "Bonuses this season")), money(earned.paid)) : "",
+    ].join("");
+    return `<div class="cu-ct-club">${esc(name)}</div>${rows}`;
+  }
+
+  // ------------------------------------------------------------------ helpers
+
+  function formatDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+    if (!m) return iso || "";
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    const de = ctx.dom && RLC_lang() === "de";
+    const wd = (de ? ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])[d.getUTCDay()];
+    const mo = (de ? ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])[d.getUTCMonth()];
+    return de ? `${wd}, ${d.getUTCDate()}. ${mo} ${d.getUTCFullYear()}` : `${wd}, ${d.getUTCDate()} ${mo} ${d.getUTCFullYear()}`;
+  }
+  function RLC_lang() {
+    return ctx.t(L("de", "en"));
+  }
+  function formatNumber(n) {
+    return ctx.ui.number(n);
+  }
+  function pct(a, b) {
+    return b ? Math.round(((a || 0) / b) * 100) + "%" : "–";
+  }
+  function ratio(a, b) {
+    return b ? Math.round(((a || 0) / b) * 100) + "%" : "–";
+  }
+  function capitalise(s) {
+    return s.replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+  }
+  function humanize(k) {
+    return capitalise(String(k || "").replace(/_/g, " "));
+  }
+};
+
+/**
+ * Kick Off's line under the clubs, "3v3 · Best of 5": the mode for its own arrows and the rest of the line.
+ * size is the game's team size (koSize) when known; rest is null when the line has no mode to take out.
+ * @param {string} line @param {number|null} size @returns {{ mode: string|null, rest: string|null }}
+ */
+function koModeLine(line, size) {
+  const parts = String(line || "")
+    .split("·")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const head = /^([123])v\1$/.exec(parts[0] || "");
+  if (head) return { mode: head[0], rest: parts.slice(1).join(" · ") };
+  const n = Number(size);
+  return { mode: [1, 2, 3].includes(n) ? `${n}v${n}` : null, rest: null };
+}
+/** the game's own note for a team size below 3v3 (its text, translated by the game), or null @param {number|null} n */
+function koSizeNote(n) {
+  if (n === 1) return "One car each. Needs the community bots.";
+  if (n === 2) return "Two cars a side. Needs the community bots.";
+  return null;
+}
+module.exports.koModeLine = koModeLine;
+module.exports.koSizeNote = koSizeNote;
+
+const CSS = `
+/* player badge */
+.cu-badge { display: flex; align-items: stretch; height: 56px; transform: skewX(-14deg); margin-left: 10px; position: relative; border-radius: 10px; }
+.cu-badge::before {
+  content: ""; position: absolute; inset: 0; border-radius: 10px; padding: 1.5px; pointer-events: none;
+  background: linear-gradient(100deg, #f2c46a 0%, rgba(242,196,106,.6) 14%, rgba(255,255,255,.42) 34%, rgba(255,255,255,.3) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.cu-badge::after { content: ""; position: absolute; left: -2px; top: 6px; bottom: 6px; width: 10px; border-radius: 10px; box-shadow: -4px 0 16px rgba(242,196,106,.55); pointer-events: none; }
+.cu-badge-in { display: flex; align-items: center; gap: 14px; padding: 0 20px 0 18px; border-radius: 10px 0 0 10px; background: linear-gradient(100deg, rgba(24,29,42,.95), rgba(36,44,64,.85)); }
+.cu-badge-in > * { transform: skewX(14deg); }
+.cu-logo { width: 38px; height: 38px; display: grid; place-items: center; }
+.cu-logo img { max-width: 100%; max-height: 100%; }
+.cu-sep { width: 1px; height: 32px; background: rgba(255,255,255,.22); }
+.cu-names { display: flex; flex-direction: column; line-height: 1.1; }
+.cu-names b { font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+.cu-names span { font-size: 13px; color: #a8adb8; font-weight: 600; letter-spacing: .02em; }
+.cu-ovr { display: grid; place-items: center; min-width: 64px; padding: 0 16px; border-radius: 0 10px 10px 0; background: linear-gradient(100deg, rgba(120,126,140,.55), rgba(150,156,170,.45)); font-size: 30px; font-weight: 700; }
+.cu-ovr span { display: inline-block; transform: skewX(14deg); }
+
+/* home: exactly one window high (the page is "full": no header or hints space of its own), so it never scrolls.
+   Everything below the hero keeps its own height (the cards grow with what the game shows: the season card in a
+   player career has the standing, two facts, five stats and the coach's trust); the hero gives up the room they
+   need, down to what its text takes. Shorter windows get the tighter sizes at the end of this block. */
+.cu-home { display: flex; flex-direction: column; height: 100vh; padding: 0 var(--rlc-pad-x) calc(34px + var(--rlc-hints-h)); background: var(--rlc-bg); }
+.cu-home > * { flex: none; }
+/* the hero runs up behind the (see-through) header, like the mock-up; its text sits at its foot, so a smaller hero
+   loses empty room under the header first, never the buttons */
+.cu-hero { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: min-content; margin: 0 calc(-1 * var(--rlc-pad-x)); padding: calc(12px + var(--rlc-header-h)) var(--rlc-pad-x) 48px; overflow: hidden; }
+.cu-home > .cu-hero { flex: 0 1 calc(380px + var(--rlc-header-h)); }
+.cu-hero-bg { position: absolute; inset: 0; background: #11141a center 40% / cover no-repeat; filter: saturate(.45) brightness(.62) contrast(1.05); }
+.cu-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, #0b0d11 12%, rgba(11,13,17,.78) 38%, rgba(11,13,17,.25) 70%, rgba(11,13,17,.35) 100%), linear-gradient(0deg, #0b0d11 2%, rgba(11,13,17,0) 42%), linear-gradient(180deg, rgba(11,13,17,.55), rgba(11,13,17,0) 120px); }
+.cu-hero-car { position: absolute; right: 3%; top: calc(16px + var(--rlc-header-h)); bottom: 24px; width: 48%; z-index: 1; background: url("art/modes/agents-cars.webp") right center / contain no-repeat; filter: drop-shadow(0 24px 40px rgba(0,0,0,.6)) saturate(.85); opacity: .92; }
+.cu-hero-text { position: relative; z-index: 2; max-width: 820px; }
+.cu-hero-text h1 { margin: 16px 0 10px; font-size: 76px; line-height: .98; font-weight: 800; letter-spacing: -.035em; }
+.cu-hero-text p { margin: 0 0 28px; font-size: 18px; line-height: 1.45; color: #c4c7cf; max-width: 540px; }
+.cu-hero-actions { display: flex; gap: 14px; flex-wrap: wrap; }
+.cu-cta { display: inline-flex; align-items: center; gap: 14px; height: 54px; padding: 0 20px 0 24px; border: 0; border-radius: 12px; background: linear-gradient(180deg, #f1f1f3, #d9d9de); color: #111216; font-size: 17px; font-weight: 700; box-shadow: 0 10px 28px rgba(0,0,0,.35); }
+.cu-cta span { margin-right: 18px; }
+.cu-cta:hover { background: #fff; }
+.cu-ghost { display: inline-flex; align-items: center; gap: 12px; height: 54px; padding: 0 22px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(16,18,23,.72); color: var(--rlc-text); font-size: 15px; font-weight: 600; backdrop-filter: blur(8px); }
+.cu-ghost:hover { background: rgba(30,33,40,.85); }
+.cu-ghost .rlc-icon { color: var(--rlc-text-dim); }
+
+.cu-cards { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 4px; }
+.cu-card { position: relative; display: flex; flex-direction: column; gap: 14px; min-height: 236px; padding: 20px 22px; border-radius: 16px; text-align: left;
+  background: linear-gradient(180deg, rgba(27,30,37,.94), rgba(18,20,26,.94)); border: 1px solid rgba(255,255,255,.07); box-shadow: 0 16px 40px rgba(0,0,0,.35); color: var(--rlc-text); font: inherit; }
+.cu-card.clickable { cursor: pointer; }
+.cu-card.clickable:hover { border-color: rgba(255,255,255,.14); }
+.cu-label { font-size: 12.5px; color: var(--rlc-text-dim); margin-bottom: 2px; }
+.cu-card.featured { border-color: rgba(229,180,83,.28); box-shadow: inset 3px 0 0 var(--rlc-gold), 0 0 0 1px rgba(229,180,83,.08), 0 16px 40px rgba(0,0,0,.35), -8px 0 30px -18px rgba(229,180,83,.6); }
+.cu-card-h { display: flex; align-items: center; gap: 12px; font-size: 16.5px; }
+.cu-card-h .rlc-icon { color: var(--rlc-gold); }
+.cu-card-h b { font-weight: 650; }
+.cu-pill { margin-left: auto; padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,.07); color: var(--rlc-text-dim); font-size: 12.5px; font-weight: 600; }
+.cu-vs { flex: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.cu-team { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.cu-team b { font-size: 17px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.cu-crest { width: 72px; height: 72px; display: grid; place-items: center; }
+.cu-crest img { max-width: 100%; max-height: 100%; filter: drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
+.cu-vs-x { font-family: var(--rlc-font-num); font-weight: 700; color: var(--rlc-text-dim); font-size: 20px; }
+.cu-when { display: flex; justify-content: center; align-items: center; gap: 8px; color: #c4c7cf; font-size: 14px; }
+.cu-when .rlc-icon { color: var(--rlc-text-dim); }
+.dim { color: var(--rlc-text-dim); }
+.cu-when .dim::before { content: "·"; margin-right: 8px; }
+.cu-empty { flex: 1; }
+.cu-cta.running { background: linear-gradient(180deg, #f3c862, #d9a63a); }
+.cu-adv .cu-adv-btn { display: flex; justify-content: center; }
+.cu-adv { gap: 12px; }
+.cu-adv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.cu-adv-date b { font-size: 30px; font-weight: 750; letter-spacing: -.01em; }
+.cu-adv-date span { margin-left: 8px; color: var(--rlc-text-dim); font-size: 14px; }
+.cu-adv-state { color: var(--rlc-text-dim); font-size: 14px; text-align: right; }
+.cu-adv.running .cu-adv-state { color: var(--rlc-gold, #f3c862); }
+.cu-week { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.cu-wday { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid transparent; }
+.cu-wday .dow { font-size: 12px; color: var(--rlc-text-dim); text-transform: uppercase; }
+.cu-wday b { font-size: 18px; }
+.cu-wday .tag { min-height: 20px; font-size: 11px; font-weight: 700; color: var(--rlc-text-dim); }
+.cu-wday .crests { display: flex; gap: 2px; min-height: 20px; }
+.cu-wday .crests img { width: 20px; height: 20px; object-fit: contain; }
+.cu-wday.today { border-color: var(--rlc-gold, #f3c862); background: rgba(243,200,98,.10); }
+.cu-wday.match .tag, .cu-wday.match b { color: var(--rlc-gold, #f3c862); }
+.cu-wday.event .tag { color: #8fb8ff; }
+.cu-adv .cu-adv-btn .rlc-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 8px 16px; }
+
+.cu-season { display: flex; align-items: center; gap: 18px; }
+.cu-emblem { width: 74px; height: 74px; display: grid; place-items: center; border-radius: 18px; color: var(--rlc-gold); background: radial-gradient(circle at 50% 35%, rgba(229,180,83,.22), rgba(229,180,83,.04) 70%); border: 1px solid rgba(229,180,83,.25); }
+.cu-big { font-size: 26px; font-weight: 750; letter-spacing: -.01em; }
+.cu-season > div:last-child { flex: 1; min-width: 0; }
+.cu-facts { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 13px; }
+.cu-facts > div { display: flex; justify-content: space-between; gap: 14px; }
+.cu-facts span { color: var(--rlc-text-dim); }
+.cu-facts b { font-weight: 600; text-align: right; }
+.cu-mini { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.cu-mini div { display: flex; flex-direction: column; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.035); }
+.cu-mini b { font-size: 19px; font-weight: 600; }
+.cu-mini span { font-size: 11.5px; color: var(--rlc-text-dim); }
+.cu-meter { margin-top: auto; }
+.cu-meter-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; color: var(--rlc-text-dim); }
+.cu-meter-row b { color: var(--rlc-text); font-weight: 600; }
+
+.cu-ptabs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: -4px; }
+.cu-ptab { padding: 5px 10px; border-radius: 8px; border: 0; background: transparent; color: var(--rlc-text-dim); font-size: 12.5px; font-weight: 600; }
+.cu-ptab:hover { color: var(--rlc-text); background: rgba(255,255,255,.05); }
+.cu-ptab.on { color: var(--rlc-gold-2); background: var(--rlc-gold-soft); }
+.cu-table { display: flex; flex-direction: column; padding: 0; border: 0; background: none; text-align: left; color: inherit; font: inherit; border-radius: 10px; }
+.cu-tr { display: grid; grid-template-columns: 26px 26px 1fr auto auto; gap: 12px; align-items: center; height: 36px; padding: 0 6px; border-top: 1px solid rgba(255,255,255,.06); font-size: 14.5px; }
+.cu-tr:first-child { border-top: 0; }
+.cu-tr img, .cu-tr i { width: 22px; height: 22px; object-fit: contain; }
+.cu-tr .pos { color: var(--rlc-text-dim); text-align: center; }
+.cu-tr .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-tr .v { min-width: 34px; text-align: right; color: #d5d7dc; }
+.cu-tr.me { background: linear-gradient(90deg, rgba(229,180,83,.14), rgba(229,180,83,0)); border-radius: 8px; }
+.cu-tr.me .name, .cu-tr.me .pos { color: var(--rlc-gold-2); font-weight: 650; }
+
+/* quick icons above the table card */
+/* (the row lies over the hero's foot on short windows: only the icons take clicks, not its empty left part) */
+.cu-qrow { position: relative; z-index: 3; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin: -6px 0 14px; pointer-events: none; }
+.cu-quick { grid-column: 3; display: flex; justify-content: flex-end; gap: 12px; pointer-events: auto; }
+.cu-qbtn { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--rlc-line-2, rgba(255,255,255,.12)); background: rgba(21,24,30,.82); backdrop-filter: blur(8px); color: var(--rlc-text-dim); transition: color var(--rlc-speed), border-color var(--rlc-speed), background var(--rlc-speed), transform var(--rlc-speed); }
+.cu-qbtn:hover, .cu-qbtn.gp-focus, .cu-qbtn:focus-visible { color: var(--rlc-text); border-color: rgba(229,180,83,.7); background: rgba(31,34,41,.92); transform: translateY(-1px); }
+.cu-qbtn.has { color: var(--rlc-text); }
+.cu-qglyph { font-size: 22px; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+.cu-qbadge { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--rlc-gold); color: var(--rlc-gold-ink); font: 800 12px/20px var(--rlc-font-num); font-style: normal; text-align: center; box-shadow: 0 0 0 3px var(--rlc-bg); }
+.cu-qbadge.dot { min-width: 12px; width: 12px; height: 12px; padding: 0; top: 0; right: 0; }
+.cu-qtip { position: absolute; top: calc(100% + 10px); right: 50%; transform: translateX(50%); display: none; flex-direction: column; align-items: center; gap: 2px; padding: 7px 12px; border-radius: 10px; background: var(--rlc-surface-solid); border: 1px solid var(--rlc-line); white-space: nowrap; pointer-events: none; z-index: 5; }
+.cu-qtip b { font-size: 13px; font-weight: 650; color: var(--rlc-text); }
+.cu-qtip small { font-size: 12px; color: var(--rlc-text-dim); }
+.cu-qbtn:hover .cu-qtip, .cu-qbtn.gp-focus .cu-qtip, .cu-qbtn:focus-visible .cu-qtip { display: flex; }
+.cu-qcard { display: flex; flex-direction: column; gap: 12px; min-width: 460px; max-width: 620px; }
+.cu-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }
+.cu-tile { position: relative; display: flex; align-items: flex-end; height: 156px; padding: 0; overflow: hidden; border-radius: 16px; text-align: left;
+  border: 1px solid rgba(255,255,255,.07); background: linear-gradient(180deg, #1a1d24, #13151a); color: var(--rlc-text); font: inherit; }
+.cu-tile:hover { border-color: rgba(255,255,255,.16); }
+.cu-tile-art { position: absolute; inset: 0; background: right 30% center / auto 115% no-repeat; opacity: .5; filter: grayscale(.55) brightness(.75); -webkit-mask: linear-gradient(90deg, transparent 18%, #000 75%); }
+.cu-tile-art[style*="art/events"] { background-size: cover; background-position: center; opacity: .35; filter: grayscale(.4) brightness(.6); -webkit-mask: linear-gradient(90deg, transparent 0%, #000 70%); }
+.cu-tile-body { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 44px 18px 20px; min-width: 0; }
+.cu-tile-body .rlc-icon { margin-bottom: 12px; color: #e8e9ec; }
+.cu-tile-body b { font-size: 17px; font-weight: 700; }
+.cu-tile-body span { font-size: 13px; color: var(--rlc-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-tile-go { position: absolute; right: 16px; bottom: 18px; color: var(--rlc-text-dim); }
+
+/* shorter windows (1600x900, a 1080p screen with a title bar): the same home, a little tighter; the quick icons sit
+   on the hero's foot (on the right, the buttons are on the left) */
+@media (max-height: 1040px) {
+  .cu-home { padding-bottom: calc(16px + var(--rlc-hints-h)); }
+  .cu-home > .cu-hero { flex-basis: calc(340px + var(--rlc-header-h)); }
+  .cu-hero { padding-top: calc(8px + var(--rlc-header-h)); padding-bottom: 28px; }
+  .cu-hero-text h1 { margin: 10px 0 8px; font-size: 56px; }
+  .cu-hero-text p { margin-bottom: 18px; font-size: 16px; }
+  .cu-cta, .cu-ghost { height: 46px; }
+  .cu-qrow { margin: -34px 0 8px; }
+  .cu-card { min-height: 0; padding: 16px 20px; gap: 10px; }
+  .cu-crest { width: 60px; height: 60px; }
+  .cu-emblem { width: 64px; height: 64px; }
+  .cu-big { font-size: 24px; }
+  .cu-facts { margin-top: 6px; gap: 3px; }
+  .cu-mini div { padding: 6px 9px; }
+  .cu-mini b { font-size: 17px; }
+  .cu-tr { height: 32px; }
+  .cu-tiles { margin-top: 16px; }
+  .cu-tile { height: 112px; }
+  .cu-tile-body { padding-bottom: 14px; }
+  .cu-tile-body .rlc-icon { margin-bottom: 6px; }
+  .cu-tile-go { bottom: 14px; }
+}
+/* small windows (1366x768): no subtitle under the name, no fact lines in the season card (the table and the
+   training tile show them) */
+@media (max-height: 860px) {
+  .cu-home { padding-bottom: calc(10px + var(--rlc-hints-h)); }
+  .cu-home > .cu-hero { flex-basis: calc(280px + var(--rlc-header-h)); }
+  .cu-hero { padding-top: calc(6px + var(--rlc-header-h)); padding-bottom: 22px; }
+  .cu-hero-text h1 { margin: 8px 0 12px; font-size: 44px; }
+  .cu-hero-text p { display: none; }
+  .cu-cta, .cu-ghost { height: 44px; }
+  .cu-qrow { margin: -30px 0 6px; }
+  .cu-card { padding: 14px 18px; }
+  .cu-crest { width: 52px; height: 52px; }
+  .cu-emblem { width: 56px; height: 56px; }
+  .cu-big { font-size: 22px; }
+  .cu-facts { display: none; }
+  .cu-mini div { padding: 5px 8px; }
+  .cu-mini b { font-size: 16px; }
+  .cu-meter-row { margin-bottom: 6px; }
+  .cu-tr { height: 30px; }
+  .cu-adv-date b { font-size: 24px; }
+  .cu-wday { padding: 4px; }
+  .cu-tiles { margin-top: 14px; }
+  .cu-tile { height: 96px; }
+  .cu-tile-body .rlc-icon { margin-bottom: 4px; }
+}
+
+/* stats */
+.cu-statgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.cu-stat { display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; border-radius: 14px; background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
+.cu-stat b { font-size: 30px; font-weight: 600; }
+.cu-stat span { color: var(--rlc-text-dim); font-size: 13px; }
+`;
