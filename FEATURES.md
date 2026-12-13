@@ -19,6 +19,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Repair & update.** The installer detects the current state and rebuilds. After a game update, a double-click is all it takes.
 - ✅ **Plugin system.** A folder with a `plugin.json` is enough. Plugins get:
   - dependencies, conflicts and capabilities (`provides`): only one plugin runs per capability, so no more duplicate systems;
+  - what a plugin needs comes along: turning it on turns on the plugins it needs, turning one off turns off the plugins that need it (with a note);
   - their own data in the save, with versions and migrations;
   - settings, global or per career, shown automatically on the settings page.
 - ✅ **Safe start.** A broken plugin is skipped and logged, the game keeps running.
@@ -46,6 +47,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - player badge on the left, date, money and profile picture on the right;
   - no blue, no bar backgrounds.
 - ✅ **Controller, mouse and keyboard everywhere.** Something is always selected.
+- ✅ **Start where you want to go.** Every page starts on its main tile: the match preview on "Play match", the screen after a match on "Continue", Kick Off on "Play". Text fields (the settings search too) take every key, Q and E included.
 - ✅ **L1/R1 and L2/R2.** Sections and tabs, in game windows too (tournaments, events, tables).
 - ✅ **Quick navigation.** Holding L2 shows every page of the career in one list.
 - ✅ **Right stick scrolls** every list and every window.
@@ -146,13 +148,16 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - Placement matches, streaks, a soft reset every season, top 100 leaderboards worldwide and per region.
   - 🛠️ **MMR like Rocket League** (switchable): Elo-like gains, a wider search at the top (a favourite wins little and loses more), MMR per even game (default 9), every mode's top shaped like the real ladder (2v2 #1 about 2,650, 3v3 #1 about 2,090, 1v1 #1 about 1,830), soft reset or none. "Thin air" and the compact top stay as options.
   - 🛠️ **Real players:** paste a real leaderboard from your browser; its players take over the places of unknown players, pros are recognised by name.
-  - Own rank emblems, season rewards and season history, a home card with your ranks.
+  - ✅ **Rocket League's rank emblems**, one for every step (Bronze I to Grand Champion III, Supersonic Legend); our own emblems as a setting.
+  - ✅ **Every rank with its division** ("Champion I · Div III"): mode cards, player cards before the match, result, leaderboards, profiles, home card.
+  - 🛠️ **Your rank in Rocket League:** the scoreboard of a ranked match shows your rank with its division, your emblem and the opponents' average emblem; "Placement 3/10" during placements.
+  - Season rewards and season history, a home card with your ranks.
   - Played in Rocket League against bots at your rank's strength.
   - Bot strength is based on the top of the leaderboard and your difficulty level; every bot has its form of the day. Top 100–200 is very hard (thin air).
   - Match found with a countdown; the first kickoff waits until you're ready.
   - Opponents can forfeit, in teams by vote.
   - Or a quick sim instead of playing.
-- ✅ **A living ranked world.** Every player in the database has their own 1v1 and 2v2 MMR.
+- ✅ **A living ranked world.** Every player in the database has their own 1v1, 2v2 and 3v3 MMR. You run into the same players again, and they keep their MMR.
   - Everyone keeps playing without you too: skill, luck, form and mental state decide.
   - In the high ranks you run into pros you know.
   - Players climb, reach their peak or fall off; unknown talents rise and fade.
@@ -200,9 +205,10 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - switch between Y, YouTube and Twitch with L1/R1; a profile card with all three numbers;
   - **All channels:** players, clubs and creators ranked by their reach, in total or per platform;
   - your own YouTube and Twitch channels grow with your Y followers; in a manager career they belong to the club;
-  - the Y card and "Create post" open the game's Y.
+  - the Y card and "Create post" open the game's Y; closing Y brings you back to the Social Hub;
+  - a red count on Y, YouTube and Twitch (and on the Socials tab) shows where something new is, until you look.
 - 🛠️ **YouTube videos.** Upload a video from presets that need something that really happened (latest games, champion run, MVP highlights, tutorial, rival, ranked, event vlog, settings, Q&A) or with your own title; a thumbnail with your face; views, likes, comments and new subscribers day by day; a monthly payout. Club videos in a manager career.
-- 🛠️ **Twitch streams.** Go live for your next matches: a streamer view with a chat that reacts to what happens (a 0:10 brings "L" and "push yourself"); viewers, follows, subs and raids; a LIVE badge in the hub; monthly sub and ad payouts.
+- 🛠️ **Twitch streams.** Go live for your next matches: a streamer view with a chat that reacts to what happens (a 0:10 brings "L" and "push yourself"); viewers, follows, subs and raids; a LIVE badge in the hub and a red LIVE ring on your avatar on every screen; monthly sub and ad payouts.
 - 🛠️ **Social media manager.** Hired in the Social Hub (player career) or the staff (manager career); posts results, titles, MVPs and milestones for you or the club, announces videos and streams, grows the channels, calms the fans; every kind can be switched off.
 - 🛠️ **LIVE in Rocket League.** A red LIVE badge with viewers and the stream's chat in the game, through our BakkesMod plugin; the chat reacts to every goal of a career match as it happens; spot, size, when, lines and more can be set.
 - ✅ **New Y: posts without repetition.** Tweets are put together from building blocks, matching the situation:
@@ -250,9 +256,10 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 ## 🚗 Match & Rocket League
 - ✅ **Steady bots.** Until now, weaker bots are made weaker by randomness: sometimes they play like pros, sometimes completely clueless, and a different bot plays at every kickoff. Now they pick their best action, stay the same per player and are evenly weaker (reacting later instead of randomly missing).
   - Teammates like in a real team: no bumping, leaving the ball, boost discipline, passes and centres to you, quick chat.
+  - 🛠️ **Quick chat in Rocket League's own chat:** "I got it!", "Nice shot!" … under the bot's name, team-mates with [TEAM] (through our BakkesMod plugin; RLBot's text as a setting).
   - Everything adjustable on its own, teammate and opponent strength separately.
 - ✅ **Mates by team chemistry.** With good chemistry your teammate bots play cleaner and sharper with you, with bad chemistry sloppier. Against your rival, the opponent gives everything.
-- ✅ **Rocket League stays open** after series and training; the next match starts in the already open game.
+- ✅ **Rocket League stays open** after series and training; the next match starts in the already open game, and the game comes to the front for the next drill. The drill's loading screen is in the BoostHub look.
 - 🛠️ **No restart for a new arena.** A new series in another arena no longer restarts Rocket League for the event posters (optional: restart for the new posters).
 - ✅ **Sim the rest.** Simulate a running match to the end from its current state.
 - ✅ **Car presets.** Up to 8 looks of your own (body, decal, wheels, boost, trail, goal explosion, paints), starting from a pro's look, in Kick Off as "My car".
