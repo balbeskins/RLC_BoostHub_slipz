@@ -348,6 +348,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleNotices(c);
 	} else if (cmd == "stream") {
 		handleStream(c);
+	} else if (cmd == "bot-chat") {
+		handleBotChat(c);
 	} else if (cmd == "showroom") {
 		setShowroomWanted(c["on"].asBool(!showroom_));
 	} else {
@@ -387,6 +389,7 @@ void RLCareerCore::writeStatus(bool force) {
 		st.set("matchBinds", mb);
 		st.set("notices", notices::name(noticePos_));
 		st.set("stream", stream_.on);
+		st.set("botChat", true);  // the bots' relay writes "bot-chat" only when it sees this
 		st.set("error", lastError_);
 	}
 	std::string text = st.dump();

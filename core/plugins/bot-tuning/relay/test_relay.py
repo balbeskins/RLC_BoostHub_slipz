@@ -55,10 +55,10 @@ def vec(x=0.0, y=0.0, z=0.0):
     return flat.Vector3(x, y, z)
 
 
-def player(team, human, x, y, yaw, speed, goals=0):
+def player(team, human, x, y, yaw, speed, goals=0, name="p"):
     phys = flat.Physics(location=vec(x, y, 17.0), rotation=flat.Rotator(0.0, yaw, 0.0),
                         velocity=vec(math.cos(yaw) * speed, math.sin(yaw) * speed, 0.0), angular_velocity=vec())
-    return flat.PlayerInfo(physics=phys, team=team, is_bot=not human, boost=50.0, name="p",
+    return flat.PlayerInfo(physics=phys, team=team, is_bot=not human, boost=50.0, name=name,
                            score_info=flat.ScoreInfo(goals=goals), air_state=flat.AirState.OnGround)
 
 
@@ -176,6 +176,45 @@ class Relay(unittest.TestCase):
             os.environ.pop("RLBOT_SERVER_PORT", None)
         with open(mark, encoding="utf-8") as f:
             self.assertEqual(f.read(), "23299", "the bot talks to the server itself")
+
+    def test_lines_go_into_the_games_chat_while_our_plugin_runs(self):
+        box = tempfile.mkdtemp(prefix="bots-relay-box-")
+        status = os.path.join(box, "status.json")
+
+        def plugin(alive):
+            with open(status, "w", encoding="utf-8") as f:
+                json.dump({"v": 1, "kind": "rlcareercore-status", "loaded": True, "botChat": True,
+                           "at": time.time() * 1000.0 - (0 if alive else 60000)}, f)
+
+        def run(spec):
+            brain = B.Brain(spec, flat)
+            brain.server_message(flat.CorePacket(flat.ControllableTeamInfo(
+                team=0, controllables=[flat.ControllableInfo(index=1, identifier=7)])).pack())
+            out, frame = [], 100
+            for goals in range(1, 9):     # the human scores again and again: the team-mate praises it
+                for _ in range(2):
+                    cars = [player(0, True, -3000.0, -3000.0, 0.0, 0.0, goals), player(0, False, 3000.0, -3000.0, 0.0, 0.0, name="Ripple"),
+                            player(1, False, 0.0, 4000.0, -math.pi / 2, 0.0)]
+                    out += brain.server_message(flat.CorePacket(packet(frame, cars)).pack())
+                    frame += 4 * 120
+            self.assertFalse(brain.broken)
+            return out
+
+        chat = {"amount": "many", "lang": "en", "opponents": False, "where": "game", "box": box}
+        plugin(True)
+        self.assertEqual(run({"rules": {}, "chat": chat}), [], "nothing for RLBot to draw")
+        files = sorted(f for f in os.listdir(os.path.join(box, "to-game")) if f.endswith(".json"))
+        self.assertTrue(files, "the lines are in the plugin's inbox")
+        for name in files:
+            with open(os.path.join(box, "to-game", name), encoding="utf-8") as f:
+                cmd = json.load(f)
+            self.assertEqual((cmd["cmd"], cmd["name"], cmd["team"]), ("bot-chat", "Ripple", 0))
+            self.assertIn(cmd["text"], {"Nice shot!", "What a shot!", "Great shot!", "Wow!"})
+            self.assertFalse(cmd["teamOnly"], "praise goes to the whole match")
+
+        plugin(False)                     # Rocket League closed, or an older plugin: RLBot's text as before
+        self.assertTrue(run({"rules": {}, "chat": chat}))
+        self.assertTrue(run({"rules": {}, "chat": dict(chat, where="rlbot")}), "RLBot's text when chosen")
 
     def test_a_relay_that_cannot_work_passes_everything(self):
         brain = B.Brain({"rules": {}, "chat": {"amount": "many"}}, flat)

@@ -1060,10 +1060,10 @@ test("ranked: the window is like real ranked: how before the search, out only wh
     const page = win.buttons(host).map((b) => b.attrs["data-focus-key"]);
     for (const m of [1, 2, 3]) assert.ok(page.includes(`ranked/queue/${m}`) && page.includes(`ranked/sim/${m}`), page.join());
     assert.match(win.textOf(host), /Simulate \(5 left\)/);
-    // our pictures: the mode cards on their backgrounds, the emblems from ranks/ (unplaced: unranked)
+    // our pictures: the mode cards on their backgrounds, the emblems are Rocket League's own (ranks/rl/; unplaced: unranked)
     const pics = win.pics(host);
     for (const m of ["1v1", "2v2", "3v3"]) assert.ok(pics.includes(`ranked/mode-${m}.jpg`), pics);
-    assert.ok(pics.includes("ranks/unranked.png"), "the unplaced emblem");
+    assert.ok(pics.includes("ranks/rl/unranked.png"), "the unplaced emblem, Rocket League's own by default");
     assert.ok(!/<svg[^>]*viewBox="0 0 64 64"/.test(win.find(host, (n) => n.innerHTML).map((n) => n.innerHTML).join("")), "no drawn crest when the pictures are there");
     // searching: the clock and "cancel search" only; back (Esc, Circle) leaves the queue
     await win.click(host, "ranked/queue/3");

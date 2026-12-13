@@ -1,7 +1,7 @@
 {
   "id": "ranked",
   "name": "Ranked",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": {
     "de": "Eine lebendige Ranked-Welt neben deiner Karriere: Jeder Profi und tausend unbekannte Grinder haben ein MMR in 1v1, 2v2 und 3v3, spielen jeden Tag weiter, steigen auf und fallen ab. Du spielst Ranked in Rocket League gegen Bots in der Stärke deiner Gegner, kletterst die Ranglisten hoch, und das wirkt auf Fans, Coach, Freundschaften und Angebote.",
     "en": "A living ranked world next to your career: every pro and a thousand unknown grinders have an MMR in 1v1, 2v2 and 3v3, keep playing every day, rise and fall. You play ranked in Rocket League against bots at your opponents' strength, climb the leaderboards, and it reaches your fans, your coach, your friendships and your offers."
@@ -113,6 +113,21 @@
         { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
         { "value": "normal", "label": { "de": "Ab und zu", "en": "Now and then" } },
         { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+      ]
+    },
+    {
+      "key": "rankIcons",
+      "type": "select",
+      "default": "rl",
+      "section": { "de": "Ranked", "en": "Ranked" },
+      "label": { "de": "Rang-Abzeichen", "en": "Rank emblems" },
+      "description": {
+        "de": "«Rocket League»: die echten Abzeichen des Spiels, jede Stufe (Bronze I bis Grand Champion III, Supersonic Legend) mit ihrem eigenen Bild. «BoostHub»: unsere eigenen Bilder, die Stufe I–III als Pfeile darunter.",
+        "en": "\"Rocket League\": the game's real emblems, every step (Bronze I to Grand Champion III, Supersonic Legend) with its own picture. \"BoostHub\": our own pictures, the step I–III as chevrons under them."
+      },
+      "options": [
+        { "value": "rl", "label": { "de": "Rocket League", "en": "Rocket League" } },
+        { "value": "own", "label": { "de": "BoostHub (eigene)", "en": "BoostHub (our own)" } }
       ]
     },
     {

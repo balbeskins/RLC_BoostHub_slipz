@@ -50,3 +50,12 @@ test("core assets: every keyed picture of our plugins exists", () => {
   assert.ok(has("wellbeing/burnout.png"));
   for (const f of ["empty", "org-placeholder", "player-silhouette", "trophy-regional", "trophy-major", "trophy-worlds", "trophy-worldcup"]) assert.ok(has(`misc/${f}.png`), f);
 });
+
+test("core assets: Rocket League's rank emblems, one per step", () => {
+  const fams = ["bronze", "silver", "gold", "platinum", "diamond", "champion", "grand-champion"];
+  const files = ["unranked", "supersonic-legend", ...fams.flatMap((f) => [1, 2, 3].map((n) => `${f}-${n}`))];
+  assert.strictEqual(files.length, 23);
+  for (const f of files) assert.ok(has(`ranks/rl/${f}.png`), `ranks/rl/${f}.png`);
+  // our own emblems stay for the setting "BoostHub (our own)"
+  for (const f of ["unranked", "bronze", "grand-champion", "supersonic-legend"]) assert.ok(has(`ranks/${f}.png`), `ranks/${f}.png`);
+});

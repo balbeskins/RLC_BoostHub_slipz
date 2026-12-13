@@ -162,3 +162,30 @@ test("board: a showmatch (rivals) shows the two players in their clubs' colours,
   assert.equal(q.orange.color, "#f08a24");
   assert.equal(q.round, "Rival");
 });
+
+test("board: a ranked match shows your rank with its division and the rank emblems as crests", () => {
+  const fx = {
+    id: 7100,
+    teamSize: 2,
+    bestOf: 1,
+    games: [],
+    rlcRanked: {
+      rank: { de: "Champion I · Div III", en: "Champion I · Div III", icon: "rl/champion-1" },
+      opp: { de: "Diamant III · Div II", en: "Diamond III · Div II", icon: "rl/diamond-3" },
+    },
+  };
+  const p = board.profile({ fixtures: [fx] }, 7100, { setting: "auto", lang: "en" });
+  assert.equal(p.event, "Ranked 2v2");
+  assert.equal(p.round, "Champion I · Div III");
+  assert.equal(p.blue.logo, "rank_rl_champion-1.png");
+  assert.equal(p.blue.rankIcon, "rl/champion-1", "bm.js copies the picture and takes this out");
+  assert.equal(p.orange.logo, "rank_rl_diamond-3.png");
+  // our own emblems (the setting "BoostHub") and placements
+  fx.rlcRanked.rank = { de: "Platzierung 3/10", en: "Placement 3/10", icon: "unranked" };
+  const q = board.profile({ fixtures: [fx] }, 7100, { lang: "de" });
+  assert.equal(q.round, "Platzierung 3/10");
+  assert.equal(q.blue.logo, "rank_unranked.png");
+  // a picture name that leaves the folder is not taken
+  fx.rlcRanked.rank.icon = "../../secret";
+  assert.equal(board.profile({ fixtures: [fx] }, 7100, {}).blue.logo, undefined);
+});

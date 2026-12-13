@@ -2,8 +2,9 @@
 
 Pure: given a moment (rules.Moments / Rules.events) it answers with a line or None. Lines are short and
 varied, never the same one twice in a row, with a cooldown so a bot does not spam: a player says
-"I got it!" when it matters, not at every touch. The relay sends the line as RLBot's MatchComm
-`display`, which RLBotServer shows in the game's quick chat.
+"I got it!" when it matters, not at every touch. The relay puts the line into Rocket League's own chat
+through our BakkesMod plugin (ingame.py), or sends it as RLBot's MatchComm `display`, which RLBotServer draws
+as its own text at the top left.
 """
 
 import random

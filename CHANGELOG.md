@@ -53,7 +53,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 
 **In-game notices** *(built, self test passed; not checked in game yet)*
 - The forfeit notice, the forfeit offer in the pause and the kickoff hold are now plain, slightly bolder text with a soft shadow, without the dark box, centred right under the scoreboard by default.
-- New setting **Notices in the match** (Plugins → Car presets): top left, top centre, top right, middle left, middle right, bottom left, bottom centre, bottom right. Applies at once, also during a match. (The bots' quick chat at the top left is Rocket League's own chat feed and cannot be moved.)
+- New setting **Notices in the match** (Plugins → Car presets): top left, top centre, top right, middle left, middle right, bottom left, bottom centre, bottom right. Applies at once, also during a match. (The bots' quick chat at the top left was RLBot's own text and could not be moved; it now goes into Rocket League's own chat, see v0.2.0-beta.6.)
 
 **Kick Off: mode and series right on the screen** *(built and tested in code; mode checked live with a 1v1, series not checked in game yet)*
 - The hub plays Kick Off as 1v1 and 2v2 by itself (its "Team size" setting); until now the switch sat only behind "Change" in the match settings. Now **Mode ◀ 3v3 ▶** sits under the clubs above the difficulty, and the match preview has ◀ ▶ on its "Team size" row, with the hub's note that 1v1 and 2v2 need the community bots. Controller, keyboard and mouse.
@@ -245,6 +245,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.6] – Rocket League's rank emblems and divisions, bots in the game's chat (2026-12-13)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugins stay). The rank on the scoreboard and the bots' chat in Rocket League need the BakkesMod plugin of this release.
+
+- **Rocket League's rank emblems** (ranked 0.2.1): ranked shows the game's own emblems now, one for every step (Bronze I to Grand Champion III, Supersonic Legend, Unranked). Our own pictures (with the step I–III as chevrons) stay as a setting: Plugins → Ranked → "Rank emblems" → "BoostHub (our own)".
+- **Every rank with its division:** "Champion I · Div III" now also on the player cards before a match (you, your team-mates and the opponents), on the home card and in its short line, besides the mode cards, the result, the leaderboards and the profiles.
+- **Your rank in Rocket League:** in a ranked match the scoreboard at the top (BoostHub's scoreboard, car presets) shows "RANKED 2V2 // CHAMPION I · DIV III" above the score, your rank emblem as the blue crest and the opponents' average rank as the orange one (in the emblems you chose). During placements it says "Placement 3/10". The hub's own score line under it shows the division too.
+- **Bots write into Rocket League's own chat** (bots 0.2.1): the bots' quick chat ("I got it!", "Take the shot!", "Nice shot!", "What a save!") now shows in the game's own chat feed, under the bot's name, like a real player's message: team-mates' calls with [TEAM], praise to the whole match. Until now it was RLBot's own text at the top left. New setting **Where the chat shows** (Plugins → Bots → Quick chat): *In Rocket League's chat* (default) or *As RLBot's text (top left)*. Without our BakkesMod plugin the bots fall back to RLBot's text by themselves.
+- For plugin developers: the BakkesMod plugin has a new command `bot-chat`; a ranked fixture carries `rlcRanked.rank` and `rlcRanked.opp` ({ de, en, icon }).
 
 ---
 

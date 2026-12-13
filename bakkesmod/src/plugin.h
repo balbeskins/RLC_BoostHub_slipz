@@ -277,6 +277,10 @@ private:
 	stream::Score streamScore_;               // its score as last sent (game thread)
 	int streamTeam_ = -1;                     // the user's team in it, 0 blue / 1 orange (game thread)
 
+	// ------------------------------------------------------------ botchat_game.cpp: bots' lines in the game's own chat
+	void handleBotChat(const Json& c);        // the relay's "bot-chat" command (game thread)
+	std::set<std::string> botChatMissed_;     // names not found in the match, said once (game thread)
+
 	// ------------------------------------------------------------ matchlen_game.cpp: matches shorter than 5 minutes
 	void handleMatchLength(const Json& c);    // the core's "match-length" command (game thread)
 	void matchLengthTick();                   // from tick(): sets the clock at the start of each game

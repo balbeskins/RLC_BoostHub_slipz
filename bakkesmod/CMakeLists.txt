@@ -73,6 +73,7 @@ if(RLCC_PLUGIN)
     src/board_game.cpp
     src/stream_game.cpp
     src/matchlen_game.cpp
+    src/botchat_game.cpp
     src/editor_state.cpp
     src/editor.cpp
     ${IMGUI_DIR}/imgui.cpp

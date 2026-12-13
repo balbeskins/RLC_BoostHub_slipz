@@ -81,6 +81,13 @@ function teamPart(t) {
   return out;
 }
 
+/** a rank the ranked plugin put on its fixture: { de, en, icon } with a safe picture name, else null */
+function rankOf(r) {
+  if (!r || typeof r !== "object") return null;
+  const icon = typeof r.icon === "string" && /^(rl\/)?[a-z]+(-[a-z]+)*(-[1-3])?$/.test(r.icon) ? r.icon : null;
+  return { de: typeof r.de === "string" ? r.de : "", en: typeof r.en === "string" ? r.en : "", icon };
+}
+
 /**
  * The "board" command's payload for a match: the fixture `fixtureId` of the career in `state` (its series, its
  * competition), with the user's team blue when it plays (the human is always blue in the hub's matches).
@@ -105,6 +112,17 @@ function profile(state, fixtureId, opts = {}) {
     out.blue = { name: lang === "de" ? "Blau" : "Blue", tag: lang === "de" ? "BLAU" : "BLUE", color: "#2f6fe0", color2: "#12305f" };
     out.orange = { name: "Orange", tag: "ORA", color: "#f08a24", color2: "#6a3608" };
     out.event = `Ranked ${size}v${size}`;
+    // your rank with its division above the score ("RANKED 2V2 // CHAMPION I · DIV III"), the rank emblems as the
+    // sides' crests: yours on blue, the opponents' average on orange (bm.js copies the pictures for the plugin)
+    const me = rankOf(fx.rlcRanked.rank);
+    const opp = rankOf(fx.rlcRanked.opp);
+    const label = me && (me[lang] || me.en);
+    if (label) out.round = String(label).slice(0, 60);
+    for (const [side, r] of [["blue", me], ["orange", opp]]) {
+      if (!r || !r.icon) continue;
+      out[side].logo = logoName(`rank_${r.icon.replace(/\//g, "_")}.png`);
+      out[side].rankIcon = r.icon;
+    }
     const bestOf = Math.max(1, Math.min(15, Number(fx.bestOf) || 1));
     if (bestOf > 1) {
       const games = Array.isArray(fx.games) ? fx.games.length : 0;

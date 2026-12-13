@@ -51,8 +51,9 @@ Features share one career through `ctx.career`: read and write there, so the oth
   the game at run time through `core/game/adapter.js` and hooks. Tests that need the game read the installed copy
   on your machine and skip when it is not there.
 - **No copyrighted pictures.** Only our own pictures or pictures with a free licence (CC0, CC-BY, CC-BY-SA, public
-  domain), credited. No Rocket League item pictures, rank icons, logos or screenshots from Psyonix/Epic, no
-  pictures from RL Career Hub. Item pictures are read from the player's own Rocket League at run time.
+  domain), credited. No Rocket League item pictures, logos or screenshots from Psyonix/Epic, no pictures from
+  RL Career Hub. Item pictures are read from the player's own Rocket League at run time. The one exception, decided
+  by the maintainer: Rocket League's rank emblems in `core/assets/ranks/rl/` (credited in THIRD_PARTY_NOTICES).
 - **Ideas from other add-ons are welcome, their code is not** (unless its licence allows it and it is credited).
   Credit the idea in FEATURES.md.
 - **Keep technical names.** Plugin ids, setting keys, save keys (`rlcCore`), IPC channels (`rlccore:*`), CSS

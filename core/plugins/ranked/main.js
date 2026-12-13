@@ -903,6 +903,7 @@ module.exports = function activate(ctx) {
         name: e.name,
         mmr: e.mmr,
         tier: R.rankOf(e.mmr, p.mode).i,
+        div: R.rankOf(e.mmr, p.mode).div,
         org: e.org || null,
         orgName: e.orgName || null,
         region: e.region || (pro ? regionOf(state, pro) : null),
@@ -927,6 +928,7 @@ module.exports = function activate(ctx) {
             name: u.name,
             mmr: p.userMmr,
             tier: pl.done ? R.rankOf(p.userMmr, p.mode).i : -1,
+            div: pl.done ? R.rankOf(p.userMmr, p.mode).div : 0,
             placement: pl,
             org: ut ? ut.abbrev || ut.name : null,
             orgName: ut ? ut.name : null,
@@ -1447,6 +1449,28 @@ module.exports = function activate(ctx) {
   }
 
   /** what the in-game score line shows for our fixture: the names of both sides and the user's rank (live.js) */
+  /** the picture of a rank as the setting "Rank emblems" wants it: "rl/champion-1" (the game's), "champion" (ours) */
+  function rankIcon(r) {
+    const fam = { gc: "grand-champion", ssl: "supersonic-legend" }[r ? r.t : ""] || (r ? r.t : "unranked");
+    let own = false;
+    try {
+      own = ctx.settings.get("rankIcons") === "own";
+    } catch (e) {
+      own = false;
+    }
+    if (own) return fam;
+    return r && r.n ? `rl/${fam}-${r.n}` : `rl/${fam}`;
+  }
+  /** a rank for the scoreboard: its name with the division in both languages and its picture */
+  const rankPart = (r) => (r ? { i: r.i, div: r.div, de: R.rankName(r, "de", true), en: R.rankName(r, "en", true), icon: rankIcon(r) } : null);
+  function myRankPart(state, d, p) {
+    const pl = R.placement(W.userMode(d.me, p.mode).placed, placements(state));
+    if (pl.done && p.userMmr != null) return rankPart(R.rankOf(p.userMmr, p.mode));
+    const at = `${pl.played + 1}/${pl.of}`;
+    return { i: -1, div: 0, de: `Platzierung ${at}`, en: `Placement ${at}`, icon: rankIcon(null) };
+  }
+  const oppRankPart = (p) => (p.opps && p.opps.length ? rankPart(R.rankOf(R.avg(p.opps.map((e) => e.mmr)), p.mode)) : null);
+
   function bugInfo(state, fx) {
     const d = data(state);
     const p = d.pending && d.pending.fixtureId === fx.id ? d.pending : null;
@@ -1457,7 +1481,7 @@ module.exports = function activate(ctx) {
     const m = W.userMode(d.me, mode);
     const pl = R.placement(m.placed, placements(state));
     const r = pl.done && m.mmr != null ? R.rankOf(m.mmr, mode) : null;
-    return { mode, mine, theirs, rank: r ? R.rankName(r, "en", false) : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
+    return { mode, mine, theirs, rank: r ? R.rankName(r, "en", true) : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
   }
 
   /** an opponent club for the fixture: the club of a pro in the other line-up, else one of the region */
@@ -1548,7 +1572,8 @@ module.exports = function activate(ctx) {
       mode: "ranked",
       round: 0,
       botShift: { mine: shiftOf(mates), opp: shiftOf(opps) },
-      rlcRanked: { id: p.id, mode: p.mode, ghosts: gs, bots, top, done: false },
+      // for the scoreboard in Rocket League (car-presets board.js): your rank with its division, the opponents' average
+      rlcRanked: { id: p.id, mode: p.mode, ghosts: gs, bots, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p) },
     };
     state.fixtures.push(fx);
     if (!installLive()) {

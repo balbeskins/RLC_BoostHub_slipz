@@ -198,6 +198,12 @@ module.exports = function bakkes(ctx, api) {
         else link.send(f, cmd, p);
         return true;
       },
+      /** the link's folder (data\rlcareercore) for a writer outside the core (the bots' relay writes "bot-chat"
+       *  commands into its to-game\ itself, many a second); null when the plugin is off or not there */
+      linkDir() {
+        const f = files();
+        return f && enabled() && installed().dll ? f.dir : null;
+      },
     });
   }
 
@@ -366,27 +372,34 @@ module.exports = function bakkes(ctx, api) {
   }
   /** copies a team's logo next to the plugin's data (data\rlcareercore\board\), once; false when there is none */
   function exportLogo(f, file, name) {
-    const dst = path.join(f.dir, "board", name);
-    if (fs.existsSync(dst)) return true;
+    if (fs.existsSync(path.join(f.dir, "board", name))) return true;
     if (!/\.(png|jpe?g)$/i.test(String(file))) return false;  // the plugin reads PNG and JPEG only
     for (const dir of logoDirs()) {
       const src = path.join(dir, path.basename(String(file)));
-      try {
-        if (!fs.existsSync(src)) continue;
-        const bytes = fs.readFileSync(src);
-        if (bytes.length > 4 * 1024 * 1024) return false;
-        fs.mkdirSync(path.dirname(dst), { recursive: true });
-        const tmp = dst + "." + process.pid + ".tmp";
-        fs.writeFileSync(tmp, bytes);
-        fs.renameSync(tmp, dst);
-        return true;
-      } catch (e) {
-        log.warn(`scoreboard: logo ${file} not copied:`, e.message || e);
-        return false;
-      }
+      if (fs.existsSync(src)) return exportFile(f, src, name);
     }
     return false;
   }
+  /** copies one picture into data\rlcareercore\board\<name>, once */
+  function exportFile(f, src, name) {
+    const dst = path.join(f.dir, "board", name);
+    if (fs.existsSync(dst)) return true;
+    try {
+      if (!fs.existsSync(src)) return false;
+      const bytes = fs.readFileSync(src);
+      if (bytes.length > 4 * 1024 * 1024) return false;
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      const tmp = dst + "." + process.pid + ".tmp";
+      fs.writeFileSync(tmp, bytes);
+      fs.renameSync(tmp, dst);
+      return true;
+    } catch (e) {
+      log.warn(`scoreboard: picture ${path.basename(src)} not copied:`, e.message || e);
+      return false;
+    }
+  }
+  /** a rank emblem of the core's pictures ("rl/champion-1" -> core/assets/ranks/rl/champion-1.png) */
+  const rankFile = (icon) => path.join(__dirname, "..", "..", "assets", "ranks", ...String(icon).split("/")) + ".png";
   // ---------------------------------------------------------------- commands for the match being started
 
   /** The commands that belong to one match (the scoreboard, the match length). The hub may restart Rocket League
@@ -441,6 +454,13 @@ module.exports = function bakkes(ctx, api) {
     const teams = st && Array.isArray(st.teams) ? st.teams : [];
     for (const side of ["blue", "orange"]) {
       const t = p[side];
+      if (t && t.rankIcon) {
+        // a ranked match: the rank emblem as the crest (from the core's pictures)
+        const icon = t.rankIcon;
+        delete t.rankIcon;
+        if (t.logo && !exportFile(f, rankFile(icon), t.logo)) delete t.logo;
+        continue;
+      }
       if (!t || !t.logo) continue;
       const own = teams.find((x) => x && board.logoName(x.logo) === t.logo);
       if (!own || !exportLogo(f, own.logo, t.logo)) delete t.logo;

@@ -1,7 +1,7 @@
 {
   "id": "bot-tuning",
   "name": "Bots",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": {
     "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, und Quick-Chat wie im echten Spiel. Alles einzeln abschaltbar.",
     "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, and quick chat like a real game. Each part can be switched off."
@@ -265,6 +265,21 @@
         { "value": "game", "label": { "de": "Wie das Spiel", "en": "As the game" } },
         { "value": "de", "label": { "de": "Deutsch", "en": "German" } },
         { "value": "en", "label": { "de": "Englisch", "en": "English" } }
+      ]
+    },
+    {
+      "key": "chatWhere",
+      "type": "select",
+      "default": "game",
+      "section": { "de": "Quick-Chat", "en": "Quick chat" },
+      "label": { "de": "Wo der Chat erscheint", "en": "Where the chat shows" },
+      "description": {
+        "de": "Im Chat von Rocket League: die Bots schreiben wie echte Spieler in den Chat des Spiels, unter ihrem Namen, Mitspieler mit [TEAM]. Braucht unser BakkesMod-Plugin (Auto-Presets: Editor in Rocket League). Fehlt es, kommt der Text von RLBot oben links. Als Text von RLBot: immer RLBots eigene Einblendung oben links.",
+        "en": "In Rocket League's chat: the bots write into the game's own chat like real players, under their names, team-mates with [TEAM]. Needs our BakkesMod plugin (Auto-Presets: editor in Rocket League). Without it, RLBot's text at the top left shows instead. As RLBot's text: always RLBot's own overlay at the top left."
+      },
+      "options": [
+        { "value": "game", "label": { "de": "Im Chat von Rocket League", "en": "In Rocket League's chat" } },
+        { "value": "rlbot", "label": { "de": "Als Text von RLBot (oben links)", "en": "As RLBot's text (top left)" } }
       ]
     },
     {

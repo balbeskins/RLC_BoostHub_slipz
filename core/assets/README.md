@@ -7,6 +7,7 @@ No text in any picture: labels are set in the menu, in both languages.
 | Folder | Files | Size | Use |
 |---|---|---|---|
 | `ranks/` | `unranked`, `bronze`, `silver`, `gold`, `platinum`, `diamond`, `champion`, `grand-champion`, `supersonic-legend` (.png) | 256², transparent | rank emblems; divisions I–III are drawn by the menu |
+| `ranks/rl/` | `unranked`, `bronze-1` … `grand-champion-3` (every family with `-1`, `-2`, `-3`), `supersonic-legend` (.png) | 256², transparent | **not ours:** Rocket League's own rank emblems (© Psyonix / Epic Games, see THIRD_PARTY_NOTICES), the default; `ranks/` above is the "BoostHub (our own)" setting |
 | `ranked/` | `mode-1v1`, `mode-2v2`, `mode-3v3`, `win-burst`, `loss-bg` (.jpg, 1280×853); `searching`, `rank-up`, `forfeit` (.png, 384², transparent) | | mode cards, search, result screen |
 | `sections/` | `career`, `money`, `ranked`, `competitions`, `team`, `stats`, `rivals`, `titles`, `archive`, `awards`, `settings` (.jpg, 1504 wide, very wide strip) | | page header backgrounds: subject on the right, dark left for the title |
 | `awards/` | `wheel`, `superwheel`, `squad`, `rookie`, `ascent`, `regional`, `savior`, `playmaker`, `striker` (.png) | 512², transparent | season award trophies |
