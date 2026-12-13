@@ -84,6 +84,11 @@ void RLCareerCore::handleForfeitProfile(const Json& c) {
 		logLine("forfeit: profile not read: " + why);
 		return;
 	}
+	// a clear for another match (a plugin tidying up its own after the next match's profile came) leaves it alone
+	if (!p.any() && ff_.any() && ff_.match >= 0 && p.match >= 0 && p.match != ff_.match) {
+		logLine("forfeit: a clear for match " + std::to_string(p.match) + " ignored, the profile is for match " + std::to_string(ff_.match));
+		return;
+	}
 	if (ffTeam_ >= 0) {
 		logLine("forfeit: a new profile while a team gives up: kept for after this match");
 	}

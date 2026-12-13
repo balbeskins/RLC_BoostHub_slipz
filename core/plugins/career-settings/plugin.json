@@ -1,10 +1,10 @@
 {
   "id": "career-settings",
   "name": "Karriere-Einstellungen",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
-    "de": "Schwierigkeit, Serienlänge, Bot-System und Spiellänge (1 bis 20 Minuten, getrennt für Karriere, Ranked und Turniere) jederzeit in den Einstellungen ändern, ohne neue Karriere und ohne den Spielstand von Hand zu bearbeiten.",
-    "en": "Change your career's difficulty, series length, bot system and match length (1 to 20 minutes, separately for career, ranked and tournaments) at any time in the settings, without a new career and without editing the save by hand."
+    "de": "Schwierigkeit, Serienlänge, Bot-System und Spiellänge (1 bis 20 Minuten, getrennt für Karriere, Ranked und Turniere) und das Aufgeben jederzeit in den Einstellungen ändern, ohne neue Karriere und ohne den Spielstand von Hand zu bearbeiten.",
+    "en": "Change your career's difficulty, series length, bot system and match length (1 to 20 minutes, separately for career, ranked and tournaments), and forfeits, at any time in the settings, without a new career and without editing the save by hand."
   },
   "features": [
     {
@@ -22,6 +22,10 @@
     {
       "de": "Spiellänge 1 bis 20 Minuten, getrennt für Karriere, Ranked und Turniere",
       "en": "Match length 1 to 20 minutes, separately for career, ranked and tournaments"
+    },
+    {
+      "de": "Aufgeben in jedem Spiel: die Gegner geben auf, wenn sie hoffnungslos hinten liegen, und du kannst im Pausenmenü aufgeben (Karriere, Turniere, Showmatches, Kick Off; Ranked hat sein eigenes)",
+      "en": "Forfeits in every match: the opponents give up when they are hopelessly behind, and you can give up in the pause menu (career, tournaments, showmatches, Kick Off; ranked has its own)"
     }
   ],
   "author": "BoostHub",
@@ -407,6 +411,42 @@
           }
         }
       ]
+    },
+    {
+      "key": "forfeitBots",
+      "type": "boolean",
+      "scope": "save",
+      "default": true,
+      "section": {
+        "de": "Aufgeben",
+        "en": "Forfeits"
+      },
+      "label": {
+        "de": "Gegner geben auf",
+        "en": "Opponents give up"
+      },
+      "description": {
+        "de": "Liegen die Bots hoffnungslos hinten, geben sie auf, wie in Ranked: schwächere und wacklige Spieler früher, Profis selten, bei 10:0 aber jeder. Das Spiel endet mit dem Stand, den es hat, und zählt normal. Gilt für Karriere, Turniere, Showmatches und Kick Off.",
+        "en": "When the bots are hopelessly behind they give up, as in ranked: weaker and shaky players sooner, pros rarely, but at 10:0 everybody. The game ends with the score it has and counts as normal. For career, tournaments, showmatches and Kick Off."
+      }
+    },
+    {
+      "key": "forfeitMine",
+      "type": "boolean",
+      "scope": "save",
+      "default": true,
+      "section": {
+        "de": "Aufgeben",
+        "en": "Forfeits"
+      },
+      "label": {
+        "de": "Du kannst aufgeben",
+        "en": "You can give up"
+      },
+      "description": {
+        "de": "Liegst du hinten, kannst du im Pausenmenü von Rocket League aufgeben (Quadrat, X oder F 1,5 Sekunden halten). Das Spiel zählt als Niederlage mit dem Stand, den es hat.",
+        "en": "When you are behind you can give up in Rocket League’s pause menu (hold Square, X or F for 1.5 seconds). The game counts as a loss with the score it has."
+      }
     }
   ]
 }

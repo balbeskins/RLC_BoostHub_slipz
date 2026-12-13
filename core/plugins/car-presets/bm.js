@@ -23,6 +23,9 @@ const matchBinds = require("./match-binds");
 const notices = require("./notices");
 const board = require("./board");
 
+/** commands that belong to one match (payload.match): sent again when Rocket League restarted before it */
+const FOR_MATCH = new Set(["board", "match-length", "forfeit-profile"]);
+
 /**
  * @param {any} ctx the plugin's ctx
  * @param {{ game: Function, call: Function, isCareer: Function, dataOf: Function, setData: Function, view: Function,
@@ -190,7 +193,9 @@ module.exports = function bakkes(ctx, api) {
       send(cmd, payload) {
         const f = files();
         if (!f || !enabled() || !installed().dll) return false;
-        link.send(f, cmd, payload || {});
+        const p = payload || {};
+        if (FOR_MATCH.has(cmd) && p.match != null) sendForMatch(f, cmd, p, p.match);
+        else link.send(f, cmd, p);
         return true;
       },
     });
@@ -378,6 +383,45 @@ module.exports = function bakkes(ctx, api) {
     }
     return false;
   }
+  // ---------------------------------------------------------------- commands for the match being started
+
+  /** The commands that belong to one match (the scoreboard, the match length). The hub may restart Rocket League
+   *  after they went out (a new arena poster): the old game can read and take them just before it is closed, and
+   *  the new one would start the match without them. So they are kept while that match is pending and sent again
+   *  when the plugin answers from another game process. */
+  const forMatch = new Map(); // cmd -> { payload, match, pid, at }
+  const FOR_MATCH_MS = 30 * 60 * 1000;
+  function sendForMatch(f, cmd, payload, match) {
+    const st = link.readStatus(f);
+    link.send(f, cmd, payload);
+    forMatch.set(cmd, { payload, match: Number(match), pid: st.alive && st.pid != null ? st.pid : null, at: Date.now() });
+  }
+  function resendForMatch() {
+    if (!forMatch.size) return;
+    const f = files();
+    if (!f || !enabled()) return;
+    const state = ctx.game.state();
+    const pending = state && state.pendingMatch != null ? Number(state.pendingMatch) : null;
+    const now = Date.now();
+    for (const [cmd, s] of forMatch) {
+      if (pending !== s.match || now - s.at > FOR_MATCH_MS) forMatch.delete(cmd);
+    }
+    if (!forMatch.size) return;
+    const st = link.readStatus(f);
+    if (!st.alive || st.pid == null) return;
+    for (const [cmd, s] of forMatch) {
+      if (s.pid === st.pid) continue;
+      // sent while Rocket League was closed: the plugin read the waiting file when it started
+      if (s.pid == null) {
+        s.pid = st.pid;
+        continue;
+      }
+      s.pid = st.pid;
+      link.send(f, cmd, s.payload);
+      log.info(`${cmd}: sent again, Rocket League was restarted for match ${s.match}`);
+    }
+  }
+
   let boardSent = "";
   /** before each match and each game of a series (the hub plays a series in one go: the series count changes
    *  between games): the design and the teams to the plugin, also when Rocket League is not up yet (it waits) */
@@ -397,7 +441,8 @@ module.exports = function bakkes(ctx, api) {
       const own = teams.find((x) => x && board.logoName(x.logo) === t.logo);
       if (!own || !exportLogo(f, own.logo, t.logo)) delete t.logo;
     }
-    link.send(f, "board", p);
+    if (p.match != null) sendForMatch(f, "board", p, p.match);
+    else link.send(f, "board", p);
     const game = p.series && p.series.bestOf > 1 ? `, game ${p.series.game} of ${p.series.bestOf}` : "";
     log.info(`scoreboard: ${p.design}${p.blue ? ` (${p.blue.name} - ${p.orange ? p.orange.name : "?"}${game})` : ""}`);
   }
@@ -648,6 +693,7 @@ module.exports = function bakkes(ctx, api) {
   every(800, poll);
   every(1000, sendMatchBinds);
   every(1000, sendNotices);
+  every(1000, resendForMatch);
   ctx.settings.onChange &&
     ctx.settings.onChange((e) => {
       const key = e && e.key;

@@ -312,3 +312,57 @@ test("keep-rl-open: after a series the hub's own window gets the foreground too"
   const res = await new Promise((r) => real("1; Remove-Item x", r));
   assert.equal(res, "none");
 });
+
+test("keep-rl-open: a new series in another arena or of another event: the poster files stay, no restart", () => {
+  const game = fakeGame();
+  const mods = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-krl-mods-"));
+  const b = game.boardsMod;
+  const prepared = [];
+  b.AD_SUPPRESS = ["unreal_command ads off"];
+  b.cfg = () => ({ modsDir: mods });
+  b.posterSlugFor = (state, fx) => fx.slug || null;
+  b.prepareForMatch = (o) => {
+    prepared.push(o.fx.id);
+    return { slug: "theirs", changed: true, stuck: false, rcon: ["x"] };
+  };
+  // what the last start put up: the open-boston posters in two arenas
+  fs.writeFileSync(path.join(mods, "EuroStadium_Night_P.upk"), "x");
+  fs.writeFileSync(path.join(mods, "CS_P.upk"), "x");
+  fs.writeFileSync(path.join(mods, "MANIFEST.json"), JSON.stringify({ slug: "open-boston", files: [] }));
+  const kernel = start(game);
+  const prep = (fx, upks) => game.run("boards.prepareForMatch(__v)", { state: {}, fx, upks });
+  try {
+    process.env.RLC_KEEP_RL_RUNNING = "1";
+    // same event, an arena that is up: the poster shows, nothing changes
+    let r = prep({ id: 1, slug: "open-boston" }, ["CS_P"]);
+    assert.deepEqual(JSON.parse(JSON.stringify(r)), { slug: "open-boston", changed: false, stuck: false, rcon: ["unreal_command ads off"] });
+    // another arena of the same event: stock boards there, no restart
+    r = prep({ id: 2, slug: "open-boston" }, ["Park_P"]);
+    assert.equal(r.changed, false);
+    assert.equal(r.slug, null);
+    assert.deepEqual([...r.rcon], []);
+    // another event: the old files stay, no restart
+    r = prep({ id: 3, slug: "major-paris" }, ["CS_P"]);
+    assert.equal(r.changed, false);
+    // no poster at all (a league match): nothing taken down while the game runs
+    r = prep({ id: 4 }, []);
+    assert.equal(r.changed, false);
+    assert.deepEqual(prepared, [], "the game's own preparation did not run");
+    assert.equal(fs.readdirSync(mods).length, 3, "no file touched");
+
+    // Rocket League closed: the game's own (it puts the right posters up before the start)
+    process.env.RLC_KEEP_RL_RUNNING = "0";
+    assert.equal(prep({ id: 5, slug: "major-paris" }, ["CS_P"]).changed, true);
+    assert.deepEqual(prepared, [5]);
+    // asked for: the game restarts for the posters as before
+    process.env.RLC_KEEP_RL_RUNNING = "1";
+    kernel.settings.set("keep-rl-open", "posterRestart", true);
+    assert.equal(prep({ id: 6, slug: "major-paris" }, ["CS_P"]).changed, true);
+    assert.deepEqual(prepared, [5, 6]);
+  } finally {
+    delete process.env.RLC_KEEP_RL_RUNNING;
+    kernel.stop();
+  }
+  assert.equal(typeof b.prepareForMatch, "function");
+  assert.equal(b.prepareForMatch.__keepRlOpen, undefined, "unwrapped on stop");
+});

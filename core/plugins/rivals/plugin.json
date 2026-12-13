@@ -1,7 +1,7 @@
 {
   "id": "rivals",
   "name": "Rivalen & Herausforderungen",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
     "de": "Aus bösen Worten werden Rivalitäten mit Folgen für Kopf und Fans, und 1v1-Herausforderungen auf Y werden echte Showmatches: annehmen, ablehnen, spielen lassen, danach Respekt zeigen oder nachtreten.",
     "en": "Bad blood turns into rivalries that weigh on your head and your fans, and 1v1 challenges on Y become real showmatches: accept, decline, play them out, then show respect or rub it in."
@@ -24,8 +24,8 @@
       "en": "Pros challenge you: after heated exchanges, after meeting you, or just because they have a big mouth"
     },
     {
-      "de": "Showmatch am nächsten freien Tag, gespielt mit dem Spielmodell des Spiels; zählt nie für Tabelle und Saisonstatistik",
-      "en": "Showmatch on the next free day, played with the game's match model; never counts for standings or season stats"
+      "de": "Showmatch am nächsten freien Tag: selbst in Rocket League gegen den Bot des Profis spielen oder simulieren; zählt nie für Tabelle und Saisonstatistik",
+      "en": "Showmatch on the next free day: play it yourself in Rocket League against the pro's bot, or simulate it; never counts for standings or season stats"
     },
     {
       "de": "Sieg, Niederlage, Ablehnen und deine Reaktion danach wirken auf Kopf, Fans, Follower und die Beziehung",
@@ -82,6 +82,16 @@
       "default": true,
       "section": "rivals.sec.rivalries",
       "label": { "de": "Rivale in der Spielvorschau markieren", "en": "Mark your rival in the match preview" }
+    },
+    {
+      "key": "playInRL",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Showmatches in Rocket League spielen", "en": "Play showmatches in Rocket League" },
+      "description": {
+        "de": "Ein angenommenes 1v1 spielst du selbst: eine Serie in Rocket League gegen den Bot des Profis, so stark wie er. Es zählt nicht für Tabelle, Saison und Rekorde. Simulieren geht weiterhin.",
+        "en": "You play an accepted 1v1 yourself: a series in Rocket League against the pro's bot, as strong as he is. It does not count for standings, the season or records. Simulating still works."
+      }
     },
     {
       "key": "npcChallenges",

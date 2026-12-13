@@ -1745,7 +1745,7 @@ module.exports = function activate(ctx) {
       } else if (ffDone && ffDone.fid === rep.match && !ffDone.forfeit) lateForfeit(rep);
     })
   );
-  // tournaments and career matches never forfeit: a profile still open goes before any other match starts
+  // another match starts: a ranked profile still open goes (career-settings sends the profile of every other match)
   ctx.events.on("game:match-starting", ({ state, args }) =>
     safe("forfeit", () => {
       if (!isCareer(state)) return;

@@ -11,9 +11,10 @@ const L = require("./logic");
  *  - Official matches against a rival's team: pressure on the match day, a clear lift after a win, a harder hit after a
  *    loss (ctx.career.nudge), head-to-head kept per pro. A rival may rub in the user's losses on Y.
  *  - 1v1 challenges (service "rivals"): the user challenges a pro, or a pro challenges the user; the pro answers the
- *    next day by personality, relation, rating gap and fame; accepted = a showmatch on the next free day, simulated
- *    with the game's own match model (league simModel / simCars / poisson). Showmatches never touch fixtures,
- *    standings or season stats. Results, declines and the user's reaction change mind, fans, relations, followers.
+ *    next day by personality, relation, rating gap and fame; accepted = a showmatch on the next free day, played by
+ *    the user in Rocket League (a 1v1 series against the pro's bot, see "the showmatch in Rocket League") or
+ *    simulated with the game's own match model (league simModel / simCars / poisson). Showmatches never touch
+ *    standings or season stats (a live one has its own fixture only while it is played). Results, declines and the user's reaction change mind, fans, relations, followers.
  *  - Nothing is posted on Y directly: the service "y-posts" (y-social) writes the posts; without it a plain post goes
  *    through ctx.career.post.
  */
@@ -251,7 +252,7 @@ module.exports = function activate(ctx) {
   /** the meetings with one pro in the fixtures the save still has (when his rivalry starts) */
   function backfill(state, d, pid) {
     for (const f of state.fixtures || []) {
-      if (!f || !f.played) continue;
+      if (!f || !f.played || f.kickoff || f.rlcShow) continue;
       const s = sidesOf(state, f);
       if (s && s.opp.includes(pid)) countMeeting(state, d, pid, f, s);
     }
@@ -418,7 +419,7 @@ module.exports = function activate(ctx) {
     const u = user(state);
     if (!u) return;
     const list = (state.fixtures || [])
-      .filter((f) => f && f.played && f.id != null && L.isDate(f.date) && f.date >= d.floor && !(f.id in d.seen))
+      .filter((f) => f && f.played && f.id != null && !f.kickoff && !f.rlcShow && L.isDate(f.date) && f.date >= d.floor && !(f.id in d.seen))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id));
     for (const f of list) {
       const s = sidesOf(state, f);
@@ -722,11 +723,26 @@ module.exports = function activate(ctx) {
     const a = player(state, c.from);
     const b = player(state, c.to);
     if (!u || !a || !b) return ERR("player");
-    const p = a.id === u.id ? b : a;
     const rates = ratesFor(state, a, b);
     const rand = ctx.career.rand(`rivals:show:${c.id}:${c.when || state.currentDate}`);
     const gp = league("poisson");
     const res = L.playShowmatch(rates, rand, { bestOf: c.bestOf || L.RULES.bestOf, poisson: gp ? (lambda, r) => gp(lambda, r) : undefined });
+    return settle(state, d, c, res, { played: "sim", model: rates.model, auto: !!(opts && opts.auto), rand });
+  }
+
+  /**
+   * A showmatch is over (simulated, or played in Rocket League): its result counts. `res`: { games: [[a, b, ot]],
+   * score: [a, b], winner: 0|1 }, side 0 being the challenger (c.from). `how`: { played: "sim"|"rl", model, auto, rand }.
+   */
+  function settle(state, d, c, res, how) {
+    const u = user(state);
+    const a = player(state, c.from);
+    const b = player(state, c.to);
+    if (!u || !a || !b) return ERR("player");
+    const p = a.id === u.id ? b : a;
+    const rates = { model: how.model };
+    const rand = how.rand || ctx.career.rand(`rivals:show:${c.id}:${state.currentDate}:rl`);
+    const opts = { auto: how.auto };
     const userIsA = a.id === u.id;
     const won = (res.winner === 0) === userIsA;
     const level = levelOf(d, p.id);
@@ -734,7 +750,7 @@ module.exports = function activate(ctx) {
     const scoreText = `${mine[0]}-${mine[1]}`;
     c.status = "played";
     c.closed = state.currentDate;
-    c.result = { score: res.score, games: res.games, winner: won ? u.id : p.id, played: "sim", model: rates.model, date: state.currentDate, auto: !!(opts && opts.auto), level };
+    c.result = { score: res.score, games: res.games, winner: won ? u.id : p.id, played: how.played, model: rates.model, date: state.currentDate, auto: !!(opts && opts.auto), level };
     c.reacted = null;
 
     // what it does
@@ -776,12 +792,244 @@ module.exports = function activate(ctx) {
       type: "challenge:played",
       text: `${a.name} vs ${b.name} 1v1: ${res.score[0]}-${res.score[1]}`,
       players: [a.id, b.id],
-      data: { id: c.id, from: c.from, to: c.to, format: "1v1", score: res.score, winner: c.result.winner, played: "sim", level },
+      data: { id: c.id, from: c.from, to: c.to, format: "1v1", score: res.score, winner: c.result.winner, played: how.played, level },
     });
     changed(c);
     check(state, d, p.id);
-    ctx.log.info(`showmatch ${a.name} vs ${b.name}: ${res.score[0]}-${res.score[1]} (${rates.model} model)`);
+    ctx.log.info(`showmatch ${a.name} vs ${b.name}: ${res.score[0]}-${res.score[1]} (${how.played === "rl" ? "played in Rocket League" : `${rates.model} model`})`);
     return { ok: true, id: c.id, won, score: scoreText, games: res.games.map((g) => (userIsA ? [g[0], g[1], g[2]] : [g[1], g[0], g[2]])), level, name: p.name, effects: fx, model: rates.model };
+  }
+
+  // ------------------------------------------------------------------ the showmatch in Rocket League
+
+  // A showmatch can be played for real: a 1v1 series in Rocket League against the pro's bot (at his own strength),
+  // started through the game's own match start like a Kick Off match. The fixture is ours alone and leaves the
+  // career again once the game is through with it: its stats go into a sink (season, records and form stay
+  // untouched), the game's posts, post prompt and the rest of its day are skipped. The result counts like a
+  // simulated one (settle). Not played (cancelled, the game could not start): the showmatch stays scheduled.
+  const LIVE_HOOKS = ["league:withIntlStats", "league:applySeriesResult", "league:adjustUserStrength", "league:socialAfterMatch", "league:openUserPostPrompt", "league:nextUserSeries", "league:applyUserResult"];
+  const SKIP_PRIORITY = 5000; // outermost, as ranked's: no plugin around these game parts sees our fixture
+  let liveOff = null;
+  let inShow = 0;
+  const isShow = (fx) => !!(fx && fx.rlcShow);
+  const showFixtures = (state) => (state && Array.isArray(state.fixtures) ? state.fixtures.filter(isShow) : []);
+  const mainFn = (name) => {
+    const f = ctx.game.get("main", name);
+    return typeof f === "function" ? f : null;
+  };
+
+  function installLive() {
+    if (liveOff) return true;
+    if (!LIVE_HOOKS.every((id) => ctx.hooks.has(id))) return false;
+    const offs = [];
+    const any = { anyCareer: true };
+    const top = { anyCareer: true, priority: SKIP_PRIORITY };
+    offs.push(
+      ctx.hooks.around(
+        "league:withIntlStats",
+        (next, s, fx, lineups, fn, ...rest) => {
+          if (!isShow(fx)) return next(s, fx, lineups, fn, ...rest);
+          const swapped = [];
+          const seen = new Set();
+          for (const id of [].concat(...(lineups || []))) {
+            if (seen.has(id)) continue;
+            seen.add(id);
+            const p = player(s, id);
+            if (!p) continue;
+            swapped.push([p, p.season]);
+            p.season = { games: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0, wins: 0, losses: 0 };
+          }
+          inShow++;
+          try {
+            return fn();
+          } finally {
+            inShow--;
+            for (const [p, season] of swapped) p.season = season;
+          }
+        },
+        any
+      )
+    );
+    offs.push(ctx.hooks.around("league:applySeriesResult", (next, ...args) => (inShow > 0 ? undefined : next(...args)), top));
+    offs.push(ctx.hooks.around("league:adjustUserStrength", (next, ...args) => (inShow > 0 ? undefined : next(...args)), top));
+    offs.push(ctx.hooks.around("league:socialAfterMatch", (next, s, rand, fx, ...rest) => (isShow(fx) ? undefined : next(s, rand, fx, ...rest)), top));
+    offs.push(ctx.hooks.around("league:openUserPostPrompt", (next, s, rand, fx, ...rest) => (isShow(fx) ? undefined : next(s, rand, fx, ...rest)), top));
+    offs.push(
+      ctx.hooks.around(
+        "league:nextUserSeries",
+        (next, s, rand, fid, ...rest) => {
+          const fx = (s && Array.isArray(s.fixtures) ? s.fixtures : []).find((f) => f && f.id === fid);
+          return isShow(fx) ? null : next(s, rand, fid, ...rest);
+        },
+        top
+      )
+    );
+    offs.push(
+      ctx.hooks.after(
+        "league:applyUserResult",
+        (r, args) => {
+          const s = args[0];
+          const fx = args[1];
+          if (isShow(fx) && fx.played && !fx.rlcShow.done) safe("showmatch result", () => finishLive(s, fx));
+          return r;
+        },
+        any
+      )
+    );
+    liveOff = offs;
+    return true;
+  }
+  function uninstallLive() {
+    if (!liveOff) return;
+    for (const off of liveOff) safe("unhook", () => off());
+    liveOff = null;
+  }
+
+  /** can a showmatch start in Rocket League now: { ok } or { ok: false, why } */
+  function liveStatus(state) {
+    if (setting("playInRL", state) === false) return { ok: false, why: "off" };
+    if (!mainFn("playMatch") || !LIVE_HOOKS.every((id) => ctx.hooks.has(id))) return { ok: false, why: "game" };
+    if (state.pendingMatch != null || ctx.game.matchRunning()) return { ok: false, why: "match" };
+    const rb = mainFn("rlbotAvailable");
+    if (rb && !safe("rlbotAvailable", () => !!rb(), true)) return { ok: false, why: "bots" };
+    return { ok: true };
+  }
+
+  /** the sides' clubs: the user's, the pro's (another club for the line-up when he plays in the user's) */
+  function clubsFor(state, u, p) {
+    const home = team(state, u.teamId) || (state.teams || []).find((t) => t && t.id >= 0) || null;
+    let away = team(state, p.teamId);
+    if (!away || !home || away.id === home.id) away = (state.teams || []).find((t) => t && t.id >= 0 && (!home || t.id !== home.id)) || null;
+    return { home, away };
+  }
+
+  const LIVE_BEST_OF = [1, 3, 5, 7];
+  const LIVE_MINUTES = [1, 2, 3, 4, 5, 10];
+  /** the format the user picked (or the last one, or best of 3 with 5-minute games) */
+  function liveFormat(d, o) {
+    const last = d.liveLast || {};
+    const pick = (v, list, def) => (list.includes(Number(v)) ? Number(v) : list.includes(Number(def)) ? Number(def) : null);
+    return { bestOf: pick(o && o.bestOf, LIVE_BEST_OF, last.bestOf) || 3, minutes: pick(o && o.minutes, LIVE_MINUTES, last.minutes) || 5 };
+  }
+
+  function playLive(state, d, c, o) {
+    const u = user(state);
+    const p = player(state, otherOf(c, u ? u.id : null));
+    if (!u || !p || p.retired) return ERR("player");
+    const st = liveStatus(state);
+    if (!st.ok) return ERR(st.why);
+    const { home, away } = clubsFor(state, u, p);
+    if (!home || !away) return ERR("player");
+    const fid = state.nextId++;
+    const format = liveFormat(d, o);
+    const bestOf = format.bestOf;
+    const fx = {
+      id: fid,
+      kickoff: true,
+      teamSize: 1,
+      lineups: { [home.id]: [u.id], [away.id]: [p.id] },
+      homeId: home.id,
+      awayId: away.id,
+      date: state.currentDate,
+      played: false,
+      overtime: false,
+      userPlayed: false,
+      bestOf,
+      games: [],
+      homeWins: 0,
+      awayWins: 0,
+      homeGoals: 0,
+      awayGoals: 0,
+      scorerIds: [],
+      assistIds: [],
+      stage: "showmatch",
+      // a fixture with a mode is left alone by the plugins that count official ones (records, ...)
+      mode: "showmatch",
+      round: 0,
+      // the length of each game (career-settings plays it: 1 to 4 minutes through our BakkesMod plugin)
+      rlcMinutes: format.minutes,
+      rlcShow: { cid: c.id, pid: p.id, uid: u.id, level: levelOf(d, p.id) || null, done: false },
+    };
+    state.fixtures.push(fx);
+    if (!installLive()) {
+      state.fixtures = state.fixtures.filter((f) => f !== fx);
+      return ERR("game");
+    }
+    c.live = { fixtureId: fid, at: Date.now() };
+    c.bestOf = bestOf;
+    d.liveLast = { bestOf, minutes: format.minutes };
+    try {
+      const r = mainFn("playMatch")(fid, false);
+      if (r && typeof r.then === "function") r.catch((e) => ctx.log.warn("playMatch: " + (e && e.message)));
+    } catch (e) {
+      ctx.log.error("showmatch: playMatch failed:", e);
+      c.live = null;
+      state.fixtures = state.fixtures.filter((f) => f !== fx);
+      if (!showFixtures(state).length) uninstallLive();
+      return ERR("game");
+    }
+    ctx.log.info(`showmatch ${u.name} vs ${p.name} in Rocket League: fixture ${fid}, best of ${bestOf}, ${format.minutes} min a game (${home.name} vs ${away.name})`);
+    return { ok: true, started: true, fixtureId: fid };
+  }
+
+  function finishLive(state, fx) {
+    fx.rlcShow.done = true;
+    const d = data(state);
+    const c = findCh(d, fx.rlcShow.cid);
+    if (!c || c.status !== "scheduled") {
+      ctx.log.warn("showmatch result without its challenge: ignored");
+      return;
+    }
+    const u = user(state);
+    const userIsA = !!u && c.from === u.id;
+    // home is the user's side; side 0 of a result is the challenger
+    const games = (fx.games || []).map((g) => {
+      const h = Number(g && g.homeGoals) || 0;
+      const a = Number(g && g.awayGoals) || 0;
+      const ot = !!(g && g.overtime);
+      return userIsA ? [h, a, ot] : [a, h, ot];
+    });
+    const hw = Number(fx.homeWins) || 0;
+    const aw = Number(fx.awayWins) || 0;
+    const score = userIsA ? [hw, aw] : [aw, hw];
+    if (score[0] === score[1]) {
+      ctx.log.warn(`showmatch fixture ${fx.id} ended without a winner (${hw}-${aw}): stays scheduled`);
+      c.live = null;
+      return;
+    }
+    c.live = null;
+    const r = settle(state, d, c, { games, score, winner: score[0] > score[1] ? 0 : 1 }, { played: "rl", model: "rl", auto: false });
+    if (r && r.ok) ctx.ui.push("result", r);
+    const later = typeof queueMicrotask === "function" ? queueMicrotask : (f) => Promise.resolve().then(f);
+    later(() => safe("purge", () => purge(ctx.game.state())));
+  }
+
+  /** our fixtures leave the career: played ones once the game is done, unplayed ones that are not being played */
+  function purge(state) {
+    if (!state) return 0;
+    const list = showFixtures(state);
+    let n = 0;
+    for (const fx of list) {
+      if (state.pendingMatch === fx.id) continue;
+      // a series that was decided but never counted (the hub stopped before its end, or it was made shorter): it
+      // counts now, with the games that were played
+      const need = Math.floor((Number(fx.bestOf) || 1) / 2) + 1;
+      if (fx.rlcShow && !fx.rlcShow.done && Math.max(Number(fx.homeWins) || 0, Number(fx.awayWins) || 0) >= need) {
+        ctx.log.info(`showmatch fixture ${fx.id}: decided (${fx.homeWins}-${fx.awayWins}, best of ${fx.bestOf}) but not counted yet: counted now`);
+        safe("late result", () => finishLive(state, fx));
+        fx.played = true;
+      }
+      if (!fx.played) {
+        const c = findCh(data(state), fx.rlcShow.cid);
+        if (c && c.live && c.live.fixtureId === fx.id) c.live = null;
+        ctx.log.info(`showmatch fixture ${fx.id} not played: the showmatch stays scheduled`);
+      }
+      state.fixtures = state.fixtures.filter((f) => f !== fx);
+      n++;
+    }
+    if (!showFixtures(state).length) uninstallLive();
+    if (n && !ctx.game.matchRunning()) safe("save", () => ctx.game.save());
+    return n;
   }
 
   /** the user's word after a showmatch: respect, trash talk or nothing */
@@ -909,6 +1157,7 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:day-advanced", ({ state }) => safe("day", () => daily(state)));
   ctx.events.on("game:match-finished", ({ state, ok }) =>
     safe("match", () => {
+      if (state && state.pendingMatch == null && showFixtures(state).length) purge(state);
       if (ok === false || !isOurs(state)) return;
       const d = data(state);
       init(state, d);
@@ -917,6 +1166,7 @@ module.exports = function activate(ctx) {
   );
   ctx.events.on("game:career-loaded", ({ state }) =>
     safe("load", () => {
+      if (state && state.pendingMatch == null && showFixtures(state).length) purge(state);
       if (!isOurs(state)) return;
       const d = data(state);
       init(state, d);
@@ -1049,6 +1299,8 @@ module.exports = function activate(ctx) {
         expires: c.expires || null,
         answerOn: c.answerOn || null,
         canSim: c.status === "scheduled" && !!c.when && c.when <= today,
+        canPlay: c.status === "scheduled" && !!c.when && c.when <= today && liveStatus(state).ok,
+        live: !!(c.live && state.pendingMatch === c.live.fixtureId),
         why: c.why,
       };
     });
@@ -1077,6 +1329,7 @@ module.exports = function activate(ctx) {
       .map((c) => ({ id: c.id, other: personOut(state, otherOf(c, u.id)), status: c.status, by: c.by === u.id ? "me" : "them", snub: !!c.snub, date: c.closed }));
     return {
       today,
+      liveFormat: liveFormat(d, null),
       user: { id: u.id, name: u.name },
       matchDay: userFixturesOn(state, today).some((f) => !f.played),
       rivals,
@@ -1129,7 +1382,7 @@ module.exports = function activate(ctx) {
     const open = d.ch.filter(isOpen).map((c) => {
       const other = otherOf(c, u.id);
       const p = player(state, other);
-      return { id: c.id, dir: c.to === u.id ? "in" : "out", name: p ? p.name : "?", status: c.status, when: c.when || null, canSim: c.status === "scheduled" && !!c.when && c.when <= today, level: levelOf(d, other) };
+      return { id: c.id, dir: c.to === u.id ? "in" : "out", name: p ? p.name : "?", status: c.status, when: c.when || null, canSim: c.status === "scheduled" && !!c.when && c.when <= today, canPlay: c.status === "scheduled" && !!c.when && c.when <= today && liveStatus(state).ok, level: levelOf(d, other) };
     });
     const last = d.ch.find((c) => c.status === "played" && c.result);
     const lp = last ? player(state, otherOf(last, u.id)) : null;
@@ -1185,6 +1438,15 @@ module.exports = function activate(ctx) {
     if (c.when > state.currentDate) return ERR("early");
     return saved(play(state, d, c, { auto: false }));
   });
+  ctx.actions.register("playRL", (p) => {
+    const state = current();
+    const d = data(state);
+    const c = findCh(d, p && p.id);
+    if (!c) return ERR("unknown");
+    if (c.status !== "scheduled" || !c.when) return ERR("closed");
+    if (c.when > state.currentDate) return ERR("early");
+    return playLive(state, d, c, { bestOf: p && p.bestOf, minutes: p && p.minutes });
+  });
   ctx.actions.register("react", (p) => {
     const state = current();
     const d = data(state);
@@ -1235,5 +1497,5 @@ module.exports = function activate(ctx) {
   ctx.log.info("Rivalen & Herausforderungen ready");
 
   // for tests
-  return { _internal: { data, view, check, create, answer, play, react, daily, scan, candidates } };
+  return { _internal: { data, view, check, create, answer, play, playLive, finishLive, purge, react, daily, scan, candidates } };
 };

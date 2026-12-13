@@ -112,6 +112,36 @@ function profile(state, fixtureId, opts = {}) {
     }
     return out;
   }
+  if (fx && fx.rlcShow) {
+    // a showmatch (the rivals plugin): two players, each in his club's colours and crest
+    const players = Array.isArray(state.players) ? state.players : [];
+    const byId = (id) => players.find((p) => p && p.id === id) || null;
+    const you = byId(fx.rlcShow.uid != null ? fx.rlcShow.uid : state.userPlayerId);
+    const pro = byId(fx.rlcShow.pid);
+    const side = (pl, fallback) => {
+      const club = pl ? teamPart(teamOf(state, pl.teamId)) : null;
+      const name = pl ? String(pl.name || "").slice(0, 64) : fallback;
+      const out = { ...(club || {}), name, tag: name.replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase() || "1V1" };
+      return out;
+    };
+    out.blue = side(you, lang === "de" ? "Du" : "You");
+    out.orange = side(pro, "?");
+    // teammates: the same club colours on both sides would read as one team
+    if (you && pro && you.teamId === pro.teamId) {
+      out.orange.color = "#f08a24";
+      out.orange.color2 = "#6a3608";
+    }
+    out.event = "Showmatch 1v1";
+    const lvl = fx.rlcShow.level;
+    if (lvl === "nemesis") out.round = lang === "de" ? "Erzfeind" : "Nemesis";
+    else if (lvl === "rival") out.round = lang === "de" ? "Rivale" : "Rival";
+    const bestOf = Math.max(1, Math.min(15, Number(fx.bestOf) || 1));
+    if (bestOf > 1) {
+      const games = Array.isArray(fx.games) ? fx.games.length : 0;
+      out.series = { game: Math.min(bestOf, games + 1), bestOf, blue: Number(fx.homeWins) || 0, orange: Number(fx.awayWins) || 0 };
+    }
+    return out;
+  }
   if (fx) {
     const user = state.userTeamId;
     const homeBlue = fx.awayId !== user || fx.homeId === user;

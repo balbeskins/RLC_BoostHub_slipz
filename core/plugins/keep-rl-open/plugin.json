@@ -1,7 +1,7 @@
 {
   "id": "keep-rl-open",
   "name": "Rocket League offen lassen",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": {
     "de": "Rocket League bleibt nach einer Serie und nach dem Training offen; das nächste Match oder Training startet im schon offenen Spiel.",
     "en": "Rocket League stays open after a series and after training; the next match or drill starts in the game that is already open."
@@ -20,8 +20,8 @@
       "en": "The next match starts in the open game, no restart"
     },
     {
-      "de": "Event-Plakate bleiben hängen: das nächste Match desselben Events startet ohne Neustart",
-      "en": "Event posters stay up: the next match of the same event starts without a restart"
+      "de": "Neue Serie in einer anderen Arena: kein Neustart für die Event-Plakate",
+      "en": "A new series in another arena: no restart for the event posters"
     },
     {
       "de": "Nach der Serie bist du wieder im Karriere-Menü",
@@ -51,8 +51,8 @@
         "en": "Keep Rocket League open"
       },
       "description": {
-        "de": "Das Spiel bleibt offen, wo es aufgehört hat. Der Hub startet Rocket League nur neu, wenn er muss (z. B. für ein Event-Plakat in der Arena).",
-        "en": "The game stays open where it ended. The hub only restarts Rocket League when it has to (e.g. for an event poster in the arena)."
+        "de": "Das Spiel bleibt offen, wo es aufgehört hat, auch wenn die nächste Serie in einer anderen Arena oder bei einem anderen Event ist.",
+        "en": "The game stays open where it ended, also when the next series is in another arena or at another event."
       }
     },
     {
@@ -66,6 +66,19 @@
       "description": {
         "de": "Das nächste Spiel startet im offenen Rocket League, wie zwischen den Spielen einer Serie.",
         "en": "The next match starts in the open game, as between the games of a series."
+      }
+    },
+    {
+      "key": "posterRestart",
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "de": "Für neue Event-Plakate neu starten",
+        "en": "Restart for new event posters"
+      },
+      "description": {
+        "de": "Aus: Rocket League bleibt offen, die Plakate in der Arena bleiben, wie sie sind, und die neuen kommen beim nächsten Spielstart. An: der Hub startet Rocket League neu, sobald eine neue Serie andere Plakate braucht (wie ohne dieses Plugin).",
+        "en": "Off: Rocket League stays open, the posters in the arena stay as they are and the new ones come with the next game start. On: the hub restarts Rocket League whenever a new series needs other posters (as without this plugin)."
       }
     },
     {

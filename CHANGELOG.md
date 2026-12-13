@@ -198,16 +198,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Talk to the team**: teammates remember what you say; **fights and making up** with decisions.
 
 **Ranked & Training**
-- **Own ranked** (1v1, 2v2, 3v3) with MMR, real ranks, a starting rank of your choice, placements, resets and top 100.
-- **Living ranked world.** All players keep playing (skill, luck, form, head); in the high ranks you meet pros.
-- **Coach and team see your ranked**; too much grinding costs load.
 - **Warm-up before the match** and **freeplay as training**.
-- **Ranked connects.** Friendships, DMs, duo chemistry, recommendations to orgs, duos become rosters.
-- **Player profiles** with MMR, head-to-head and their opinion of you.
+- **Friends & DMs.** A friends list from ranked; friends and teammates write about 2s, scrims and tournaments.
+- **Rosters from ranked.** Invites to RLCS teams, recommendations to orgs, rosters with friends, free agents to found one.
+- **Teammates remember** why you left; rivals after roster changes, reunions; AI players with their own duos and friendships; one bad game never ruins a good relationship.
+- **Player profiles, more.** Former teams, match history, teammate chemistry, friends and rivals.
+- **Rematches from ranked** as showmatches.
 
 **Rivals & Challenges**
-- **Rivals system** with backstory, rivalry value and head-to-head stats, from ranked too.
-- **Challenge rivals and teammates.** A real 1v1 or 2v2 as a separate match of the game: play or simulate.
+- **More challenges.** 2v2 challenges, money at stake, the opponent in their real car preset.
 - **Creator showmatches** with money at stake.
 - **Nemesis.** The rival bot adapts to your style.
 - **Weekly challenges** and **sponsor goals**, judged on real match stats.
@@ -246,6 +245,21 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.3] – Rocket League stays open, showmatches in Rocket League, forfeits everywhere (2026-12-13)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugins stay).
+
+- **Bots that stay the same bot.** RL Career Hub's bot system V3 changes which bot plays each player at every kickoff, so a match swings between strong and clueless and back. BoostHub keeps **one bot per player for the whole match** and makes weaker bots *steadily* weaker (they react later instead of whiffing at random). On by default (Bots plugin: "One bot per player", "Steady"); every part can be switched off.
+- **Rocket League stays open for the next series**, also in another arena or at another event. RL Career Hub used to restart the game for the new event posters; now the next series starts in the open game (optional setting to restart for the new posters).
+- **Showmatches against rivals and friends are played in Rocket League:** a 1v1 against the pro's bot at his own strength, with our scoreboard. Before it starts you pick **one game or best of 3, 5 or 7** and **1 to 10 minutes** a game. It counts for head, fans, followers and the relation, never for the season. **Simulate** is still there.
+- **Forfeits in every match:** opponents give up in career series, tournaments, showmatches and Kick Off when they are hopelessly behind (weak and shaky players sooner, pros rarely, everybody at 10:0). You can give up yourself in the pause menu (hold Square, X or F). Two new settings under Career settings → **Forfeits**.
+- **Scoreboard:** waits for the kickoff countdown instead of covering the hub's match card; the hub's old score line is hidden while ours shows; both survive a Rocket League restart. The orange side of **Esports Pro** fits again (it had a gap and cut the name short).
+- **Menu:** the hub's status messages are a readable card above the button hints; the training tile shows when you can train next.
+- **Fixed:** a showmatch decided in Rocket League but cut short (the hub stopped) is counted the next time the career loads instead of being lost.
+- Beta: please report bugs as GitHub issues with `Documents\RL Career Core\logs\core.log`.
 
 ---
 

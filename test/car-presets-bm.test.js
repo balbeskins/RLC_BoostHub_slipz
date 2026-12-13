@@ -453,3 +453,34 @@ test("bm main: a preset saved in the game comes into its career, another career'
     g.inst.deactivate();
   }
 });
+
+test("bm main: the scoreboard of the match being started goes again when Rocket League restarted before it", async () => {
+  const g = hubWithBakkes({ scoreboard: "minimal" });
+  try {
+    fs.writeFileSync(path.join(g.bm, "plugins", "rlcareercore.dll"), "dll");
+    g.state.teams.push({ id: 20, name: "Other" });
+    g.state.fixtures = [{ id: 7, homeId: 10, awayId: 20, bestOf: 1, games: [] }];
+    g.state.pendingMatch = 7;
+    const boards = () => (fs.existsSync(g.p.inbox) ? fs.readdirSync(g.p.inbox).map((n) => JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8"))) : []).filter((c) => c.cmd === "board");
+    const take = () => fs.existsSync(g.p.inbox) && fs.readdirSync(g.p.inbox).forEach((n) => fs.rmSync(path.join(g.p.inbox, n)));
+    const alive = (pid) => link.writeJsonAtomic(g.p.status, { v: 1, kind: "rlcareercore-status", at: Date.now(), loaded: true, where: "menu", pid });
+    alive(11);
+    g.handlers["game:match-starting"].forEach((fn) => fn({ state: g.state, args: [7] }));
+    assert.equal(boards().length, 1);
+    assert.equal(boards()[0].match, 7);
+    take(); // the running game read it
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.equal(boards().length, 0, "the same game: not again");
+    alive(12); // the hub restarted Rocket League for the match
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.equal(boards().length, 1, "the new game gets it again");
+    assert.equal(boards()[0].match, 7);
+    take();
+    g.state.pendingMatch = null; // the match is over: forgotten
+    alive(13);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    assert.equal(boards().length, 0);
+  } finally {
+    g.inst.deactivate();
+  }
+});

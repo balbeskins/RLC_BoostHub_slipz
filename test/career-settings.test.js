@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const plugin = require("../core/plugins/career-settings/main");
+const FF = require("../core/plugins/career-settings/forfeits");
 const manifest = require("../core/plugins/career-settings/plugin.json");
 const { filterGroups, settingText, fold } = require("../core/renderer/page-settings");
 
@@ -187,4 +188,88 @@ test("settings search: every word, any language, umlauts and case ignored", () =
   assert.deepEqual(keys("xyz"), []);
   assert.equal(filterGroups(groups, "  ", text), groups, "an empty search shows everything");
   assert.equal(fold("Größe Ä"), "grosse a");
+});
+
+test("career settings: a match with its own length (a showmatch) keeps it", () => {
+  const get = (k) => ({ matchLength: 10 })[k];
+  assert.equal(plugin.minutesFor({ id: 1, rlcMinutes: 3 }, get), 3);
+  assert.equal(plugin.minutesFor({ id: 1, rlcMinutes: 7 }, get), 10, "not a length we know: the setting");
+});
+
+/** a career: the user (1) at club 10 with mates 2, 3; club 20 with three pros, one strong */
+const ffCareer = () => ({
+  currentDate: "2026-02-03",
+  userTeamId: 10,
+  userPlayerId: 1,
+  teams: [
+    { id: 10, name: "GHT", playerIds: [1, 2, 3] },
+    { id: 20, name: "KC", playerIds: [21, 22, 23, 24] },
+  ],
+  players: [
+    { id: 1, name: "ikwy", teamId: 10, rating: 80 },
+    { id: 2, name: "Hyderr", teamId: 10, rating: 82 },
+    { id: 3, name: "Gramma", teamId: 10, rating: 81 },
+    { id: 21, name: "Vatira", teamId: 20, rating: 95, form: 1 },
+    { id: 22, name: "Atow.", teamId: 20, rating: 88 },
+    { id: 23, name: "juicy", teamId: 20, rating: 86 },
+    { id: 24, name: "Sub", teamId: 20, rating: 70 },
+  ],
+  fixtures: [
+    { id: 765, homeId: 20, awayId: 10, bestOf: 3, games: [{}] },
+    { id: 7, homeId: 10, awayId: 20, rlcRanked: true, kickoff: true },
+    { id: 8, homeId: 20, awayId: 30, spectating: true },
+    { id: 300, kickoff: true, teamSize: 1, homeId: 10, awayId: 20, lineups: { 10: [1], 20: [23] }, rlcShow: { pid: 23 } },
+  ],
+});
+
+test("forfeits: every match but ranked gets the opponents' nerve and the user's pause-menu forfeit", () => {
+  const state = ffCareer();
+  const fx = (id) => state.fixtures.find((f) => f.id === id);
+  const r = FF.profileFor(state, fx(765), {});
+  assert.equal(r.cmd.cmd, "forfeit-profile");
+  assert.equal(r.cmd.match, 765);
+  assert.equal(r.cmd.mode, 3);
+  assert.deepEqual(r.cmd.teams.orange.names, ["Vatira", "Atow.", "juicy"], "the opponents (away or home), a line-up of three");
+  assert.equal(r.cmd.teams.blue, null, "the user's side never gives up by itself");
+  assert.deepEqual(r.cmd.you.names, ["ikwy", "Hyderr", "Gramma"]);
+  assert.ok(r.orange.tolerance >= 2 && r.orange.perGoal > 0);
+  // the next game of the series rolls its own mood
+  const again = FF.profileFor({ ...state, fixtures: [{ ...fx(765), games: [{}, {}] }] }, { ...fx(765), games: [{}, {}] }, {});
+  assert.notEqual(again.cmd.teams.orange.seed, r.cmd.teams.orange.seed);
+  // a showmatch: the pro alone
+  const show = FF.profileFor(state, fx(300), {});
+  assert.deepEqual(show.cmd.teams.orange.names, ["juicy"]);
+  assert.equal(show.cmd.mode, 1);
+  assert.deepEqual(show.cmd.you.names, ["ikwy"]);
+  // ranked sends its own; a match the user only watches has nobody to give up
+  assert.equal(FF.profileFor(state, fx(7), {}), null);
+  assert.equal(FF.profileFor(state, fx(8), {}), null);
+  // switched off: bots only, the user only, nothing
+  assert.equal(FF.profileFor(state, fx(765), { bots: false }).cmd.teams.orange, null);
+  assert.equal(FF.profileFor(state, fx(765), { mine: false }).cmd.you, undefined);
+  assert.equal(FF.profileFor(state, fx(765), { bots: false, mine: false }), null);
+  // the strength the game plays them at and their head count
+  const weak = FF.profileFor(state, fx(765), { rating: () => 62, mind: () => 30 });
+  assert.ok(weak.orange.tolerance <= r.orange.tolerance, "weak and shaky players give up sooner");
+});
+
+test("forfeits: the profile goes to the plugin before every game, and is cleared when the match is over", () => {
+  const state = ffCareer();
+  const f = fakeCtx(state);
+  plugin(f.ctx);
+  f.locker({ id: 765 });
+  const ff = f.sent.filter((x) => x.cmd === "forfeit-profile");
+  assert.equal(ff.length, 1);
+  assert.equal(ff[0].match, 765);
+  assert.ok(ff[0].teams.orange && ff[0].you);
+  f.locker({ id: 7 }); // ranked: its own
+  assert.equal(f.sent.filter((x) => x.cmd === "forfeit-profile").length, 1);
+  f.emit("game:match-finished", { state, ok: true });
+  const last = f.sent.at(-1);
+  assert.deepEqual([last.cmd, last.match, JSON.stringify(last.teams)], ["forfeit-profile", 765, "{}"]);
+  f.ctx.settings.set("forfeitBots", false);
+  f.ctx.settings.set("forfeitMine", false);
+  const n = f.sent.length;
+  f.locker({ id: 765 });
+  assert.equal(f.sent.slice(n).filter((x) => x.cmd === "forfeit-profile").length, 0, "both off: nothing");
 });

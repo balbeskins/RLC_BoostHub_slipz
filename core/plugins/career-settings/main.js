@@ -18,6 +18,8 @@
  * "match-length" command, through car-presets' "bm-plugin" service). Kick Off matches keep their own.
  */
 
+const FF = require("./forfeits");
+
 const HUB_KEYS = ["difficulty", "seriesLength", "botSystem"];
 /** minutes -> the hub's (RLBot's) match length; shorter ones are 5 minutes plus our plugin's clock */
 const GAME_LENGTHS = { 5: "FiveMinutes", 10: "TenMinutes", 20: "TwentyMinutes" };
@@ -35,6 +37,8 @@ function kindOf(fx) {
 /** the minutes for a fixture from the settings (`get(key)`): its kind's own, else the career's, else 5 */
 function minutesFor(fx, get) {
   const pick = (v) => (MINUTES.includes(Number(v)) ? Number(v) : 0);
+  // a match whose length was chosen for it (a showmatch) keeps it
+  if (fx && pick(fx.rlcMinutes)) return pick(fx.rlcMinutes);
   const own = { ranked: "matchLengthRanked", tournaments: "matchLengthTournaments" }[kindOf(fx)];
   return (own && pick(get(own))) || pick(get("matchLength")) || 5;
 }
@@ -146,21 +150,76 @@ module.exports = function activate(ctx) {
     if (fx && (minutes !== 5)) log.info(`match length for fixture ${fx.id} (${kindOf(fx)}): ${minutes} min`);
   }
 
+  // ---------------------------------------------------------------- forfeits (forfeits.js)
+
+  const ffSetting = (key, state) => {
+    try {
+      return ctx.settings.get(key, state) !== false;
+    } catch (e) {
+      return true;
+    }
+  };
+  let ffOpen = null; // the fixture whose profile went out and is not cleared yet
+  /** before each game: the opponents' nerve and the user's pause-menu forfeit to our BakkesMod plugin */
+  function forfeitFor(state, fixtureId) {
+    if (!state || !Array.isArray(state.fixtures)) return;
+    const id = Number(fixtureId);
+    const fx = state.fixtures.find((f) => f && f.id === id);
+    if (!fx || fx.rlcRanked) return; // ranked sends its own
+    const lineupFor = ctx.game.get("league", "lineupFor");
+    const matchRating = ctx.game.get("league", "matchRating");
+    const r = FF.profileFor(state, fx, {
+      bots: ffSetting("forfeitBots", state),
+      mine: ffSetting("forfeitMine", state),
+      lineupFor: typeof lineupFor === "function" ? lineupFor : null,
+      rating: typeof matchRating === "function" ? (p) => matchRating(p) : null,
+      mind: (p) => {
+        const c = ctx.career && typeof ctx.career.peekCondition === "function" ? ctx.career.peekCondition(p) : null;
+        return c ? c.mind : null;
+      },
+    });
+    if (!r) return;
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (!bm || typeof bm.send !== "function" || !bm.send("forfeit-profile", r.cmd)) return;
+    ffOpen = fx.id;
+    const o = r.orange;
+    log.info(`forfeits for fixture ${fx.id}, game ${(fx.games || []).length + 1}: ${o ? `${o.names.join("/")} from ${o.tolerance} goals down` : "the bots never give up"}${r.cmd.you ? ", you may give up (pause menu)" : ""}`);
+  }
+  ctx.events.on("game:match-finished", () => {
+    if (ffOpen == null) return;
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (bm && typeof bm.send === "function") bm.send("forfeit-profile", { match: ffOpen, mode: null, teams: {} });
+    ffOpen = null;
+  });
+
   ctx.events.on("game:match-starting", (e) => {
     try {
       lengthFor(e && e.state, e && Array.isArray(e.args) ? e.args[0] : undefined);
     } catch (err) {
       log.warn("match length:", err);
     }
+    if (!ctx.hooks.has("main:exportLocker")) {
+      try {
+        forfeitFor(e && e.state, e && Array.isArray(e.args) ? e.args[0] : undefined);
+      } catch (err) {
+        log.warn("forfeits:", err);
+      }
+    }
   });
   // every game of a series goes through the locker (the match start only for the first)
   if (ctx.hooks.has("main:exportLocker")) {
     ctx.hooks.after("main:exportLocker", (_out, args) => {
+      const m = args && args[0];
+      if (!m || m.id == null) return;
       try {
-        const m = args && args[0];
-        if (m && m.id != null) lengthFor(ctx.game.state(), m.id);
+        lengthFor(ctx.game.state(), m.id);
       } catch (err) {
         log.warn("match length:", err);
+      }
+      try {
+        forfeitFor(ctx.game.state(), m.id);
+      } catch (err) {
+        log.warn("forfeits:", err);
       }
     });
   }

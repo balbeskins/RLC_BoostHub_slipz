@@ -1,10 +1,12 @@
 // The scoreboard at the top of a career match (board.h): the "board" command, the live score and clock (game
 // thread, from tick()), and the drawing of the three designs (render thread, under mx_).
 //
-// It shows only in the hub's offline match it was sent for: from the first moment of that match until its end
-// (the podium shows no board), never online, in freeplay or in a match of your own. Our window is opened for it
-// the way it is for the notices (no input taken, the match goes on under it). Rocket League's own scorebug stays
-// underneath: the board's middle is opaque and covers it (board.h kNativeW / kNativeH).
+// It shows only in the hub's offline match it was sent for: from the first kickoff countdown of that match (before
+// it the hub's match card is up) until its end (the podium shows no board), never online, in freeplay or in a match
+// of your own. Our window is opened for it the way it is for the notices (no input taken, the match goes on under
+// it). Rocket League's own scorebug stays underneath: the board's middle is opaque and covers it (board.h kNativeW
+// / kNativeH). The hub's plugin draws its own broadcast score line there too (rlcareer_scorebug): while our board
+// is on that one is switched off, and switched back on after it (also after a crash, at the next start).
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -34,6 +36,7 @@ constexpr int64_t kForgetAfterLeftMs = 8000;           // the match was left: th
 constexpr int64_t kForgetUnusedMs = 20 * 60 * 1000;    // sent, but no match came
 constexpr int64_t kReopenEveryMs = 1500;               // our window closed (Esc, BakkesMod): opened again
 constexpr int kMaxOpens = 6;                           // ... but not over and over (something keeps closing it)
+constexpr const char* kHubScorebug = "rlcareer_scorebug";  // the hub's plugin's broadcast score line (on/off)
 
 uint32_t fromLinear(const LinearColor& c, uint32_t fallback) {
 	auto ch = [](float v) { return static_cast<uint32_t>(std::lround(std::max(0.f, std::min(1.f, v)) * 255.f)); };
@@ -174,6 +177,47 @@ void RLCareerCore::endBoard(const std::string& why) {
 	closeNoticeWindowIfDone();
 }
 
+void RLCareerCore::boardCountdown() {
+	if (where_ != Where::Offline) return;
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull()) return;
+	Lock lk(mx_);
+	if (board_.on) boardLive_.countdownOn = static_cast<uintptr_t>(sw.memory_address);
+}
+
+void RLCareerCore::hubScorebug(bool hide) {
+	if (hide == scorebugHidden_ && scorebugChecked_) return;
+	CVarWrapper cv = cvarManager->getCvar(kHubScorebug);
+	if (cv.IsNull()) return;  // the hub's plugin is not (yet) loaded
+	const fs::path keep = box_.dir() / L"scorebug-was.txt";
+	if (!scorebugChecked_) {
+		// Rocket League closed while our board was on: BakkesMod saved the score line as off, put it back
+		scorebugChecked_ = true;
+		if (!scorebugHidden_) {
+			if (auto was = readText(keep)) {
+				if (!was->empty() && cv.getStringValue() == "0") cv.setValue(*was);
+				removeFile(keep);
+				logLine("board: the hub's score line is back as it was (" + *was + ")");
+			}
+		}
+	}
+	if (hide == scorebugHidden_) return;
+	if (hide) {
+		const std::string was = cv.getStringValue();
+		if (was == "0") return;  // already off: the player's own choice, nothing to give back
+		scorebugWas_ = was;
+		scorebugHidden_ = true;
+		writeTextAtomic(keep, was);
+		cv.setValue(std::string("0"));
+		logLine("board: the hub's score line is off while our board shows");
+		return;
+	}
+	scorebugHidden_ = false;
+	if (cv.getStringValue() == "0") cv.setValue(scorebugWas_.empty() ? std::string("1") : scorebugWas_);
+	removeFile(keep);
+	logLine("board: the hub's score line is back");
+}
+
 void RLCareerCore::boardTick() {
 	const int64_t now = nowMs();
 	bool on;
@@ -184,6 +228,8 @@ void RLCareerCore::boardTick() {
 		since = boardSince_;
 		seen = boardLive_.seenAt;
 	}
+	// our board takes the place of the hub's score line (rlcareer_scorebug): both at once overlap
+	hubScorebug(on);
 	if (!on) return;
 	// only the hub's offline match: never online, never freeplay or training
 	ServerWrapper sw = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
@@ -230,7 +276,11 @@ void RLCareerCore::boardTick() {
 		b.gameCol[0] = cols[0];
 		b.gameCol[1] = cols[1];
 		b.seenAt = now;
-		b.show = !ended;
+		// not before the first kickoff countdown: until then the hub's match card (teams, game of the series) is up
+		const uintptr_t addr = static_cast<uintptr_t>(sw.memory_address);
+		if (ended) b.countdownOn = 0;
+		else if (b.countdownOn != addr && (sw.GetbRoundActive() != 0 || played > 0.5f)) b.countdownOn = addr;
+		b.show = !ended && b.countdownOn == addr;
 		wantWindow = b.show && !ed_.menuOpen && b.opens < kMaxOpens && now - boardOpenAsked_ > kReopenEveryMs;
 		if (wantWindow) {
 			boardOpenAsked_ = now;
@@ -410,8 +460,9 @@ void RLCareerCore::renderBoard() {
 			const Side& t = side[i];
 			const bool L = i == 0;
 			const uint32_t dark = board::shade(t.col, -0.62f), mid = board::shade(t.col, -0.25f);
-			// the name plate: from the edge to the score box, dark into the team colour
-			const float a = L ? x0 + logoW * 0.55f : c1 + scoreW, b = L ? c0 : x0 + W - logoW * 0.55f;
+			// the name plate: from the edge to the score box, dark into the team colour (both score boxes sit inside
+			// the centre, c0..c1: the plates meet them there, on either side)
+			const float a = L ? x0 + logoW * 0.55f : c1, b = L ? c0 : x0 + W - logoW * 0.55f;
 			if (L) slab(dl, a, b, mt, mt + mh, k, rgb(dark, 0.96f), rgb(mid, 0.98f));
 			else slab(dl, a, b, mt, mt + mh, k, rgb(mid, 0.98f), rgb(dark, 0.96f));
 			// the logo block at the outer end, with a bright edge stripe
@@ -423,9 +474,9 @@ void RLCareerCore::renderBoard() {
 			crest(dl, t, ImVec2(std::round((la + lb) * 0.5f + k * 0.5f), my), std::round(mh * 0.34f), font(1, 22.f));
 			// the name
 			Text nf;
-			const float nameW = (L ? c0 - (la + logoW) : (x0 + W - logoW) - (c1 + scoreW)) - k * 2.2f;
+			const float nameW = (L ? c0 - lb : la - c1) - k * 2.2f;
 			const std::string nm = font(0, 36.f).fit(t.name, nameW, &nf);
-			const float ncx = L ? (lb + c0) * 0.5f + k * 0.3f : (c1 + scoreW + x0 + W - logoW) * 0.5f + k * 0.3f;
+			const float ncx = L ? (lb + c0) * 0.5f + k * 0.3f : (c1 + la) * 0.5f + k * 0.3f;
 			nf.centre(dl, ncx, my, nm, rgb(0xffffff));
 			// the score box
 			const float sa = L ? c0 : c1 - scoreW, sb = sa + scoreW;

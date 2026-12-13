@@ -127,3 +127,38 @@ test("a ranked match: Blue against Orange, no clubs, the mode on top", () => {
   assert.equal(p.series, undefined);
   assert.equal(board.profile(st, 7000, { setting: "cyber", lang: "en" }).blue.name, "Blue");
 });
+
+test("board: a showmatch (rivals) shows the two players in their clubs' colours, the series and the rivalry", () => {
+  const state = {
+    userTeamId: 10,
+    userPlayerId: 1,
+    teams: [
+      { id: 10, name: "Club", abbrev: "CLB", colors: ["#112233", "#445566"] },
+      { id: 20, name: "Other", abbrev: "OTH", colors: ["#aa0000", "#330000"] },
+    ],
+    players: [
+      { id: 1, name: "ikwy", teamId: 10 },
+      { id: 9, name: "Zed.", teamId: 20 },
+      { id: 2, name: "Ana", teamId: 10 },
+    ],
+    fixtures: [{ id: 300, kickoff: true, teamSize: 1, homeId: 10, awayId: 20, bestOf: 5, games: [{}, {}], homeWins: 1, awayWins: 1, rlcShow: { uid: 1, pid: 9, level: "rival" } }],
+  };
+  const p = board.profile(state, 300, { setting: "auto", lang: "de" });
+  assert.equal(p.design, "minimal");
+  assert.equal(p.match, 300);
+  assert.equal(p.blue.name, "ikwy");
+  assert.equal(p.blue.tag, "IKWY");
+  assert.equal(p.blue.color, "#112233");
+  assert.equal(p.orange.name, "Zed.");
+  assert.equal(p.orange.tag, "ZED");
+  assert.equal(p.orange.color, "#aa0000");
+  assert.equal(p.event, "Showmatch 1v1");
+  assert.equal(p.round, "Rivale");
+  assert.deepEqual(p.series, { game: 3, bestOf: 5, blue: 1, orange: 1 });
+  // a teammate: orange in plain orange, not the same club colours
+  state.fixtures[0].rlcShow.pid = 2;
+  const q = board.profile(state, 300, { setting: "auto", lang: "en" });
+  assert.equal(q.orange.name, "Ana");
+  assert.equal(q.orange.color, "#f08a24");
+  assert.equal(q.round, "Rival");
+});

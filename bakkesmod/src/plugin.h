@@ -234,6 +234,8 @@ private:
 	void boardTick();                         // from tick(): score, clock, whether it shows (game thread)
 	void endBoard(const std::string& why);    // the profile goes (game thread)
 	void renderBoard();                       // render thread, under mx_
+	void boardCountdown();                    // the game's kickoff countdown began (game thread)
+	void hubScorebug(bool hide);              // the hub's own score line off while our board is on (game thread)
 	void loadBoardFonts(float scale);         // render thread
 	void* boardLogo(const std::string& file); // render thread: a logo from data\rlcareercore\board\ (null: none)
 	struct BoardLive {                        // under mx_
@@ -246,7 +248,11 @@ private:
 		int64_t seenAt = 0;
 		float otBase = -1.f;      // the game time played when overtime began (the overtime clock counts from it)
 		int opens = 0;            // how often our window was opened for this profile (a few times at most)
+		uintptr_t countdownOn = 0;  // the match (server) whose first kickoff countdown began: the board shows from then
 	} boardLive_;
+	bool scorebugHidden_ = false;             // game thread: we turned rlcareer_scorebug off
+	bool scorebugChecked_ = false;            // game thread: a value left from a crash was looked for
+	std::string scorebugWas_;                 // game thread: its value before
 	board::Profile board_;                    // under mx_
 	int64_t boardSince_ = 0;                  // under mx_
 	int64_t boardOpenAsked_ = 0;              // under mx_

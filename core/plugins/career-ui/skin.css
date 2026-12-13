@@ -170,6 +170,45 @@ html:not(.cu-on) #app {
   padding-bottom: var(--rlc-ui-bottom, 0px) !important;
 }
 
+/* the game's status line (a match starting, "Rocket League closed...") was a bar on the very bottom, under our button
+   hints: it is a card above them now, in the middle, in normal case */
+html.rlc-hints-on #statusbar:not(.hidden) {
+  left: 50% !important;
+  right: auto !important;
+  bottom: calc(var(--rlc-ui-bottom, 50px) + 12px) !important;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(1100px, calc(100vw - 80px));
+  padding: 12px 14px 12px 18px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-left: 3px solid var(--teal) !important;
+  border-radius: 12px;
+  background: rgba(20, 23, 29, 0.97) !important;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  line-height: 1.4;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  color: #e8e9ec !important;
+  z-index: 2147483000 !important;
+}
+html.rlc-hints-on #statusbar.err:not(.hidden) {
+  border-left-color: var(--red) !important;
+}
+html.rlc-hints-on #statusbar.err:not(.hidden) > span {
+  color: #ff8a80;
+}
+html.rlc-hints-on #statusbar:not(.hidden) .btn {
+  margin-left: 18px;
+  flex: none;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+}
+html.rlc-hints-on #statusbar.hidden {
+  display: none !important;
+}
+
 /* ---------------------------------------------------------------- panels */
 #app .card,
 #app .panel,

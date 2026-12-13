@@ -684,6 +684,34 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** when the next training is, from the game's own numbers (the tile's line cut it off): { text, now } or null */
+  function trainingWhen() {
+    const S = ctx.game.snapshot && ctx.game.snapshot();
+    if (!S) return null;
+    const tx = (d, e) => ctx.t(L(d, e));
+    const days = (n, d1, dn, e1, en) => (n === 1 ? tx(d1, e1) : tx(dn, en)).replace("{n}", String(n));
+    if (S.player) {
+      const w = S.player.week;
+      if (!w || w.daysLeft == null) return null;
+      const n = Math.max(0, Number(w.daysLeft) || 0);
+      if (w.done) return { text: n === 0 ? tx("Neues Training morgen", "Next drill tomorrow") : days(n, "Nächstes Training in {n} Tag", "Nächstes Training in {n} Tagen", "Next drill in {n} day", "Next drill in {n} days"), now: false };
+      return { text: n === 0 ? tx("Heute letzter Trainingstag", "Last day to train") : days(n, "Noch {n} Tag zum Trainieren", "Noch {n} Tage zum Trainieren", "{n} day left to train", "{n} days left to train"), now: true };
+    }
+    const tr = S.training;
+    if (!tr) return null;
+    if (tr.ready) return { text: tx("Training bereit", "Training ready"), now: true };
+    if (tr.daysLeft == null) return null;
+    const n = Math.max(0, Number(tr.daysLeft) || 0);
+    return { text: days(n, "Training in {n} Tag", "Training in {n} Tagen", "Training in {n} day", "Training in {n} days"), now: false };
+  }
+  /** the tile's line without the countdown the game put second (it has its own pill now) */
+  function trainingDesc(desc) {
+    const S = ctx.game.snapshot && ctx.game.snapshot();
+    const parts = String(desc || "").split(/\s+·\s+/);
+    if (S && S.player && parts.length > 1) parts.splice(1, 1);
+    return S && S.player ? parts.join(" · ") : String(desc || "");
+  }
+
   function quickTiles(data) {
     const t = ctx.t;
     const tiles = [
@@ -700,7 +728,8 @@ module.exports = function activate(ctx) {
         key: "training",
         icon: "dumbbell",
         title: data.training.title || L("Training", "Training"),
-        desc: data.training.desc,
+        desc: trainingWhen() ? trainingDesc(data.training.desc) : data.training.desc,
+        pill: trainingWhen(),
         art: "art/modes/agents-cars.webp",
         run: () => press(".grid-home .tile[data-action]"),
       },
@@ -725,6 +754,7 @@ module.exports = function activate(ctx) {
         "button",
         { class: "cu-tile", "data-focus-key": "home/tile-" + x.key, onclick: x.run },
         h("div", { class: "cu-tile-art", style: x.poster ? { backgroundImage: x.poster } : x.art ? { backgroundImage: `url("${x.art}")` } : null }),
+        x.pill ? h("span", { class: "cu-tile-pill" + (x.pill.now ? " now" : "") }, x.pill.text) : null,
         h("div", { class: "cu-tile-body" }, icon(x.icon, 26), h("b", null, t(x.title)), h("span", null, t(x.desc))),
         h("span", { class: "cu-tile-go" }, icon("chevron", 20))
       )
@@ -1561,6 +1591,9 @@ const CSS = `
 .cu-tile-body b { font-size: 17px; font-weight: 700; }
 .cu-tile-body span { font-size: 13px; color: var(--rlc-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cu-tile-go { position: absolute; right: 16px; bottom: 18px; color: var(--rlc-text-dim); }
+.cu-tile-pill { position: absolute; top: 14px; right: 14px; z-index: 1; max-width: calc(100% - 28px); padding: 5px 11px; border-radius: 999px;
+  background: rgba(255,255,255,.1); color: #e8e9ec; font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cu-tile-pill.now { background: var(--rlc-gold); color: var(--rlc-gold-ink); }
 
 /* shorter windows (1600x900, a 1080p screen with a title bar): the same home, a little tighter; the quick icons sit
    on the hero's foot (on the right, the buttons are on the left) */

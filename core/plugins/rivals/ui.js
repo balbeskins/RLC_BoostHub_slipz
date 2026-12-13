@@ -67,6 +67,10 @@ module.exports = function activate(ctx) {
     late: L("Zu spät für eine Reaktion.", "Too late for a reaction."),
     done: L("Du hast schon reagiert.", "You already reacted."),
     career: L("Nur in einer Spieler-Karriere.", "Only in a player career."),
+    off: L("Showmatches in Rocket League sind in den Einstellungen aus.", "Showmatches in Rocket League are off in the settings."),
+    game: L("Rocket League kann das Showmatch gerade nicht starten.", "Rocket League can't start the showmatch right now."),
+    bots: L("Die Bots sind noch nicht installiert (Setup).", "The bots are not installed yet (Setup)."),
+    unknown: L("Dieses Showmatch gibt es nicht mehr.", "This showmatch is gone."),
   };
   const errText = (e) => t(ERRORS[e] || L("Das ging nicht.", "That did not work."));
   const BLOCK = {
@@ -166,6 +170,48 @@ module.exports = function activate(ctx) {
     if (!r) return;
     ctx.ui.toast(t(L("Herausforderung gepostet. Die Antwort kommt morgen.", "Challenge posted. The answer comes tomorrow.")));
     after();
+  }
+
+  /** a showmatch in Rocket League: the format first (games, minutes), then the game's own match start */
+  async function playFlow(c) {
+    const name = c.other ? c.other.name : c.name;
+    let fmt = { bestOf: 3, minutes: 5 };
+    try {
+      const v = await ctx.invoke("view");
+      if (v && v.liveFormat) fmt = v.liveFormat;
+    } catch (e) {
+      /* the defaults */
+    }
+    const last = t(L("Zuletzt", "Last time"));
+    const bestOf = await ctx.ui.choice({
+      kicker: t(L("Showmatch · 1v1 gegen {name}", "Showmatch · 1v1 vs {name}"), { name }),
+      title: L("Wie viele Spiele?", "How many games?"),
+      options: [1, 3, 5, 7].map((n) => ({
+        label: n === 1 ? t(L("Ein Spiel", "One game")) : `Best of ${n}`,
+        hint: n === 1 ? t(L("Ein Spiel entscheidet.", "One game decides.")) : t(L("Wer zuerst {k} Spiele gewinnt.", "First to win {k} games."), { k: Math.floor(n / 2) + 1 }),
+        tag: n === fmt.bestOf ? last : null,
+        kind: n === fmt.bestOf ? "primary" : "",
+        value: n,
+      })),
+    });
+    if (bestOf == null) return;
+    const minutes = await ctx.ui.choice({
+      kicker: t(L("Showmatch · 1v1 gegen {name}", "Showmatch · 1v1 vs {name}"), { name }),
+      title: L("Wie lang ist ein Spiel?", "How long is a game?"),
+      options: [1, 2, 3, 4, 5, 10].map((n) => ({
+        label: n === 1 ? t(L("1 Minute", "1 minute")) : t(L("{n} Minuten", "{n} minutes"), { n }),
+        hint: n === 5 ? t(L("Wie ein normales Spiel.", "Like a normal match.")) : n < 5 ? t(L("Kurz und knackig.", "Short and sharp.")) : null,
+        tag: n === fmt.minutes ? last : null,
+        kind: n === fmt.minutes ? "primary" : "",
+        value: n,
+      })),
+    });
+    if (minutes == null) return;
+    const r = await call("playRL", { id: c.id, bestOf, minutes });
+    if (!r) return;
+    // the game's own match screen takes over: our page must not lie over it
+    ctx.ui.close();
+    ctx.ui.toast(t(L("Das Showmatch startet in Rocket League.", "The showmatch starts in Rocket League.")));
   }
 
   async function simFlow(c) {
@@ -393,11 +439,16 @@ module.exports = function activate(ctx) {
               { class: "rv-actions" },
               h("button", { class: "rlc-btn small gold", "data-focus-key": `rivals/c/${c.id}/yes`, onclick: () => answerFlow(c) }, t(L("Antworten", "Answer")))
             )
+          : c.live
+          ? h("div", { class: "rv-actions" }, h("span", { class: "rv-faint" }, t(L("Läuft in Rocket League", "Running in Rocket League"))))
           : c.canSim
           ? h(
               "div",
               { class: "rv-actions" },
-              h("button", { class: "rlc-btn small gold", "data-focus-key": `rivals/c/${c.id}/sim`, onclick: () => simFlow(c) }, ctx.icon ? ctx.icon("play", 14) : null, t(L("Simulieren", "Simulate")))
+              c.canPlay
+                ? h("button", { class: "rlc-btn small gold", "data-focus-key": `rivals/c/${c.id}/play`, onclick: () => playFlow(c) }, ctx.icon ? ctx.icon("play", 14) : null, t(L("In Rocket League spielen", "Play in Rocket League")))
+                : null,
+              h("button", { class: `rlc-btn small ${c.canPlay ? "" : "gold"}`, "data-focus-key": `rivals/c/${c.id}/sim`, onclick: () => simFlow(c) }, c.canPlay ? null : ctx.icon ? ctx.icon("play", 14) : null, t(L("Simulieren", "Simulate")))
             )
           : null
       )
@@ -511,6 +562,8 @@ module.exports = function activate(ctx) {
           levelChip(x.level),
           x.dir === "in" && x.status === "pending"
             ? h("button", { class: "rlc-btn small gold", "data-keep-open": "", "data-focus-key": `home/rivals/${x.id}`, onclick: () => answerFlow(x) }, t(L("Antworten", "Answer")))
+            : x.canPlay
+            ? h("button", { class: "rlc-btn small gold", "data-keep-open": "", "data-focus-key": `home/rivals/${x.id}`, onclick: () => playFlow(x) }, t(L("Spielen", "Play")))
             : x.canSim
             ? h("button", { class: "rlc-btn small gold", "data-keep-open": "", "data-focus-key": `home/rivals/${x.id}`, onclick: () => simFlow(x) }, t(L("Simulieren", "Simulate")))
             : null
@@ -537,7 +590,7 @@ module.exports = function activate(ctx) {
     decline: { title: L("{name} lehnt ab", "{name} declines"), text: L("Er will nicht. Seine Fans finden das schwach.", "He won't. His fans think that's weak."), action: L("Ansehen", "View") },
     snub: { title: L("{name} ignoriert dich", "{name} ignores you"), text: L("Ein Star antwortet einem Unbekannten nicht. Er macht sich darüber lustig.", "A star doesn't answer a nobody. He makes fun of it."), action: L("Ansehen", "View") },
     expired: { title: L("1v1 gegen {name} verfallen", "1v1 vs {name} expired"), text: L("Du hast nicht geantwortet. Er erzählt es herum.", "You didn't answer. He tells everyone."), action: L("Ansehen", "View") },
-    today: { title: L("Showmatch heute: {name}", "Showmatch today: {name}"), text: L("Simuliere es, wenn du bereit bist. Sonst wird es morgen automatisch gespielt.", "Simulate it when you are ready. Otherwise it is played automatically tomorrow."), action: L("Zum Showmatch", "To the showmatch") },
+    today: { title: L("Showmatch heute: {name}", "Showmatch today: {name}"), text: L("Spiel es in Rocket League oder simuliere es, wenn du bereit bist. Sonst wird es morgen automatisch simuliert.", "Play it in Rocket League or simulate it when you are ready. Otherwise it is simulated automatically tomorrow."), action: L("Zum Showmatch", "To the showmatch") },
     played: { title: L("Showmatch gegen {name}: {score}", "Showmatch vs {name}: {score}"), text: L("Gestern automatisch gespielt.", "Played automatically yesterday."), action: L("Ansehen", "View") },
     rival: { title: L("Neuer Rivale: {name}", "New rival: {name}"), text: L("Spiele gegen sein Team setzen dich jetzt unter Druck.", "Matches against his team now come with pressure."), action: L("Ansehen", "View") },
     nemesis: { title: L("Erzfeind: {name}", "Nemesis: {name}"), text: L("Es ist persönlich. Ein Sieg gegen ihn zählt doppelt, eine Niederlage auch.", "It is personal. A win against him counts double, so does a loss."), action: L("Ansehen", "View") },
@@ -573,6 +626,11 @@ module.exports = function activate(ctx) {
   }
   ctx.on("note", (n) => {
     notify([n]);
+    if (host && host.isConnected) load();
+  });
+  // a showmatch played in Rocket League is over: its result, with the user's word afterwards
+  ctx.on("result", (r) => {
+    if (r && r.ok !== false) showResult(r);
     if (host && host.isConnected) load();
   });
   ctx

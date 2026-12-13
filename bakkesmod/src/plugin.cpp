@@ -120,7 +120,11 @@ void RLCareerCore::onLoad() {
 		if (!sw.IsNull()) forfeitMatchEnded(sw);
 	});
 	// hold the first kickoff: the game's kickoff countdown begins (the first one is held, kickoff_game.cpp)
-	gameWrapper->HookEventPost("Function GameEvent_Soccar_TA.Countdown.BeginState", [this](std::string) { kickoffCountdownStarted(); });
+	// (and the scoreboard waits for it: before it the hub's match card is up, board_game.cpp)
+	gameWrapper->HookEventPost("Function GameEvent_Soccar_TA.Countdown.BeginState", [this](std::string) {
+		kickoffCountdownStarted();
+		boardCountdown();
+	});
 	// a controller the game reads itself (not XInput) releases the hold too: only read, nothing taken
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GameViewportClient_TA.HandleKeyPress",
 	                                                   [this](ActorWrapper, void* params, std::string) {
@@ -145,6 +149,7 @@ void RLCareerCore::onUnload() {
 	clearForfeit("plugin unloaded");
 	clearKickoffHold("plugin unloaded");  // a held kickoff: the game runs again
 	endMatchBinds("plugin unloaded");     // the keys we changed for a match: back
+	if (scorebugHidden_) hubScorebug(false);  // the hub's score line: back
 	{
 		Lock lk(mx_);
 		notice_.on = false;

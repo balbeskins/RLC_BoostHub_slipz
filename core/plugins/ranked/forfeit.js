@@ -1,8 +1,8 @@
 "use strict";
 
 /**
- * Ranked: when the bots give up (pure, tested in test/ranked.test.js). Ranked only: tournaments and career matches
- * never get a profile, and the user's team never forfeits.
+ * Ranked: when the bots give up (pure, tested in test/ranked.test.js). The same nerve model gives every other match
+ * its profile (career-settings/forfeits.js: career series, tournaments, showmatches, Kick Off).
  *
  * The core decides who has which nerve; our BakkesMod plugin does the rolling in the match. Before a ranked match
  * the core sends a profile per team through the command files (to-game):

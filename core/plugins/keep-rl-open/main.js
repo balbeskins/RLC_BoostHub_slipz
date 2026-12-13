@@ -19,8 +19,10 @@
  * Event posters: when a series ends the game also takes its arena posters down (boards.cleanup("series over")).
  * The next match puts them back, sees that the files changed and restarts the open Rocket League so it loads
  * them. While Rocket League stays open we leave the posters up instead: the next match of the same event finds
- * them in place and starts in the open game. A different event (other poster) still restarts, as it must.
- * When the hub quits we take any posters we kept down again, the way the game would have.
+ * them in place and starts in the open game. A series in another arena or of another event would make the game
+ * restart for its posters too: while Rocket League is open we leave the poster files as they are then (see
+ * keepPosters), unless "posterRestart" is on. When the hub quits we take any posters we kept down again, the way
+ * the game would have.
  *
  * Back to the hub: the game shows the hub when a series ends, but Rocket League stays in front with its
  * series card and podium. Once the card is done (where the game would have closed Rocket League) we bring
@@ -300,6 +302,41 @@ module.exports = function activate(ctx) {
     ctx.log.warn("the event poster module was not found: a new series may still restart Rocket League");
   }
 
+  // ---- a new series in another arena (or of another event): no restart for the posters ----
+  // The game builds the posters for the arenas of the new series and restarts an open Rocket League when the
+  // poster files change (another arena, another event, or none at all). Rocket League only knows the files that
+  // were there when it started, so a file put in later is not seen without that restart, and one taken away
+  // while it runs could be missed when that arena loads. While Rocket League stays open we leave the files alone:
+  // arenas that have a poster keep it, the others show the stock boards, and the new posters come with the next
+  // fresh start. "posterRestart" lets the game restart for them as before.
+  if (boardsMod && typeof boardsMod.prepareForMatch === "function" && !boardsMod.prepareForMatch.__keepRlOpen) {
+    const originalPrepare = boardsMod.prepareForMatch;
+    let toldFor = null;
+    /** @this {any} */
+    const wrappedPrepare = function (/** @type {any} */ opts) {
+      if (!keepAfter("afterSeries") || ctx.settings.get("posterRestart") === true || !module.exports.rlRunning()) {
+        return originalPrepare.apply(this, arguments);
+      }
+      const kept = keepPosters(boardsMod, opts);
+      const fxId = opts && opts.fx ? opts.fx.id : null;
+      if (!kept.exact && toldFor !== fxId) {
+        toldFor = fxId;
+        ctx.log.info(
+          `next match: Rocket League stays open, the arena posters stay as they are (${kept.wanted || "none"} wanted, ` +
+            `${kept.kept || "none"} up${kept.missing.length ? `; no poster in ${kept.missing.join(", ")}` : ""}): ` +
+            "the new ones come with the next fresh start of the game"
+        );
+      }
+      return kept.result;
+    };
+    // @ts-ignore
+    wrappedPrepare.__keepRlOpen = true;
+    boardsMod.prepareForMatch = wrappedPrepare;
+    undo.push(() => {
+      if (boardsMod.prepareForMatch === wrappedPrepare) boardsMod.prepareForMatch = originalPrepare;
+    });
+  }
+
   // ---- after training ----
   const watchMod = gameModule(ctx, "./setup/drill-game-watch");
   if (watchMod && typeof watchMod.watchGame === "function" && !watchMod.watchGame.__keepRlOpen) {
@@ -352,6 +389,78 @@ function gameModule(ctx, id) {
     return mod && typeof mod === "object" ? mod : null;
   } catch (e) {
     return null;
+  }
+}
+
+/**
+ * What the posters of the next match are while Rocket League stays open: the files in the game's poster folder
+ * are left as they are. An arena of the series that has a file keeps that poster (the ads stay off so it shows);
+ * the result has the shape of boards.prepareForMatch's, never "changed", so nothing restarts the game.
+ * `exact`: the files are the ones the game would have put up anyway (same event, every arena of the series).
+ * @param {any} boardsMod the game's boards module
+ * @param {any} opts prepareForMatch's argument: { state, fx, upks } (older: { upk })
+ */
+function keepPosters(boardsMod, opts) {
+  const fs = require("fs");
+  const path = require("path");
+  let dir = null;
+  try {
+    const cfg = typeof boardsMod.cfg === "function" ? boardsMod.cfg() : null;
+    dir = cfg && typeof cfg.modsDir === "string" ? cfg.modsDir : null;
+  } catch (e) {
+    dir = null;
+  }
+  /** @type {string[]} */
+  let present = [];
+  /** @type {any} */
+  let manifest = null;
+  if (dir) {
+    try {
+      present = fs.readdirSync(dir).filter((n) => /\.upk$/i.test(n));
+    } catch (e) {
+      present = [];
+    }
+    try {
+      manifest = JSON.parse(fs.readFileSync(path.join(dir, "MANIFEST.json"), "utf8"));
+    } catch (e) {
+      manifest = null;
+    }
+  }
+  /** @type {string[]} */
+  const upks = Array.isArray(opts && opts.upks) ? opts.upks.map(String) : opts && opts.upk ? [String(opts.upk)] : [];
+  const has = new Set(present.map((n) => n.toLowerCase()));
+  const covered = upks.filter((u) => has.has(`${u}.upk`.toLowerCase()));
+  let wanted = null;
+  try {
+    wanted = typeof boardsMod.posterSlugFor === "function" ? boardsMod.posterSlugFor(opts && opts.state, opts && opts.fx) || null : null;
+  } catch (e) {
+    wanted = null;
+  }
+  const kept = manifest && typeof manifest.slug === "string" && present.length ? manifest.slug : null;
+  const on = !!kept && covered.length > 0;
+  return {
+    result: { slug: on ? kept : null, changed: false, stuck: false, rcon: on && Array.isArray(boardsMod.AD_SUPPRESS) ? boardsMod.AD_SUPPRESS.slice() : [] },
+    exact: (wanted || null) === kept && covered.length === upks.length && (!kept || present.length === covered.length),
+    wanted,
+    kept,
+    missing: kept ? upks.filter((u) => !covered.includes(u)) : [],
+  };
+}
+
+/** is Rocket League running (Windows; asked right now, so the answer is the moment's); the tests set the answer */
+function rlRunning() {
+  const forced = process.env.RLC_KEEP_RL_RUNNING;
+  if (forced === "1" || forced === "0") return forced === "1";
+  if (process.platform !== "win32") return false;
+  try {
+    const out = require("child_process").execFileSync("tasklist", ["/FI", "IMAGENAME eq RocketLeague.exe", "/NH", "/FO", "CSV"], {
+      windowsHide: true,
+      timeout: 5000,
+      encoding: "utf8",
+    });
+    return /"RocketLeague\.exe"/i.test(String(out));
+  } catch (e) {
+    return false;
   }
 }
 
@@ -437,3 +546,5 @@ module.exports.wrapWatchGame = wrapWatchGame;
 module.exports.focusRocketLeague = focusRocketLeague;
 module.exports.focusWindow = focusWindow;
 module.exports.isMatchLoadedStatus = isMatchLoadedStatus;
+module.exports.keepPosters = keepPosters;
+module.exports.rlRunning = rlRunning;

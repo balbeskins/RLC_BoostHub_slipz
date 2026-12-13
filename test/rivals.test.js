@@ -88,7 +88,7 @@ test("rivals logic: the reasons of a rivalry, the fallback lines", () => {
 
 // ------------------------------------------------------------------ in a kernel with a stand-in game
 
-function fakeGame(state) {
+function fakeGame(state, extra = "") {
   const sandbox = vm.createContext({});
   vm.runInContext(
     `
@@ -107,7 +107,7 @@ function fakeGame(state) {
     var simModel = { rates: function (a, b) { return a[0].id === state.userPlayerId ? { home: 3, away: 2, share: 0.6 } : { home: 2, away: 3, share: 0.4 }; } };
     function poisson(l, r) { return Math.round(l); }
     function lineupFor(s, t) { return t.playerIds.slice(); }
-  `,
+  ` + extra,
     sandbox
   );
   const run = (code, v) => {
@@ -488,5 +488,136 @@ test("rivals: a copy of the real player save loads, scans and draws its views", 
   day(game, kernel, s.currentDate);
   const cand = await kernel.invoke("rivals", "candidates");
   assert.ok(cand.length > 3);
+  kernel.stop();
+});
+
+// ------------------------------------------------------------------ a showmatch played in Rocket League
+
+/** what the game does around a match (the parts rivals switches off for its own fixture), and its match start */
+const LIVE_GAME = `
+  var played = [], formChanged = 0, strength = 0, social = 0, settled = 0;
+  function withIntlStats(s, fx, lineups, fn) { return fn(); }
+  function applySeriesResult(s, ids, won) { formChanged++; }
+  function adjustUserStrength(s, won) { strength++; }
+  function socialAfterMatch(s, rand, fx) { social++; }
+  function openUserPostPrompt(s, rand, fx, o) { social++; }
+  function nextUserSeries(s, rand, fid) { settled++; return "next"; }
+  function applyUserResult(s, fx, result, rand) {
+    return withIntlStats(s, fx, [fx.lineups[fx.homeId], fx.lineups[fx.awayId]], function () {
+      s.players.forEach(function (p) { if (p.season) p.season.goals += 1; });
+      fx.games.push({ homeGoals: result.mine, awayGoals: result.theirs, overtime: !!result.ot });
+      if (result.mine > result.theirs) fx.homeWins++; else fx.awayWins++;
+      var need = Math.floor(fx.bestOf / 2) + 1;
+      applySeriesResult(s, fx.lineups[fx.homeId], result.mine > result.theirs);
+      adjustUserStrength(s, true);
+      if (fx.homeWins >= need || fx.awayWins >= need) fx.played = true;
+      socialAfterMatch(s, null, fx);
+      openUserPostPrompt(s, null, fx, {});
+      return { seriesOver: fx.played };
+    });
+  }
+  function rlbotAvailable() { return true; }
+  function playMatch(fid, basic) { played.push(fid); state.pendingMatch = fid; return Promise.resolve(); }
+  function gameIn(fid, mine, theirs, ot) {
+    var fx = state.fixtures.find(function (f) { return f.id === fid; });
+    var r = applyUserResult(state, fx, { mine: mine, theirs: theirs, ot: ot }, null);
+    if (fx.played) { state.pendingMatch = null; nextUserSeries(state, null, fid); }
+    return r;
+  }
+`;
+
+async function scheduledShowmatch(game, kernel, svc) {
+  assert.equal(svc.challenge({ from: 1, to: 9, format: "1v1", via: "y" }).ok, true);
+  game.run("ROLL = 0.01");
+  day(game, kernel, "2026-01-11");
+  const c = D(game).ch[0];
+  assert.equal(c.status, "scheduled");
+  day(game, kernel, c.when);
+  return c;
+}
+
+test("rivals: a showmatch played in Rocket League: a 1v1 series against the pro, counted like a simulated one, the season untouched", async () => {
+  const game = fakeGame(playerCareer(), LIVE_GAME);
+  const { kernel, pushed } = boot(game);
+  const svc = kernel.services.get("rivals");
+  const c = await scheduledShowmatch(game, kernel, svc);
+  const view = await kernel.invoke("rivals", "view");
+  assert.equal(view.open.find((x) => x.id === c.id).canPlay, true);
+
+  assert.deepEqual(view.liveFormat, { bestOf: 3, minutes: 5 }, "best of 3, 5 minutes until the user picks");
+  const r = await kernel.invoke("rivals", "playRL", { id: c.id, bestOf: 5, minutes: 3 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const fx = game.state().fixtures.find((f) => f.id === r.fixtureId);
+  assert.ok(fx && fx.rlcShow && fx.kickoff, "our own exhibition fixture");
+  assert.equal(fx.teamSize, 1);
+  assert.equal(fx.bestOf, 5, "the format the user picked");
+  assert.equal(fx.rlcMinutes, 3);
+  assert.deepEqual(D(game).liveLast, { bestOf: 5, minutes: 3 }, "offered again next time");
+  assert.deepEqual([fx.homeId, fx.awayId], [10, 20]);
+  assert.deepEqual(fx.lineups, { 10: [1], 20: [9] });
+  assert.deepEqual(JSON.parse(game.run("JSON.stringify(played)")), [r.fixtureId]);
+  await assert.rejects(kernel.invoke("rivals", "playRL", { id: c.id }), /locked/, "not during the match");
+  assert.equal((await kernel.invoke("rivals", "view")).open.find((x) => x.id === c.id).live, true);
+
+  const goalsBefore = game.state().players[0].season.goals;
+  game.run(`gameIn(${r.fixtureId}, 2, 1); gameIn(${r.fixtureId}, 0, 3); gameIn(${r.fixtureId}, 4, 3, true); gameIn(${r.fixtureId}, 1, 0)`);
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  await new Promise((res) => setImmediate(res));
+
+  const done = D(game).ch[0];
+  assert.equal(done.status, "played");
+  assert.equal(done.result.played, "rl");
+  assert.deepEqual(done.result.score, [3, 1]);
+  assert.deepEqual(done.result.games, [[2, 1, false], [0, 3, false], [4, 3, true], [1, 0, false]]);
+  assert.equal(done.result.winner, 1);
+  assert.equal(mind(game), 73, "a showmatch win: +3, as a simulated one");
+  assert.equal(game.state().players[0].season.goals, goalsBefore, "season stats untouched");
+  assert.deepEqual(JSON.parse(game.run("JSON.stringify([formChanged, strength, social, settled])")), [0, 0, 0, 0], "no form, strength, posts or rest of the day from it");
+  assert.equal(kernel.career.memory({ type: "challenge:played" })[0].data.played, "rl");
+  const res = pushed.find((m) => m.name === "rivals:result");
+  assert.ok(res && res.data.won === true && res.data.score === "3-1", JSON.stringify(pushed.map((m) => m.name)));
+  assert.equal(game.state().fixtures.some((f) => f.rlcShow), false, "the fixture left the career");
+  assert.equal(game.state().pendingMatch, null);
+  kernel.stop();
+});
+
+test("rivals: a showmatch in Rocket League that did not happen stays scheduled; switched off it can only be simulated", async () => {
+  const game = fakeGame(playerCareer(), LIVE_GAME);
+  const { kernel } = boot(game);
+  const svc = kernel.services.get("rivals");
+  const c = await scheduledShowmatch(game, kernel, svc);
+  const r = await kernel.invoke("rivals", "playRL", { id: c.id, bestOf: 2, minutes: 99 });
+  assert.equal(r.ok, true);
+  const fx = game.state().fixtures.find((f) => f.id === r.fixtureId);
+  assert.deepEqual([fx.bestOf, fx.rlcMinutes], [3, 5], "no such format: the defaults");
+  game.run("state.pendingMatch = null"); // cancelled in the hub
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: false });
+  assert.equal(game.state().fixtures.some((f) => f.rlcShow), false);
+  assert.equal(D(game).ch[0].status, "scheduled");
+  assert.equal(D(game).ch[0].live, null);
+
+  kernel.settings.set("rivals", "playInRL", false, game.state());
+  assert.equal((await kernel.invoke("rivals", "playRL", { id: c.id })).error, "off");
+  assert.equal((await kernel.invoke("rivals", "view")).open.find((x) => x.id === c.id).canPlay, false);
+  assert.equal((await kernel.invoke("rivals", "sim", { id: c.id })).ok, true);
+  kernel.stop();
+});
+
+test("rivals: a showmatch series that was decided but not counted (the hub stopped, or it was made shorter) counts when the career loads", async () => {
+  const game = fakeGame(playerCareer(), LIVE_GAME);
+  const { kernel } = boot(game);
+  const svc = kernel.services.get("rivals");
+  const c = await scheduledShowmatch(game, kernel, svc);
+  const r = await kernel.invoke("rivals", "playRL", { id: c.id, bestOf: 5, minutes: 5 });
+  game.run(`gameIn(${r.fixtureId}, 14, 2)`); // one game of five, then the hub stopped
+  game.run(`state.pendingMatch = null; state.fixtures.find(function (f) { return f.id === ${r.fixtureId}; }).bestOf = 1;`);
+  kernel.events.emit("game:career-loaded", { state: game.state() });
+  await new Promise((res) => setImmediate(res));
+  const done = D(game).ch[0];
+  assert.equal(done.status, "played");
+  assert.deepEqual(done.result.score, [1, 0]);
+  assert.deepEqual(done.result.games, [[14, 2, false]]);
+  assert.equal(done.result.winner, 1);
+  assert.equal(game.state().fixtures.some((f) => f.rlcShow), false);
   kernel.stop();
 });

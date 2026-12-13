@@ -65,3 +65,14 @@ test("career home: tighter sizes for 1600x900 and 1366x768", () => {
   }
   assert.match(rule(".cu-hero-text p", small) || "", /display:\s*none/);
 });
+
+test("career home: the training tile has its countdown as a pill, the game's status line sits above the button hints", () => {
+  assert.match(rule(".cu-tile-pill") || "", /position:\s*absolute/);
+  assert.match(rule(".cu-tile-pill") || "", /white-space:\s*nowrap/);
+  assert.match(src, /function trainingWhen\(\)/);
+  const skin = fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "career-ui", "skin.css"), "utf8");
+  const bar = rule("html.rlc-hints-on #statusbar:not(.hidden)", skin) || "";
+  assert.match(bar, /bottom:\s*calc\(var\(--rlc-ui-bottom/, "above the hint bar, not under it");
+  assert.match(bar, /text-transform:\s*none/);
+  assert.match(rule("html.rlc-hints-on #statusbar.hidden", skin) || "", /display:\s*none/, "an empty status shows no card");
+});
