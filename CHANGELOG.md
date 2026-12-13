@@ -248,6 +248,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.4] – Hotfix: ranked start rank (2026-12-13)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugins stay).
+
+- **Fixed: ranked start rank unreadable.** In a new career, the choice "Where do you start?" on the Ranked page (by my skill, Diamond, Champion, Grand Champion) showed as plain white boxes with unreadable text. It has the menu's own look again (ranked 0.1.2).
+
+---
+
 ## [0.2.0-beta.3] – Rocket League stays open, showmatches in Rocket League, forfeits everywhere (2026-12-13)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugins stay).

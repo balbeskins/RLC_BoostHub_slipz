@@ -258,7 +258,7 @@ module.exports = function activate(ctx) {
       if (r) refresh();
     };
     const opt = (tier, label, hint, key) =>
-      h("button", { class: "rlc-ov-opt", "data-focus-key": `ranked/start/${key}`, onclick: () => pick(tier) }, h("b", null, label), h("small", null, hint));
+      h("button", { class: "rk-start-opt", "data-focus-key": `ranked/start/${key}`, onclick: () => pick(tier) }, h("b", null, label), h("small", null, hint));
     return h(
       "div",
       { class: "rk-page" },
@@ -270,7 +270,7 @@ module.exports = function activate(ctx) {
         h("p", { class: "rk-note" }, t(L("Wähle deinen Start-Rang. Danach spielst du in jedem Modus {n} Platzierungsspiele, bevor dein Rang sichtbar wird.", "Pick your start rank. Then you play {n} placement matches in each mode before your rank shows."), { n: v.placements })),
         h(
           "div",
-          { class: "rlc-ov-opts rk-start-opts" },
+          { class: "rk-start-opts" },
           opt("skill", t(L("Nach meinem Können", "By my skill")), t(L("Etwa {r} in 2v2, aus deinem Rating.", "About {r} in 2v2, from your rating."), { r: rankLabel(rankOfMmr(v.starts[2], 2), 0, false) }), "skill"),
           opt(12, rankLabel(12, 0, false), t(L("Ruhiger Einstieg", "A gentle start")), "d1"),
           opt(15, rankLabel(15, 0, false), t(L("Wie viele Profis privat", "Like many pros in private")), "c1"),
@@ -1641,7 +1641,13 @@ const CSS = `
 .rk-inv span { display: inline-flex; gap: 8px; align-items: center; }
 .rk-start { display: grid; gap: 8px; max-width: 640px; }
 .rk-start h2 { margin: 0; }
-.rk-start-opts { padding: 8px 0 0; }
+.rk-start-opts { display: grid; gap: 10px; padding: 8px 0 0; }
+/* the start choice is on the page, not in a dialog: its own look (the dialog's .rlc-ov-opt does not reach pages) */
+.rk-start-opt { display: grid; gap: 4px; text-align: left; padding: 14px 18px; border-radius: 14px; border: 1px solid var(--rlc-line-2);
+  background: rgba(255,255,255,.035); color: var(--rlc-text); font: inherit; cursor: pointer; transition: border-color var(--rlc-speed), background var(--rlc-speed); }
+.rk-start-opt b { font-size: 15px; }
+.rk-start-opt small { color: var(--rlc-text-dim); font-size: 13px; }
+.rk-start-opt:hover, .rk-start-opt.gp-focus { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); }
 .rk-match { display: grid; gap: 16px; justify-items: center; text-align: center; padding: 30px; }
 .rk-match .rk-actions .rlc-btn { min-height: 48px; }
 .rk-vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; }
