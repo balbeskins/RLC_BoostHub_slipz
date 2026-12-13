@@ -41,6 +41,15 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - Ends with what works, what is missing and what that means. Again any time: Settings → Setup → **Run setup again**. Controller: ○/B back, L1/R1 step by step.
 - For plugin developers: new setting type `"action"`, a button that calls one of the plugin's actions.
 
+**Player cards in the line-up** *(built and tested in code, checked in a browser mock-up with the hub's own squad page; not checked in the hub yet)*
+- New plugin **Spielerkarten / Player cards**: Team → Squad → Line up shows the starters as big cards like a trading card game and the bench as compact cards. **All starter cards are the same size now** (your own card was smaller: the game left two lines out of it).
+- **Card front:** overall with the playstyle below it (TIK, TEC+ …, the bot that plays him; **DU / YOU** on your card), club crest and nation in one box, the **BHUB** mark, portrait (the game's photo or your avatar, else a silhouette), name with a gold check for a pro under contract, age and tier, the season's numbers at the bottom.
+- **Form and morale as round gauges**, the number in the middle and a ring that fills up (green, gold, red): the two values that change a bot's strength in a match (form −5 to +5 = up to ±5 rating, morale up to +2 / −4). The tooltip says how much.
+- **Three tiers:** PRO, **ELITE** (gold) from form +3, **SIGNATURE** (purple) with an award (e.g. event MVP) or a big title (Major, Worlds, 1v1) of this season with games of his own. A regional title alone does not count: the whole squad gets it, the bench too.
+- **Chemistry links** between the starters on a new arena floor (solid: yours with a mate, it changes his bot; dashed: between two mates), the squad's chemistry next to its morale, a "pushing" badge for a sub close to the weakest starter.
+- The big club tile beside the squad is now **Match strength**: the next opponent, both line-ups' strength for the match (the game's match rating with every BoostHub modifier) and what moves yours (form, morale, condition, chemistry, team mood). The club / national team switch moved into it.
+- Each part can be switched off (Plugins → Player cards); off, the game's own cards are back.
+
 **Your say in the team** 👤 *(built and tested in code; not checked in game yet)*
 - **Propose roster changes as a player**, in the coach chat (new "Team" category) and in a teammate's or another club's player profile: start a bench player (instead of whom, or let the coach decide), bench a starter, sign a player, let a player go.
 - **The coach decides** by his trust in you, your standing in the squad, the rating gap, your chemistry with both players, their mood, the dressing room and his own style and favourites. Asking too often counts against you. He answers in the chat with the reason that decided it.
