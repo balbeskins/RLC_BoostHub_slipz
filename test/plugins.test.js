@@ -90,6 +90,27 @@ test("plugins: conflicts, bad manifest, crash on start, turned off", () => {
   assert.equal(kernel.plugins.list().find((p) => p.id === "aa").status, "active", "keeps running until the restart");
 });
 
+test("plugins: what a plugin needs comes with it; built-in version slips are no problem", () => {
+  const kernel = makeKernel(({ user, builtin }) => {
+    makePlugin(user, "base", { main: "main.js", defaultEnabled: false }, "module.exports = () => {}");
+    makePlugin(user, "top", { main: "main.js", dependsOn: { base: "*" } }, "module.exports = () => {}");
+    makePlugin(builtin, "staffish", { main: "main.js", version: "0.2.0" }, "module.exports = () => {}");
+    makePlugin(builtin, "academy", { main: "main.js", dependsOn: { staffish: "^0.1.0" } }, "module.exports = () => {}");
+  });
+  kernel.start();
+  const s = status(kernel);
+  assert.equal(s.base, "active", "a needed plugin that is off by default is turned on");
+  assert.equal(s.top, "active");
+  assert.match(kernel.plugins.get("base").warnings.join(" "), /needs it/);
+  assert.equal(s.academy, "active", "built in with built in: a lagging range is only a warning");
+  assert.match(kernel.plugins.get("academy").warnings.join(" "), /built in is 0\.2\.0/);
+  // turning one off turns off what needs it; turning that on again brings its needs back
+  assert.deepEqual(kernel.plugins.setEnabled("base", false), { alsoOn: [], alsoOff: ["top"] });
+  assert.equal(kernel.plugins.list().find((p) => p.id === "top").enabled, false);
+  assert.deepEqual(kernel.plugins.setEnabled("top", true), { alsoOn: ["base"], alsoOff: [] });
+  assert.equal(kernel.plugins.list().find((p) => p.id === "base").enabled, true);
+});
+
 test("plugins: context gives settings, save data, actions and hooks; stop removes them", async () => {
   const engine = { advance: (state) => { state.day = (state.day || 0) + 1; return state.day; } };
   const kernel = makeKernel(({ user }) => {

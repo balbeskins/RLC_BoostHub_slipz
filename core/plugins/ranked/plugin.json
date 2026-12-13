@@ -1,12 +1,20 @@
 {
   "id": "ranked",
   "name": "Ranked",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": {
     "de": "Eine lebendige Ranked-Welt neben deiner Karriere: Jeder Profi und tausend unbekannte Grinder haben ein MMR in 1v1, 2v2 und 3v3, spielen jeden Tag weiter, steigen auf und fallen ab. Du spielst Ranked in Rocket League gegen Bots in der Stärke deiner Gegner, kletterst die Ranglisten hoch, und das wirkt auf Fans, Coach, Freundschaften und Angebote.",
     "en": "A living ranked world next to your career: every pro and a thousand unknown grinders have an MMR in 1v1, 2v2 and 3v3, keep playing every day, rise and fall. You play ranked in Rocket League against bots at your opponents' strength, climb the leaderboards, and it reaches your fans, your coach, your friendships and your offers."
   },
   "features": [
+    {
+      "de": "MMR wie in Rocket League (umschaltbar): Was ein Spiel bringt, hängt nur von der Stärke beider Teams ab; ganz oben wird die Suche breiter. MMR pro Spiel, die Spitze jedes Modus wie im echten Spiel (2v2 hoch, 3v3 eng, 1v1 wie es ist), Soft Reset oder keiner",
+      "en": "MMR like Rocket League (switchable): what a game gives depends only on the strength of both teams; at the very top the search widens. MMR per game, every mode's top like the real game (2v2 high, 3v3 narrow, 1v1 as it is), soft reset or none"
+    },
+    {
+      "de": "Echte Spieler: Füge eine Rangliste aus dem Browser ein, und ihre Spieler übernehmen die Plätze unbekannter Spieler; Profis deiner Karriere werden am Namen erkannt",
+      "en": "Real players: paste a leaderboard from your browser, and its players take over the places of unknown players; pros of your career are recognised by name"
+    },
     {
       "de": "MMR pro Modus mit Unsicherheit, echte Ränge von Bronze I bis Supersonic Legend mit Divisionen, Platzierungsspiele, Serien, Soft Reset jede Saison",
       "en": "MMR per mode with uncertainty, real ranks from Bronze I to Supersonic Legend with divisions, placement matches, streaks, a soft reset every season"
@@ -108,6 +116,81 @@
       ]
     },
     {
+      "key": "mmrModel",
+      "type": "select",
+      "default": "real",
+      "scope": "save",
+      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
+      "label": { "de": "Wie MMR vergeben wird", "en": "How MMR is given" },
+      "description": {
+        "de": "«Wie in Rocket League»: Was ein Spiel bringt, hängt nur davon ab, wie stark die Teams gegeneinander sind. Ganz oben sucht kaum jemand auf deiner Höhe: Die Suche wird breiter, die Gegner sind öfter schwächer, und dann bringt ein Sieg wenig und eine Niederlage kostet mehr. «Dünne Luft»: die bisherige Regel, Siege bringen nach deiner Weltposition weniger und Niederlagen kosten mehr, auch gegen gleich starke Gegner.",
+        "en": "\"Like Rocket League\": what a game gives depends only on how strong the teams are against each other. At the very top hardly anyone at your level is searching: the search widens, the opponents are more often weaker, and then a win gives little and a loss costs more. \"Thin air\": the previous rule, wins give less and losses cost more by your world position, even against equal opponents."
+      },
+      "options": [
+        { "value": "real", "label": { "de": "Wie in Rocket League", "en": "Like Rocket League" } },
+        { "value": "air", "label": { "de": "Dünne Luft (bisher)", "en": "Thin air (previous)" } }
+      ]
+    },
+    {
+      "key": "mmrPerGame",
+      "type": "number",
+      "min": 5,
+      "max": 20,
+      "step": 1,
+      "default": 9,
+      "scope": "save",
+      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
+      "label": { "de": "MMR pro ausgeglichenem Spiel", "en": "MMR per even game" },
+      "description": {
+        "de": "Was ein Sieg gegen gleich starke Gegner bringt, wenn deine MMR feststeht. In Rocket League etwa 9. Während der Platzierungsspiele und nach einer Pause ist es mehr.",
+        "en": "What a win against equal opponents gives once your MMR is settled. In Rocket League about 9. During placements and after a break it is more."
+      }
+    },
+    {
+      "key": "worldTop",
+      "type": "select",
+      "default": "real",
+      "scope": "save",
+      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
+      "label": { "de": "Spitze der Welt", "en": "Top of the world" },
+      "description": {
+        "de": "«Wie in Rocket League»: Jeder Modus hat oben die Form des echten Spiels. 2v2 ist hoch und breit (#1 etwa 2'650, #10 etwa 2'550, #100 etwa 2'300), 3v3 eng (#1 etwa 2'090, nur wenige Supersonic Legends), 1v1 passt schon (#1 etwa 1'830). «Kompakt»: wie bisher, 2v2 und 3v3 gleich (#1 etwa 2'340). Weiter unten ändert sich nichts. Beim Umstellen behält jeder seinen Platz, nur die Zahlen ändern sich; die Bots spielen gleich stark.",
+        "en": "\"Like Rocket League\": every mode has the real game's shape at the top. 2v2 is high and wide (#1 about 2,650, #10 about 2,550, #100 about 2,300), 3v3 narrow (#1 about 2,090, only a few Supersonic Legends), 1v1 fits already (#1 about 1,830). \"Compact\": as before, 2v2 and 3v3 alike (#1 about 2,340). Further down nothing changes. When you switch, everyone keeps their place, only the numbers change; the bots play just as strong."
+      },
+      "options": [
+        { "value": "real", "label": { "de": "Wie in Rocket League", "en": "Like Rocket League" } },
+        { "value": "compact", "label": { "de": "Kompakt (bisher)", "en": "Compact (previous)" } }
+      ]
+    },
+    {
+      "key": "seasonReset",
+      "type": "select",
+      "default": "soft",
+      "scope": "save",
+      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
+      "label": { "de": "Beim Saisonwechsel", "en": "At a new season" },
+      "description": {
+        "de": "«Sanft zurücksetzen»: Ab Grand Champion I rücken alle etwas zusammen, und es gibt neue Platzierungsspiele. «Nicht zurücksetzen»: alle behalten ihre MMR, nur die Platzierungsspiele kommen neu.",
+        "en": "\"Soft reset\": from Grand Champion I up everyone moves a little closer together, with new placement games. \"No reset\": everyone keeps their MMR, only the placement games come again."
+      },
+      "options": [
+        { "value": "soft", "label": { "de": "Sanft zurücksetzen", "en": "Soft reset" } },
+        { "value": "none", "label": { "de": "Nicht zurücksetzen", "en": "No reset" } }
+      ]
+    },
+    {
+      "key": "realPlayers",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
+      "label": { "de": "Echte Spieler", "en": "Real players" },
+      "description": {
+        "de": "Die Spieler einer echten Rangliste, die du unter Ranked → Ranglisten → «Echte Spieler» einfügst (aus dem Browser kopiert), übernehmen die Plätze unbekannter Spieler. Aus: Die Liste bleibt gespeichert, die Namen sind wieder die erfundenen.",
+        "en": "The players of a real leaderboard you paste under Ranked → Leaderboards → \"Real players\" (copied from your browser) take over the places of unknown players. Off: the list stays saved, the names are the made-up ones again."
+      }
+    },
+    {
       "key": "placements",
       "type": "number",
       "min": 1,
@@ -115,7 +198,7 @@
       "step": 1,
       "default": 10,
       "scope": "save",
-      "section": { "de": "Spielen", "en": "Playing" },
+      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
       "label": { "de": "Platzierungsspiele", "en": "Placement matches" },
       "description": {
         "de": "So viele Spiele pro Modus und Saison, bis dein Rang sichtbar ist.",

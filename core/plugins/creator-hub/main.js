@@ -1,0 +1,1192 @@
+"use strict";
+
+const M = require("./model");
+const X = require("./texts");
+const V = require("./videos");
+const S = require("./streams");
+const PR = require("./pr");
+
+/**
+ * Creator hub (main part): the user's YouTube and Twitch channels next to the game's Y, and the numbers the
+ * Social Hub page shows.
+ *
+ *  - The channels belong to the user's player (player career) or to the club (manager career) and live in this
+ *    plugin's part of the save. They start from the user's Y followers (model.startChannels) and follow them every
+ *    day (model.organic).
+ *  - YouTube videos (videos.js): made from presets that need something that really happened (a series, a title,
+ *    an MVP, a rival …) or with an own title, one a day. Their views come in day by day and bring likes, comments
+ *    and subscribers; on the 1st of a month the views of the month are paid out (wallet or club budget).
+ *  - Twitch streams (streams.js): the user goes live, the stream covers the team's games and ranked games until it
+ *    is ended (or the day after it covered a game). The chat reacts to each game once it is over, in the order of
+ *    its goals; between games it chats. The chat itself lives only in memory (not in the save); the stream's numbers
+ *    are saved. Subs pay every month, ads per stream; a raid sends the viewers to another streamer.
+ *  - LIVE in Rocket League: while live, the stream (title, viewers, the last chat lines, the overlay settings) goes to
+ *    our BakkesMod plugin every few seconds ("stream"); in the hub's match it sends the score back on every change
+ *    ("bm:stream-score", car-presets) and the chat reacts at once. A game seen live is not gone through again when
+ *    its result comes in (the live games are kept in memory: rlDone).
+ *  - The social media manager (pr.js): a staff member in a manager career (staff role "social_media"), hired in
+ *    the Social Hub in a player career. He posts on Y for the user (results, titles, MVPs, milestones, from tier II
+ *    videos and streams), makes the channels grow faster and from tier III calms the fans after a defeat.
+ *  - Y stays the game's: followers and posts are read, never written here (y-social makes Y alive).
+ *  - Everybody else's YouTube and Twitch are derived, fixed per person (model.playerReach / clubReach /
+ *    creatorReach), so "All channels" can rank players, clubs and the scene's creators.
+ *  - Other plugins get the numbers through the service "creator-hub".
+ */
+module.exports = function activate(ctx) {
+  const log = ctx.log;
+  const store = ctx.store.define({
+    version: 1,
+    defaults: () => ({ ch: null, pr: null }),
+  });
+
+  const fn = (name) => {
+    const v = ctx.game.get("league", name);
+    return typeof v === "function" ? v : null;
+  };
+  const safe = (what, run, fallback) => {
+    try {
+      return run();
+    } catch (e) {
+      log.error(`${what} failed:`, e);
+      return fallback;
+    }
+  };
+  const isPlayer = (state) => ctx.game.careerType(state) === "player";
+  const teamOf = (state, id) => (state.teams || []).find((t) => t && t.id === id) || null;
+  const playerOf = (state, id) => (state.players || []).find((p) => p && p.id === id) || null;
+
+  function handleOf(name) {
+    const h = fn("handleFor");
+    if (h) {
+      try {
+        return String(h(name));
+      } catch (e) {
+        /* our own below */
+      }
+    }
+    const s = String(name || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    return (s || "player").slice(0, 15);
+  }
+
+  /** who the channels belong to: the user's player, or the club in a manager career */
+  function owner(state) {
+    if (!state) return null;
+    if (isPlayer(state)) {
+      const p = playerOf(state, state.userPlayerId);
+      return p ? { kind: "player", id: p.id, name: p.name, followers: Number(p.followers) || 0, age: p.age, teamId: p.teamId } : null;
+    }
+    const t = teamOf(state, state.userTeamId);
+    return t ? { kind: "club", id: t.id, name: t.name, followers: Number(t.followers) || 0, teamId: t.id } : null;
+  }
+
+  /** the user's channels, made on first use */
+  function channels(state) {
+    const me = owner(state);
+    if (!me) return null;
+    const d = store.get(state);
+    if (!d.ch || d.ch.owner !== `${me.kind}:${me.id}`) {
+      // a new career, or the save now belongs to someone else (a manager moved club): fresh channels
+      const base = me.kind === "club" ? M.clubReach({ id: me.id, followers: me.followers }) : M.playerReach(me);
+      d.ch = M.startChannels({ id: me.id, followers: me.followers, age: me.age }, state.currentDate);
+      if (me.kind === "club") {
+        d.ch.youtube.subs = Math.max(d.ch.youtube.subs, Math.round(base.youtube * 0.8));
+        d.ch.twitch.followers = Math.max(d.ch.twitch.followers, Math.round(base.twitch * 0.8));
+      }
+      d.ch.owner = `${me.kind}:${me.id}`;
+    }
+    const yt = d.ch.youtube;
+    if (!Array.isArray(yt.videos)) yt.videos = [];
+    if (yt.seq == null) yt.seq = 0;
+    if (yt.count == null) yt.count = yt.videos.length;
+    if (yt.unpaid == null) yt.unpaid = 0;
+    if (yt.earned == null) yt.earned = 0;
+    if (yt.paidMonth == null) yt.paidMonth = String(state.currentDate || "").slice(0, 7);
+    const tw = d.ch.twitch;
+    if (!Array.isArray(tw.streams)) tw.streams = [];
+    if (tw.count == null) tw.count = tw.streams.length;
+    if (tw.subs == null) tw.subs = 0;
+    if (tw.unpaid == null) tw.unpaid = 0;
+    if (tw.earned == null) tw.earned = 0;
+    if (tw.seq == null) tw.seq = 0;
+    if (tw.live === undefined) tw.live = null;
+    if (tw.paidMonth == null) tw.paidMonth = String(state.currentDate || "").slice(0, 7);
+    return d.ch;
+  }
+  const reachOf = (state) => {
+    const me = owner(state);
+    const ch = me ? channels(state) : null;
+    return me && ch ? { y: me.followers, youtube: Number(ch.youtube.subs) || 0, twitch: Number(ch.twitch.followers) || 0 } : null;
+  };
+
+  const lang = () => {
+    try {
+      return X.langOf(ctx.game.language());
+    } catch (e) {
+      return "en";
+    }
+  };
+  const tr = (de, en) => (lang() === "de" ? de : en);
+  const setting = (key, state) => {
+    try {
+      return ctx.settings.get(key, state);
+    } catch (e) {
+      return undefined;
+    }
+  };
+  const money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+  // ------------------------------------------------------------------ YouTube: what really happened (the facts)
+
+  const FAMILY = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion", "Grand Champion"];
+  const ROMAN = ["I", "II", "III"];
+  function rankName(tier) {
+    if (tier == null || tier < 0) return null;
+    if (tier >= 21) return "Supersonic Legend";
+    return `${FAMILY[Math.floor(tier / 3)] || "Bronze"} ${ROMAN[tier % 3]}`;
+  }
+
+  /** the rivals plugin's rivals of the user (read only), with names */
+  function rivalsOf(state) {
+    const svc = ctx.services.get("rivals");
+    const raw = (((state.rlcCore || {}).plugins || {}).rivals || {}).data;
+    const ids = raw && raw.rivals ? Object.keys(raw.rivals).map(Number) : [];
+    const out = [];
+    for (const id of ids) {
+      let level = raw.rivals[id] && raw.rivals[id].level;
+      if (svc && typeof svc.rivalry === "function") {
+        const r = safe("rivalry", () => svc.rivalry(id), null);
+        level = r ? r.level : null;
+      }
+      const p = playerOf(state, id);
+      if (p && (level === "rival" || level === "nemesis")) out.push({ id: p.id, name: p.name, level });
+    }
+    return out;
+  }
+
+  /** everything the presets need, from the save (read only) */
+  function facts(state) {
+    const me = owner(state);
+    const club = me.kind === "club";
+    const teamId = me.teamId;
+    const team = teamOf(state, teamId);
+    const events = new Map((state.events || []).map((e) => [e.id, e]));
+    const recent = [];
+    const titles = [];
+    for (const f of state.fixtures || []) {
+      if (!f || !f.played || (f.homeId !== teamId && f.awayId !== teamId)) continue;
+      if (V.daysBetween(f.date, state.currentDate) > 31 || V.daysBetween(f.date, state.currentDate) < 0) continue;
+      const home = f.homeId === teamId;
+      const mine = Number(home ? f.homeWins : f.awayWins) || 0;
+      const theirs = Number(home ? f.awayWins : f.homeWins) || 0;
+      const opp = teamOf(state, home ? f.awayId : f.homeId);
+      const won = mine > theirs;
+      recent.push({ opp: opp ? opp.name : "?", won, score: `${mine}:${theirs}`, date: f.date });
+      const ev = events.get(f.eventId);
+      if (won && f.stage === "final" && ev) titles.push({ event: ev.name, kind: ev.kind, date: f.date });
+    }
+    const p = club ? null : playerOf(state, me.id);
+    const mvps = p && Array.isArray(p.awards) ? p.awards.filter((a) => a && a.kind === "mvp" && a.date).map((a) => ({ event: a.event || "", date: a.date })) : [];
+    const evNow = [];
+    for (const e of state.events || []) {
+      if (!e || !e.startDate || !Array.isArray(e.slots)) continue;
+      if (!e.slots.some((x) => x && (x.teamA === teamId || x.teamB === teamId))) continue;
+      if (String(e.startDate) > String(state.currentDate)) continue;
+      const end = e.endDate && String(e.endDate) < String(state.currentDate) ? e.endDate : state.currentDate;
+      evNow.push({ name: e.name, kind: e.kind, date: end });
+    }
+    let rank = null;
+    if (!club) {
+      const r = ctx.services.get("ranked");
+      const m = r && typeof r.me === "function" ? safe("ranked", () => r.me(2), null) : null;
+      rank = m && m.placed !== false ? rankName(m.tier) : null;
+    }
+    const roster = club && team ? (team.playerIds || []).map((id) => playerOf(state, id)).filter(Boolean).map((x) => ({ id: x.id, name: x.name })) : [];
+    const ratings = club && team ? roster.map((x) => Number((playerOf(state, x.id) || {}).rating) || 0) : [];
+    return {
+      career: club ? "manager" : "player",
+      date: state.currentDate,
+      me: { name: me.name, rating: club ? (ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : 60) : Number(p && p.rating) || 60 },
+      team: team ? team.name : me.name,
+      subs: channels(state).youtube.subs,
+      recent,
+      titles,
+      mvps,
+      rivals: club ? [] : rivalsOf(state),
+      rank,
+      events: evNow,
+      roster,
+    };
+  }
+
+  // ------------------------------------------------------------------ YouTube: upload
+
+  const VIDEOS_KEPT = 40;
+  const ERR = (error) => ({ ok: false, error });
+
+  function upload(state, o) {
+    const me = owner(state);
+    if (!me) return ERR(tr("Keine Karriere geladen.", "No career loaded."));
+    const ch = channels(state);
+    const yt = ch.youtube;
+    if (yt.lastUpload === state.currentDate) return ERR(tr("Heute ist schon ein Video online. Morgen wieder.", "A video went up today already. Again tomorrow."));
+    const f = facts(state);
+    const preset = V.presetsFor(f, lang()).find((x) => x.id === (o && o.preset));
+    if (!preset) return ERR(tr("Dieses Video gibt es nicht.", "There is no such video."));
+    if (!preset.ok) return ERR(preset.need || tr("Gerade nicht möglich.", "Not possible right now."));
+    const pick = o && o.pick != null ? String(o.pick) : null;
+    if (preset.pick && preset.options && preset.options.length && !preset.options.some((x) => String(x.id) === pick)) return ERR(tr("Bitte wähle zuerst aus.", "Please choose first."));
+    yt.seq += 1;
+    const id = yt.seq;
+    const rand = ctx.career.rand(`yt:${me.kind}:${me.id}:${state.currentDate}:${preset.id}:${id}`);
+    const title = V.titleFor(preset.id, f, { pick, title: o && o.title }, lang(), rand);
+    if (!title) return ERR(tr("Gib dem Video einen Titel.", "Give the video a title."));
+    const same = yt.videos.find((x) => x.preset === preset.id);
+    const video = V.makeVideo(
+      {
+        id,
+        preset: preset.id,
+        cat: o && o.cat,
+        title,
+        date: state.currentDate,
+        subs: yt.subs,
+        y: me.followers,
+        moment: V.momentOf(preset.id, f, pick),
+        announced: !!(o && o.announce) || prDoes(state, "videos"),
+        sameKindDays: same ? V.daysBetween(same.date, state.currentDate) : null,
+        rating: f.me.rating,
+        pick,
+      },
+      rand
+    );
+    video.owner = me.name;
+    yt.videos.unshift(video);
+    if (yt.videos.length > VIDEOS_KEPT) yt.videos.length = VIDEOS_KEPT;
+    yt.count = (Number(yt.count) || 0) + 1;
+    yt.lastUpload = state.currentDate;
+    take(yt, video);
+    if (o && o.announce) announce(state, me, video);
+    else if (video.announced) prPost(state, me, "video", { title: video.title });
+    // filming and editing take time: a little fatigue for the player
+    if (me.kind === "player") safe("fatigue", () => ctx.career.nudge(playerOf(state, me.id), { fatigue: 3 }, "creator-hub: filmed a video", ctx.id), null);
+    log.info(`video "${title}" (${preset.id}) is up: about ${video.total} views expected`);
+    return { ok: true, video: videoOut(video) };
+  }
+
+  /** one day of a video counted into the channel */
+  function take(yt, video) {
+    const before = video.views;
+    const add = V.grow(video);
+    yt.subs = Math.max(0, (Number(yt.subs) || 0) + add.subs);
+    yt.views = (Number(yt.views) || 0) + add.views;
+    yt.unpaid = (Number(yt.unpaid) || 0) + add.views;
+    return { before, add };
+  }
+
+  /** the new video on Y, as the user (or the club) */
+  function announce(state, me, video) {
+    postAs(state, me, tr(`Neues Video ist online ▶ «${video.title}»`, `New video is up ▶ "${video.title}"`));
+  }
+  /** a Y post as the user (player career) or as the club (manager career) */
+  function postAs(state, me, text) {
+    if (me.kind === "player") {
+      const p = playerOf(state, me.id);
+      const t = teamOf(state, me.teamId);
+      ctx.career.post({ kind: "player", authorId: me.id, name: me.name, handle: handleOf(me.name), club: t ? t.name : "Free agent", followers: (p && p.followers) || 0, verified: ((p && p.followers) || 0) >= 50000, mine: true, text }, state);
+    } else {
+      const t = teamOf(state, me.id);
+      ctx.career.post({ kind: "club", authorId: -1, clubId: me.id, name: me.name, handle: (t && t.handle) || handleOf(me.name), followers: me.followers, verified: true, text }, state);
+    }
+  }
+
+  // ------------------------------------------------------------------ the day
+
+  const MILESTONES = [100000, 1000000];
+
+  /** something new on YouTube or Twitch (a mail went out): the Social Hub marks the platform until you look */
+  function bumpNews(state, platform) {
+    const ch = channels(state);
+    if (!ch) return;
+    if (!ch.news || typeof ch.news !== "object") ch.news = {};
+    ch.news[platform] = Math.min(99, (Number(ch.news[platform]) || 0) + 1);
+  }
+  function newsOf(state) {
+    const ch = channels(state);
+    const n = (ch && ch.news) || {};
+    return { youtube: Number(n.youtube) || 0, twitch: Number(n.twitch) || 0 };
+  }
+
+  function daily(state) {
+    const me = owner(state);
+    if (!me) return;
+    const ch = channels(state);
+    const pe = prEffect(state);
+    const moved = M.organic(ch, me.followers, pe ? pe.reach : 0);
+    if (moved.youtube || moved.twitch) log.debug(`channels follow Y: YouTube ${moved.youtube >= 0 ? "+" : ""}${moved.youtube}, Twitch ${moved.twitch >= 0 ? "+" : ""}${moved.twitch}`);
+    const yt = ch.youtube;
+    for (const v of yt.videos) {
+      if (v.date === state.currentDate) continue; // the upload day counted already
+      const { before } = take(yt, v);
+      for (const m of MILESTONES) {
+        if (before < m && v.views >= m) {
+          const n = m >= 1e6 ? "1M" : "100K";
+          ctx.career.mail({ title: tr(`YouTube: ${n} Aufrufe`, `YouTube: ${n} views`), body: tr(`«${v.title}» hat ${n} Aufrufe erreicht.`, `"${v.title}" reached ${n} views.`) }, state);
+          bumpNews(state, "youtube");
+          if (m >= 1e6) ctx.career.news({ headline: tr(`${me.name}: Video knackt eine Million Aufrufe`, `${me.name}'s video passes a million views`), body: v.title, category: "club", teamId: me.teamId }, state);
+        }
+      }
+    }
+    payMonth(state, me, yt);
+    twitchDaily(state, me, ch.twitch);
+    prDaily(state, me);
+  }
+
+  /** on the first day of a new month: the last month's views are paid */
+  function payMonth(state, me, yt) {
+    const month = String(state.currentDate || "").slice(0, 7);
+    if (!month || yt.paidMonth === month) return;
+    const views = Number(yt.unpaid) || 0;
+    yt.paidMonth = month;
+    yt.unpaid = 0;
+    if (setting("income", state) === false) return;
+    const amount = V.payout(views);
+    if (amount <= 0) return;
+    if (ctx.career.money(amount, "YouTube", state)) {
+      yt.earned = (Number(yt.earned) || 0) + amount;
+      bumpNews(state, "youtube");
+      ctx.career.mail(
+        {
+          title: tr(`YouTube-Auszahlung: ${money(amount)}`, `YouTube payout: ${money(amount)}`),
+          body: tr(
+            `${views.toLocaleString("de-CH")} Aufrufe im letzten Monat, ${V.RPM} $ pro 1000 Aufrufe. ${me.kind === "club" ? "Das Geld geht ins Clubbudget." : "Das Geld ist auf deinem Konto."}`,
+            `${views.toLocaleString("en-US")} views last month, $${V.RPM} per 1000 views. ${me.kind === "club" ? "The money goes to the club budget." : "The money is in your wallet."}`
+          ),
+        },
+        state
+      );
+    }
+  }
+  ctx.events.on("game:day-advanced", ({ state }) => safe("daily", () => daily(state), null));
+
+  // ------------------------------------------------------------------ the social media manager
+
+  const PR_LOG_KEPT = 12;
+  const staffSvc = () => safe("staff", () => ctx.services.get("staff"), null);
+  /** the manager's data in the save: the player's own manager, what he posts, what he did */
+  function prData(state) {
+    const d = store.get(state);
+    if (!d.pr || typeof d.pr !== "object") d.pr = {};
+    const pr = d.pr;
+    if (!pr.prefs || typeof pr.prefs !== "object") pr.prefs = {};
+    if (!Array.isArray(pr.log)) pr.log = [];
+    if (!Array.isArray(pr.done)) pr.done = [];
+    if (pr.own === undefined) pr.own = null;
+    return pr;
+  }
+  /** who does the job: { name, tier, kind: "staff"|"own", reach } or null */
+  function prWho(state) {
+    const me = owner(state);
+    if (!me) return null;
+    if (me.kind === "club") {
+      const st = staffSvc();
+      const m = st && typeof st.members === "function" ? st.members(state, "social_media")[0] : null;
+      if (!m || !m.tier) return null;
+      const e = typeof st.effect === "function" ? st.effect(state, "social_media") : null;
+      return { name: m.name, tier: m.tier, kind: "staff", reach: e && Number.isFinite(e.reach) ? e.reach : PR.TIERS[m.tier - 1].reach };
+    }
+    const own = prData(state).own;
+    return own && own.tier ? { name: own.name, tier: own.tier, kind: "own", reach: PR.TIERS[own.tier - 1].reach, fee: PR.FEE[own.tier - 1], since: own.since } : null;
+  }
+  function prEffect(state) {
+    const who = prWho(state);
+    if (!who) return null;
+    const e = PR.effectOf(who.tier, prData(state).prefs);
+    e.reach = who.reach;
+    return e;
+  }
+  const prDoes = (state, kind) => {
+    const e = state ? prEffect(state) : null;
+    return !!(e && e.kinds[kind]);
+  };
+
+  /** a post as the user (player) or the club, written by the manager */
+  function prPost(state, me, kind, vars) {
+    const rand = ctx.career.rand(`pr:${me.kind}:${me.id}:${state.currentDate}:${kind}:${prData(state).log.length}:${JSON.stringify(vars || {})}`);
+    const text = PR.postText(kind, lang(), rand, { name: me.name, ...vars });
+    if (!text) return null;
+    postAs(state, me, text);
+    const pr = prData(state);
+    pr.log.unshift({ date: state.currentDate, kind, text });
+    if (pr.log.length > PR_LOG_KEPT) pr.log.length = PR_LOG_KEPT;
+    return text;
+  }
+
+  /** a fixture or award posted once only (kept short: the last 80) */
+  function prOnce(pr, key) {
+    if (pr.done.includes(key)) return false;
+    pr.done.push(key);
+    if (pr.done.length > 80) pr.done.splice(0, pr.done.length - 80);
+    return true;
+  }
+
+  /** the series of the user's team since the manager started, not posted yet */
+  function prResults(state, me, e, pr) {
+    if (!e.kinds.results && !e.kinds.titles) return;
+    for (const f of state.fixtures || []) {
+      if (!f || !f.played || (f.homeId !== me.teamId && f.awayId !== me.teamId) || !f.date || f.date < pr.since) continue;
+      if (!prOnce(pr, `fx:${f.id}`)) continue;
+      const home = f.homeId === me.teamId;
+      const my = Number(home ? f.homeWins : f.awayWins) || 0;
+      const their = Number(home ? f.awayWins : f.homeWins) || 0;
+      const opp = teamOf(state, home ? f.awayId : f.homeId);
+      const won = my > their;
+      const ev = (state.events || []).find((x) => x && x.id === f.eventId);
+      if (won && f.stage === "final" && e.kinds.titles) prPost(state, me, "title", { event: ev ? ev.name : tr("das Turnier", "the event") });
+      else if (e.kinds.results) prPost(state, me, won ? "win" : "loss", { opp: opp ? opp.name : "?", score: `${my}:${their}` });
+      // tier III: the fans hear a word after a defeat (y-social reads this relation)
+      if (!won && e.calm && me.kind === "player") {
+        safe("calm", () => ctx.career.relate("fans", me.id, 1, "creator-hub: the social media manager calmed the fans"), null);
+        if (their - my >= 2) prPost(state, me, "calm", {});
+      }
+    }
+  }
+  /** MVP awards since the manager started: the user's own, or the club's players' */
+  function prAwards(state, me, e, pr) {
+    if (!e.kinds.titles) return;
+    const people = me.kind === "player" ? [playerOf(state, me.id)] : (state.players || []).filter((p) => p && p.teamId === me.teamId);
+    for (const p of people) {
+      for (const a of (p && Array.isArray(p.awards) ? p.awards : [])) {
+        if (!a || a.kind !== "mvp" || !a.date || a.date < pr.since) continue;
+        if (!prOnce(pr, `mvp:${p.id}:${a.eventId != null ? a.eventId : a.date}`)) continue;
+        prPost(state, me, "mvp", { event: a.event || tr("dem Turnier", "the event"), name: p.name });
+      }
+    }
+  }
+
+  function prDaily(state, me) {
+    const pr = prData(state);
+    const who = prWho(state);
+    if (!who) {
+      pr.since = null;
+      return;
+    }
+    if (!pr.since) pr.since = state.currentDate; // a manager hired in the staff: from today on
+    const e = prEffect(state);
+    prResults(state, me, e, pr);
+    prAwards(state, me, e, pr);
+    if (pr.lastFollowers == null) pr.lastFollowers = me.followers;
+    const hit = PR.milestonePassed(Number(pr.lastFollowers) || 0, me.followers);
+    pr.lastFollowers = me.followers;
+    if (hit && e.kinds.milestones) prPost(state, me, "milestone", { n: compactNum(hit) });
+    // the player's own manager is paid on the 1st; he leaves when the wallet is empty
+    if (who.kind === "own") {
+      const month = String(state.currentDate || "").slice(0, 7);
+      if (!pr.own.paidMonth) pr.own.paidMonth = month;
+      if (pr.own.paidMonth !== month) {
+        pr.own.paidMonth = month;
+        if (!ctx.career.money(-who.fee, "Social media manager", state)) {
+          ctx.career.mail({ title: tr(`${who.name} hört auf`, `${who.name} quits`), body: tr("Dein Social-Media-Manager wurde nicht bezahlt und hat gekündigt.", "Your social media manager was not paid and quit.") }, state);
+          pr.own = null;
+          pr.since = null;
+        }
+      }
+    }
+  }
+  ctx.events.on("game:match-finished", () =>
+    safe(
+      "pr results",
+      () => {
+        const state = ctx.game.state();
+        const me = owner(state);
+        const e = me && prEffect(state);
+        const pr = e ? prData(state) : null;
+        if (e && pr.since) prResults(state, me, e, pr);
+      },
+      null
+    )
+  );
+
+  const compactNum = (n) => (n >= 1e6 ? `${Math.round(n / 1e5) / 10}M`.replace(".0M", "M") : n >= 1000 ? `${Math.round(n / 100) / 10}K`.replace(".0K", "K") : String(n));
+
+  function prView(state) {
+    const me = owner(state);
+    const pr = prData(state);
+    const who = prWho(state);
+    const rand = ctx.career.rand(`pr:cands:${me.kind}:${me.id}:${String(state.currentDate || "").slice(0, 7)}`);
+    return {
+      who: who ? { name: who.name, tier: who.tier, kind: who.kind, fee: who.fee || 0, reach: who.reach } : null,
+      kinds: PR.KINDS.map((k) => ({ id: k.id, name: k.name[lang()] || k.name.en, tier: k.tier, on: pr.prefs[k.id] !== false, works: !!(who && who.tier >= k.tier) })),
+      log: pr.log.slice(0, 8),
+      // a player hires his own; a manager hires in the staff
+      candidates: me.kind === "player" && !who ? PR.candidates(rand).map((c) => ({ ...c, effect: PR.effectOf(c.tier, {}) })) : [],
+      staff: me.kind === "club" ? !!staffSvc() : null,
+    };
+  }
+
+  function prHire(state, p) {
+    const me = owner(state);
+    if (!me || me.kind !== "player") return ERR(tr("Im Manager-Modus stellst du ihn im Staff an.", "In a manager career you hire him in the staff."));
+    const pr = prData(state);
+    if (pr.own) return ERR(tr("Du hast schon einen Social-Media-Manager.", "You already have a social media manager."));
+    const rand = ctx.career.rand(`pr:cands:${me.kind}:${me.id}:${String(state.currentDate || "").slice(0, 7)}`);
+    const c = PR.candidates(rand).find((x) => x.tier === Number(p && p.tier));
+    if (!c) return ERR(tr("Diesen Kandidaten gibt es nicht.", "There is no such candidate."));
+    if (c.sign && !ctx.career.money(-c.sign, "Social media manager: signing fee", state)) return ERR(tr(`Dafür reicht dein Geld nicht (${money(c.sign)}).`, `You cannot afford that (${money(c.sign)}).`));
+    pr.own = { name: c.name, tier: c.tier, since: state.currentDate, paidMonth: String(state.currentDate || "").slice(0, 7) };
+    pr.since = state.currentDate;
+    pr.lastFollowers = me.followers;
+    log.info(`social media manager hired: ${c.name} (tier ${c.tier})`);
+    return { ok: true, name: c.name };
+  }
+  function prFire(state) {
+    const pr = prData(state);
+    if (!pr.own) return ERR(tr("Du hast keinen Social-Media-Manager.", "You have no social media manager."));
+    const name = pr.own.name;
+    pr.own = null;
+    pr.since = null;
+    log.info(`social media manager let go: ${name}`);
+    return { ok: true };
+  }
+  function prPrefs(state, p) {
+    const k = PR.KINDS.find((x) => x.id === (p && p.id));
+    if (!k) return ERR("unknown kind");
+    prData(state).prefs[k.id] = !!(p && p.on);
+    return { ok: true };
+  }
+  ctx.actions.register("pr.hire", (p) => safe("pr hire", () => prHire(ctx.game.state(), p || {}), ERR("error")));
+  ctx.actions.register("pr.fire", () => safe("pr fire", () => prFire(ctx.game.state()), ERR("error")));
+  ctx.actions.register("pr.prefs", (p) => safe("pr prefs", () => prPrefs(ctx.game.state(), p || {}), ERR("error")));
+
+  // ------------------------------------------------------------------ Twitch: the stream
+
+  const CHAT_KEPT = 120;
+  const STREAMS_KEPT = 20;
+  /** the chat of the running stream: memory only (a restarted hub starts an empty chat) */
+  let chat = { streamId: null, lines: [], seq: 0, recent: new Set(), drift: 1, rl: null, rlDone: [] };
+  function chatOf(stream) {
+    if (!stream) return null;
+    if (chat.streamId !== stream.id) chat = { streamId: stream.id, lines: [], seq: 0, recent: new Set(), drift: 1, rl: null, rlDone: [] };
+    return chat;
+  }
+  let randSeq = 0;
+  const randFor = (stream, what) => ctx.career.rand(`tw:${stream.id}:${what}:${++randSeq}`);
+  function say(stream, line) {
+    const c = chatOf(stream);
+    c.seq += 1;
+    c.lines.push({ id: c.seq, ...line });
+    if (c.lines.length > CHAT_KEPT) c.lines.splice(0, c.lines.length - CHAT_KEPT);
+  }
+  const sys = (stream, text, kind) => say(stream, { name: "", text, kind: kind || "system" });
+
+  /** every game the user's team has played, as { key, my, their, overtime, opp } */
+  function teamGames(state, teamId) {
+    const out = [];
+    for (const f of state.fixtures || []) {
+      if (!f || !Array.isArray(f.games) || !f.games.length || (f.homeId !== teamId && f.awayId !== teamId)) continue;
+      const home = f.homeId === teamId;
+      const opp = teamOf(state, home ? f.awayId : f.homeId);
+      f.games.forEach((g, i) => {
+        if (!g) return;
+        out.push({ fixture: f.id, index: i, my: Number(home ? g.homeGoals : g.awayGoals) || 0, their: Number(home ? g.awayGoals : g.homeGoals) || 0, overtime: !!g.overtime, opp: opp ? opp.name : "?" });
+      });
+    }
+    return out;
+  }
+  /** what the stream knows already: games per fixture */
+  function markSeen(state, stream, teamId) {
+    stream.seen = {};
+    for (const g of teamGames(state, teamId)) stream.seen[g.fixture] = Math.max(stream.seen[g.fixture] || 0, g.index + 1);
+  }
+
+  function goLive(state, o) {
+    const me = owner(state);
+    if (!me) return ERR(tr("Keine Karriere geladen.", "No career loaded."));
+    const tw = channels(state).twitch;
+    if (tw.live) return ERR(tr("Du bist schon live.", "You are live already."));
+    tw.seq += 1;
+    const rand = ctx.career.rand(`tw:${me.kind}:${me.id}:${state.currentDate}:${tw.seq}`);
+    const f = facts(state);
+    const prLive = prDoes(state, "streams");
+    const hype = 1 + (f.titles.some((x) => V.daysBetween(x.date, state.currentDate) <= 14) ? 0.3 : 0) + (f.rivals.length ? 0.05 : 0) + (prLive ? 0.1 : 0);
+    const viewers = S.startViewers({ followers: tw.followers, y: me.followers, hype }, rand);
+    const title = String((o && o.title) || "").replace(/\s+/g, " ").trim().slice(0, 80) || S.defaultTitle(lang(), rand);
+    const stream = { id: tw.seq, title, date: state.currentDate, viewers, floor: Math.max(3, Math.round(viewers * 0.35)), peak: viewers, sumViewers: viewers, samples: 1, games: 0, wins: 0, follows: 0, subs: 0, raids: 0, ranked: 0, seen: {} };
+    markSeen(state, stream, me.teamId);
+    tw.live = stream;
+    chatOf(stream);
+    sys(stream, tr(`${me.name} ist live: ${title}`, `${me.name} is live: ${title}`), "live");
+    if (prLive) prPost(state, me, "live", { title });
+    moment(state, me, stream, "start", {});
+    log.info(`live on Twitch: "${title}" with ${viewers} viewers`);
+    return { ok: true, live: liveOut(state, stream, 0) };
+  }
+
+  /** one moment on stream: chat lines, the viewers move, a game's end brings follows and subs */
+  function moment(state, me, stream, trigger, vars) {
+    const rand = randFor(stream, trigger);
+    const lines = S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: chatOf(stream).recent }, rand);
+    for (const l of lines) say(stream, l);
+    if (trigger !== "start" && trigger !== "kickoff" && trigger !== "idle") {
+      stream.viewers = S.moveViewers(stream.viewers, trigger, rand, stream.floor);
+      stream.peak = Math.max(stream.peak, stream.viewers);
+      stream.sumViewers += stream.viewers;
+      stream.samples += 1;
+    }
+    if (trigger === "win" || trigger === "loss" || trigger === "comeback" || trigger === "raid") grant(state, stream, S.gains(trigger, stream.viewers, rand), rand);
+  }
+  /** new followers and subs: on the channel at once, a few named in the chat */
+  function grant(state, stream, g, rand) {
+    const tw = channels(state).twitch;
+    tw.followers = (Number(tw.followers) || 0) + g.follows;
+    tw.subs = (Number(tw.subs) || 0) + g.subs;
+    stream.follows += g.follows;
+    stream.subs += g.subs;
+    for (let i = 0; i < Math.min(2, g.follows); i++) sys(stream, tr(`${X.chatName(rand)} folgt jetzt`, `${X.chatName(rand)} is now following`), "follow");
+    for (let i = 0; i < Math.min(2, g.subs); i++) sys(stream, tr(`${X.chatName(rand)} hat abonniert 💜`, `${X.chatName(rand)} subscribed 💜`), "sub");
+  }
+
+  /** games that ended since the last look: the chat goes through each, in order */
+  function scan(state) {
+    const me = owner(state);
+    const tw = me ? channels(state).twitch : null;
+    const stream = tw && tw.live;
+    if (!stream) return 0;
+    let n = 0;
+    for (const g of teamGames(state, me.teamId)) {
+      if (g.index < (stream.seen[g.fixture] || 0)) continue;
+      stream.seen[g.fixture] = g.index + 1;
+      n++;
+      const rand = randFor(stream, `game:${g.fixture}:${g.index}`);
+      // seen live in Rocket League: the chat went through it already (counted there too)
+      const c = chatOf(stream);
+      const live = c.rlDone.findIndex((x) => x.my === g.my && x.their === g.their);
+      if (live >= 0) {
+        c.rlDone.splice(live, 1);
+        continue;
+      }
+      const rival = facts(state).rivals.some((r) => r.name === g.opp);
+      if (rival) moment(state, me, stream, "rival", { opp: g.opp });
+      for (const m of S.gameMoments(g, rand)) moment(state, me, stream, m.trigger, { opp: g.opp, score: `${m.my}:${m.their}` });
+      stream.games += 1;
+      if (g.my > g.their) stream.wins += 1;
+      maybeRaid(state, me, stream, rand);
+    }
+    return n;
+  }
+
+  /** now and then a streamer of the scene raids the user's stream */
+  function maybeRaid(state, me, stream, rand) {
+    if (rand() > 0.07) return;
+    const list = safe("creators", () => (ctx.career.creators ? ctx.career.creators.list({ platform: "twitch" }) : []), []);
+    if (!list.length) return;
+    const c = list[Math.floor(rand() * list.length) % list.length];
+    const size = Math.max(5, Math.min(20000, Math.round(M.creatorReach(c).twitch * (0.002 + rand() * 0.004))));
+    sys(stream, tr(`${c.name} raidet mit ${size.toLocaleString("de-CH")} Zuschauern!`, `${c.name} is raiding with ${size.toLocaleString("en-US")} viewers!`), "raid");
+    stream.viewers += size;
+    stream.peak = Math.max(stream.peak, stream.viewers);
+    stream.raids += 1;
+    moment(state, me, stream, "raid", { opp: c.name });
+    // the raiders drift off again over the next moments
+    stream.floor = Math.max(stream.floor, Math.round((stream.viewers - size) * 0.35));
+  }
+
+  /** a ranked game on stream (the ranked plugin): the result, follows and subs */
+  ctx.events.on("ranked:game", (e) =>
+    safe(
+      "ranked on stream",
+      () => {
+        const state = ctx.game.state();
+        const me = owner(state);
+        const stream = me && channels(state).twitch.live;
+        if (!stream) return;
+        stream.ranked += 1;
+        // a ranked game played in Rocket League was seen live (counted, the chat reacted)
+        const c = chatOf(stream);
+        const live = c.rlDone.findIndex((x) => x.my > x.their === !!(e && e.won) && Date.now() - x.at < 15 * 60000);
+        if (live >= 0) {
+          c.rlDone.splice(live, 1);
+          return;
+        }
+        stream.games += 1;
+        if (e && e.won) stream.wins += 1;
+        moment(state, me, stream, e && e.won ? "win" : "loss", {});
+      },
+      null
+    )
+  );
+  ctx.events.on("game:match-finished", () => safe("stream scan", () => scan(ctx.game.state()), null));
+
+  function endStream(state, o) {
+    const me = owner(state);
+    const tw = me ? channels(state).twitch : null;
+    const stream = tw && tw.live;
+    if (!stream) return ERR(tr("Du bist nicht live.", "You are not live."));
+    scan(state);
+    stream.ended = state.currentDate;
+    let raided = null;
+    if (o && o.raid) {
+      const c = safe("creators", () => (ctx.career.creators ? ctx.career.creators.get(o.raid) : null), null);
+      if (c) {
+        raided = { id: c.id, name: c.name, viewers: stream.viewers };
+        sys(stream, tr(`Raid zu ${c.name} mit ${stream.viewers} Zuschauern 🚀`, `Raiding ${c.name} with ${stream.viewers} viewers 🚀`), "raid");
+        // the creator remembers it (y-social reads this relation for their posts and answers)
+        if (me.kind === "player") safe("raid relation", () => ctx.career.relate(c.key || `creator:${c.id}`, me.id, 4, "creator-hub: raided their stream", ctx.id), null);
+      }
+    }
+    const sum = S.summary(stream);
+    sum.raided = raided;
+    tw.streams.unshift(sum);
+    if (tw.streams.length > STREAMS_KEPT) tw.streams.length = STREAMS_KEPT;
+    tw.count = (Number(tw.count) || 0) + 1;
+    tw.unpaid = (Number(tw.unpaid) || 0) + Math.round(sum.hours * sum.avg * 0.02);
+    tw.streamedMonth = String(state.currentDate || "").slice(0, 7);
+    tw.live = null;
+    sys(stream, tr("Stream beendet. Danke fürs Zuschauen!", "Stream ended. Thanks for watching!"), "end");
+    safe("overlay off", () => pushOverlay(true), null);
+    if (me.kind === "player") safe("fatigue", () => ctx.career.nudge(playerOf(state, me.id), { fatigue: Math.min(8, 3 + sum.games) }, "creator-hub: streamed", ctx.id), null);
+    log.info(`stream ended: ${sum.games} games, peak ${sum.peak}, +${sum.follows} followers, +${sum.subs} subs`);
+    return { ok: true, summary: sum };
+  }
+
+  /** the day goes on: a stream that covered a game ends (with a mail); one that waited two days for a game too */
+  function twitchDaily(state, me, tw) {
+    const stream = tw.live;
+    if (stream) {
+      scan(state);
+      if (stream.games > 0 || V.daysBetween(stream.date, state.currentDate) >= 2) {
+        const r = endStream(state, {});
+        if (r.ok) {
+          const s = r.summary;
+          bumpNews(state, "twitch");
+          ctx.career.mail(
+            {
+              title: tr(`Stream-Zusammenfassung: ${s.title}`, `Stream summary: ${s.title}`),
+              body: tr(
+                `${s.games} Spiele (${s.wins} Siege), bis zu ${s.peak} Zuschauer, im Schnitt ${s.avg}. +${s.follows} Follower, +${s.subs} Abos.`,
+                `${s.games} games (${s.wins} wins), up to ${s.peak} viewers, ${s.avg} on average. +${s.follows} followers, +${s.subs} subs.`
+              ),
+            },
+            state
+          );
+        }
+      }
+    }
+    // the 1st of a month: subs and ads are paid; some subs end (more when nobody streamed)
+    const month = String(state.currentDate || "").slice(0, 7);
+    if (!month || tw.paidMonth === month) return;
+    const streamed = tw.streamedMonth === tw.paidMonth;
+    tw.paidMonth = month;
+    const subs = Number(tw.subs) || 0;
+    const amount = Math.round(subs * S.SUB_DOLLARS + (Number(tw.unpaid) || 0));
+    tw.unpaid = 0;
+    tw.subs = Math.round(subs * (streamed ? 0.85 : 0.6));
+    if (setting("income", state) === false || amount <= 0) return;
+    if (ctx.career.money(amount, "Twitch", state)) {
+      tw.earned = (Number(tw.earned) || 0) + amount;
+      bumpNews(state, "twitch");
+      ctx.career.mail(
+        {
+          title: tr(`Twitch-Auszahlung: ${money(amount)}`, `Twitch payout: ${money(amount)}`),
+          body: tr(
+            `${subs} Abos und Werbung im letzten Monat.${streamed ? "" : " Du hast nicht gestreamt: viele Abos laufen aus."}`,
+            `${subs} subs and ads last month.${streamed ? "" : " You did not stream: many subs ran out."}`
+          ),
+        },
+        state
+      );
+    }
+  }
+
+  function liveOut(state, stream, since) {
+    const c = chatOf(stream);
+    return {
+      id: stream.id,
+      title: stream.title,
+      date: stream.date,
+      viewers: Math.max(1, Math.round(stream.viewers * c.drift)),
+      peak: stream.peak,
+      games: stream.games,
+      wins: stream.wins,
+      follows: stream.follows,
+      subs: stream.subs,
+      raids: stream.raids,
+      chat: c.lines.filter((l) => l.id > (Number(since) || 0)).slice(-40),
+      seq: c.seq,
+    };
+  }
+
+  /** the stream page asks every few seconds: new games, chatter, the viewers drift a little */
+  function tick(p) {
+    const state = ctx.game.state();
+    const me = owner(state);
+    const stream = me && channels(state).twitch.live;
+    if (!stream) return { ok: true, live: null };
+    scan(state);
+    return { ok: true, live: liveOut(state, stream, p && p.since) };
+  }
+
+  // ------------------------------------------------------------------ the stream's beat and LIVE in Rocket League
+
+  /** a goal, overtime or the end in the hub's match, as it happens (our BakkesMod plugin) */
+  function onScore(e) {
+    const state = ctx.game.state();
+    const me = owner(state);
+    const stream = me && channels(state).twitch.live;
+    if (!stream || !e) return;
+    const c = chatOf(stream);
+    const my = Number(e.my) || 0;
+    const their = Number(e.their) || 0;
+    if (e.start || !c.rl) {
+      c.rl = { my, their, ot: !!e.ot, behind: false, ended: false };
+      if (e.start) moment(state, me, stream, "kickoff", {});
+    }
+    const rl = c.rl;
+    const score = `${my}:${their}`;
+    for (let i = rl.my; i < my; i++) {
+      const m = i + 1;
+      const t = rl.behind && m === Math.max(their, rl.their) ? "comeback" : m - Math.max(their, rl.their) >= 3 ? "bigLead" : "goalFor";
+      if (t === "comeback") rl.behind = false;
+      moment(state, me, stream, t, { score });
+    }
+    for (let i = rl.their; i < their; i++) {
+      const th = i + 1;
+      moment(state, me, stream, th - my >= 3 ? "bigDeficit" : "goalAgainst", { score });
+      if (th - my >= 2) rl.behind = true;
+    }
+    if (e.ot && !rl.ot) moment(state, me, stream, "overtime", { score });
+    rl.my = my;
+    rl.their = their;
+    rl.ot = !!e.ot;
+    if (e.ended && !rl.ended) {
+      rl.ended = true;
+      stream.games += 1;
+      if (my > their) stream.wins += 1;
+      moment(state, me, stream, my > their ? "win" : "loss", { score });
+      c.rlDone.push({ my, their, at: Date.now() });
+      if (c.rlDone.length > 10) c.rlDone.shift();
+      c.rl = null;
+    }
+    pushOverlay(true);
+  }
+  ctx.events.on("bm:stream-score", (e) => safe("live score", () => onScore(e), null));
+
+  /** emoji are not in the game's fonts: left out of the overlay */
+  const plain = (t) =>
+    String(t || "")
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  const bmSvc = () => safe("bm", () => ctx.services.get("bm-plugin"), null);
+  let overlaySentOn = false;
+  let overlayLast = "";
+  let overlayAt = 0;
+  /** the "stream" command for our BakkesMod plugin; only while Rocket League runs (else nothing piles up) */
+  function overlayPayload(state) {
+    const me = owner(state);
+    const stream = me && channels(state).twitch.live;
+    if (!stream || setting("overlay", state) === false) return { on: false };
+    const c = chatOf(stream);
+    return {
+      on: true,
+      lang: lang(),
+      title: plain(stream.title),
+      viewers: Math.max(1, Math.round(stream.viewers * c.drift)),
+      lines: c.lines
+        .slice(-12)
+        .map((l) => ({ id: l.id, name: l.name || "", text: plain(l.text), kind: l.kind || "chat" }))
+        .filter((l) => l.text),
+      overlay: {
+        position: setting("overlayPosition", state) || "top-left",
+        size: setting("overlaySize", state) || "medium",
+        where: setting("overlayWhere", state) || "all",
+        viewers: setting("overlayViewers", state) !== false,
+        title: setting("overlayTitle", state) === true,
+        chat: setting("overlayChat", state) !== false,
+        lines: Number(setting("overlayLines", state)) || 5,
+        seconds: Number(setting("overlaySeconds", state)) || 15,
+      },
+    };
+  }
+  function pushOverlay(force) {
+    const bm = bmSvc();
+    if (!bm || typeof bm.send !== "function") return false;
+    const p = overlayPayload(ctx.game.state());
+    if (!p.on) {
+      if (overlaySentOn) {
+        bm.send("stream", { on: false });
+        overlaySentOn = false;
+        overlayLast = "";
+      }
+      return false;
+    }
+    const st = typeof bm.state === "function" ? bm.state() : null;
+    if (!st || !st.alive) return false;
+    const text = JSON.stringify(p);
+    // the plugin hides the overlay after 20 s without word: at least every 8 s, else only on a change
+    if (!force && text === overlayLast && Date.now() - overlayAt < 8000) return false;
+    if (!bm.send("stream", p)) return false;
+    overlaySentOn = true;
+    overlayLast = text;
+    overlayAt = Date.now();
+    return true;
+  }
+
+  /** every few seconds while live: new games, chatter (more with more viewers), the viewers drift; then the overlay */
+  function beat() {
+    const state = ctx.game.state();
+    const me = owner(state);
+    const stream = me && channels(state).twitch.live;
+    if (stream) {
+      scan(state);
+      const rand = randFor(stream, "idle");
+      const c = chatOf(stream);
+      c.drift = Math.max(0.92, Math.min(1.08, c.drift * (0.985 + rand() * 0.03)));
+      moment(state, me, stream, "idle", {});
+    }
+    pushOverlay(false);
+  }
+  const beatTimer = setInterval(() => safe("stream beat", beat, null), 3000);
+  if (beatTimer && typeof beatTimer.unref === "function") beatTimer.unref();
+  ctx.events.on("game:career-closed", () => safe("overlay off", () => pushOverlay(true), null));
+
+  ctx.actions.register("tw.live", (p) => safe("go live", () => goLive(ctx.game.state(), p || {}), ERR("error")));
+  ctx.actions.register("tw.end", (p) => safe("end stream", () => endStream(ctx.game.state(), p || {}), ERR("error")));
+  ctx.actions.register("tw.tick", (p) => safe("stream tick", () => tick(p || {}), { ok: false }));
+
+  // ------------------------------------------------------------------ the page
+
+  function creatorsList() {
+    return safe("creators", () => (ctx.career.creators ? ctx.career.creators.list() : []), []);
+  }
+
+  /** the latest Y posts for the hub's Y card: the scene and the user, newest first, no replies */
+  function feed(state, limit) {
+    const posts = (state.social && Array.isArray(state.social.posts) ? state.social.posts : []).filter((p) => p && p.replyTo == null && p.text);
+    return posts.slice(0, limit).map((p) => ({
+      id: p.id,
+      kind: p.kind || "fan",
+      authorId: p.authorId == null ? null : p.authorId,
+      clubId: p.clubId == null ? null : p.clubId,
+      logo: p.clubId != null ? (teamOf(state, p.clubId) || {}).logo || null : null,
+      name: String(p.name || ""),
+      handle: String(p.handle || ""),
+      verified: !!p.verified,
+      text: String(p.text),
+      date: p.date || null,
+      likes: Number(p.likes) || 0,
+      reposts: Number(p.reposts) || 0,
+      replies: Number(p.replies) || 0,
+      views: Number(p.views) || 0,
+      mine: !!p.mine || (p.kind === "player" && p.authorId != null && p.authorId === state.userPlayerId),
+    }));
+  }
+
+  /** the five biggest channels of one platform: players and creators together */
+  function topOf(state, by, creators, mine) {
+    const a = M.rankings(state, "players", { limit: 5, by, mine }).rows;
+    const b = M.rankings(state, "creators", { limit: 5, by, creators }).rows;
+    return a
+      .concat(b)
+      .sort((x, y) => y.score - x.score)
+      .slice(0, 5)
+      .map((r, i) => ({ ...r, rank: i + 1 }));
+  }
+
+  function videoOut(v) {
+    return {
+      id: v.id,
+      preset: v.preset,
+      cat: v.cat,
+      title: v.title,
+      date: v.date,
+      views: v.views,
+      likes: v.likes,
+      comments: v.comments,
+      subs: v.subs,
+      duration: `${v.minutes}:${String(v.seconds).padStart(2, "0")}`,
+      fresh: v.age <= 2,
+    };
+  }
+  function youtubeOut(state, ch) {
+    const yt = ch.youtube;
+    const f = facts(state);
+    return {
+      subs: Number(yt.subs) || 0,
+      views: Number(yt.views) || 0,
+      videos: Number(yt.count) || 0,
+      earned: Number(yt.earned) || 0,
+      unpaid: V.payout(yt.unpaid),
+      canUpload: yt.lastUpload !== state.currentDate,
+      list: yt.videos.slice(0, 24).map(videoOut),
+      presets: V.presetsFor(f, lang()),
+    };
+  }
+
+  function twitchOut(state, ch) {
+    const tw = ch.twitch;
+    const raidTargets = safe("creators", () => (ctx.career.creators ? ctx.career.creators.list({ platform: "twitch" }) : []), [])
+      .slice(0, 6)
+      .map((c) => ({ id: c.id, name: c.name, handle: c.handle, gameId: c.gameId == null ? null : c.gameId }));
+    return {
+      followers: Number(tw.followers) || 0,
+      subs: Number(tw.subs) || 0,
+      streams: Number(tw.count) || 0,
+      earned: Number(tw.earned) || 0,
+      unpaid: Math.round((Number(tw.subs) || 0) * S.SUB_DOLLARS + (Number(tw.unpaid) || 0)),
+      live: tw.live ? liveOut(state, tw.live, 0) : null,
+      last: tw.streams.slice(0, 10),
+      raidTargets,
+    };
+  }
+
+  function videoDetail(p) {
+    const state = ctx.game.state();
+    if (!owner(state)) return { ok: false };
+    const v = channels(state).youtube.videos.find((x) => x.id === Number(p && p.id));
+    if (!v) return { ok: false, error: tr("Dieses Video gibt es nicht mehr.", "That video is gone.") };
+    return { ok: true, video: { ...videoOut(v), total: v.total, quality: v.quality, announced: v.announced, earned: V.payout(v.views) }, comments: V.commentsOf(v, lang(), (k) => ctx.career.rand(k)) };
+  }
+  ctx.actions.register("yt.upload", (p) => safe("upload", () => upload(ctx.game.state(), p || {}), ERR("error")));
+  ctx.actions.register("yt.video", (p) => safe("video", () => videoDetail(p), { ok: false }));
+  ctx.actions.register("yt.preview", (p) =>
+    safe(
+      "preview",
+      () => {
+        const state = ctx.game.state();
+        if (!owner(state)) return { ok: false };
+        const f = facts(state);
+        const yt = channels(state).youtube;
+        // the title as it would be: the same seed as the upload
+        const rand = ctx.career.rand(`yt:${owner(state).kind}:${owner(state).id}:${state.currentDate}:${p && p.preset}:${yt.seq + 1}`);
+        return { ok: true, title: V.titleFor(String(p && p.preset), f, { pick: p && p.pick, title: p && p.title }, lang(), rand) };
+      },
+      { ok: false }
+    )
+  );
+
+  function view(p) {
+    const state = ctx.game.state();
+    const me = owner(state);
+    if (!me) return { ok: false };
+    const ch = channels(state);
+    const reach = reachOf(state);
+    const team = teamOf(state, me.teamId);
+    const posts = state.social && Array.isArray(state.social.posts) ? state.social.posts : [];
+    const mine = posts.filter((x) => x && (x.mine || (x.kind === "player" && x.authorId === state.userPlayerId)));
+    const limit = Math.max(5, Math.min(100, Number(p && p.limit) || 10));
+    const by = p && M.PLATFORMS.includes(p.by) ? p.by : "total";
+    const creators = creatorsList();
+    const mineReach = me.kind === "player" ? reach : null;
+    return {
+      ok: true,
+      career: me.kind === "club" ? "manager" : "player",
+      date: state.currentDate,
+      me: {
+        kind: me.kind,
+        id: me.id,
+        name: me.name,
+        handle: handleOf(me.name),
+        club: team ? team.name : null,
+        clubId: team ? team.id : null,
+        logo: team ? team.logo || null : null,
+        verified: M.total(reach) >= 50000 || me.kind === "club",
+        reach,
+        total: M.total(reach),
+      },
+      y: { followers: reach.y, posts: mine.length, feed: feed(state, 30) },
+      youtube: youtubeOut(state, ch),
+      twitch: twitchOut(state, ch),
+      news: newsOf(state),
+      pr: prView(state),
+      ranking: {
+        players: M.rankings(state, "players", { limit, by, mine: mineReach }),
+        clubs: M.rankings(state, "clubs", { limit, by }),
+        creators: M.rankings(state, "creators", { limit, by, creators }),
+      },
+      // the top channels of each platform (the platform's own card)
+      top: {
+        youtube: topOf(state, "youtube", creators, mineReach),
+        twitch: topOf(state, "twitch", creators, mineReach),
+      },
+    };
+  }
+  ctx.actions.register("view", (p) => safe("view", () => view(p), { ok: false }));
+  /** you looked at a platform: its marker goes ({ platform: "youtube" | "twitch" }) */
+  ctx.actions.register("seen", (p) =>
+    safe(
+      "seen",
+      () => {
+        const ch = channels(ctx.game.state());
+        const id = p && p.platform;
+        if (!ch || (id !== "youtube" && id !== "twitch")) return { ok: false };
+        if (ch.news && ch.news[id]) ch.news[id] = 0;
+        return { ok: true };
+      },
+      { ok: false }
+    )
+  );
+
+  // the hub's badge and the profile card: small, with every snapshot
+  ctx.ui.snapshot((state) =>
+    safe(
+      "snapshot",
+      () => {
+        const r = reachOf(state);
+        if (!r) return null;
+        const s = channels(state).twitch.live;
+        return { reach: r, live: s ? { title: s.title, viewers: Math.round(s.viewers) } : null, news: newsOf(state) };
+      },
+      null
+    )
+  );
+
+  // ------------------------------------------------------------------ for other plugins
+
+  ctx.services.provide("creator-hub", {
+    version: 1,
+    /** the user's reach on the three platforms, { y, youtube, twitch }, or null */
+    reach: (state) => safe("reach", () => reachOf(state || ctx.game.state()), null),
+    /** anybody's: a player, a club ({ kind: "club" }) or a creator */
+    reachOf: (x) =>
+      safe(
+        "reachOf",
+        () => (x && x.kind === "club" ? M.clubReach(x) : x && x.platform ? M.creatorReach(x) : M.playerReach(x)),
+        null
+      ),
+    /** the chat lines of one match for the BakkesMod plugin (later: streams) */
+    chatPack: (lang, vars) => X.chatPack(lang, vars),
+    /** the running stream for the LIVE indicator ({ title, viewers }), or null */
+    live: (state) =>
+      safe(
+        "live",
+        () => {
+          const st = state || ctx.game.state();
+          const me = owner(st);
+          const s = me && channels(st).twitch.live;
+          return s ? { title: s.title, viewers: Math.round(s.viewers), since: s.date } : null;
+        },
+        null
+      ),
+  });
+
+  return {
+    owner,
+    channels,
+    daily,
+    view,
+    facts,
+    upload,
+    goLive,
+    endStream,
+    scan,
+    tick,
+    beat,
+    onScore,
+    overlayPayload,
+    prWho,
+    prEffect,
+    deactivate() {
+      clearInterval(beatTimer);
+      safe("overlay off", () => pushOverlay(true), null);
+    },
+  };
+};

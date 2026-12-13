@@ -72,6 +72,7 @@ depend on that plugin, or bring your own section.
 | `full: true` | edge to edge: no title, no padding (for pages that draw a big picture of their own) |
 | `render(el, api)` | draw the page into `el`; `api`: `{ id, h, icon, t, refresh, toast, close, select }` |
 | `activate()` / `isActive()` | instead of `render`: a tab that drives a screen of the game |
+| `replaces` | a tab id (or a list) this tab stands in for while it is visible, e.g. `"hub.socials"`: that tab leaves the row, yours takes its place and its badge (when you have none) and counts as active while that game screen is on. `ctx.ui.select("hub.socials")` still opens the game's screen |
 
 Navigation: `ctx.ui.select(tabId)`, `selectSection(id)`, `open(tabId)`, `close()`, `refresh()` (draw the open page
 again, keeping the scroll and the focus), `update()` (redraw the frame: badges, visibility), `activeTab()`,
@@ -131,6 +132,9 @@ ctx.ui.toast("Not enough money", "error");
 Overlays stack; ○ / Esc closes the newest one, every overlay has a round ✕ for the mouse and a click beside a
 `popup` or `wide` one closes it (`dismiss: false` turns these off). The controller focus stays inside.
 A dialog you build yourself (outside `overlay`) gets the focus with `const release = ctx.focus.pushModal(el)`.
+Where a page starts for the controller: give its main button `data-focus-default` (the first one on screen
+wins). For screens you do not draw yourself, `ctx.focus.preferStart(selector)` names the thing to start on
+(the career skin makes the match preview start on "Play match" this way).
 
 ## Formatting and pictures
 
@@ -152,6 +156,8 @@ info globe`.
 
 ```js
 ctx.ui.addHeaderItem({ id: "my-plugin.clock", order: 50, render: () => ctx.dom.h("div", { class: "rlc-head-item" }, "12:00") });
+// a badge on the avatar (the Social Hub shows "LIVE" there while you stream); call ctx.ui.update() when it changes
+ctx.ui.addAvatarBadge({ id: "my-plugin.live", render: () => (live ? { text: "LIVE", tone: "live", title: "Streaming" } : null) });
 ctx.ui.addMenuItem({ id: "my-plugin.help", title: "Help", icon: "info", run: () => openHelp() });   // the avatar menu (danger: true for red)
 ctx.ui.setContextHints("my-plugin", [{ action: "aux", label: "Sort", key: "S", run: sort }]);   // "aux": □/X, "aux2": △/Y; [] removes them
 ctx.ui.holdInput();   // you change the game's screen (load a save): input waits until it shows, so piled-up presses do not land on it

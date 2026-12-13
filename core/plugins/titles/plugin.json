@@ -1,15 +1,23 @@
 {
   "id": "titles",
   "name": "Titel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
-    "de": "Titel über dem Auto in Rocket League: selbst wählen, 1v1- und 2v2-Titel für die Sieger, \"Nx RLCS World Champion\" für mehrfache Weltmeister.",
-    "en": "Titles above your car in Rocket League: pick your own, 1v1 and 2v2 titles for the winners, \"Nx RLCS World Champion\" for multiple world champions."
+    "de": "Titel über dem Auto in Rocket League: selbst wählen, jeder echte Rocket-League-Titel, eigene Titel mit Text und Farbe, 1v1- und 2v2-Titel für die Sieger, \"Nx RLCS World Champion\" für mehrfache Weltmeister.",
+    "en": "Titles above your car in Rocket League: pick your own, every real Rocket League title, your own titles with text and colour, 1v1 and 2v2 titles for the winners, \"Nx RLCS World Champion\" for multiple world champions."
   },
   "features": [
     {
       "de": "Titel über deinem Auto selbst wählen",
       "en": "Pick the title above your car yourself"
+    },
+    {
+      "de": "Alle 1'542 Titel von Rocket League zur Wahl, mit Suche, Gruppen und ihrer echten Farbe",
+      "en": "All 1,542 Rocket League titles to choose from, with a search, groups and their real colour"
+    },
+    {
+      "de": "Eigene Titel: dein Text in einer der 27 Titelfarben von Rocket League (Gold, Lila, Pink, Eisblau …)",
+      "en": "Your own titles: your text in one of Rocket League's 27 title colours (gold, purple, pink, ice blue …)"
     },
     {
       "de": "1v1- und 2v2-Titel für die Sieger",
@@ -51,6 +59,28 @@
       "description": {
         "de": "Unter Team → Titel wählst du für deine Spieler und dich selbst, welcher Titel über dem Auto steht. \"Automatisch\" lässt das Spiel entscheiden.",
         "en": "Under Team → Titles you choose which title your players and you show above the car. \"Automatic\" leaves it to the game."
+      }
+    },
+    {
+      "key": "all",
+      "type": "boolean",
+      "default": true,
+      "section": "Your choice",
+      "label": { "de": "Alle Rocket-League-Titel", "en": "Every Rocket League title" },
+      "description": {
+        "de": "Unter Team → Titel → «Alle Titel» kannst du jeden der 1'542 Titel von Rocket League wählen, nicht nur verdiente. Aus: nur Titel, die der Spieler gewonnen hat.",
+        "en": "Under Team → Titles → \"All titles\" you can pick any of Rocket League's 1,542 titles, not only earned ones. Off: only titles the player has won."
+      }
+    },
+    {
+      "key": "custom",
+      "type": "boolean",
+      "default": true,
+      "section": "Your choice",
+      "label": { "de": "Eigene Titel", "en": "Your own titles" },
+      "description": {
+        "de": "Unter Team → Titel → «Eigene» schreibst du eigene Titel (bis 32 Zeichen) und gibst ihnen eine der Farben, die Titel in Rocket League haben.",
+        "en": "Under Team → Titles → \"Own\" you write your own titles (up to 32 characters) in one of the colours titles have in Rocket League."
       }
     },
     {

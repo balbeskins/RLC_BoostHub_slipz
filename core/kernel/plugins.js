@@ -128,6 +128,24 @@ class PluginManager {
       if (rec.problems.length) rec.status = "error";
     }
 
+    // what a plugin needs comes with it: a needed plugin that is off is turned on (for this start; the user's
+    // own toggles keep both in step, see setEnabled)
+    let pulled = true;
+    while (pulled) {
+      pulled = false;
+      for (const rec of this.records.values()) {
+        if (rec.status !== "pending") continue;
+        for (const dep of Object.keys(rec.manifest.dependsOn || {})) {
+          const other = this.records.get(dep);
+          if (!other || !other.manifest || other.status !== "disabled") continue;
+          other.enabled = true;
+          other.status = "pending";
+          other.warnings.push(`turned on because "${rec.id}" needs it`);
+          pulled = true;
+        }
+      }
+    }
+
     // dependencies, conflicts and capabilities can knock each other out: repeat until stable
     let changed = true;
     while (changed) {
@@ -153,7 +171,9 @@ class PluginManager {
       const other = this.records.get(dep);
       if (!other || !other.manifest) return `needs the plugin "${dep}", which is not installed`;
       if (!semver.satisfies(other.manifest.version, String(range))) {
-        return `needs "${dep}" ${range}, installed is ${other.manifest.version}`;
+        // built-in plugins ship together: a range that lags behind is our slip, not the user's problem
+        if (rec.source === "builtin" && other.source === "builtin") rec.warnings.push(`asks for "${dep}" ${range}, built in is ${other.manifest.version}`);
+        else return `needs "${dep}" ${range}, installed is ${other.manifest.version}`;
       }
       if (other.status === "disabled") return `needs "${dep}", which is turned off`;
       if (other.status === "error") return `needs "${dep}", which can't run`;
@@ -263,19 +283,54 @@ class PluginManager {
   }
 
   /**
-   * Turn a plugin on or off (after the next restart).
+   * Turn a plugin on or off (after the next restart). What it needs comes with it: turning one on turns on the
+   * plugins it needs, turning one off turns off the plugins that need it.
    * @param {string} id @param {boolean} on
+   * @returns {{ alsoOn: string[], alsoOff: string[] }} the other plugins switched with it
    */
   setEnabled(id, on) {
     const rec = this.records.get(id);
     if (!rec) throw new Error(`unknown plugin "${id}"`);
     const data = this.state.load();
     data.enabled = data.enabled || {};
-    data.enabled[id] = !!on;
+    const touched = new Set([id]);
+    const alsoOn = [];
+    const alsoOff = [];
+    const set = (/** @type {PluginRecord} */ r, /** @type {boolean} */ v) => {
+      data.enabled[r.id] = v;
+      r.enabled = v;
+    };
+    set(rec, !!on);
+    const queue = [rec];
+    while (queue.length) {
+      const cur = queue.shift();
+      if (!cur || !cur.manifest) continue;
+      if (on) {
+        for (const dep of Object.keys(cur.manifest.dependsOn || {})) {
+          const other = this.records.get(dep);
+          if (!other || !other.manifest || touched.has(dep)) continue;
+          touched.add(dep);
+          if (!other.enabled) {
+            set(other, true);
+            alsoOn.push(dep);
+          }
+          queue.push(other);
+        }
+      } else {
+        for (const other of this.records.values()) {
+          if (touched.has(other.id) || !other.manifest || !(cur.id in (other.manifest.dependsOn || {}))) continue;
+          touched.add(other.id);
+          if (other.enabled) {
+            set(other, false);
+            alsoOff.push(other.id);
+          }
+          queue.push(other);
+        }
+      }
+    }
     this.state.save();
-    rec.enabled = !!on;
     this.restartNeeded = true;
-    return true;
+    return { alsoOn, alsoOff };
   }
 
   /** @param {string} id */

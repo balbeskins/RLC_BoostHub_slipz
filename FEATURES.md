@@ -73,7 +73,9 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Title selection.** For each player of your club (and for yourself), choose which title is shown above the car, with a preview. "Automatic" leaves the choice to the game.
 - ✅ **1v1 & 2v2 titles.** Winners of the 1v1/2v2 events get real RL titles (Regional and World Champion), retroactively too.
 - ✅ **Multiple world champions.** "2x RLCS World Champion", "3x …" for players with several Worlds titles.
-- 📋 **Custom titles** for records, awards, achievements, ranked ranks and rivalries, e.g. "Nemesis Slayer".
+- ✅ **Every Rocket League title.** All 1,542 titles of the game to choose from, with a search, groups and their real colours.
+- ✅ **Your own titles.** Your text in one of Rocket League's 27 title colours (gold, purple, pink, ice blue …), for every player of your club.
+- 📋 **Earned custom titles** for records, awards, achievements, ranked ranks and rivalries, e.g. "Nemesis Slayer".
 
 ## 📚 History & Stats
 - ✅ **Archive** in Liquipedia style:
@@ -136,6 +138,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Own ranked system** for 1v1, 2v2 and 3v3 with MMR and the real ranks.
   - At the start you choose where you begin (e.g. Champion 1) and work your way up.
   - Placement matches, streaks, a soft reset every season, top 100 leaderboards worldwide and per region.
+  - 🛠️ **MMR like Rocket League** (switchable): Elo-like gains, a wider search at the top (a favourite wins little and loses more), MMR per even game (default 9), every mode's top shaped like the real ladder (2v2 #1 about 2,650, 3v3 #1 about 2,090, 1v1 #1 about 1,830), soft reset or none. "Thin air" and the compact top stay as options.
+  - 🛠️ **Real players:** paste a real leaderboard from your browser; its players take over the places of unknown players, pros are recognised by name.
   - Own rank emblems, season rewards and season history, a home card with your ranks.
   - Played in Rocket League against bots at your rank's strength.
   - Bot strength is based on the top of the leaderboard and your difficulty level; every bot has its form of the day. Top 100–200 is very hard (thin air).
@@ -186,6 +190,15 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Ironman mode.** A single save without reloading; decisions stick.
 
 ## 📱 Y, Media & Story
+- 🛠️ **Social Hub.** Career › Socials is a page of cards:
+  - switch between Y, YouTube and Twitch with L1/R1; a profile card with all three numbers;
+  - **All channels:** players, clubs and creators ranked by their reach, in total or per platform;
+  - your own YouTube and Twitch channels grow with your Y followers; in a manager career they belong to the club;
+  - the Y card and "Create post" open the game's Y.
+- 🛠️ **YouTube videos.** Upload a video from presets that need something that really happened (latest games, champion run, MVP highlights, tutorial, rival, ranked, event vlog, settings, Q&A) or with your own title; a thumbnail with your face; views, likes, comments and new subscribers day by day; a monthly payout. Club videos in a manager career.
+- 🛠️ **Twitch streams.** Go live for your next matches: a streamer view with a chat that reacts to what happens (a 0:10 brings "L" and "push yourself"); viewers, follows, subs and raids; a LIVE badge in the hub; monthly sub and ad payouts.
+- 🛠️ **Social media manager.** Hired in the Social Hub (player career) or the staff (manager career); posts results, titles, MVPs and milestones for you or the club, announces videos and streams, grows the channels, calms the fans; every kind can be switched off.
+- 🛠️ **LIVE in Rocket League.** A red LIVE badge with viewers and the stream's chat in the game, through our BakkesMod plugin; the chat reacts to every goal of a career match as it happens; spot, size, when, lines and more can be set.
 - ✅ **New Y: posts without repetition.** Tweets are put together from building blocks, matching the situation:
   - who is writing (every player has a fixed character: humble, cheeky, funny, salty, serious);
   - what happened (win, title, upset, record, transfer, strong game);
@@ -208,7 +221,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - afterwards you decide how to react on Y.
 - 📋 **Event chains with decisions.** A rumour comes up, you reply, your teammate reacts, the press picks it up.
 - 📋 **Press conferences** before and after big matches. Your answers affect morale, reputation and rivals.
-- 📋 **Streaming career.** Your own streams with viewers, subs and clips; too much streaming costs training time.
+- 📋 **Streaming career.** Clips from your streams; too much streaming costs training time (see Twitch streams above).
 - 📋 **Fan events & merch.** Meet & greets, signing sessions, your own merch line.
 - 📋 **Transfer deadline day.** A live ticker with last-minute offers.
 
@@ -263,14 +276,20 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **New drills.** Wall reads, passing drills with a bot teammate, kickoff duels.
 
 ## 🏢 Club, Staff & Academy 🧠
-- ✅ **Staff.** 8 roles with 3 tiers (weak, medium, top), wages by tier:
+- ✅ **Staff.** 11 roles (🛠️ 12 with the social media manager) with 3 tiers (weak, medium, top), wages by tier:
   - Scout: shorter scouting.
-  - Mental coach: less ego, more morale, player chats do less harm.
-  - Media coach: more sponsor money, shorter sponsor breaks, more followers.
+  - Mental coach: less ego, more morale, player chats do less harm; 🛠️ a lost series costs form less often.
+  - Media coach: more sponsor money, shorter sponsor breaks, more followers; 🛠️ shorter rest after media jobs.
   - Assistant coach: shorter training breaks, stronger training effect, auto-training at the top tier.
   - Engineer: cheaper facilities.
   - Physio, youth coach and loan manager.
-- 📋 **Small start.** Small clubs start with just one staff member, so wages are affordable at the beginning.
+  - 🛠️ Playstyle coach: pick one of the six playstyles; players of that style (main or extra) who played improve after a series, more often after a win.
+  - 🛠️ Financial director: lower wage demands in transfers, renewals, free agents and creator DMs; a monthly finance report from tier II.
+  - 🛠️ Data analyst: a monthly report (results, best players, things to watch); from tier II an opponent report before every series, from tier III with head-to-head and playstyles.
+  - 🛠️ Social media manager: posts for the club on Y, announces videos and streams, grows the club's channels (see the Social Hub).
+- 📋 **Media coach takes media offers.** He accepts the best offer that fits the schedule by himself, or recommends it by mail.
+- 📋 **Loans of first-team players.** Loan out squad players, not only academy graduates.
+- 🛠️ **Small start.** A new manager career begins with one scout instead of three, so wages are affordable at the beginning (setting).
 - ✅ **Youth academy.** Build it, scout talents worldwide, develop, sign and loan them out.
 - ✅ **Club offers.** Other clubs try to poach you, depending on your reputation over several seasons; after being fired, you get a fresh start.
 - ✅ **Club business.** Club shop, stream studio and bootcamp rentals with weekly income.

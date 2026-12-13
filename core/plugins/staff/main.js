@@ -1,6 +1,7 @@
 "use strict";
 
 const R = require("./roles");
+const REP = require("./reports");
 
 /**
  * Staff (manager careers).
@@ -12,10 +13,14 @@ const R = require("./roles");
  *   scout            engine:startScouting (shorter jobs, free scouts only), league:processScouting (closer estimates)
  *   assistant coach  league/engine:trainingReady + trainingDaysLeft (shorter break), engine:runTraining (bigger gains),
  *                    engine:trainingGain (shown gains), daily auto training with the game's own runTraining
- *   mental coach     league:adjustMorale
+ *   mental coach     league:adjustMorale, league:applyFormLoss (a lost series costs form less often)
+ *   playstyle coach  league:applySeriesResult (players of his playstyle who played may improve; styles from the
+ *                    game's setup/player-bots.js, the same ones the game shows)
  *   physio           league:startAbsence
- *   media trainer    league/engine:sponsorIncome, league:bumpFollowers
+ *   media trainer    league/engine:sponsorIncome, league:bumpFollowers, league:mediaRestDays
  *   engineer         league/engine:facilityUpgradeCost (the game's buyFacility and facilityBoard use it)
+ *   financial dir.   league:contractInfo (a new negotiation's demand), league:creatorDemand; monthly finance mail
+ *   data analyst     monthly report and opponent report by mail (reports.js)
  *   youth coach      weekly development of players up to 21
  *   loan manager     used by the youth academy (service "staff")
  *
@@ -25,7 +30,7 @@ module.exports = function activate(ctx) {
   const log = ctx.log;
   const store = ctx.store.define({
     version: 1,
-    defaults: () => ({ autoTrain: false, autoFill: true, managed: false, reserved: {}, lastWeek: null }),
+    defaults: () => ({ autoTrain: false, autoFill: true, managed: false, reserved: {}, lastWeek: null, styleFocus: "bruiser", lastMonth: null, previewed: [] }),
   });
 
   // ------------------------------------------------------------------ game access (with fallbacks)
@@ -50,6 +55,7 @@ module.exports = function activate(ctx) {
       return "en";
     }
   }
+  const lang_ = () => lang();
   const say = (text) => (text && typeof text === "object" ? text[lang()] || text.en : String(text || ""));
 
   function teamOf(state) {
@@ -113,6 +119,63 @@ module.exports = function activate(ctx) {
         return `HQ ${i + 1}`;
       }
     });
+  }
+
+  /** the game's player-bots module (playstyles), loaded through the game's own require */
+  let pbCache;
+  function playerBots() {
+    if (pbCache !== undefined) return pbCache;
+    pbCache = null;
+    try {
+      const req = ctx.game.get("main", "require");
+      const m = typeof req === "function" ? req("./setup/player-bots") : null;
+      if (m && typeof m.playstyleFor === "function") pbCache = m;
+    } catch (e) {
+      log.debug("player-bots not found, the playstyle coach has no styles:", e && e.message);
+    }
+    return pbCache;
+  }
+  const DEFAULT_STYLES = { bruiser: "Bruiser", relentless: "Relentless", tiki_taka: "Tiki Taka", anticipate: "Anticipate", technical: "Technical", trickster: "Trickster" };
+  function styleNames() {
+    const pb = playerBots();
+    let names = null;
+    try {
+      const data = pb && typeof pb.load === "function" ? pb.load() : null;
+      names = data && data.playstyleNames && typeof data.playstyleNames === "object" ? data.playstyleNames : null;
+    } catch (e) {
+      names = null;
+    }
+    return names && Object.keys(names).length ? names : DEFAULT_STYLES;
+  }
+  /** playstyles count only where the game shows them: not with the classic bot system */
+  function stylesOn(state) {
+    const f = fn("botSystemOf");
+    try {
+      const sys = f ? f(state) : null;
+      return !(sys && sys.id === "classic");
+    } catch (e) {
+      return true;
+    }
+  }
+  /** { main, extra: [] } of a player, or null */
+  function stylesOf(player) {
+    const pb = playerBots();
+    if (!pb || !player) return null;
+    try {
+      const st = pb.playstyleFor(player);
+      return st && typeof st === "object" && st.main ? { main: String(st.main), extra: Array.isArray(st.extra) ? st.extra.map(String) : [] } : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function money(x) {
+    const f = fn("fmtMoney");
+    try {
+      if (f) return String(f(Math.round(x)));
+    } catch (e) {
+      /* fall through */
+    }
+    return "$" + Math.round(x).toLocaleString("en-US");
   }
 
   // ------------------------------------------------------------------ the staff list
@@ -274,6 +337,7 @@ module.exports = function activate(ctx) {
     const data = store.get(state);
     reservations(state);
     autoTrain(state, random, data);
+    reports(state, data);
     if (!data.lastWeek) {
       data.lastWeek = state.currentDate;
       return;
@@ -282,6 +346,73 @@ module.exports = function activate(ctx) {
       data.lastWeek = addDays(data.lastWeek, 7);
       youthWeek(state, random);
     }
+  }
+
+  /** the analyst's and the financial director's mails */
+  function reports(state, data) {
+    if (setting("reports", state) === false) return;
+    const lang = lang_();
+    const month = String(state.currentDate).slice(0, 7);
+    if (!data.lastMonth) data.lastMonth = month;
+    else if (month > data.lastMonth) {
+      // the month that just ended (after a long skip only the last one)
+      const ended = String(addDays(month + "-01", -1)).slice(0, 7);
+      data.lastMonth = month;
+      const o = { from: ended + "-01", to: month + "-01", lang, monthName: REP.monthName(ended, lang) };
+      const analyst = effect(state, "data_analyst");
+      if (analyst && analyst.monthly) ctx.career.mail(REP.monthlyReport(state, o), state);
+      const fd = effect(state, "financial_director");
+      if (fd && fd.report) ctx.career.mail(REP.financeReport(state, { ...o, money, wageRoom: wageRoom(state) }), state);
+    }
+    const analyst = effect(state, "data_analyst");
+    if (analyst && analyst.preview) {
+      if (!Array.isArray(data.previewed)) data.previewed = [];
+      const f = REP.nextSeries(state, state.currentDate, addDays(state.currentDate, 1));
+      if (f && !data.previewed.includes(f.id)) {
+        data.previewed.push(f.id);
+        if (data.previewed.length > 60) data.previewed.splice(0, data.previewed.length - 60);
+        const names = styleNames();
+        const styleOf = (p) => {
+          const st = stylesOn(state) ? stylesOf(p) : null;
+          return st ? names[st.main] || st.main : null;
+        };
+        ctx.career.mail(REP.opponentReport(state, f, { lang, deep: !!analyst.deep, styleOf }), state);
+      }
+    }
+  }
+
+  /** the playstyle coach, after a series: the own players who played, of his style, may improve */
+  function styleSeries(state, ids, won) {
+    const e = effect(state, "playstyle_coach");
+    if (!e || !Array.isArray(ids) || !ids.length || !stylesOn(state)) return [];
+    const focus = String(store.get(state).styleFocus || "bruiser");
+    const rand = ctx.career.rand(`staff:style:${state.currentDate}:${ids.join(",")}:${won ? 1 : 0}`);
+    const chance = won ? e.chance : e.chance / 2;
+    const grown = [];
+    for (const id of ids) {
+      const p = playerOf(state, id);
+      if (!p || p.retired || p.isUser || p.teamId !== state.userTeamId) continue;
+      const st = stylesOf(p);
+      if (!st || (st.main !== focus && !st.extra.includes(focus))) continue;
+      const now = p.ratingExact == null ? Number(p.rating) : Number(p.ratingExact);
+      const ceiling = Math.min(99, Number(p.potential == null ? p.rating : p.potential));
+      if (!(ceiling - now > 0) || rand() >= chance) continue;
+      p.ratingExact = Math.min(ceiling, now + e.gain);
+      p.rating = Math.floor(p.ratingExact + 1e-9);
+      grown.push({ name: p.name, gain: p.ratingExact - now });
+    }
+    if (grown.length && setting("reports", state) !== false) {
+      const name = styleNames()[focus] || focus;
+      const list = grown.map((g) => `${g.name} +${g.gain.toFixed(2)}`).join(", ");
+      ctx.career.mail(
+        {
+          title: say(R.L(`Spielstil-Coach: ${name}`, `Playstyle coach: ${name}`)),
+          body: say(R.L(`Nach der Serie haben sich verbessert: ${list}.`, `Improved after the series: ${list}.`)),
+        },
+        state
+      );
+    }
+    return grown;
   }
 
   /** the youth coach: extra development for players up to 21 */
@@ -482,6 +613,19 @@ module.exports = function activate(ctx) {
     return next(player, delta < 0 ? delta * (1 - e.cushion) : delta * (1 + e.boost), ...rest);
   });
 
+  // mental coach: a lost series costs form less often (the game calls applyFormLoss per player after a defeat)
+  hook("around", "league:applyFormLoss", (next, state, player, ...rest) => {
+    const e = state && player && player.teamId === state.userTeamId ? effect(state, "mental_coach") : null;
+    if (e && e.form > 0 && ctx.career.rand(`staff:form:${state.currentDate}:${player.id}`)() < e.form) return undefined;
+    return next(state, player, ...rest);
+  });
+
+  // playstyle coach: after every series the game settles (played or simulated)
+  hook("after", "league:applySeriesResult", (_r, args) => {
+    const [state, ids, won] = args;
+    if (state && isManager(state)) styleSeries(state, ids, !!won);
+  });
+
   // physio: injuries and illness of the own players are shorter (before the game writes dates and news)
   hook("around", "league:startAbsence", (next, state, rand, player, reason, days, ...rest) => {
     const cat = (reason && reason.cat) || "injury";
@@ -510,6 +654,44 @@ module.exports = function activate(ctx) {
     return gained + extra;
   });
 
+  // media trainer: players are ready for the next media job sooner
+  hook("after", "league:mediaRestDays", (days, args) => {
+    const e = effect(args[0], "media_trainer");
+    if (!e || !e.rest || typeof days !== "number") return;
+    return Math.max(1, days - e.rest);
+  });
+
+  // financial director: a new negotiation starts from a lower demand (transfers, renewals, free agents)
+  hook("around", "league:contractInfo", (next, state, kind, id, ...rest) => {
+    const e = state ? effect(state, "financial_director") : null;
+    const keyFn = fn("negotiationKey");
+    let had = true;
+    if (e && keyFn) {
+      try {
+        const key = keyFn(state, kind, id);
+        had = !!(state.negotiations && key != null && state.negotiations[key]);
+      } catch (err) {
+        had = true;
+      }
+    }
+    const result = next(state, kind, id, ...rest);
+    if (!e || had || !result || result.error || !result.neg || typeof result.neg.demand !== "number" || result.neg.staffCut != null) return result;
+    const round = fn("roundWage");
+    const lower = result.neg.demand * (1 - e.cut);
+    result.neg.demand = round ? round(state, lower) : Math.round(lower);
+    result.neg.staffCut = e.cut;
+    result.demand = result.neg.demand;
+    return result;
+  });
+  // financial director: content creators ask for less too
+  hook("after", "league:creatorDemand", (demand, args) => {
+    const state = args[0];
+    const e = state ? effect(state, "financial_director") : null;
+    if (!e || typeof demand !== "number" || !(demand > 0)) return;
+    const lower = demand * (1 - e.cut);
+    return isReal(state) ? Math.max(50, Math.round(lower / 50) * 50) : Math.max(500, Math.round(lower / 500) * 500);
+  });
+
   // engineer: the headquarters costs less (buyFacility and facilityBoard ask facilityUpgradeCost)
   {
     hook("after", "league:facilityUpgradeCost", (cost, args) => {
@@ -520,9 +702,16 @@ module.exports = function activate(ctx) {
   }
 
   // the game hires three scouts when a manager has no staff at all; not after the player fired them
+  // small start: a manager career that gets its first staff from the game keeps one scout, not three
   hook("around", "engine:seedStaff", (next, state, ...rest) => {
     if (isManager(state) && ctx.store.has(state) && store.get(state).managed && setting("keepEmpty", state) && !members(state).length) return undefined;
-    return next(state, ...rest);
+    const empty = isManager(state) && !members(state).length;
+    const out = next(state, ...rest);
+    if (empty && setting("smallStart", state)) {
+      const scouts = members(state, "scout");
+      if (scouts.length > 1) state.staff = staffList(state).filter((m) => m.role !== "scout" || m === scouts[0]);
+    }
+    return out;
   });
 
   // ------------------------------------------------------------------ the service for other plugins
@@ -621,6 +810,13 @@ module.exports = function activate(ctx) {
       autoTrain: !!data.autoTrain,
       autoFill: data.autoFill !== false,
       cooldown: cooldown(state) || Number(lg("TRAIN_COOLDOWN_DAYS")) || 7,
+      styles: Object.entries(styleNames()).map(([key, name]) => ({ key, name: String(name) })),
+      styleFocus: String(data.styleFocus || "bruiser"),
+      stylesOn: !!playerBots() && stylesOn(state),
+      styleCount: (() => {
+        const focus = String(data.styleFocus || "bruiser");
+        return (team ? team.playerIds || [] : []).map((id) => stylesOf(playerOf(state, id))).filter((st) => st && (st.main === focus || st.extra.includes(focus))).length;
+      })(),
       roles,
       others: hired.filter((m) => !known.has(m.role)).map((m) => ({ id: m.id, name: m.name, role: String(m.role || "?"), wage: Number(m.wage) || 0 })),
     };
@@ -650,8 +846,19 @@ module.exports = function activate(ctx) {
     })
   );
 
+  ctx.actions.register(
+    "styleFocus",
+    guard((state, p) => {
+      if (!isManager(state)) return { ok: false };
+      const key = String(p.style || "");
+      if (!Object.prototype.hasOwnProperty.call(styleNames(), key)) return { ok: false, error: say(R.L("Unbekannter Spielstil.", "Unknown playstyle.")) };
+      store.get(state).styleFocus = key;
+      return { ok: true, style: key };
+    })
+  );
+
   // for tests and other code in this plugin
-  return { api, hire, fire, tick, youthWeek, autoTrain, view, wageFor, feeFor };
+  return { api, hire, fire, tick, youthWeek, autoTrain, view, wageFor, feeFor, styleSeries };
 };
 
 function clamp(v, lo, hi) {

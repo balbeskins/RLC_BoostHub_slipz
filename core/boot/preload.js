@@ -25,6 +25,16 @@ if (/\/renderer\/index\.html(\?|#|$)/.test(String(location.href).replace(/\\/g, 
   }
 }
 
+// The game's training loading window (over the game while Rocket League starts): the plugins' styles for it
+if (/\/renderer\/drill-loading\.html(\?|#|$)/.test(String(location.href).replace(/\\/g, "/"))) {
+  try {
+    const css = ipcRenderer.sendSync("rlccore:drill-style");
+    if (css) webFrame.insertCSS(String(css));
+  } catch (e) {
+    console.error("[rlc-core] training window styles failed", e);
+  }
+}
+
 contextBridge.exposeInMainWorld("RLCBridge", {
   version: 1,
   /** Ask the core (or a plugin) for something: invoke("core", "overview") */

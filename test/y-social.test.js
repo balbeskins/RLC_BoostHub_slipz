@@ -672,6 +672,7 @@ test("y-social window: the home card is a shortcut (badge = open mentions), Antw
     ui: { addStyle() {}, addHomeCard: (d) => (card = d), notify() {}, choice: async () => null, select: (id) => calls.selected.push(id), isOpen: false, close() {}, toast() {}, update() {}, refresh() {} },
     settings: { get: () => undefined },
     on() {},
+    events: { on() {}, emit() {} },
     invoke: async (a, p) => (calls.invoked.push(a), { ok: false, error: "gone" }),
     log: { warn() {}, info() {}, error() {} },
   };

@@ -72,15 +72,46 @@ const ROLES = [
     max: 1,
     wage: 1,
     hq: [0, 3, 5],
-    summary: L("Fängt Rückschläge bei der Moral auf und verstärkt gute Stimmung im Team.", "Cushions morale setbacks and strengthens a good mood in the team."),
+    summary: L(
+      "Fängt Rückschläge bei der Moral auf, verstärkt gute Stimmung im Team und sorgt dafür, dass eine verlorene Serie nicht so oft auf die Form schlägt.",
+      "Cushions morale setbacks, strengthens a good mood in the team and keeps a lost series from hurting form as often."
+    ),
     tiers: [
-      { cushion: 0.15, boost: 0.05 },
-      { cushion: 0.25, boost: 0.1 },
-      { cushion: 0.35, boost: 0.15 },
+      { cushion: 0.15, boost: 0.05, form: 0.1 },
+      { cushion: 0.25, boost: 0.1, form: 0.2 },
+      { cushion: 0.35, boost: 0.15, form: 0.3 },
     ],
-    scaled: ["cushion", "boost"],
-    limits: { cushion: 0.6, boost: 0.4 },
-    text: (e) => L(`Moral-Verluste −${pct(e.cushion)} · Moral-Gewinne +${pct(e.boost)}`, `Morale losses −${pct(e.cushion)} · morale gains +${pct(e.boost)}`),
+    scaled: ["cushion", "boost", "form"],
+    limits: { cushion: 0.6, boost: 0.4, form: 0.6 },
+    text: (e) =>
+      L(
+        `Moral-Verluste −${pct(e.cushion)} · Moral-Gewinne +${pct(e.boost)} · Formverlust nach Niederlagen −${pct(e.form)}`,
+        `Morale losses −${pct(e.cushion)} · morale gains +${pct(e.boost)} · form loss after defeats −${pct(e.form)}`
+      ),
+  },
+  {
+    key: "playstyle_coach",
+    name: L("Spielstil-Coach", "Playstyle coach"),
+    icon: "play",
+    max: 1,
+    wage: 1.1,
+    hq: [0, 3, 4],
+    summary: L(
+      "Arbeitet mit den Spielern, deren Spielstil zu seinem Schwerpunkt passt (Haupt- oder Nebenstil). Nach jeder Serie, in der sie gespielt haben, können sie sich verbessern, nach einem Sieg doppelt so oft wie nach einer Niederlage.",
+      "Works with the players whose playstyle matches his focus (main or extra style). After every series they played in they can improve, twice as often after a win as after a defeat."
+    ),
+    tiers: [
+      { chance: 0.25, gain: 0.05 },
+      { chance: 0.35, gain: 0.07 },
+      { chance: 0.45, gain: 0.1 },
+    ],
+    scaled: ["chance"],
+    limits: { chance: 0.8 },
+    text: (e) =>
+      L(
+        `Passender Spielstil: ${pct(e.chance)} Chance pro gewonnener Serie auf +${e.gain.toFixed(2)}, halb so viel nach einer Niederlage`,
+        `Matching playstyle: ${pct(e.chance)} chance per series won of +${e.gain.toFixed(2)}, half after a defeat`
+      ),
   },
   {
     key: "physio",
@@ -102,15 +133,22 @@ const ROLES = [
     max: 1,
     wage: 1,
     hq: [0, 1, 3],
-    summary: L("Macht den Club für Sponsoren attraktiver und lässt die Follower deiner Spieler schneller wachsen.", "Makes the club more attractive to sponsors and grows your players' followers faster."),
+    summary: L(
+      "Macht den Club für Sponsoren attraktiver, lässt die Follower deiner Spieler schneller wachsen und bringt sie nach einem Medienjob früher wieder für den nächsten in Frage.",
+      "Makes the club more attractive to sponsors, grows your players' followers faster and gets them ready for the next media job sooner."
+    ),
     tiers: [
-      { sponsor: 0.08, followers: 0.1 },
-      { sponsor: 0.15, followers: 0.2 },
-      { sponsor: 0.25, followers: 0.3 },
+      { sponsor: 0.08, followers: 0.1, rest: 1 },
+      { sponsor: 0.15, followers: 0.2, rest: 2 },
+      { sponsor: 0.25, followers: 0.3, rest: 3 },
     ],
     scaled: ["sponsor", "followers"],
     limits: { sponsor: 0.5, followers: 0.6 },
-    text: (e) => L(`Sponsoren +${pct(e.sponsor)} · Follower-Wachstum +${pct(e.followers)}`, `Sponsors +${pct(e.sponsor)} · follower growth +${pct(e.followers)}`),
+    text: (e) =>
+      L(
+        `Sponsoren +${pct(e.sponsor)} · Follower-Wachstum +${pct(e.followers)} · Pause nach Medienjobs −${e.rest} ${e.rest === 1 ? "Tag" : "Tage"}`,
+        `Sponsors +${pct(e.sponsor)} · follower growth +${pct(e.followers)} · rest after media jobs −${e.rest} day${e.rest === 1 ? "" : "s"}`
+      ),
   },
   {
     key: "engineer",
@@ -127,6 +165,50 @@ const ROLES = [
     scaled: ["discount"],
     limits: { discount: 0.5 },
     text: (e) => L(`Bau- und Ausbaukosten −${pct(e.discount)}`, `Building and upgrade costs −${pct(e.discount)}`),
+  },
+  {
+    key: "financial_director",
+    name: L("Finanzdirektor", "Financial director"),
+    icon: "coin",
+    max: 1,
+    wage: 1.1,
+    hq: [0, 0, 0],
+    summary: L(
+      "Verhandelt die Löhne herunter: Spieler verlangen bei Transfers, Verlängerungen und als Free Agents weniger, Content Creator ebenso. Ab Stufe II schickt er jeden Monat einen Finanzbericht. Braucht kein HQ.",
+      "Talks wages down: players ask for less in transfers, renewals and as free agents, and so do content creators. From tier II he sends a finance report every month. Needs no HQ."
+    ),
+    tiers: [
+      { cut: 0.05, report: false },
+      { cut: 0.1, report: true },
+      { cut: 0.15, report: true },
+    ],
+    scaled: ["cut"],
+    limits: { cut: 0.3 },
+    text: (e) =>
+      L(`Lohnforderungen −${pct(e.cut)}${e.report ? " · Finanzbericht jeden Monat" : ""}`, `Wage demands −${pct(e.cut)}${e.report ? " · monthly finance report" : ""}`),
+  },
+  {
+    key: "data_analyst",
+    name: L("Datenanalyst", "Data analyst"),
+    icon: "chart",
+    max: 1,
+    wage: 1,
+    hq: [0, 0, 0],
+    summary: L(
+      "Wertet deine Spiele aus: jeden Monat ein Bericht mit Resultaten, besten Spielern und Baustellen. Ab Stufe II eine Gegner-Analyse vor jeder Serie, ab Stufe III mit Direktvergleich und den Spielstilen des Gegners. Braucht kein HQ.",
+      "Breaks down your games: every month a report with results, best players and things to watch. From tier II a scouting report before every series, from tier III with the head-to-head and the opponents' playstyles. Needs no HQ."
+    ),
+    tiers: [
+      { monthly: true, preview: false, deep: false },
+      { monthly: true, preview: true, deep: false },
+      { monthly: true, preview: true, deep: true },
+    ],
+    text: (e) =>
+      e.deep
+        ? L("Monatsbericht · Gegner-Analyse mit Direktvergleich und Spielstilen", "Monthly report · opponent report with head-to-head and playstyles")
+        : e.preview
+          ? L("Monatsbericht · Gegner-Analyse vor jeder Serie", "Monthly report · opponent report before every series")
+          : L("Monatsbericht mit Resultaten, besten Spielern und Baustellen", "Monthly report with results, best players and things to watch"),
   },
   {
     key: "youth_coach",
@@ -174,6 +256,31 @@ const ROLES = [
       L(
         `${e.capacity} ${e.capacity === 1 ? "Leihe" : "Leihen"} gleichzeitig · ${pct(e.chance)} Chance pro Spiel auf +${e.gain.toFixed(2)}`,
         `${e.capacity} loan${e.capacity === 1 ? "" : "s"} at once · ${pct(e.chance)} chance per game of +${e.gain.toFixed(2)}`
+      ),
+  },
+  {
+    // read by the Social Hub (creator-hub): what it posts, the reach and the calm are applied there
+    key: "social_media",
+    name: L("Social-Media-Manager", "Social media manager"),
+    icon: "globe",
+    max: 1,
+    wage: 0.9,
+    hq: [0, 1, 3],
+    summary: L(
+      "Postet für den Club auf Y: Ergebnisse, Titel und Meilensteine, ab Stufe II auch neue Videos und Streams. Lässt die Kanäle des Clubs schneller wachsen und beruhigt ab Stufe III die Fans nach Niederlagen.",
+      "Posts for the club on Y: results, titles and milestones, from tier II also new videos and streams. Grows the club's channels faster and from tier III calms the fans after defeats."
+    ),
+    tiers: [
+      { reach: 0.05, announce: false, calm: false },
+      { reach: 0.1, announce: true, calm: false },
+      { reach: 0.18, announce: true, calm: true },
+    ],
+    scaled: ["reach"],
+    limits: { reach: 0.4 },
+    text: (e) =>
+      L(
+        `Postet Ergebnisse und Titel · Kanäle +${pct(e.reach)}${e.announce ? " · kündigt Videos und Streams an" : ""}${e.calm ? " · beruhigt die Fans" : ""}`,
+        `Posts results and titles · channels +${pct(e.reach)}${e.announce ? " · announces videos and streams" : ""}${e.calm ? " · calms the fans" : ""}`
       ),
   },
 ];

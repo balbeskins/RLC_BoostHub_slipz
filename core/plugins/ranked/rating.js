@@ -51,7 +51,7 @@ const RULES = {
   resetKeep: 0.8, // above the anchor, 80 % of the distance stays
   resetAnchor: { team: 1435, solo: 1110 },
   minMmr: 0,
-  maxMmr: 3200,
+  maxMmr: 3600,
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -164,10 +164,73 @@ function teamGame(a, b, aWon, mode, opts = {}) {
   };
 }
 
+// ------------------------------------------------------------------ the top of the ladder like the real game
+
+/**
+ * The ranked world grows one shape for 2v2 and 3v3, the real game's ladders do not (Season 24, end of 2026):
+ *  - 2v2 is higher and wider at the top: #1 about 2,680-2,730, #10 2,537, #50 2,410, #100 about 2,320, SSL 1,861.
+ *  - 3v3 is narrow: #1 about 2,050-2,120, #2 2,039, SSL 1,868 and only a few hundred players above it.
+ *  - 1v1 already fits (real #1 1,808-1,836, #2 1,787; ours about 1,820-1,850): no map.
+ * With the setting "Top of the world: like Rocket League" a mode's top goes along its map (compact MMR -> the real
+ * game's MMR at the same rank); below the first point nothing changes.
+ * The stored skills (ceilings, the pros' ratings) and everything that measures strength or counts players (the
+ * bots' rating, the population curve, the soft reset) stay on the compact scale: stretch and unstretch convert.
+ */
+const STRETCH = {
+  2: [
+    [1860, 1860],
+    [1900, 1939],
+    [2000, 2137],
+    [2100, 2314],
+    [2200, 2446],
+    [2300, 2593],
+    [2400, 2730],
+    [2600, 2950],
+    [3200, 3550],
+  ],
+  3: [
+    [1650, 1650],
+    [1760, 1740],
+    [1866, 1815],
+    [2012, 1885],
+    [2077, 1922],
+    [2137, 1958],
+    [2240, 2010],
+    [2300, 2038],
+    [2360, 2085],
+    [3200, 2700],
+  ],
+};
+function mapAlong(pts, x, from, to) {
+  const v = num(x, 0);
+  if (v <= pts[0][from]) return v;
+  for (let i = 1; i < pts.length; i++) {
+    if (v <= pts[i][from]) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      return a[to] + ((v - a[from]) / (b[from] - a[from])) * (b[to] - a[to]);
+    }
+  }
+  const a = pts[pts.length - 2];
+  const b = pts[pts.length - 1];
+  return b[to] + ((v - b[from]) * (b[to] - a[to])) / (b[from] - a[from]);
+}
+const stretches = (mode, top) => top === "real" && !!STRETCH[Number(mode)];
+/** compact MMR -> the world's MMR (top "real": the mode's map, 2v2 higher, 3v3 narrower; else as it is) */
+function stretch(mmr, mode, top = "real") {
+  return stretches(mode, top) ? Math.round(mapAlong(STRETCH[Number(mode)], mmr, 0, 1)) : num(mmr, 0);
+}
+/** the world's MMR -> compact MMR (the other way round) */
+function unstretch(mmr, mode, top = "real") {
+  return stretches(mode, top) ? Math.round(mapAlong(STRETCH[Number(mode)], mmr, 1, 0)) : num(mmr, 0);
+}
+
 // ------------------------------------------------------------------ seasons
 
-/** the soft reset at a season start: above the anchor the distance shrinks, below nothing changes */
-function softReset(mmr, mode) {
+/** the soft reset at a season start: above the anchor the distance shrinks, below nothing changes (`top`: the
+ *  world's top, see stretch: the reset is done on the compact scale) */
+function softReset(mmr, mode, top) {
+  if (stretches(mode, top)) return stretch(softReset(unstretch(mmr, mode, top), mode), mode, top);
   const a = Number(mode) === 1 ? RULES.resetAnchor.solo : RULES.resetAnchor.team;
   const m = num(mmr, 0);
   if (m <= a) return Math.round(m);
@@ -240,9 +303,10 @@ function dropBelowTop(gap) {
  * like the best pros do there, and on an easier difficulty the user still meets "the best in the world", at his
  * level. No clamp below: the game's own bot scale has a floor, and points below 40 still make a bot weaker there.
  */
-function botRatingFor(mmr, mode, top) {
-  const t = top && Number.isFinite(top.mmr) && Number.isFinite(top.rating) ? top : { mmr: skillOfRating(92, mode), rating: 92 };
-  const gap = ((t.mmr - num(mmr, t.mmr)) * 18) / perPoint(mode);
+function botRatingFor(mmr, mode, top, worldTop = "compact") {
+  const t = top && Number.isFinite(top.mmr) && Number.isFinite(top.rating) ? top : { mmr: stretch(skillOfRating(92, mode), mode, worldTop), rating: 92 };
+  // measured on the compact scale: a stretched top plays exactly as strong as before
+  const gap = ((unstretch(t.mmr, mode, worldTop) - unstretch(num(mmr, t.mmr), mode, worldTop)) * 18) / perPoint(mode);
   const r = gap >= 0 ? t.rating - dropBelowTop(gap) : t.rating + Math.min(ABOVE_CAP, -gap / ABOVE_TOP);
   return Math.round(r * 10) / 10;
 }
@@ -343,6 +407,8 @@ function popAbove(mmr, mode) {
  * `share` scales the curve for a region (the world list is already the region's).
  */
 function position(mmr, sorted, mode, opts = {}) {
+  // the population curve is on the compact scale (opts.top: the world's top, see stretch)
+  const curve = (x) => popAbove(unstretch(x, mode, opts.top), mode);
   const dense = Math.max(1, Math.round(num(opts.dense, 300)));
   const share = clamp(num(opts.share, 1), 0.01, 1);
   const m = num(mmr, 0);
@@ -360,13 +426,16 @@ function position(mmr, sorted, mode, opts = {}) {
   const n = Math.min(dense, sorted.length);
   if (rank <= n || !n) return rank;
   const edge = sorted[n - 1];
-  const scale = popAbove(edge, mode) * share;
+  const scale = curve(edge) * share;
   if (!(scale > 0)) return rank;
-  const est = Math.round((n * popAbove(m, mode) * share) / scale);
+  const est = Math.round((n * curve(m) * share) / scale);
   return Math.max(rank, est);
 }
 
 module.exports = {
+  STRETCH,
+  stretch,
+  unstretch,
   perPoint,
   botRatingFor,
   dropBelowTop,

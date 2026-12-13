@@ -125,8 +125,10 @@ class Input {
     }
     const action = KEYS[e.key];
     if (!action || e.ctrlKey || e.altKey || e.metaKey) return;
-    // letters, digits and arrows belong to text fields
-    if (isTyping(e.target) && action !== "back") return;
+    // letters, digits and arrows belong to text fields (inside the core's shadow DOM e.target is only its host:
+    // the field itself is the first thing on the event's path)
+    const typedIn = (typeof e.composedPath === "function" && e.composedPath()[0]) || e.target;
+    if ((isTyping(typedIn) || isTyping(e.target)) && action !== "back") return;
     this.setMode("keyboard");
     this.setPointer(false);
     if (action === "prevTab") {
@@ -255,6 +257,8 @@ function padType(id) {
 
 function isTyping(el) {
   if (!el || !el.tagName) return false;
+  // a shadow host whose focused element is a text field (a page of the core)
+  if (el.shadowRoot && el.shadowRoot.activeElement && el.shadowRoot.activeElement !== el) return isTyping(el.shadowRoot.activeElement);
   if (el.isContentEditable) return true;
   if (el.tagName === "TEXTAREA") return true;
   return el.tagName === "INPUT" && !/^(checkbox|radio|range|button|submit|color)$/i.test(el.type);

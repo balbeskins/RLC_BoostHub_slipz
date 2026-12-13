@@ -47,6 +47,8 @@ export interface SettingDef {
   hidden?: boolean;
   /** an API key or similar: a password field, and the window only learns whether it is set */
   secret?: boolean;
+  /** another plugin's setting overrides this one: the row is dimmed, with `note` beside it, while it is `is` (default true) */
+  lockedBy?: { plugin: string; key: string; is?: any; whenValue?: any; note?: string | Record<string, string> };
   /** type "action": the action the button calls (ctx.actions.register), default: the key */
   action?: string;
   /** type "action": the button's label (default "Run") */
@@ -82,6 +84,8 @@ export interface PluginManifest {
   renderer?: string | string[];
   /** CSS files for the game window (global: prefix every class with your plugin's own short prefix) */
   styles?: string | string[];
+  /** CSS for the game's training loading window (drill-loading.html) */
+  drillStyles?: string | string[];
   /** plugins that must be active first, with version ranges */
   dependsOn?: Record<string, string>;
   /** plugins that must not run together with this one */
@@ -407,6 +411,12 @@ export interface TabDef {
   /** a tab that drives something else (a screen of the game) instead of render */
   activate?: () => void;
   isActive?: () => boolean;
+  /**
+   * Tab ids this tab stands in for while it is visible (e.g. "hub.socials"): they leave the tab row, this one sits
+   * where the first of them sat, shows their badge when it has none and is active while their game screen is on.
+   * select() still reaches them.
+   */
+  replaces?: string | string[];
 }
 
 export interface HomeCardDef {
@@ -562,6 +572,8 @@ export interface WindowUi {
   addPage(def: TabDef): Off;
   addHomeCard(def: HomeCardDef): Off;
   addHeaderItem(def: { id: string; order?: number; separator?: boolean; render(): Node | null }): Off;
+  /** a badge on the avatar at the top right; the first one (by order) that gives something is drawn */
+  addAvatarBadge(def: { id: string; order?: number; render(): { text: string; tone?: "live" | "info"; title?: string } | null }): Off;
   addMenuItem(def: { id: string; title: Text; icon?: string; order?: number; danger?: boolean; visible?: () => boolean; run(): void }): Off;
   setContextHints(source: string, list: { action: "aux" | "aux2"; label: Text; key?: string; run(): void }[]): void;
   /**
@@ -625,6 +637,11 @@ export interface WindowFocus {
   pushModal(el: Element): Off;
   /** fn(el) runs when keys or a pad select something */
   onMark(fn: (el: Element) => void): Off;
+  /**
+   * Where a screen starts for the controller: when it opens and nothing on it is selected, the first thing
+   * matching the selector is picked (newer rules first). On your own pages data-focus-default does the same.
+   */
+  preferStart(selector: string): Off;
 }
 
 /** What a plugin's window file (ui.js) gets: module.exports = function activate(ctx) { ... } */

@@ -17,6 +17,7 @@ const { normalise } = require("./settings");
  *   "main": "main.js",                       game logic (main process)
  *   "renderer": ["ui.js"],                   screens (game window), run in this order
  *   "styles": ["style.css"],                 CSS for the game window
+ *   "drillStyles": ["drill.css"],            CSS for the game's training loading window (drill-loading.html)
  *   "dependsOn": { "other-plugin": "^1.0.0" },
  *   "conflicts": ["some-plugin"],
  *   "provides": ["ratings"],                 capabilities it owns (only one plugin per capability)
@@ -78,7 +79,8 @@ function validateManifest(raw) {
   if (m.main !== undefined && typeof m.main !== "string") errors.push(`"main" must be a file name`);
   m.renderer = toList(m.renderer, "renderer", errors);
   m.styles = toList(m.styles, "styles", errors);
-  for (const f of [m.main, ...m.renderer, ...m.styles].filter(Boolean)) {
+  m.drillStyles = toList(m.drillStyles, "drillStyles", errors);
+  for (const f of [m.main, ...m.renderer, ...m.styles, ...m.drillStyles].filter(Boolean)) {
     if (/(^|[\\/])\.\.([\\/]|$)/.test(f) || /^[a-zA-Z]:|^[\\/]/.test(f)) errors.push(`"${f}": files must be inside the plugin folder`);
   }
 

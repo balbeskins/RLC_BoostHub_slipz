@@ -1,7 +1,7 @@
 {
   "id": "career-ui",
   "name": "Karriere-Ansicht",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": {
     "de": "Das Karriere-Menü im Look von BoostHub: Spieler-Badge, Bereiche, neue Startseite und Controller-Steuerung für jeden Bildschirm.",
     "en": "The career menu in the BoostHub look: player badge, sections, home dashboard, controller support for every screen."
@@ -37,7 +37,11 @@
   ],
   "styles": [
     "skin.css",
-    "chat.css"
+    "chat.css",
+    "drill.css"
+  ],
+  "drillStyles": [
+    "drill.css"
   ],
   "provides": [
     "career-menu"

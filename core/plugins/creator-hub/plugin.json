@@ -1,0 +1,347 @@
+{
+  "id": "creator-hub",
+  "name": "Social Hub",
+  "version": "0.5.0",
+  "description": {
+    "de": "Alle Kanäle an einem Ort: Y, YouTube und Twitch mit eigenen Zahlen, deine Profilkarte und eine Rangliste der Spieler, Clubs und Creator mit der grössten Reichweite. Auf YouTube lädst du Videos zu dem hoch, was in deiner Karriere passiert. Ersetzt die Socials-Seite des Spiels.",
+    "en": "All channels in one place: Y, YouTube and Twitch with their own numbers, your profile card and a ranking of the players, clubs and creators with the biggest reach. On YouTube you upload videos about what happens in your career. Replaces the game's Socials page."
+  },
+  "features": [
+    {
+      "de": "Neue Socials-Seite aus Karten: Kanal, Profil und Rangliste, jede lässt sich gross öffnen",
+      "en": "A new Socials page made of cards: channel, profile and ranking, each opens big"
+    },
+    {
+      "de": "Y, YouTube und Twitch nebeneinander, wechseln mit L1/R1",
+      "en": "Y, YouTube and Twitch side by side, switch with L1/R1"
+    },
+    {
+      "de": "YouTube-Videos aus Vorlagen: deine letzten Games, Champion-Run, MVP-Highlights, Tutorial, Rivale, Ranked, Event-Vlog, Settings, Q&A oder ein eigener Titel; jede Vorlage braucht etwas, das wirklich passiert ist",
+      "en": "YouTube videos from presets: your latest games, champion run, MVP highlights, tutorial, rival, ranked, event vlog, settings, Q&A or your own title; each preset needs something that really happened"
+    },
+    {
+      "de": "Thumbnails mit deinem Gesicht in der Mitte; Aufrufe, Likes, Kommentare und neue Abos kommen Tag für Tag; Kommentare nur unter deinen eigenen Videos",
+      "en": "Thumbnails with your face in the middle; views, likes, comments and new subscribers come in day by day; comments only under your own videos"
+    },
+    {
+      "de": "Ein Video pro Tag, auf Y ankündbar; am Monatsanfang zahlt YouTube die Aufrufe aus (3 $ pro 1000)",
+      "en": "One video a day, can be announced on Y; at the start of a month YouTube pays for the views ($3 per 1000)"
+    },
+    {
+      "de": "Deine Abos und Twitch-Follower wachsen mit deinen Y-Followern mit",
+      "en": "Your subscribers and Twitch followers grow with your Y followers"
+    },
+    {
+      "de": "Alle Kanäle: Spieler, Clubs und Creator nach Reichweite auf allen drei Plattformen",
+      "en": "All channels: players, clubs and creators by their reach on all three platforms"
+    },
+    {
+      "de": "In der Spieler- und in der Manager-Karriere (dort mit den Kanälen des Clubs)",
+      "en": "In player and manager careers (there with the club's channels)"
+    },
+    {
+      "de": "Twitch: live gehen vor deinen Spielen; eine Streamer-Ansicht mit Chat, der auf jedes Spiel reagiert (Tore, 0:10, Comeback, Verlängerung), Zuschauer, Follower, Abos und Raids",
+      "en": "Twitch: go live before your games; a streamer view with a chat that reacts to every game (goals, 0:10, comeback, overtime), viewers, followers, subs and raids"
+    },
+    {
+      "de": "LIVE-Anzeige oben im Hub, solange du streamst; Abos und Werbung zahlen jeden Monat aus",
+      "en": "A LIVE badge at the top of the hub while you stream; subs and ads pay out every month"
+    },
+    {
+      "de": "Social-Media-Manager: postet Ergebnisse, Titel, MVPs und Meilensteine für dich oder den Club, kündigt Videos und Streams an und lässt die Kanäle schneller wachsen; im Spieler-Modus im Social Hub angestellt, im Manager-Modus im Staff",
+      "en": "Social media manager: posts results, titles, MVPs and milestones for you or the club, announces videos and streams and grows the channels faster; hired in the Social Hub in a player career, in the staff in a manager career"
+    },
+    {
+      "de": "LIVE in Rocket League: rotes LIVE, Zuschauer und Chat im Spiel, der Chat reagiert in Karriere-Spielen sofort auf jedes Tor; Stelle, Grösse, Zeilen und mehr einstellbar",
+      "en": "LIVE in Rocket League: a red LIVE, the viewers and the chat in the game; in career matches the chat reacts to every goal as it happens; spot, size, lines and more can be set"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "provides": [
+    "creator-hub"
+  ],
+  "dependsOn": {
+    "career-ui": "*"
+  },
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "replaceSocials",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Neue Socials-Seite",
+        "en": "New Socials page"
+      },
+      "description": {
+        "de": "Aus: die Socials-Seite des Spiels wie bisher.",
+        "en": "Off: the game's own Socials page as before."
+      }
+    },
+    {
+      "key": "income",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "label": {
+        "de": "Einnahmen aus YouTube und Twitch",
+        "en": "YouTube and Twitch income"
+      },
+      "description": {
+        "de": "Am Monatsanfang zahlen YouTube (Aufrufe) und Twitch (Abos, Werbung) aus, aufs Konto oder ins Clubbudget. Aus: Videos und Streams bringen nur Follower und Abos.",
+        "en": "At the start of a month YouTube (views) and Twitch (subs, ads) pay out, into your wallet or the club budget. Off: videos and streams only bring followers and subscribers."
+      }
+    },
+    {
+      "key": "overlay",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "LIVE-Anzeige im Spiel",
+        "en": "LIVE overlay in the game"
+      },
+      "description": {
+        "de": "Solange du auf Twitch streamst, zeigt Rocket League ein rotes LIVE, deine Zuschauer und den Chat. In deinen Karriere-Spielen reagiert der Chat sofort auf jedes Tor. Braucht das BakkesMod-Plugin (Editor in Rocket League); nie in Online-Spielen.",
+        "en": "While you stream on Twitch, Rocket League shows a red LIVE, your viewers and the chat. In your career matches the chat reacts to every goal as it happens. Needs the BakkesMod plugin (editor in Rocket League); never in online matches."
+      }
+    },
+    {
+      "key": "overlayPosition",
+      "type": "select",
+      "default": "top-left",
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Wo",
+        "en": "Where"
+      },
+      "description": {
+        "de": "Die Stelle auf dem Bildschirm. Gilt sofort.",
+        "en": "The spot on the screen. Applies at once."
+      },
+      "options": [
+        {
+          "value": "top-left",
+          "label": {
+            "de": "Oben links",
+            "en": "Top left"
+          }
+        },
+        {
+          "value": "top-center",
+          "label": {
+            "de": "Oben Mitte (unter der Anzeigetafel)",
+            "en": "Top centre (under the scoreboard)"
+          }
+        },
+        {
+          "value": "top-right",
+          "label": {
+            "de": "Oben rechts",
+            "en": "Top right"
+          }
+        },
+        {
+          "value": "middle-left",
+          "label": {
+            "de": "Mitte links",
+            "en": "Middle left"
+          }
+        },
+        {
+          "value": "middle-right",
+          "label": {
+            "de": "Mitte rechts",
+            "en": "Middle right"
+          }
+        },
+        {
+          "value": "bottom-left",
+          "label": {
+            "de": "Unten links",
+            "en": "Bottom left"
+          }
+        },
+        {
+          "value": "bottom-center",
+          "label": {
+            "de": "Unten Mitte",
+            "en": "Bottom centre"
+          }
+        },
+        {
+          "value": "bottom-right",
+          "label": {
+            "de": "Unten rechts (über dem Boost)",
+            "en": "Bottom right (above the boost)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "overlaySize",
+      "type": "select",
+      "default": "medium",
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Grösse",
+        "en": "Size"
+      },
+      "options": [
+        {
+          "value": "small",
+          "label": {
+            "de": "Klein",
+            "en": "Small"
+          }
+        },
+        {
+          "value": "medium",
+          "label": {
+            "de": "Mittel",
+            "en": "Medium"
+          }
+        },
+        {
+          "value": "large",
+          "label": {
+            "de": "Gross",
+            "en": "Large"
+          }
+        }
+      ]
+    },
+    {
+      "key": "overlayWhere",
+      "type": "select",
+      "default": "all",
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Wann",
+        "en": "When"
+      },
+      "options": [
+        {
+          "value": "all",
+          "label": {
+            "de": "In Karriere-Spielen, Freeplay und Training",
+            "en": "In career matches, freeplay and training"
+          }
+        },
+        {
+          "value": "matches",
+          "label": {
+            "de": "Nur in Karriere-Spielen",
+            "en": "Only in career matches"
+          }
+        }
+      ]
+    },
+    {
+      "key": "overlayViewers",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Zuschauerzahl zeigen",
+        "en": "Show the viewers"
+      }
+    },
+    {
+      "key": "overlayTitle",
+      "type": "boolean",
+      "default": false,
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Titel des Streams zeigen",
+        "en": "Show the stream title"
+      }
+    },
+    {
+      "key": "overlayChat",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Chat zeigen",
+        "en": "Show the chat"
+      },
+      "description": {
+        "de": "Aus: nur LIVE und die Zuschauer.",
+        "en": "Off: only LIVE and the viewers."
+      }
+    },
+    {
+      "key": "overlayLines",
+      "type": "number",
+      "min": 2,
+      "max": 10,
+      "step": 1,
+      "default": 5,
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Chat-Zeilen",
+        "en": "Chat lines"
+      },
+      "description": {
+        "de": "Wie viele Zeilen höchstens gleichzeitig zu sehen sind.",
+        "en": "How many lines show at most at once."
+      }
+    },
+    {
+      "key": "overlaySeconds",
+      "type": "number",
+      "min": 5,
+      "max": 60,
+      "step": 5,
+      "default": 15,
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Zeilen bleiben (Sekunden)",
+        "en": "Lines stay (seconds)"
+      },
+      "description": {
+        "de": "Danach blendet eine Chat-Zeile aus.",
+        "en": "Then a chat line fades out."
+      }
+    }
+  ]
+}

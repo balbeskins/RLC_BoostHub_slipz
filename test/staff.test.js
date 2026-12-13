@@ -155,6 +155,28 @@ function makeLeague(get) {
       for (const p of s.players) p.age += 1;
       return "season";
     },
+    // a series is settled: form up for the winners, applyFormLoss (an inner call) for the losers
+    applySeriesResult: (s, ids, won) => {
+      for (const id of ids) {
+        const p = L.playerById(s, id);
+        if (won) p.form = Math.min(5, (p.form || 0) + 1);
+        else L.applyFormLoss(s, p);
+      }
+    },
+    applyFormLoss: (s, p) => {
+      p.form = Math.max(-5, (p.form || 0) - 1);
+    },
+    mediaRestDays: () => 7,
+    roundWage: (s, x) => (s.economy === "real" ? Math.round(x / 50) * 50 : Math.round(x / 500) * 500),
+    negotiationKey: (s, kind, id) => kind + ":" + id,
+    contractInfo: (s, kind, id) => {
+      s.negotiations = s.negotiations || {};
+      const key = L.negotiationKey(s, kind, id);
+      if (!s.negotiations[key]) s.negotiations[key] = { demand: 1000, attempts: 0 };
+      const neg = s.negotiations[key];
+      return { player: L.playerById(s, id), neg, key, demand: neg.demand };
+    },
+    creatorDemand: () => 2000,
   };
   // the engine exports the same functions (the core keeps the exported copy in step with "league:" hooks)
   const engine = {};
@@ -179,7 +201,16 @@ function boot(ids = ["staff"]) {
   });
   let state = makeState();
   const { L, engine } = makeLeague();
-  const scopes = { league: L, main: { engine, I18N: { getLanguage: () => "de" } } };
+  // the game's setup/player-bots.js: a player's playstyles (here from p.style / p.extra)
+  const playerBots = {
+    load: () => ({ playstyleNames: { bruiser: "Bruiser", technical: "Technical", trickster: "Trickster" } }),
+    playstyleFor: (p) => (p && p.style ? { main: p.style, plus: false, extra: p.extra || [] } : null),
+  };
+  const gameRequire = (m) => {
+    if (m === "./setup/player-bots") return playerBots;
+    throw new Error("not in the fake game: " + m);
+  };
+  const scopes = { league: L, main: { engine, I18N: { getLanguage: () => "de" }, require: gameRequire } };
   kernel.game = {
     state: () => state,
     careerType: (s) => (s ? (s.mode === "player" ? "player" : "manager") : null),
@@ -238,13 +269,16 @@ test("staff: plugin starts, provides the service and hooks the game", () => {
   assert.equal(rec.status, "active", rec.problems.join("; "));
   assert.ok(g.kernel.services.get("staff"));
   const hooked = g.kernel.hooks.list().filter((h) => h.handlers.some((x) => x.owner === "staff")).map((h) => h.id);
-  for (const id of ["league:processDailyEvents", "engine:startScouting", "league:adjustMorale", "league:startAbsence", "engine:runTraining", "league:facilityUpgradeCost"]) {
+  for (const id of ["league:processDailyEvents", "engine:startScouting", "league:adjustMorale", "league:startAbsence", "engine:runTraining", "league:facilityUpgradeCost", "league:applyFormLoss", "league:applySeriesResult", "league:mediaRestDays", "league:contractInfo", "league:creatorDemand"]) {
     assert.ok(hooked.includes(g.kernel.canonicalHook(id)), id);
   }
 });
 
 test("roles: tiers, strength and the older mod's tier words", () => {
-  assert.equal(R.ROLES.length, 8);
+  assert.equal(R.ROLES.length, 12);
+  assert.equal(R.effectOf("media_trainer", 3, 1.25).rest, 3, "whole days do not scale");
+  assert.equal(R.effectOf("financial_director", 2, 1).report, true);
+  assert.equal(R.effectOf("data_analyst", 1, 1).preview, false);
   assert.equal(R.effectOf("physio", 3, 1).shorten, 0.4);
   assert.equal(R.effectOf("physio", 3, 1.25).shorten, 0.5);
   assert.ok(Math.abs(R.effectOf("physio", 1, 0.75).shorten - 0.1125) < 0.001);
@@ -309,7 +343,7 @@ test("staff: firing, busy scouts and the game's scout seeding", async () => {
   g.engine.seedStaff(g.state);
   assert.equal(g.state.staff.length, 0);
   // an unknown role from an older mod can be fired too
-  g.state.staff.push({ id: 9, role: "data_analyst", name: "Old", wage: 500 });
+  g.state.staff.push({ id: 9, role: "kit_manager", name: "Old", wage: 500 });
   const view = await g.call("staff", "view");
   assert.equal(view.others.length, 1);
   assert.equal((await g.call("staff", "fire", { id: 9 })).ok, true);
@@ -444,7 +478,10 @@ test("staff view: roles, tiers and locks for the window", async () => {
   const g = boot();
   const v = await g.call("staff", "view");
   assert.equal(v.manager, true);
-  assert.equal(v.roles.length, 8);
+  assert.equal(v.roles.length, 12);
+  assert.ok(v.stylesOn);
+  assert.deepEqual(v.styles.map((s) => s.key), ["bruiser", "technical", "trickster"]);
+  assert.equal(v.styleFocus, "bruiser");
   const scout = v.roles.find((r) => r.key === "scout");
   assert.equal(scout.hired.length, 1);
   assert.equal(scout.tiers[1].locked, true);
@@ -452,6 +489,137 @@ test("staff view: roles, tiers and locks for the window", async () => {
   assert.ok(scout.tiers[2].fee > 0);
   assert.equal(typeof scout.tiers[0].effect.de, "string");
   assert.ok(!/ß/.test(JSON.stringify(v)), "Swiss German: no ß");
+});
+
+test("mental coach: a lost series costs form less often, other clubs as always", async () => {
+  const g = boot();
+  g.state.facility = { tier: 6 };
+  assert.equal((await g.call("staff", "hire", { role: "mental_coach", tier: 3 })).ok, true);
+  const p = g.state.players.find((x) => x.id === 2);
+  const foe = g.state.players.find((x) => x.id === 11);
+  let drops = 0;
+  let foeDrops = 0;
+  for (let i = 0; i < 200; i++) {
+    g.state.currentDate = day("2026-01-05", i);
+    p.form = 0;
+    foe.form = 0;
+    g.L.applySeriesResult(g.state, [2, 11], false);
+    if (p.form < 0) drops++;
+    if (foe.form < 0) foeDrops++;
+  }
+  assert.equal(foeDrops, 200);
+  assert.ok(drops > 100 && drops < 175, `about 70 % of the losses still cost form (${drops})`);
+});
+
+test("playstyle coach: players of his style who played improve after series, up to the potential", async () => {
+  const g = boot();
+  g.state.facility = { tier: 6 };
+  assert.equal((await g.call("staff", "hire", { role: "playstyle_coach", tier: 3 })).ok, true);
+  const fit = g.state.players.find((x) => x.id === 2);
+  const extra = g.state.players.find((x) => x.id === 3);
+  const other = g.state.players.find((x) => x.id === 4);
+  const foe = g.state.players.find((x) => x.id === 11);
+  fit.style = "bruiser";
+  extra.style = "technical";
+  extra.extra = ["bruiser"];
+  other.style = "trickster";
+  foe.style = "bruiser";
+  fit.potential = fit.ratingExact + 0.5;
+  const before = { fit: fit.ratingExact, extra: extra.ratingExact, other: other.ratingExact, foe: foe.ratingExact };
+  for (let i = 0; i < 60; i++) {
+    g.state.currentDate = day("2026-01-05", i);
+    g.L.applySeriesResult(g.state, [2, 3, 4], true);
+    g.L.applySeriesResult(g.state, [11], false);
+  }
+  assert.ok(fit.ratingExact > before.fit, "main style grew");
+  assert.ok(fit.ratingExact <= fit.potential + 1e-9, "never past the potential");
+  assert.ok(extra.ratingExact > before.extra, "extra style counts too");
+  assert.equal(other.ratingExact, before.other, "another style does not");
+  assert.equal(foe.ratingExact, before.foe, "other clubs do not");
+  assert.ok(g.state.inbox.some((m) => /Spielstil-Coach: Bruiser/.test(m.title)), "a mail when someone improved");
+
+  // another focus
+  assert.equal((await g.call("staff", "styleFocus", { style: "trickster" })).ok, true);
+  assert.equal((await g.call("staff", "styleFocus", { style: "nope" })).ok, false);
+  const v = await g.call("staff", "view");
+  assert.equal(v.styleFocus, "trickster");
+  assert.equal(v.styleCount, 1);
+
+  // the classic bot system has no playstyles
+  g.L.botSystemOf = () => ({ id: "classic" });
+  const o0 = other.ratingExact;
+  for (let i = 0; i < 30; i++) {
+    g.state.currentDate = day("2026-04-01", i);
+    g.L.applySeriesResult(g.state, [4], true);
+  }
+  assert.equal(other.ratingExact, o0);
+});
+
+test("media trainer: shorter rest after media jobs", async () => {
+  const g = boot();
+  assert.equal(g.L.mediaRestDays(g.state), 7);
+  g.state.facility = { tier: 6 };
+  await g.call("staff", "hire", { role: "media_trainer", tier: 3 });
+  assert.equal(g.L.mediaRestDays(g.state), 4);
+  g.state.mode = "player";
+  assert.equal(g.L.mediaRestDays(g.state), 7, "manager careers only");
+});
+
+test("financial director: new negotiations and creators ask for less, once", async () => {
+  const g = boot();
+  const old = g.L.contractInfo(g.state, "renew", 2);
+  assert.equal(old.demand, 1000);
+  assert.equal((await g.call("staff", "hire", { role: "financial_director", tier: 3 })).ok, true, "no HQ needed");
+  assert.equal(g.L.contractInfo(g.state, "renew", 2).demand, 1000, "a talk that was already open stays");
+  const neu = g.L.contractInfo(g.state, "free", 11);
+  assert.equal(neu.demand, 850);
+  assert.equal(g.state.negotiations["free:11"].demand, 850);
+  assert.equal(g.L.contractInfo(g.state, "free", 11).demand, 850, "not cut twice");
+  assert.equal(g.L.creatorDemand(g.state, { handle: "x" }), 1700);
+});
+
+test("data analyst and financial director: monthly reports and an opponent report before the series", async () => {
+  const g = boot();
+  g.state.fixtures = [
+    { id: 500, date: "2026-01-10", homeId: 0, awayId: 1, homeWins: 3, awayWins: 1, played: true, bestOf: 5 },
+    { id: 501, date: "2026-02-02", homeId: 2, awayId: 0, homeWins: 0, awayWins: 0, played: false, bestOf: 5 },
+  ];
+  g.state.players.find((x) => x.id === 3).form = -3;
+  assert.equal((await g.call("staff", "hire", { role: "data_analyst", tier: 3 })).ok, true);
+  assert.equal((await g.call("staff", "hire", { role: "financial_director", tier: 2 })).ok, true);
+  g.advance(1); // Jan 6: the month count starts
+  assert.equal(g.state.inbox.length, 0);
+  g.advance(26); // Feb 1
+  const titles = g.state.inbox.map((m) => m.title);
+  const month = g.state.inbox.find((m) => m.title === "Analyse: dein Januar 2026");
+  assert.ok(month, titles.join(" | "));
+  assert.match(month.body, /1 Serien: 1 Siege, 0 Niederlagen/);
+  assert.match(month.body, /gegen Alpha/);
+  assert.match(month.body, /P3 ist schwach in Form \(-3\)/);
+  assert.ok(titles.includes("Finanzbericht Januar 2026"), titles.join(" | "));
+  const prev = g.state.inbox.find((m) => m.title === "Gegner-Analyse: Bravo");
+  assert.ok(prev, "the day before the series");
+  assert.match(prev.body, /DIREKTVERGLEICH/);
+  g.advance(1);
+  assert.equal(g.state.inbox.filter((m) => m.title === "Gegner-Analyse: Bravo").length, 1, "once per series");
+
+  // reports off: the effects stay, the mails go
+  g.kernel.settings.set("staff", "reports", false, g.state);
+  const n = g.state.inbox.length;
+  g.advance(30);
+  assert.equal(g.state.inbox.length, n);
+});
+
+test("small start: a new manager career gets one scout from the game, not three", async () => {
+  let g = boot();
+  g.state.staff = [];
+  g.engine.seedStaff(g.state);
+  assert.deepEqual(g.state.staff.map((m) => m.role), ["scout"]);
+  g = boot();
+  g.kernel.settings.set("staff", "smallStart", false, g.state);
+  g.state.staff = [];
+  g.engine.seedStaff(g.state);
+  assert.equal(g.state.staff.length, 3);
 });
 
 module.exports = { makeState, makeLeague, boot, day, between };

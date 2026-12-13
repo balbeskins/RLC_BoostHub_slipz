@@ -159,7 +159,9 @@ html.rlc-chrome-on #app {
   padding-left: 40px !important;
   padding-right: 40px !important;
 }
-html.rlc-page-open #app > .content {
+/* one of our pages is open: the game's screen under it goes. In a career that is #app > .content; on the start
+   screens (no career loaded) the game puts its screen straight into #app (.pm tiles, its setup page, ...) */
+html.rlc-page-open #app > * {
   visibility: hidden !important;
 }
 html.cu-on #hub-quit,

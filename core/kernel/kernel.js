@@ -492,8 +492,8 @@ class Kernel {
     a("settings.reset", (p) => this.settings.reset(p.owner, p.key));
     a("plugins.list", () => this.pluginsWithUse());
     a("plugins.setEnabled", (p) => {
-      this.plugins.setEnabled(p.id, p.enabled);
-      return { restartNeeded: true };
+      const r = this.plugins.setEnabled(p.id, p.enabled);
+      return { restartNeeded: true, alsoOn: r.alsoOn, alsoOff: r.alsoOff };
     });
     a("log.tail", (p) => this.rootLog.tail((p && p.n) || 200));
     a("log.write", (p) => {

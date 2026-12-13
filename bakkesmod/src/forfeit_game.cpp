@@ -381,7 +381,7 @@ void RLCareerCore::closeNoticeWindowIfDone() {
 	bool close = false;
 	{
 		Lock lk(mx_);
-		if (noticeWindow_ && !notice_.on && !(board_.on && boardLive_.show)) {
+		if (noticeWindow_ && !notice_.on && !(board_.on && boardLive_.show) && !(stream_.on && streamShow_)) {
 			noticeWindow_ = false;
 			close = ed_.menuOpen && !ed_.open;
 		}

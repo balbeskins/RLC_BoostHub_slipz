@@ -112,12 +112,12 @@ function synthetic() {
 
 // ---------------------------------------------------------------- manifest
 
-test("titles: plugin.json is valid and has the three switches", () => {
+test("titles: plugin.json is valid and has its five switches", () => {
   const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
   const { manifest, errors } = validateManifest(raw);
   assert.deepEqual(errors, []);
   assert.equal(manifest.id, "titles");
-  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["duels", "multi", "pick"]);
+  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["all", "custom", "duels", "multi", "pick"]);
   for (const s of manifest.settings) assert.ok(s.label.de && s.label.en, `${s.key} has German and English labels`);
 });
 
@@ -366,4 +366,65 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   kernel.plugins.deactivateAll();
   assert.equal(T.TIER.rlc1v1_worlds, undefined, "the plugin cleans up when it stops");
   state = null;
+});
+
+// ---------------------------------------------------------------- every Rocket League title, and your own
+
+test("the catalog holds every Rocket League title with its colours, and the search finds them", () => {
+  const data = require("../core/plugins/titles/rl-titles.json");
+  const cat = logic.indexCatalog(data);
+  assert.ok(cat.titles.length > 1500, "about 1,500 titles");
+  assert.equal(cat.byId.size, cat.titles.length, "ids are unique");
+  for (const x of cat.titles) {
+    assert.ok(!/[\t\n|]/.test(x[0] + x[1]), "no tab, line break or bar in " + x[0]);
+    assert.ok(cat.colors[x[2]], "every title has a colour");
+    assert.ok(logic.GROUPS.includes(x[3]), "every title has a group");
+  }
+  for (const c of cat.colors) assert.ok(c.sample && cat.byId.has(c.sample) && c.de && c.en, "a colour has a title to borrow and names");
+  assert.ok(cat.byId.has("RLCS_2026_World_Champion"));
+  const r = logic.searchCatalog(cat, { q: "grand champion", group: "ranked", limit: 5 });
+  assert.ok(r.total > 5 && r.items.length === 5);
+  // the search looks at the text and the id (a season's titles carry "GrandChampion" in their id)
+  for (const it of r.items) assert.ok(/grand.?champion/i.test(it.display + " " + it.id) && it.key.startsWith("rl:") && it.text === "");
+  assert.equal(logic.searchCatalog(cat, { q: "zzzz-nothing" }).total, 0);
+});
+
+test("your own titles: clean text, a real colour, at most 30, and they reach the match lines", () => {
+  const cat = logic.indexCatalog(require("../core/plugins/titles/rl-titles.json"));
+  assert.equal(logic.cleanCustomText("  Hello\tWorld | x "), "Hello World x");
+  assert.equal(logic.cleanCustomText("x".repeat(50)).length, logic.MAX_TEXT);
+  assert.equal(logic.saveCustom([], { text: "   ", color: 0 }, cat).error, "text");
+  assert.equal(logic.saveCustom([], { text: "Hi", color: 999 }, cat).error, "color");
+  let list = [];
+  for (let i = 0; i < logic.MAX_CUSTOM; i++) list = logic.saveCustom(list, { text: "T" + i, color: 1 }, cat).list;
+  assert.equal(logic.saveCustom(list, { text: "one more", color: 1 }, cat).error, "full");
+  const changed = logic.saveCustom(list, { n: 3, text: "Changed", color: 2 }, cat);
+  assert.ok(changed.ok && changed.list.length === logic.MAX_CUSTOM && changed.entry.text === "Changed");
+
+  const custom = [{ n: 1, text: "Purple Rain", color: cat.colors.findIndex((c) => c.c === "BF5FFF") }];
+  const mine = logic.resolveExtra("my:1", { cat, custom });
+  assert.equal(mine.text, "Purple Rain");
+  assert.equal(mine.color, "BF5FFF");
+  assert.ok(cat.byId.has(mine.id), "it borrows the id of a real title with that colour");
+  assert.equal(logic.resolveExtra("my:1", { cat, custom, mine: false }), null, "switched off");
+  assert.equal(logic.resolveExtra("rl:RLCS_2026_World_Champion", { cat, all: false }), null, "switched off");
+  assert.equal(logic.resolveExtra("rl:nope", { cat }), null);
+
+  const extra = (k) => logic.resolveExtra(k, { cat, custom });
+  const state = { userPlayerId: 1, userTeamId: 10 };
+  const players = { 1: { id: 1, isUser: true }, 2: { id: 2, teamId: 10, name: "Mate" } };
+  const lines = logic.applyPicks(["@you\tOld\t"], [1, 2], {
+    state,
+    lookup: (id) => players[id],
+    picks: { 1: "my:1", 2: "rl:RLCS_2026_World_Champion" },
+    chosen: () => null,
+    keyOf: (n) => n.toLowerCase(),
+    extra,
+  });
+  assert.deepEqual(lines, [`@you\t${mine.id}\tPurple Rain`, "mate\tRLCS_2026_World_Champion\t"]);
+  assert.ok(logic.validPick("rl:RLCS_2026_World_Champion", [], extra));
+  assert.ok(!logic.validPick("rl:nope", [], extra));
+  const v = logic.playerView({ id: 1, name: "You", isUser: true }, { choices: () => [], chosen: () => null, pick: "my:1", extra });
+  assert.equal(v.pick, "my:1");
+  assert.equal(v.picked.display, "Purple Rain");
 });

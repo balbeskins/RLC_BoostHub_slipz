@@ -1,0 +1,76 @@
+/* RL Career Hub's training loading screen (drill name, a line, a bar, "Cancel training") in the BoostHub look.
+   The same screen is in the hub's window and in its own window over the game while Rocket League starts
+   (drill-loading.html): this file goes into both ("styles" and "drillStyles" in plugin.json). The hub sets its
+   theme as variables on the page root; ours sit on the screen itself, so they win there and nowhere else. */
+body.drill-loading-page {
+  background: #0b0d11 !important;
+}
+.drill-loading {
+  --ground: #0d0f13;
+  --panel: #15181e;
+  --panel-2: #1b1f27;
+  --raise: #232833;
+  --line: rgba(255, 255, 255, 0.14);
+  --text: #f3f4f6;
+  --text-dim: #a9adb6;
+  --accent: #e5b453;
+  --accent-ink: #1d1606;
+  --red: #ff7b7b;
+  background: radial-gradient(1200px 700px at 78% 8%, rgba(229, 180, 83, 0.07), transparent 60%),
+    radial-gradient(900px 600px at 8% 100%, rgba(255, 255, 255, 0.03), transparent 60%), linear-gradient(180deg, #101318, #0b0d11) !important;
+  font-family: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif !important;
+}
+.drill-loading .dl-content {
+  width: min(680px, 100%);
+}
+.drill-loading h1 {
+  margin: 0 0 26px;
+  font-size: clamp(36px, 5.2vw, 68px);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  user-select: none;
+}
+.drill-loading .dl-status p {
+  font-size: 16px;
+  color: var(--text-dim);
+}
+.drill-loading .dl-signal {
+  border-color: rgba(255, 255, 255, 0.14);
+  border-top-color: var(--accent);
+}
+.drill-loading .dl-track {
+  height: 6px;
+  margin-top: 22px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.drill-loading .dl-track i {
+  border-radius: 3px;
+  background: linear-gradient(90deg, #c9973c, #e5b453 60%, #f2cf83);
+}
+.drill-loading .dl-actions button {
+  padding: 12px 24px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.drill-loading .dl-actions .dl-secondary {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.drill-loading .dl-actions button:hover {
+  background: #f2cf83;
+  color: var(--accent-ink);
+}
+.drill-loading .dl-actions .dl-secondary:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text);
+}
+.drill-loading.is-error .dl-signal {
+  border-color: var(--red);
+  color: var(--red);
+}

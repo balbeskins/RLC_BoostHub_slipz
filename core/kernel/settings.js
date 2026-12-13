@@ -25,10 +25,14 @@ const ACTION_NAME = /^[A-Za-z][\w.-]{0,63}$/;
  *   key: string, type: string, default?: any, label?: any, description?: any,
  *   scope?: "global"|"save", options?: { value: any, label?: any }[],
  *   min?: number, max?: number, step?: number, section?: string,
- *   requiresRestart?: boolean, hidden?: boolean, secret?: boolean, action?: string, button?: any
+ *   requiresRestart?: boolean, hidden?: boolean, secret?: boolean, action?: string, button?: any,
+ *   lockedBy?: { plugin: string, key: string, is?: any, whenValue?: any, note?: any }
  * }} SettingDef
  * secret: a text the window never gets back (an API key): it shows a password field and only whether a value is set
  * action: (type "action") the plugin's action the button calls (default: the key); button: the button's label
+ * lockedBy: another plugin's setting overrides this one: while that plugin runs and its setting `key` is `is` (default
+ *   true), and (with `whenValue`) this setting has that value, the page shows it dimmed and not changeable, with `note`
+ *   beside it. The value stays as it is (switching the other setting off makes it count again).
  */
 
 /** what the window sees instead of a secret that is set */
@@ -142,8 +146,24 @@ class SettingsRegistry {
           ...d,
           value: d.scope === "save" && !hasCareer ? undefined : d.secret ? (this.get(owner, d.key, state) ? SECRET_SET : "") : this.get(owner, d.key, state),
           available: d.scope !== "save" || hasCareer,
+          ...this._lock(owner, d, state),
         })),
     }));
+  }
+
+  /** { locked, lockNote } while another plugin's setting overrides this one (lockedBy), else {} */
+  _lock(owner, d, state) {
+    const by = d.lockedBy;
+    if (!by || typeof by !== "object" || !this.defs.has(by.plugin) || !this.defs.get(by.plugin).has(by.key)) return {};
+    try {
+      if (d.scope === "save" && !(state || this.getState())) return {};
+      const want = by.is === undefined ? true : by.is;
+      if (this.get(by.plugin, by.key, state) !== want) return {};
+      if (by.whenValue !== undefined && this.get(owner, d.key, state) !== by.whenValue) return {};
+      return { locked: true, lockNote: by.note || null };
+    } catch (e) {
+      return {};
+    }
   }
 
   /** @param {string} owner @param {SettingDef} d @param {any} state */

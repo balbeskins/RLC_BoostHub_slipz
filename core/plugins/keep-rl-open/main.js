@@ -362,6 +362,51 @@ module.exports = function activate(ctx) {
     ctx.log.warn("the drill window watcher was not found: Rocket League still closes after training");
   }
 
+  // ---- a drill in the open game: Rocket League to the front ----
+  // The first drill starts Rocket League, and the new game window takes the focus by itself. A later one runs in
+  // the game that stayed open: nothing takes the focus, and the hub (with its loading cover) stays in front of the
+  // ready drill. When the drill turns "ready", we bring the game forward, a few times while it settles.
+  let drillPhase = null;
+  /** @type {any[]} */
+  const drillTimers = [];
+  const bringDrill = () => {
+    for (const t of drillTimers.splice(0)) clearTimeout(t);
+    let told = false;
+    const bring = () => {
+      const drills = ctx.game.get("main", "drills");
+      const st = drills && typeof drills.status === "function" ? drills.status() : null;
+      if (!st || st.phase !== "ready") return; // the drill ended or was cancelled: leave the focus alone
+      module.exports.focusRocketLeague((/** @type {string} */ res) => {
+        if (res === "ok" && !told) {
+          told = true;
+          ctx.log.info("drill ready: Rocket League comes to the front");
+        }
+      });
+    };
+    for (const ms of [0, 1200, 3000]) {
+      const t = setTimeout(bring, ms);
+      if (t && typeof t.unref === "function") t.unref();
+      drillTimers.push(t);
+    }
+  };
+  const drillWatch = setInterval(() => {
+    try {
+      const drills = ctx.game.get("main", "drills");
+      const st = drills && typeof drills.status === "function" ? drills.status() : null;
+      const phase = (st && st.phase) || null;
+      if (phase === drillPhase) return;
+      drillPhase = phase;
+      if (phase === "ready" && setting("enabled") && setting("gameToFront")) bringDrill();
+    } catch (e) {
+      /* no drills in this game version */
+    }
+  }, 700);
+  if (drillWatch && typeof drillWatch.unref === "function") drillWatch.unref();
+  undo.push(() => {
+    clearInterval(drillWatch);
+    for (const t of drillTimers.splice(0)) clearTimeout(t);
+  });
+
   return {
     deactivate() {
       for (const fn of undo.splice(0)) {

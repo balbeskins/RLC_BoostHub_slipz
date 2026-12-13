@@ -40,6 +40,7 @@ add_library(rlcc_core STATIC
   src/binds.cpp
   src/notices.cpp
   src/board.cpp
+  src/stream.cpp
   src/match_length.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
@@ -70,6 +71,7 @@ if(RLCC_PLUGIN)
     src/binds_game.cpp
     src/notices_game.cpp
     src/board_game.cpp
+    src/stream_game.cpp
     src/matchlen_game.cpp
     src/editor_state.cpp
     src/editor.cpp

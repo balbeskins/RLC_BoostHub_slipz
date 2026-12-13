@@ -1339,6 +1339,131 @@ test("ranked: near the top the air is thin: smaller gains, bigger losses, oppone
   }
 });
 
+test("ranked: the top like Rocket League: 2v2 higher, 3v3 narrower, 1v1 as it is; ranks kept, round-trips", () => {
+  assert.equal(R.stretch(1500, 2), 1500, "below SSL nothing changes");
+  assert.equal(R.stretch(1860, 2), 1860);
+  assert.equal(R.stretch(1600, 3), 1600, "3v3: below GC II nothing changes");
+  assert.equal(R.stretch(2300, 1), 2300, "1v1 stays (it fits already)");
+  const top3 = R.stretch(2360, 3);
+  assert.ok(top3 > 2040 && top3 < 2130, `3v3: the best about where the real #1 is (${top3})`);
+  assert.ok(R.stretch(1866, 3) < 1868, "3v3: far fewer Supersonic Legends than 2v2");
+  assert.equal(R.stretch(2300, 2, "compact"), 2300, "the compact top stays");
+  const top = R.stretch(2340, 2);
+  assert.ok(top > 2620 && top < 2680, `the best of the world about where the real #1 is (${top})`);
+  for (const mode of [2, 3]) {
+    let last = -1;
+    for (let m = 1600; m <= 2600; m += 7) {
+      const x = R.stretch(m, mode);
+      assert.ok(x > last, `keeps the order (${mode}v${mode} at ${m})`);
+      last = x;
+      assert.ok(Math.abs(R.unstretch(x, mode) - m) <= (mode === 3 ? 3 : 1), `round trip at ${m} (${mode}v${mode})`);
+    }
+  }
+  // the bots play as strong as before: measured on the compact scale
+  const anchor = { mmr: R.stretch(2300, 2), rating: 91 };
+  assert.equal(R.botRatingFor(R.stretch(2000, 2), 2, anchor, "real"), R.botRatingFor(2000, 2, { mmr: 2300, rating: 91 }));
+  // the soft reset happens on the compact scale too
+  assert.equal(R.softReset(R.stretch(2200, 2), 2, "real"), R.stretch(R.softReset(2200, 2), 2));
+  // a position from the population curve is the same on both scales
+  const sorted = [...Array(400).keys()].map((i) => 2300 - i * 2);
+  const real = sorted.map((x) => R.stretch(x, 2));
+  assert.equal(R.position(R.stretch(1300, 2), real, 2, { top: "real" }), R.position(1300, sorted, 2));
+});
+
+test("ranked: switching the world's top moves everybody to the same rank and back", () => {
+  const w = W.seedWorld({ seed: "top", size: "small", today: "2026-01-10", season: 1, pros: prosFor(200) });
+  assert.equal(w.top, "compact");
+  const before = W.ladder(w, 2).map((e) => e.key);
+  const best = W.ladder(w, 2)[0].mmr;
+  const move = W.setTop(w, "real");
+  assert.equal(typeof move, "function");
+  assert.equal(w.top, "real");
+  assert.deepEqual(W.ladder(w, 2).map((e) => e.key), before, "the order stays");
+  assert.ok(W.ladder(w, 2)[0].mmr > best, "the top is higher");
+  assert.equal(W.setTop(w, "real"), null, "nothing to do twice");
+  assert.equal(W.unpack(W.pack(w)).top, "real", "kept in the save");
+  W.setTop(w, "compact");
+  assert.ok(Math.abs(W.ladder(w, 2)[0].mmr - best) <= 2, "and back");
+  const fresh = W.seedWorld({ seed: "top", size: "small", today: "2026-01-10", season: 1, pros: prosFor(200), top: "real" });
+  assert.equal(fresh.top, "real");
+});
+
+test("ranked: the real queue: near the top the search widens and the opponents come from below", () => {
+  const w = W.seedWorld({ seed: "rq", size: "small", today: "2026-01-10", season: 1, pros: prosFor(200), top: "real" });
+  const best = W.ladder(w, 2)[0].mmr + 40;
+  let gap = 0;
+  let n = 0;
+  for (let i = 0; i < 30; i++) {
+    const rand = W.rng(`rq:${i}`);
+    const m = W.makeMatch(w, 2, best, rand, { searching: 0.3, salt: String(i) });
+    assert.equal(m.mates.length + m.opps.length, 3);
+    gap += best - R.avg(m.opps.map((e) => e.mmr));
+    n++;
+  }
+  assert.ok(gap / n > 20, `the #1 mostly meets weaker opponents (${Math.round(gap / n)})`);
+  // the MMR model follows from that: a favourite wins little and loses more
+  const opp = best - Math.round(gap / n);
+  assert.ok(R.delta(best, opp, true, 0, 2) < -R.delta(best, opp, false, 0, 2));
+});
+
+test("ranked: a pasted leaderboard is read in every usual shape", () => {
+  const RP = require("../core/plugins/ranked/real");
+  // one row per line with tabs and a header, as a browser copies a table
+  assert.deepEqual(RP.parseBoard("Rank\tPlayer\tPlatform\tMMR\n1\tAlpha\tSteam\t1,808\n2\tBravo\tEpic\t1,787"), [
+    { name: "Alpha", mmr: 1808 },
+    { name: "Bravo", mmr: 1787 },
+  ]);
+  // spaces, names with spaces and signs, "3." ranks
+  assert.deepEqual(RP.parseBoard("1 Char ッ 2116\n2 Delta_RL PlayStation 2047\n3. echo6 2039").map((e) => e.name), ["Char ッ", "Delta_RL", "echo6"]);
+  // one cell per line, Swiss thousands
+  assert.deepEqual(RP.parseBoard("1\nfoxtrot_\n1,836\n2\nGolf\n1’790"), [
+    { name: "foxtrot_", mmr: 1836 },
+    { name: "Golf", mmr: 1790 },
+  ]);
+  // a big rank in front is not the MMR, numbers inside a name stay, the same name twice counts once
+  assert.deepEqual(RP.parseBoard("1234 hotel1234 1808\nIndia  2650  432 games\n2 india. 2600"), [
+    { name: "India", mmr: 2650 },
+    { name: "hotel1234", mmr: 1808 },
+  ]);
+  assert.deepEqual(RP.parseBoard("nothing here\n42 games"), []);
+  assert.equal(RP.cleanName("a|b\u0007c"), "a b c");
+  assert.equal(RP.nameKey("Juliet."), RP.nameKey("juliet"));
+});
+
+test("ranked: real players take over unknown players near their MMR, pros by name; off gives the names back", () => {
+  const pros = prosFor(200);
+  const w = W.seedWorld({ seed: "real", size: "small", today: "2026-01-10", season: 1, pros, top: "real" });
+  const tags = new Map(w.rnd.map((r) => [r[0], r[1]]));
+  const top = W.ladder(w, 2)[0].mmr;
+  const lists = {
+    2: [
+      { name: "Kilo", mmr: top + 30 },
+      { name: "Lima", mmr: top - 40 },
+      { name: pros[0].name, mmr: top + 10 },
+    ],
+    1: [{ name: "Kilo", mmr: 1800 }],
+  };
+  const r = W.applyReal(w, lists, pros);
+  assert.deepEqual(r, { players: 2, pros: 1 }, "Kilo once for both modes, the pro by name");
+  const lad = W.ladder(w, 2);
+  assert.equal(lad[0].mmr, top + 30);
+  const kilo = w.rnd.find((x) => x[1] === "Kilo");
+  assert.ok(kilo && W.isReal(w, kilo[0]));
+  assert.equal(W.statsOf(w, "r" + kilo[0], 1).mmr, 1800, "his 1v1 too");
+  assert.equal(W.statsOf(w, "p" + pros[0].id, 2).mmr, top + 10);
+  // kept in the save, and he stays when the world lives on
+  const back = W.unpack(W.pack(w));
+  assert.equal(back.rnd.find((x) => x[0] === kilo[0])[1], "Kilo");
+  assert.ok(W.isReal(back, kilo[0]));
+  W.clearReal(w);
+  assert.equal(kilo[1], tags.get(kilo[0]), "the old name is back");
+  assert.equal(W.isReal(w, kilo[0]), false);
+  // on a compact world the list's real MMR goes to the same rank there
+  const c = W.seedWorld({ seed: "real", size: "small", today: "2026-01-10", season: 1, pros });
+  W.applyReal(c, { 2: [{ name: "Kilo", mmr: 2650 }] }, pros);
+  assert.equal(W.statsOf(c, "r" + c.rnd.find((x) => x[1] === "Kilo")[0], 2).mmr, R.unstretch(2650, 2));
+});
+
 test("ranked: forfeit profiles: weak players give up early, pros rarely, at 10:0 everybody; a team votes", () => {
   const pro = F.teamProfile([{ name: "nory", rating: 93, pro: true, mind: 70, form: 0 }], { seed: "t1" });
   const weak = F.teamProfile([{ name: "rookie", rating: 62, form: -1 }], { seed: "t1" });

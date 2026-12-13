@@ -1,7 +1,7 @@
 {
   "id": "career-settings",
   "name": "Karriere-Einstellungen",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": {
     "de": "Schwierigkeit, Serienlänge, Bot-System und Spiellänge (1 bis 20 Minuten, getrennt für Karriere, Ranked und Turniere) und das Aufgeben jederzeit in den Einstellungen ändern, ohne neue Karriere und ohne den Spielstand von Hand zu bearbeiten.",
     "en": "Change your career's difficulty, series length, bot system and match length (1 to 20 minutes, separately for career, ranked and tournaments), and forfeits, at any time in the settings, without a new career and without editing the save by hand."
@@ -189,7 +189,17 @@
             "en": "V3 (switching bots)"
           }
         }
-      ]
+      ],
+      "lockedBy": {
+        "plugin": "bot-tuning",
+        "key": "oneBot",
+        "is": true,
+        "whenValue": "switching",
+        "note": {
+          "de": "Bots → «Ein Bot pro Spieler» ist an: V3 wechselt die Bots nicht, jeder Spieler behält seinen Bot das ganze Match (wie V2). Zum Ändern dort ausschalten.",
+          "en": "Bots → \"One bot per player\" is on: V3 does not switch bots, every player keeps his bot all match (like V2). Switch it off there to change this."
+        }
+      }
     },
     {
       "key": "matchLength",

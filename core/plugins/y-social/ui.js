@@ -91,7 +91,26 @@ module.exports = function activate(ctx) {
     g.render();
     // Notifications the game's own way (its "x-go"): new followers marked "New", the badge cleared
     if (where === "notifications") press("x-go", { "data-view": "notifications" });
+    ctx.events.emit("y-social:seen", { where });
   }
+
+  /**
+   * Other plugins open Y through an event (the Social Hub of creator-hub): ctx.events.emit("y-social:open",
+   * { where: "home"|"notifications", compose: true }) opens the game's window there, compose opens "Posten" too.
+   */
+  ctx.events.on("y-social:open", (e) => {
+    const o = e || {};
+    try {
+      openY(o.where === "notifications" ? "notifications" : "home");
+    } catch (err) {
+      ctx.log.warn("could not open the game's Y window:", err.message);
+      return;
+    }
+    if (!o.compose) return;
+    waitFor(() => document.querySelector('#office-root [data-ys="compose"], [data-ys="compose"]'), 900).then((b) => {
+      if (b) /** @type {HTMLElement} */ (b).click();
+    });
+  });
 
   /** one of the game's own data-action buttons (its click handler sits on the document) */
   function press(action, attrs) {
@@ -197,12 +216,15 @@ module.exports = function activate(ctx) {
   };
   ctx.on("mention", (m) => {
     if (!m || m.id == null) return;
+    // the Social Hub marks Y until you open it (creator-hub listens), with or without the pop-up card
+    ctx.events.emit("y-social:news", { count: 1 });
     if (ctx.settings.get("prompts") === false) return;
     queue(m);
   });
   // a notable new follower (the game's own "followed you"), in the same queue: in the order it happened
   ctx.on("follow", (f) => {
     if (!f || !f.key) return;
+    ctx.events.emit("y-social:news", { count: 1 });
     if (ctx.settings.get("prompts") === false) return;
     queue({ follow: true, ...f });
   });

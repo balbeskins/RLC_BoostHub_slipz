@@ -1,23 +1,35 @@
 {
   "id": "staff",
   "name": "Staff",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
-    "de": "Staff für Manager: Scouts, Coaches, Physio, Medien, Techniker und Leihmanager mit je drei Stufen, verbunden mit Training und Scouting des Spiels.",
-    "en": "Staff for manager careers: scouts, coaches, physio, media, engineer and loan manager with three tiers each, hooked into the game's own staff, training and scouting."
+    "de": "Staff für Manager: zwölf Rollen mit je drei Stufen, von Scouts, Trainern und Physio bis Spielstil-Coach, Finanzdirektor und Datenanalyst, verbunden mit Training, Scouting, Verträgen und Leihen des Spiels.",
+    "en": "Staff for manager careers: twelve roles with three tiers each, from scouts, coaches and physio to playstyle coach, financial director and data analyst, hooked into the game's training, scouting, contracts and loans."
   },
   "features": [
     {
-      "de": "Scouts, Coaches, Physio, Medien, Techniker und Leihmanager",
-      "en": "Scouts, coaches, physio, media, engineer and loan manager"
+      "de": "Scouts, Co-Trainer, Mentaltrainer, Spielstil-Coach, Physio, Medientrainer, Ingenieur, Finanzdirektor, Datenanalyst, Nachwuchstrainer, Leihmanager und Social-Media-Manager",
+      "en": "Scouts, assistant coach, mental coach, playstyle coach, physio, media trainer, engineer, financial director, data analyst, youth coach, loan manager and social media manager"
     },
     {
       "de": "Drei Stufen pro Rolle, höhere brauchen das HQ",
       "en": "Three tiers per role, higher ones need the HQ"
     },
     {
-      "de": "Wirkt auf Training, Scouting und Leihen des Spiels",
-      "en": "Works on the game's training, scouting and loans"
+      "de": "Wirkt auf Training, Scouting, Form, Medienjobs, Lohnforderungen und Leihen des Spiels",
+      "en": "Works on the game's training, scouting, form, media jobs, wage demands and loans"
+    },
+    {
+      "de": "Spielstil-Coach: Spieler seines Stils verbessern sich nach Serien",
+      "en": "Playstyle coach: players of his style improve after series"
+    },
+    {
+      "de": "Berichte per Mail: Monatsanalyse, Gegner-Analyse vor jeder Serie, Finanzbericht",
+      "en": "Reports by mail: monthly analysis, opponent report before every series, finance report"
+    },
+    {
+      "de": "Kleiner Start: neue Manager-Karrieren beginnen mit einem Scout",
+      "en": "Small start: new manager careers begin with one scout"
     },
     {
       "de": "Löhne und Handgelder im Club-Budget",
@@ -124,6 +136,36 @@
       "description": {
         "de": "Das Spiel stellt beim Laden sonst wieder drei Scouts ein, wenn keiner mehr da ist.",
         "en": "Otherwise the game hires three scouts again on load when none are left."
+      }
+    },
+    {
+      "key": "reports",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "staff.section.reports",
+      "label": {
+        "de": "Berichte per Mail",
+        "en": "Reports by mail"
+      },
+      "description": {
+        "de": "Datenanalyst, Finanzdirektor und Spielstil-Coach schicken ihre Berichte in den Posteingang. Aus: Ihre Wirkung bleibt, nur die Mails fallen weg.",
+        "en": "The data analyst, financial director and playstyle coach send their reports to the inbox. Off: their effects stay, only the mails go."
+      }
+    },
+    {
+      "key": "smallStart",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "staff.section.costs",
+      "label": {
+        "de": "Kleiner Start: ein Scout",
+        "en": "Small start: one scout"
+      },
+      "description": {
+        "de": "Eine neue Manager-Karriere beginnt mit einem Scout statt drei, damit die Löhne am Anfang tragbar sind. Den Rest stellst du selbst ein.",
+        "en": "A new manager career begins with one scout instead of three, so wages are affordable at the start. You hire the rest yourself."
       }
     }
   ]

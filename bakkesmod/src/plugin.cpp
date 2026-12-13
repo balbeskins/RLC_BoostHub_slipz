@@ -254,6 +254,7 @@ void RLCareerCore::tick() {
 	bindsTick();
 	matchLengthTick();
 	boardTick();
+	streamTick();
 
 	// a look waiting (the editor waits until the pointer rests a moment, so moving across tiles stays smooth)
 	std::optional<LiveRequest> req;
@@ -345,6 +346,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleMatchLength(c);
 	} else if (cmd == "notices") {
 		handleNotices(c);
+	} else if (cmd == "stream") {
+		handleStream(c);
 	} else if (cmd == "showroom") {
 		setShowroomWanted(c["on"].asBool(!showroom_));
 	} else {
@@ -383,6 +386,7 @@ void RLCareerCore::writeStatus(bool force) {
 		mb.set("hubHolds", bdHubHeld_);
 		st.set("matchBinds", mb);
 		st.set("notices", notices::name(noticePos_));
+		st.set("stream", stream_.on);
 		st.set("error", lastError_);
 	}
 	std::string text = st.dump();

@@ -33,6 +33,36 @@ IN THE SOFTWARE.
 
 The SDK ships ImGui 1.75. ImGui includes parts of the stb libraries by Sean Barrett (`imstb_truetype.h`, `imstb_rectpack.h`, `imstb_textedit.h`), which are public domain or MIT, at the user's choice. If the SDK updates ImGui, check the year line against its `LICENSE.txt`.
 
+### OpenRLApi title catalog (in `core/plugins/titles/rl-titles.json`)
+
+The list of Rocket League player titles (id, text, text colour, glow colour) is taken from `data/titles.json` of
+OpenRLApi (https://github.com/bitsfdb/OpenRLApi), shortened to what the titles plugin needs. Rocket League and its
+titles belong to Psyonix / Epic Games; OpenRLApi and BoostHub are not affiliated with them.
+
+```
+MIT License
+
+Copyright (c) 2026 OpenRLApi Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### BakkesMod SDK (build time only)
 
 `RLCareerCore.dll` is compiled against the BakkesMod SDK (headers and `pluginsdk.lib`) from the builder's own

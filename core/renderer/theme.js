@@ -124,6 +124,12 @@ button { cursor: pointer; }
   background: var(--rlc-surface-2) center/cover no-repeat; display: grid; place-items: center; color: var(--rlc-text-dim);
 }
 .rlc-avatar::after { content: ""; position: absolute; right: 0; bottom: 1px; width: 11px; height: 11px; border-radius: 50%; background: var(--rlc-ok); border: 2px solid #0b0d11; }
+/* a badge on the avatar (a plugin's addAvatarBadge): "LIVE" in red with a pulsing ring */
+.rlc-avatar.badged::after { display: none; }
+.rlc-avatar-badge { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .06em; line-height: 14px; white-space: nowrap; color: #fff; background: var(--rlc-surface-3); border: 2px solid #0b0d11; pointer-events: none; }
+.rlc-avatar.tone-live { border-color: #ff3b3b; box-shadow: 0 0 0 2px rgba(255,59,59,.35); animation: rlc-live-ring 1.6s ease-in-out infinite; }
+.rlc-avatar.tone-live .rlc-avatar-badge { background: #e5262d; }
+@keyframes rlc-live-ring { 50% { box-shadow: 0 0 0 5px rgba(255,59,59,.08); } }
 
 /* ---------- tabs (pills) ---------- */
 .rlc-tabs-row { pointer-events: auto; height: var(--rlc-tabs-h); padding: 12px var(--rlc-pad-x) 0; display: flex; align-items: center; gap: 14px; }
@@ -284,6 +290,11 @@ button { cursor: pointer; }
 .rlc-row .label b { display: block; font-weight: 600; font-size: 15px; }
 .rlc-row .label span { display: block; margin-top: 3px; color: var(--rlc-text-dim); font-size: 13px; }
 .rlc-row.disabled { opacity: .45; }
+.rlc-row.locked { opacity: 1; }
+.rlc-row.locked > .label, .rlc-row.locked .rlc-locked-control { opacity: .4; }
+.rlc-row.locked .rlc-locked-control { pointer-events: none; }
+.rlc-locked { display: flex; align-items: center; gap: 16px; flex: none; }
+.rlc-lock-note { max-width: 380px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(229,180,83,.35); background: rgba(229,180,83,.08); color: var(--rlc-gold); font-size: 12.5px; line-height: 1.4; }
 
 .rlc-btn { display: inline-flex; align-items: center; gap: 10px; padding: 11px 18px; border: 1px solid var(--rlc-line-2); border-radius: 12px; background: rgba(255,255,255,.04); font-weight: 600; font-size: 14px; color: var(--rlc-text); }
 .rlc-btn:hover { background: rgba(255,255,255,.08); }

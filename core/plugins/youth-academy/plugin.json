@@ -1,7 +1,7 @@
 {
   "id": "youth-academy",
   "name": "Nachwuchs-Akademie",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": {
     "de": "Eine Nachwuchs-Akademie bauen, Talente finden lassen, Woche für Woche entwickeln, unter Vertrag nehmen und ausleihen.",
     "en": "Build a youth academy, let your scouts find prospects, develop them week by week, sign them and loan graduates out through the staff's loan manager."
@@ -33,7 +33,7 @@
     "ui.js"
   ],
   "dependsOn": {
-    "staff": "^0.1.0"
+    "staff": "^0.2.0"
   },
   "provides": [
     "youth-academy"

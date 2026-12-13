@@ -102,6 +102,20 @@ class FocusNav {
     this.findGameRoot = fn;
   }
 
+  /**
+   * Where a screen starts for the controller: when a screen opens and nothing on it is selected yet, the first
+   * thing matching one of these selectors is picked (the big "Play match" tile, not the first player card).
+   * Newer rules come first. Every page can also mark its own start with data-focus-default.
+   * @param {string} selector
+   */
+  preferStart(selector) {
+    if (!this.starts) this.starts = [];
+    this.starts.unshift(String(selector));
+    return () => {
+      this.starts = (this.starts || []).filter((x) => x !== selector);
+    };
+  }
+
   areas() {
     const s = this.shell;
     // a core overlay is above everything
@@ -172,6 +186,11 @@ class FocusNav {
     const s = this.shell;
     const content = all.filter((el) => !s.chromeEl.contains(el));
     const pool = content.length ? content : all;
+    // the screen's own start: a page's data-focus-default, then the rules (preferStart)
+    for (const sel of ["[data-focus-default]", ...(this.starts || [])]) {
+      const hit = pool.find((el) => safeMatches(el, sel) || safeMatches(el, sel + " *"));
+      if (hit) return hit;
+    }
     const active = pool.find((el) => el.classList && (el.classList.contains("active") || el.classList.contains("picked"))) || null;
     if (active) return active;
     return pool.slice().sort((x, y) => {
@@ -246,6 +265,14 @@ class FocusNav {
   /** is the current element inside the given area? */
   isIn(area) {
     return !!(this.current && area && area.contains(this.current));
+  }
+}
+
+function safeMatches(el, sel) {
+  try {
+    return !!(el.matches && el.matches(sel));
+  } catch (e) {
+    return false;
   }
 }
 

@@ -23,6 +23,9 @@ inside Rocket League:
 - **Notices in the match**: the forfeit, the forfeit offer and the held kickoff show as plain text without a box,
   by default centred under the game's scoreboard, or at one of seven other spots (see
   [Notices in the match](#notices-in-the-match)).
+- **LIVE while streaming**: while the user streams in the hub's Social Hub, a red LIVE badge, the viewers and
+  the stream's chat show in the game, and the score of the hub's match goes back so the chat reacts to every goal
+  (see [LIVE while streaming](#live-while-streaming)).
 
 The plugin knows nothing about careers itself. The core (the `car-presets` plugin) sends it the presets and
 takes back what was saved.
@@ -259,6 +262,7 @@ A preset has the core's shape:
 | `hold-kickoff` | `match`, `on` (required), `release` (`"focus+input"`), `timeout` (seconds, 5..3600, default 300), optional `lang` | `on: true`: hold the first kickoff of the next offline match; `on: false` clears it (see [Hold the first kickoff](#hold-the-first-kickoff)) |
 | `board` | `design` (`pro`, `minimal`, `cyber`; `off` or anything else: none), `match`, `blue` / `orange` (`name`, `tag`, `color`, `color2` as `#rrggbb`, `logo`: a file in `data\rlcareercore\board\`), `series` (`game`, `bestOf`, `blue`, `orange`: games won before this one), `event`, `round` | the scoreboard for the next match (see [The scoreboard](#the-scoreboard)) |
 | `match-length` | `seconds` (30 to 299; anything else: the game's own), `match` | the hub's matches under 5 minutes (core plugin `career-settings`): they start as 5-minute matches and the clock is set at the start of each game (`matchlen_game.cpp`); never once a game is under way, in overtime or over. Forgotten after 5 minutes without a match |
+| `stream` | `on` (required), `title`, `viewers`, `lines: [{ id, name, text, kind }]` (the last ones, at most 30; `name` `""` for the stream's own lines), `overlay: { position (as for notices; default top-left), size (small, medium, large), where (all, matches), viewers, title, chat (booleans), lines (2..10), seconds (5..60) }` | the stream overlay (core plugin `creator-hub`): sent every few seconds while the user streams and Rocket League runs, `on: false` once when it ends. Without a `stream` command for 20 s it hides (see [LIVE while streaming](#live-while-streaming)); `status.json` says `stream` |
 | `notices` | `position`: `top-left`, `top-center`, `top-right`, `middle-left`, `middle-right`, `bottom-left`, `bottom-center`, `bottom-right` (missing or unknown: `top-center`) | where the match notices show, at once (see [Notices in the match](#notices-in-the-match)); `status.json` says it as `notices` |
 
 ### Events (plugin → core)
@@ -276,6 +280,7 @@ the same name as `ev` too, an alias kept for the first spec.
 | `thumbs` | `want: ["<package>", ...]` | pictures the editor shows but does not have yet (at most 160, every ~1.2 s) |
 | `refused` | `cmd`, `why` | a command could not be done (`online`) |
 | `forfeit` | `match`, `team` (`blue`/`orange`), `score: [blue, orange]`, `elapsed` (game seconds) | a team gave up and the match has ended with that score. The core's `car-presets` plugin passes it on as `bm:forfeit` on the event bus |
+| `stream-score` | `my`, `their` (the user's team first), `ot`, `ended`, `start` (a new match) | the score of the hub's offline match while a stream overlay is on, on every change; never online. Passed on as `bm:stream-score` |
 | `kickoff-released` | `match`, `how` (`input`, `timeout`; `failed` when the game could not be paused), `held` (seconds) | the held first kickoff goes on: its countdown runs. Passed on as `bm:kickoff-released` (`{ match, how }`) |
 
 ### Bots give up
@@ -347,6 +352,24 @@ first kickoff. They are drawn with ImGui over the game (`notices_game.cpp`, `not
   spots keep 3.5 % of the height from the edges; `bottom-right` sits above the boost meter (30 % of the height
   from the bottom). The lines line up with their side (left, centred, right).
 - **Two at once** stack: the second under the first (at the bottom, above it), with a small gap.
+
+### LIVE while streaming
+
+While the user streams on Twitch in the hub's Social Hub (core plugin `creator-hub`), the core sends the
+`stream` command every few seconds, but only while Rocket League runs, so nothing piles up in the inbox
+(`stream.h`, `stream_game.cpp`):
+
+- **What shows**: a red LIVE badge with a pulsing dot, the viewers ("1'234 Zuschauer"), the stream's title if
+  wanted, and the newest chat lines on a faint dark panel. A chatter's name has its own colour, always the same
+  for a name; the stream's own lines (follows, subs, raids) are coloured by kind. A line fades out after the
+  chosen seconds; at most the chosen number of lines show at once. Emoji are left out by the core (the fonts
+  have none).
+- **Where and when**: at one of the eight notice spots (default top left), small, medium or large; in the hub's
+  offline matches, freeplay and training, or only in matches. Never online, never in the menu.
+- **The score**: in the hub's offline match the plugin sends `stream-score` on every change (the user's team is
+  the local car's). The core's chat reacts at once (a goal, a big deficit, a comeback, overtime, the end) and
+  does not go through that game again when the result comes in.
+- **Off**: `on: false` when the stream ends; without a command for 20 s (the hub was closed) it hides by itself.
 
 ## The scoreboard
 

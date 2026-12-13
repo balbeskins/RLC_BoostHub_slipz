@@ -386,6 +386,7 @@ function uiApi(shell, overlays, game, i18n, boot) {
       shell.update();
     },
     addHeaderItem: (def) => shell.addHeaderItem(def),
+    addAvatarBadge: (def) => shell.addAvatarBadge(def),
     addMenuItem: (def) => shell.addMenuItem(def),
     setChrome: (on) => shell.setChrome(on),
     /** fn(source) runs on "back" before the core's own back; return true when it handled it */

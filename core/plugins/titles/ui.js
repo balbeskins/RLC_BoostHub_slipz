@@ -59,6 +59,12 @@ module.exports = function activate(ctx) {
   function build(page, view) {
     const players = view.players;
     let current = players[0];
+    let mode = "earned";
+    let customs = view.custom || [];
+    let editing = null;
+    const allQ = { q: "", group: null, offset: 0 };
+    let allTicket = 0;
+    let searchTimer = null;
     const items = new Map(); // player id -> list button
 
     const list = h("div", { class: "titles-list" });
@@ -121,55 +127,272 @@ module.exports = function activate(ctx) {
             { class: "titles-plate-text" },
             h("span", { class: "titles-plate-club" }, (view.club || "").toUpperCase()),
             h("b", { class: "titles-plate-name" }, p.name),
-            h("span", { class: ["titles-plate-title", tone(title)] }, title ? title.display.toUpperCase() : t(L("Kein Titel", "No title")).toUpperCase())
+            h("span", { class: ["titles-plate-title", tone(title)], style: look(title) }, title ? title.display.toUpperCase() : t(L("Kein Titel", "No title")).toUpperCase())
           )
         );
       };
       drawPlate(shownTitle(p));
 
-      const options = h("div", { class: "titles-options" });
-      const choices = [{ key: null, auto: true }].concat(p.choices);
-      const buttons = choices.map((c) => {
-        const title = c.auto ? p.auto : c;
-        const b = h(
-          "button",
-          {
-            type: "button",
-            class: ["titles-opt", (c.key || null) === (p.pick || null) ? "on" : ""],
-            "data-focus-key": "titles/opt/" + (c.key || "auto"),
-            onfocus: () => drawPlate(title),
-            onmouseenter: () => drawPlate(title),
-            onclick: () => choose(c.key || null),
-          },
-          h("span", { class: "titles-radio" }),
-          // one column of trophies (empty for titles of other events), only when our pictures are there
-          ctx.ui.asset("misc") ? h("span", { class: "titles-trophy-slot" }, c.auto ? null : trophyOf(c)) : null,
+      // three lists: the titles he has won, every title of Rocket League, your own titles
+      const tabs = [["earned", L("Verdient", "Earned"), p.choices.length + 1]];
+      if (view.settings.all) tabs.push(["all", L("Alle Titel", "All titles"), view.total]);
+      if (view.settings.custom) tabs.push(["custom", L("Eigene", "Own"), customs.length]);
+      if (!tabs.some((x) => x[0] === mode)) mode = "earned";
+      const tabRow = h(
+        "div",
+        { class: "titles-tabs" },
+        tabs.map(([id, label, n]) =>
           h(
-            "span",
-            { class: "titles-opt-text" },
-            h("b", null, c.auto ? t(L("Automatisch", "Automatic")) : c.display),
-            h(
-              "span",
-              null,
-              c.auto
-                ? p.auto
-                  ? t(L("Das Spiel wählt den besten: {title}", "The game picks the best: {title}"), { title: p.auto.display })
-                  : t(L("Noch kein Titel", "No title yet"))
-                : kindLabel(c)
-            )
-          ),
-          c.auto ? null : toneTag(c)
-        );
-        b.dataset.key = c.key || "";
-        return b;
-      });
-      options.append(...buttons);
+            "button",
+            {
+              type: "button",
+              class: ["titles-tab", id === mode ? "on" : ""],
+              "data-focus-key": "titles/tab/" + id,
+              onclick: () => {
+                if (mode === id) return;
+                mode = id;
+                drawDetail();
+              },
+            },
+            t(label),
+            h("span", { class: "titles-count num" }, n.toLocaleString("de-CH"))
+          )
+        )
+      );
+      const options = h("div", { class: "titles-options" });
       // leaving the list (or the mouse leaving it): the preview shows what is chosen again
       const back = () => drawPlate(shownTitle(current));
       options.addEventListener("focusout", (e) => {
         if (!options.contains(/** @type {any} */ (e.relatedTarget))) back();
       });
       options.addEventListener("mouseleave", back);
+
+      /** one title to pick: radio, text (in its colour), what it is */
+      const optRow = (c, sub, extra) => {
+        const b = h(
+          "button",
+          {
+            type: "button",
+            class: ["titles-opt", (c.key || null) === (p.pick || null) ? "on" : ""],
+            "data-focus-key": "titles/opt/" + (c.key || "auto"),
+            onfocus: () => drawPlate(c.auto ? p.auto : c),
+            onmouseenter: () => drawPlate(c.auto ? p.auto : c),
+            onclick: () => choose(c.key || null),
+          },
+          h("span", { class: "titles-radio" }),
+          extra && extra.trophy !== undefined ? extra.trophy : null,
+          h("span", { class: "titles-opt-text" }, h("b", { style: c.auto ? null : look(c) }, c.auto ? t(L("Automatisch", "Automatic")) : c.display), h("span", null, sub)),
+          extra && extra.tail ? extra.tail : null
+        );
+        b.dataset.key = c.key || "";
+        return b;
+      };
+
+      function earnedList() {
+        const choices = [{ key: null, auto: true }].concat(p.choices);
+        for (const c of choices) {
+          const sub = c.auto
+            ? p.auto
+              ? t(L("Das Spiel wählt den besten: {title}", "The game picks the best: {title}"), { title: p.auto.display })
+              : t(L("Noch kein Titel", "No title yet"))
+            : kindLabel(c);
+          // one column of trophies (empty for titles of other events), only when our pictures are there
+          const trophy = ctx.ui.asset("misc") ? h("span", { class: "titles-trophy-slot" }, c.auto ? null : trophyOf(c)) : undefined;
+          options.append(optRow(c, sub, { trophy, tail: c.auto ? null : toneTag(c) }));
+        }
+        if (!p.choices.length) options.append(h("p", { class: "titles-note" }, t(L("Noch keine Titel verdient. Gewinne ein Open, ein Major oder die WM, oder wähle unter «Alle Titel».", "No titles earned yet. Win an Open, a Major or the Worlds, or pick one under \"All titles\"."))));
+      }
+
+      function allList() {
+        const search = h("input", {
+          type: "search",
+          class: "titles-search",
+          placeholder: t(L("Titel suchen, z. B. Grand Champion, RLCS, Season 5 …", "Search titles, e.g. Grand Champion, RLCS, Season 5 …")),
+          "data-focus-key": "titles/search",
+          value: allQ.q,
+          oninput: (e) => {
+            allQ.q = e.target.value;
+            allQ.offset = 0;
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => loadAll(false), 180);
+          },
+        });
+        const groups = h(
+          "div",
+          { class: "titles-groups" },
+          [null, ...view.groups].map((g) =>
+            h(
+              "button",
+              {
+                type: "button",
+                class: ["titles-group", (allQ.group || null) === g ? "on" : ""],
+                "data-focus-key": "titles/group/" + (g || "all"),
+                onclick: () => {
+                  allQ.group = g;
+                  allQ.offset = 0;
+                  groups.querySelectorAll(".titles-group").forEach((x) => x.classList.toggle("on", x.dataset.g === String(g)));
+                  loadAll(false);
+                },
+                dataset: { g: String(g) },
+              },
+              t(GROUP_NAME[g || "all"])
+            )
+          )
+        );
+        const rows = h("div", { class: "titles-rows" });
+        options.append(search, groups, rows);
+        loadAll(false);
+
+        function loadAll(more) {
+          const ask = { q: allQ.q, group: allQ.group, offset: more ? allQ.offset : 0, limit: 60 };
+          const ticket = ++allTicket;
+          ctx.invoke("catalog", ask).then((r) => {
+            if (ticket !== allTicket || !rows.isConnected) return;
+            if (!more) rows.textContent = "";
+            const old = rows.querySelector(".titles-more");
+            if (old) old.remove();
+            if (!r || !r.ok) {
+              rows.append(h("p", { class: "titles-note" }, t(L("Die Titelliste ist ausgeschaltet.", "The list of titles is off."))));
+              return;
+            }
+            if (!r.items.length && !more) rows.append(h("p", { class: "titles-note" }, t(L("Kein Titel gefunden.", "No title found."))));
+            for (const c of r.items) rows.append(optRow(c, t(GROUP_NAME[c.group] || GROUP_NAME.other), { tail: colorDot(c) }));
+            allQ.offset = ask.offset + r.items.length;
+            if (allQ.offset < r.total)
+              rows.append(
+                h(
+                  "button",
+                  { type: "button", class: "rlc-btn small titles-more", "data-focus-key": "titles/more", onclick: () => loadAll(true) },
+                  t(L("Mehr zeigen ({n} von {all})", "Show more ({n} of {all})"), { n: allQ.offset.toLocaleString("de-CH"), all: r.total.toLocaleString("de-CH") })
+                )
+              );
+          });
+        }
+      }
+
+      function customList() {
+        const form = h("div", { class: "titles-form" });
+        const draft = { n: editing ? editing.n : null, text: editing ? editing.text : "", color: editing ? editing.colorIndex : Math.max(0, view.colors.findIndex((c) => /^BF5FFF$/i.test(c.c) && c.g)) };
+        const previewOf = () => ({ display: draft.text || t(L("Dein Titel", "Your title")), color: (view.colors[draft.color] || {}).c, glow: (view.colors[draft.color] || {}).g, kind: "custom" });
+        const input = h("input", {
+          type: "text",
+          class: "titles-search",
+          maxlength: String(view.maxText),
+          placeholder: t(L("Dein Titel (bis {n} Zeichen)", "Your title (up to {n} characters)"), { n: view.maxText }),
+          "data-focus-key": "titles/custom/text",
+          value: draft.text,
+          oninput: (e) => {
+            draft.text = e.target.value;
+            drawPlate(previewOf());
+          },
+        });
+        const swatches = h(
+          "div",
+          { class: "titles-swatches" },
+          view.colors.map((c) =>
+            h(
+              "button",
+              {
+                type: "button",
+                class: ["titles-swatch", c.i === draft.color ? "on" : ""],
+                title: t(L(c.de, c.en)),
+                "aria-label": t(L(c.de, c.en)),
+                "data-focus-key": "titles/color/" + c.i,
+                onfocus: () => drawPlate({ ...previewOf(), color: c.c, glow: c.g }),
+                onclick: () => {
+                  draft.color = c.i;
+                  swatches.querySelectorAll(".titles-swatch").forEach((x, k) => x.classList.toggle("on", k === c.i));
+                  colorName.textContent = t(L(c.de, c.en));
+                  drawPlate(previewOf());
+                },
+              },
+              h("span", { style: look({ color: c.c, glow: c.g }) }, "Aa")
+            )
+          )
+        );
+        const colorName = h("span", { class: "titles-color-name" }, view.colors[draft.color] ? t(L(view.colors[draft.color].de, view.colors[draft.color].en)) : "");
+        const save = () =>
+          ctx.invoke("customSave", { n: draft.n, text: draft.text, color: draft.color }).then((r) => {
+            if (!r || !r.ok) {
+              const why = r && r.error;
+              ctx.ui.toast(t(why === "text" ? L("Schreib zuerst einen Text.", "Write a text first.") : why === "full" ? L("Höchstens {n} eigene Titel.", "At most {n} own titles.") : L("Das ging nicht.", "That did not work."), { n: view.maxCustom }), "error");
+              return;
+            }
+            customs = r.custom;
+            editing = null;
+            ctx.ui.toast(t(L("Eigener Titel gespeichert. Wähle ihn für einen Spieler aus.", "Own title saved. Pick it for a player.")));
+            drawDetail();
+          });
+        form.append(
+          h("div", { class: "titles-form-row" }, input),
+          h("div", { class: "titles-form-row" }, h("span", { class: "titles-form-k" }, t(L("Farbe", "Colour"))), colorName),
+          swatches,
+          h(
+            "div",
+            { class: "titles-form-row" },
+            h("button", { type: "button", class: "rlc-btn gold small", "data-focus-key": "titles/custom/save", onclick: save }, t(draft.n != null ? L("Änderung speichern", "Save the change") : L("Titel anlegen", "Create title"))),
+            draft.n != null
+              ? h(
+                  "button",
+                  {
+                    type: "button",
+                    class: "rlc-btn small",
+                    "data-focus-key": "titles/custom/cancel",
+                    onclick: () => {
+                      editing = null;
+                      drawDetail();
+                    },
+                  },
+                  t(L("Abbrechen", "Cancel"))
+                )
+              : null
+          )
+        );
+        options.append(form);
+        if (!customs.length) options.append(h("p", { class: "titles-note" }, t(L("Noch keine eigenen Titel. Sie gelten für alle deine Spieler.", "No own titles yet. They work for all your players."))));
+        for (const c of customs) {
+          const edit = h(
+            "button",
+            {
+              type: "button",
+              class: "rlc-btn small titles-mini",
+              "data-focus-key": "titles/custom/edit/" + c.n,
+              onclick: (e) => {
+                e.stopPropagation();
+                editing = c;
+                drawDetail();
+              },
+            },
+            t(L("Ändern", "Edit"))
+          );
+          const del = h(
+            "button",
+            {
+              type: "button",
+              class: "rlc-btn small titles-mini",
+              "data-focus-key": "titles/custom/del/" + c.n,
+              onclick: (e) => {
+                e.stopPropagation();
+                ctx.invoke("customDelete", { n: c.n }).then((r) => {
+                  if (!r || !r.ok) return;
+                  customs = r.custom;
+                  for (const x of players) if (x.pick === c.key) Object.assign(x, { pick: null, picked: null });
+                  for (const x of players) drawItem(x);
+                  drawDetail();
+                });
+              },
+            },
+            t(L("Löschen", "Delete"))
+          );
+          const name = view.colors[c.colorIndex];
+          options.append(optRow(c, name ? t(L(name.de, name.en)) : "", { tail: h("span", { class: "titles-mini-row" }, edit, del) }));
+        }
+        drawPlate(previewOf());
+      }
+
+      if (mode === "all") allList();
+      else if (mode === "custom") customList();
+      else earnedList();
 
       ctx.dom.append(
         detail,
@@ -180,8 +403,8 @@ module.exports = function activate(ctx) {
           { class: "titles-note" },
           t(p.isUser ? L("So steht der Titel in Rocket League über deinem Auto.", "This is how the title shows above your car in Rocket League.") : L("So steht der Titel in Rocket League über seinem Auto.", "This is how the title shows above the car in Rocket League."))
         ),
-        h("div", { class: "rlc-section-title titles-head" }, t(L("Titel wählen", "Choose a title")), h("span", { class: "titles-count num" }, String(p.choices.length))),
-        p.choices.length ? null : h("p", { class: "titles-note" }, t(L("Noch keine Titel verdient. Gewinne ein Open, ein Major oder die WM.", "No titles earned yet. Win an Open, a Major or the Worlds."))),
+        h("div", { class: "rlc-section-title titles-head" }, t(L("Titel wählen", "Choose a title"))),
+        tabRow,
         options]
       );
 
@@ -197,7 +420,8 @@ module.exports = function activate(ctx) {
             Object.assign(who, res.player);
             drawItem(who);
             if (who !== current) return;
-            for (const b of buttons) b.classList.toggle("on", (b.dataset.key || null) === (who.pick || null));
+            for (const b of options.querySelectorAll(".titles-opt")) b.classList.toggle("on", (b.dataset.key || null) === (who.pick || null));
+            drawPlate(shownTitle(who));
             ctx.ui.toast(t(key ? L("Titel gespeichert. Ab dem nächsten Match zu sehen.", "Title saved. Shown from the next match.") : L("Wieder automatisch.", "Back to automatic.")));
           })
           .catch((e) => ctx.ui.toast(t("core.error", { msg: e.message }), "error"));
@@ -209,8 +433,30 @@ module.exports = function activate(ctx) {
 
   /** the title the player shows now: his pick, else the game's choice */
   function shownTitle(p) {
-    const picked = p.pick ? p.choices.find((c) => c.key === p.pick) : null;
+    const picked = p.pick ? p.picked || p.choices.find((c) => c.key === p.pick) : null;
     return picked || p.auto || null;
+  }
+
+  const GROUP_NAME = {
+    all: L("Alle", "All"),
+    ranked: L("Ranked & Saisons", "Ranked & seasons"),
+    esports: L("RLCS & Esports", "RLCS & esports"),
+    tournaments: L("Turniere", "Tournaments"),
+    community: L("Community", "Community"),
+    other: L("Events, Rocket Pass & mehr", "Events, Rocket Pass & more"),
+  };
+  const hexOk = (x) => /^[0-9A-Fa-f]{6}$/.test(x || "");
+  /** a title in its Rocket League colours: text colour and glow (only for titles that carry them) */
+  function look(title) {
+    if (!title || (!hexOk(title.color) && !hexOk(title.glow))) return null;
+    const st = {};
+    if (hexOk(title.color)) st.color = "#" + title.color;
+    if (hexOk(title.glow)) st.textShadow = `0 0 8px #${title.glow}, 0 0 2px #${title.glow}`;
+    return st;
+  }
+  function colorDot(c) {
+    const st = look(c) || {};
+    return h("i", { class: "titles-cdot", style: { background: st.color || "#e8e8eb", boxShadow: hexOk(c.glow) ? `0 0 8px #${c.glow}` : "none" } });
   }
 
   /** gold for the big titles (Worlds, Majors, world titles in 1v1/2v2), light for the others */
@@ -221,6 +467,7 @@ module.exports = function activate(ctx) {
   }
   function tone(title) {
     if (!title) return "none";
+    if (title.kind === "rl" || title.kind === "custom") return look(title) ? "own" : "light";
     return /^(worlds|major|season|solo)_champion$|^multi_worlds$|_worlds$/.test(title.kind || "") ? "gold" : "light";
   }
 
@@ -322,5 +569,26 @@ module.exports = function activate(ctx) {
 .titles-tone.gold { color: var(--rlc-gold-2); }
 .titles-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.35); }
 .titles-dot.gold { background: var(--rlc-gold); box-shadow: 0 0 8px rgba(229,180,83,.7); }
+.titles-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: none; margin: 0 0 10px; }
+.titles-tab { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.03); color: var(--rlc-text-dim); font-weight: 650; }
+.titles-tab.on { color: var(--rlc-text); border-color: rgba(229,180,83,.55); background: rgba(229,180,83,.1); }
+.titles-search { width: 100%; box-sizing: border-box; flex: none; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--rlc-line-2); background: rgba(0,0,0,.25); color: var(--rlc-text); font: inherit; }
+.titles-search:focus { outline: none; border-color: var(--rlc-gold); }
+.titles-groups { display: flex; flex-wrap: wrap; gap: 6px; flex: none; margin: 4px 0; }
+.titles-group { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--rlc-line); background: transparent; color: var(--rlc-text-dim); font-size: 12.5px; font-weight: 600; }
+.titles-group.on { color: var(--rlc-text); border-color: rgba(229,180,83,.55); background: rgba(229,180,83,.1); }
+.titles-rows { display: flex; flex-direction: column; gap: 6px; }
+.titles-more { align-self: center; margin: 6px 0; }
+.titles-cdot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.titles-plate-title.own { text-transform: uppercase; }
+.titles-form { display: flex; flex-direction: column; gap: 10px; flex: none; padding: 14px; border-radius: 12px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.02); }
+.titles-form-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.titles-form-k { color: var(--rlc-text-faint); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.titles-color-name { color: var(--rlc-text-dim); font-size: 13px; }
+.titles-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.titles-swatch { height: 38px; border-radius: 9px; border: 1px solid var(--rlc-line); background: #0d0f14; font: 800 14px/1 var(--rlc-font-num); letter-spacing: .04em; }
+.titles-swatch.on { border-color: var(--rlc-gold); box-shadow: 0 0 0 2px rgba(229,180,83,.35); }
+.titles-mini-row { display: inline-flex; gap: 6px; flex: none; }
+.titles-mini { padding: 4px 10px; font-size: 12px; }
 `);
 };

@@ -183,9 +183,22 @@ function settingRow(RLC, owner, s) {
   }
 
   control.setAttribute("data-focus-key", `${owner}/${s.key}`);
+  // another plugin's setting overrides this one (lockedBy): dimmed, not changeable, the reason beside it
+  if (s.locked) {
+    for (const el of [control, ...control.querySelectorAll("input, select, button, textarea")]) {
+      if ("disabled" in el) el.disabled = true;
+      el.setAttribute("tabindex", "-1");
+    }
+    control = h(
+      "div",
+      { class: "rlc-locked" },
+      s.lockNote ? h("span", { class: "rlc-lock-note" }, t(s.lockNote)) : null,
+      h("div", { class: "rlc-locked-control" }, control)
+    );
+  }
   return h(
     "div",
-    { class: ["rlc-row", !s.available && "disabled"] },
+    { class: ["rlc-row", (!s.available || s.locked) && "disabled", s.locked && "locked"] },
     h("div", { class: "label" }, h("b", null, t(s.label ?? s.key)), s.description ? h("span", null, t(s.description)) : null),
     control
   );

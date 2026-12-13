@@ -78,6 +78,16 @@ class WindowLink {
       wc.on("destroyed", () => this.windows.delete(wc));
     });
 
+    // the game's training loading window (drill-loading.html): the plugins' "drillStyles"
+    ipcMain.on("rlccore:drill-style", (/** @type {any} */ event) => {
+      try {
+        event.returnValue = this.drillStyle();
+      } catch (e) {
+        this.log.error("could not build the training window styles:", e);
+        event.returnValue = "";
+      }
+    });
+
     // asked once per page load by the preload, before the page draws anything
     ipcMain.on("rlccore:early-style", (/** @type {any} */ event) => {
       try {
@@ -150,6 +160,17 @@ class WindowLink {
       return r.manifest.styles.map((/** @type {string} */ f) => readText(path.join(r.dir, f)));
     });
     return { css: [BOOT_CSS, ...styles].join("\n"), lite: k.settings.get("core", "lite") === true };
+  }
+
+  /** Every active plugin's styles for the game's training loading window. */
+  drillStyle() {
+    return this.kernel.plugins
+      .active()
+      .flatMap((rec) => {
+        const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
+        return (r.manifest.drillStyles || []).map((/** @type {string} */ f) => readText(path.join(r.dir, f)));
+      })
+      .join("\n");
   }
 
   /** Build the renderer script (rebuilt on every load, so a window reload picks up changes). */

@@ -832,6 +832,17 @@ module.exports = function activate(ctx) {
     return null;
   });
   ctx.focus.setGameRoot(() => document.getElementById("app"));
+  // where the game's screens start for the controller: on the thing you came for, not on the first card
+  // (the match preview starts on "Play match", not on a player; after the match on "Continue")
+  if (typeof ctx.focus.preferStart === "function") {
+    for (const sel of [
+      ".card-talk-main:not([disabled])",
+      ".ft-actions .mp-tile:not([disabled])",
+      ".mp-tile[data-action='ko-play']:not([disabled])",
+      ".mp-tile[data-action='launch-match']:not([disabled])",
+    ])
+      ctx.focus.preferStart(sel);
+  }
 
   // ---- save list ("Laden"): the game wants a click to pick a save and a second one to load it.
   // Here a click on a save loads it; with keys or a pad the game's gold highlight follows the selection

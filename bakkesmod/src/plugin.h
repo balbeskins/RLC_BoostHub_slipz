@@ -39,6 +39,7 @@
 #include "board.h"
 #include "match_length.h"
 #include "stage.h"
+#include "stream.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -261,6 +262,20 @@ private:
 	bool boardFontsQueued_ = false;
 	float boardFontScale_ = 1.f;
 	std::map<std::string, std::shared_ptr<ImageWrapper>> boardLogos_;
+
+	// ------------------------------------------------------------ stream_game.cpp: LIVE, viewers and chat (Social Hub)
+	void handleStream(const Json& c);         // the core's "stream" command (game thread)
+	void streamTick();                        // from tick(): where it shows, the score of the hub's match (game thread)
+	void renderStream();                      // render thread, under mx_
+	stream::Profile stream_;                  // under mx_
+	std::map<int, int64_t> streamSeen_;       // chat line id -> when it came (under mx_)
+	int64_t streamAt_ = 0;                    // the last "stream" command (under mx_): without one for long, it hides
+	bool streamShow_ = false;                 // under mx_
+	int64_t streamOpenAsked_ = 0;             // game thread
+	int streamOpens_ = 0;                     // game thread
+	uintptr_t streamMatch_ = 0;               // the hub match (server) whose score is followed (game thread)
+	stream::Score streamScore_;               // its score as last sent (game thread)
+	int streamTeam_ = -1;                     // the user's team in it, 0 blue / 1 orange (game thread)
 
 	// ------------------------------------------------------------ matchlen_game.cpp: matches shorter than 5 minutes
 	void handleMatchLength(const Json& c);    // the core's "match-length" command (game thread)

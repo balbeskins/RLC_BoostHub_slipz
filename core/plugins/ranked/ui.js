@@ -156,6 +156,7 @@ module.exports = function activate(ctx) {
     full: L("Dein Kader ist voll.", "Your roster is full."),
     open: L("Er ist schon eingeladen.", "He is already invited."),
     trials: L("Höchstens drei Probetrainings gleichzeitig.", "At most three trials at a time."),
+    realEmpty: L("In diesem Text wurde keine Rangliste erkannt: Es braucht pro Zeile einen Namen und ein MMR.", "No leaderboard found in this text: every row needs a name and an MMR."),
     "ranked:off": L("Ranked ist in dieser Karriere aus.", "Ranked is off in this career."),
     locked: L("Ranked-Matches können nach dem Finden nicht abgebrochen werden.", "Ranked matches cannot be cancelled once found."),
   };
@@ -611,6 +612,7 @@ module.exports = function activate(ctx) {
               h("div", { class: "rk-ms-cbar" }, h("i", { style: { width: `${Math.max(4, Math.min(96, p.chance))}%` } })),
               h("div", { class: "rk-ms-stakes" }, h("span", { class: "up" }, `${sign(p.winGain)}`), h("small", null, "MMR"), h("span", { class: "down" }, `${sign(p.lossCost)}`)),
               p.air ? h("div", { class: "rk-ms-air" }, t(L("Dünne Luft an der Spitze: Siege bringen weniger, Niederlagen kosten mehr.", "Thin air at the top: wins bring less, losses cost more."))) : null,
+              p.favourite ? h("div", { class: "rk-ms-air" }, t(L("Auf deiner Höhe sucht kaum jemand: ihr seid Favorit. Ein Sieg bringt wenig, eine Niederlage kostet mehr.", "Hardly anyone at your level is searching: you are the favourites. A win brings little, a loss costs more."))) : null,
             ],
         h("div", { class: "rk-ms-mode" }, `${MODE[p.mode]} · ${t(MODE_NAME[p.mode])}`)
       ),
@@ -1226,6 +1228,63 @@ module.exports = function activate(ctx) {
     q[k] = v;
     loadBoards();
   };
+  // real players: the pasted text per mode (kept while the page redraws) and whether the panel is open
+  const realDraft = { 1: "", 2: "", 3: "" };
+  let realOpen = false;
+  let realBusy = false;
+  async function realSend(mode, text) {
+    if (realBusy) return;
+    realBusy = true;
+    drawBoards();
+    const r = await call("realList", { mode, text });
+    realBusy = false;
+    if (r) {
+      if (r.count) {
+        realDraft[mode] = "";
+        ctx.ui.toast(
+          t(r.pros ? L("{n} echte Spieler im {m}, davon {p} Profis deiner Karriere.", "{n} real players in {m}, {p} of them pros of your career.") : L("{n} echte Spieler im {m}.", "{n} real players in {m}."), { n: r.count, m: MODE[mode], p: r.pros })
+        );
+      } else ctx.ui.toast(t(L("Die Liste im {m} ist entfernt; die Namen sind wieder die alten.", "The {m} list is removed; the names are the old ones again."), { m: MODE[mode] }));
+    }
+    loadBoards();
+  }
+  function realPanel(v) {
+    const mode = q.mode;
+    const real = v.real || { count: 0, on: true };
+    return h(
+      "div",
+      { class: "rlc-card rk-real" },
+      h("b", null, t(L("Echte Spieler im {m}", "Real players in {m}"), { m: MODE[mode] })),
+      h(
+        "p",
+        { class: "rk-note" },
+        t(
+          L(
+            "Öffne eine Rangliste im Browser (zum Beispiel eines Trackers), markiere die Tabelle, kopiere sie und füge sie hier ein. Platz, Name und MMR werden erkannt. Die echten Spieler übernehmen die Plätze unbekannter Spieler mit ähnlichem MMR und spielen ab dann mit; Profis deiner Karriere mit gleichem Namen werden erkannt. Es wird nichts aus dem Internet geladen.",
+            "Open a leaderboard in your browser (a tracker's, for example), select the table, copy it and paste it here. Rank, name and MMR are recognised. The real players take over the places of unknown players with a similar MMR and keep playing from then on; pros of your career with the same name are recognised. Nothing is loaded from the internet."
+          )
+        )
+      ),
+      real.on ? null : h("p", { class: "rk-note rk-warn" }, t(L("Echte Spieler sind ausgeschaltet (Plugins → Ranked → Echte Spieler). Die Liste wird gespeichert und wirkt, sobald du sie einschaltest.", "Real players are off (Plugins → Ranked → Real players). The list is kept and works once you turn them on."))),
+      h("textarea", {
+        class: "rk-real-text",
+        rows: 7,
+        spellcheck: "false",
+        placeholder: "1   PlayerName   Steam   2,650\n2   …",
+        "data-focus-key": `ranked/real/text/${mode}`,
+        oninput: (e) => {
+          realDraft[mode] = e.target.value;
+        },
+      }, realDraft[mode]),
+      h(
+        "div",
+        { class: "rk-real-acts" },
+        h("button", { class: "rlc-btn gold small", "data-focus-key": "ranked/real/apply", disabled: realBusy, onclick: () => realDraft[mode].trim() && realSend(mode, realDraft[mode]) }, t(L("Übernehmen", "Apply"))),
+        real.count ? h("button", { class: "rlc-btn small", "data-focus-key": "ranked/real/clear", disabled: realBusy, onclick: () => realSend(mode, "") }, t(L("Liste entfernen", "Remove the list"))) : null,
+        h("span", { class: "rk-note" }, real.count ? t(L("{n} echte Spieler aus deiner Liste", "{n} real players from your list"), { n: real.count }) : t(L("Noch keine Liste für diesen Modus.", "No list for this mode yet.")))
+      )
+    );
+  }
   function chip(label, on, key, run) {
     return h("button", { class: ["rk-tab", on ? "on" : ""], "data-focus-key": key, onclick: run }, label);
   }
@@ -1241,7 +1300,16 @@ module.exports = function activate(ctx) {
         chip(t(L("Alle", "All")), q.filter === "all", "ranked/lb/f/all", () => setQ("filter", "all")),
         chip(t(L("Free Agents", "Free agents")), q.filter === "fa", "ranked/lb/f/fa", () => setQ("filter", "fa")),
         chip(t(L("Profis", "Pros")), q.filter === "pros", "ranked/lb/f/pros", () => setQ("filter", "pros")),
-        v && v.showRandoms !== false ? chip(t(L("Unbekannte", "Unknown")), q.filter === "unknown", "ranked/lb/f/unknown", () => setQ("filter", "unknown")) : null
+        v && v.showRandoms !== false ? chip(t(L("Unbekannte", "Unknown")), q.filter === "unknown", "ranked/lb/f/unknown", () => setQ("filter", "unknown")) : null,
+        chip(
+          v && v.real && v.real.count ? t(L("Echte Spieler ({n})", "Real players ({n})"), { n: v.real.count }) : t(L("Echte Spieler", "Real players")),
+          realOpen,
+          "ranked/lb/real",
+          () => {
+            realOpen = !realOpen;
+            drawBoards();
+          }
+        )
       )
     );
     if (!v) return h("div", { class: "rk-page" }, bar, h("p", { class: "rk-note" }, t(L("Lädt …", "Loading …"))));
@@ -1251,6 +1319,7 @@ module.exports = function activate(ctx) {
       "div",
       { class: "rk-page" },
       bar,
+      realOpen ? realPanel(v) : null,
       me
         ? h(
             "div",
@@ -1277,7 +1346,7 @@ module.exports = function activate(ctx) {
       h("span", { class: "rk-pos" }, r.pos ? fmt(r.pos) : "–"),
       h("span", null, emblem(r.tier, 24)),
       h("span", { class: "rk-mmr" }, fmt(r.mmr)),
-      h("span", { class: "rk-name" }, r.name || "?", r.kind === "r" ? h("small", null, t(L(" unbekannt", " unknown"))) : null),
+      h("span", { class: "rk-name" }, r.name || "?", r.kind === "r" ? h("small", { class: r.real ? "rk-real-tag" : "" }, r.real ? t(L(" echt", " real")) : t(L(" unbekannt", " unknown"))) : null),
       h("span", { class: r.fa ? "rk-fa" : "" }, r.org || (r.fa ? t(L("Free Agent", "Free agent")) : "")),
       h("span", null, REGION[r.region] || ""),
       h("span", { class: r.trend > 0 ? "up" : r.trend < 0 ? "down" : "" }, r.trend ? `${r.trend > 0 ? "▲" : "▼"} ${Math.abs(r.trend)}` : "–")
@@ -1679,6 +1748,13 @@ const CSS = `
 .rk-pos, .rk-mmr { font-family: var(--rlc-font-num); }
 .rk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rk-name small { color: var(--rlc-text-faint); }
+.rk-name small.rk-real-tag { color: var(--rlc-gold, #e5b453); font-weight: 600; }
+.rk-real { display: grid; gap: 8px; }
+.rk-real .rk-note { margin: 0; }
+.rk-real .rk-warn { color: #f0b45a; }
+.rk-real-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 120px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.25); color: inherit; font: 12px/1.45 ui-monospace, Consolas, monospace; }
+.rk-real-text:focus { outline: none; border-color: var(--rlc-gold, #e5b453); }
+.rk-real-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .rk-fa { color: var(--rlc-text-faint); }
 .rk-gap { text-align: center; color: var(--rlc-text-faint); padding: 4px; }
 .rk-prof { display: grid; gap: 14px; }

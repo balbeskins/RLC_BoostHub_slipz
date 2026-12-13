@@ -17,6 +17,11 @@ const theme = require("./theme");
  *   RLC.ui.addSection({ id: "team", title: { de: "Team", en: "Team" }, icon: "users", order: 20 })
  *   RLC.ui.addTab({ id: "my.stats", section: "team", title: "Stats", render(el, api) { ... } })      // a page
  *   RLC.ui.addTab({ id: "hub.squad", section: "team", title: "Kader", activate() {...}, isActive() {...} }) // a screen of the game
+ *   RLC.ui.addTab({ id: "my.socials", section: "career", replaces: "hub.socials", render(el) { ... } })  // instead of one
+ *
+ * A tab with `replaces` (a tab id or a list) takes the place of those tabs while it is visible: they leave the tab
+ * row (select() still reaches them), it sits where the first of them sat, shows their badge when it has none of its
+ * own, and counts as the active tab while one of those game screens is on.
  *
  * The frame lives in shadow roots, so the game's CSS and ours never mix.
  */
@@ -27,6 +32,7 @@ class Shell {
     this.sections = new Map();
     this.tabs = new Map();
     this.headerItems = new Map();
+    this.avatarBadges = new Map(); // id -> { order, render() -> { text, tone, title } | null }
     this.homeCardDefs = new Map();
     this.menuItems = new Map();
     this.identity = null;
@@ -60,6 +66,16 @@ class Shell {
     // frame: below the game's dialogs (they use z-index 55-91), above its screens
     this.host = makeHost("rlc-core-root", 40);
     this.root = this.host.attachShadow({ mode: "open" });
+    // typing in a field of a page (the settings search) stays in the field: the game's own key handlers on the
+    // document see only the host, not the field, and would take Q, E or the arrows for their shortcuts
+    for (const type of ["keydown", "keypress", "keyup"]) {
+      this.root.addEventListener(type, (e) => {
+        const el = typeof e.composedPath === "function" ? e.composedPath()[0] : null;
+        if (el && el.tagName && (el.isContentEditable || el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !/^(checkbox|radio|range|button|submit|color)$/i.test(el.type)))) {
+          if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
+        }
+      });
+    }
     this.ident = h("div", { class: "rlc-ident-slot" });
     this.nav = h("nav", { class: "rlc-nav" });
     // L1 / R1 sit right beside the sections, L2 / R2 beside the tabs: the key is shown where it acts
@@ -137,6 +153,20 @@ class Shell {
     this.update();
   }
 
+  /**
+   * A badge on the avatar at the top right ("LIVE" while you stream): { id, order, render() } where render gives
+   * { text, tone: "live"|"info", title } or null. The first one with something to show (by order) is drawn.
+   */
+  addAvatarBadge(def) {
+    need(def, "id");
+    this.avatarBadges.set(def.id, { order: 100, ...def });
+    this.update();
+    return () => {
+      this.avatarBadges.delete(def.id);
+      this.update();
+    };
+  }
+
   addHeaderItem(def) {
     need(def, "id");
     this.headerItems.set(def.id, { order: 100, ...def });
@@ -202,7 +232,24 @@ class Shell {
   }
 
   tabsOf(sectionId) {
-    return [...this.tabs.values()].filter((t) => t.section === sectionId && safe(() => (t.visible ? t.visible() : true), false)).sort(byOrder);
+    const all = [...this.tabs.values()].filter((t) => t.section === sectionId && safe(() => (t.visible ? t.visible() : true), false));
+    const gone = new Set(all.flatMap((t) => replacedIds(t)));
+    // a replacing tab sits where the first tab it replaces sat
+    const orderOf = (t) => {
+      const first = replacedIds(t).map((id) => this.tabs.get(id)).find(Boolean);
+      return first ? first.order : t.order;
+    };
+    return all
+      .filter((t) => !gone.has(t.id))
+      .sort((a, b) => orderOf(a) - orderOf(b) || String(a.id).localeCompare(String(b.id)));
+  }
+
+  /** the visible tab that replaces this one, or null */
+  replacerOf(/** @type {string} */ id) {
+    for (const t of this.tabs.values()) {
+      if (replacedIds(t).includes(id) && safe(() => (t.visible ? t.visible() : true), false)) return t;
+    }
+    return null;
   }
 
   /** the tab on screen: the open page, else the game screen that says it is active */
@@ -210,6 +257,12 @@ class Shell {
     if (this.page && this.tabs.has(this.page)) return this.tabs.get(this.page);
     for (const s of this.visibleSections()) {
       for (const t of this.tabsOf(s.id)) if (!t.render && safe(() => t.isActive && t.isActive(), false)) return t;
+    }
+    // a game screen whose tab another one replaces: that one is active
+    for (const t of this.tabs.values()) {
+      if (t.render || !safe(() => t.isActive && t.isActive(), false)) continue;
+      const r = this.replacerOf(t.id);
+      if (r) return r;
     }
     return null;
   }
@@ -398,12 +451,32 @@ class Shell {
     on = !!on;
     chrome = on && !!chrome;
     if (on === !!this.overlay && chrome === !!this.overlayChrome) return;
+    const was = !!this.overlay;
     this.overlayChrome = chrome;
     this.overlay = on;
     const root = document.getElementById("rlc-core-root");
     if (root) root.classList.toggle("rlc-over", on);
     if (on) this.closeMenu();
+    // a game window closed over a game screen that a page replaces (out of Y, back to Socials): that page again,
+    // not the game's old screen below it
+    if (was && !on && !this.page) {
+      const r = this.replacingScreen();
+      if (r) {
+        this.select(r.id);
+        return;
+      }
+    }
     this.update();
+  }
+
+  /** the page that replaces the game screen on now (a page of its own, visible), or null */
+  replacingScreen() {
+    for (const t of this.tabs.values()) {
+      if (t.render || !safe(() => t.isActive && t.isActive(), false)) continue;
+      const r = this.replacerOf(t.id);
+      if (r && r.render) return r;
+    }
+    return null;
   }
 
   drawChrome(active, tabs) {
@@ -445,20 +518,30 @@ class Shell {
     });
     if (this.menuItems.size) {
       const av = this.avatarUrl ? safe(() => this.avatarUrl(), null) : null;
+      let badge = null;
+      for (const b of [...this.avatarBadges.values()].sort(byOrder)) {
+        const r = safe(() => b.render(), null, this.log);
+        if (r && r.text) {
+          badge = r;
+          break;
+        }
+      }
+      const tone = badge && /^[a-z]+$/.test(String(badge.tone || "")) ? badge.tone : "info";
       this.right.append(
         h(
           "button",
           {
-            class: "rlc-avatar",
+            class: ["rlc-avatar", badge && "badged", badge && "tone-" + tone],
             "data-focus-key": "avatar",
-            title: t("core.menu"),
+            title: badge && badge.title ? `${badge.title} · ${t("core.menu")}` : t("core.menu"),
             style: av ? { backgroundImage: `url("${av}")` } : null,
             onclick: (e) => {
               e.stopPropagation();
               this.toggleMenu();
             },
           },
-          av ? null : icon("user", 22)
+          av ? null : icon("user", 22),
+          badge ? h("span", { class: "rlc-avatar-badge" }, String(badge.text).slice(0, 8)) : null
         )
       );
     }
@@ -480,7 +563,18 @@ class Shell {
 
   /** a tab's badge now: a number, "dot" (something new without a count) or 0 */
   tabBadge(/** @type {any} */ tab) {
-    const b = tab && tab.badge ? safe(() => tab.badge(), 0) : 0;
+    let b = tab && tab.badge ? safe(() => tab.badge(), 0) : 0;
+    // a replacing tab without a badge of its own shows the badge of what it replaces
+    if (!b && tab && !tab.badge) {
+      for (const id of replacedIds(tab)) {
+        const old = this.tabs.get(id);
+        const x = old && old.badge ? safe(() => old.badge(), 0) : 0;
+        if (x) {
+          b = x;
+          break;
+        }
+      }
+    }
     return b === "dot" || (typeof b === "number" && b > 0) ? b : 0;
   }
 
@@ -847,6 +941,12 @@ function makeHost(id, z) {
 
 function need(def, key) {
   if (!def || typeof def[key] !== "string" || !def[key]) throw new Error(`"${key}" is required`);
+}
+
+/** the ids a tab replaces (its `replaces`: one id or a list) */
+function replacedIds(/** @type {any} */ t) {
+  const r = t && t.replaces;
+  return Array.isArray(r) ? r.map(String) : r ? [String(r)] : [];
 }
 
 function byOrder(a, b) {

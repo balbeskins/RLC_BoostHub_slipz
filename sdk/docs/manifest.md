@@ -44,6 +44,7 @@ why. `node scripts/check-plugin.js <folder>` runs the same check (and more) befo
 | `main` | | The main-process file. |
 | `renderer` | | Window files, run in this order (text or list). |
 | `styles` | | CSS files for the game window (see [design.md](design.md#your-own-css)). |
+| `drillStyles` | | CSS files for the game's training loading window (`drill-loading.html`, over the game while Rocket League starts). |
 | `dependsOn` | | Plugins that must run first, with version ranges. If one is missing, off or broken, yours does not start. |
 | `conflicts` | | Plugins that must not run together with yours. The one found later yields (built-in plugins win). |
 | `provides` | | Capabilities you own. Only one plugin per capability can run; `ctx.services.provide(name)` only works for names listed here. |
@@ -89,6 +90,7 @@ and stores it. You never build a settings screen.
 | `requiresRestart` | the settings page tells the player to restart |
 | `hidden` | stored and validated, but not shown (for values your own UI changes) |
 | `secret` | a password field; the window only learns *whether* it is set. Read it in the main part only. |
+| `lockedBy` | another plugin's setting overrides this one: `{ "plugin", "key", "is" (default `true`), "whenValue" (optional), "note" }`. While that plugin runs and its setting is `is` (and this one is `whenValue`), the row is dimmed and cannot be changed, with `note` beside it. The value itself stays. |
 
 ### Buttons: `"type": "action"`
 

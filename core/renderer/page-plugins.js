@@ -34,8 +34,13 @@ function registerPluginsPage(RLC) {
 
       const toggle = async (p) => {
         try {
-          await RLC.invoke("core", "plugins.setEnabled", { id: p.id, enabled: !p.enabled });
+          const r = (await RLC.invoke("core", "plugins.setEnabled", { id: p.id, enabled: !p.enabled })) || {};
           RLC.state.restartNeeded = true;
+          // what it needs came with it (or what needed it went with it): say so
+          const nameOf = (id) => (list.find((x) => x.id === id) || {}).name || id;
+          const names = (ids) => ids.map(nameOf).join(", ");
+          if (r.alsoOn && r.alsoOn.length) RLC.ui.toast(t("plugins.alsoOn", { names: names(r.alsoOn) }));
+          if (r.alsoOff && r.alsoOff.length) RLC.ui.toast(t("plugins.alsoOff", { names: names(r.alsoOff) }));
           load();
         } catch (e) {
           RLC.ui.toast(t("core.error", { msg: e.message }), "error");

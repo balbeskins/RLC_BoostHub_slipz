@@ -15,6 +15,7 @@
 #include "kickoff.h"
 #include "notices.h"
 #include "board.h"
+#include "stream.h"
 #include "match_length.h"
 #include "binds.h"
 #include "json.h"
@@ -459,6 +460,40 @@ static void testMatchLength() {
 	CHECK(!shouldApply(0, 300, 300, false, false));        // off
 }
 
+static void testStream() {
+	using namespace stream;
+	std::string err, why;
+	Json c = Json::parse(R"({"cmd":"stream","on":true,"title":"Ranked mit Chat","viewers":1234,"lines":[{"id":1,"name":"zenFan","text":"LETS GO","kind":"goalFor"},{"id":2,"name":"","text":"x folgt jetzt","kind":"follow"},{"id":3,"name":"a","text":"","kind":"chat"}],"overlay":{"position":"middle-right","size":"large","viewers":false,"chat":true,"lines":40,"seconds":2,"where":"matches"}})", &err);
+	CHECK(err.empty());
+	Profile p;
+	CHECK(parse(c, &p, &why) && why.empty());
+	CHECK(p.on && p.title == "Ranked mit Chat" && p.viewers == 1234);
+	CHECK(p.lines.size() == 2 && p.lines[0].id == 1 && p.lines[0].name == "zenFan" && p.lines[1].kind == "follow");  // an empty line is dropped
+	CHECK(p.pos == notices::Pos::MiddleRight && p.scale == 1.2f && !p.showViewers && p.showChat);
+	CHECK(p.maxLines == 10 && p.lineSeconds == 5 && p.where == Where::Matches);  // held inside their limits
+	CHECK(parse(Json::parse(R"({"cmd":"stream","on":false,"title":"x"})"), &p, &why) && !p.on && p.title.empty());
+	CHECK(!parse(Json::parse("[1]"), &p, &why));
+	why.clear();
+	CHECK(parse(Json::parse(R"({"on":true,"overlay":{"position":"nowhere"}})"), &p, &why) && p.on && p.pos == notices::Pos::TopLeft && !why.empty());
+	// texts and colours
+	CHECK(viewersText(950, true) == "950" && viewersText(1234, true) == "1'234" && viewersText(1234, false) == "1,234");
+	CHECK(viewersText(12345, false) == "12.3K" && viewersText(10000, false) == "10K" && viewersText(2500000, false) == "2.5M" && viewersText(-5, false) == "0");
+	CHECK(nameColor("ikwy") == nameColor("ikwy"));
+	CHECK(scaleOf("small") == 0.85f && scaleOf("medium") == 1.f && scaleOf("?") == 1.f);
+	CHECK(lineAlpha(0, 10) == 1.f && lineAlpha(9000, 10) > 0.f && lineAlpha(9000, 10) < 1.f && lineAlpha(10000, 10) == 0.f && lineAlpha(-1, 10) == 1.f);
+	CHECK(cut("abc", 5) == "abc" && cut("abcdef", 3) == "abc\xE2\x80\xA6" && cut("a\xC3\xA4" "b", 2) == "a\xE2\x80\xA6");  // never inside the ä
+	// the score event
+	Score sc;
+	sc.my = 2;
+	sc.their = 1;
+	sc.ot = true;
+	Json e = scoreEvent(sc, true);
+	CHECK(e["my"].asInt() == 2 && e["their"].asInt() == 1 && e["ot"].asBool() && e["start"].asBool() && !e.has("ended"));
+	Score other = sc;
+	other.ended = true;
+	CHECK(other != sc && sc == sc);
+}
+
 static void testBoard() {
 	using namespace board;
 	// the command: design, teams, series, competition
@@ -695,6 +730,7 @@ int main(int argc, char** argv) {
 	testKickoff();
 	testNotices();
 	testBoard();
+	testStream();
 	testMatchLength();
 	testBinds();
 	{

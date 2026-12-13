@@ -11,8 +11,8 @@ module.exports = function activate(ctx) {
   const TIER = ["I", "II", "III"];
 
   ctx.i18n.add({
-    de: { "staff.section.difficulty": "Schwierigkeit", "staff.section.costs": "Kosten" },
-    en: { "staff.section.difficulty": "Difficulty", "staff.section.costs": "Costs" },
+    de: { "staff.section.difficulty": "Schwierigkeit", "staff.section.costs": "Kosten", "staff.section.reports": "Berichte" },
+    en: { "staff.section.difficulty": "Difficulty", "staff.section.costs": "Costs", "staff.section.reports": "Reports" },
   });
 
   const isManager = () => {
@@ -271,6 +271,30 @@ module.exports = function activate(ctx) {
         )
       );
     }
+    if (key === "playstyle_coach") {
+      out.push(h("div", { class: "rlc-section-title" }, t("Schwerpunkt", "Focus")));
+      if (!v.stylesOn) out.push(h("p", { class: "stf-note" }, t("Spielstile gibt es nur mit dem Bot-System V2 oder V3 und den Community-Bots.", "Playstyles exist only with bot system V2 or V3 and the community bots.")));
+      else
+        out.push(
+          h("p", { class: "stf-note" }, t("{n} Spieler im Kader passen zu diesem Stil.", "{n} players in the squad match this style.", { n: v.styleCount })),
+          h(
+            "div",
+            { class: "stf-styles" },
+            v.styles.map((st) =>
+              h(
+                "button",
+                {
+                  class: ["rlc-btn small", st.key === v.styleFocus && "gold"],
+                  "data-focus-key": "stf/style/" + st.key,
+                  disabled: busy || st.key === v.styleFocus,
+                  onclick: () => run("styleFocus", { style: st.key }, () => t("Schwerpunkt: {name}", "Focus: {name}", { name: st.name })),
+                },
+                st.name
+              )
+            )
+          )
+        );
+    }
     return out;
   }
 
@@ -398,6 +422,7 @@ const CSS = `
 .stf-kv { grid-template-columns: 1fr auto; font-size: 13px; }
 .stf-tiercard .rlc-btn { width: 100%; }
 
+.stf-styles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .stf-toggles { display: flex; flex-direction: column; gap: 8px; }
 .stf-toggle { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--rlc-line); background: rgba(21,24,30,.72); color: var(--rlc-text); text-align: left; }
 .stf-switch { width: 38px; height: 22px; border-radius: 11px; background: rgba(255,255,255,.12); position: relative; flex: none; }
