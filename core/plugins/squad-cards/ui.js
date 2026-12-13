@@ -119,9 +119,10 @@ module.exports = function activate(ctx) {
       pro: s ? !!s.pro : !!team && !p.freeAgent,
       form,
       morale,
-      moraleLabel: flag && flag.label && !isUser ? flag.label : morale != null ? t(MORALE[moraleKey(morale)]) : "",
+      moraleLabel: morale != null ? t(MORALE[moraleKey(morale)]) : "",
       moraleKey: flag && flag.key ? flag.key : morale != null ? moraleKey(morale) : "settled",
       chem: s ? s.chem : null,
+      stats: s && s.stats ? s.stats : null,
       cond: s ? s.cond : null,
       team,
       nation,
@@ -204,19 +205,51 @@ module.exports = function activate(ctx) {
     return el;
   }
 
+  const STAT = /** @type {Record<string, any>} */ ({
+    sho: { k: L("SCH", "SHO"), name: L("Schuss", "Shooting"), how: L("Tore pro Spiel und Tore pro Schuss", "goals per game and goals per shot") },
+    pas: { k: L("PAS", "PAS"), name: L("Passen", "Passing"), how: L("Vorlagen pro Spiel", "assists per game") },
+    def: { k: L("DEF", "DEF"), name: L("Defensive", "Defence"), how: L("Paraden pro Spiel", "saves per game") },
+  });
+
+  /** the season's numbers, for a tooltip */
+  function seasonLine(/** @type {any} */ d) {
+    const s = d.p.season || {};
+    return t(L("Saison: {g} Spiele, {go} Tore, {a} Vorlagen, {sv} Paraden, {m} MVP", "Season: {g} games, {go} goals, {a} assists, {sv} saves, {m} MVP"), {
+      g: s.games || 0,
+      go: s.goals || 0,
+      a: s.assists || 0,
+      sv: s.saves || 0,
+      m: s.mvps || 0,
+    });
+  }
+
+  /** the tooltip of one card stat */
+  function statTitle(/** @type {any} */ d, /** @type {string} */ k) {
+    const st = d.stats;
+    const head = t(L("{name} {v}: aus {how}, im Vergleich mit der ganzen Liga", "{name} {v}: from {how}, ranked against the whole league"), {
+      name: t(STAT[k].name),
+      v: st[k],
+      how: t(STAT[k].how),
+    });
+    const est = !st.est
+      ? ""
+      : st.games > 0
+        ? " · " + t(L("Geschätzt: erst {n} Spiele, darum zum Teil aus dem Rating", "Estimated: only {n} games, so partly from the rating"), { n: st.games })
+        : " · " + t(L("Geschätzt: noch keine Spiele, darum aus dem Rating", "Estimated: no games yet, so from the rating"));
+    return head + est + " · " + seasonLine(d);
+  }
+
+  /** SHO / PAS / DEF: on the big card in a row, on a bench card compact */
+  function statsHtml(/** @type {any} */ d, /** @type {boolean} */ mini) {
+    if (!d.stats) return mini ? "" : `<div class="sc-foot sc-foot-season" title="${esc(seasonLine(d))}">${esc(seasonLine(d))}</div>`;
+    const cells = ["sho", "pas", "def"]
+      .map((k) => `<span class="sc-stat${d.stats.est ? " sc-est" : ""}" title="${esc(statTitle(d, k))}"><b>${esc(d.stats[k])}</b><i>${esc(t(STAT[k].k))}</i></span>`)
+      .join("");
+    return mini ? `<div class="sc-mini-stats">${cells}</div>` : `<div class="sc-foot">${cells}</div>`;
+  }
+
   /** the big card of a starter */
   function bigCard(/** @type {HTMLElement} */ el, /** @type {any} */ d) {
-    const s = d.p.season || {};
-    const stats = [
-      [s.games, L("Sp", "GP")],
-      [s.goals, L("T", "G")],
-      [s.assists, L("A", "A")],
-      [s.saves, L("P", "SV")],
-      [s.mvps, L("MVP", "MVP")],
-    ]
-      .filter(([n]) => num(n))
-      .map(([n, k]) => `<span><b>${n}</b> ${esc(t(k))}</span>`)
-      .join("");
     const out = el.querySelector(".pc-out");
     el.classList.add("sc-card", `sc-${d.tier}`);
     if (d.isUser) el.classList.add("sc-me");
@@ -238,7 +271,7 @@ module.exports = function activate(ctx) {
       `<div class="sc-name"><span>${esc(d.p.name)}</span>${d.pro ? `<span title="${esc(t(L("Profi mit Vertrag bei {c}", "Pro under contract with {c}"), { c: d.team ? d.team.name : "" }))}">${CHECK}</span>` : ""}</div>` +
       `<div class="sc-meta"><span>${esc(t(L("{n} Jahre", "{n} years"), { n: d.p.age }))}</span><i></i><b class="sc-tiername" title="${esc(tierTitle(d))}">${TIER[/** @type {"pro"} */ (d.tier)] || "PRO"}</b></div>` +
       `<div class="sc-gauges">${gauge("form", d, false)}<i></i>${gauge("morale", d, false)}</div>` +
-      `<div class="sc-foot">${stats}</div>` +
+      statsHtml(d, false) +
       (out ? out.outerHTML : "");
     return el.outerHTML;
   }
@@ -258,6 +291,7 @@ module.exports = function activate(ctx) {
       (pushing ? `<span class="sc-push" title="${esc(t(L("Höchstens 2 Punkte hinter dem schwächsten Starter", "At most 2 points behind the weakest starter")))}">${esc(t(L("Drängt", "Pushing")))}</span>` : "") +
       `</div></div>` +
       `<div class="sc-mini-gauges">${gauge("form", d, true)}${gauge("morale", d, true)}</div>` +
+      statsHtml(d, true) +
       (out ? out.outerHTML : "");
     return el.outerHTML;
   }

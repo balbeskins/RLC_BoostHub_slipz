@@ -132,6 +132,37 @@ function playerCareer() {
   };
 }
 
+test("squad cards: SHO / PAS / DEF from the game's numbers, ranked against the league", () => {
+  // a league of 20 with enough games: goals, assists and saves per game from 0.1 to 2.0
+  const league = [];
+  for (let i = 1; i <= 20; i++) league.push({ rating: 70, season: { games: 10, goals: i, shots: 40, assists: i, saves: 21 - i } });
+  const table = M.statTable(league.concat([{ rating: 99, retired: true, season: { games: 50, goals: 500, shots: 600 } }, { rating: 60, season: { games: 2, goals: 9 } }]));
+  assert.equal(table.size, 20, "retired players and too few games stay out of the table");
+
+  const best = M.cardStats(league[19], table);
+  const worst = M.cardStats(league[0], table);
+  assert.equal(best.est, false);
+  assert.ok(best.sho > 80 && best.pas > 80, "the league's best scorer and passer is near rating + 20");
+  assert.ok(best.def < 60, "and its weakest keeper near rating - 20");
+  assert.ok(worst.sho < 60 && worst.def > 80);
+  for (const v of [best.sho, best.pas, best.def, worst.sho, worst.pas, worst.def]) assert.ok(v >= 40 && v <= 99);
+
+  // the same numbers count for any rating, around his own rating, within 40..99
+  assert.equal(M.cardStats({ ...league[19], rating: 95 }, table).sho, 99);
+  assert.equal(M.cardStats({ ...league[0], rating: 45 }, table).sho, 40);
+
+  // past seasons count too
+  assert.deepEqual(M.totalsOf({ career: { games: 3, goals: 2 }, season: { games: 4, goals: 1, saves: 5 } }), { games: 7, goals: 3, assists: 0, saves: 5, shots: 0 });
+
+  // no games: the rating, marked as an estimate; few games: blended with it
+  assert.deepEqual(M.cardStats({ rating: 74, season: { games: 0 } }, table), { sho: 74, pas: 74, def: 74, games: 0, est: true });
+  const few = M.cardStats({ rating: 70, season: { games: 5, goals: 10, shots: 20, assists: 10, saves: 0 } }, table);
+  assert.equal(few.est, true);
+  assert.ok(few.sho > 70 && few.sho < 90, "half the way from the rating to the full value");
+  // a league too small to rank: every value from the rating
+  assert.deepEqual(M.cardStats(league[19], M.statTable(league.slice(0, 5))), { sho: 70, pas: 70, def: 70, games: 10, est: true });
+});
+
 test("squad cards: the window gets tiers, chemistry and the match strength", () => {
   const game = fakeGame(playerCareer());
   const kernel = boot(game);
@@ -154,6 +185,7 @@ test("squad cards: the window gets tiers, chemistry and the match strength", () 
   assert.equal(v.pairs["41-42"], 50);
   assert.equal(v.pairs["3-41"], 20.8);
   assert.equal(Object.keys(v.pairs).length, 10, "every pair of five");
+  assert.deepEqual(Object.keys(v.players[41].stats).sort(), ["def", "est", "games", "pas", "sho"]);
 
   // the next series (not the played one), both line-ups through the game's matchRating
   assert.equal(v.match.date, "2026-02-23");

@@ -1,9 +1,9 @@
 "use strict";
 
 /**
- * Deutsche Antworten des Spielers, nach dem, was der Post ist (logic.replyFamily). Gleiche Reihenfolge und Marken
- * wie en-reply.js (die zweite Sprache einer Antwort ist derselbe Versuch). Schweizer Schreibweise: "ss", nie "ß".
- * Unter etwas Nettem ist "kritisch" Selbstkritik, unter einem Angriff Kritik am Autor.
+ * The player's German replies, by what the post is (logic.replyFamily). Same order and markers as en-reply.js
+ * (a reply's second language is the same attempt). Swiss spelling: "ss", never "ß".
+ * Under something nice, "kritisch" (critical) is self-criticism; under an attack it is criticism of the author.
  */
 module.exports = {
   reply: {

@@ -1,9 +1,9 @@
 "use strict";
 
 /**
- * Deutsche Teile, die Szene: Posts, die nicht vom Spieler handeln (Schweizer Schreibweise: "ss", nie "ß").
- * Gleiche Situationen, Töne, Platzhalter, Marken und Reihenfolge wie en-scene.js (so wird «Post übersetzen»
- * derselbe Post). Stimmen: Profis (scene_*), Vereine (org_*), Medien (media_*), Fans (fan_*).
+ * German parts, the scene: posts that are not about the player (Swiss spelling: "ss", never "ß").
+ * Same situations, tones, placeholders, markers and order as en-scene.js (so "Translate post" gives the same
+ * post). Voices: pros (scene_*), clubs (org_*), media (media_*), fans (fan_*).
  */
 module.exports = {
   sits: {

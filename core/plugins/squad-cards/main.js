@@ -7,7 +7,8 @@ const M = require("./model");
  * Squad cards (main process): what the cards on Team -> Squad need beyond the game's own window data.
  *
  *   per player of the user's club   card tier (PRO / ELITE / SIGNATURE and why), pro contract, form, morale,
- *                                   chemistry with the user, condition (wellbeing)
+ *                                   chemistry with the user, condition (wellbeing), the card stats SHO / PAS /
+ *                                   DEF (percentiles against the whole league, model.js cardStats)
  *   chemistry between every pair    for the links on the pitch (the same formula wellbeing and bot-tuning use)
  *   match strength                  the next opponent, both line-ups' strength for the match (the game's own
  *                                   matchRating, with every BoostHub modifier in it) and what moves ours
@@ -44,6 +45,17 @@ module.exports = function activate(ctx) {
     const f = ctx.game.get("titles", "seasonYear");
     const y = typeof f === "function" ? safe("seasonYear", () => f(state), null) : null;
     return Number.isFinite(y) ? y : M.seasonYearOf(state);
+  }
+
+  /** the league's stat table, built again when the day or the number of games changes */
+  let table = /** @type {{ key: string, table: any } | null} */ (null);
+  function statTableFor(/** @type {any} */ state) {
+    const list = state.players || [];
+    let games = 0;
+    for (const p of list) games += (p && p.season && p.season.games) || 0;
+    const key = `${state.currentDate}|${list.length}|${games}`;
+    if (!table || table.key !== key) table = { key, table: M.statTable(list) };
+    return table.table;
   }
 
   /** the user's next series that is not played yet */
@@ -84,6 +96,7 @@ module.exports = function activate(ctx) {
     const userId = ctx.career.isPlayer(state) ? state.userPlayerId : null;
     const year = seasonYear(state);
     const players = /** @type {Record<string, any>} */ ({});
+    const stats = safe("statTable", () => statTableFor(state), null);
     const ids = (team.playerIds || []).filter((/** @type {any} */ id) => playerOf(state, id));
     for (const id of ids) {
       const p = playerOf(state, id);
@@ -96,6 +109,7 @@ module.exports = function activate(ctx) {
         morale: Number.isFinite(p.morale) ? p.morale : null,
         chem: userId != null && id !== userId ? chem(userId, id) : null,
         cond: ctx.career.peekCondition(p),
+        stats: stats ? M.cardStats(p, stats) : null,
       };
     }
     // chemistry between every two players of the club (5 players: 10 pairs)

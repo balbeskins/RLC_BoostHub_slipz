@@ -132,7 +132,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - ask for a break when your body or head can't go on.
 - 📋 **Talk to the team.** Praise, criticise, encourage or confront teammates. They remember what you say.
 - ✅ **Player cards in the line-up.** Starters as big trading-card style cards, the bench as compact cards:
-  - overall and playstyle, club and nation, a check for a pro under contract, the season's numbers;
+  - overall and playstyle, club and nation, a check for a pro under contract, the game's photo where it has one;
+  - SHO / PAS / DEF from each player's own numbers, ranked against the whole league (estimated with few games);
   - form and morale as round gauges: the two values that make the bots stronger or weaker in a match;
   - tiers PRO, ELITE (in form) and SIGNATURE (an award or a big title this season);
   - chemistry links between the starters, and the match strength against the next opponent beside the squad.

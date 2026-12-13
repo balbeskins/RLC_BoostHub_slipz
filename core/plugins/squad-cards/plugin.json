@@ -16,6 +16,10 @@
       "en": "ELITE from form +3, SIGNATURE with an award (e.g. event MVP) or a big title this season"
     },
     {
+      "de": "SCH / PAS / DEF für jeden Spieler aus seinen eigenen Zahlen (Tore, Vorlagen, Paraden), im Vergleich mit der ganzen Liga",
+      "en": "SHO / PAS / DEF for every player from his own numbers (goals, assists, saves), ranked against the whole league"
+    },
+    {
       "de": "Form und Moral als runde Anzeigen: die zwei Werte, die die Bots im Match stärker oder schwächer machen",
       "en": "Form and morale as round gauges: the two values that make the bots stronger or weaker in a match"
     },

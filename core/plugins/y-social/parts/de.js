@@ -1,9 +1,9 @@
 "use strict";
 
 /**
- * Deutsche Teile für Y-Posts (Schweizer Schreibweise: "ss", nie "ß"). Aufbau und Platzhalter wie in en.js.
- * Fehlt hier eine Situation, nimmt die Engine die englische.
- * Keine Pronomen für den Spieler (das Spiel lässt sie wählen): darum herum schreiben.
+ * German parts for Y posts (Swiss spelling: "ss", never "ß"). Structure and placeholders as in en.js.
+ * When a situation is missing here, the engine takes the English one.
+ * No pronouns for the player (the game lets the user choose them): write around them.
  */
 module.exports = {
   open: {
