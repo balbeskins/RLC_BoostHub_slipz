@@ -1509,3 +1509,56 @@ test("tournaments ui helpers: the template carousel and the format line of a car
   assert.equal(UI.prestigeStars(undefined), 3);
   assert.equal(UI.prestigeStars(9), 5);
 });
+
+test("prize places follow the format: Swiss + 8 SE pays 1, 2, 3-4, 5-8, 9-11, 12-14, 15-16 (community request)", () => {
+  const band = (cfg) => T.formatBands(cfg, cfg.size).map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(" ");
+  const cfg = (format, size = 16, extra = {}) => T.normalize(Object.assign({ size, format, prize: 100000, dist: "balanced" }, extra)).cfg;
+  assert.equal(band(cfg({ type: "swiss", wins: 3, losses: 3, playoff: "se", third: false })), "1 2 3-4 5-8 9-11 12-14 15-16");
+  assert.equal(band(cfg({ type: "swiss", playoff: "se", third: true })), "1 2 3 4 5-8 9-11 12-14 15-16", "a third place match splits 3 and 4");
+  assert.equal(band(cfg({ type: "de" }, 8)), "1 2 3 4 5-6 7-8");
+  assert.equal(band(cfg({ type: "se", third: false })), "1 2 3-4 5-8 9-16");
+  assert.equal(band(cfg({ type: "groups", groups: 4, advance: 2, playoff: "se", third: false })), "1 2 3-4 5-8 9-12 13-16");
+  assert.equal(band(cfg({ type: "open", cutTo: 16, playoff: "se", third: false }, 32)), "1 2 3-4 5-8 9-11 12-14 15-16 17-32");
+  assert.equal(band(cfg({ type: "league" }, 6)), "1 2 3 4 5 6");
+  // the Swiss records the engine places together, best first
+  assert.deepEqual(T.swissOut(16, 3, 3), [3, 3, 2]);
+  // the presets pay every band, the better Swiss record more; everything adds up to the pool
+  const c = cfg({ type: "swiss", playoff: "se", third: false });
+  const bands = T.bandsOf(c, 16);
+  assert.deepEqual(bands.map((b) => `${b.from}-${b.to}`), ["1-1", "2-2", "3-4", "5-8", "9-11", "12-14", "15-16"]);
+  const each = (from) => T.prizeTable(100000, bands, 16).find((r) => r.from === from).each;
+  assert.ok(each(9) > each(12) && each(12) > each(15), "2-3 earns more than 1-3, 1-3 more than 0-3");
+  const pl = [1, 2, 3, 3, 5, 5, 5, 5, 9, 9, 9, 12, 12, 12, 15, 15].map((place, i) => ({ teamId: i + 1, place }));
+  const pay = T.payouts(pl, 100000, bands, 16);
+  assert.equal(pay.reduce((a, x) => a + x.prize, 0), 100000);
+  assert.equal(pay.find((x) => x.teamId === 9).prize, pay.find((x) => x.teamId === 11).prize, "the same record, the same money");
+  // custom shares: one per band of the format, carried over when the format changes, kept at 100 %
+  let cu = T.normalize({ size: 16, format: { type: "swiss", playoff: "se", third: false }, dist: "custom" }).cfg;
+  assert.equal(cu.custom.length, 7);
+  assert.equal(cu.custom.reduce((a, b) => a + b, 0), 100);
+  cu = T.normalize(Object.assign({}, cu, { format: Object.assign({}, cu.format, { type: "de" }) })).cfg;
+  assert.equal(cu.custom.length, T.formatBands(cu, 16).length);
+  assert.equal(cu.custom.reduce((a, b) => a + b, 0), 100);
+  // a save from before (seven fixed bands) moves to the format's bands
+  const old = T.normalize({ size: 16, format: { type: "swiss", playoff: "se", third: false }, dist: "custom", custom: [40, 20, 15, 15, 10, 0, 0] }).cfg;
+  assert.equal(old.custom.length, 7);
+  assert.equal(old.custom.reduce((a, b) => a + b, 0), 100);
+  assert.deepEqual(old.custom.slice(0, 4), [40, 20, 15, 15]);
+});
+
+test("bracket before the draw: Swiss by records, the knockout tree with seeds, the lower bracket", () => {
+  const sw = T.stagePreview({ type: "swiss", expect: 16, wins: 3, losses: 3 });
+  assert.equal(sw.kind, "swiss");
+  assert.deepEqual(sw.rounds.map((r) => r.buckets.map((b) => `${b.w}-${b.l}:${b.matches}`).join(" ")), ["0-0:8", "1-0:4 0-1:4", "2-0:2 1-1:4 0-2:2", "2-1:3 1-2:3", "2-2:3"]);
+  assert.deepEqual(sw.rounds.map((r) => r.through.map((x) => `${x.w}-${x.l}x${x.n}`).join()), ["", "", "3-0x2", "3-1x3", "3-2x3"]);
+  assert.deepEqual(sw.rounds.map((r) => r.out.map((x) => `${x.w}-${x.l}x${x.n}`).join()), ["", "", "0-3x2", "1-3x3", "2-3x3"]);
+  const se = T.stagePreview({ type: "se", expect: 8, third: true });
+  assert.deepEqual(se.names, ["quarter", "semi", "final"]);
+  assert.deepEqual(se.rounds[0].map((m) => `${m.a.seed}v${m.b.seed}`), ["1v8", "4v5", "2v7", "3v6"]);
+  assert.deepEqual(se.rounds[1][0], { a: { win: [0, 0] }, b: { win: [0, 1] } });
+  assert.equal(se.third, true);
+  assert.ok(T.stagePreview({ type: "se", expect: 6 }).rounds[0].some((m) => m.b.bye), "byes for the top seeds");
+  assert.deepEqual(T.stagePreview({ type: "de", expect: 8 }).lower.map((r) => r.matches), [2, 2, 1, 1]);
+  const g = T.stagePreview({ type: "rr", expect: 16, groupCount: 4, advance: 2 });
+  assert.deepEqual(g.groups.map((x) => `${x.letter}${x.n}`), ["A4", "B4", "C4", "D4"]);
+});

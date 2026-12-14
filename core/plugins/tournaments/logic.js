@@ -227,11 +227,22 @@ function normalize(input) {
   c.prize = Math.max(0, Math.round(Number(c.prize) || 0));
   c.dist = DIST[c.dist] || c.dist === "custom" ? c.dist : "balanced";
   if (c.dist === "custom") {
-    c.custom = Array.isArray(c.custom) ? c.custom.map((x) => Math.max(0, Math.round(Number(x) || 0))) : DIST.balanced.map((b) => b.share);
-    while (c.custom.length < CUSTOM_BANDS.length) c.custom.push(0);
-    c.custom = c.custom.slice(0, CUSTOM_BANDS.length);
+    // one share per place band of the chosen format (Swiss + 8 SE: 1, 2, 3-4, 5-8, 9-11, 12-14, 15-16); when the
+    // format or the field changes, the shares are carried over to its new bands
+    const fb = formatBands(c, c.size);
+    const key = bandsKey(fb);
+    const had = Array.isArray(c.custom) ? c.custom.map((x) => Math.max(0, Math.round(Number(x) || 0))) : null;
+    // shares of other bands: an earlier format (customKey) or a save from before the format's bands (7 fixed bands)
+    const from = c.customKey && c.customKey !== key ? parseBandsKey(c.customKey) : !c.customKey && had && had.length === CUSTOM_BANDS.length && fb.length !== CUSTOM_BANDS.length ? CUSTOM_BANDS : null;
+    const whole = had && had.reduce((a, b) => a + b, 0) === 100;
+    if (!had) c.custom = toHundred(presetBands("balanced", fb, c.size).map((b) => b.share));
+    else if (from) c.custom = whole ? toHundred(carryShares(had, from, fb, c.size)) : carryShares(had, from, fb, c.size).map((x) => Math.round(x));
+    else c.custom = had;
+    while (c.custom.length < fb.length) c.custom.push(0);
+    c.custom = c.custom.slice(0, fb.length);
+    c.customKey = key;
     if (c.custom.reduce((a, b) => a + b, 0) !== 100) errors.push("customSum");
-  }
+  } else delete c.customKey;
   c.entryFee = Math.max(0, Math.round(Number(c.entryFee) || 0));
   c.days = Array.isArray(c.days) ? c.days.map((d) => clamp(Math.round(Number(d) || 1), 1, 10)) : null;
   c.lineup = Array.isArray(c.lineup) ? c.lineup.map(Number).filter((x) => Number.isFinite(x)) : [];
@@ -615,10 +626,300 @@ function actualIncome(eco, outcome, rand) {
 
 // ------------------------------------------------------------------ prize money
 
-/** the bands of a split: [{ from, to, share }] (share in percent) */
-function bandsOf(cfg) {
-  if (cfg.dist === "custom") return CUSTOM_BANDS.map(([from, to], i) => ({ from, to, share: (cfg.custom || [])[i] || 0 })).filter((b) => b.share > 0);
-  return (DIST[cfg.dist] || DIST.balanced).map((b) => Object.assign({}, b));
+/**
+ * The places a format hands out, best first: [[from, to]] for a field of n. Clubs that go out the same way share a
+ * band, the way the events engine places them (eventPlacings): e.g. Swiss (16, 3 wins / 3 losses) + 8-team single
+ * elimination: 1, 2, 3-4, 5-8, then the Swiss records 2-3 (9-11), 1-3 (12-14), 0-3 (15-16).
+ */
+function formatBands(cfg, n) {
+  const size = Math.max(2, Math.round(Number(n) || cfg.size || 2));
+  const st = stagesFor(cfg, size);
+  const counts = [];
+  for (let k = st.length - 1; k >= 0; k--) {
+    const s = st[k];
+    const m = s.expect;
+    if (k === st.length - 1) {
+      if (s.type === "se") counts.push(...seCounts(m, s.third));
+      else if (s.type === "de") counts.push(...deCounts(m));
+      else for (let i = 0; i < m; i++) counts.push(1);
+      continue;
+    }
+    const through = st[k + 1].expect;
+    if (s.type === "swiss") counts.push(...swissOut(m, s.wins || 3, s.losses || 3));
+    else if (s.type === "se") counts.push(...qualifierOut(m, through));
+    else counts.push(...groupOut(m, s.groups || 1, s.advance || 1));
+  }
+  const out = [];
+  let at = 0;
+  for (const c of counts) {
+    if (c <= 0 || at >= size) continue;
+    const to = Math.min(size, at + c);
+    out.push([at + 1, to]);
+    at = to;
+  }
+  if (at < size) out.push([at + 1, size]);
+  return out;
+}
+
+/** single elimination for m: 1, 2, the semi losers (3 and 4 with a third place match), the quarter losers ... */
+function seCounts(m, third) {
+  const out = [1];
+  if (m < 2) return out;
+  out.push(1);
+  let p = 2;
+  while (p < m) {
+    const next = Math.min(2 * p, m);
+    if (p === 2 && third && next - p === 2) out.push(1, 1);
+    else out.push(next - p);
+    p = next;
+  }
+  return out;
+}
+
+/** double elimination for m: 1, 2, 3, 4, then two lower bracket rounds of each size: 5-6, 7-8, 9-12, 13-16 ... */
+function deCounts(m) {
+  const out = [];
+  let p = 0;
+  for (const c of [1, 1, 1, 1]) if (p < m) (out.push(c), (p += c));
+  let size = 1;
+  while (p < m) {
+    size *= 2;
+    for (let r = 0; r < 2 && p < m; r++) {
+      const c = Math.min(size, m - p);
+      out.push(c);
+      p += c;
+    }
+  }
+  return out;
+}
+
+/** a Swiss stage of m: how many go out with each record, best first (16, 3/3: three 2-3, three 1-3, two 0-3) */
+function swissOut(m, wins, losses) {
+  let b = new Map([["0:0", m]]);
+  for (let guard = 0; guard < 40; guard++) {
+    let moved = false;
+    const next = new Map();
+    const add = (k, c) => c > 0 && next.set(k, (next.get(k) || 0) + c);
+    for (const [k, c] of b) {
+      const [w, l] = k.split(":").map(Number);
+      if (w >= wins || l >= losses) {
+        add(k, c);
+        continue;
+      }
+      moved = true;
+      add(`${w + 1}:${l}`, Math.ceil(c / 2));
+      add(`${w}:${l + 1}`, Math.floor(c / 2));
+    }
+    b = next;
+    if (!moved) break;
+  }
+  const out = new Array(wins).fill(0);
+  for (const [k, c] of b) {
+    const [w, l] = k.split(":").map(Number);
+    if (l >= losses) out[wins - 1 - w] += c;
+  }
+  return out.filter((c) => c > 0);
+}
+
+/** a knockout qualifier from m down to `through`: the losers of each round, the last round's first */
+function qualifierOut(m, through) {
+  const out = [];
+  let rem = m;
+  while (rem > through) {
+    const half = Math.max(through, Math.ceil(rem / 2));
+    out.push(rem - half);
+    rem = half;
+  }
+  return out.reverse();
+}
+
+/** groups of m clubs: the clubs at each place below the ones that go through, one band per place */
+function groupOut(m, groups, advance) {
+  const g = Math.max(1, groups);
+  const sizes = Array.from({ length: g }, (_, i) => Math.floor(m / g) + (i < m % g ? 1 : 0));
+  const out = [];
+  for (let pos = advance + 1; pos <= Math.max(...sizes); pos++) out.push(sizes.filter((x) => x >= pos).length);
+  return out;
+}
+
+/**
+ * What a stage will look like before it is drawn (the bracket tab shows it): language-free, the window names it.
+ *   swiss   rounds of record buckets: [{ buckets: [{ w, l, matches }], through: [{ w, l, n }], out: [{ w, l, n }] }]
+ *   tree    single elimination: rounds of matches, each side { seed } or { win: [round, match] }, third place too
+ *   de      the upper bracket as a tree, the lower bracket's rounds by size, the grand final
+ *   groups  the groups with their size and how many go through
+ * @param {{ type: string, expect: number, wins?: number, losses?: number, third?: boolean, reset?: boolean, groupCount?: number, advance?: number }} st
+ */
+function stagePreview(st) {
+  const m = Math.max(2, Number(st.expect) || 2);
+  if (st.type === "swiss") {
+    const wins = st.wins || 3;
+    const losses = st.losses || 3;
+    let b = new Map([["0:0", m]]);
+    const rounds = [];
+    for (let guard = 0; guard < 12; guard++) {
+      const live = [...b].filter(([k]) => {
+        const [w, l] = k.split(":").map(Number);
+        return w < wins && l < losses;
+      });
+      if (!live.length) break;
+      const next = new Map();
+      const add = (k, c) => c > 0 && next.set(k, (next.get(k) || 0) + c);
+      for (const [k, c] of b) {
+        const [w, l] = k.split(":").map(Number);
+        if (w >= wins || l >= losses) continue;
+        add(`${w + 1}:${l}`, Math.ceil(c / 2));
+        add(`${w}:${l + 1}`, Math.floor(c / 2));
+      }
+      const row = (k, c) => {
+        const [w, l] = k.split(":").map(Number);
+        return { w, l, n: c };
+      };
+      const done = [...next].filter(([k]) => {
+        const [w, l] = k.split(":").map(Number);
+        return w >= wins || l >= losses;
+      });
+      rounds.push({
+        buckets: live
+          .map(([k, c]) => Object.assign(row(k, c), { matches: Math.ceil(c / 2) }))
+          .sort((x, y) => y.w - x.w || x.l - y.l),
+        through: done.map(([k, c]) => row(k, c)).filter((x) => x.w >= wins),
+        out: done.map(([k, c]) => row(k, c)).filter((x) => x.l >= losses),
+      });
+      b = new Map([...next].filter(([k]) => {
+        const [w, l] = k.split(":").map(Number);
+        return w < wins && l < losses;
+      }));
+    }
+    return { kind: "swiss", rounds };
+  }
+  if (st.type === "se" || st.type === "de") {
+    let size = 2;
+    while (size < m) size *= 2;
+    const order = seedOrder(size);
+    const rounds = [];
+    let first = [];
+    for (let i = 0; i < size; i += 2) first.push({ a: { seed: order[i] }, b: order[i + 1] <= m ? { seed: order[i + 1] } : { bye: true } });
+    rounds.push(first);
+    let prev = first.length;
+    while (prev > 1) {
+      const r = rounds.length - 1;
+      const list = [];
+      for (let i = 0; i < prev; i += 2) list.push({ a: { win: [r, i] }, b: { win: [r, i + 1] } });
+      rounds.push(list);
+      prev = list.length;
+    }
+    const names = rounds.map((r) => roundName(r.length * 2));
+    if (st.type === "se") return { kind: "tree", rounds, names, third: !!st.third && m >= 4 };
+    // the lower bracket: two rounds for each upper round after the first, then the lower final
+    const lower = [];
+    let alive = size / 2;
+    let fromUpper = size / 4;
+    while (alive > 1 || fromUpper >= 1) {
+      lower.push({ matches: alive / 2 });
+      alive = alive / 2;
+      if (fromUpper >= 1) {
+        lower.push({ matches: fromUpper, drop: true });
+        alive = fromUpper;
+        fromUpper = fromUpper / 2;
+      }
+      if (lower.length > 20) break;
+    }
+    return { kind: "de", rounds, names, lower: lower.filter((x) => x.matches >= 1), reset: !!st.reset };
+  }
+  const g = Math.max(1, Number(st.groupCount) || 1);
+  const sizes = Array.from({ length: g }, (_, i) => Math.floor(m / g) + (i < m % g ? 1 : 0));
+  return { kind: "groups", groups: sizes.map((n, i) => ({ letter: String.fromCharCode(65 + i), n })), advance: st.advance || 0, gsl: st.type === "gsl" };
+}
+
+/** the classic bracket order: 1 meets the last seed, 1 and 2 only in the final (8: 1 8 4 5 2 7 3 6) */
+function seedOrder(size) {
+  let list = [1];
+  while (list.length < size) {
+    const n = list.length * 2;
+    list = list.flatMap((x) => [x, n + 1 - x]);
+  }
+  return list;
+}
+
+/** a knockout round by the clubs left in it: final, semi, quarter, r16 ... */
+function roundName(left) {
+  return left <= 2 ? "final" : left <= 4 ? "semi" : left <= 8 ? "quarter" : left <= 16 ? "r16" : left <= 32 ? "r32" : "r64";
+}
+
+const bandsKey = (bands) => bands.map(([a, b]) => `${a}-${b}`).join(",");
+const parseBandsKey = (key) =>
+  String(key || "")
+    .split(",")
+    .map((x) => x.split("-").map(Number))
+    .filter((x) => x.length === 2 && x.every(Number.isFinite));
+
+/** whole percents that add up to 100 (the rest goes to the first band) */
+function toHundred(list) {
+  const out = list.map((x) => Math.max(0, Math.round(Number(x) || 0)));
+  const sum = out.reduce((a, b) => a + b, 0);
+  if (!out.length) return out;
+  if (sum <= 0) {
+    out[0] = 100;
+    return out;
+  }
+  const scaled = out.map((x) => Math.round((x * 100) / sum));
+  scaled[0] += 100 - scaled.reduce((a, b) => a + b, 0);
+  return scaled;
+}
+
+/** shares of some bands moved to other bands, place by place */
+function carryShares(shares, fromBands, toBands, n) {
+  const pos = new Array(n + 1).fill(0);
+  fromBands.forEach(([a, b], i) => {
+    const to = Math.min(b, n);
+    if (a > n) return;
+    for (let p = a; p <= to; p++) pos[p] += (shares[i] || 0) / (to - a + 1);
+  });
+  return toBands.map(([a, b]) => {
+    let sum = 0;
+    for (let p = a; p <= Math.min(b, n); p++) sum += pos[p];
+    return sum;
+  });
+}
+
+/**
+ * A preset split on a format's bands. The preset gives a share to whole ranges (9th-16th ...); inside a range the
+ * better places get a little more (1.25 down to 0.75 of the even share), so 9-11 gets more than 15-16.
+ */
+function presetBands(dist, fbands, n) {
+  const base = DIST[dist] || DIST.balanced;
+  const pos = new Array(n + 1).fill(0);
+  for (const b of base) {
+    if (b.from > n) continue;
+    const to = Math.min(b.to, n);
+    const len = to - b.from + 1;
+    for (let p = b.from; p <= to; p++) pos[p] = (b.share * (len > 1 ? 1.25 - (0.5 * (p - b.from)) / (len - 1) : 1)) / len;
+  }
+  const total = pos.reduce((a, b) => a + b, 0) || 1;
+  return fbands.map(([from, to]) => {
+    let sum = 0;
+    for (let p = from; p <= Math.min(to, n); p++) sum += pos[p];
+    return { from, to, share: (sum * 100) / total };
+  });
+}
+
+/** the bands of a split for a field of n (default: the planned field): [{ from, to, share }] (share in percent) */
+function bandsOf(cfg, n) {
+  // without a format (an old caller): the preset's own ranges
+  if (!cfg.format || !cfg.bo) {
+    if (cfg.dist === "custom") return CUSTOM_BANDS.map(([from, to], i) => ({ from, to, share: (cfg.custom || [])[i] || 0 })).filter((b) => b.share > 0);
+    return (DIST[cfg.dist] || DIST.balanced).map((b) => Object.assign({}, b));
+  }
+  const size = Math.max(2, Math.round(Number(n) || cfg.size || 2));
+  const fb = formatBands(cfg, size);
+  if (cfg.dist === "custom") {
+    const own = cfg.customKey ? parseBandsKey(cfg.customKey) : CUSTOM_BANDS;
+    // a smaller field than planned (declines): the shares move to the bands of the field that plays
+    const shares = bandsKey(own) === bandsKey(fb) ? cfg.custom || [] : carryShares(cfg.custom || [], own, fb, size);
+    return fb.map(([from, to], i) => ({ from, to, share: Number(shares[i]) || 0 })).filter((b) => b.share > 0);
+  }
+  return presetBands(cfg.dist, fb, size).filter((b) => b.share > 0);
 }
 
 /** the share of every finishing position 1..n (sums to 1); bands past the field fall away, the rest grows */
@@ -1228,7 +1529,7 @@ function preview(cfgIn, ctx) {
     errors.push("prizeLow");
     vars.min = eco.minPrize;
   }
-  return { cfg, errors: [...new Set(errors)], warnings, vars, stages: sch.stages, days: sch.days, startDate: start, endDate: end, invites: inv, field, eco, clash, prizes: prizeTable(cfg.prize, bandsOf(cfg), cfg.size), lead: start ? daysBetween(ctx.today, start) : null };
+  return { cfg, errors: [...new Set(errors)], warnings, vars, stages: sch.stages, days: sch.days, startDate: start, endDate: end, invites: inv, field, eco, clash, prizes: prizeTable(cfg.prize, bandsOf(cfg, cfg.size), cfg.size), bands: formatBands(cfg, cfg.size), lead: start ? daysBetween(ctx.today, start) : null };
 }
 
 /** the default name: "<org> Invitational", "<org> 1v1 Cup" ... */
@@ -1556,7 +1857,7 @@ function finish(state, data, t, env) {
   t.status = "done";
   t.finished = state.currentDate;
   const n = ev.field.length;
-  const pays = payouts(ev.placings, t.cfg.prize, bandsOf(t.cfg), n);
+  const pays = payouts(ev.placings, t.cfg.prize, bandsOf(t.cfg, n), n);
   const own = t.host.teamId;
   for (const p of pays) if (p.prize) fx.prize(p.teamId, p.prize, t, p.place, t.ai ? t.host.teamId : null);
   const fin = finalOf(ev);
@@ -2151,12 +2452,14 @@ function detail(state, data, id, env) {
         wins: st.wins,
         losses: st.losses,
         advance: st.advance,
+        expect: st.expect || (st.seeds || []).length || null,
+        preview: st.drawn ? null : stagePreview({ type: st.type, expect: st.expect || (st.seeds || []).length, wins: st.wins, losses: st.losses, third: st.third, reset: st.reset, groupCount: (st.groupsList || []).length || st.groups, advance: st.advance }),
         groups: (st.groupsList || []).map((g) => ({ letter: g.letter, kind: g.kind, prefix: g.prefix, table: st.drawn ? E.stageTable(ev, st, g, LIB) : [] })),
         slots: ev.slots
           .filter((s) => s.stageKey === st.key)
           .map((s) => ({ id: s.id, stage: s.stage, bracket: s.bracket || null, wave: s.wave, round: s.round, bestOf: s.bestOf, day: s.day, a: s.teamA != null ? s.teamA : null, b: s.teamB != null ? s.teamB : null, ra: s.a, rb: s.b, winner: s.winner != null ? s.winner : null, score: s.score || null, bye: !!s.bye, skipped: !!s.skipped, internal: !!s.internal, fixtureId: s.fixtureId || null })),
       }))
-    : planned.map((p) => ({ key: p.key, type: p.type, status: "pending", drawn: false, from: p.from, to: p.to, wins: p.wins, losses: p.losses, advance: p.advance, groups: [], slots: [] }));
+    : planned.map((p) => ({ key: p.key, type: p.type, status: "pending", drawn: false, from: p.from, to: p.to, wins: p.wins, losses: p.losses, advance: p.advance, expect: p.expect, preview: stagePreview({ type: p.type, expect: p.expect, wins: p.wins, losses: p.losses, third: p.third, reset: p.reset, groupCount: p.groups, advance: p.advance }), groups: [], slots: [] }));
   return {
     id: t.id,
     card: cardOf(state, t, info),
@@ -2166,7 +2469,7 @@ function detail(state, data, id, env) {
     invites: t.invites.map((r) => ({ teamId: r.teamId, why: r.why, status: r.status, answerOn: r.answerOn, answered: r.answered || null, chance: r.chance != null ? r.chance : null, userInvite: !!r.userInvite })),
     sponsors: t.sponsors.map((s) => ({ id: s.id, name: s.name, tier: s.tier, amount: s.amount, status: s.status, until: s.until || null, arriveOn: s.arriveOn })),
     budget: t.ai ? null : { forecast: t.budget.forecast, lines: t.budget.lines, paid: t.budget.paid, received: t.budget.received, actual: t.budget.actual || null, net: t.budget.net != null ? t.budget.net : null, sponsors: t.budget.sponsors || 0, entry: t.budget.entry || 0, ownPrize: t.budget.ownPrize || 0, refundNow: t.status === "announced" ? refundOf(t, daysBetween(state.currentDate, t.startDate)) : 0, startPayment: t.status === "announced" ? startPayment(t) : null },
-    prizes: prizeTable(t.cfg.prize, bandsOf(t.cfg), ev ? ev.field.length : t.cfg.size),
+    prizes: prizeTable(t.cfg.prize, bandsOf(t.cfg, ev ? ev.field.length : t.cfg.size), ev ? ev.field.length : t.cfg.size),
     placings: ev && ev.stage === "done" ? (t.result ? t.result.placings : []) : [],
     stages,
     stageIndex: ev ? ev.stageIndex || 0 : 0,
@@ -2231,6 +2534,11 @@ module.exports = {
   refundOf,
   actualIncome,
   bandsOf,
+  formatBands,
+  presetBands,
+  stagePreview,
+  seedOrder,
+  swissOut,
   positionShares,
   payouts,
   prizeTable,

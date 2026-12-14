@@ -50,6 +50,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Start where you want to go.** Every page starts on its main tile: the match preview on "Play match", the screen after a match on "Continue", Kick Off on "Play". Text fields (the settings search too) take every key, Q and E included.
 - ✅ **L1/R1 and L2/R2.** Sections and tabs, in game windows too (tournaments, events, tables).
 - ✅ **Quick navigation.** Holding L2 shows every page of the career in one list (on the left).
+- ✅ **Editor.** Settings → Editor: every player's rating, potential, age, form, morale and followers, the teams' budget and followers, your money; saved at once.
 - ✅ **Social panel.** Holding △ opens friends, messages, invites, Y and the inbox on the right; L1/R1 switch its tabs. Both held buttons sit in the header with a ring that fills while you hold, so you see they are there.
 - ✅ **Right stick scrolls** every list and every window.
 - ✅ **Button bar** with PlayStation or Xbox symbols, depending on the controller, without duplicate buttons.

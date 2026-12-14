@@ -1,0 +1,19 @@
+{
+  "about": "Real players of nations the game has no roster for. Handles as on esportsearnings.com (country pages); ratings, ages and followers estimated by their level (semi-pro, regional events). Added as free agents with their nation; the nation's team is registered so tournaments and the World Cup can field it.",
+  "nations": [
+    {
+      "nation": "Czech Republic",
+      "home": "eu",
+      "players": [
+        { "name": "syracks", "rating": 76, "age": 22, "followers": 12000 },
+        { "name": "Lauty", "rating": 75, "age": 23, "followers": 9000 },
+        { "name": "Nalmon", "rating": 74, "age": 22, "followers": 8000 },
+        { "name": "šedou", "rating": 73, "age": 21, "followers": 7000 },
+        { "name": "Aiipa", "rating": 72, "age": 23, "followers": 6000 },
+        { "name": "Salatos", "rating": 70, "age": 22, "followers": 4500 },
+        { "name": "9hunta", "rating": 70, "age": 21, "followers": 4000 },
+        { "name": "Elko", "rating": 69, "age": 22, "followers": 3500 }
+      ]
+    }
+  ]
+}

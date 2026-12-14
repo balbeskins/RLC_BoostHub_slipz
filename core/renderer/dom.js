@@ -15,7 +15,7 @@ function h(tag, props, ...children) {
     else if (k === "style" && typeof v === "object") {
       // custom properties ("--x") only take effect through setProperty, not as plain style fields
       for (const [sk, sv] of Object.entries(v)) {
-        if (sk.startsWith("--")) el.style.setProperty(sk, String(sv));
+        if (sk.startsWith("--") && typeof el.style.setProperty === "function") el.style.setProperty(sk, String(sv));
         else el.style[sk] = sv;
       }
     }

@@ -1,0 +1,55 @@
+{
+  "id": "editor",
+  "name": "Editor",
+  "version": "0.1.0",
+  "description": {
+    "de": "Ändere Spieler und Teams deiner Karriere: Rating, Potenzial, Alter, Form, Moral und Follower jedes Spielers, das Budget der Teams und dein Geld. Unter Einstellungen → Editor.",
+    "en": "Change the players and teams of your career: every player's rating, potential, age, form, morale and followers, the teams' budgets and your money. Under Settings → Editor."
+  },
+  "features": [
+    {
+      "de": "Jeder Spieler: Rating, Potenzial, Alter, Form, Moral, Follower",
+      "en": "Every player: rating, potential, age, form, morale, followers"
+    },
+    {
+      "de": "Teams: Budget und Follower; dein Geld in der Spielerkarriere",
+      "en": "Teams: budget and followers; your money in a player career"
+    },
+    {
+      "de": "Mit dem Controller bedienbar: Team wählen, Spieler wählen, Werte mit links/rechts",
+      "en": "Works with a controller: pick a team, pick a player, change values with left/right"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.2.0-beta.22",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Editor",
+        "en": "Editor"
+      },
+      "label": {
+        "de": "Editor anzeigen",
+        "en": "Show the editor"
+      },
+      "description": {
+        "de": "Der Tab Einstellungen → Editor. Was du dort änderst, gilt sofort und wird gespeichert.",
+        "en": "The tab Settings → Editor. What you change there counts at once and is saved."
+      }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "nations",
+  "name": "National teams",
+  "version": "0.1.0",
+  "description": {
+    "de": "Echte Spieler von Nationen, für die das Spiel kein Team hat, in jeder Karriere: zuerst Tschechien. Sie kommen als Free Agents mit ihrer Nationalität dazu, Tschechien spielt als Nationalteam in eigenen World Cups und kann sich für den World Cup qualifizieren.",
+    "en": "Real players of nations the game has no team for, in every career: Czech Republic first. They join as free agents with their nationality; Czech Republic plays as a national team in your own World Cups and can qualify for the World Cup."
+  },
+  "features": [
+    {
+      "de": "Tschechien: syracks, Lauty, Nalmon, šedou, Aiipa, Salatos, 9hunta, Elko",
+      "en": "Czech Republic: syracks, Lauty, Nalmon, šedou, Aiipa, Salatos, 9hunta, Elko"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": {
+        "de": "Nationalteams",
+        "en": "National teams"
+      },
+      "label": {
+        "de": "Zusätzliche Nationen",
+        "en": "More nations"
+      },
+      "description": {
+        "de": "Echte Spieler von Nationen, die das Spiel nicht hat (Tschechien), kommen als Free Agents dazu. Aus: keine neuen; wer schon da ist, bleibt.",
+        "en": "Real players of nations the game lacks (Czech Republic) join as free agents. Off: none added; those already there stay."
+      }
+    }
+  ]
+}

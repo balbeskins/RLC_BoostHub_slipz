@@ -1,0 +1,92 @@
+"use strict";
+
+const E = require("./logic");
+
+/**
+ * Editor (main process): the window asks for teams and players and changes one value at a time; every change is
+ * saved at once. The game's own data is changed in place, the way the game keeps it (logic.applyPlayer).
+ */
+module.exports = function activate(ctx) {
+  const on = (state) => !!state && Array.isArray(state.players) && Array.isArray(state.teams) && ctx.game.runsFor(state) && ctx.settings.get("enabled") !== false;
+  const current = () => {
+    const state = ctx.game.state();
+    if (!on(state)) throw new Error("editor:career");
+    return state;
+  };
+  const isManager = (state) => ctx.game.careerType(state) === "manager";
+  const saved = (r) => {
+    if (r && r.ok && !ctx.game.matchRunning()) {
+      try {
+        ctx.game.save();
+      } catch (e) {
+        ctx.log.warn("could not save: " + e.message);
+      }
+    }
+    return r;
+  };
+  const playerOut = (p) => ({
+    id: p.id,
+    name: p.name,
+    teamId: p.teamId,
+    isUser: !!p.isUser,
+    retired: !!p.retired,
+    rating: Number(p.rating) || 0,
+    potential: Number(p.potential) || 0,
+    age: Number(p.age) || 0,
+    form: Number(p.form) || 0,
+    morale: Math.round(Number(p.morale) || 0),
+    followers: Math.round(Number(p.followers) || 0),
+  });
+  const teamOut = (t) => ({ id: t.id, name: t.name, abbrev: t.abbrev || null, budget: Math.round(Number(t.budget) || 0), followers: Math.round(Number(t.followers) || 0), players: (t.playerIds || []).length });
+
+  ctx.actions.register("teams", () => {
+    const state = current();
+    const user = state.players.find((p) => p.id === state.userPlayerId);
+    const teams = state.teams.filter((t) => t && !t.national && !t.duelSide).map(teamOut).sort((a, b) => a.name.localeCompare(b.name));
+    return {
+      ok: true,
+      teams,
+      own: user ? user.teamId : state.userTeamId,
+      free: state.players.filter((p) => p && p.teamId === -1 && !p.retired).length,
+      manager: isManager(state),
+      wallet: state.wallet && typeof state.wallet.balance === "number" ? Math.round(state.wallet.balance) : null,
+      user: user ? playerOut(user) : null,
+    };
+  });
+  ctx.actions.register("players", (q) => {
+    const state = current();
+    const id = Number(q && q.teamId);
+    const list = state.players.filter((p) => p && !p.retired && p.teamId === id).map(playerOut);
+    return { ok: true, players: list.sort((a, b) => Number(b.isUser) - Number(a.isUser) || b.rating - a.rating || a.name.localeCompare(b.name)).slice(0, 200) };
+  });
+  ctx.actions.register("set", (q) => {
+    const state = current();
+    const kind = q && q.kind;
+    const field = String((q && q.field) || "");
+    const v = E.valueFor(kind, field, q && q.value, { manager: isManager(state) });
+    if (v == null) return { ok: false, error: "field" };
+    if (kind === "player") {
+      const p = state.players.find((x) => x && x.id === Number(q.id));
+      if (!p) return { ok: false, error: "player" };
+      E.applyPlayer(p, field, v);
+      ctx.log.info(`editor: ${p.name} ${field} = ${v}`);
+      return saved({ ok: true, player: playerOut(p) });
+    }
+    if (kind === "team") {
+      const t = state.teams.find((x) => x && x.id === Number(q.id));
+      if (!t) return { ok: false, error: "team" };
+      t[field] = v;
+      ctx.log.info(`editor: ${t.name} ${field} = ${v}`);
+      return saved({ ok: true, team: teamOut(t) });
+    }
+    if (kind === "wallet") {
+      if (!state.wallet || typeof state.wallet !== "object") return { ok: false, error: "wallet" };
+      state.wallet.balance = v;
+      ctx.log.info(`editor: wallet = ${v}`);
+      return saved({ ok: true, wallet: v });
+    }
+    return { ok: false, error: "kind" };
+  });
+
+  ctx.log.info("Editor ready");
+};

@@ -1173,7 +1173,8 @@ module.exports = function activate(ctx) {
             (v) =>
               set((x) => {
                 x.dist = v;
-                if (v === "custom" && (!x.custom || x.custom.reduce((a, b) => a + b, 0) !== 100)) x.custom = [40, 20, 15, 15, 10, 0, 0];
+                // the main part fills the shares from the balanced split, one per place band of the format
+                if (v === "custom" && (!x.custom || x.custom.reduce((a, b) => a + b, 0) !== 100)) x.custom = null;
               }, false),
             { min: 170, cls: "compact" }
           )
@@ -1181,14 +1182,15 @@ module.exports = function activate(ctx) {
       ),
     ];
     const more = [];
-    if (c.dist === "custom") {
-      const bands = ["1.", "2.", "3.–4.", "5.–8.", "9.–16.", "17.–32.", "33.–64."];
-      const sum = (c.custom || []).reduce((a, b) => a + b, 0);
+    if (c.dist === "custom" && Array.isArray(c.custom)) {
+      // the places the chosen format hands out (Swiss + 8 SE: 1, 2, 3-4, 5-8, 9-11, 12-14, 15-16)
+      const bands = pv && Array.isArray(pv.bands) && pv.bands.length === c.custom.length ? pv.bands : null;
+      const sum = c.custom.reduce((a, b) => a + b, 0);
       more.push(
         section(
           t(L("Anteile (zusammen {s} %)", "Shares (together {s}%)"), { s: sum }),
-          bands.map((b, i) =>
-            stepper(`tour/cb/${i}`, isDe() ? `${t(L("Platz", "Place"))} ${b}` : `${t(L("Platz", "Place"))} ${b.replace(/\./g, "")}`, c.custom[i], `${c.custom[i]} %`, (d) => set((x) => (x.custom[i] = Math.max(0, Math.min(100, x.custom[i] + d * 5))), false), { min: 0, max: 100 })
+          (bands || []).map(([from, to], i) =>
+            stepper(`tour/cb/${i}`, `${t(L("Platz", "Place"))} ${to > from ? `${place(from)}–${place(to)}` : place(from)}`, c.custom[i], `${c.custom[i]} %`, (d) => set((x) => (x.custom[i] = Math.max(0, Math.min(100, x.custom[i] + d * 5))), false), { min: 0, max: 100 })
           ),
           sum !== 100 ? h("div", { class: "tour-clash bad" }, t(L("Zusammen müssen es 100 % sein.", "They must add up to 100%."))) : null
         )
@@ -1652,7 +1654,7 @@ module.exports = function activate(ctx) {
 
   function stageView(st, d) {
     const title = h("div", { class: "tour-stage-title" }, h("b", null, t(STAGE_KEY[st.key] || L(st.key, st.key))), h("span", { class: "tour-dim" }, `${t(STAGE_TYPE[st.type] || L(st.type, st.type))}${st.from != null ? " · " + shortDate(addDays(d.startDate, st.from)) + (st.to > st.from ? " – " + shortDate(addDays(d.startDate, st.to)) : "") : ""}`), st.status === "done" ? chip(t(L("beendet", "finished"))) : st.drawn ? chip(t(L("läuft", "live")), "ok") : chip(t(L("noch nicht ausgelost", "not drawn yet"))));
-    if (!st.drawn) return h("div", { class: "tour-stagebox" }, title);
+    if (!st.drawn) return h("div", { class: "tour-stagebox" }, title, previewOf(st));
     const slots = st.slots.filter((s) => !(s.bye && (s.a == null || s.a < 0 || s.b == null || s.b < 0) && st.type !== "swiss"));
     let body;
     if (st.type === "rr" || st.type === "gsl") {
@@ -1699,6 +1701,101 @@ module.exports = function activate(ctx) {
       }, d), third.length ? h("div", { class: "tour-finals" }, h("div", { class: "tour-sub-t" }, t(SLOT_STAGE.third)), third.map((s) => slotCard(s, d))) : null);
     }
     return h("div", { class: "tour-stagebox" }, title, body);
+  }
+
+  /** a stage before its draw: how it will run (Swiss by records, the knockout tree with seeds, the groups) */
+  function previewOf(st) {
+    const p = st.preview;
+    if (!p) return null;
+    const note = h("div", { class: "tour-dim tour-pv-note" }, t(L("Vorschau: ausgelost wird, wenn die Phase beginnt.", "Preview: the draw happens when the stage starts.")));
+    const side = (x) =>
+      h(
+        "div",
+        { class: ["tour-side-t", "tbd", x.bye && "bye"] },
+        h("span", { class: "tour-crest blank" }),
+        h(
+          "span",
+          { class: "tour-nm" },
+          x.seed != null
+            ? t(L("Setzplatz {n}", "Seed {n}"), { n: x.seed })
+            : x.win
+              ? t(L("Sieger {r} {m}", "Winner {r} {m}"), { r: t(SLOT_STAGE[p.names[x.win[0]]] || L("Runde", "Round")), m: x.win[1] + 1 })
+              : t(L("Freilos", "Bye"))
+        ),
+        h("b", { class: "tour-score num" }, "–")
+      );
+    const tree = (rounds, names) =>
+      h(
+        "div",
+        { class: "tour-bracket", style: { "--tour-cols": String(rounds.length) } },
+        rounds.map((r, i) =>
+          h("div", { class: "tour-bcol" }, h("div", { class: "tour-col-h" }, t(SLOT_STAGE[names[i]] || L("Runde {r}", "Round {r}"), { r: i + 1 })), h("div", { class: "tour-bcol-in" }, r.map((m) => h("div", { class: "tour-match pv" }, side(m.a), side(m.b)))))
+        )
+      );
+    let body;
+    if (p.kind === "swiss") {
+      body = h(
+        "div",
+        { class: "tour-bracket", style: { "--tour-cols": String(p.rounds.length) } },
+        p.rounds.map((r, i) =>
+          h(
+            "div",
+            { class: "tour-bcol" },
+            h("div", { class: "tour-col-h" }, t(L("Runde {r}", "Round {r}"), { r: i + 1 })),
+            h(
+              "div",
+              { class: "tour-bcol-in" },
+              r.buckets.map((b) => h("div", { class: "tour-pv-rec" }, h("b", { class: "num" }, `${b.w}-${b.l}`), h("span", { class: "tour-dim" }, t(L("{n} Serien", "{n} series"), { n: b.matches })))),
+              r.through.map((x) => h("div", { class: "tour-pv-rec ok" }, h("b", { class: "num" }, `${x.w}-${x.l}`), h("span", null, t(L("{n} weiter", "{n} through"), { n: x.n })))),
+              r.out.map((x) => h("div", { class: "tour-pv-rec bad" }, h("b", { class: "num" }, `${x.w}-${x.l}`), h("span", null, t(L("{n} raus", "{n} out"), { n: x.n }))))
+            )
+          )
+        )
+      );
+    } else if (p.kind === "tree") {
+      body = h(
+        "div",
+        null,
+        tree(p.rounds, p.names),
+        p.third ? h("div", { class: "tour-finals" }, h("div", { class: "tour-sub-t" }, t(SLOT_STAGE.third)), h("div", { class: "tour-dim" }, t(L("Die beiden Verlierer der Halbfinals", "The two semi-final losers")))) : null
+      );
+    } else if (p.kind === "de") {
+      body = h(
+        "div",
+        { class: "tour-de" },
+        h("div", { class: "tour-sub-t" }, t(L("Upper Bracket", "Upper bracket"))),
+        tree(p.rounds, p.names),
+        h("div", { class: "tour-sub-t" }, t(L("Lower Bracket", "Lower bracket"))),
+        h(
+          "div",
+          { class: "tour-bracket", style: { "--tour-cols": String(p.lower.length) } },
+          p.lower.map((r, i) =>
+            h(
+              "div",
+              { class: "tour-bcol" },
+              h("div", { class: "tour-col-h" }, t(L("Runde {r}", "Round {r}"), { r: i + 1 })),
+              h("div", { class: "tour-bcol-in" }, h("div", { class: "tour-pv-rec" }, h("b", { class: "num" }, String(r.matches)), h("span", { class: "tour-dim" }, r.drop ? t(L("Serien, mit den Verlierern oben", "series, with the upper losers")) : t(L("Serien", "series")))))
+            )
+          )
+        ),
+        h("div", { class: "tour-sub-t" }, t(L("Grand Final", "Grand final"))),
+        h("div", { class: "tour-dim" }, p.reset ? t(L("Sieger Upper gegen Sieger Lower, mit Bracket-Reset", "Upper winner against lower winner, with a bracket reset")) : t(L("Sieger Upper gegen Sieger Lower", "Upper winner against lower winner")))
+      );
+    } else {
+      body = h(
+        "div",
+        { class: "tour-groups" },
+        p.groups.map((g) =>
+          h(
+            "div",
+            { class: "tour-group" },
+            h("div", { class: "tour-group-h" }, h("b", null, t(L("Gruppe {g}", "Group {g}"), { g: g.letter }))),
+            h("div", { class: "tour-dim" }, p.advance ? t(L("{n} Teams, die besten {a} weiter", "{n} teams, the best {a} go through"), { n: g.n, a: p.advance }) : t(L("{n} Teams", "{n} teams"), { n: g.n }))
+          )
+        )
+      );
+    }
+    return h("div", { class: "tour-pv" }, note, body);
   }
 
   function nextOwnMatch(d) {
@@ -2456,6 +2553,14 @@ const CSS = `
 .tour-crest.blank { border-radius: 7px; background: rgba(255,255,255,.07); color: var(--rlc-text-faint); font-size: 9px; font-weight: 700; }
 .tour-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tour-match { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tour-pv { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.tour-pv-note { font-size: 12.5px; }
+.tour-match.pv .tour-side-t { color: var(--rlc-text-dim); }
+.tour-side-t.bye { opacity: .5; }
+.tour-pv-rec { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 8px; background: rgba(255,255,255,.05); box-shadow: inset 3px 0 0 rgba(255,255,255,.18); font-size: 13px; }
+.tour-pv-rec b { font-size: 15px; }
+.tour-pv-rec.ok { background: rgba(79,200,131,.1); box-shadow: inset 3px 0 0 rgba(79,200,131,.7); color: #8fe3b0; }
+.tour-pv-rec.bad { background: rgba(232,102,95,.08); box-shadow: inset 3px 0 0 rgba(232,102,95,.6); color: #ffaaa4; }
 .tour-match.skipped { opacity: .45; }
 .tour-side-t { display: flex; align-items: center; gap: 8px; height: 32px; padding-left: 8px; border-radius: 6px; background: rgba(255,255,255,.06); box-shadow: inset 3px 0 0 rgba(255,255,255,.18); font-size: 13px; font-weight: 600; }
 .tour-side-t .tour-score { align-self: stretch; display: grid; place-items: center; min-width: 32px; border-radius: 0 6px 6px 0; background: rgba(255,255,255,.1); }

@@ -248,6 +248,21 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.22] – The editor, Czech Republic, tournament prize places by format, the bracket before the draw (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- New plugin **Editor** (community request): under **Settings → Editor** change every player of your career (rating, potential, age, form, morale, followers), the teams' budget and followers, and your own money. Pick a team from a list, then a player; values move with left/right on a controller, big numbers have steps and a field for the exact value. Every change counts at once and is saved, inside the game's own limits (rating 40 to 99, form -5 to +5).
+
+- New plugin **National teams** (community request, thanks rxge 7!): **Czech Republic** with real Czech players, syracks, Lauty, Nalmon, šedou, Aiipa, Salatos, 9hunta and Elko (handles as on esportsearnings.com, ratings estimated by their level). They join every career as free agents with their nationality; Czech Republic is registered as a national team, so it plays in your own World Cups (tournament creator) and can qualify for the game's World Cup by its players' strength.
+
+Community suggestions (thanks, Paskii!), tournaments 0.1.1:
+- **The prize money follows the format's places.** Swiss + 8-team single elimination pays 1st, 2nd, 3rd–4th, 5th–8th, then the Swiss records **2-3 (9th–11th), 1-3 (12th–14th), 0-3 (15th–16th)**, as in RLCS. A third place match splits 3rd and 4th, double elimination pays 5th–6th and 7th–8th, groups pay by group place, an open qualifier by the round you went out in. The preset splits pay every band, a better record a little more; your own shares get one stepper per band and move along when you change the format (saved tournaments too).
+- **Six more testers in the crew** (crew 0.3.2): **Paskii**, **rxge 7**, **axalt**, **riesxzz**, **riptide** and **Mercury**, real players in every career with the tester icon in the hub and "| Tester" in their name in Rocket League. Thanks for testing!
+- **The bracket before the draw.** The tournament's Bracket tab shows how every stage will run before it is drawn: the Swiss stage round by round by record (8 series at 0-0, then 1-0 and 0-1 ..., who goes through at 3-0, 3-1, 3-2, who goes out at 0-3, 1-3, 2-3), the playoff tree with its seeds (1 v 8, 4 v 5 ...), the lower bracket's rounds, the groups.
+
+---
+
 ## [0.2.0-beta.21] – Whole trust numbers in training mails (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
