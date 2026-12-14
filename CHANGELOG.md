@@ -9,43 +9,6 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Ranked party: queue with your mates** 👥 *(built, tests pass incl. the window; not seen in the hub or played in Rocket League yet)*
-- New on the ranked screen: **Invite a mate**. The list has your **team-mates**, **pros who follow you on Y**, **ranked friends** and **old partners**, each with MMR, the gap to yours and your **chemistry**. Four invites a day; they say yes or no by your relationship, their fatigue and mood, the MMR gap (450 at most) and whether they still have an official match today.
-- A yes is a **party for the day**: "Queue" becomes "Queue with <name>" in 2v2 and 3v3 (3v3 with a third from the queue), 1v1 is closed until you leave. The match screen marks him *Party* with your chemistry; the result shows the party's record of the day and how the chemistry moved.
-- **Chemistry:** games together move the relationship both ways a little more than with a random mate, the first four of a day the most, late games much less; between friends a loss weighs less. The **quick sim** now plays a pro mate with his chemistry too, the same way bot-tuning does for his bot in Rocket League.
-- **Everything connects:** a friend in the party makes a win more fun and a loss lighter (mood); the **coach** likes five or more games a week with team-mates; your mate posts about a good session on **Y** and the ranked account spots known duos; a close friend at another org speaks well of you there; every session goes into the career's **memory** (`ranked:party`, `ranked:party-first`); the "ranked" service has `party()` and `pals()` for other plugins.
-- Your mate **leaves** when he is tired, still has a match today or has had enough after a losing run; leaving him after one or two games on a loss costs a little. Friends who **invite you** now include team-mates and pros who follow you; taking their invite starts a party.
-- **Recommend to your club:** a free agent you played 8+ games with and have 35+ chemistry with can be recommended from his profile, once a season. Your club decides by its roster and his level: a yes signs him (the game's own transfer), a no comes by mail and still counts with him.
-- New settings (Plugins → Ranked → Playing): **Party: invite mates** and **Mates may leave the party**.
-
-**Ranked party, part 2: 3-stacks, scrims, the coach** 🧢 *(built, tests pass; not seen in the hub or played in Rocket League yet)*
-- **3-stack:** invite one mate or two. With two you play 3v3 only (2v2 says so); with one, 3v3 finds the third in the queue. **Send off** one mate and the other stays.
-- **Mates ask on Y:** an invite to you now comes as a mention on Y plus the invite on the ranked screen. After a good evening the mate may ask again the next day ("same time today?"). Taking an invite starts the party.
-- **Tilt:** after two losses in a row a party mate is tilted. He plays worse in the next games (shown on the match screen and the party card), his mind drops a little, and after three he may leave.
-- **Chemistry in the queue and the line-up:** in the solo queue a partner or friend with chemistry near your MMR lands in your team now and then ("together again"). In your club's own matches the coach starts a bench player next to you when your chemistry is much better and he is about as good, once per match, with a mail the first time for a pair each season (setting **Chemistry in the line-up**). Wellbeing's chemistry bonus in matches and bot-tuning's bots already read the same chemistry.
-- **Known duos and trios** as opponents: two or three pros of one club, or two pros who are friends, all near your MMR, at most once in three days per group; the match screen names them.
-- **Warm-up:** one ranked game before an official match on a match day is a warm-up: +1 trust with the coach and +0.5 match rating in today's match. From the fourth game on a match day it is grinding (−1 trust, no edge). Before, any ranked on a match day cost trust.
-- **The coach writes:** warm-up, grinding on a match day, the week's ranked verdict (good form, poor form, too much grind, games with team-mates), the line-up and scrims, each kind at most once a week, the first one with the reason (setting **Feedback from the coach**).
-- **Scrims:** a close friend at another org (often a party partner) proposes a scrim on Y: his club against yours, Bo1/Bo3/Bo5, 3v3 or a 2s scrim, on the next day neither club has an official match. Accept or decline on the ranked screen, or ask from his profile with the format you want. On the day: **Play in Rocket League** (a series of our own fixture, isolated like ranked: no stats, no standings, the clubs on the score line) or **Simulate**. No MMR; chemistry with the team-mates who played, the friend's and his club's view of yours, trust with the coach (and a mail), a little fatigue, a post by the friend, `ranked:scrim` in the memory. A scrim you accepted and skipped costs a little with him and his club. Setting **Scrims**.
-
-**Only Rocket League's own scoreboard** *(built, tests and self test passed; not checked in game yet)*
-- With **Scoreboard in the match** on *Game default*, RL Career's own score line still showed at the top: only our board was left out. *Game default (only Rocket League's own)* now turns RL Career's score line off too. New option **RL Career's score line** for anyone who wants to keep it (Plugins → Auto-Presets).
-- For plugin developers: the BakkesMod plugin's `board` command has a new field `hubLine`.
-
-**Player cards in the match preview** 🃏 *(built, window tests pass, checked in a browser mock-up with the game's own preview code at 1366 × 768 and 1920 × 1080; the full test suite and the hub itself not yet: Rocket League was running)*
-- The match preview shows **player cards for both teams**: the line-up on screen as big cards (the same front as on the squad page: overall and playstyle, club and nation, photo or avatar, form and morale, SHO / PAS / DEF, tier), the **other team as a strip of chips below**, so both are there at a glance. "Their line-up" swaps them.
-- The opponents get the same tiers and stats, worked out in the game window from the whole league (not only your club).
-- Every fixture with the game's preview: league, Majors, tournaments, national team, showmatch duels (1v1: one card each). **Kick Off** gets cards too, from what Kick Off knows (rating, playstyle, nation, club, photo): no form, morale or stats there.
-- The page keeps its size: at 1366 × 768 the cards fit the pitch box, the kickoff calls and the buttons stay where they were. Cards and chips open the player profile like before (mouse, keys, controller).
-- New switch: Plugins → Player cards → "Player cards in the match preview" (on by default); off, the game's own tiles are back.
-
-**Player photos** 📸 *(built and tested in code, the card avatar checked in a browser mock-up; not seen in the hub yet)*
-- New plugin **Spielerfotos / Player photos**. Every picture of a player goes one way now, everywhere the game shows a photo (cards, profile, chats): **your own picture** first, then **the game's photo**, then **BoostHub's photo pack**.
-- **Your own picture for any player:** in the player profile, "Own picture" (and "Remove picture"). Or put files into the plugin's folder, named after the player (`Hyderr.jpg`; case and special characters do not count): Plugins → Player photos → "Folder for own pictures". Both hold in every career.
-- **Photo pack:** `scripts/player-photos.js` asks Liquipedia once for every player of the hub's world the game has no photo of (1,281: rosters 2026 and 2027, free agents, comebacks, national pools, your careers) and keeps only pictures with a free licence, with author and licence in `CREDITS.md`. Nothing is downloaded in the game. The first run found **no new free photo**: of 1,190 player pages only 5 have a picture at all, and none of those 5 is free (Hyderr, Gramma and tms have none on Liquipedia; Wikidata and Wikimedia Commons have almost no Rocket League pros). The pack is empty until free pictures appear; the script fills it then.
-- **Player cards:** without a photo, a drawn **avatar in the club's colours** with the player's initials and the crest, instead of the grey silhouette.
-- Core: a plugin's main part gets `ctx.filesDir`, a folder for its own files (`data\rlc-core\plugins\<id>\`).
-
 **New name: BoostHub** *(done)*
 - RL Career Core is now called **BoostHub**, with its own GitHub repository: https://github.com/imikwy/RLC_BoostHub (bugs and ideas as issues).
 - Menu, installer and shortcut show the new name, the BakkesMod plugin from its next build on. The install folder `Documents\RL Career Core`, saves and settings stay as they are; the installer replaces old shortcuts.
@@ -283,6 +246,23 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.8] – Ranked parties and scrims, player cards in the match preview, player photos (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Ranked party** (ranked 0.3.0): **Invite a mate** on the ranked screen: team-mates, pros who follow you on Y, ranked friends and old partners, with MMR, gap and chemistry. They say yes or no by your relationship, their form, the MMR gap (450 at most) and their own match day; four invites a day. One mate (2v2, or 3v3 with a third from the queue) or two (a **3-stack**, 3v3 only). The party lasts the day; mates leave when tired, on a match day or after a losing run (setting).
+- **Chemistry everywhere:** games together build it both ways, the first games of an evening the most. Squad cards, wellbeing, the bots and now the quick sim read it. In the solo queue partners land in your team now and then; in your club's matches the **coach starts a bench player with much better chemistry** next to you (setting **Chemistry in the line-up**).
+- **Mates ask on Y** (a mention plus the invite), after a good evening "same time today?". A party mate on a **losing run is tilted**: he plays worse and may leave. **Known duos and trios** of one club or two friends turn up as opponents.
+- **Warm-up and the coach's feedback:** one ranked game before an official match earns a little trust and +0.5 match rating; four or more is grinding. The coach writes it to your inbox (warm-up, grind, the week, the line-up, scrims), the first time with the reason (setting **Feedback from the coach**).
+- **Scrims:** a friend at another org proposes one on Y (Bo1, Bo3 or Bo5, 3v3 or a 2s scrim), or you ask from his profile. Play it in Rocket League as a series or simulate it: no MMR, no stats, but chemistry, trust with the coach and a better view between the clubs (setting **Scrims**).
+- **Recommend a partner to your club:** a free agent you played 8+ games with and get on with; the club decides by its roster and his level.
+- **Player cards in the match preview** (player cards 0.2.0): both teams as cards (yours big, theirs as chips, "Their line-up" swaps them), in every fixture with the game's preview and in Kick Off. Switch: Plugins → Player cards.
+- **Player photos** (new plugin, player photos 0.1.0): your own picture for any player (profile or a folder), then the game's photo, then BoostHub's free-licence photo pack (empty for now: no free photos of RL pros found yet). Without a photo the cards show an avatar in the club's colours.
+- **Only Rocket League's own scoreboard** (car presets 0.4.5): *Game default* now hides RL Career's own score line too; new option **RL Career's score line** to keep it.
+- For plugin developers: `ctx.filesDir` (a folder for a plugin's own files); the "ranked" service has `party()` and `pals()`; new memory types `ranked:party`, `ranked:party-first`, `ranked:scrim`, `ranked:lineup`, `ranked:recommend`; the BakkesMod plugin's `board` command has `hubLine`.
 
 ---
 
