@@ -58,7 +58,7 @@ function load(opts = {}) {
     },
     log: { warn() {}, info() {}, error() {}, debug() {} },
     asset: (f) => "file:///plugin/" + f,
-    snapshot: () => null,
+    snapshot: () => opts.snap || null,
     settings: { get: (k) => settings[k] },
     events: { on() {} },
     game: { has: (n) => n in game, get: (n) => game[n], snapshot: () => ({}), render() {} },
@@ -77,29 +77,39 @@ function load(opts = {}) {
 
 const passThrough = (tag) => (...args) => `${tag}:${JSON.stringify(args)}`;
 
-test("match preview: our line-up as cards, the opponent as chips below", () => {
+test("match preview: both teams on one pitch, the home side on the left, each in its formation", () => {
   const { hooks } = load();
   const html = hooks["hub:previewPitchHtml"](passThrough("game"), [41, 42, 40], 3);
-  assert.match(html, /class="squad-pitch flat-pitch sc-squad sc-preview"/);
-  assert.equal((html.match(/class="sc-pv-slot"/g) || []).length, 3);
-  for (const pid of [41, 42, 40]) assert.match(html, new RegExp(`data-pid="${pid}" data-action="player-detail">card ${pid}`));
-  // the other side: Vitality's line-up, with its crest, each a chip that opens the profile
-  assert.match(html, /<div class="sc-pv-other-h"><img alt="VIT"><span>VIT<\/span>/);
-  assert.deepEqual([...html.matchAll(/class="sc-chip[^"]*" data-action="player-detail" data-pid="(\d+)"/g)].map((m) => m[1]), ["101", "102", "103"]);
-  assert.match(html, /<span class="sc-chip-name">zen<\/span>/);
-  assert.match(html, /<img src="players\/zen.jpg"/, "the game's photo on the chip");
-  assert.match(html, /sc-chip-face sc-avatar/, "a drawn avatar where there is no photo");
+  assert.match(html, /class="squad-pitch flat-pitch sc-squad sc-preview sc-match-pitch sc-m3"/);
+  assert.equal((html.match(/class="sc-mp-slot"/g) || []).length, 6);
+  // Vitality is at home (left), our GHT away (right): their starters first, then ours
+  assert.deepEqual([...html.matchAll(/data-pid="(\d+)"/g)].map((m) => m[1]), ["101", "102", "103", "41", "42", "40"]);
+  for (const pid of [101, 41]) assert.match(html, new RegExp(`data-pid="${pid}" data-action="player-detail">card ${pid}`), "the game's card element stays (click, keys, pad)");
+  // 3v3: two up front towards the middle, one at the back; the away side mirrored
+  assert.match(html, /left:34%;top:26%">[^]*?data-pid="101"/);
+  assert.match(html, /left:12%;top:50%">[^]*?data-pid="103"/);
+  assert.match(html, /left:66%;top:26%">[^]*?data-pid="41"/);
+  assert.match(html, /left:88%;top:50%">[^]*?data-pid="40"/);
+  // the two teams in their corners, ours marked
+  assert.match(html, /class="sc-mp-team sc-left"><i class="sc-mp-crest"><img alt="VIT"><\/i><b>VIT<\/b>/);
+  assert.match(html, /class="sc-mp-team sc-right sc-ours"><i class="sc-mp-crest"><img alt="GHT"><\/i><b>GHT<\/b>/);
+  assert.match(html, /Ø 87\.0/, "Vitality's average rating");
+  // "Their line-up" changes nothing: both are there
+  assert.equal(load({ side: "theirs" }).hooks["hub:previewPitchHtml"](passThrough("game"), [101, 102, 103], 3), html);
 });
 
-test("match preview: their line-up as cards, ours as chips; a duel shows its own players", () => {
-  const theirs = load({ side: "theirs" }).hooks["hub:previewPitchHtml"](passThrough("game"), [101, 102, 103], 3);
-  assert.deepEqual([...theirs.matchAll(/data-pid="(\d+)"/g)].map((m) => m[1]), ["101", "102", "103", "41", "42", "40"]);
-  assert.match(theirs, /<span>GHT<\/span>/);
+test("match preview: our chemistry links as on the squad page; a duel shows one player each", () => {
+  const snap = { on: true, userId: 3, teamId: 10, players: {}, pairs: { "40-41": 30, "40-42": -25, "41-42": 5 } };
+  const html = load({ snap }).hooks["hub:previewPitchHtml"](passThrough("game"), [41, 42, 40], 3);
+  assert.equal((html.match(/<line class="sc-link/g) || []).length, 3, "the three links of our side, none for theirs");
+  assert.match(html, /class="sc-link sc-good" x1="66" y1="26" x2="88" y2="50"/);
+  assert.match(html, /sc-link-tag sc-tense[^>]*>−25</);
 
   const duel = load({ fx: { duelId: 4 } }).hooks["hub:previewPitchHtml"](passThrough("game"), [3], 1);
-  assert.equal((duel.match(/class="sc-pv-slot"/g) || []).length, 1);
-  assert.match(duel, /sc-pv-cards sc-n1/);
-  assert.deepEqual([...duel.matchAll(/class="sc-chip[^"]*" data-action="player-detail" data-pid="(\d+)"/g)].map((m) => m[1]), ["101"], "the other duel side: its first player");
+  assert.match(duel, /sc-match-pitch sc-m1/);
+  assert.deepEqual([...duel.matchAll(/data-pid="(\d+)"/g)].map((m) => m[1]), ["101", "3"], "each duel side: its first player");
+  assert.match(duel, /left:30%;top:50%">[^]*?data-pid="101"/);
+  assert.match(duel, /left:70%;top:50%">[^]*?data-pid="3"/);
 });
 
 test("match preview: switched off (or the cards off), the game's own pitch", () => {

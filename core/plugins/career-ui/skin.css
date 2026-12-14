@@ -2138,22 +2138,134 @@ html.rlc-hints-on .office-window.ow-preview .ow-panel {
   max-width: none !important;
   width: 100%;
 }
+/* left: form, kickoff calls, team chemistry (bot-tuning) above each other; the pitch in the middle; the details on
+   the right. The board scrolls when the window is too low for it, so the action bar always stays above the key bar. */
 #office-root .ow-preview .mp-board {
   max-width: none !important;
   display: grid !important;
-  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr) minmax(280px, 360px);
-  grid-template-areas: "head head head" "form pitch info" ". kick .";
-  column-gap: 28px;
+  grid-template-columns: minmax(250px, 340px) minmax(0, 1fr) minmax(250px, 340px);
+  grid-template-rows: auto auto auto 1fr;
+  grid-template-areas: "head head head" "form pitch info" "kick pitch info" "chem pitch info";
+  column-gap: 26px;
   align-items: start;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-bottom: 6px !important;
 }
 #office-root .ow-preview .mp-head { grid-area: head; }
-#office-root .ow-preview .mp-pitchbox { grid-area: pitch; }
+#office-root .ow-preview .mp-pitchbox { grid-area: pitch; align-self: start; }
 #office-root .ow-preview .kick-panel { grid-area: kick; }
 #office-root .ow-preview .cu-mp-form { grid-area: form; }
 #office-root .ow-preview .cu-mp-info { grid-area: info; }
+#office-root .ow-preview .mp-board > .bt-mp { grid-area: chem !important; }
+/* a note (benched) or the team talk (manager) goes under the pitch */
+#office-root .ow-preview .mp-board > .mp-warn,
+#office-root .ow-preview .mp-board > .talk-panel { grid-column: 2; }
 #office-root .ow-preview .mp-bar {
   max-width: none !important;
+  flex: 0 0 auto;
 }
+/* both teams are on the pitch (squad cards): no switch between them */
+#office-root .ow-preview .mp:has(.sc-match-pitch) .mp-tile[data-action="preview-side"] { display: none !important; }
+/* without the switch the kit button takes its place on the right, next to "Play match" */
+#office-root .ow-preview .mp:has(.sc-match-pitch) .mp-tile[data-action="preview-kit"] { margin-left: auto; }
+
+/* the kickoff calls as a panel of the left column: the title, then each call with its key above its choice */
+#office-root .ow-preview .kick-panel {
+  margin: 18px 0 0 !important;
+  padding: 18px 22px !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: linear-gradient(180deg, rgba(27, 30, 37, 0.9), rgba(16, 18, 23, 0.9)) !important;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+}
+#office-root .ow-preview .kick-row {
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  gap: 12px !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  min-height: 0 !important;
+}
+#office-root .ow-preview .kick-k {
+  display: block !important;
+  color: #f3f3f5 !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+#office-root .ow-preview .kick-bind {
+  display: grid !important;
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 6px 8px !important;
+}
+#office-root .ow-preview .kick-bind .card-key {
+  grid-column: 1 / -1;
+  justify-self: start;
+  white-space: nowrap;
+}
+#office-root .ow-preview .kick-select {
+  width: auto !important;
+  min-width: 0;
+  padding: 6px 10px !important;
+}
+#office-root .ow-preview .kick-arrow {
+  width: 30px !important;
+  height: 30px !important;
+}
+#office-root .ow-preview .kick-panel .kick-btn {
+  align-self: flex-start;
+  border-radius: 999px !important;
+}
+
+/* smaller windows (1366 x 768 and the like): narrower side columns, a lower header, tighter panels: the pitch keeps
+   its size and the left column fits without scrolling where it can */
+@media (max-width: 1600px) {
+  #office-root .ow-preview .mp-board {
+    grid-template-columns: minmax(220px, 270px) minmax(0, 1fr) minmax(220px, 270px);
+    column-gap: 18px;
+  }
+}
+@media (max-height: 860px) {
+  #office-root .ow-preview { --sc-mp-room: 292px; }
+  #office-root .ow-preview .mp-title { font-size: 12px !important; margin-bottom: 0 !important; }
+  #office-root .ow-preview .mh-crest { width: 58px !important; height: 58px !important; }
+  #office-root .ow-preview .mh-name { font-size: 28px !important; }
+  #office-root .ow-preview .mh-sub { font-size: 13px !important; margin-top: 2px; }
+  #office-root .ow-preview .mh-clubs::before { font-size: 24px; padding: 0 22px; }
+  #office-root .ow-preview .mp-pitchbox,
+  #office-root .ow-preview .cu-mp-side,
+  #office-root .ow-preview .kick-panel,
+  #office-root .ow-preview .mp-board > .bt-mp { margin-top: 10px !important; }
+  #office-root .ow-preview .cu-mp-side,
+  #office-root .ow-preview .kick-panel,
+  #office-root .ow-preview .mp-board > .bt-mp { padding: 12px 16px !important; border-radius: 14px !important; }
+  #office-root .ow-preview .cu-side-h,
+  #office-root .ow-preview .bt-mp-h,
+  #office-root .ow-preview .kick-k { font-size: 15px !important; margin-bottom: 6px; }
+  #office-root .ow-preview .cu-form-row { padding: 7px 0; gap: 10px; }
+  #office-root .ow-preview .cu-form-crest { width: 34px; height: 34px; }
+  #office-root .ow-preview .cu-form-text b { margin-bottom: 4px; font-size: 14px; }
+  #office-root .ow-preview .cu-form-pill { width: 22px; height: 22px; font-size: 11px; }
+  #office-root .ow-preview .cu-fact { padding: 6px 0; font-size: 13px; }
+  #office-root .ow-preview .kick-row { gap: 6px !important; }
+  #office-root .ow-preview .kick-select { padding: 4px 8px !important; }
+  #office-root .ow-preview .kick-arrow { width: 26px !important; height: 26px !important; }
+  #office-root .ow-preview .kick-bind { grid-template-columns: auto 26px minmax(0, 1fr) 26px; gap: 4px 6px !important; }
+  #office-root .ow-preview .kick-bind .card-key { grid-column: auto; padding: 2px 6px !important; }
+  #office-root .ow-preview .bt-row-top { margin-bottom: 4px; }
+  #office-root .ow-preview .bt-row { padding: 6px 0; }
+  #office-root .ow-preview .mp-bar { margin-top: 10px !important; }
+  #office-root .ow-preview .mp-tile { height: 54px !important; }
+}
+
 #office-root .cu-mp-side {
   margin-top: 18px;
   padding: 22px 24px;

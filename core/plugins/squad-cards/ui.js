@@ -11,7 +11,7 @@
  *   hub:sideTileHtml     the club tile beside the squad becomes "Match strength" (the next opponent, both
  *                        line-ups' strength and what moves ours); the club / national team switch stays in it
  *   hub:squadMoraleHtml  the squad's chemistry next to its morale
- *   hub:previewPitchHtml the match preview: the line-up on screen as big cards, the other team as chips below it
+ *   hub:previewPitchHtml the match preview: both teams on one pitch, facing each other, each in its formation
  *   hub:koPitchCardHtml  Kick Off's preview: cards from Kick Off's own players (no form, morale or stats there)
  *
  * Tiers and stats of players our snapshot does not cover (the opponents, a national team) are worked out here, from
@@ -442,43 +442,110 @@ module.exports = function activate(ctx) {
     });
   }
 
-  // ------------------------------------------------------------------ the match preview
+  // ------------------------------------------------------------------ the match preview: both teams on one pitch
 
   /**
-   * The other side of the match preview: the game shows one line-up (its "Their line-up" switch); we show that one
-   * as big cards and the other one as a strip below it, so both are there at a glance. The same picks as the game's
-   * matchPreviewHtml: our starting three, their starters for this fixture (or their line-up), a duel's players.
+   * The match preview as a pitch, like the squad page: both teams face each other, the home side on the left (as
+   * in the header above it), each in its formation: in 3v3 one at the back and two up front, towards the middle.
+   * The same picks as the game's matchPreviewHtml: our starting three, their starters for this fixture (or their
+   * line-up), a duel's players. The chemistry links of the user's side, as on the squad page.
    */
-  function otherSideIds(/** @type {any} */ fx, /** @type {number} */ mode) {
-    const ours = call("mySideTeam", fx);
-    const side = call("sideOf", fx);
-    const theirId = fx.homeId === side ? fx.awayId : fx.homeId;
-    const theirs = call("teamById", theirId);
-    const showingOurs = String(ctx.game.has("previewSide") ? ctx.game.get("previewSide") : "") !== "theirs";
-    const team = showingOurs ? theirs : ours;
-    if (!team) return { team: null, ids: [] };
+  function sideIds(/** @type {any} */ fx, /** @type {any} */ team, /** @type {boolean} */ ours, /** @type {number} */ mode) {
+    if (!team) return [];
     let ids;
     if (fx.duelId != null) ids = (team.playerIds || []).slice(0, mode || 1);
-    else if (!showingOurs) ids = call("squadStartingIds", team) || [];
+    else if (ours) ids = call("squadStartingIds", team) || [];
     else {
       const S = ctx.game.snapshot() || {};
       const starters = S.oppStarters && S.oppStarters[fx.id];
-      ids = (starters || (team.lineup && team.lineup.length ? team.lineup : team.playerIds) || []).slice(0, 3);
+      ids = starters || (team.lineup && team.lineup.length ? team.lineup : team.playerIds) || [];
     }
-    return { team, ids: ids.filter((/** @type {any} */ x) => x != null) };
+    return ids.slice(0, mode || 3);
   }
 
-  /** a compact chip of a player of the other side: face, rating, name, playstyle */
-  function chipHtml(/** @type {any} */ pid) {
-    const d = cardData(pid);
-    if (!d) return "";
+  /** where the cards stand on the pitch, in % of the field, for the home side (the away side is mirrored) */
+  const FORMATION = /** @type {Record<number, [number, number][]>} */ ({
+    1: [[30, 50]],
+    2: [[31, 27], [31, 73]],
+    3: [[34, 26], [34, 74], [12, 50]],
+  });
+
+  /** the chemistry links of one side, in % of the field (only the user's side has them) */
+  function sideLinks(/** @type {{ pid: any, at: [number, number] }[]} */ slots) {
+    const v = view();
+    if (!v || !v.pairs || !chemLinks()) return { lines: "", tags: "" };
+    let lines = "";
+    let tags = "";
+    for (let i = 0; i < slots.length; i++) {
+      for (let j = i + 1; j < slots.length; j++) {
+        const a = slots[i];
+        const b = slots[j];
+        const c = v.pairs[Number(a.pid) < Number(b.pid) ? `${a.pid}-${b.pid}` : `${b.pid}-${a.pid}`];
+        if (!num(c)) continue;
+        const tier = chemTier(c);
+        const mine = v.userId != null && (a.pid === v.userId || b.pid === v.userId);
+        const [x1, y1] = a.at;
+        const [x2, y2] = b.at;
+        lines += `<line class="sc-link sc-${tier}${mine ? " sc-mine" : ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+        const title = mine
+          ? t(L("Chemie {c} ({w}): wirkt auf den Bot deines Mitspielers", "Chemistry {c} ({w}): changes your mate's bot"), { c: signed(c), w: t(CHEM[tier]) })
+          : t(L("Chemie {c} ({w}) zwischen den beiden", "Chemistry {c} ({w}) between the two"), { c: signed(c), w: t(CHEM[tier]) });
+        tags += `<span class="sc-link-tag sc-${tier}" style="left:${(x1 + x2) / 2}%;top:${(y1 + y2) / 2}%" title="${esc(title)}">${esc(signed(c))}</span>`;
+      }
+    }
+    return { lines, tags };
+  }
+
+  function matchPitchHtml(/** @type {any} */ fx, /** @type {number} */ mode) {
+    const side = call("sideOf", fx);
+    const ours = call("mySideTeam", fx);
+    const theirs = call("teamById", fx.homeId === side ? fx.awayId : fx.homeId);
+    if (!ours || !theirs) return null;
+    const oursHome = fx.homeId === side;
+    const n = Math.max(1, Math.min(3, Number(mode) || 3));
+    const spots = FORMATION[n];
+    const half = (/** @type {any} */ team, /** @type {boolean} */ isOurs, /** @type {boolean} */ left) => {
+      const ids = sideIds(fx, team, isOurs, n);
+      const slots = spots.map((p, i) => ({ pid: ids[i], at: /** @type {[number, number]} */ ([left ? p[0] : 100 - p[0], p[1]]) }));
+      pitch = { starters: ids, weakest: null };
+      let cards;
+      try {
+        cards = slots
+          .map(
+            (s) =>
+              `<div class="sc-mp-slot" style="left:${s.at[0]}%;top:${s.at[1]}%">` +
+              (s.pid == null ? `<div class="pcard empty">${esc(call("tl", "Nobody fit") || "")}</div>` : String(call("playerCardHtml", s.pid, "on-pitch", { draggable: false }) || "")) +
+              `</div>`
+          )
+          .join("");
+      } finally {
+        pitch = null;
+      }
+      const ratings = ids.map((id) => (call("playerById", id) || {}).rating).filter(num);
+      const avg = ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null;
+      const links = isOurs ? sideLinks(slots.filter((s) => s.pid != null)) : { lines: "", tags: "" };
+      const crest = String(call("crest", team, "club") || "");
+      const head =
+        `<div class="sc-mp-team ${left ? "sc-left" : "sc-right"}${isOurs ? " sc-ours" : ""}">` +
+        (crest ? `<i class="sc-mp-crest">${crest}</i>` : "") +
+        `<b>${esc(team.abbrev || team.name)}</b>` +
+        (avg != null ? `<span title="${esc(t(L("Durchschnittliches Rating der Aufstellung", "The line-up's average rating")))}">Ø ${esc(avg.toFixed(1))}</span>` : "") +
+        `</div>`;
+      return { cards, links, head };
+    };
+    const home = oursHome ? half(ours, true, true) : half(theirs, false, true);
+    const away = oursHome ? half(theirs, false, false) : half(ours, true, false);
+    const lines = home.links.lines + away.links.lines;
     return (
-      `<button type="button" class="sc-chip sc-${d.tier}" data-action="player-detail" data-pid="${esc(pid)}" title="${esc(tierTitle(d))}">` +
-      portraitHtml(d, "sc-chip-face") +
-      `<b class="sc-chip-ovr">${esc(d.rating)}</b>` +
-      `<span class="sc-chip-name">${esc(d.p.name)}</span>` +
-      `<i class="sc-chip-style">${esc(d.isUser ? t(L("DU", "YOU")) : d.style || "")}</i>` +
-      `</button>`
+      `<div class="squad-pitch flat-pitch sc-squad sc-preview sc-match-pitch sc-m${n}">` +
+      `<div class="sc-mp-field">` +
+      `<div class="sc-mp-lines" aria-hidden="true"><i class="sc-mp-mid"></i><i class="sc-mp-circle"></i><i class="sc-mp-box sc-left"></i><i class="sc-mp-box sc-right"></i></div>` +
+      (lines ? `<div class="sc-link-layer"><svg class="sc-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${home.links.tags}${away.links.tags}</div>` : "") +
+      home.head +
+      away.head +
+      home.cards +
+      away.cards +
+      `</div></div>`
     );
   }
 
@@ -487,20 +554,8 @@ module.exports = function activate(ctx) {
       if (!enabled() || !previewOn()) return next(shown, mode, ...rest);
       try {
         const fx = call("previewFixture");
-        const ids = (Array.isArray(shown) ? shown : []).slice(0, Number(mode) || 3);
-        pitch = { starters: ids, weakest: null };
-        let cards;
-        try {
-          cards = ids.map((/** @type {any} */ pid) => `<div class="sc-pv-slot">${pid == null ? `<div class="pcard empty">${esc(call("tl", "Nobody fit") || "")}</div>` : String(call("playerCardHtml", pid, "on-pitch", { draggable: false }) || "")}</div>`).join("");
-        } finally {
-          pitch = null;
-        }
-        const other = fx ? otherSideIds(fx, Number(mode) || 3) : { team: null, ids: [] };
-        const strip = other.ids.length
-          ? `<div class="sc-pv-other"><div class="sc-pv-other-h">${other.team ? String(call("crest", other.team, "club") || "") : ""}<span>${esc(other.team ? other.team.abbrev || other.team.name : "")}</span></div>` +
-            `<div class="sc-pv-chips">${other.ids.map(chipHtml).join("")}</div></div>`
-          : "";
-        return `<div class="squad-pitch flat-pitch sc-squad sc-preview"><div class="sc-pv-cards sc-n${ids.length}">${cards}</div>${strip}</div>`;
+        const html = fx ? matchPitchHtml(fx, Number(mode) || 3) : null;
+        return html || next(shown, mode, ...rest);
       } catch (e) {
         warnOnce("preview", e);
         pitch = null;

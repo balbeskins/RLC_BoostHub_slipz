@@ -249,6 +249,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.10] – The match preview as a pitch (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Both teams on one pitch** (player cards 0.3.0): the match preview shows the match like your own line-up: one field, the home side on the left as in the header, both teams facing each other in their formation (in 3v3 one at the back, two up front towards the middle), big cards for everyone, your side with its chemistry links, each team's crest, tag and average rating in its corner. 2v2 and 1v1 duels get their own spots. "Our / Their line-up" is gone: both are there.
+- **Kickoff calls on the left** (career UI 0.1.4): between Form and Team chemistry, as a panel of its own (the key above its choice; on small screens beside it).
+- **No more overlap at the bottom:** the buttons (Back, kit, Play match) always stay above the key hints. When the window is too low for everything, the middle scrolls instead. Smaller windows (1366 × 768) get a lower header and tighter panels, so the pitch keeps its size; checked at 1366 × 768 and 1920 × 1080.
+
+---
+
 ## [0.2.0-beta.9] – Hotfix: player cards and player photos (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

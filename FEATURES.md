@@ -59,7 +59,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - home, training, kickoff strategies, inbox (full width);
   - agency, socials, goals, tables;
   - season window, world map with region highlight, calendar tile.
-- ✅ **New match preview.** Form of both teams, match details, the pitch in the middle, a gold "Play match" button.
+- ✅ **New match preview.** Form of both teams, kickoff calls and team chemistry on the left, both teams on one pitch in the middle, match details on the right, a gold "Play match" button.
 - ✅ **New Kick Off menu.** Cards instead of white panels; squad and world as a selection at the top.
 - ✅ **Kick Off mode and series on the screen.** 1v1, 2v2 or 3v3 and single game, Bo3, Bo5 or Bo7 with ◀ ▶ under the clubs and in the match preview (the hub's own settings; 1v1/2v2 with the community bots).
 - ✅ **Game windows** sit directly on the menu background instead of in large cards.
@@ -140,7 +140,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - form and morale as round gauges: the two values that make the bots stronger or weaker in a match;
   - tiers PRO, ELITE (in form) and SIGNATURE (an award or a big title this season);
   - chemistry links between the starters, and the match strength against the next opponent beside the squad;
-  - in the match preview too, for both teams (the other one as a strip), and in Kick Off.
+  - in the match preview too: both teams on one pitch, each in its formation, yours with the chemistry links; and in Kick Off.
 - ✅ **Player photos.** Your own picture for any player (in the profile, or a folder of files named after the players), then the game's photo, then free-licensed photos from BoostHub's pack; cards draw an avatar in the club's colours for the rest.
 - ✅ **Team chemistry.** Wins together, losses and strong games change how you and each teammate get along. This affects the sim and how your mates play with you in Rocket League.
 - 📋 **Fights and making up** in the team, with decisions.
