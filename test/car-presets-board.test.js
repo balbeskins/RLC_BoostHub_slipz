@@ -162,3 +162,25 @@ test("board: a showmatch (rivals) shows the two players in their clubs' colours,
   assert.equal(q.orange.color, "#f08a24");
   assert.equal(q.round, "Rival");
 });
+
+test("team names on Rocket League's scoreboard: clubs in a club fixture, else Blue and Orange", () => {
+  assert.ok(link.COMMANDS.includes("team-names"));
+  // the user's club against another (an Open): the user's club is blue
+  assert.deepEqual(board.teamNames(state, 618, { lang: "en" }), { match: 618, blue: "Team Vitality", orange: "Karmine Corp" });
+  // a match the user only watches: home is blue
+  assert.deepEqual(board.teamNames(state, 701, { lang: "de" }), { match: 701, blue: "Karmine Corp", orange: "Gentle Mates" });
+  // ranked (random mates) and a showmatch (two players): plain sides, in the hub's language
+  const st = {
+    ...state,
+    fixtures: [...state.fixtures, { id: 7000, rlcRanked: true, homeId: 10, awayId: 13 }, { id: 7001, rlcShow: { pid: 1 }, homeId: 10, awayId: 13 }],
+  };
+  assert.deepEqual(board.teamNames(st, 7000, { lang: "de" }), { match: 7000, blue: "Blau", orange: "Orange" });
+  assert.deepEqual(board.teamNames(st, 7001, { lang: "en" }), { match: 7001, blue: "Blue", orange: "Orange" });
+  // no fixture, or a club that is not known: plain sides
+  assert.deepEqual(board.teamNames(state, undefined, { lang: "en" }), { blue: "Blue", orange: "Orange" });
+  const gone = { ...state, fixtures: [{ id: 5, homeId: 10, awayId: 99 }] };
+  assert.deepEqual(board.teamNames(gone, 5, { lang: "en" }), { match: 5, blue: "Blue", orange: "Orange" });
+  // the setting exists and is on by default
+  const s = manifest.settings.find((x) => x.key === "teamNames");
+  assert.ok(s && s.type === "boolean" && s.default === true);
+});

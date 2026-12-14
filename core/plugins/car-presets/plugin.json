@@ -95,6 +95,14 @@
       "description": { "de": "Im Hintergrund, aus den Dateien deines Rocket League. Aus: der Editor im Spiel zeigt nur Namen.", "en": "In the background, from your Rocket League's files. Off: the in-game editor shows names only." }
     },
     {
+      "key": "teamNames",
+      "type": "boolean",
+      "default": true,
+      "section": "car-presets.rl",
+      "label": { "de": "Teamnamen auf der Tab-Anzeige", "en": "Team names on the Tab scoreboard" },
+      "description": { "de": "Wie in Rocket League: Spielst du mit deinen Vereinskollegen (Liga, Turniere, Majors, Nationalteam, Kick Off), stehen auf der Tab-Anzeige die Namen beider Teams. Sonst (Ranked, Showmatch) nur Blau und Orange. Braucht das BakkesMod-Plugin; gilt ab dem nächsten Spiel.", "en": "As in Rocket League: when you play with your club mates (league, tournaments, Majors, national team, Kick Off), the Tab scoreboard shows both teams' names. Otherwise (ranked, showmatch) just Blue and Orange. Needs the BakkesMod plugin; applies from the next match." }
+    },
+    {
       "key": "scoreboard",
       "type": "select",
       "default": "auto",

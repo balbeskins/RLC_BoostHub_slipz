@@ -9,8 +9,9 @@ directions. Only two things are added:
 
   - the car's controls, when a rule fires (rules.py: no double commits, no bumping a team-mate, boost
     discipline, centring) or a steady hold applies (rules.held_window);
-  - quick chat lines (chat.py), sent as MatchComm messages with a `display` text, which RLBotServer
-    shows in the game's quick chat.
+  - quick chat lines (chat.py): into Rocket League's own chat through our BakkesMod plugin (ingame.py),
+    or, without it, as MatchComm messages with a `display` text, which RLBotServer draws as its own text
+    at the top left.
 
 The server's messages go on to the bot first and are read afterwards, so the bot never waits for our
 thinking. It runs on the hub's bundled Python, for its rlbot package (MIT). Our own code, written for RL
@@ -23,7 +24,8 @@ is run directly, as if we were not there. A bot must never stand still because o
     spec (JSON, written by main.js next to the bot.toml):
       {"v": 1, "cmd": hub's run_command, "cwd": hub's root_dir, "hold": share,
        "rules": {"noBump", "yieldBall", "yieldWhen", "boostDiscipline", "passHelp", "teamwork"},
-       "chat": {"amount": off|few|normal|many, "lang": de|en, "opponents": bool},
+       "chat": {"amount": off|few|normal|many, "lang": de|en, "opponents": bool,
+                "where": game|rlbot, "box": the plugin's link folder (data\\rlcareercore) or null},
        "log": file for our few lines}
 """
 
@@ -40,6 +42,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import chat as C  # noqa: E402
+import ingame as G  # noqa: E402
 import rules as R  # noqa: E402
 
 LOG_FILE = None
@@ -96,6 +99,8 @@ class Brain:
         self.chat_lang = str(talk.get("lang", "en"))
         self.chat_opponents = bool(talk.get("opponents", False))
         self.chatters = {}
+        box = talk.get("box")
+        self.game_chat = G.GameChat(box) if talk.get("where", "game") == "game" and isinstance(box, str) and box else None
         self.hold = max(0.0, min(0.98, float(spec.get("hold") or 0.0)))
         self.own = set()
         self.team = None
@@ -211,6 +216,9 @@ class Brain:
                 chatter = self.chatters[index] = C.Chatter(self.chat_lang, self.chat_amount,
                                                            seed=(os.getpid() * 7919 + index))
             line = chatter.say(kind, world.time)
+            if line and self.game_chat is not None and self.game_chat.ready() and self.game_chat.send(
+                    me.name, me.team, line, G.team_only(kind, human is not None and me.team == human.team)):
+                continue                  # in Rocket League's own chat
             if line:
                 comm = self.flat.MatchComm(index=index, team=me.team, team_only=False, display=line, content=b"")
                 out.append(self.flat.InterfacePacket(comm).pack())
@@ -387,7 +395,8 @@ def boot(spec_path):
     rules = spec.get("rules") or {}
     on = [k for k, v in rules.items() if v is True]
     note(f"in front of the bot (hold {float(spec.get('hold') or 0):g}, rules {', '.join(on) or 'none'}, "
-         f"chat {(spec.get('chat') or {}).get('amount', 'off')})")
+         f"chat {(spec.get('chat') or {}).get('amount', 'off')}"
+         f"{' in the game chat' if brain.game_chat is not None else ''})")
     try:
         return serve(spec, flat, listener, server, brain)
     finally:

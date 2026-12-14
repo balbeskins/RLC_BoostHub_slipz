@@ -71,6 +71,7 @@ module.exports = function activate(ctx) {
       chatAmount: pick("chatAmount", AMOUNTS, "normal"),
       chatLanguage: pick("chatLanguage", ["game", "de", "en"], "game"),
       chatOpponents: get("chatOpponents") === true,
+      chatWhere: pick("chatWhere", ["game", "rlbot"], "game"),
       dayForm: pick("dayForm", Object.keys(T.FORM_STRENGTH), "normal"),
       chem: on("chemistry"),
       chemAmount: pct("chemistryStrength", 100),
@@ -415,12 +416,24 @@ module.exports = function activate(ctx) {
       cwd: out.cwd,
       hold: p.hold > 0 ? p.hold : 0,
       rules: cfg.rules,
-      chat: { amount: cfg.chatAmount, lang, opponents: cfg.chatOpponents },
+      chat: { amount: cfg.chatAmount, lang, opponents: cfg.chatOpponents, where: cfg.chatWhere, box: chatBox(cfg) },
       log: logFile(),
     };
     fs.writeFileSync(specPath, JSON.stringify(spec, null, 1), "utf8");
     fs.writeFileSync(tomlPath, out.text, "utf8");
     return spec.hold > 0 ? `relay hold ${Math.round(spec.hold * 100)}%` : "relay";
+  }
+
+  /** our BakkesMod plugin's link folder, for the lines in Rocket League's own chat; null: RLBot's text instead */
+  function chatBox(cfg) {
+    if (cfg.chatAmount === "off" || cfg.chatWhere !== "game") return null;
+    try {
+      const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+      const dir = bm && typeof bm.linkDir === "function" ? bm.linkDir() : null;
+      return typeof dir === "string" && dir ? dir : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   /** where the relay writes its few lines: our logs folder next to core.log (<install>\logs, as core/boot finds it) */

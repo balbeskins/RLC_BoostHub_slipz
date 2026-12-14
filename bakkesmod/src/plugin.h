@@ -277,6 +277,18 @@ private:
 	stream::Score streamScore_;               // its score as last sent (game thread)
 	int streamTeam_ = -1;                     // the user's team in it, 0 blue / 1 orange (game thread)
 
+	// ------------------------------------------------------------ teamnames_game.cpp: team names on RL's own scoreboard
+	void handleTeamNames(const Json& c);      // the core's "team-names" command (game thread)
+	void teamNamesTick();                     // from tick(): puts them on both teams of the hub's offline match
+	bool tnOn_ = false;                       // game thread
+	std::string tnName_[2];                   // 0 blue, 1 orange (game thread)
+	int64_t tnSince_ = 0;                     // the command or the last tick with a match (game thread)
+	uintptr_t tnSaid_ = 0;                    // the match (server) the log line was written for (game thread)
+
+	// ------------------------------------------------------------ botchat_game.cpp: bots' lines in the game's own chat
+	void handleBotChat(const Json& c);        // the relay's "bot-chat" command (game thread)
+	std::set<std::string> botChatMissed_;     // names not found in the match, said once (game thread)
+
 	// ------------------------------------------------------------ matchlen_game.cpp: matches shorter than 5 minutes
 	void handleMatchLength(const Json& c);    // the core's "match-length" command (game thread)
 	void matchLengthTick();                   // from tick(): sets the clock at the start of each game

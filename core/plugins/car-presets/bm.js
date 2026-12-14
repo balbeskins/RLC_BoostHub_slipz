@@ -24,7 +24,7 @@ const notices = require("./notices");
 const board = require("./board");
 
 /** commands that belong to one match (payload.match): sent again when Rocket League restarted before it */
-const FOR_MATCH = new Set(["board", "match-length", "forfeit-profile"]);
+const FOR_MATCH = new Set(["board", "match-length", "forfeit-profile", "team-names"]);
 
 /**
  * @param {any} ctx the plugin's ctx
@@ -197,6 +197,12 @@ module.exports = function bakkes(ctx, api) {
         if (FOR_MATCH.has(cmd) && p.match != null) sendForMatch(f, cmd, p, p.match);
         else link.send(f, cmd, p);
         return true;
+      },
+      /** the link's folder (data\rlcareercore) for a writer outside the core (the bots' relay writes "bot-chat"
+       *  commands into its to-game\ itself, many a second); null when the plugin is off or not there */
+      linkDir() {
+        const f = files();
+        return f && enabled() && installed().dll ? f.dir : null;
       },
     });
   }
@@ -395,6 +401,17 @@ module.exports = function bakkes(ctx, api) {
    *  when the plugin answers from another game process. */
   const forMatch = new Map(); // cmd -> { payload, match, pid, at }
   const FOR_MATCH_MS = 30 * 60 * 1000;
+  let namesSent = "";
+  /** the team names on Rocket League's own scoreboard (board.teamNames): clubs in a club fixture, else blue/orange */
+  function sendTeamNames(f, st, fixtureId) {
+    if (ctx.settings.get("teamNames") === false) return;
+    const p = board.teamNames(st, fixtureId, { lang: lang() });
+    const sig = JSON.stringify(p);
+    if (sig === namesSent) return;
+    namesSent = sig;
+    if (p.match != null) sendForMatch(f, "team-names", p, p.match);
+    else link.send(f, "team-names", p);
+  }
   function sendForMatch(f, cmd, payload, match) {
     const st = link.readStatus(f);
     link.send(f, cmd, payload);
@@ -433,6 +450,7 @@ module.exports = function bakkes(ctx, api) {
     const f = files();
     if (!f || !enabled() || !installed().dll) return;
     const st = state || ctx.game.state();
+    sendTeamNames(f, st, fixtureId);
     const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang() });
     // the match start and the first game's locker both send: the same profile goes once
     const sig = JSON.stringify(p);

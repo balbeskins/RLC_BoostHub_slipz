@@ -268,6 +268,21 @@
       ]
     },
     {
+      "key": "chatWhere",
+      "type": "select",
+      "default": "game",
+      "section": { "de": "Quick-Chat", "en": "Quick chat" },
+      "label": { "de": "Wo der Chat erscheint", "en": "Where the chat shows" },
+      "description": {
+        "de": "Im Chat von Rocket League: die Bots schreiben wie echte Spieler in den Chat des Spiels, unter ihrem Namen, Mitspieler mit [TEAM]. Braucht unser BakkesMod-Plugin (Auto-Presets: Editor in Rocket League). Fehlt es, kommt der Text von RLBot oben links. Als Text von RLBot: immer RLBots eigene Einblendung oben links.",
+        "en": "In Rocket League's chat: the bots write into the game's own chat like real players, under their names, team-mates with [TEAM]. Needs our BakkesMod plugin (Auto-Presets: editor in Rocket League). Without it, RLBot's text at the top left shows instead. As RLBot's text: always RLBot's own overlay at the top left."
+      },
+      "options": [
+        { "value": "game", "label": { "de": "Im Chat von Rocket League", "en": "In Rocket League's chat" } },
+        { "value": "rlbot", "label": { "de": "Als Text von RLBot (oben links)", "en": "As RLBot's text (top left)" } }
+      ]
+    },
+    {
       "key": "chatOpponents",
       "type": "boolean",
       "default": false,

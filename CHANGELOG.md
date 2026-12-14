@@ -9,6 +9,15 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Team names on Rocket League's scoreboard, as in Rocket League** *(built, tests and self test passed; not checked in game yet)*
+- The Tab scoreboard showed the name of some esports team (for example "FUT Esports" against "Gen.G Mobil1 Racing"), whose items a bot happened to wear. Now it is as in Rocket League: when you play with your club mates (league, tournaments, Majors, national team, Kick Off) it shows both teams' names, otherwise (ranked, showmatches) just Blue and Orange.
+- New setting **Team names on the Tab scoreboard** (Plugins → Auto-Presets), on by default. Needs our BakkesMod plugin; the plugin has a new command `team-names`.
+
+**Bots write into Rocket League's own chat** *(built, self test and relay tests passed; not checked in game yet)*
+- The bots' quick chat ("I got it!", "Take the shot!", "Nice shot!", "What a save!") now shows in the game's own chat feed, under the bot's name, like a real player's message: team-mates' calls with [TEAM], praise to the whole match. Until now it was RLBot's own text at the top left.
+- New setting **Where the chat shows** (Plugins → Bots → Quick chat): *In Rocket League's chat* (default) or *As RLBot's text (top left)*. The game's chat needs our BakkesMod plugin (Auto-Presets: editor in Rocket League); without it the bots fall back to RLBot's text by themselves.
+- The BakkesMod plugin has a new command `bot-chat`, which the bots' relay writes straight into its inbox.
+
 **New name: BoostHub** *(done)*
 - RL Career Core is now called **BoostHub**, with its own GitHub repository: https://github.com/imikwy/RLC_BoostHub (bugs and ideas as issues).
 - Menu, installer and shortcut show the new name, the BakkesMod plugin from its next build on. The install folder `Documents\RL Career Core`, saves and settings stay as they are; the installer replaces old shortcuts.
@@ -53,7 +62,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 
 **In-game notices** *(built, self test passed; not checked in game yet)*
 - The forfeit notice, the forfeit offer in the pause and the kickoff hold are now plain, slightly bolder text with a soft shadow, without the dark box, centred right under the scoreboard by default.
-- New setting **Notices in the match** (Plugins → Car presets): top left, top centre, top right, middle left, middle right, bottom left, bottom centre, bottom right. Applies at once, also during a match. (The bots' quick chat at the top left is Rocket League's own chat feed and cannot be moved.)
+- New setting **Notices in the match** (Plugins → Car presets): top left, top centre, top right, middle left, middle right, bottom left, bottom centre, bottom right. Applies at once, also during a match. (The bots' quick chat at the top left was RLBot's own text and could not be moved; it now goes into Rocket League's own chat, see above.)
 
 **Kick Off: mode and series right on the screen** *(built and tested in code; mode checked live with a 1v1, series not checked in game yet)*
 - The hub plays Kick Off as 1v1 and 2v2 by itself (its "Team size" setting); until now the switch sat only behind "Change" in the match settings. Now **Mode ◀ 3v3 ▶** sits under the clubs above the difficulty, and the match preview has ◀ ▶ on its "Team size" row, with the hub's note that 1v1 and 2v2 need the community bots. Controller, keyboard and mouse.

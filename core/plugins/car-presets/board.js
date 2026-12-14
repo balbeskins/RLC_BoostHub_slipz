@@ -169,4 +169,36 @@ function profile(state, fixtureId, opts = {}) {
   return out;
 }
 
-module.exports = { DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, profile };
+/**
+ * The team names on Rocket League's own scoreboard (the "team-names" command), as Rocket League does it: a team of
+ * club mates is its club ("GHT"), anybody else is simply blue and orange. So a career fixture between two teams
+ * (league, tournaments, Majors, national teams, Kick Off's two clubs) shows both teams' names; ranked (solo queue,
+ * random mates), a showmatch (two players, no teams) and a match without a fixture show "Blue" / "Orange".
+ * -> { match?, blue, orange } (names, never empty). Independent of the board's design: also with the game's scorebug.
+ */
+function teamNames(state, fixtureId, opts = {}) {
+  const lang = opts.lang === "en" ? "en" : "de";
+  const plain = { blue: lang === "de" ? "Blau" : "Blue", orange: "Orange" };
+  const id = Number(fixtureId);
+  const out = Number.isFinite(id) ? { match: id, ...plain } : { ...plain };
+  const fixtures = state && Array.isArray(state.fixtures) ? state.fixtures : [];
+  const fx = Number.isFinite(id) ? fixtures.find((f) => f && f.id === id) : null;
+  if (!fx || fx.rlcRanked || fx.rlcShow) return out;
+  const user = state.userTeamId;
+  const homeBlue = fx.awayId !== user || fx.homeId === user;
+  const nameOf = (teamId) => {
+    const t = teamOf(state, teamId);
+    const n = t ? String(t.name || t.abbrev || "").trim() : "";
+    return n ? n.slice(0, 32) : null;
+  };
+  const blue = nameOf(homeBlue ? fx.homeId : fx.awayId);
+  const orange = nameOf(homeBlue ? fx.awayId : fx.homeId);
+  // both or none: one club against "Orange" would read as if the other side had no team
+  if (blue && orange) {
+    out.blue = blue;
+    out.orange = orange;
+  }
+  return out;
+}
+
+module.exports = { DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, profile, teamNames };

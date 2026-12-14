@@ -26,6 +26,9 @@ inside Rocket League:
 - **LIVE while streaming**: while the user streams in the hub's Social Hub, a red LIVE badge, the viewers and
   the stream's chat show in the game, and the score of the hub's match goes back so the chat reacts to every goal
   (see [LIVE while streaming](#live-while-streaming)).
+- **Bots in the game's chat**: the quick chat lines of the hub's bots ("I got it!", "Nice shot!") show in
+  Rocket League's own chat feed under the bot's name, like a real player's message (see
+  [Bots in the game's chat](#bots-in-the-games-chat)).
 
 The plugin knows nothing about careers itself. The core (the `car-presets` plugin) sends it the presets and
 takes back what was saved.
@@ -216,7 +219,8 @@ No RCON is needed. The plugin reads its inbox every 200 ms; `rlcc_poll` (for exa
   "live": { "on": false, "method": "itemmod", "why": "" },
   "editor": { "open": false, "target": -1, "career": "" },
   "items": { "count": 0, "at": 0 }, "showroom": false, "lang": "de",
-  "matchBinds": { "mode": "hub", "active": false, "hubHolds": false }, "notices": "top-center", "error": "" }
+  "matchBinds": { "mode": "hub", "active": false, "hubHolds": false }, "notices": "top-center", "stream": false,
+  "botChat": true, "error": "" }
 ```
 
 The core treats the plugin as running when `at` is less than 5 s old and `loaded` is not false. On unload the
@@ -263,6 +267,8 @@ A preset has the core's shape:
 | `board` | `design` (`pro`, `minimal`, `cyber`; `off` or anything else: none), `match`, `blue` / `orange` (`name`, `tag`, `color`, `color2` as `#rrggbb`, `logo`: a file in `data\rlcareercore\board\`), `series` (`game`, `bestOf`, `blue`, `orange`: games won before this one), `event`, `round` | the scoreboard for the next match (see [The scoreboard](#the-scoreboard)) |
 | `match-length` | `seconds` (30 to 299; anything else: the game's own), `match` | the hub's matches under 5 minutes (core plugin `career-settings`): they start as 5-minute matches and the clock is set at the start of each game (`matchlen_game.cpp`); never once a game is under way, in overtime or over. Forgotten after 5 minutes without a match |
 | `stream` | `on` (required), `title`, `viewers`, `lines: [{ id, name, text, kind }]` (the last ones, at most 30; `name` `""` for the stream's own lines), `overlay: { position (as for notices; default top-left), size (small, medium, large), where (all, matches), viewers, title, chat (booleans), lines (2..10), seconds (5..60) }` | the stream overlay (core plugin `creator-hub`): sent every few seconds while the user streams and Rocket League runs, `on: false` once when it ends. Without a `stream` command for 20 s it hides (see [LIVE while streaming](#live-while-streaming)); `status.json` says `stream` |
+| `bot-chat` | `name`, `text` (required), `team` (0 blue, 1 orange), `teamOnly`, `at` (ms, when it was said) | one quick chat line of a bot in the game's own chat; written straight into `to-game\` by the Bots plugin's relay, not by the core. Dropped when older than 4 s, outside an offline match, or when no player has that name (said once in the log). `status.json` says `botChat: true` when the plugin takes it (see [Bots in the game's chat](#bots-in-the-games-chat)) |
+| `team-names` | `blue`, `orange` (names, at most 32 bytes), `match` | the team names on Rocket League's own scoreboard (Tab): put on both teams of the hub's offline match and put back whenever the game changes them; never online. The core (car-presets `board.js` `teamNames`) sends the two clubs for a club fixture and "Blue" / "Orange" for ranked and showmatches, as Rocket League does. Forgotten 5 minutes after the last offline match (`teamnames_game.cpp`) |
 | `notices` | `position`: `top-left`, `top-center`, `top-right`, `middle-left`, `middle-right`, `bottom-left`, `bottom-center`, `bottom-right` (missing or unknown: `top-center`) | where the match notices show, at once (see [Notices in the match](#notices-in-the-match)); `status.json` says it as `notices` |
 
 ### Events (plugin → core)
@@ -370,6 +376,21 @@ While the user streams on Twitch in the hub's Social Hub (core plugin `creator-h
   the local car's). The core's chat reacts at once (a goal, a big deficit, a comeback, overtime, the end) and
   does not go through that game again when the result comes in.
 - **Off**: `on: false` when the stream ends; without a command for 20 s (the hub was closed) it hides by itself.
+
+### Bots in the game's chat
+
+The Bots plugin (`core/plugins/bot-tuning`) runs a relay in front of every bot that picks its quick chat lines.
+With its setting "Where the chat shows" on "In Rocket League's chat" (the default), the relay writes each line as
+a `bot-chat` command straight into `to-game\` (`relay/ingame.py`; many a second would be too much for the core
+in between), but only while `status.json` is fresh and says `botChat: true`. Without the plugin, the line goes
+to RLBot as before, which draws it as its own text at the top left.
+
+The plugin (`botchat_game.cpp`) finds the bot's PRI by its name (as RLBot named it; the same name in other case
+next; the same team where given) and calls the game's own `ChatMessage_TA` on the local player's controller
+with that PRI as the sender: the line shows in the game's chat feed like a real player's message, as quick chats
+do. Team-mates' calls ("I got it!", "Defending...", "Centering!") go on the team channel (`[TEAM]`); praise
+("Nice shot!", "What a save!") and opponents' lines on the match channel. The channel values come from the game's
+own `EChatChannel` enum. Only in an offline match, never online. Where the chat feed sits is the game's own.
 
 ## The scoreboard
 
