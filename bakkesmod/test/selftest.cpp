@@ -510,7 +510,8 @@ static void testBoard() {
 	CHECK(p.game == 3 && p.bestOf == 5 && p.wins[0] == 2 && p.wins[1] == 0);
 	CHECK(eventLine(p) == "OPEN 3  //  GRUPPENPHASE  //  BO5");
 	// off, unknown and broken
-	CHECK(parse(Json::parse(R"({"cmd":"board","design":"off"})"), &p, &why) && !p.on);
+	CHECK(parse(Json::parse(R"({"cmd":"board","design":"off"})"), &p, &why) && !p.on && p.hubLine);
+	CHECK(parse(Json::parse(R"({"cmd":"board","design":"off","hubLine":false})"), &p, &why) && !p.on && !p.hubLine);
 	why.clear();
 	CHECK(parse(Json::parse(R"({"cmd":"board","design":"fancy"})"), &p, &why) && !p.on && !why.empty());
 	CHECK(!parse(Json::parse("[1]"), &p, &why));

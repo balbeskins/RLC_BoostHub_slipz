@@ -84,6 +84,7 @@ bool parse(const Json& cmd, Profile* out, std::string* why) {
 	p.round = cmd["round"].str();
 	if (p.event.size() > 60) p.event = p.event.substr(0, 60);
 	if (p.round.size() > 60) p.round = p.round.substr(0, 60);
+	p.hubLine = cmd["hubLine"].asBool(true);
 	*out = p;
 	return true;
 }

@@ -6,12 +6,13 @@
  * RL Career Hub's matches show Rocket League's own scorebug. With this setting our plugin draws one of three
  * designs over it instead: team names, logos and colours from the career, the series (game 3 of a best of 5,
  * games won) and the competition. "Automatic" picks the design by the competition: the big LAN events get
- * "Esports Pro", opens and cups "Cyber Tournament", everything else "Minimal Broadcast". "Game default" leaves
- * Rocket League's scorebug alone. Score and clock come live from the game; the profile here is sent once before
+ * "Esports Pro", opens and cups "Cyber Tournament", everything else "Minimal Broadcast". "Game default" draws
+ * nothing and also turns RL Career Hub's own score line (its plugin's cvar rlcareer_scorebug) off, so only Rocket
+ * League's scorebug is left; "RL Career's score line" draws nothing and leaves the hub's line on. Score and clock come live from the game; the profile here is sent once before
  * each match. Pure functions, so they are tested without the hub (test/car-presets-board.test.js).
  */
 
-const DESIGNS = ["auto", "game", "pro", "minimal", "cyber"];
+const DESIGNS = ["auto", "game", "hub", "pro", "minimal", "cyber"];
 const DEFAULT = "auto";
 /** the setting's key (plugin.json) */
 const SETTING = "scoreboard";
@@ -41,7 +42,7 @@ function design(v) {
 /** the design to draw: the setting, with "automatic" decided by the kind of competition; "off" for the game's own */
 function choose(setting, eventKind, international) {
   const d = design(setting);
-  if (d === "game") return "off";
+  if (d === "game" || d === "hub") return "off";
   if (d !== "auto") return d;
   const k = String(eventKind || "").toLowerCase();
   if (BIG.has(k) || international === true) return "pro";
@@ -104,7 +105,11 @@ function profile(state, fixtureId, opts = {}) {
   const ranked = !!(fx && fx.rlcRanked);
   const out = { design: choose(opts.setting, ranked ? "ranked" : ev ? ev.kind : opts.kind, ev ? ev.international : undefined) };
   if (Number.isFinite(id)) out.match = id;
-  if (out.design === "off") return out;
+  if (out.design === "off") {
+    // our board draws nothing: "hubLine" says whether RL Career Hub's own score line stays (only for "hub")
+    out.hubLine = design(opts.setting) === "hub";
+    return out;
+  }
   if (ranked) {
     // ranked (the ranked plugin): solo queue, no clubs. The fixture names your club and some club of an opponent
     // only for the game's bookkeeping, so the board shows the sides as Rocket League's ranked does

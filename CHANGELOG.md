@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Only Rocket League's own scoreboard** *(built, tests and self test passed; not checked in game yet)*
+- With **Scoreboard in the match** on *Game default*, RL Career's own score line still showed at the top: only our board was left out. *Game default (only Rocket League's own)* now turns RL Career's score line off too. New option **RL Career's score line** for anyone who wants to keep it (Plugins → Auto-Presets).
+- For plugin developers: the BakkesMod plugin's `board` command has a new field `hubLine`.
+
 **New name: BoostHub** *(done)*
 - RL Career Core is now called **BoostHub**, with its own GitHub repository: https://github.com/imikwy/RLC_BoostHub (bugs and ideas as issues).
 - Menu, installer and shortcut show the new name, the BakkesMod plugin from its next build on. The install folder `Documents\RL Career Core`, saves and settings stay as they are; the installer replaces old shortcuts.

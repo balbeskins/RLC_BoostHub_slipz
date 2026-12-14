@@ -157,7 +157,8 @@ void RLCareerCore::handleBoard(const Json& c) {
 		boardLive_ = BoardLive{};
 	}
 	if (!p.on) {
-		logLine("board: off (the game's own scoreboard)");
+		hubLineOff_ = !p.hubLine;
+		logLine(hubLineOff_ ? "board: off, only Rocket League's own scoreboard (the hub's score line off too)" : "board: off (the hub's score line stays)");
 		closeNoticeWindowIfDone();
 		return;
 	}
@@ -228,8 +229,9 @@ void RLCareerCore::boardTick() {
 		since = boardSince_;
 		seen = boardLive_.seenAt;
 	}
-	// our board takes the place of the hub's score line (rlcareer_scorebug): both at once overlap
-	hubScorebug(on);
+	// our board takes the place of the hub's score line (rlcareer_scorebug): both at once overlap; "Game default"
+	// wants it off too (a standing choice: the next board command says otherwise, and a restart gives it back first)
+	hubScorebug(on || hubLineOff_);
 	if (!on) return;
 	// only the hub's offline match: never online, never freeplay or training
 	ServerWrapper sw = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);

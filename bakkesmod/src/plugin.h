@@ -252,6 +252,7 @@ private:
 		uintptr_t countdownOn = 0;  // the match (server) whose first kickoff countdown began: the board shows from then
 	} boardLive_;
 	bool scorebugHidden_ = false;             // game thread: we turned rlcareer_scorebug off
+	bool hubLineOff_ = false;                 // game thread: the setting "Game default" wants the hub's score line off too
 	bool scorebugChecked_ = false;            // game thread: a value left from a crash was looked for
 	std::string scorebugWas_;                 // game thread: its value before
 	board::Profile board_;                    // under mx_

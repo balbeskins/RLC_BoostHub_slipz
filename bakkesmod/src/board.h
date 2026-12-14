@@ -43,6 +43,7 @@ struct Profile {
 	int wins[2] = {0, 0};  // games won before this one
 	std::string event;     // "OPEN 3" (shown in capitals)
 	std::string round;     // "GRUPPENPHASE"
+	bool hubLine = true;   // off profiles: RL Career Hub's own score line may stay (false: we turn it off too)
 };
 
 /** reads a "board" command. A design "off" (or none) gives a profile that is off. false and `why` when it cannot

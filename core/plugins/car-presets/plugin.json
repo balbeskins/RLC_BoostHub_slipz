@@ -108,13 +108,14 @@
       "default": "auto",
       "section": "car-presets.rl",
       "label": { "de": "Anzeigetafel im Spiel", "en": "Scoreboard in the match" },
-      "description": { "de": "Die Tafel oben in der Mitte, mit Teamnamen, Logos und Farben aus deiner Karriere, dem Stand der Serie und dem Wettbewerb. «Automatisch» wählt nach dem Wettbewerb: Majors und Worlds bekommen «Esports Pro», Opens und Cups «Cyber Tournament», alles andere «Minimal Broadcast». «Spiel-Standard» lässt die Tafel von Rocket League. Braucht das BakkesMod-Plugin; gilt ab dem nächsten Spiel.", "en": "The board at the top centre, with team names, logos and colours from your career, the series and the competition. \"Automatic\" picks by the competition: Majors and Worlds get \"Esports Pro\", Opens and cups \"Cyber Tournament\", everything else \"Minimal Broadcast\". \"Game default\" keeps Rocket League's own. Needs the BakkesMod plugin; applies from the next match." },
+      "description": { "de": "Die Tafel oben in der Mitte, mit Teamnamen, Logos und Farben aus deiner Karriere, dem Stand der Serie und dem Wettbewerb. «Automatisch» wählt nach dem Wettbewerb: Majors und Worlds bekommen «Esports Pro», Opens und Cups «Cyber Tournament», alles andere «Minimal Broadcast». «Spiel-Standard» zeigt nur die Tafel von Rocket League, ohne die Score-Leiste von RL Career; «Score-Leiste von RL Career» lässt die Leiste des Hubs. Braucht das BakkesMod-Plugin; gilt ab dem nächsten Spiel.", "en": "The board at the top centre, with team names, logos and colours from your career, the series and the competition. \"Automatic\" picks by the competition: Majors and Worlds get \"Esports Pro\", Opens and cups \"Cyber Tournament\", everything else \"Minimal Broadcast\". \"Game default\" shows only Rocket League's own, without RL Career's score line; \"RL Career's score line\" keeps the hub's line. Needs the BakkesMod plugin; applies from the next match." },
       "options": [
         { "value": "auto", "label": { "de": "Automatisch (nach Wettbewerb)", "en": "Automatic (by competition)" } },
         { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
         { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
         { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
-        { "value": "game", "label": { "de": "Spiel-Standard (Tafel von Rocket League)", "en": "Game default (Rocket League's own)" } }
+        { "value": "game", "label": { "de": "Spiel-Standard (nur die Tafel von Rocket League)", "en": "Game default (only Rocket League's own)" } },
+        { "value": "hub", "label": { "de": "Score-Leiste von RL Career", "en": "RL Career's score line" } }
       ]
     },
     {
