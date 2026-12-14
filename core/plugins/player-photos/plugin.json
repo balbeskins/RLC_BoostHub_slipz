@@ -1,0 +1,101 @@
+{
+  "id": "player-photos",
+  "name": "Spielerfotos",
+  "version": "0.1.0",
+  "description": {
+    "de": "Echte Fotos für Spieler, von denen das Spiel keines hat (aus Liquipedia, nur mit freier Lizenz), und dein eigenes Bild für jeden Spieler. Überall, wo das Spiel ein Foto zeigt.",
+    "en": "Real photos for players the game has none of (from Liquipedia, free licences only), and your own picture for any player. Everywhere the game shows a photo."
+  },
+  "features": [
+    {
+      "de": "Fotos mit freier Lizenz aus Liquipedia, mit BoostHub ausgeliefert (kein Download im Spiel); Urheber und Lizenz in CREDITS.md",
+      "en": "Photos with a free licence from Liquipedia, shipped with BoostHub (nothing is downloaded in the game); authors and licences in CREDITS.md"
+    },
+    {
+      "de": "Eigenes Bild für jeden Spieler: im Spielerprofil auf „Eigenes Bild“ klicken",
+      "en": "Your own picture for any player: click \"Own picture\" in the player profile"
+    },
+    {
+      "de": "Ordner für eigene Bilder: Dateiname = Spielername (Plugins → Spielerfotos → Öffnen)",
+      "en": "A folder for own pictures: file name = player name (Plugins → Player photos → Open)"
+    },
+    {
+      "de": "Reihenfolge: dein Bild, das Foto des Spiels, das Foto aus dem Paket",
+      "en": "Order: your picture, the game's photo, the pack's photo"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License (photos: see CREDITS.md)",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "model.js",
+    "ui.js"
+  ],
+  "provides": [
+    "player-photos"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "pack",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Spielerfotos",
+        "en": "Player photos"
+      },
+      "label": {
+        "de": "Fotos aus dem BoostHub-Paket",
+        "en": "Photos from the BoostHub pack"
+      },
+      "description": {
+        "de": "Für Spieler, von denen das Spiel kein Foto hat.",
+        "en": "For players the game has no photo of."
+      }
+    },
+    {
+      "key": "own",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Spielerfotos",
+        "en": "Player photos"
+      },
+      "label": {
+        "de": "Eigene Bilder",
+        "en": "Own pictures"
+      },
+      "description": {
+        "de": "Im Spielerprofil ein eigenes Bild für einen Spieler wählen; es kommt vor jedem anderen Foto.",
+        "en": "Pick your own picture for a player in the player profile; it comes before any other photo."
+      }
+    },
+    {
+      "key": "folder",
+      "type": "action",
+      "action": "openFolder",
+      "section": {
+        "de": "Spielerfotos",
+        "en": "Player photos"
+      },
+      "label": {
+        "de": "Ordner für eigene Bilder",
+        "en": "Folder for own pictures"
+      },
+      "description": {
+        "de": "Leg Bilder hinein, die nach dem Spieler heissen (z. B. Hyderr.jpg). Gross-/Kleinschreibung und Sonderzeichen zählen nicht. Nach einem Neustart oder beim nächsten Öffnen des Spielerprofils sind sie da.",
+        "en": "Put pictures in it named after the player (e.g. Hyderr.jpg). Case and special characters do not count. They show after a restart or the next time a player profile opens."
+      },
+      "button": {
+        "de": "Öffnen",
+        "en": "Open"
+      }
+    }
+  ]
+}
