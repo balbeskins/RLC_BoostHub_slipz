@@ -110,6 +110,11 @@ module.exports = function activate(ctx) {
     return v === "off" || v === "light" ? v : "normal";
   };
   const fxOn = (state) => effects(state) !== "off";
+  /** the win streak bonus: "normal" (default), "light" or "off" (world.streakBonus) */
+  const streakLevel = (state) => {
+    const v = setting("streakBonus", state);
+    return v === "off" || v === "light" ? v : "normal";
+  };
   const placements = (state) => R.clamp(Math.round(Number(setting("placements", state)) || R.RULES.placements), 1, 10);
   const grindLimit = (state) => R.clamp(Math.round(Number(setting("grindLimit", state)) || 8), 2, 30);
   const simCap = (state) => R.clamp(Math.round(Number(setting("quickSims", state)) || 5), 0, 30);
@@ -996,6 +1001,7 @@ module.exports = function activate(ctx) {
       };
     };
     const air = airFor(state, p.pos);
+    const bonus = W.nextStreakBonus(d.me, p.mode, placements(state), streakLevel(state));
     return {
       id: p.id,
       mode: p.mode,
@@ -1025,7 +1031,8 @@ module.exports = function activate(ctx) {
       group: p.group ? { kind: p.group.kind, club: p.group.club ? (teamOf(state, p.group.club) || {}).name || null : null, names: p.group.ids.map((id) => (playerOf(state, id) || {}).name || "?") } : null,
       userMmr: p.userMmr,
       chance: Math.round(R.expected(mine, theirs, p.mode) * 100),
-      winGain: R.delta(mine, theirs, true, (d.me.modes[p.mode] || {}).u == null ? 1 : d.me.modes[p.mode].u, p.mode, pl.done ? air.gain : kMul(state)),
+      winGain: R.delta(mine, theirs, true, (d.me.modes[p.mode] || {}).u == null ? 1 : d.me.modes[p.mode].u, p.mode, pl.done ? air.gain : kMul(state)) + bonus,
+      streakBonus: bonus,
       lossCost: R.delta(mine, theirs, false, (d.me.modes[p.mode] || {}).u == null ? 1 : d.me.modes[p.mode].u, p.mode, pl.done ? air.loss : kMul(state)),
       air: pl.done && air.rule ? air : null,
       // the real queue near the top: the user's team is the clear favourite (few were searching at his level)
@@ -1085,7 +1092,7 @@ module.exports = function activate(ctx) {
     const oppMmr = R.avg(p.opps.map((e) => e.mmr));
     const posBefore = userPosition(state, d, w, mode, null);
     const air = airFor(state, posBefore);
-    const out = W.applyUserGame(m, mode, { won: res.won, teamMmr, oppMmr, placements: placements(state), air });
+    const out = W.applyUserGame(m, mode, { won: res.won, teamMmr, oppMmr, placements: placements(state), air, streak: streakLevel(state) });
     // the world players of the match move too (their own uncertainty)
     const moveWorld = (list, won) => {
       for (const e of list) {
@@ -1137,6 +1144,7 @@ module.exports = function activate(ctx) {
       score: res.score,
       ot: !!res.ot,
       delta: out.delta,
+      bonus: out.bonus || 0,
       mmr: out.after,
       how: res.how,
       mates: p.mates.map((e) => ({ key: e.key, name: e.name })),
@@ -1169,13 +1177,15 @@ module.exports = function activate(ctx) {
       pos: posAfter,
       posBefore,
       streak: mm.streak,
+      // the next win's streak bonus (shown on the result: "keep it going")
+      nextBonus: W.nextStreakBonus(m, mode, placements(state), streakLevel(state)),
       effects: fx,
       milestones,
       party,
       today: m.today.games,
       limit: grindLimit(state),
     };
-    ctx.events.emit("ranked:game", { mode, won: !!res.won, delta: out.delta, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null });
+    ctx.events.emit("ranked:game", { mode, won: !!res.won, delta: out.delta, bonus: out.bonus || 0, streak: mm.streak, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null });
     return result;
   }
 
@@ -2878,6 +2888,7 @@ module.exports = function activate(ctx) {
       w: m.w,
       l: m.l,
       streak: m.streak,
+      bonus: W.nextStreakBonus(d.me, mode, placements(state), streakLevel(state)),
       placement: pl,
       pos,
       regionPos: pl.done ? userPosition(state, d, w, mode, region) : null,
@@ -3183,7 +3194,7 @@ module.exports = function activate(ctx) {
       if (!m || m.mmr == null) continue;
       const pl = R.placement(m.placed, placements(state));
       const r = R.rankOf(m.mmr, mode);
-      out.modes[mode] = { tier: pl.done ? r.i : null, div: pl.done ? r.div : null, mmr: pl.done ? m.mmr : null, placed: pl.played, of: pl.of, pos: pl.done ? userPosition(state, d, w, mode, null) : null };
+      out.modes[mode] = { tier: pl.done ? r.i : null, div: pl.done ? r.div : null, mmr: pl.done ? m.mmr : null, placed: pl.played, of: pl.of, pos: pl.done ? userPosition(state, d, w, mode, null) : null, streak: m.streak || 0, bonus: W.nextStreakBonus(d.me, mode, placements(state), streakLevel(state)) };
     }
     return out;
   }
@@ -3346,7 +3357,7 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("ranked", {
-    /** the user's rank and position in a mode: { mmr, tier, div, pos, placed } or null */
+    /** the user's rank and position in a mode: { mmr, tier, div, pos, placed, streak, bonus (the next win's streak bonus) } or null */
     me: (mode) =>
       safe(
         "service me",
@@ -3355,7 +3366,7 @@ module.exports = function activate(ctx) {
           if (!on(state) || !isPlayer(state)) return null;
           const d = data(state);
           const s = modeSummary(state, d, world(state, d), R.MODES.includes(Number(mode)) ? Number(mode) : 2);
-          return s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, pos: s.pos, placed: s.placement.done };
+          return s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, pos: s.pos, placed: s.placement.done, streak: s.streak || 0, bonus: s.bonus || 0 };
         },
         null
       ),

@@ -2235,3 +2235,95 @@ test("ranked: scrims: a friend at another org proposes one on Y, the user asks t
   }
   kernel.stop();
 });
+
+// ------------------------------------------------------------------ the win streak bonus
+
+test("ranked: a win streak brings extra MMR from the third win on, growing to a cap; light and off", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map((b) => W.streakBonus(b, "normal")), [0, 0, 1, 2, 3, 4, 4]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((b) => W.streakBonus(b, "light")), [0, 0, 1, 1, 2, 2]);
+  assert.equal(W.streakBonus(6, "off"), 0);
+  // in the user's game: every mode, wins only, once placed
+  for (const mode of [1, 2, 3]) {
+    const u = W.newUser();
+    const m = W.userMode(u, mode);
+    Object.assign(m, { mmr: 1000, u: 0.3, placed: 10, streak: 4 });
+    const won = W.applyUserGame(u, mode, { won: true, teamMmr: 1000, oppMmr: 1000, placements: 5, streak: "normal" });
+    assert.equal(won.bonus, 3, `mode ${mode}: the 5th win in a row`);
+    const plain = W.applyUserGame(Object.assign(W.newUser(), { modes: { [mode]: { mmr: 1000, u: 0.3, placed: 10, streak: 0, hist: [], w: 0, l: 0 } } }), mode, { won: true, teamMmr: 1000, oppMmr: 1000, placements: 5, streak: "normal" });
+    assert.equal(won.delta, plain.delta + 3, "the bonus is on top of the normal gain");
+    assert.equal(W.nextStreakBonus(u, mode, 5, "normal"), 4, "the 6th win would bring 4");
+    const lost = W.applyUserGame(u, mode, { won: false, teamMmr: 1000, oppMmr: 1000, placements: 5, streak: "normal" });
+    assert.equal(lost.bonus, 0);
+    assert.equal(W.nextStreakBonus(u, mode, 5, "normal"), 0, "a loss ends the streak");
+  }
+  // not in the placements
+  const u = W.newUser();
+  Object.assign(W.userMode(u, 2), { mmr: 1000, u: 1, placed: 2, streak: 5 });
+  assert.equal(W.applyUserGame(u, 2, { won: true, teamMmr: 1000, oppMmr: 1000, placements: 5, streak: "normal" }).bonus, 0);
+});
+
+test("ranked: the streak bonus shows on the mode card, the match screen, the result, the log and the home card", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30, placements: 1 });
+  await inv("start", { tier: "skill" });
+  const d = kernel.plugins.get("ranked").instance._internal.data(game.state());
+  await inv("queue", { mode: 3 });
+  await inv("play", { how: "sim" });
+  const m = d.me.modes[3];
+  m.streak = 3;
+  const v = await inv("view");
+  assert.equal(v.modes[3].bonus, 2, "the mode card: the 4th win brings +2");
+  const q = await inv("queue", { mode: 3 });
+  assert.equal(q.match.streakBonus, 2, "the match screen");
+  const v2 = await inv("view");
+  assert.ok(v2.pending.winGain >= v2.pending.streakBonus + 1, "the win's gain includes it (the normal gain is at least 1)");
+  // win it for sure: the result says how much of it was the bonus
+  d.pending.opps.forEach((e) => (e.mmr = 100));
+  let r = null;
+  for (let k = 0; k < 6 && !(r && r.won); k++) {
+    if (!d.pending) {
+      m.streak = 3;
+      await inv("queue", { mode: 3 });
+    }
+    r = await inv("play", { how: "sim" });
+  }
+  assert.ok(r.won, "won against opponents at 100 MMR");
+  {
+    assert.equal(r.bonus, 2);
+    assert.equal(r.nextBonus, 3);
+    assert.equal((await inv("view")).log[0].bonus, 2, "the log keeps it");
+    const snap = { career: game.state() };
+    const core = { plugins: {} };
+    kernel.events.emit("game:snapshot", { state: game.state(), snapshot: snap, core });
+    assert.equal(core.plugins.ranked.modes[3].bonus, 3, "the home card");
+    assert.equal(kernel.services.get("ranked").me(3).bonus, 3, "the service");
+  }
+  // off: none anywhere
+  kernel.settings.set("ranked", "streakBonus", "off");
+  m.streak = 6;
+  assert.equal((await inv("view")).modes[3].bonus, 0);
+  kernel.stop();
+});
+
+test("ranked: the window shows the streak bonus on the mode card", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30, placements: 1 });
+  await inv("start", { tier: "skill" });
+  await inv("queue", { mode: 2 });
+  await inv("play", { how: "sim" });
+  const d = kernel.plugins.get("ranked").instance._internal.data(game.state());
+  d.me.modes[2].streak = 5;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const win = fakeWindow(kernel, false);
+  try {
+    require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
+    const host = win.mk("div");
+    win.tabs.find((x) => x.id === "ranked.play").render(host);
+    await wait(80);
+    assert.match(win.textOf(host), /Next win: \+4 MMR streak bonus/);
+    assert.match(win.textOf(host), /5 wins in a row/);
+  } finally {
+    win.dead = true;
+    kernel.stop();
+  }
+});

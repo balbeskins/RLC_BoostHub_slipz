@@ -249,6 +249,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.12] – Win streak bonus in ranked (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Win streak bonus** (ranked 0.4.0): from the third win in a row, every mode (1v1, 2v2, 3v3) gives extra MMR on top of the normal gain: +1 on the 3rd win, +2 on the 4th, +3 on the 5th, +4 from the 6th on. A loss ends the streak; placement matches have none. Setting **Win streak bonus**: Normal (default), Light (+1, +1, then +2) or Off.
+- **You see it everywhere:** the mode card ("Next win: +2 MMR streak bonus"), the match found screen (the win's MMR includes it, "incl. +2 streak bonus"), the result ("incl. +3 streak bonus" and what the next win brings), the recent games (the bonus beside the MMR change), the home card ("4 wins in a row · +2 bonus"). Other plugins read it through the "ranked" service (`me(mode).bonus`) and the `ranked:game` event (`bonus`, `streak`).
+
+---
+
 ## [0.2.0-beta.11] – Match preview without a scrollbar (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

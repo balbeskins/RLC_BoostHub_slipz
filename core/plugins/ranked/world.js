@@ -1235,16 +1235,37 @@ function pruneUser(u) {
 }
 
 /**
- * Apply one of the user's games to his data: MMR change (his own K), streaks, placements, peak.
- * Returns { delta, before, after, placedNow (placements just finished), rankBefore, rankAfter }.
+ * The win streak bonus (every mode, once placed): from the third win in a row a little extra MMR, growing with the
+ * streak up to a cap. "normal": +1 on the 3rd win, +2 on the 4th, +3 on the 5th, +4 from the 6th on; "light": +1 on
+ * the 3rd and 4th, +2 from the 5th on; "off": none. winsBefore: the wins in a row before this game.
  */
-function applyUserGame(u, mode, { won, teamMmr, oppMmr, placements, air }) {
+const STREAK_BONUS = { off: 0, light: 2, normal: 4 };
+function streakBonus(winsBefore, level) {
+  const cap = STREAK_BONUS[level] == null ? STREAK_BONUS.normal : STREAK_BONUS[level];
+  const n = Math.max(0, Number(winsBefore) || 0) + 1;
+  if (!cap || n < 3) return 0;
+  return Math.min(cap, level === "light" ? Math.floor((n - 1) / 2) : n - 2);
+}
+/** the bonus the next win of a mode brings (0 before the placements are done or without a streak) */
+function nextStreakBonus(u, mode, placements, level) {
+  const m = u && u.modes && u.modes[mode];
+  if (!m || !R.placement(m.placed, placements).done) return 0;
+  return streakBonus(m.streak > 0 ? m.streak : 0, level);
+}
+
+/**
+ * Apply one of the user's games to his data: MMR change (his own K), the win streak bonus, streaks, placements, peak.
+ * Returns { delta, bonus, before, after, placedNow (placements just finished), rankBefore, rankAfter }.
+ */
+function applyUserGame(u, mode, { won, teamMmr, oppMmr, placements, air, streak }) {
   const m = userMode(u, mode);
   const before = m.mmr;
   // near the top (rating.topAir): smaller gains, bigger losses
   const mul = air ? (won ? air.gain : air.loss) : 1;
   const d = R.delta(teamMmr, oppMmr, won, m.u, mode, mul);
-  m.mmr = Math.round(R.clamp(before + d, R.RULES.minMmr, R.RULES.maxMmr));
+  // a win on a streak: the bonus on top (only once placed)
+  const bonus = won && R.placement(m.placed, placements).done ? streakBonus(m.streak > 0 ? m.streak : 0, streak) : 0;
+  m.mmr = Math.round(R.clamp(before + d + bonus, R.RULES.minMmr, R.RULES.maxMmr));
   m.u = R.afterGame(m.u);
   if (won) m.w++;
   else m.l++;
@@ -1258,7 +1279,7 @@ function applyUserGame(u, mode, { won, teamMmr, oppMmr, placements, air }) {
     m.seasonPeak = Math.max(m.seasonPeak == null ? m.mmr : m.seasonPeak, m.mmr);
   }
   pruneUser(u);
-  return { delta: m.mmr - before, before, after: m.mmr, placedNow, rankBefore: R.rankOf(before, mode), rankAfter: R.rankOf(m.mmr, mode) };
+  return { delta: m.mmr - before, bonus, before, after: m.mmr, placedNow, rankBefore: R.rankOf(before, mode), rankAfter: R.rankOf(m.mmr, mode) };
 }
 
 /** the user's entry for a ladder (only once placed) */
@@ -1382,6 +1403,9 @@ module.exports = {
   userMode,
   pruneUser,
   applyUserGame,
+  STREAK_BONUS,
+  streakBonus,
+  nextStreakBonus,
   userEntry,
   userSeasonEnd,
   LIMITS,

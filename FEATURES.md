@@ -170,6 +170,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Warm-up before the match.** 1v1 or 2v2 against a teammate, freeplay or a pack. The coach sees whether you prepare.
 - 📋 **Freeplay as training.** Free training counts if it's in your plan.
 - ✅ **Ranked connects.** Duo and trio mates remember you: wins build friendships, losses frustration. Friends invite you to 2s, ranked duels can make rivals, and orgs notice you on the ladder.
+- ✅ **Win streak bonus.** From the third win in a row every ranked mode gives a little extra MMR, growing with the streak (+1 up to +4). Shown on the mode card, the match screen, the result, the recent games and the home card. Normal, Light or Off.
 - ✅ **Ranked party: queue with your mates.** On the ranked screen you invite a teammate of your club, a pro who follows you on Y, a ranked friend or an old partner, and queue 2v2 or 3v3 together for the rest of the day.
   - One mate (2v2, or 3v3 with a third from the queue) or two (a 3-stack, 3v3 only). Send one off and 2v2 opens again.
   - Mates ask you themselves, on Y with a mention: friends now and then, and after a good evening "same time today?".

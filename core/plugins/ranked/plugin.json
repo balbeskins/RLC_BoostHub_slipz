@@ -1,7 +1,7 @@
 {
   "id": "ranked",
   "name": "Ranked",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": {
     "de": "Eine lebendige Ranked-Welt neben deiner Karriere: Jeder Profi und tausend unbekannte Grinder haben ein MMR in 1v1, 2v2 und 3v3, spielen jeden Tag weiter, steigen auf und fallen ab. Du spielst Ranked in Rocket League gegen Bots in der Stärke deiner Gegner, kletterst die Ranglisten hoch, und das wirkt auf Fans, Coach, Freundschaften und Angebote.",
     "en": "A living ranked world next to your career: every pro and a thousand unknown grinders have an MMR in 1v1, 2v2 and 3v3, keep playing every day, rise and fall. You play ranked in Rocket League against bots at your opponents' strength, climb the leaderboards, and it reaches your fans, your coach, your friendships and your offers."
@@ -164,6 +164,23 @@
         "de": "Was ein Sieg gegen gleich starke Gegner bringt, wenn deine MMR feststeht. In Rocket League etwa 9. Während der Platzierungsspiele und nach einer Pause ist es mehr.",
         "en": "What a win against equal opponents gives once your MMR is settled. In Rocket League about 9. During placements and after a break it is more."
       }
+    },
+    {
+      "key": "streakBonus",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "section": { "de": "Ranked", "en": "Ranked" },
+      "label": { "de": "Bonus für Siegesserien", "en": "Win streak bonus" },
+      "description": {
+        "de": "Ab dem dritten Sieg in Folge gibt es in jedem Modus etwas MMR extra, mit der Serie wachsend. Normal: +1, +2, +3, dann +4 pro Sieg. Leicht: +1, +1, dann +2. Aus: kein Bonus.",
+        "en": "From the third win in a row, every mode gives a little extra MMR, growing with the streak. Normal: +1, +2, +3, then +4 a win. Light: +1, +1, then +2. Off: no bonus."
+      },
+      "options": [
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "light", "label": { "de": "Leicht", "en": "Light" } },
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } }
+      ]
     },
     {
       "key": "worldTop",

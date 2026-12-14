@@ -412,6 +412,9 @@ module.exports = function activate(ctx) {
     tilt: L("Nach der Niederlagenserie hat er keine Lust mehr.", "After the losing run he has had enough."),
     gone: L("Er ist nicht mehr da.", "He is gone."),
   };
+  /** the win streak bonus: a gold chip ("+2 streak bonus") with what it is in the tooltip */
+  const BONUS_HOW = L("Ab dem dritten Sieg in Folge gibt es MMR extra, mit der Serie wachsend (Einstellung «Bonus für Siegesserien»).", "From the third win in a row you get extra MMR, growing with the streak (setting “Win streak bonus”).");
+  const bonusChip = (n, text) => h("span", { class: "rlc-chip gold rk-bonus", title: t(BONUS_HOW) }, t(text, { n }));
   const chemLabel = (c) => {
     const x = Number(c) || 0;
     return t(x >= 50 ? L("eng", "close") : x >= 20 ? L("gut", "good") : x > -20 ? L("neutral", "neutral") : x > -50 ? L("angespannt", "tense") : L("kaputt", "broken"));
@@ -671,6 +674,7 @@ module.exports = function activate(ctx) {
         m.streak ? h("span", { class: m.streak > 0 ? "up" : "down" }, m.streak > 0 ? many(m.streak, L("{n} Sieg in Folge", "{n} win in a row"), L("{n} Siege in Folge", "{n} wins in a row")) : many(-m.streak, L("{n} Niederlage in Folge", "{n} loss in a row"), L("{n} Niederlagen in Folge", "{n} losses in a row"))) : null,
         placed && m.peak ? h("span", { class: "rk-faint" }, t(L("Bestwert {n}", "Peak {n}"), { n: fmt(m.peak) })) : null
       ),
+      m.bonus ? h("div", { class: "rk-mode-bonus" }, bonusChip(m.bonus, L("Nächster Sieg: +{n} MMR Serien-Bonus", "Next win: +{n} MMR streak bonus"))) : null,
       // how you play is chosen here, before the search (like the game: the queue button starts the search):
       // "Suchen" plays it in Rocket League; the quick sim is the smaller choice with its daily cap
       h(
@@ -938,6 +942,7 @@ module.exports = function activate(ctx) {
               h("div", { class: "rk-ms-chance" }, h("span", null, t(L("Siegchance", "Win chance"))), h("b", null, `${p.chance}%`)),
               h("div", { class: "rk-ms-cbar" }, h("i", { style: { width: `${Math.max(4, Math.min(96, p.chance))}%` } })),
               h("div", { class: "rk-ms-stakes" }, h("span", { class: "up" }, `${sign(p.winGain)}`), h("small", null, "MMR"), h("span", { class: "down" }, `${sign(p.lossCost)}`)),
+              p.streakBonus ? h("div", { class: "rk-ms-bonus" }, bonusChip(p.streakBonus, L("davon +{n} Serien-Bonus", "incl. +{n} streak bonus"))) : null,
               p.air ? h("div", { class: "rk-ms-air" }, t(L("Dünne Luft an der Spitze: Siege bringen weniger, Niederlagen kosten mehr.", "Thin air at the top: wins bring less, losses cost more."))) : null,
               p.favourite ? h("div", { class: "rk-ms-air" }, t(L("Auf deiner Höhe sucht kaum jemand: ihr seid Favorit. Ein Sieg bringt wenig, eine Niederlage kostet mehr.", "Hardly anyone at your level is searching: you are the favourites. A win brings little, a loss costs more."))) : null,
             ],
@@ -1272,7 +1277,7 @@ module.exports = function activate(ctx) {
               h("span", null, MODE[g.mode]),
               h("span", null, Array.isArray(g.score) ? `${g.score[0]}-${g.score[1]}${g.ot ? " OT" : ""}` : ""),
               h("span", { class: "rk-log-o" }, g.opps.map((o) => o.name).join(", ")),
-              h("span", { class: g.delta >= 0 ? "up" : "down" }, sign(g.delta)),
+              h("span", { class: g.delta >= 0 ? "up" : "down", title: g.bonus ? t(L("davon +{n} Serien-Bonus", "incl. +{n} streak bonus"), { n: g.bonus }) : undefined }, sign(g.delta), g.bonus ? h("i", { class: "rk-log-bonus" }, ` +${g.bonus}`) : null),
               h("small", null, g.how === "sim" ? t(L("Sim", "Sim")) : g.ff ? "RL · FF" : "RL")
             )
           )
@@ -1459,6 +1464,8 @@ module.exports = function activate(ctx) {
       h("div", { class: "rk-kicker" }, "MMR"),
       num,
       h("div", { class: ["rk-rs-delta", r.delta >= 0 ? "up" : "down"] }, `${sign(r.delta)} MMR`),
+      r.bonus ? h("div", { class: "rk-rs-fact" }, bonusChip(r.bonus, L("davon +{n} Serien-Bonus", "incl. +{n} streak bonus"))) : null,
+      r.won && r.nextBonus ? h("div", { class: "rk-rs-fact rk-faint" }, t(L("Nächster Sieg: +{n} Bonus", "Next win: +{n} bonus"), { n: r.nextBonus })) : null,
       r.placed && r.pos ? h("div", { class: "rk-rs-fact" }, t(L("Weltweit {p}", "Worldwide {p}"), { p: pos(r.pos) }), r.posBefore && r.posBefore !== r.pos ? h("span", { class: r.pos < r.posBefore ? "up" : "down" }, ` ${r.pos < r.posBefore ? "▲" : "▼"} ${fmt(Math.abs(r.posBefore - r.pos))}`) : null) : null,
       r.streak && Math.abs(r.streak) >= 2 ? h("div", { class: "rk-rs-fact" }, r.streak > 0 ? many(r.streak, L("{n} Sieg in Folge", "{n} win in a row"), L("{n} Siege in Folge", "{n} wins in a row")) : many(-r.streak, L("{n} Niederlage in Folge", "{n} loss in a row"), L("{n} Niederlagen in Folge", "{n} losses in a row"))) : null,
       (r.milestones || []).length ? h("div", { class: "rk-res-miles" }, r.milestones.map((m) => h("span", { class: "rlc-chip gold" }, mileLabel(m)))) : null,
@@ -1971,7 +1978,15 @@ module.exports = function activate(ctx) {
             { class: "rk-hc-modes" },
             MODES.map((m) => {
               const x = c.modes[m];
-              return h("div", { class: "rk-hc-m" }, emblem(x && x.tier != null ? x.tier : -1, 44), h("b", null, MODE[m]), h("small", null, x ? (x.tier != null ? rankLabel(x.tier, x.div) : t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: x.placed, b: x.of })) : "–"), x && x.pos ? h("small", { class: "rk-faint" }, pos(x.pos)) : null);
+              return h(
+                "div",
+                { class: "rk-hc-m" },
+                emblem(x && x.tier != null ? x.tier : -1, 44),
+                h("b", null, MODE[m]),
+                h("small", null, x ? (x.tier != null ? rankLabel(x.tier, x.div) : t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: x.placed, b: x.of })) : "–"),
+                x && x.pos ? h("small", { class: "rk-faint" }, pos(x.pos)) : null,
+                x && x.bonus ? h("small", { class: "rk-hc-bonus", title: t(BONUS_HOW) }, t(L("{s} Siege in Folge · +{n} Bonus", "{s} wins in a row · +{n} bonus"), { s: x.streak, n: x.bonus })) : null
+              );
             })
           ),
           c.games ? h("div", { class: "rk-faint" }, t(c.games === 1 ? L("{n} Spiel heute (Grenze {l})", "{n} game today (limit {l})") : L("{n} Spiele heute (Grenze {l})", "{n} games today (limit {l})"), { n: c.games, l: c.limit })) : null,
@@ -2154,6 +2169,11 @@ const CSS = `
 .rk-badge { padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--rlc-line); font-size: 12px; }
 .rk-badge.no1, .rk-badge.top10, .rk-badge.top100 { border-color: rgba(229,180,83,.5); color: var(--rlc-gold); }
 .rk-invites .rk-inv { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rk-mode-bonus { display: flex; justify-content: center; margin-top: 6px; }
+.rk-bonus { font-weight: 700; }
+.rk-ms-bonus { display: flex; justify-content: center; margin-top: 6px; }
+.rk-log-bonus { font-style: normal; font-size: 11px; color: var(--rlc-gold); }
+.rk-hc-bonus { color: var(--rlc-gold); font-weight: 700; }
 .rk-party { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .rk-party.on { border-color: rgba(243,207,107,.45); }
 .rk-party-t { display: grid; gap: 2px; flex: 1 1 280px; }
