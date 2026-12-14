@@ -2431,11 +2431,11 @@ test("ranked: a BoostHub crew member carries his badge in the leaderboard, the m
   kernel.stop();
 });
 
-test("ranked: the window shows a crew member's tag next to his name in the invite list", async () => {
+test("ranked: the window shows a crew member's icon next to his name in the invite list", async () => {
   const game = fakeGame(playerCareer());
   const { kernel, inv } = boot(game, { quickSims: 30 });
   const mate = game.state().players.find((p) => p.teamId === 10 && p.id !== 1);
-  kernel.services.provide("crew", "test", { of: (id) => (id === mate.id ? { key: "q", name: mate.name, role: "vanguard", tag: "Vanguard", color: "#7CC8FF", de: "Tester", en: "Tester" } : null), list: () => [] });
+  kernel.services.provide("crew", "test", { of: (id) => (id === mate.id ? { key: "q", name: mate.name, role: "vanguard", tag: "Tester", color: "#7CC8FF", de: "Testet BoostHub", en: "Tests BoostHub", icon: "<svg></svg>" } : null), list: () => [] });
   await inv("start", { tier: "skill" });
   kernel.career.relate(mate.id, 1, 60, "test");
   kernel.career.relate(1, mate.id, 60, "test");
@@ -2448,11 +2448,12 @@ test("ranked: the window shows a crew member's tag next to his name in the invit
     await wait(80);
     await win.click(host, "ranked/party/open");
     await wait(20);
-    const tag = win.find(win.top().body, (n) => n.attrs && n.attrs.class && [].concat(n.attrs.class).includes("crew-tag"))[0];
-    assert.ok(tag, "the tag is drawn");
-    assert.equal(win.textOf(tag), "| Vanguard");
-    assert.equal(tag.style.color, "#7CC8FF");
-    assert.match(win.text(), new RegExp(`${mate.name}\\| Vanguard`), "right after the name");
+    const icon = win.find(win.top().body, (n) => n.attrs && n.attrs.class && [].concat(n.attrs.class).includes("crew-badge"))[0];
+    assert.ok(icon, "the icon is drawn");
+    assert.equal(icon.innerHTML, "<svg></svg>");
+    assert.equal(icon.style.color, "#7CC8FF");
+    assert.equal(icon.attrs.title, "Tester · Tests BoostHub", "the role as its tooltip");
+    assert.equal(win.textOf(icon), "", "icon only, no text");
   } finally {
     win.dead = true;
     kernel.stop();

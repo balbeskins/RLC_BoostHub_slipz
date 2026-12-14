@@ -1,10 +1,10 @@
 {
   "id": "crew",
   "name": "BoostHub Crew",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": {
-    "de": "Die Leute hinter BoostHub, RL Career Hub und seinen Add-ons und die Tester von BoostHub: als echte Spieler in jeder Karriere, mit einem farbigen Tag neben dem Namen («ikwy | Developer») auf Y und in Ranked. Kein Titel: Den gibt nur die Crew-Liste.",
-    "en": "The people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers: real players in every career, with a coloured tag next to their name (\"ikwy | Developer\") on Y and in ranked. Not a title: only the crew list gives it."
+    "de": "Die Leute hinter BoostHub, RL Career Hub und seinen Add-ons und die Tester von BoostHub: als echte Spieler in jeder Karriere. In Rocket League mit ihrer Rolle im Namen («ikwy | Developer»), im Hub mit einem Icon auf Y und in Ranked. Kein Titel: Das gibt nur die Crew-Liste.",
+    "en": "The people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers: real players in every career. In Rocket League with their role in the name (\"ikwy | Developer\"), in the hub with an icon on Y and in ranked. Not a title: only the crew list gives it."
   },
   "features": [
     {
@@ -12,8 +12,12 @@
       "en": "The crew as real players: in ranked and its leaderboards, in cups and tournaments, on Y, in transfers, in the world stats"
     },
     {
-      "de": "Ein farbiger Tag neben dem Namen: | Developer, | RL Career Hub, | Modder, | Tester",
-      "en": "A coloured tag next to the name: | Developer, | RL Career Hub, | Modder, | Tester"
+      "de": "In Rocket League ihre Rolle im Namen: ikwy | Developer, STA | RL Career Hub, Milan | Modder, quindub | Tester",
+      "en": "In Rocket League their role in the name: ikwy | Developer, STA | RL Career Hub, Milan | Modder, quindub | Tester"
+    },
+    {
+      "de": "Im Hub ein Icon pro Rolle neben dem Namen, auf Y und in Ranked",
+      "en": "In the hub an icon per role next to the name, on Y and in ranked"
     }
   ],
   "author": "BoostHub",
@@ -52,6 +56,24 @@
       "description": {
         "de": "Die Leute hinter BoostHub, RL Career Hub und seinen Add-ons spielen als echte Spieler mit (zuerst als Free Agents), mit ihrem Tag neben dem Namen. Aus: keine neuen, keine Tags; wer schon da ist, bleibt ein normaler Spieler.",
         "en": "The people behind BoostHub, RL Career Hub and its add-ons play as real players (free agents at first), with their tag next to the name. Off: none added, no tags; those already there stay as ordinary players."
+      }
+    },
+    {
+      "key": "ingame",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": {
+        "de": "Crew",
+        "en": "Crew"
+      },
+      "label": {
+        "de": "Rolle im Namen in Rocket League",
+        "en": "Role in the name in Rocket League"
+      },
+      "description": {
+        "de": "Ihr Bot heisst in Rocket League «ikwy | Developer», «quindub | Tester» usw.",
+        "en": "Their bot is called \"ikwy | Developer\", \"quindub | Tester\" and so on in Rocket League."
       }
     }
   ]

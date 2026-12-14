@@ -68,7 +68,9 @@ function boot(state) {
   };
   const titles = { keyOf: (name) => String(name).toLowerCase() };
   const engine = { matchTitleLines: (s, ids) => ids.map((id) => `${String((look(s, id) || {}).name).toLowerCase()}\tGameTitle\tGAME` ) };
-  const scopes = { league, titles };
+  // the game's bot of a player for Rocket League (main.botCarFor): its name is what Rocket League shows
+  const main = { botCarFor: (p, team) => ({ type: "rlbot", team, name: String(p.name), pid: p.id }) };
+  const scopes = { league, titles, main };
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-crew-"));
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "crew"), { recursive: true });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger: new Logger({ console: false }), pluginDirs: [{ path: path.join(base, "builtin"), source: "builtin" }] });
@@ -83,12 +85,12 @@ function boot(state) {
   for (const sc of Object.keys(scopes)) kernel.addHookResolver(sc, (n) => (typeof scopes[sc][n] === "function" ? objectTarget(scopes[sc], n) : null));
   kernel.addHookResolver("engine", (n) => (typeof engine[n] === "function" ? objectTarget(engine, n) : null));
   kernel.start();
-  return { kernel, engine };
+  return { kernel, engine, main };
 }
 
-test("crew: they join a career as free agents once, carry their tag (no title in Rocket League), and other plugins see it", () => {
+test("crew: they join a career as free agents once, carry their role in their name in Rocket League (no title), and an icon in the hub", () => {
   const state = { mode: "player", season: 1, currentDate: "2026-01-10", userPlayerId: 1, userTeamId: 10, teams: [{ id: 10, name: "GHT", playerIds: [1] }], players: [{ id: 1, name: "ikwy", isUser: true, teamId: 10, rating: 74 }] };
-  const { kernel, engine } = boot(state);
+  const { kernel, engine, main } = boot(state);
   assert.equal(kernel.plugins.get("crew").status, "active", kernel.plugins.get("crew").problems.join("; "));
   kernel.events.emit("game:career-loaded", { state, type: "player" });
   const c = C.read(DATA);
@@ -104,13 +106,24 @@ test("crew: they join a career as free agents once, carry their tag (no title in
   kernel.events.emit("game:career-loaded", { state, type: "player" });
   kernel.events.emit("game:day-advanced", { state });
   assert.equal(state.players.length, c.people.length);
-  // no title of ours in Rocket League: a title anyone can pick; the tag is the crew's
+  // no title of ours in Rocket League (anyone can pick a title): the role goes into the bot's name, white
   const quin = state.players.find((p) => p.rlcCrew === "quindub");
   assert.deepEqual(engine.matchTitleLines(state, [1, sta.id, quin.id]), ["ikwy\tGameTitle\tGAME", "sta\tGameTitle\tGAME", "quindub\tGameTitle\tGAME"]);
+  assert.equal(main.botCarFor(quin, 1).name, "quindub | Tester");
+  assert.equal(main.botCarFor(sta, 1).name, "STA | RL Career Hub");
+  assert.equal(main.botCarFor(sta, 1).pid, sta.id, "the game still knows him by id");
+  const other = { id: 999, name: "Someone" };
+  assert.equal(main.botCarFor(other, 0).name, "Someone", "everyone else as before");
+  assert.equal(C.gameName("STA | RL Career Hub", C.read(DATA).people.find((x) => x.key === "sta")), "STA | RL Career Hub", "never twice");
   // the service and the window's data
   const svc = kernel.services.get("crew");
   assert.equal(svc.of(sta.id).role, "architect");
   assert.equal(svc.of(sta.id).tag, "RL Career Hub");
+  assert.ok(svc.of(sta.id).icon.startsWith("<svg"), "the hub shows his role's icon");
+  assert.equal(svc.gameName(quin.id, "quindub"), "quindub | Tester");
+  kernel.settings.set("crew", "ingame", false);
+  assert.equal(main.botCarFor(quin, 1).name, "quindub", "off: the plain name in Rocket League");
+  kernel.settings.set("crew", "ingame", true);
   assert.equal(svc.of(1).role, "founder", "the user named ikwy shows as the founder");
   assert.equal(svc.list().length, c.people.length);
   // off: no tags

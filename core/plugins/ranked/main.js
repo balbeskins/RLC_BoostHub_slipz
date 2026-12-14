@@ -168,6 +168,16 @@ module.exports = function activate(ctx) {
       return null;
     }
   };
+  /** the name an entry carries in Rocket League (a crew member's with his role: "ikwy | Developer") */
+  const gameNameOf = (e) => {
+    if (!e || e.kind !== "p") return e ? e.name : "";
+    try {
+      const svc = ctx.services.get("crew");
+      return svc && typeof svc.gameName === "function" ? svc.gameName(e.id, e.name) : e.name;
+    } catch (err) {
+      return e.name;
+    }
+  };
   const isPro = (state, p) => !!p && !p.retired && !p.isUser && p.id !== state.userPlayerId;
 
   // ------------------------------------------------------------------ our data and the world
@@ -2403,8 +2413,8 @@ module.exports = function activate(ctx) {
     const p = d.pending && d.pending.fixtureId === fx.id ? d.pending : null;
     const u = userOf(state);
     const mode = Number(fx.rlcRanked.mode) || 2;
-    const mine = [u ? u.name : "You", ...(p ? p.mates.map((e) => e.name) : [])];
-    const theirs = p ? p.opps.map((e) => e.name) : [((teamOf(state, fx.awayId) || {}).name || "?")];
+    const mine = [u ? u.name : "You", ...(p ? p.mates.map(gameNameOf) : [])];
+    const theirs = p ? p.opps.map(gameNameOf) : [((teamOf(state, fx.awayId) || {}).name || "?")];
     const m = W.userMode(d.me, mode);
     const pl = R.placement(m.placed, placements(state));
     const r = pl.done && m.mmr != null ? R.rankOf(m.mmr, mode) : null;
@@ -2592,11 +2602,11 @@ module.exports = function activate(ctx) {
     const mine = setting("forfeitMine", state) !== false;
     if (!bots && !mine) return null;
     const me = playerOf(state, state.userPlayerId);
-    const you = mine ? { names: [(me && (me.name || me.nick)) || "?", ...(p.mates || []).map((e) => e.name || "?")] } : null;
+    const you = mine ? { names: [(me && (me.name || me.nick)) || "?", ...(p.mates || []).map((e) => gameNameOf(e) || "?")] } : null;
     const players = p.opps.map((e, k) => {
       const pro = e.kind === "p" ? playerOf(state, e.id) : null;
       const c = pro ? ctx.career.peekCondition(pro) : null;
-      return { name: e.name || "?", rating: fx.rlcRanked.bots[oppIds[k]], pro: !!pro, mind: c ? c.mind : null, form: Number(e.form) || 0 };
+      return { name: gameNameOf(e) || "?", rating: fx.rlcRanked.bots[oppIds[k]], pro: !!pro, mind: c ? c.mind : null, form: Number(e.form) || 0 };
     });
     const orange = bots ? F.teamProfile(players, { seed: `${p.id}:${fx.id}:${state.currentDate}` }) : null;
     if (!orange && !you) return null;

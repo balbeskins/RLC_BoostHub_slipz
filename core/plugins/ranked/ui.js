@@ -413,8 +413,13 @@ module.exports = function activate(ctx) {
     tilt: L("Nach der Niederlagenserie hat er keine Lust mehr.", "After the losing run he has had enough."),
     gone: L("Er ist nicht mehr da.", "He is gone."),
   };
-  /** a BoostHub crew member's tag next to his name: "| Developer" in his role's colour (the crew plugin's badge) */
-  const crewBadge = (b) => (b && b.tag ? h("span", { class: ["crew-tag", `crew-${b.role}`], style: { color: b.color }, title: t(L(b.de, b.en)) }, `| ${b.tag}`) : null);
+  /** a BoostHub crew member's icon next to his name, in his role's colour; the role as its tooltip (the crew plugin's badge) */
+  const crewBadge = (b) => {
+    if (!b || !b.icon) return null;
+    const el = h("span", { class: ["crew-badge", `crew-${b.role}`], style: { color: b.color }, title: `${b.tag} · ${t(L(b.de, b.en))}` });
+    el.innerHTML = b.icon;
+    return el;
+  };
   /** the win streak bonus: a gold chip ("+2 streak bonus") with what it is in the tooltip */
   const BONUS_HOW = L("Ab dem dritten Sieg in Folge gibt es MMR extra, mit der Serie wachsend (Einstellung «Bonus für Siegesserien»).", "From the third win in a row you get extra MMR, growing with the streak (setting “Win streak bonus”).");
   const bonusChip = (n, text) => h("span", { class: "rlc-chip gold rk-bonus", title: t(BONUS_HOW) }, t(text, { n }));
@@ -1768,7 +1773,7 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "rk-prof" },
-            p.crew ? h("div", { class: "rk-prof-crew" }, h("b", null, p.name), crewBadge(p.crew), h("span", null, t(L(p.crew.de, p.crew.en)))) : null,
+            p.crew ? h("div", { class: "rk-prof-crew" }, crewBadge(p.crew), h("b", { style: { color: p.crew.color } }, p.crew.tag), h("span", null, t(L(p.crew.de, p.crew.en)))) : null,
             h("div", { class: "rk-faint" }, facts.join(" · ")),
             h(
               "div",
@@ -2212,7 +2217,8 @@ const CSS = `
 .rk-pb-tags i.party { color: var(--rlc-gold); border-color: rgba(243,207,107,.5); }
 .rk-pb-tags i.chem.up { color: #8fe6a0; }
 .rk-pb-tags i.chem.down { color: #ff8a80; }
-.crew-tag { margin-left: 0.4em; font-weight: 700; white-space: nowrap; text-shadow: 0 0 8px currentColor; }
+.crew-badge { display: inline-flex; width: 1em; height: 1em; margin-left: 0.3em; vertical-align: -0.12em; filter: drop-shadow(0 0 4px currentColor); }
+.crew-badge svg { width: 100%; height: 100%; display: block; }
 .rk-prof-crew { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; font-size: 15px; }
 .rk-prof-crew > span:last-child { color: var(--rlc-text-dim); font-size: 13px; }
 .rk-party-mmr { display: flex; flex-wrap: wrap; gap: 4px 14px; flex: 1 1 100%; color: var(--rlc-text-dim); font-size: 13px; }

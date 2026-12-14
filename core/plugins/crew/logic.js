@@ -109,4 +109,12 @@ function badge(person, roles) {
   return { key: person.key, name: person.name, role: person.role, tag: person.tag, color: r.color, de: r.de, en: r.en, icon: ICONS[person.role] || ICONS.founder };
 }
 
-module.exports = { ROLE_KEYS, ICONS, nameKey, read, match, missing, badge };
+/** the name a crew member's bot carries in Rocket League: "ikwy | Developer" (plain text: the game draws it white) */
+function gameName(name, person) {
+  const base = String(name == null ? "" : name).trim();
+  if (!base || !person) return base;
+  const tag = ` | ${person.tag}`;
+  return base.endsWith(tag) ? base : `${base}${tag}`.slice(0, 32);
+}
+
+module.exports = { ROLE_KEYS, ICONS, nameKey, read, match, missing, badge, gameName };

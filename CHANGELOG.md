@@ -249,6 +249,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.18] – The crew's role in Rocket League, icons in the hub (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **In Rocket League the crew carries its role in the name** (crew 0.3.0): their bot is called **ikwy | Developer**, **STA | RL Career Hub**, **Milan | Modder**, **quindub | Tester** (white, as Rocket League draws names; on the scoreboard, above the car, in the feed). The game knows its players by id, so results and stats are untouched. Setting **Role in the name in Rocket League**. Ranked's score line and forfeit notice use the same names.
+- **In the hub only the icon** (ranked 0.5.3, Y 0.1.5): on Y and in ranked their role's icon in its colour next to the name, the role as its tooltip ("Developer · Built BoostHub"); no text tag there any more.
+
+---
+
 ## [0.2.0-beta.17] – Plain crew tags (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

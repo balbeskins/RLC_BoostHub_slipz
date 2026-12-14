@@ -10,10 +10,11 @@ const C = require("./logic");
  *    everywhere players are, by the game's own rules: the ranked world and its leaderboards, cups and tournaments,
  *    Y, transfers, world stats, player profiles, in a match as a bot. A player with the same name (the user named
  *    "ikwy") is that crew member already: nobody is added twice.
- *  - Each one carries the tag of his role next to his name, in the role's colour ("ikwy | Developer"): not a title
- *    (anyone can pick a title), only this list gives it.
- *  - The service "crew" ({ of(playerId), list() }) and the window's data (badge: role, tag, colour) for the tag on
- *    Y and in ranked (leaderboards, match screen, profiles, the invite list).
+ *  - In Rocket League his bot carries his role in its name, "ikwy | Developer" (the game's botCarFor): not a title
+ *    (anyone can pick a title), only this list gives it. The game knows its players by id, not by name: results
+ *    and stats are not touched.
+ *  - In the hub his role's icon next to his name: on Y and in ranked (the window's data, the service "crew":
+ *    { of(playerId), list(), gameName(playerId) }).
  */
 module.exports = function activate(ctx) {
   const store = ctx.store.define({ version: 1, defaults: () => ({ added: {} }) });
@@ -108,6 +109,23 @@ module.exports = function activate(ctx) {
     return x ? C.badge(x, crew().roles) : null;
   }
 
+  // in Rocket League: the bot's name with the role ("ikwy | Developer")
+  if (ctx.hooks.has("main:botCarFor")) {
+    ctx.hooks.after("main:botCarFor", (car, args) => {
+      if (!on() || setting("ingame") === false || !car || typeof car !== "object" || !car.name) return car;
+      return safe(
+        "crew name",
+        () => {
+          const p = args && args[0];
+          const x = p ? members(ctx.game.state()).get(Number(p.id)) : null;
+          if (x) car.name = C.gameName(car.name, x);
+          return car;
+        },
+        car
+      );
+    });
+  } else ctx.log.warn("main:botCarFor not found: no crew role in the names in Rocket League");
+
   // the window: every crew member's badge by player id (the icon on Y and in ranked)
   ctx.ui.snapshot((state) => {
     if (!on()) return { on: false, pids: {} };
@@ -121,6 +139,16 @@ module.exports = function activate(ctx) {
     of: (pid) => safe("crew of", () => of(ctx.game.state(), pid), null),
     /** every crew member of the career: [{ id, ...badge }] */
     list: () => safe("crew list", () => [...members(ctx.game.state())].map(([id, x]) => ({ id, ...C.badge(x, crew().roles) })), []),
+    /** the name a player carries in Rocket League ("ikwy | Developer" for the crew), from his career name */
+    gameName: (pid, name) =>
+      safe(
+        "crew gameName",
+        () => {
+          const x = on() && setting("ingame") !== false ? members(ctx.game.state()).get(Number(pid)) : null;
+          return x ? C.gameName(name, x) : name;
+        },
+        name
+      ),
   });
 
   return { _internal: { ensure, members, of, crew } };
