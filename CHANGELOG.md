@@ -249,6 +249,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.9] – Hotfix: player cards and player photos (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Player cards and player photos work again in the hub** (player cards 0.2.1, player photos 0.1.1): in beta.8 their part in the game window did not start ("require is not defined" in `logs\core.log`), so there were no cards in the line-up or the match preview and no own pictures. They now share their code the way the game window allows.
+- For plugin developers: a test now fails when a plugin's window code uses `require` without a guard (the game window has none: share code through `ctx`, as `records` and `region-stats` do).
+
+---
+
 ## [0.2.0-beta.8] – Ranked parties and scrims, player cards in the match preview, player photos (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

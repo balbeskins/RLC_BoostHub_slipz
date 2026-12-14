@@ -12,7 +12,12 @@
  */
 /** @param {any} ctx */
 module.exports = function activate(ctx) {
-  const M = require("./model");
+  // model.js runs first in the game window and leaves itself on ctx; in Node (tests) it is required
+  const M = ctx.playerPhotosModel || (typeof require === "function" ? require("./model") : null);
+  if (!M) {
+    ctx.log.error("model.js did not load");
+    return;
+  }
   const L = (/** @type {string} */ de, /** @type {string} */ en) => ({ de, en });
   const t = (/** @type {any} */ x, /** @type {any} */ v) => ctx.t(x, v);
   const esc = (/** @type {any} */ v) =>

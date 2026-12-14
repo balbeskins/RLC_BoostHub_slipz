@@ -34,3 +34,5 @@ function photoFor(p, src, hub) {
 }
 
 module.exports = { keyOf, isPicture, photoFor, MAX_PICTURE };
+// in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
+if (typeof ctx === "object" && ctx) ctx.playerPhotosModel = module.exports;

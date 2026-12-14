@@ -188,3 +188,5 @@ const formTone = (/** @type {number} */ f) => (f >= 1 ? "good" : f <= -2 ? "bad"
 const moraleTone = (/** @type {number} */ m) => (m >= 55 ? "good" : m < 40 ? "bad" : "ok");
 
 module.exports = { STAT_FULL_GAMES, totalsOf, statTable, percentile, cardStats, ELITE_FORM, SIGNATURE_TITLES, chemistry, chemTier, moraleMod, seasonYearOf, tierOf, isPro, pairKey, partKey, formFill, moraleFill, formTone, moraleTone };
+// in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
+if (typeof ctx === "object" && ctx) ctx.squadCardsModel = module.exports;
