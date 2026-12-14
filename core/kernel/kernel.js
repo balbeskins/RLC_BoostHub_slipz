@@ -32,8 +32,8 @@ const CORE_SETTINGS = [
     section: "general",
     label: { de: "Leistungsmodus", en: "Performance mode" },
     description: {
-      de: "Für schwächere PCs: ohne Unschärfe, Schatten und Animationen.",
-      en: "For slower PCs: no blur, shadows or animations.",
+      de: "Für schwächere PCs: ohne Unschärfe, Schatten und Animationen. Die Bots haben ihren eigenen Schalter (Bots › Leichte Bots); auf «Automatisch» werden sie mit dem Leistungsmodus mindestens leicht.",
+      en: "For slower PCs: no blur, shadows or animations. The bots have their own switch (Bots › Light bots); on \"Automatic\" the performance mode makes them at least light.",
     },
   },
   {
@@ -337,6 +337,8 @@ class Kernel {
         all: (/** @type {any} */ state) => kernel.settings.all(id, state),
         define: (/** @type {any[]} */ defs) => kernel.settings.define(id, defs),
         onChange: (/** @type {Function} */ fn) => kernel.events.on(`settings:changed:${id}`, /** @type {any} */ (fn), { owner: id }),
+        /** a core setting, read only (e.g. "lite", the menu's performance mode) */
+        core: (/** @type {string} */ key) => kernel.settings.get("core", key),
       },
 
       /** career data: ctx.store.get(state) is this plugin's box in the save */

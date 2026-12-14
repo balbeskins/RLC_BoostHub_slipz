@@ -85,7 +85,7 @@ function newCareer(/** @type {any} */ extra = {}) {
 /**
  * Run a plugin's main.js with a fake ctx.
  * @param {string} dir the plugin folder
- * @param {{ core?: string, language?: string, careerType?: "player"|"manager", state?: any }} [opts]
+ * @param {{ core?: string, language?: string, careerType?: "player"|"manager", state?: any, coreSettings?: Record<string, any> }} [opts]
  */
 function loadMain(dir, opts = {}) {
   const core = coreParts(opts.core);
@@ -138,6 +138,8 @@ function loadMain(dir, opts = {}) {
     all: (/** @type {any} */ state) => Object.fromEntries([...defs.keys()].map((k) => [k, settings.get(k, state)])),
     define: (/** @type {any[]} */ list) => list.forEach((s) => defs.set(s.key, core.settingsLib.normalise(s))),
     onChange: (/** @type {Function} */ fn) => on(`settings:changed:${id}`, fn),
+    /** a core setting (read only): opts.coreSettings, e.g. { lite: true } */
+    core: (/** @type {string} */ key) => (opts.coreSettings || {})[key],
   };
 
   const on = (/** @type {string} */ name, /** @type {Function} */ fn) => {

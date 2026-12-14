@@ -24,9 +24,14 @@
  * Outside botTomlFor every call passes through untouched (the game's own screens use the same functions).
  *
  * The bot's command then runs as: RLBotServer -> our relay -> the game's command (its relay, or the bot) -> bot.
+ *
+ * Light bots (setting "lightBots"): on a slow PC our relay goes in front of every bot, also with every rule off, and
+ * thins what reaches the bot (relay/light.py); every player keeps one bot all match, so no idle bots of a switching
+ * group sit in memory. "auto" picks the level by the PC and the menu's performance mode (tuning.js lightLevel).
  */
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const T = require("./tuning");
 
@@ -73,10 +78,30 @@ module.exports = function activate(ctx) {
       chatOpponents: get("chatOpponents") === true,
       chatWhere: pick("chatWhere", ["game", "rlbot"], "game"),
       dayForm: pick("dayForm", Object.keys(T.FORM_STRENGTH), "normal"),
+      light: lightNow(pick("lightBots", ["auto", ...T.LIGHT_LEVELS], "auto")),
       chem: on("chemistry"),
       chemAmount: pct("chemistryStrength", 100),
       rival: on("rival"),
     };
+  }
+
+  /** the light-bots level for the setting: "auto" by this PC and the menu's performance mode */
+  function lightNow(setting) {
+    let menuLite = false;
+    try {
+      menuLite = typeof ctx.settings.core === "function" && ctx.settings.core("lite") === true;
+    } catch (e) {
+      menuLite = false;
+    }
+    let threads = 0;
+    let memGB = 0;
+    try {
+      threads = os.cpus().length;
+      memGB = os.totalmem() / 1024 ** 3;
+    } catch (e) {
+      // unknown: only the setting and the menu's mode count
+    }
+    return T.lightLevel(setting, { threads, memGB, menuLite });
   }
 
   // ---------------------------------------------------------------- the game's parts
@@ -391,7 +416,7 @@ module.exports = function activate(ctx) {
     const chat = cfg.chatAmount !== "off";
     // the spec is per toml, and Nexto's toml is shared by every car at the same strength (either team): whatever one
     // of them needs, the relay works out at run time which car is whose
-    return teamRules || r.teamwork || chat || p.s > 0;
+    return teamRules || r.teamwork || chat || p.s > 0 || cfg.light !== "off";
   }
 
   /** the game's toml rewritten to start our relay; the hub's own command goes into the spec. Returns a log word. */
@@ -418,6 +443,7 @@ module.exports = function activate(ctx) {
       rules: cfg.rules,
       chat: { amount: cfg.chatAmount, lang, opponents: cfg.chatOpponents, where: cfg.chatWhere, box: chatBox(cfg) },
       log: logFile(),
+      perf: { level: cfg.light, label: `${p.name}${p.slot ? ` (${p.slot})` : ""}` },
     };
     fs.writeFileSync(specPath, JSON.stringify(spec, null, 1), "utf8");
     fs.writeFileSync(tomlPath, out.text, "utf8");
@@ -474,6 +500,15 @@ module.exports = function activate(ctx) {
     log.info(`bots: ${last.join(" | ")}`);
   }
 
+  /** once per match: the light-bots level and why (relay/light.py logs each bot's load to bots-relay.log) */
+  let lightSaid = null;
+  function sayLight(cfg) {
+    const why = `${cfg.light}${ctx.settings.get("lightBots") === cfg.light ? "" : ` (auto: ${os.cpus().length} threads, ${Math.round(os.totalmem() / 1024 ** 3)} GB)`}`;
+    if (why === lightSaid) return;
+    lightSaid = why;
+    log.info(`light bots: ${why}`);
+  }
+
   // ---------------------------------------------------------------- the hooks
 
   // the rating effect goes onto the game's bot scale, right where botTomlFor reads it (engine.botRating); without that
@@ -508,6 +543,7 @@ module.exports = function activate(ctx) {
       let cfg = null;
       try {
         cfg = config();
+        sayLight(cfg);
         p = plan(player, slot, cfg);
         if (p) ensureWrapped();
       } catch (e) {
@@ -517,9 +553,10 @@ module.exports = function activate(ctx) {
       if (!p) return next(player, points, difficulty, slot, ...rest);
       // one bot per player: the player's own bot all match, not a new one of its group at every kickoff
       let diff = difficulty;
-      if (cfg.oneBot && diff && typeof diff === "object" && diff.botSystem === "switching") diff = { ...diff, botSystem: "players" };
+      // light bots too: the idle bots of a switching group would each sit in memory all match
+      if ((cfg.oneBot || cfg.light !== "off") && diff && typeof diff === "object" && diff.botSystem === "switching") diff = { ...diff, botSystem: "players" };
       const outer = current;
-      current = { ...p, cfg, changes: [], hold: null, relay: wantsRelay(cfg, p) && !!pythonExe() && fs.existsSync(RELAY_SCRIPT) };
+      current = { ...p, slot, cfg, changes: [], hold: null, relay: wantsRelay(cfg, p) && !!pythonExe() && fs.existsSync(RELAY_SCRIPT) };
       const mine = current;
       let result;
       try {

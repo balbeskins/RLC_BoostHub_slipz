@@ -17,6 +17,10 @@ The server's messages go on to the bot first and are read afterwards, so the bot
 thinking. It runs on the hub's bundled Python, for its rlbot package (MIT). Our own code, written for RL
 Career Core; the hub's relay is only started, never imported.
 
+On a slow PC (the plugin's "Light bots" setting, spec "perf"), light.py thins what goes on to the bot: one
+thread for its maths, no Windows power throttling, the newest game state instead of a backlog, fewer ball
+predictions, and at "lightest" the game 60 times a second. Off, everything goes on as it came.
+
 Never in the way: anything that goes wrong in our logic is logged once and from then on this car's
 messages pass through untouched; if the relay cannot even start (no rlbot, no socket), the hub's command
 is run directly, as if we were not there. A bot must never stand still because of us.
@@ -43,6 +47,7 @@ if HERE not in sys.path:
 
 import chat as C  # noqa: E402
 import ingame as G  # noqa: E402
+import light as L  # noqa: E402
 import rules as R  # noqa: E402
 
 LOG_FILE = None
@@ -113,6 +118,11 @@ class Brain:
         self.held = {}
         self.lock = threading.Lock()
         self.broken = False
+        # light bots: decide less often; read only what we use (a message's type from its first bytes)
+        self.level = L.level_of(spec)
+        self.decide_every = self.level.decide if self.level else DECIDE_EVERY
+        self.kinds = L.server_kinds(flat)
+        self.since = None          # game states since the last one we read
 
     def fail(self, where, exc):
         if not self.broken:
@@ -120,11 +130,18 @@ class Brain:
             note(f"{where}: {exc!r}; this car's messages pass through untouched from now on")
 
     # ---- server -> bot (read after it has gone on to the bot)
-    def server_message(self, body):
-        """A server message: returns interface messages to send to the server (quick chat), maybe none."""
+    def server_message(self, body, kind=None):
+        """A server message: returns interface messages to send to the server (quick chat), maybe none.
+        `kind` (light.Kinds), if the caller knows it: only what we read is unpacked."""
         if self.broken:
             return []
         try:
+            if kind is None:
+                kind = self.kinds.of(body)
+            if kind in ("prediction", "other"):
+                return []
+            if kind == "packet" and not self.due():
+                return []
             msg = self.flat.CorePacket.unpack(body).message
             if isinstance(msg, self.flat.ControllableTeamInfo):
                 self.own = {c.index for c in msg.controllables}
@@ -136,6 +153,17 @@ class Brain:
         except Exception as exc:          # never stop a message over this
             self.fail("reading the game", exc)
         return []
+
+    def due(self):
+        """A game state we don't read moves our frame on by one; every `decide_every`th one is read."""
+        if not self.own:
+            return False
+        self.since = self.decide_every if self.since is None else self.since + 1
+        if self.since >= self.decide_every:
+            self.since = 0
+            return True
+        self.frame += 1
+        return False
 
     def world_of(self, packet):
         f = self.flat
@@ -174,7 +202,7 @@ class Brain:
         self.frame = frame
         if not self.own:
             return []
-        if self.last_decided is not None and 0 <= frame - self.last_decided < DECIDE_EVERY:
+        if self.last_decided is not None and 0 <= frame - self.last_decided < self.decide_every:
             return []
         self.last_decided = frame
         world = self.world_of(packet)
@@ -258,13 +286,20 @@ class Link:
         self.bot, self.server, self.brain, self.flat = bot, server, brain, flat
         self.closed = False
         self.up_lock = threading.Lock()
+        # light bots: the server is read as fast as it comes and the bot gets what light.Gate lets on
+        self.gate = L.Gate(brain.level) if brain.level else None
+        self.bot_kinds = L.bot_kinds(flat)
         for s in (bot, server):
             s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         threading.Thread(target=self.upstream, daemon=True).start()
         threading.Thread(target=self.downstream, daemon=True).start()
+        if self.gate is not None:
+            threading.Thread(target=self.to_bot, daemon=True).start()
 
     def close(self):
         self.closed = True
+        if self.gate is not None:
+            self.gate.close()
         for s in (self.bot, self.server):
             try:
                 s.shutdown(socket.SHUT_RDWR)
@@ -286,7 +321,10 @@ class Link:
                 body = read_message(self.bot)
                 if body is None:
                     break
-                if not self.brain.broken and self.brain.own:
+                kind = self.bot_kinds.of(body)
+                if kind == "input" and self.gate is not None:
+                    self.gate.answered()
+                if kind in ("input", None) and not self.brain.broken and self.brain.own:
                     try:
                         msg = self.flat.InterfacePacket.unpack(body).message
                         if isinstance(msg, self.flat.PlayerInput):
@@ -302,16 +340,33 @@ class Link:
         self.close()
 
     def downstream(self):
-        """Server -> bot: untouched; read after it has gone on."""
+        """Server -> bot: untouched; read after it has gone on (light bots: handed to the gate first)."""
         try:
             while True:
                 body = read_message(self.server)
                 if body is None:
                     break
-                self.bot.sendall(framed(body))
-                for extra in self.brain.server_message(body):
+                kind = None
+                if self.gate is None:
+                    self.bot.sendall(framed(body))
+                else:
+                    kind = self.brain.kinds.of(body)
+                    self.gate.put(kind if kind in ("packet", "prediction") else "other", framed(body))
+                for extra in self.brain.server_message(body, kind):
                     if len(extra) <= MAX_MESSAGE:
                         self.send_up(extra)
+        except OSError:
+            pass
+        self.close()
+
+    def to_bot(self):
+        """Light bots: here -> bot, what the gate lets on, as fast as the bot takes it."""
+        try:
+            while True:
+                item = self.gate.take()
+                if item is None:
+                    break
+                self.bot.sendall(item[1])
         except OSError:
             pass
         self.close()
@@ -348,6 +403,11 @@ def serve(spec, flat, listener, server, brain, child_env=None):
                RLBOT_SERVER_IP="127.0.0.1", RLBOT_SERVER_PORT=str(port))
     child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=env, shell=True)
     links = []
+    level, label = brain.level, str((spec.get("perf") or {}).get("label") or "bot")
+    stop = threading.Event()
+    if level is not None:
+        tree = L.Tree(child.pid)
+        threading.Thread(target=L.watch, args=(tree, note, label, stop), daemon=True).start()
     try:
         while True:
             if child.poll() is not None and all(l.closed for l in links):
@@ -370,6 +430,10 @@ def serve(spec, flat, listener, server, brain, child_env=None):
                 continue
             links.append(Link(bot, up, brain, flat))
     finally:
+        stop.set()
+        if level is not None:
+            for l in links:
+                note(f"{label}: game over ({level.name}) - {l.gate.summary()}")
         kill_tree(child)
         for l in links:
             l.close()
@@ -383,6 +447,11 @@ def boot(spec_path):
     with open(spec_path, encoding="utf-8") as f:
         spec = json.load(f)
     LOG_FILE = spec.get("log") or None
+    level = L.level_of(spec)
+    if level is not None:
+        # before anything starts: the bot, the hub's relay and run_plain all inherit it
+        L.cap_threads(os.environ)
+        L.no_throttle(os.getpid())
     try:
         import rlbot.flat as flat
         listener = socket.create_server(("127.0.0.1", 0))
@@ -395,6 +464,7 @@ def boot(spec_path):
     rules = spec.get("rules") or {}
     on = [k for k, v in rules.items() if v is True]
     note(f"in front of the bot (hold {float(spec.get('hold') or 0):g}, rules {', '.join(on) or 'none'}, "
+         f"light bots {level.name if level else 'off'}, "
          f"chat {(spec.get('chat') or {}).get('amount', 'off')}"
          f"{' in the game chat' if brain.game_chat is not None else ''})")
     try:
