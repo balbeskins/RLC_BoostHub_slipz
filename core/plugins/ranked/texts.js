@@ -73,6 +73,35 @@ const T = {
     en: "{club} found {name} on the ranked ladder and signed him after a trial.",
     de: "{club} hat {name} auf der Ranked-Rangliste entdeckt und nach einem Probetraining verpflichtet.",
   },
+  // parties: a good session with the user (the mate posts it), a recommendation to the user's club
+  partySession: [
+    { en: "{w}-{l} in {mode} tonight with {target}. we should do this more", de: "{w}-{l} im {mode} heute Abend mit {target}. Das sollten wir öfter machen" },
+    { en: "duo queue with {target}: {w} wins, {l} losses. the chemistry is real", de: "Duo-Queue mit {target}: {w} Siege, {l} Niederlagen. Die Chemie stimmt" },
+    { en: "grinded {mode} with {target} all evening. {w}-{l}, good vibes only", de: "Den ganzen Abend {mode} mit {target} gegrindet. {w}-{l}, nur gute Stimmung" },
+    { en: "{target} and me in {mode} ranked: {w}-{l}. same time tomorrow?", de: "{target} und ich im {mode} Ranked: {w}-{l}. Morgen gleiche Zeit?" },
+  ],
+  duoSpotted: {
+    en: "Duo spotted: {name} and {mate} went {w}-{l} together in {mode} ranked tonight.",
+    de: "Duo gesichtet: {name} und {mate} haben heute Abend im {mode} Ranked {w}-{l} zusammen gespielt.",
+  },
+  recYesTitle: { en: "{club} sign {name} on your word", de: "{club} holt {name} auf deine Empfehlung" },
+  recYesBody: {
+    en: "You told {club} about {name}, your ranked partner ({w}-{l} together). They had a look and signed him. He owes you one.",
+    de: "Du hast {club} von {name} erzählt, deinem Ranked-Partner ({w}-{l} zusammen). Sie haben ihn sich angeschaut und verpflichtet. Er schuldet dir was.",
+  },
+  recNews: {
+    en: "{club} signed free agent {name}. A team-mate who knows him from ranked put in a word.",
+    de: "{club} hat Free Agent {name} verpflichtet. Ein Teamkollege, der ihn aus dem Ranked kennt, hat sich für ihn eingesetzt.",
+  },
+  recNoTitle: { en: "{club} pass on {name} for now", de: "{club} verzichtet vorerst auf {name}" },
+  recNoRoom: {
+    en: "{club} thanked you for the tip on {name}, but the roster is full. They keep his name on the list.",
+    de: "{club} bedankt sich für den Tipp zu {name}, aber der Kader ist voll. Sie behalten seinen Namen auf der Liste.",
+  },
+  recNoLevel: {
+    en: "{club} watched {name}, but he is not at the level of the roster yet. He was glad you tried.",
+    de: "{club} hat sich {name} angeschaut, aber er ist noch nicht auf dem Niveau des Kaders. Er freut sich, dass du es versucht hast.",
+  },
   passedRespect: [
     { en: "{target} just passed me on the {mode} ladder. Respect, see you up there", de: "{target} hat mich gerade auf der {mode}-Rangliste überholt. Respekt, man sieht sich oben" },
     { en: "ok {target} is actually cracked in {mode} ranked", de: "ok {target} ist im {mode}-Ranked echt stark" },

@@ -169,11 +169,18 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Warm-up before the match.** 1v1 or 2v2 against a teammate, freeplay or a pack. The coach sees whether you prepare.
 - 📋 **Freeplay as training.** Free training counts if it's in your plan.
 - ✅ **Ranked connects.** Duo and trio mates remember you: wins build friendships, losses frustration. Friends invite you to 2s, ranked duels can make rivals, and orgs notice you on the ladder.
+- ✅ **Ranked party: queue with your mates.** On the ranked screen you invite a teammate of your club, a pro who follows you on Y, a ranked friend or an old partner, and queue 2v2 or 3v3 together for the rest of the day.
+  - They say yes or no by your relationship, how they feel, the MMR between you (450 at most) and their own day (an official match); who says no, you ask again tomorrow. Four invites a day.
+  - Games together build chemistry both ways, a little more than with a random mate, the first games of an evening the most. That chemistry is the one your club, the squad cards, wellbeing, the bots in Rocket League and now the quick sim all read.
+  - A friend in the party makes a win more fun and a loss lighter. Your coach likes teammates grinding together.
+  - Your mate stops when he is tired, still has a match that day or has had enough after a losing run (setting). Leaving after one bad game, he notices.
+  - The mate posts about a good session on Y, the ranked account spots known duos; a close friend at another org speaks well of you there. Every session goes into the career's memory.
+  - A free agent you played with a lot and get on with: recommend him to your club. The club decides by its roster and his level.
 - 📋 **Friends & DMs.**
   - add players you met in ranked as friends; a friends list with what you went through together;
   - friends and RLCS teammates write to you: queue 2s, scrims, tournaments; the conversation follows your history;
   - they accept or decline by your relationship, never by chance alone.
-- 📋 **Rosters from ranked.**
+- 📋 **Rosters from ranked.** *(first step done: recommend a free agent party partner to your club)*
   - ranked mates invite you to their RLCS team or recommend you to orgs;
   - friends want to build a roster with you; invite free agents to found one (player career too);
   - your ranked reputation opens RLCS doors.

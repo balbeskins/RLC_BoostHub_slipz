@@ -164,6 +164,8 @@ module.exports = function activate(ctx) {
     for (const k of ["no1", "orgs"]) if (!d[k] || typeof d[k] !== "object") d[k] = k === "orgs" ? { last: null, season: null, count: 0, log: [] } : {};
     for (const k of ["notes", "trials", "rivalQueue"]) if (!Array.isArray(d[k])) d[k] = [];
     if (!Array.isArray(d.orgs.log)) d.orgs.log = [];
+    if (!Array.isArray(d.me.asked.who)) d.me.asked.who = [];
+    if (d.me.party && !Number.isFinite(Number(d.me.party.pid))) d.me.party = null;
     return d;
   }
 
@@ -476,11 +478,13 @@ module.exports = function activate(ctx) {
       if (m.today.date && m.today.games > grindLimit(state)) m.week.overDays = (m.week.overDays || 0) + 1;
       m.today = { date: today, games: 0, sims: 0, real: 0, coachSaw: false };
     }
+    // yesterday's party is over (a party is a session of one day)
+    if (m.party && m.party.since !== today) safe("party end", () => endParty(state, d, "day"));
     if (!m.week.start) m.week.start = today;
     if (W.daysBetween(m.week.start, today) >= 7) {
-      const c = W.coachWeek({ games: m.week.games, overDays: m.week.overDays, rate: m.week.games ? m.week.wins / m.week.games : 0, strength: effects(state) });
+      const c = W.coachWeek({ games: m.week.games, overDays: m.week.overDays, rate: m.week.games ? m.week.wins / m.week.games : 0, strength: effects(state), clubGames: m.week.club });
       if (c.d && u.teamId != null && u.teamId >= 0) ctx.career.relate(`coach:${u.teamId}`, u.id, c.d, c.why);
-      m.week = { start: today, games: 0, wins: 0, overDays: 0 };
+      m.week = { start: today, games: 0, wins: 0, overDays: 0, club: 0 };
     }
     if (!fxOn(state)) return;
     // the best position of the day: a little fame every day
@@ -499,16 +503,19 @@ module.exports = function activate(ctx) {
       followers(state, u, f.reach, `day:${bestMode}`);
       if (f.fans) ctx.career.relate("fans", u.id, f.fans, `ranked: top of the ${R.MODE_KEYS[bestMode]} ladder`);
     }
-    // friends ask for 2s
+    // friends ask for 2s: ranked friends, team-mates of the club and pros who follow the user on Y (they need less)
     m.invites = m.invites.filter((x) => x && x.until >= today);
-    if (!m.invites.length) {
+    if (!m.invites.length && !m.party && setting("parties", state) !== false) {
       const rand = ctx.career.rand(`ranked:invite:${today}:${u.id}`);
       if (rand() < 0.08) {
         const mine = m.modes[2] && m.modes[2].mmr != null ? m.modes[2].mmr : suggestedStart(state, 2);
+        const fans = followerIds(state);
         const friends = ctx.career
           .relations({ to: u.id })
-          .filter((r) => /^\d+$/.test(r.from) && r.score >= 30)
-          .map((r) => playerOf(state, Number(r.from)))
+          .filter((r) => /^\d+$/.test(r.from))
+          .map((r) => ({ r, p: playerOf(state, Number(r.from)) }))
+          .filter(({ r, p }) => p && r.score >= (u.teamId >= 0 && p.teamId === u.teamId ? 10 : fans.has(p.id) ? 15 : 30))
+          .map(({ p }) => p)
           .filter((p) => isPro(state, p) && w.pros[p.id])
           .filter((p) => {
             const s = W.statsOf(w, "p" + p.id, 2);
@@ -829,17 +836,29 @@ module.exports = function activate(ctx) {
     const u = userOf(state);
     const mm = W.userMode(d.me, mode);
     if (mm.mmr == null) mm.mmr = d.me.start[mode] != null ? d.me.start[mode] : suggestedStart(state, mode);
-    const seq = (d.me.seq = (Number(d.me.seq) || 0) + 1);
-    const rand = ctx.career.rand(`ranked:queue:${state.currentDate}:${seq}`);
-    let fixed = [];
-    if (o && o.with != null && mode >= 2) {
+    if (d.me.party && d.me.party.since !== state.currentDate) safe("party end", () => endParty(state, d, "day"));
+    // an invite of a friend taken ("Play together"): that is a party now, for the rest of the day
+    if (o && o.with != null && mode >= 2 && !d.me.party) {
       const inv = d.me.invites.find((x) => x.pid === Number(o.with));
-      const s = W.statsOf(w, "p" + Number(o.with), mode);
-      if (inv && s) {
-        fixed = [{ key: "p" + inv.pid, kind: "p", id: inv.pid, mmr: s.mmr }];
+      if (inv && W.statsOf(w, "p" + inv.pid, mode)) {
         d.me.invites = d.me.invites.filter((x) => x !== inv);
+        startParty(state, d, inv.pid, "invite");
       }
     }
+    // the party mate queues with the user (one mate: 2v2, or 3v3 with a third from the queue)
+    let fixed = [];
+    if (d.me.party) {
+      const pid = Number(d.me.party.pid);
+      const mate = playerOf(state, pid);
+      const s = W.statsOf(w, "p" + pid, mode);
+      if (!isPro(state, mate) || !w.pros[pid]) safe("party end", () => endParty(state, d, "gone"));
+      else if (mode === 1) return X.ERR("party1");
+      else if (!s) return X.ERR("partyMode");
+      else if (Math.abs(s.mmr - mm.mmr) > W.PARTY.gap) return X.ERR("partyGap");
+      else fixed = [{ key: "p" + pid, kind: "p", id: pid, mmr: s.mmr }];
+    }
+    const seq = (d.me.seq = (Number(d.me.seq) || 0) + 1);
+    const rand = ctx.career.rand(`ranked:queue:${state.currentDate}:${seq}`);
     const m = W.makeMatch(w, mode, mm.mmr, rand, { mates: fixed, salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), searching: searchingShare(state) });
     // now and then a creator of the scene whose level fits the user's MMR (the shared roster, ctx.career.creators)
     safe("ranked creator", () => addCreator(state, d, mode, mm.mmr, m, seq));
@@ -867,6 +886,7 @@ module.exports = function activate(ctx) {
       userMmr: mm.mmr,
       myForm,
       duo: fixed.length ? fixed[0].id : null,
+      party: fixed.length && d.me.party ? fixed[0].id : null,
       mates: withForm(m.mates, 0),
       opps: withForm(m.opps, air.form),
       pos,
@@ -914,6 +934,8 @@ module.exports = function activate(ctx) {
         age: pro ? pro.age || null : null,
         rating: pro ? Number(pro.rating) || null : null,
         creator: e.kind === "c" ? { platform: e.platform || null, followers: Number(e.followers) || 0 } : null,
+        party: p.party != null && e.kind === "p" && e.id === p.party,
+        chem: rec === d.me.duo && e.kind === "p" && u ? chemOf(u.id, e.id) : null,
       };
     };
     const air = airFor(state, p.pos);
@@ -942,6 +964,7 @@ module.exports = function activate(ctx) {
         : null,
       mates: p.mates.map((e) => show(e, d.me.duo)),
       opps: p.opps.map((e) => show(e, d.me.h2h)),
+      party: p.party != null ? { id: p.party, name: (playerOf(state, p.party) || {}).name || "?" } : null,
       userMmr: p.userMmr,
       chance: Math.round(R.expected(mine, theirs, p.mode) * 100),
       winGain: R.delta(mine, theirs, true, (d.me.modes[p.mode] || {}).u == null ? 1 : d.me.modes[p.mode].u, p.mode, pl.done ? air.gain : kMul(state)),
@@ -984,7 +1007,9 @@ module.exports = function activate(ctx) {
     const u = userOf(state);
     const pp = R.perPoint(p.mode);
     const skill = (e) => entrySkill(state, w, e, p.mode) + (Number(e.form) || 0) * pp;
-    const mine = R.avg([userSkill(state, u, p.mode) + (Number(p.myForm) || 0) * pp, ...p.mates.map(skill)]);
+    // a pro mate plays with his chemistry with the user, as his bot does in Rocket League (bot-tuning)
+    const mateSkill = (e) => skill(e) + (e.kind === "p" && u ? W.chemForm(chemOf(u.id, e.id)) * pp : 0);
+    const mine = R.avg([userSkill(state, u, p.mode) + (Number(p.myForm) || 0) * pp, ...p.mates.map(mateSkill)]);
     const theirs = R.avg(p.opps.map(skill));
     const rand = ctx.career.rand(`ranked:sim:${p.id}:${state.currentDate}`);
     return W.simulateGame(mine, theirs, p.mode, rand);
@@ -1028,10 +1053,13 @@ module.exports = function activate(ctx) {
     m.week.games = (m.week.games || 0) + 1;
     if (res.won) m.week.wins = (m.week.wins || 0) + 1;
     const fx = { fatigue: 0, mind: 0, followers: 0, fans: 0 };
+    // the party mate of this game (still in the party): a friend makes a win more fun and a loss lighter
+    const inParty = p.party != null && m.party && Number(m.party.pid) === p.party;
+    const friend = inParty && chemOf(u.id, p.party) >= 20;
     if (fxOn(state)) {
       const cost = W.grindCost(m.today.games, grindLimit(state), { real: res.how === "rl", strength: effects(state) });
       fx.fatigue = cost.fatigue;
-      fx.mind = Math.round((cost.mind + W.moodAfter(res.won, mm.streak, effects(state))) * 10) / 10;
+      fx.mind = Math.round((cost.mind + W.moodAfter(res.won, mm.streak, effects(state), friend)) * 10) / 10;
       ctx.career.nudge(u, { fatigue: fx.fatigue, mind: fx.mind }, res.won ? "ranked win" : "ranked loss");
       fx.over = cost.over;
       relationsAfter(state, d, w, p, res, u);
@@ -1041,6 +1069,7 @@ module.exports = function activate(ctx) {
         ctx.career.relate(`coach:${u.teamId}`, u.id, -1, "ranked: grinding on a match day");
       }
     }
+    const party = inParty ? safe("party", () => partyAfter(state, d, p, res, u), null) : null;
     const placedNow = out.placedNow;
     const placed = R.placement(mm.placed, placements(state)).done;
     const posAfter = placed ? userPosition(state, d, w, mode, null) : null;
@@ -1086,10 +1115,11 @@ module.exports = function activate(ctx) {
       streak: mm.streak,
       effects: fx,
       milestones,
+      party,
       today: m.today.games,
       limit: grindLimit(state),
     };
-    ctx.events.emit("ranked:game", { mode, won: !!res.won, delta: out.delta, mmr: out.after, pos: posAfter });
+    ctx.events.emit("ranked:game", { mode, won: !!res.won, delta: out.delta, mmr: out.after, pos: posAfter, party: p.party != null ? p.party : null });
     return result;
   }
 
@@ -1102,9 +1132,12 @@ module.exports = function activate(ctx) {
     const close = Array.isArray(res.score) && Math.abs(res.score[0] - res.score[1]) <= 1;
     for (const e of p.mates) {
       if (e.kind !== "p") continue;
-      const r = W.mateRelation(res.won, close);
-      ctx.career.relate(e.id, u.id, r.toUser, res.won ? "ranked: won together" : "ranked: lost together");
-      ctx.career.relate(u.id, e.id, r.toMate, res.won ? "ranked: won together" : "ranked: lost together");
+      // the party mate: a little more for the first games of the day, less once the night gets long
+      const pm = p.party === e.id && d.me.party && Number(d.me.party.pid) === e.id;
+      const r = pm ? W.partyRelation(res.won, close, (Number(d.me.party.g) || 0) + 1, chemOf(u.id, e.id)) : W.mateRelation(res.won, close);
+      const why = pm ? (res.won ? "ranked: won together in a party" : "ranked: lost together in a party") : res.won ? "ranked: won together" : "ranked: lost together";
+      ctx.career.relate(e.id, u.id, r.toUser, why);
+      ctx.career.relate(u.id, e.id, r.toMate, why);
     }
     if (p.mode !== 1) return;
     for (const e of p.opps) {
@@ -1116,6 +1149,296 @@ module.exports = function activate(ctx) {
       if (res.won && h[0] + h[1] >= 3 && score(e.id, u.id) <= -20 && !d.rivalQueue.some((q) => q.pid === e.id)) d.rivalQueue.push({ pid: e.id, date: state.currentDate });
     }
     if (d.rivalQueue.length > 3) d.rivalQueue.splice(0, d.rivalQueue.length - 3);
+  }
+
+  // ------------------------------------------------------------------ parties: queue with a mate
+  //
+  // The user invites someone he knows: a team-mate of his club, a pro who follows him on Y, a ranked friend or an
+  // old party partner. He answers by what he thinks of the user, how he feels, the MMR between them and his own
+  // day (an official match). A yes is a party for the rest of the day (2v2, or 3v3 with a third from the queue).
+  // What it does, through the shared career: the relation both ways (the chemistry squad cards, wellbeing and the
+  // bots read), the mood after a game, the coach's week (team-mates grinding together), the timeline
+  // ("ranked:party"), Y posts by the mate, and a free agent partner the user can recommend to his club.
+
+  /** chemistry between the user and a player: the same formula as squad cards, wellbeing and bot-tuning */
+  const chemOf = (uid, pid) => Math.round(((score(pid, uid) + score(uid, pid)) / 2) * 10) / 10;
+  /** pros who follow the user on Y (the game's own list) */
+  function followerIds(state) {
+    const out = new Set();
+    for (const f of (state.social && Array.isArray(state.social.followedBy) && state.social.followedBy) || []) {
+      const k = f && String(f.key || "");
+      if (k[0] === "p" && /^\d+$/.test(k.slice(1))) out.add(Number(k.slice(1)));
+    }
+    return out;
+  }
+  /** an official match of this player's club today, not played yet */
+  function officialOf(state, p) {
+    if (!p || p.teamId == null || p.teamId < 0) return false;
+    return (state.fixtures || []).some((f) => f && !f.played && !f.rlcRanked && f.date === state.currentDate && (f.homeId === p.teamId || f.awayId === p.teamId));
+  }
+  /** the user's MMR in a mode (the start value before his first game) */
+  function userMmrIn(state, d, mode) {
+    const m = d.me.modes[mode];
+    if (m && m.mmr != null) return m.mmr;
+    return d.me.start && d.me.start[mode] != null ? d.me.start[mode] : suggestedStart(state, mode);
+  }
+  /** the invites of today (the count and who said no) */
+  function askedToday(state, d) {
+    if (!d.me.asked || d.me.asked.date !== state.currentDate) d.me.asked = { date: state.currentDate, n: 0, who: [] };
+    return d.me.asked;
+  }
+
+  /** who the user can invite for a mode, with why he knows them and how they stand today */
+  function partyCands(state, d, w, mode) {
+    const u = userOf(state);
+    if (!u) return [];
+    const mine = userMmrIn(state, d, mode);
+    const fans = followerIds(state);
+    const asked = askedToday(state, d);
+    const ids = new Map(); // pid -> { club, follows, friend, pal }
+    const add = (pid, k) => {
+      const id = Number(pid);
+      if (!Number.isFinite(id) || id === u.id) return;
+      const o = ids.get(id) || {};
+      o[k] = true;
+      ids.set(id, o);
+    };
+    if (u.teamId != null && u.teamId >= 0) for (const p of state.players) if (p && p.teamId === u.teamId) add(p.id, "club");
+    for (const id of fans) add(id, "follows");
+    for (const r of ctx.career.relations({ to: u.id })) if (/^\d+$/.test(r.from) && r.score >= 30) add(r.from, "friend");
+    for (const k of Object.keys(d.me.pals || {})) add(k, "pal");
+    for (const [k, rec] of Object.entries(d.me.duo || {})) if (k[0] === "p" && rec[0] + rec[1] >= 3 && score(Number(k.slice(1)), u.id) >= 10) add(k.slice(1), "pal");
+    const out = [];
+    for (const [id, why] of ids) {
+      const p = playerOf(state, id);
+      if (!isPro(state, p) || !w.pros[id]) continue;
+      const s = W.statsOf(w, "p" + id, mode);
+      const t = teamOf(state, p.teamId);
+      const c = ctx.career.peekCondition(p);
+      const gap = s ? Math.round(s.mmr - mine) : null;
+      const r = s ? R.rankOf(s.mmr, mode) : null;
+      const official = officialOf(state, p);
+      let status = "ok";
+      if (!s) status = "mode";
+      else if (Math.abs(gap) > W.PARTY.gap) status = "gap";
+      else if (asked.who.includes(id)) status = "asked";
+      else if (c.fatigue >= 80) status = "tired";
+      out.push({
+        id,
+        name: p.name,
+        org: t ? t.abbrev || t.name : null,
+        orgName: t ? t.name : null,
+        fa: p.teamId === -1,
+        club: !!why.club,
+        follows: !!why.follows || fans.has(id),
+        friend: !!why.friend,
+        pal: (d.me.pals || {})[id] || null,
+        mmr: s ? s.mmr : null,
+        tier: r ? r.i : -1,
+        div: r ? r.div : 0,
+        gap,
+        him: Math.round(score(id, u.id)),
+        chem: chemOf(u.id, id),
+        official,
+        followers: p.followers || 0,
+        status,
+      });
+    }
+    // team-mates first, then the closest friends
+    return out.sort((a, b) => Number(b.club) - Number(a.club) || b.chem - a.chem || b.followers - a.followers).slice(0, 40);
+  }
+
+  /** the party of today for the window */
+  function partyView(state, d) {
+    const pt = d.me.party;
+    const u = userOf(state);
+    if (!pt || !u) return null;
+    const p = playerOf(state, Number(pt.pid));
+    const t = p ? teamOf(state, p.teamId) : null;
+    return { id: Number(pt.pid), name: p ? p.name : "?", org: t ? t.abbrev || t.name : null, club: !!pt.club, g: pt.g || 0, w: pt.w || 0, l: pt.l || 0, chem: chemOf(u.id, Number(pt.pid)), chem0: Number(pt.chem0) || 0, since: pt.since };
+  }
+
+  function startParty(state, d, pid, how) {
+    const u = userOf(state);
+    const p = playerOf(state, pid);
+    if (!u || !p) return null;
+    d.me.party = { pid, since: state.currentDate, g: 0, w: 0, l: 0, run: 0, chem0: chemOf(u.id, pid), club: u.teamId != null && u.teamId >= 0 && p.teamId === u.teamId, how: how || "invite" };
+    d.me.invites = d.me.invites.filter((x) => x.pid !== pid);
+    const first = !(d.me.pals || {})[pid];
+    if (first) ctx.career.remember({ type: "ranked:party-first", text: `${u.name} queued ranked with ${p.name} for the first time`, players: [u.id, p.id], data: { club: d.me.party.club, how: d.me.party.how } });
+    ctx.log.info(`ranked: party with ${p.name} (${how || "invite"})`);
+    return d.me.party;
+  }
+
+  /**
+   * The party ends (why: "day" | "user" | "tired" | "done" | "tilt" | "match" | "gone"): the session goes to the
+   * timeline, a good one may get a post by the mate, a close friend at another org speaks of the user there.
+   */
+  function endParty(state, d, why) {
+    const pt = d.me.party;
+    d.me.party = null;
+    if (!pt) return null;
+    const u = userOf(state);
+    const p = playerOf(state, Number(pt.pid));
+    const g = pt.g || 0;
+    const out = { id: Number(pt.pid), name: p ? p.name : "?", g, w: pt.w || 0, l: pt.l || 0, why, chem: u ? chemOf(u.id, Number(pt.pid)) : 0, chem0: Number(pt.chem0) || 0 };
+    if (!u || !p || !g) return out;
+    const pal = (d.me.pals[pt.pid] = d.me.pals[pt.pid] || { g: 0, w: 0, l: 0, first: pt.since, last: pt.since, sessions: 0, best: 0 });
+    pal.sessions = (pal.sessions || 0) + 1;
+    pal.best = Math.max(pal.best || 0, out.w);
+    // leaving after one or two games on a loss: he notices (a small step; one evening never ends a friendship)
+    if (why === "user" && g <= 2 && pt.run > 0 && fxOn(state)) ctx.career.relate(p.id, u.id, -0.5, "ranked: left the party early");
+    ctx.career.remember({ type: "ranked:party", text: `${u.name} and ${p.name} queued ranked together: ${out.w}-${out.l}`, players: [u.id, p.id], teams: p.teamId >= 0 ? [p.teamId] : [], data: { w: out.w, l: out.l, g, why, chem0: out.chem0, chem: out.chem, club: !!pt.club } });
+    // the mate left (tired, a match tomorrow, a losing run ...): a notice; the day's end and the user's own leave need none
+    if (why !== "day" && why !== "user") note(state, d, "partyEnd", { pid: p.id, name: p.name, w: out.w, l: out.l, why });
+    if (!fxOn(state)) return out;
+    // a good evening: the mate posts about it (at most one ranked post a day), the ranked account spots a known duo
+    const good = out.w >= 4 && out.w > out.l;
+    if (good && d.postDay !== state.currentDate && d.yDay !== state.currentDate) {
+      const rand = ctx.career.rand(`ranked:party-post:${p.id}:${state.currentDate}`);
+      if (rand() < 0.55) {
+        d.postDay = state.currentDate;
+        const handleFor = league("handleFor") || ((n) => String(n).toLowerCase().replace(/[^a-z0-9_]/g, ""));
+        const mode = R.MODE_KEYS[pt.mode || 2] || "2v2";
+        const vars = { target: `@${handleFor(u.name)}`, w: out.w, l: out.l, mode };
+        if ((p.followers || 0) >= 15000 || rand() < 0.5) {
+          const list = X.T.partySession;
+          const t = list[Math.floor(rand() * list.length) % list.length];
+          proPost(state, p, { en: X.fill(t, "en", vars), de: X.fill(t, "de", vars) }, true, { family: "ranked", userWon: true });
+        } else mediaPost(state, tx(X.T.duoSpotted, { name: u.name, mate: p.name, w: out.w, l: out.l, mode }), u.id);
+      }
+    }
+    // a close friend at another org talks about the user there
+    if (good && out.chem >= 50 && p.teamId >= 0 && p.teamId !== u.teamId) ctx.career.relate(`club:${p.teamId}`, u.id, 1.5, `ranked: ${p.name} speaks well of him`);
+    return out;
+  }
+
+  /** after a game with the party mate: the session, the partner record, maybe he leaves */
+  function partyAfter(state, d, p, res, u) {
+    const pt = d.me.party;
+    if (!pt || Number(pt.pid) !== p.party) return null;
+    pt.g = (pt.g || 0) + 1;
+    pt.mode = p.mode;
+    if (res.won) {
+      pt.w = (pt.w || 0) + 1;
+      pt.run = 0;
+    } else {
+      pt.l = (pt.l || 0) + 1;
+      pt.run = (pt.run || 0) + 1;
+    }
+    const pal = (d.me.pals[pt.pid] = d.me.pals[pt.pid] || { g: 0, w: 0, l: 0, first: state.currentDate, last: state.currentDate, sessions: 0, best: 0 });
+    pal.g++;
+    if (res.won) pal.w++;
+    else pal.l++;
+    pal.last = state.currentDate;
+    if (pt.club) d.me.week.club = (d.me.week.club || 0) + 1;
+    const mate = playerOf(state, Number(pt.pid));
+    const info = { id: Number(pt.pid), name: mate ? mate.name : "?", g: pt.g, w: pt.w, l: pt.l, chem: chemOf(u.id, Number(pt.pid)), chem0: Number(pt.chem0) || 0, left: null };
+    if (setting("partyLeave", state) !== false && mate) {
+      const c = ctx.career.peekCondition(mate);
+      const rand = ctx.career.rand(`ranked:party-leave:${p.id}:${state.currentDate}`);
+      const why = W.partyLeaves({ n: pt.g, run: pt.run, him: score(mate.id, u.id), fatigue: c.fatigue, official: officialOf(state, mate) }, rand);
+      if (why) {
+        info.left = why;
+        endParty(state, d, why);
+      }
+    }
+    W.pruneUser(d.me);
+    return info;
+  }
+
+  /** the user invites someone (q: { pid, mode }): he answers right away */
+  function invite(state, q) {
+    if (!isPlayer(state)) return X.ERR("career");
+    if (setting("parties", state) === false) return X.ERR("partiesOff");
+    const d = data(state);
+    const w = world(state, d);
+    if (!d.me.start) return X.ERR("start");
+    if (d.pending) return X.ERR("queued");
+    if (d.me.party && d.me.party.since !== state.currentDate) endParty(state, d, "day");
+    if (d.me.party) return X.ERR("inParty");
+    const pid = Number(q && q.pid);
+    const mode = Number(q && q.mode) === 3 ? 3 : 2;
+    const c = partyCands(state, d, w, mode).find((x) => x.id === pid);
+    if (!c) return X.ERR("stranger");
+    const mate = playerOf(state, pid);
+    // he asked first: a yes
+    if (d.me.invites.some((x) => x.pid === pid)) {
+      startParty(state, d, pid, "invite");
+      return { ok: true, yes: true, name: mate.name, party: partyView(state, d) };
+    }
+    const asked = askedToday(state, d);
+    if (asked.who.includes(pid)) return X.ERR("asked");
+    if (asked.n >= W.PARTY.asksPerDay) return X.ERR("asks");
+    asked.n++;
+    const cond = ctx.career.peekCondition(mate);
+    const rand = ctx.career.rand(`ranked:party:${state.currentDate}:${pid}:${asked.n}`);
+    const a = W.partyAnswer({ him: c.him, club: c.club, follows: c.follows, fatigue: cond.fatigue, mind: cond.mind, gap: c.gap, official: c.official }, rand);
+    if (!a.yes) {
+      asked.who.push(pid);
+      return { ok: true, yes: false, why: a.why, name: mate.name, left: Math.max(0, W.PARTY.asksPerDay - asked.n) };
+    }
+    startParty(state, d, pid, "asked");
+    return { ok: true, yes: true, name: mate.name, party: partyView(state, d) };
+  }
+
+  /** the user leaves the party (not while a match of it is queued) */
+  function leaveParty(state) {
+    const d = data(state);
+    if (!d.me.party) return { ok: true };
+    if (d.pending && d.pending.party != null) return X.ERR("queued");
+    const out = endParty(state, d, "user");
+    return { ok: true, ended: out };
+  }
+
+  /**
+   * Recommend a party partner to the user's club (q: { pid }): a free agent the user played enough with and gets on
+   * with. The club looks at its roster and his level and decides; a yes signs him (the game's own transfer), a no
+   * still counts for something with him. Once a season per player.
+   */
+  function recommend(state, q) {
+    if (!isPlayer(state)) return X.ERR("career");
+    const d = data(state);
+    const u = userOf(state);
+    const club = u ? teamOf(state, u.teamId) : null;
+    if (!club) return X.ERR("noClub");
+    const p = playerOf(state, Number(q && q.pid));
+    if (!isPro(state, p)) return X.ERR("player");
+    const can = canRecommend(state, d, u, p);
+    if (!can.ok) return X.ERR(can.why);
+    d.me.recs[p.id] = state.season == null ? 1 : state.season;
+    const pal = d.me.pals[p.id];
+    const vars = { name: p.name, club: club.name, w: pal.w, l: pal.l };
+    const ratings = club.playerIds.map((id) => playerOf(state, id)).filter((x) => x && !x.retired).map((x) => Number(x.rating) || 0).sort((a, b) => b - a);
+    const bar = ratings.slice(0, 3).pop() || 0;
+    const room = club.playerIds.length < rosterMax();
+    const rating = Number(p.rating) || 60;
+    const rand = ctx.career.rand(`ranked:rec:${p.id}:${state.currentDate}`);
+    const chance = R.clamp(0.4 + (rating - bar) * 0.06 + chemOf(u.id, p.id) / 250, 0.05, 0.9);
+    if (!room || rand() >= chance) {
+      ctx.career.relate(p.id, u.id, 1, "ranked: he recommended me to his club");
+      ctx.career.mail({ title: tx(X.T.recNoTitle, vars), body: tx(room ? X.T.recNoLevel : X.T.recNoRoom, vars) }, state);
+      ctx.career.remember({ type: "ranked:recommend", text: `${u.name} recommended ${p.name} to ${club.name}: not now`, players: [u.id, p.id], teams: [club.id], data: { yes: false, room } });
+      return { ok: true, yes: false, why: room ? "level" : "room", name: p.name, club: club.name };
+    }
+    if (!sign(state, p, club, rand, "trial")) return X.ERR("game");
+    ctx.career.relate(p.id, u.id, 5, "ranked: he got me a contract");
+    ctx.career.relate(`coach:${club.id}`, u.id, 1, "ranked: found a player for the club");
+    ctx.career.mail({ title: tx(X.T.recYesTitle, vars), body: tx(X.T.recYesBody, vars) }, state);
+    ctx.career.news({ headline: tx(X.T.recYesTitle, vars), body: tx(X.T.recNews, vars), category: "transfer", teamId: club.id, playerId: p.id }, state);
+    ctx.career.remember({ type: "ranked:recommend", text: `${club.name} signed ${p.name} on ${u.name}'s word`, players: [u.id, p.id], teams: [club.id], data: { yes: true, w: pal.w, l: pal.l } });
+    note(state, d, "signed", { pid: p.id, name: p.name, club: club.name, mine: true });
+    return { ok: true, yes: true, name: p.name, club: club.name };
+  }
+  /** may the user recommend this player to his club? { ok, why } */
+  function canRecommend(state, d, u, p) {
+    if (!u || !p || u.teamId == null || u.teamId < 0) return { ok: false, why: "noClub" };
+    if (p.teamId !== -1) return { ok: false, why: "notFa" };
+    const pal = (d.me.pals || {})[p.id];
+    if (!pal || pal.g < 8) return { ok: false, why: "fewGames" };
+    if (chemOf(u.id, p.id) < 35) return { ok: false, why: "lowChem" };
+    if (d.me.recs[p.id] === (state.season == null ? 1 : state.season)) return { ok: false, why: "recDone" };
+    return { ok: true };
   }
 
   /** first GC, first SSL, Top 100, Top 10, #1 (once per season per mode, the ranks once ever) */
@@ -1229,7 +1552,9 @@ module.exports = function activate(ctx) {
         .filter((x) => x && !x.isUser && !x.retired)
         .sort((a, b) => (b.followers || 0) - (a.followers || 0))[0] || null;
     const opp = proOf(p.opps);
-    const mate = proOf(p.mates);
+    // the party mate speaks for the user's side when there is one
+    const pal = p.party != null ? playerOf(state, p.party) : null;
+    const mate = pal && !pal.retired ? pal : proOf(p.mates);
     const mm = W.userMode(d.me, p.mode);
     const rankUp = !!counted && out.rankAfter.i > out.rankBefore.i;
     const rank = rankUp ? { en: R.rankName(R.TIERS[out.rankAfter.i], "en"), de: R.rankName(R.TIERS[out.rankAfter.i], "de") } : null;
@@ -1245,6 +1570,7 @@ module.exports = function activate(ctx) {
       target: `@${handleFor(u.name)}`,
       opp: opp ? { pro: true, id: opp.id, name: opp.name, handle: handleFor(opp.name), followers: opp.followers || 0 } : null,
       mate: mate ? { pro: true, id: mate.id, name: mate.name, handle: handleFor(mate.name) } : null,
+      party: !!pal && mate === pal,
     };
     const post = P.pick(o, ctx.career.rand(`ranked:post:${p.id}:${today}`));
     if (!post) return null;
@@ -2031,6 +2357,9 @@ module.exports = function activate(ctx) {
       last: d.last && !d.last.seen ? d.last : null,
       log: d.me.log.slice(0, 12),
       invites: d.me.invites.map((x) => ({ ...x, name: (playerOf(state, x.pid) || {}).name || "?" })),
+      party: partyView(state, d),
+      parties: setting("parties", state) !== false,
+      asks: { left: Math.max(0, W.PARTY.asksPerDay - (d.me.asked && d.me.asked.date === state.currentDate ? d.me.asked.n : 0)), of: W.PARTY.asksPerDay },
       seasons: d.me.seasons.slice(0, 6),
       rewards: d.me.rewards.slice(0, 12),
       signings: d.orgs.log.slice(0, 5),
@@ -2147,6 +2476,20 @@ module.exports = function activate(ctx) {
         rel: u ? { him: Math.round(score(p.id, u.id)), me: Math.round(score(u.id, p.id)) } : null,
         fromRanked: p.rankedFrom != null,
       });
+      // parties: the record together, the chemistry, and what the user can do from here
+      if (u) {
+        const cand = partyCands(state, d, w, 2).find((x) => x.id === p.id) || null;
+        const rec = canRecommend(state, d, u, p);
+        Object.assign(out, {
+          pal: d.me.pals[p.id] || null,
+          chem: chemOf(u.id, p.id),
+          follows: followerIds(state).has(p.id),
+          club: u.teamId != null && u.teamId >= 0 && p.teamId === u.teamId,
+          inParty: !!(d.me.party && Number(d.me.party.pid) === p.id),
+          invite: setting("parties", state) !== false && cand && !d.me.party && !d.pending ? cand.status : null,
+          recommend: rec.ok ? "ok" : p.teamId === -1 && d.me.pals[p.id] ? rec.why : null,
+        });
+      }
     } else if (kind === "r") {
       const row = W.findRandom(w, Number(key.slice(1)));
       if (!row) {
@@ -2263,6 +2606,8 @@ module.exports = function activate(ctx) {
       return out;
     }
     out.games = d.me.today && d.me.today.date === state.currentDate ? d.me.today.games : 0;
+    const pv = partyView(state, d);
+    out.party = pv ? { name: pv.name, w: pv.w, l: pv.l } : null;
     for (const mode of R.MODES) {
       const m = d.me.modes[mode];
       if (!m || m.mmr == null) continue;
@@ -2392,6 +2737,20 @@ module.exports = function activate(ctx) {
     return saved(resolve(state, d, { ...res, how: "sim" }));
   });
   ctx.actions.register("trial", (q) => saved(trial(current(), q)));
+  ctx.actions.register(
+    "party",
+    (q) => {
+      const state = current();
+      if (!isPlayer(state)) return X.ERR("career");
+      const d = data(state);
+      const mode = Number(q && q.mode) === 3 ? 3 : 2;
+      return { ok: true, mode, list: partyCands(state, d, world(state, d), mode), party: partyView(state, d), asks: { left: Math.max(0, W.PARTY.asksPerDay - askedToday(state, d).n), of: W.PARTY.asksPerDay } };
+    },
+    READ
+  );
+  ctx.actions.register("partyInvite", (q) => saved(invite(current(), q)));
+  ctx.actions.register("partyLeave", () => saved(leaveParty(current())));
+  ctx.actions.register("recommend", (q) => saved(recommend(current(), q)));
   ctx.actions.register("realList", (q) => saved(realList(current(), q)));
   ctx.actions.register(
     "notes",
@@ -2441,6 +2800,31 @@ module.exports = function activate(ctx) {
         },
         null
       ),
+    /** the user's party of today: { id, name, g, w, l, chem, chem0, club } or null */
+    party: () =>
+      safe(
+        "service party",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state)) return null;
+          return partyView(state, data(state));
+        },
+        null
+      ),
+    /** the user's party partners: [{ id, g, w, l, sessions, last }], most games first */
+    pals: () =>
+      safe(
+        "service pals",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state)) return [];
+          const pals = data(state).me.pals || {};
+          return Object.entries(pals)
+            .map(([id, x]) => ({ id: Number(id), g: x.g, w: x.w, l: x.l, sessions: x.sessions || 0, last: x.last }))
+            .sort((a, b) => b.g - a.g);
+        },
+        []
+      ),
     /** the top of a ladder: [{ key, name, mmr }] */
     top: (mode, n) =>
       safe(
@@ -2466,6 +2850,6 @@ module.exports = function activate(ctx) {
       if (purgeTimer) clearTimeout(purgeTimer);
       uninstallLive();
     },
-    _internal: { data, world, daily, queue, resolve, view, leaderboard, profile, purge, playReal, finishLive, rlStatus, trial, trialsDay, orgsDay, compact, installLive, uninstallLive, isLive: () => !!liveOff },
+    _internal: { data, world, daily, queue, resolve, view, leaderboard, profile, purge, playReal, finishLive, rlStatus, trial, trialsDay, orgsDay, compact, installLive, uninstallLive, isLive: () => !!liveOff, partyCands, invite, endParty, recommend },
   };
 };

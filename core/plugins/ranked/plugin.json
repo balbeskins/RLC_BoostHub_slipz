@@ -1,7 +1,7 @@
 {
   "id": "ranked",
   "name": "Ranked",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": {
     "de": "Eine lebendige Ranked-Welt neben deiner Karriere: Jeder Profi und tausend unbekannte Grinder haben ein MMR in 1v1, 2v2 und 3v3, spielen jeden Tag weiter, steigen auf und fallen ab. Du spielst Ranked in Rocket League gegen Bots in der Stärke deiner Gegner, kletterst die Ranglisten hoch, und das wirkt auf Fans, Coach, Freundschaften und Angebote.",
     "en": "A living ranked world next to your career: every pro and a thousand unknown grinders have an MMR in 1v1, 2v2 and 3v3, keep playing every day, rise and fall. You play ranked in Rocket League against bots at your opponents' strength, climb the leaderboards, and it reaches your fans, your coach, your friendships and your offers."
@@ -34,6 +34,10 @@
     {
       "de": "Wirkt auf die Karriere: Follower und Fans, News und Y-Posts bei Meilensteinen, Coach, Ermüdung, Freundschaften mit Duo-Partnern, Rivalen, Interesse von Orgs",
       "en": "Reaches your career: followers and fans, news and Y posts at milestones, your coach, fatigue, friendships with duo partners, rivals, interest from orgs"
+    },
+    {
+      "de": "Party: Lade Teamkollegen, Profis, die dir auf Y folgen, und Ranked-Freunde ein und queue 2v2 oder 3v3 zusammen. Sie sagen ja oder nein, je nach Beziehung, Form und MMR. Zusammen spielen baut Chemie auf, die im Verein, bei den Bots und in der Sim zählt. Free Agents, mit denen du gut kannst, empfiehlst du deinem Verein",
+      "en": "Party: invite team-mates, pros who follow you on Y and ranked friends, and queue 2v2 or 3v3 together. They say yes or no by your relation, their form and the MMR. Playing together builds chemistry that counts in your club, for the bots and in the sim. Free agents you get on with, you recommend to your club"
     },
     {
       "de": "Content Creator der Szene tauchen ab und zu als Gegner auf, passend zu deinem MMR: Streamer, YouTuber, Neulinge; danach reagieren sie auf Y",
@@ -306,6 +310,30 @@
       "description": {
         "de": "Ab so vielen Spielen am Tag kostet jedes weitere doppelt Kraft und drückt auf den Kopf. Dein Coach merkt, wenn du zu oft drüber bist.",
         "en": "From this many games a day, each more costs double the energy and weighs on your head. Your coach notices when you go over too often."
+      }
+    },
+    {
+      "key": "parties",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Party: Mates einladen", "en": "Party: invite mates" },
+      "description": {
+        "de": "Lade Teamkollegen, Profis, die dir auf Y folgen, und Ranked-Freunde ein und queue 2v2 oder 3v3 mit ihnen. Zusammen spielen baut Chemie auf. Freunde fragen dich auch selbst.",
+        "en": "Invite team-mates, pros who follow you on Y and ranked friends, and queue 2v2 or 3v3 with them. Playing together builds chemistry. Friends also ask you themselves."
+      }
+    },
+    {
+      "key": "partyLeave",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Mates können die Party verlassen", "en": "Mates may leave the party" },
+      "description": {
+        "de": "Dein Mate hört auf, wenn er müde ist, heute noch ein offizielles Spiel hat oder nach einer Niederlagenserie keine Lust mehr hat. Aus: Er bleibt bis zum Ende des Tages.",
+        "en": "Your mate stops when he is tired, still has an official match today or has had enough after a losing run. Off: he stays until the end of the day."
       }
     },
     {

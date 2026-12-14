@@ -1013,11 +1013,11 @@ function grindCost(gamesToday, limit, opts = {}) {
   const base = opts.real ? 0.9 : 0.6;
   return { fatigue: Math.round(base * (over ? 2 : 1) * k * 10) / 10, mind: over ? -Math.round(0.6 * k * 10) / 10 : 0, over };
 }
-/** the mood after a game: a win lifts a little, a loss streak weighs */
-function moodAfter(won, streak, strength) {
+/** the mood after a game: a win lifts a little, a loss streak weighs; with a friend in the party a win is more fun and a loss weighs less */
+function moodAfter(won, streak, strength, friend) {
   const k = STRENGTH[strength] == null ? 1 : STRENGTH[strength];
-  if (won) return Math.round((streak >= 3 ? 0.6 : 0.3) * k * 10) / 10;
-  return Math.round((streak <= -3 ? -0.8 : -0.3) * k * 10) / 10;
+  if (won) return Math.round(((streak >= 3 ? 0.6 : 0.3) + (friend ? 0.2 : 0)) * k * 10) / 10;
+  return Math.round((streak <= -3 ? -0.8 : -0.3) * (friend ? 0.6 : 1) * k * 10) / 10;
 }
 /** ranked form from the last results (1 = win): { n, rate, label } */
 function form(results) {
@@ -1028,17 +1028,101 @@ function form(results) {
   return { n: list.length, rate: Math.round(rate * 100) / 100, label };
 }
 /** what the coach makes of a week of ranked: relation delta and why */
-function coachWeek({ games, overDays, rate, strength }) {
+function coachWeek({ games, overDays, rate, strength, clubGames }) {
   const k = STRENGTH[strength] == null ? 1 : STRENGTH[strength];
   if (overDays >= 3) return { d: -2 * k, why: "ranked: too much grind" };
-  if (games >= 10 && rate >= 0.6) return { d: 1.5 * k, why: "ranked: good form" };
-  if (games >= 10 && rate < 0.35) return { d: -0.5 * k, why: "ranked: poor form" };
-  return { d: 0, why: "" };
+  // ranked with team-mates of the club (a party): the coach likes the chemistry it builds
+  const team = (Number(clubGames) || 0) >= 5 ? 0.5 * k : 0;
+  if (games >= 10 && rate >= 0.6) return { d: 1.5 * k + team, why: team ? "ranked: good form, grinding with team-mates" : "ranked: good form" };
+  if (games >= 10 && rate < 0.35) return { d: -0.5 * k + team, why: team ? "ranked: poor form, but with team-mates" : "ranked: poor form" };
+  return team ? { d: team, why: "ranked: grinding with team-mates" } : { d: 0, why: "" };
 }
 /** a duo or trio game with a pro: what he thinks of the user afterwards */
 function mateRelation(won, closeGame) {
   if (won) return { toUser: closeGame ? 1.8 : 1.4, toMate: 1 };
   return { toUser: -0.6, toMate: -0.2 };
+}
+
+// ------------------------------------------------------------------ parties: queue together
+
+/**
+ * A party in ranked: the user invites a club mate, a pro who follows him on Y or a ranked friend, and they queue
+ * 2v2 or 3v3 together until one of them stops (the day ends, he is tired, a losing run). Games together build the
+ * relation both ways a little more than with a random mate (that relation is the chemistry every system reads:
+ * squad cards, wellbeing, the bots), the first games of a day the most: grinding all night is no shortcut.
+ */
+const PARTY = {
+  gap: 450, // the most MMR between the two in a mode (Rocket League keeps parties within a range too)
+  asksPerDay: 4, // invites the user can send in a day
+  fullGames: 4, // games together a day at the full step
+  tiredGames: 8, // after this many games together a day the step is small and he may call it a night
+  leaveLosses: 3, // a run of losses together: a mate who is not a close friend may leave
+  pals: 40, // partners kept in the user's record
+};
+
+/**
+ * Does he say yes to a party? o: { him (his view of the user), club (same club), follows (follows the user on Y),
+ * fatigue, mind (his condition), gap (MMR apart in the mode; null: he does not play it), official (he has an
+ * official match today) }. -> { yes, why, chance }. why: "yes" | "mode" | "gap" | "tired" | "match" | "rel" | "busy"
+ */
+function partyAnswer(o, rand) {
+  const r = typeof rand === "function" ? rand : Math.random;
+  const x = o || {};
+  const him = Number(x.him) || 0;
+  const fatigue = Number.isFinite(Number(x.fatigue)) ? Number(x.fatigue) : 20;
+  const mind = Number.isFinite(Number(x.mind)) ? Number(x.mind) : 70;
+  if (x.gap == null || !Number.isFinite(Number(x.gap))) return { yes: false, why: "mode", chance: 0 };
+  const gap = Math.abs(Number(x.gap));
+  if (gap > PARTY.gap) return { yes: false, why: "gap", chance: 0 };
+  if (fatigue >= 80) return { yes: false, why: "tired", chance: 0 };
+  if (him <= -30) return { yes: false, why: "rel", chance: 0.03 };
+  let c = 0.35 + (R.clamp(him, -30, 100) / 100) * 0.6;
+  if (x.club) c += 0.2;
+  if (x.follows) c += 0.1;
+  if (mind < 40) c -= 0.15;
+  if (fatigue >= 60) c -= 0.2;
+  if (x.official) c -= 0.25;
+  if (gap > 250) c -= 0.15;
+  const chance = Math.round(R.clamp(c, 0.05, 0.95) * 100) / 100;
+  if (r() < chance) return { yes: true, why: "yes", chance };
+  const why = x.official ? "match" : fatigue >= 60 ? "tired" : gap > 250 ? "gap" : him < 10 ? "rel" : "busy";
+  return { yes: false, why, chance };
+}
+
+/**
+ * A game with the party mate: the relation steps of mateRelation, a little more for the first games of a day,
+ * less once the night gets long; a loss weighs less between friends (chem >= 30). n: games together today.
+ */
+function partyRelation(won, closeGame, n, chem) {
+  const base = mateRelation(won, closeGame);
+  const k = won ? (n <= PARTY.fullGames ? 1.25 : n <= PARTY.tiredGames ? 0.6 : 0.25) : (Number(chem) || 0) >= 30 ? 0.6 : 1;
+  return { toUser: Math.round(base.toUser * k * 10) / 10, toMate: Math.round(base.toMate * k * 10) / 10 };
+}
+
+/**
+ * After a game: does the mate leave the party? o: { n (games together today), run (losses in a row together),
+ * him, fatigue, official }. -> null (he stays) | "tired" | "done" | "tilt" | "match"
+ */
+function partyLeaves(o, rand) {
+  const r = typeof rand === "function" ? rand : Math.random;
+  const x = o || {};
+  const n = Number(x.n) || 0;
+  const him = Number(x.him) || 0;
+  if ((Number(x.fatigue) || 0) >= 85) return "tired";
+  if (x.official && n >= 3) return "match";
+  if ((Number(x.run) || 0) >= PARTY.leaveLosses && him < 50 && r() < 0.4 + 0.1 * ((Number(x.run) || 0) - PARTY.leaveLosses)) return "tilt";
+  if (n >= PARTY.tiredGames + (him >= 50 ? 4 : 0) && r() < 0.5) return "done";
+  return null;
+}
+
+/**
+ * Chemistry in the quick sim: form points for a mate, the same shape as the bots get it in Rocket League
+ * (bot-tuning: nothing below 10, +-2.5 points at +-100).
+ */
+function chemForm(chem) {
+  const x = R.clamp((Number(chem) || 0) / 100, -1, 1);
+  const c = (Math.sign(x) * Math.max(0, Math.abs(x) - 0.1)) / 0.9;
+  return Math.round(c * 2.5 * 10) / 10;
 }
 
 // ------------------------------------------------------------------ the user's data
@@ -1049,7 +1133,7 @@ function newUser() {
     modes: {}, // mode -> { mmr, u, peak, w, l, placed, streak, sw, sl, hist: [1|0], seasonPeak }
     log: [], // the latest matches: { id, d, mode, won, score, delta, mmr, mates, opps, how }
     today: { date: null, games: 0, sims: 0, real: 0 },
-    week: { start: null, games: 0, wins: 0, overDays: 0 },
+    week: { start: null, games: 0, wins: 0, overDays: 0, club: 0 }, // club: games with a club mate in the party
     h2h: {}, // key -> [wins, losses]
     duo: {}, // key -> [wins, losses] (2s and 3s mates)
     flags: {}, // milestones reached: "top100:2" -> date, "tier:gc" -> date ...
@@ -1057,6 +1141,10 @@ function newUser() {
     rewards: [], // badges: { s, kind, mode, label }
     invites: [], // friends asking for 2s: { pid, until }
     passed: {}, // pros the user climbed past (per mode and season): "2:pid" -> date
+    party: null, // the party of today: { pid, since, g, w, l, run, chem0, club, why } (one mate, 2v2 and 3v3)
+    pals: {}, // party partners: pid -> { g, w, l, first, last, sessions, best (most wins in a session) }
+    asked: { date: null, n: 0, who: [] }, // the user's invites of a day (who said no stays out for the day)
+    recs: {}, // free agents the user recommended to his club: pid -> season
     seq: 0,
   };
 }
@@ -1087,6 +1175,11 @@ function pruneUser(u) {
   const passed = Object.keys(u.passed);
   if (passed.length > LIMITS.passed) for (const k of passed.slice(0, passed.length - LIMITS.passed)) delete u.passed[k];
   if (u.invites.length > LIMITS.invites) u.invites.length = LIMITS.invites;
+  const pals = Object.keys(u.pals || {});
+  if (pals.length > PARTY.pals) {
+    const keep = new Set(pals.sort((a, b) => (u.pals[b].g || 0) - (u.pals[a].g || 0)).slice(0, PARTY.pals));
+    for (const k of pals) if (!keep.has(k)) delete u.pals[k];
+  }
   return u;
 }
 
@@ -1225,6 +1318,11 @@ module.exports = {
   form,
   coachWeek,
   mateRelation,
+  PARTY,
+  partyAnswer,
+  partyRelation,
+  partyLeaves,
+  chemForm,
   newUser,
   userMode,
   pruneUser,

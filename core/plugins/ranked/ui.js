@@ -197,6 +197,20 @@ module.exports = function activate(ctx) {
     realEmpty: L("In diesem Text wurde keine Rangliste erkannt: Es braucht pro Zeile einen Namen und ein MMR.", "No leaderboard found in this text: every row needs a name and an MMR."),
     "ranked:off": L("Ranked ist in dieser Karriere aus.", "Ranked is off in this career."),
     locked: L("Ranked-Matches können nach dem Finden nicht abgebrochen werden.", "Ranked matches cannot be cancelled once found."),
+    party1: L("Mit einer Party geht nur 2v2 oder 3v3. Verlass die Party für 1v1.", "A party plays 2v2 or 3v3 only. Leave the party for 1v1."),
+    partyMode: L("Dein Mate spielt diesen Modus nicht.", "Your mate does not play this mode."),
+    partyGap: L("Ihr liegt in diesem Modus zu weit auseinander (mehr als 450 MMR).", "You are too far apart in this mode (more than 450 MMR)."),
+    partiesOff: L("Partys sind in den Einstellungen aus.", "Parties are off in the settings."),
+    queued: L("Erst das Spiel in der Queue fertig spielen.", "Finish the queued game first."),
+    inParty: L("Du bist schon in einer Party.", "You are in a party already."),
+    stranger: L("Ihn kennst du noch nicht gut genug für eine Einladung.", "You do not know him well enough to invite him yet."),
+    asked: L("Er hat heute schon abgesagt.", "He already said no today."),
+    asks: L("Für heute hast du genug Leute gefragt.", "You have asked enough people today."),
+    noClub: L("Dafür brauchst du einen Verein.", "You need a club for that."),
+    notFa: L("Empfehlen geht nur bei Free Agents.", "You can only recommend free agents."),
+    fewGames: L("Spielt erst mehr zusammen (8 Spiele).", "Play more together first (8 games)."),
+    lowChem: L("Eure Chemie reicht dafür noch nicht.", "Your chemistry is not there yet."),
+    recDone: L("Diese Saison hast du ihn schon empfohlen.", "You recommended him this season already."),
   };
   const errText = (code) => t(ERR[code] || L("Das ging nicht.", "That did not work.")) ;
   const REGION = { eu: "EU", na: "NA", sam: "SAM", mena: "MENA", oce: "OCE", apac: "APAC", ssa: "SSA" };
@@ -285,7 +299,8 @@ module.exports = function activate(ctx) {
       "div",
       { class: "rk-page" },
       dayBar(v),
-      v.invites.length ? invitesPanel(v) : null,
+      v.invites.length && !v.party ? invitesPanel(v) : null,
+      v.parties !== false ? partyPanel(v) : null,
       h("div", { class: "rk-modes" }, MODES.map((m) => modeCard(v, m))),
       h("div", { class: "rk-cols" }, logPanel(v), seasonsPanel(v))
     );
@@ -360,6 +375,145 @@ module.exports = function activate(ctx) {
     );
   }
 
+  // ------------------------------------------------------------------ party: queue with a mate
+
+  const PARTY_WHY = {
+    mode: L("Er spielt diesen Modus nicht.", "He does not play this mode."),
+    gap: L("Ihr liegt zu weit auseinander.", "You are too far apart."),
+    tired: L("Er ist zu müde.", "He is too tired."),
+    match: L("Er hat heute noch ein offizielles Spiel.", "He still has an official match today."),
+    rel: L("Er hat gerade keine Lust auf dich.", "He is not in the mood for you right now."),
+    busy: L("Er hat heute schon was vor.", "He has other plans today."),
+    asked: L("Hat heute schon abgesagt.", "Said no today."),
+    done: L("Er macht für heute Schluss.", "He calls it a night."),
+    tilt: L("Nach der Niederlagenserie hat er keine Lust mehr.", "After the losing run he has had enough."),
+    gone: L("Er ist nicht mehr da.", "He is gone."),
+  };
+  const chemLabel = (c) => {
+    const x = Number(c) || 0;
+    return t(x >= 50 ? L("eng", "close") : x >= 20 ? L("gut", "good") : x > -20 ? L("neutral", "neutral") : x > -50 ? L("angespannt", "tense") : L("kaputt", "broken"));
+  };
+  const chemChip = (c) => {
+    const x = Math.round(Number(c) || 0);
+    return h("span", { class: ["rlc-chip", "rk-chem", x >= 20 ? "good" : x <= -20 ? "bad" : ""] }, t(L("Chemie {n} · {w}", "Chemistry {n} · {w}"), { n: x > 0 ? `+${x}` : String(x), w: chemLabel(x) }));
+  };
+
+  function partyPanel(v) {
+    const p = v.party;
+    if (!p) {
+      return h(
+        "div",
+        { class: "rlc-card rk-party" },
+        h("div", { class: "rk-party-t" }, h("b", null, ctx.icon ? ctx.icon("users", 16) : null, t(L("Mit einem Mate queuen", "Queue with a mate"))), h("small", { class: "rk-faint" }, t(L("Teamkollegen, Profis, die dir auf Y folgen, und Ranked-Freunde. Zusammen spielen baut Chemie auf.", "Team-mates, pros who follow you on Y and ranked friends. Playing together builds chemistry.")))),
+        h("button", { class: "rlc-btn small gold", "data-focus-key": "ranked/party/open", disabled: !(v.asks && v.asks.left > 0), onclick: () => openInvite(2) }, t(L("Mate einladen", "Invite a mate"))),
+        v.asks ? h("small", { class: "rk-faint" }, t(L("{n} Einladungen übrig heute", "{n} invites left today"), { n: v.asks.left })) : null
+      );
+    }
+    const d = Math.round((p.chem || 0) - (p.chem0 || 0));
+    return h(
+      "div",
+      { class: "rlc-card rk-party on" },
+      h(
+        "div",
+        { class: "rk-party-t" },
+        h("b", null, ctx.icon ? ctx.icon("users", 16) : null, t(L("Party mit {name}", "Party with {name}"), { name: p.name })),
+        h("small", { class: "rk-faint" }, [p.org || t(L("Free Agent", "Free agent")), p.club ? t(L("dein Teamkollege", "your team-mate")) : null, p.g ? t(L("heute {w}-{l}", "today {w}-{l}"), { w: p.w, l: p.l }) : t(L("noch kein Spiel", "no game yet"))].filter(Boolean).join(" · "))
+      ),
+      h("div", { class: "rk-party-c" }, chemChip(p.chem), d ? h("span", { class: d > 0 ? "up" : "down" }, `${d > 0 ? "▲" : "▼"} ${Math.abs(d)} ${t(L("heute", "today"))}`) : null),
+      h("small", { class: "rk-faint" }, t(L("2v2 oder 3v3: Er queued mit dir. Die Party endet mit dem Tag.", "2v2 or 3v3: he queues with you. The party ends with the day."))),
+      h(
+        "button",
+        {
+          class: "rlc-btn small",
+          "data-focus-key": "ranked/party/leave",
+          onclick: async () => {
+            const r = await call("partyLeave");
+            if (r) refresh();
+          },
+        },
+        t(L("Party verlassen", "Leave the party"))
+      )
+    );
+  }
+
+  /** the list of people to invite, for 2v2 or 3v3 */
+  async function openInvite(mode) {
+    const r = await call("party", { mode });
+    if (!r) return;
+    let cur = r;
+    const o = ctx.ui.overlay({
+      kind: "wide",
+      kicker: L("Ranked-Party", "Ranked party"),
+      title: L("Wen lädst du ein?", "Who do you invite?"),
+      dismiss: true,
+      render: (body) => {
+        const draw = () => {
+          body.textContent = "";
+          body.append(invitePage(cur, async (pid) => {
+            const a = await call("partyInvite", { pid, mode: cur.mode });
+            if (!a) return;
+            if (a.yes) {
+              ctx.ui.toast(t(L("{name} ist dabei. Ab in die Queue!", "{name} is in. Off to the queue!"), { name: a.name }));
+              o.close(null);
+              refresh();
+              return;
+            }
+            ctx.ui.toast(`${t(L("{name} sagt ab.", "{name} says no."), { name: a.name })} ${t(PARTY_WHY[a.why] || PARTY_WHY.busy)}`, "error");
+            const next = await call("party", { mode: cur.mode }, true);
+            if (next) {
+              cur = next;
+              draw();
+            }
+          }, async (m) => {
+            const next = await call("party", { mode: m }, true);
+            if (next) {
+              cur = next;
+              draw();
+            }
+          }));
+        };
+        draw();
+      },
+    });
+  }
+  function invitePage(r, ask, switchMode) {
+    const groups = [
+      [L("Dein Team", "Your team"), (x) => x.club],
+      [L("Folgen dir auf Y", "Follow you on Y"), (x) => !x.club && x.follows],
+      [L("Ranked-Freunde und Partner", "Ranked friends and partners"), (x) => !x.club && !x.follows],
+    ];
+    const row = (x) => {
+      const why = [x.club ? t(L("Teamkollege", "Team-mate")) : null, x.follows ? t(L("folgt dir", "follows you")) : null, x.friend ? t(L("Freund", "friend")) : null, x.pal ? t(L("zusammen {w}-{l}", "together {w}-{l}"), { w: x.pal.w, l: x.pal.l }) : null].filter(Boolean);
+      const gap = x.gap == null ? null : x.gap === 0 ? "±0" : x.gap > 0 ? `+${x.gap}` : `−${Math.abs(x.gap)}`;
+      const ok = x.status === "ok";
+      return h(
+        "div",
+        { class: ["rk-pi", ok ? "" : "off"] },
+        emblem(x.tier, 40),
+        h("div", { class: "rk-pi-t" }, h("b", null, x.name), h("small", { class: "rk-faint" }, [x.org || t(L("Free Agent", "Free agent")), ...why].join(" · "))),
+        h("div", { class: "rk-pi-s" }, x.mmr != null ? h("span", null, `${fmt(x.mmr)} MMR`, gap ? h("small", { class: "rk-faint" }, ` (${gap})`) : null) : null, chemChip(x.chem), x.official && ok ? h("small", { class: "rk-faint" }, t(L("hat heute ein Spiel", "has a match today"))) : null),
+        ok
+          ? h("button", { class: "rlc-btn small gold", "data-focus-key": `ranked/party/ask/${x.id}`, disabled: !(r.asks && r.asks.left > 0), onclick: () => ask(x.id) }, t(L("Einladen", "Invite")))
+          : h("small", { class: "rk-pi-why" }, t(PARTY_WHY[x.status] || PARTY_WHY.busy))
+      );
+    };
+    const parts = groups
+      .map(([title, f]) => [title, r.list.filter(f)])
+      .filter(([, list]) => list.length)
+      .map(([title, list]) => h("div", { class: "rk-pi-g" }, h("div", { class: "rk-kicker" }, t(title)), list.map(row)));
+    return h(
+      "div",
+      { class: "rk-pinv" },
+      h(
+        "div",
+        { class: "rk-pinv-h" },
+        h("div", { class: "rk-chips" }, [2, 3].map((m) => h("button", { class: ["rlc-btn", "small", r.mode === m ? "gold" : ""], "data-focus-key": `ranked/party/mode/${m}`, onclick: () => r.mode !== m && switchMode(m) }, MODE[m]))),
+        h("small", { class: "rk-faint" }, t(L("{n} Einladungen übrig heute. Wer absagt, fragst du morgen wieder.", "{n} invites left today. Who says no, you ask again tomorrow."), { n: r.asks ? r.asks.left : 0 }))
+      ),
+      parts.length ? parts : h("p", { class: "rk-note" }, t(L("Noch niemand. Spiel mit Profis im Ranked, bau dir Follower auf Y auf oder spiel mit deinem Team: dann kannst du sie einladen.", "Nobody yet. Play ranked with pros, grow your followers on Y or play with your team: then you can invite them.")))
+    );
+  }
+
   function modeCard(v, mode) {
     const m = v.modes[mode] || {};
     const placed = m.placement && m.placement.done;
@@ -367,6 +521,8 @@ module.exports = function activate(ctx) {
     const toNext = placed && m.next != null && m.lo != null ? Math.max(0, Math.min(1, (m.mmr - m.lo) / Math.max(1, m.next - m.lo))) : 0;
     const rl = (v.rl && v.rl[mode]) || { ok: false, why: "game" };
     const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
+    // in a party 1v1 is closed (like the game: a party queues the team modes)
+    const solo = !!v.party && mode === 1;
     // the mode's picture (subject in the middle and right) under a dark veil: the emblem and the text stay readable
     const bg = artBg(`ranked/mode-${MODE[mode]}.jpg`, "radial-gradient(ellipse 70% 60% at 50% 32%, rgba(10,12,16,.35), rgba(10,12,16,.7) 70%), linear-gradient(180deg, rgba(10,12,16,.25) 0%, rgba(10,12,16,.72) 48%, rgba(10,12,16,.94) 100%)");
     return h(
@@ -391,9 +547,9 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "rk-mode-go" },
-        h("button", { class: "rlc-btn gold", "data-focus-key": `ranked/queue/${mode}`, disabled: !rl.ok, onclick: () => queue(mode, null, "rl") }, ctx.icon ? ctx.icon("play", 16) : null, t(L("Suchen", "Queue"))),
-        h("button", { class: "rlc-btn small rk-mode-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0, onclick: () => queue(mode, null, "sim") }, ctx.icon ? ctx.icon("forward", 14) : null, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
-        !rl.ok ? h("small", { class: "rk-mode-why" }, errText(rl.why)) : null
+        h("button", { class: "rlc-btn gold", "data-focus-key": `ranked/queue/${mode}`, disabled: !rl.ok || solo, onclick: () => queue(mode, null, "rl") }, ctx.icon ? ctx.icon(v.party && !solo ? "users" : "play", 16) : null, v.party && !solo ? t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name }) : t(L("Suchen", "Queue"))),
+        h("button", { class: "rlc-btn small rk-mode-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, ctx.icon ? ctx.icon("forward", 14) : null, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
+        solo ? h("small", { class: "rk-mode-why" }, errText("party1")) : !rl.ok ? h("small", { class: "rk-mode-why" }, errText(rl.why)) : null
       )
     );
   }
@@ -601,7 +757,9 @@ module.exports = function activate(ctx) {
       regionOf(e) ? h("i", null, regionOf(e)) : null,
       h("i", { class: e.org ? "org" : "fa" }, orgOf(e)),
       e.kind === "p" && e.age ? h("i", null, t(L("{n} Jahre", "{n} yrs"), { n: e.age })) : null,
-      e.kind === "c" && e.creator && e.creator.followers ? h("i", null, t(L("{n} Follower", "{n} followers"), { n: shortCount(e.creator.followers) })) : null
+      e.kind === "c" && e.creator && e.creator.followers ? h("i", null, t(L("{n} Follower", "{n} followers"), { n: shortCount(e.creator.followers) })) : null,
+      e.party ? h("i", { class: "party" }, t(L("Party", "Party"))) : null,
+      role === "mate" && e.chem != null && Math.abs(e.chem) >= 10 ? h("i", { class: e.chem > 0 ? "chem up" : "chem down" }, t(L("Chemie {n}", "Chemistry {n}"), { n: e.chem > 0 ? `+${Math.round(e.chem)}` : Math.round(e.chem) })) : null
     );
     let extra = null;
     if (role === "me" && Array.isArray(e.hist) && e.hist.length) extra = h("div", { class: "rk-pb-x" }, h("span", null, t(L("Form", "Form"))), h("span", { class: "rk-pb-form" }, e.hist.slice(0, 5).map((x) => h("i", { class: x ? "w" : "l" }))));
@@ -1065,6 +1223,18 @@ module.exports = function activate(ctx) {
   const frac = (mmr, lo, hi) => (hi == null || lo == null || hi <= lo ? 1 : Math.max(0, Math.min(1, (mmr - lo) / (hi - lo))));
 
   /** "nory hat aufgegeben" / "Gegner haben aufgegeben (2/2)" */
+  /** the result's party line: the record of the day, the chemistry, and whether he stays */
+  function partyLine(x) {
+    const d = Math.round((x.chem || 0) - (x.chem0 || 0));
+    return h(
+      "div",
+      { class: "rk-rs-party" },
+      h("span", null, t(L("Party mit {name}: heute {w}-{l}", "Party with {name}: today {w}-{l}"), { name: x.name, w: x.w, l: x.l })),
+      chemChip(x.chem),
+      d ? h("span", { class: d > 0 ? "up" : "down" }, `${d > 0 ? "▲" : "▼"} ${Math.abs(d)}`) : null,
+      x.left ? h("span", { class: "rlc-chip warn" }, `${t(L("{name} verlässt die Party.", "{name} leaves the party."), { name: x.name })} ${t(PARTY_WHY[x.left] || PARTY_WHY.done)}`) : null
+    );
+  }
   function forfeitText(r) {
     const f = r.forfeit || {};
     if (f.mine) return L("Du hast aufgegeben", "You forfeited");
@@ -1149,6 +1319,7 @@ module.exports = function activate(ctx) {
       r.placed && r.pos ? h("div", { class: "rk-rs-fact" }, t(L("Weltweit {p}", "Worldwide {p}"), { p: pos(r.pos) }), r.posBefore && r.posBefore !== r.pos ? h("span", { class: r.pos < r.posBefore ? "up" : "down" }, ` ${r.pos < r.posBefore ? "▲" : "▼"} ${fmt(Math.abs(r.posBefore - r.pos))}`) : null) : null,
       r.streak && Math.abs(r.streak) >= 2 ? h("div", { class: "rk-rs-fact" }, r.streak > 0 ? many(r.streak, L("{n} Sieg in Folge", "{n} win in a row"), L("{n} Siege in Folge", "{n} wins in a row")) : many(-r.streak, L("{n} Niederlage in Folge", "{n} loss in a row"), L("{n} Niederlagen in Folge", "{n} losses in a row"))) : null,
       (r.milestones || []).length ? h("div", { class: "rk-res-miles" }, r.milestones.map((m) => h("span", { class: "rlc-chip gold" }, mileLabel(m)))) : null,
+      r.party ? partyLine(r.party) : null,
       r.effects && (r.effects.fatigue || r.effects.followers)
         ? h(
             "div",
@@ -1450,13 +1621,16 @@ module.exports = function activate(ctx) {
                 );
               })
             ),
-            p.h2h || p.duo || p.rel
+            p.h2h || p.duo || p.rel || p.pal
               ? h(
                   "div",
                   { class: "rk-prof-you" },
                   p.h2h ? h("span", null, t(L("Gegen dich: {w}-{l}", "Against you: {w}-{l}"), { w: p.h2h[0], l: p.h2h[1] })) : null,
                   p.duo ? h("span", null, t(L("Mit dir: {w}-{l}", "With you: {w}-{l}"), { w: p.duo[0], l: p.duo[1] })) : null,
-                  p.rel ? h("span", null, t(L("Beziehung {a} / {b}", "Relation {a} / {b}"), { a: p.rel.me, b: p.rel.him })) : null
+                  p.rel ? h("span", null, t(L("Beziehung {a} / {b}", "Relation {a} / {b}"), { a: p.rel.me, b: p.rel.him })) : null,
+                  p.chem != null && (p.pal || p.club || Math.abs(p.chem) >= 5) ? chemChip(p.chem) : null,
+                  p.pal ? h("span", null, t(p.pal.sessions === 1 ? L("Party: {w}-{l} in {s} Session", "Party: {w}-{l} in {s} session") : L("Party: {w}-{l} in {s} Sessions", "Party: {w}-{l} in {s} sessions"), { w: p.pal.w, l: p.pal.l, s: p.pal.sessions || 1 })) : null,
+                  p.follows ? h("span", { class: "rk-faint" }, t(L("folgt dir auf Y", "follows you on Y"))) : null
                 )
               : null,
             (p.hall || []).length
@@ -1499,6 +1673,55 @@ module.exports = function activate(ctx) {
               t(L("Zum Probetraining einladen", "Invite to a trial"))
             )
       );
+    }
+    // parties (player career): invite him, or recommend a free agent partner to your club
+    if (p.kind === "p" && p.career === "player") {
+      if (p.inParty) out.push(h("span", { class: "rlc-chip gold" }, t(L("In deiner Party", "In your party"))));
+      else if (p.invite === "ok")
+        out.push(
+          h(
+            "button",
+            {
+              class: "rlc-btn small gold",
+              "data-focus-key": "ranked/prof/party",
+              onclick: async () => {
+                const a = await call("partyInvite", { pid: p.id, mode: 2 });
+                if (!a) return;
+                if (a.yes) {
+                  ctx.ui.toast(t(L("{name} ist dabei. Ab in die Queue!", "{name} is in. Off to the queue!"), { name: a.name }));
+                  close();
+                  ctx.ui.select(TAB_PLAY);
+                  refresh();
+                } else {
+                  ctx.ui.toast(`${t(L("{name} sagt ab.", "{name} says no."), { name: a.name })} ${t(PARTY_WHY[a.why] || PARTY_WHY.busy)}`, "error");
+                  close();
+                }
+              },
+            },
+            ctx.icon ? ctx.icon("users", 14) : null,
+            t(L("Zur Party einladen", "Invite to a party"))
+          )
+        );
+      else if (p.invite) out.push(h("small", { class: "rk-faint" }, t(PARTY_WHY[p.invite] || PARTY_WHY.busy)));
+      if (p.recommend === "ok")
+        out.push(
+          h(
+            "button",
+            {
+              class: "rlc-btn small",
+              "data-focus-key": "ranked/prof/recommend",
+              onclick: async () => {
+                const a = await call("recommend", { pid: p.id });
+                if (!a) return;
+                ctx.ui.toast(a.yes ? t(L("{club} holt {name}!", "{club} sign {name}!"), { club: a.club, name: a.name }) : t(L("{club} verzichtet vorerst. Die Antwort ist in deinem Postfach.", "{club} pass for now. The answer is in your inbox."), { club: a.club }), a.yes ? undefined : "error");
+                close();
+                refresh();
+              },
+            },
+            t(L("Deinem Verein empfehlen", "Recommend to your club"))
+          )
+        );
+      else if (p.recommend) out.push(h("small", { class: "rk-faint" }, t(L("Empfehlen: {why}", "Recommend: {why}"), { why: errText(p.recommend) })));
     }
     return out.length ? h("div", { class: "rk-actions" }, out) : null;
   }
@@ -1578,6 +1801,7 @@ module.exports = function activate(ctx) {
             })
           ),
           c.games ? h("div", { class: "rk-faint" }, t(c.games === 1 ? L("{n} Spiel heute (Grenze {l})", "{n} game today (limit {l})") : L("{n} Spiele heute (Grenze {l})", "{n} games today (limit {l})"), { n: c.games, l: c.limit })) : null,
+          c.party ? h("div", { class: "rk-faint" }, t(L("In der Party mit {name} · heute {w}-{l}", "In a party with {name} · today {w}-{l}"), { name: c.party.name, w: c.party.w, l: c.party.l })) : null,
           h(
             "div",
             { class: "rk-actions" },
@@ -1667,6 +1891,7 @@ module.exports = function activate(ctx) {
     signed: { title: L("{name} unterschreibt bei {club}", "{name} signs with {club}"), text: L("Von der Ranked-Rangliste zu den Profis.", "From the ranked ladder to the pros."), action: L("Ranglisten", "Leaderboards"), tab: TAB_BOARDS },
     creator: { title: L("{name} war im Gegnerteam", "{name} was on the other team"), text: L("Ein Content Creator der Szene. Mal sehen, ob das auf Y landet.", "A content creator of the scene. Let's see if it ends up on Y."), action: L("Ansehen", "View"), tab: TAB_PLAY },
     passed: { title: L("Du hast {name} überholt", "You passed {name}"), text: L("Auf der {m}-Rangliste stehst du jetzt vor ihm.", "On the {m} ladder you are ahead of him now."), action: L("Ranglisten", "Leaderboards"), tab: TAB_BOARDS },
+    partyEnd: { title: L("{name} verlässt die Party", "{name} leaves the party"), text: L("{why} Heute zusammen: {w}-{l}.", "{why} Together today: {w}-{l}."), action: L("Ansehen", "View"), tab: TAB_PLAY },
     season: { title: L("Ranked-Saison {s} vorbei", "Ranked season {s} over"), text: L("Soft Reset: neue Platzierungsspiele. Deine Belohnungen sind im Verlauf.", "Soft reset: new placement matches. Your rewards are in the history."), action: L("Ansehen", "View"), tab: TAB_PLAY },
   };
   const shown = new Set();
@@ -1678,7 +1903,7 @@ module.exports = function activate(ctx) {
     for (const n of fresh.slice(-2)) {
       const def = NOTE[n.kind];
       if (!def) continue;
-      const vars = { name: n.name || "?", club: n.club || "", m: MODE[n.mode] || "", s: n.s || "" };
+      const vars = { name: n.name || "?", club: n.club || "", m: MODE[n.mode] || "", s: n.s || "", w: n.w || 0, l: n.l || 0, why: n.why ? t(PARTY_WHY[n.why] || PARTY_WHY.done) : "" };
       const text = n.kind === "milestone" ? (n.items || []).map(mileLabel).join(" · ") : t(def.text, vars);
       ctx.ui.notify({ kicker: L("Ranked", "Ranked"), icon: ctx.icon ? ctx.icon("medal", 16) : null, title: t(def.title, vars), text, action: { label: def.action, run: () => ctx.ui.select(def.tab) } });
     }
@@ -1745,6 +1970,26 @@ const CSS = `
 .rk-badge { padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--rlc-line); font-size: 12px; }
 .rk-badge.no1, .rk-badge.top10, .rk-badge.top100 { border-color: rgba(229,180,83,.5); color: var(--rlc-gold); }
 .rk-invites .rk-inv { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rk-party { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.rk-party.on { border-color: rgba(243,207,107,.45); }
+.rk-party-t { display: grid; gap: 2px; flex: 1 1 280px; }
+.rk-party-t b { display: inline-flex; gap: 8px; align-items: center; font-size: 16px; }
+.rk-party-c { display: inline-flex; gap: 10px; align-items: center; }
+.rk-chem.good { color: #8fe6a0; }
+.rk-chem.bad { color: #ff8a80; }
+.rk-pinv { display: grid; gap: 16px; }
+.rk-pinv-h { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.rk-chips { display: inline-flex; gap: 8px; }
+.rk-pi-g { display: grid; gap: 8px; }
+.rk-pi { display: grid; grid-template-columns: 44px 1fr auto auto; gap: 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--rlc-line); border-radius: 12px; background: rgba(255,255,255,.02); }
+.rk-pi.off { opacity: .6; }
+.rk-pi-t { display: grid; gap: 2px; min-width: 0; }
+.rk-pi-s { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.rk-pi-why { color: var(--rlc-text-faint); max-width: 200px; text-align: right; }
+.rk-pb-tags i.party { color: var(--rlc-gold); border-color: rgba(243,207,107,.5); }
+.rk-pb-tags i.chem.up { color: #8fe6a0; }
+.rk-pb-tags i.chem.down { color: #ff8a80; }
+.rk-rs-party { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: center; font-size: 14px; }
 .rk-inv span { display: inline-flex; gap: 8px; align-items: center; }
 .rk-start { display: grid; gap: 8px; max-width: 640px; }
 .rk-start h2 { margin: 0; }

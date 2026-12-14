@@ -9,6 +9,15 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Ranked party: queue with your mates** 👥 *(built, tests pass incl. the window; not seen in the hub or played in Rocket League yet)*
+- New on the ranked screen: **Invite a mate**. The list has your **team-mates**, **pros who follow you on Y**, **ranked friends** and **old partners**, each with MMR, the gap to yours and your **chemistry**. Four invites a day; they say yes or no by your relationship, their fatigue and mood, the MMR gap (450 at most) and whether they still have an official match today.
+- A yes is a **party for the day**: "Queue" becomes "Queue with <name>" in 2v2 and 3v3 (3v3 with a third from the queue), 1v1 is closed until you leave. The match screen marks him *Party* with your chemistry; the result shows the party's record of the day and how the chemistry moved.
+- **Chemistry:** games together move the relationship both ways a little more than with a random mate, the first four of a day the most, late games much less; between friends a loss weighs less. The **quick sim** now plays a pro mate with his chemistry too, the same way bot-tuning does for his bot in Rocket League.
+- **Everything connects:** a friend in the party makes a win more fun and a loss lighter (mood); the **coach** likes five or more games a week with team-mates; your mate posts about a good session on **Y** and the ranked account spots known duos; a close friend at another org speaks well of you there; every session goes into the career's **memory** (`ranked:party`, `ranked:party-first`); the "ranked" service has `party()` and `pals()` for other plugins.
+- Your mate **leaves** when he is tired, still has a match today or has had enough after a losing run; leaving him after one or two games on a loss costs a little. Friends who **invite you** now include team-mates and pros who follow you; taking their invite starts a party.
+- **Recommend to your club:** a free agent you played 8+ games with and have 35+ chemistry with can be recommended from his profile, once a season. Your club decides by its roster and his level: a yes signs him (the game's own transfer), a no comes by mail and still counts with him.
+- New settings (Plugins → Ranked → Playing): **Party: invite mates** and **Mates may leave the party**.
+
 **Only Rocket League's own scoreboard** *(built, tests and self test passed; not checked in game yet)*
 - With **Scoreboard in the match** on *Game default*, RL Career's own score line still showed at the top: only our board was left out. *Game default (only Rocket League's own)* now turns RL Career's score line off too. New option **RL Career's score line** for anyone who wants to keep it (Plugins → Auto-Presets).
 - For plugin developers: the BakkesMod plugin's `board` command has a new field `hubLine`.

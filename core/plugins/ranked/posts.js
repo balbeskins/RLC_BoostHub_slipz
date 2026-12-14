@@ -9,7 +9,7 @@
  * Texts: { en, de }; German with "ss", never the sharp s.
  */
 
-const RATE = { base: 0.05, pro: 0.11, famous: 0.05, rankUp: 0.22, blowout: 0.03, ot: 0.04, streak: 0.05, forfeit: 0.06, max: 0.42 };
+const RATE = { base: 0.05, pro: 0.11, famous: 0.05, rankUp: 0.22, blowout: 0.03, ot: 0.04, streak: 0.05, forfeit: 0.06, party: 0.06, max: 0.42 };
 
 /** "big" (3+ goals), "close" (one goal or overtime), "clear" (the rest) */
 function marginOf(score, ot) {
@@ -22,7 +22,7 @@ function marginOf(score, ot) {
 
 /**
  * How likely a post is after this game.
- * o: { mode, won, score, ot, rankUp, streak, opp: { pro, followers } | null }
+ * o: { mode, won, score, ot, rankUp, streak, opp: { pro, followers } | null, party (the mate is the user's party) }
  */
 function chanceOf(o) {
   const x = o || {};
@@ -35,6 +35,7 @@ function chanceOf(o) {
   if (x.ot) c += RATE.ot;
   if (x.won && (Number(x.streak) || 0) >= 5) c += RATE.streak;
   if (x.won && x.forfeit) c += RATE.forfeit;
+  if (x.party && x.mate && x.mate.pro && Number(x.mode) > 1) c += RATE.party;
   return Math.min(RATE.max, c);
 }
 
@@ -267,7 +268,8 @@ function write(o, rand) {
   const famous = !!(opp && o.won && (Number(opp.followers) || 0) >= 50000);
   const voices = [];
   if (opp) voices.push(["opp", 3]);
-  if (mate) voices.push(["mate", 1.5]);
+  // a party mate talks about the game more often than a mate from the queue
+  if (mate) voices.push(["mate", o.party ? 3 : 1.5]);
   voices.push(["fan", opp ? 1.5 : 2.5]);
   if (o.rankUp || famous) voices.push(["media", 1.2]);
   const total = voices.reduce((a, v) => a + v[1], 0);
