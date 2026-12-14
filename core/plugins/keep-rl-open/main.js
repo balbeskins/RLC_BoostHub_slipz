@@ -138,6 +138,33 @@ module.exports = function activate(ctx) {
     ctx.log.warn("closeGameAfterSeries not found in this game version: Rocket League still closes after a series");
   }
 
+  // ---- the next match with another team size: a fresh start ----
+  // An open Rocket League with RLBot running keeps the match it has: after a 3v3 series the next 2v2 or 1v1 (a ranked
+  // game) would load into the old 3v3 lobby with the club's players (the loading screen already showing the new
+  // match). So when the team size changes we close Rocket League and RLBot first, the way the game would have after
+  // the series, and the game starts them again for the new match.
+  let lastSize = null;
+  if (mainFn("playMatchRlbot")) {
+    ctx.hooks.around("main:playMatchRlbot", async (/** @type {Function} */ next, /** @type {any[]} */ ...args) => {
+      const size = module.exports.sizeOf(ctx.game.get("league", "teamSizeOf"), args[1]);
+      const was = lastSize;
+      lastSize = size;
+      if (was != null && size != null && size !== was && setting("enabled") && module.exports.rlRunning()) {
+        ctx.log.info(`next match is ${size}v${size} after ${was}v${was}: Rocket League and RLBot restart for it`);
+        const status = mainFn("sendStatus");
+        try {
+          if (status) status("starting", size === 1 ? "Restarting Rocket League for a 1v1..." : `Restarting Rocket League for a ${size}v${size}...`, "arena");
+        } catch (e) {
+          /* only a status line */
+        }
+        await module.exports.closeRocketLeague();
+      }
+      return next(...args);
+    });
+  } else {
+    ctx.log.warn("playMatchRlbot not found in this game version: a new team size may load into the open match");
+  }
+
   // ---- back to the hub after a series ----
   /** @type {any[]} */
   const hubTimers = [];
@@ -492,6 +519,41 @@ function keepPosters(boardsMod, opts) {
   };
 }
 
+/** the team size of a fixture, by the game's own teamSizeOf (null when unknown) */
+function sizeOf(/** @type {any} */ teamSizeOf, /** @type {any} */ fixture) {
+  if (!fixture || typeof fixture !== "object") return null;
+  try {
+    const n = typeof teamSizeOf === "function" ? Number(teamSizeOf(fixture)) : Number(fixture.teamSize) || 3;
+    return [1, 2, 3].includes(n) ? n : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Close Rocket League and the RLBot server and wait until they are gone (at most 15 s).
+ * Never inside a test run: the node test runner (NODE_TEST_CONTEXT) or a test's forced answer (RLC_KEEP_RL_RUNNING)
+ * only counts the close (closeCount), so a test can never end the game someone is playing on the same PC.
+ */
+async function closeRocketLeague() {
+  if (process.env.NODE_TEST_CONTEXT || process.env.RLC_KEEP_RL_RUNNING != null) {
+    module.exports.closeCount = (module.exports.closeCount || 0) + 1;
+    return;
+  }
+  if (process.platform !== "win32") return;
+  const cp = require("child_process");
+  for (const exe of ["RocketLeague.exe", "RLBotServer.exe"]) {
+    try {
+      cp.execFileSync("taskkill", ["/IM", exe, "/F"], { windowsHide: true, timeout: 5000, stdio: "ignore" });
+    } catch (e) {
+      /* not running */
+    }
+  }
+  for (let i = 0; i < 30 && module.exports.rlRunning(); i++) await new Promise((r) => setTimeout(r, 500));
+  // a moment for Steam / Epic to see the game is gone
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
 /** is Rocket League running (Windows; asked right now, so the answer is the moment's); the tests set the answer */
 function rlRunning() {
   const forced = process.env.RLC_KEEP_RL_RUNNING;
@@ -588,6 +650,8 @@ function focusBy(find, done, check = []) {
 }
 
 module.exports.wrapWatchGame = wrapWatchGame;
+module.exports.sizeOf = sizeOf;
+module.exports.closeRocketLeague = closeRocketLeague;
 module.exports.focusRocketLeague = focusRocketLeague;
 module.exports.focusWindow = focusWindow;
 module.exports.isMatchLoadedStatus = isMatchLoadedStatus;

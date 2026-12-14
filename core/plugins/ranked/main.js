@@ -3388,6 +3388,24 @@ module.exports = function activate(ctx) {
     return r && r.started ? r : saved(r);
   });
   ctx.actions.register("realList", (q) => saved(realList(current(), q)));
+  /**
+   * Is Rocket League still running? The match screen's way out after a crash: a match in Rocket League can be
+   * stopped by hand only once the game is gone (so a lost match is never simply started over).
+   */
+  ctx.actions.register(
+    "alive",
+    () => {
+      if (process.env.RLC_RANKED_RL_RUNNING === "1" || process.env.RLC_RANKED_RL_RUNNING === "0") return { ok: true, running: process.env.RLC_RANKED_RL_RUNNING === "1" };
+      if (process.platform !== "win32") return { ok: true, running: false };
+      try {
+        const out = require("child_process").execFileSync("tasklist", ["/FI", "IMAGENAME eq RocketLeague.exe", "/NH", "/FO", "CSV"], { windowsHide: true, timeout: 5000, encoding: "utf8" });
+        return { ok: true, running: /"RocketLeague\.exe"/i.test(String(out)) };
+      } catch (e) {
+        return { ok: true, running: true };
+      }
+    },
+    READ
+  );
   ctx.actions.register(
     "notes",
     () => {

@@ -366,3 +366,30 @@ test("keep-rl-open: a new series in another arena or of another event: the poste
   assert.equal(typeof b.prepareForMatch, "function");
   assert.equal(b.prepareForMatch.__keepRlOpen, undefined, "unwrapped on stop");
 });
+
+test("keep-rl-open: a match of another team size after a series restarts the open game first (1s/2s ranked after a 3v3)", async () => {
+  // the close itself never runs in a test (closeRocketLeague only counts under the test runner): the status line
+  // the hub shows before it is what this test sees
+  const game = fakeGame();
+  game.run(`async function playMatchRlbot(fid, f) { calls.push("play " + f.teamSize + "v" + f.teamSize); }
+            function sendStatus(phase, msg, step) { if (step === "arena") calls.push("restart"); }
+            function startMatch(fid, f) { return playMatchRlbot(fid, f); }`);
+  assert.ok(process.env.NODE_TEST_CONTEXT, "this test only runs under the node test runner");
+  const kernel = start(game);
+  process.env.RLC_KEEP_RL_RUNNING = "1";
+  try {
+    await game.run(`startMatch(1, { teamSize: 3 })`);
+    await game.run(`startMatch(2, { teamSize: 3 })`);
+    await game.run(`startMatch(3, { teamSize: 2 })`);
+    await game.run(`startMatch(4, { teamSize: 1 })`);
+    assert.deepEqual([...game.sandbox.calls], ["play 3v3", "play 3v3", "restart", "play 2v2", "restart", "play 1v1"], "the same size: straight on; another size: a fresh start");
+    // Rocket League not open: nothing to restart
+    game.run("calls.length = 0");
+    process.env.RLC_KEEP_RL_RUNNING = "0";
+    await game.run(`startMatch(5, { teamSize: 3 })`);
+    assert.deepEqual([...game.sandbox.calls], ["play 3v3"]);
+  } finally {
+    delete process.env.RLC_KEEP_RL_RUNNING;
+    kernel.stop();
+  }
+});

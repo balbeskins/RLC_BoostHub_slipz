@@ -248,6 +248,17 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.23] – Ranked loads the right match, a way out after a crash, the editor's layout (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- Fixed (thanks Riptide and Riesxz): a 1v1 or 2v2 ranked game after a 3v3 series loaded into the old 3v3 lobby with your club's players, while the loading screen showed the new match. Rocket League stays open after a series (keep-rl-open), and an open game keeps the match it has: now, when the next match has another team size, Rocket League and RLBot restart for it first (keep-rl-open 0.3.2).
+- Ranked (0.5.5): **"Rocket League crashed?"** on the loading and live screen of a ranked match. Once Rocket League is really gone, the match stops (nothing counts) and you start it again or simulate it. While Rocket League still runs it only says to finish the match, so a lost match is never simply started over.
+- Y (0.1.7): an answer that fails no longer just says "A part of the game is missing": the window shows the real reason (the game's own, or what went wrong) and the log keeps it (thanks Riptide).
+- Editor (0.1.1): the big numbers (money, followers, budget) no longer run over their labels; their steps sit on their own line.
+
+---
+
 ## [0.2.0-beta.22] – The editor, Czech Republic, tournament prize places by format, the bracket before the draw (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

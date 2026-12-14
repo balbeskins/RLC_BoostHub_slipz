@@ -1105,21 +1105,31 @@ test("ranked: the window is like real ranked: how before the search, out only wh
     await wait(100);
     assert.equal((await inv("view")).live, true);
     assert.match(win.text(), /Rocket League is loading/);
-    assert.deepEqual(win.keys(), [], "no buttons while it loads");
+    assert.deepEqual(win.keys(), ["ranked/ms/crash"], "only the crash way out while it loads");
     win.status = { phase: "inmatch" };
     await wait(250);
     assert.match(win.text(), /Live in Rocket League/);
-    assert.deepEqual(win.keys(), [], "no buttons while it runs");
+    assert.deepEqual(win.keys(), ["ranked/ms/crash"], "only the crash way out while it runs");
+    // pressed while Rocket League still runs: nothing stops, the match goes on
+    process.env.RLC_RANKED_RL_RUNNING = "1";
+    try {
+      await win.click(win.top().body, "ranked/ms/crash");
+      await wait(200);
+    } finally {
+      delete process.env.RLC_RANKED_RL_RUNNING;
+    }
+    assert.equal((await inv("view")).live, true, "a running game is never stopped by the button");
+    assert.match(win.text(), /Live in Rocket League/);
     assert.equal(win.back(), true);
     assert.equal(win.overlays.length, 1);
-    // a window reload while the match runs: the live screen comes back, without buttons
+    // a window reload while the match runs: the live screen comes back, only the crash way out on it
     const win2 = fakeWindow(kernel);
     wins.push(win2);
     win2.status = { phase: "inmatch" };
     require(path.join(PLUGIN_DIR, "ui.js"))(win2.ctx);
     await wait(1350);
     assert.match(win2.text(), /Live in Rocket League/);
-    assert.deepEqual(win2.keys(), []);
+    assert.deepEqual(win2.keys(), ["ranked/ms/crash"]);
     win2.dead = true;
     win2.top().close(null);
     // the game ended without a result: the error screen, the only way out
@@ -1217,7 +1227,7 @@ test("ranked: the window after a reload and a failed launch: a found match waits
     const v = await inv("view");
     assert.ok(v.live && v.pending && v.pending.started && !v.pending.failed, "started again");
     assert.match(win.text(), /Rocket League is loading/);
-    assert.deepEqual(win.keys(), []);
+    assert.deepEqual(win.keys(), ["ranked/ms/crash"]);
     assert.equal(v.log.length, 0, "nothing counted");
   } finally {
     global.setInterval = realSI;
@@ -2456,6 +2466,20 @@ test("ranked: the window shows a crew member's icon next to his name in the invi
     assert.equal(win.textOf(icon), "", "icon only, no text");
   } finally {
     win.dead = true;
+    kernel.stop();
+  }
+});
+
+test("ranked: the crash way out asks whether Rocket League still runs (a lost match is never simply started over)", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 2 });
+  try {
+    process.env.RLC_RANKED_RL_RUNNING = "1";
+    assert.deepEqual(await inv("alive"), { ok: true, running: true });
+    process.env.RLC_RANKED_RL_RUNNING = "0";
+    assert.deepEqual(await inv("alive"), { ok: true, running: false });
+  } finally {
+    delete process.env.RLC_RANKED_RL_RUNNING;
     kernel.stop();
   }
 });

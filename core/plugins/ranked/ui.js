@@ -715,10 +715,11 @@ module.exports = function activate(ctx) {
   // searching (at least 5 s, the queue clock runs; the only step that can be left: button, Back, Esc, Circle) ->
   // match found (both sides: name, rank, MMR, region, org or free agent, win chance, +/- MMR; a countdown, then
   // it starts by itself; no way out any more) -> loading (the game's own progress, read from its window) -> live in
-  // Rocket League -> our result screen. Loading and live have no buttons at all: a controller mashed in the hub
-  // window cannot hit anything there. The only way out of a found match is a real failure (the launch failed, or
-  // the game ended without a result): then "start again" or, as a last resort, the sim (it counts). For that the
-  // game's own cancel (window.hub.cancelPlay) still runs inside, never offered to the user.
+  // Rocket League -> our result screen. Loading and live have one button only, "Rocket League crashed?": it does
+  // nothing while the game still runs (a controller mashed in the hub window cannot stop a match). The way out of a
+  // found match is a real failure (the launch failed, the game ended without a result, Rocket League is gone): then
+  // "start again" or, as a last resort, the sim (it counts). For that the game's own cancel (window.hub.cancelPlay)
+  // runs inside.
 
   /** a card window of the game (the picture it renders for Rocket League): no screens of ours there */
   const isCard = () => typeof location !== "undefined" && /[?&]card=/.test(String(location.search || ""));
@@ -1069,6 +1070,10 @@ module.exports = function activate(ctx) {
       } else {
         mid = h("div", { class: "rk-ms-search" }, radar(true), h("p", { class: "rk-note" }, stage === "simulating" ? t(L("Das Spiel wird simuliert …", "Simulating the game …")) : t(L("Rocket League wird vorbereitet …", "Getting Rocket League ready …"))));
       }
+      // Rocket League crashed (or hangs and was closed): the way out, only once the game is really gone
+      if (stage === "loading" || stage === "live") {
+        acts = [h("button", { class: "rlc-btn small rk-ms-crash", "data-focus-key": "ranked/ms/crash", onclick: () => crashed() }, t(L("Rocket League abgestürzt?", "Rocket League crashed?")))];
+      }
       dropFocus();
     } else if (stage === "error") {
       // the only way out of a found match: start it again, or simulate it as a last resort (it counts)
@@ -1217,6 +1222,37 @@ module.exports = function activate(ctx) {
       r = await call("cancel", { keep: true }, true);
     }
     return !!r;
+  }
+  /**
+   * "Rocket League crashed?": when the game is really gone, the match stops (nothing counts) and the error screen
+   * offers to start it again or simulate it. While Rocket League still runs it says to finish or close it first, so a
+   * lost match is never simply started over (in the real game a crash lets you rejoin; leaving is a loss).
+   */
+  async function crashed() {
+    if (!ms || ms.busy || ms.cancelling) return;
+    let alive = true;
+    try {
+      const r = await ctx.invoke("alive");
+      alive = !r || r.running !== false;
+    } catch (e) {
+      alive = true;
+    }
+    if (alive) {
+      ctx.ui.toast(t(L("Rocket League läuft noch: Spiel das Match zu Ende. Hängt es, schliesse Rocket League und drücke dann nochmals hier.", "Rocket League is still running: finish the match. If it hangs, close Rocket League, then press here again.")));
+      return;
+    }
+    ms.cancelling = true;
+    let ok = false;
+    try {
+      ok = await stopLive();
+    } finally {
+      if (ms) ms.cancelling = false;
+    }
+    const v = await freshView();
+    if (!ms) return;
+    if (ms) ms.busy = false;
+    if (ok && v && v.pending) openMatch("error", v, t(L("Rocket League ist abgestürzt. Bisher zählt nichts.", "Rocket League crashed. Nothing counts so far.")));
+    else if (!v || !v.pending) closeMatch();
   }
   /** the error screen: start it again in Rocket League, or simulate it (it counts) */
   async function recover(how) {
@@ -2421,7 +2457,9 @@ const CSS = `
 .rk-ms-err { color: var(--rlc-bad, #e8665f); }
 .rk-ms-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; }
 .rk-ms-actions .rlc-btn { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 22px; }
-.rk-cd .rk-ms-lock { font-size: 12px; opacity: .8; }
+.rk-cd .rk-ms-crash { opacity: .7; }
+  .rk-ms-crash:hover { opacity: 1; }
+  .rk-ms-lock { font-size: 12px; opacity: .8; }
 
 /* the result screen */
 .rk-rs-head { display: grid; gap: 6px; justify-items: center; text-align: center; }

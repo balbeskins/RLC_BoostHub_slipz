@@ -86,15 +86,18 @@ module.exports = function activate(ctx) {
         { class: "rlc-btn small", "data-focus-key": `ed/${kind}/${id}/${field}/${d}`, onclick: () => set(kind, id, field, Math.max(0, value + d)) },
         `${d > 0 ? "+" : "−"}${money ? ctx.ui.money(Math.abs(d)) : fmt(Math.abs(d))}`
       );
-    return kit.field({
-      label,
-      text: show(value),
-      control: [
-        ...steps.map((d) => btn(-d)).reverse(),
-        ...steps.map((d) => btn(d)),
-        kit.input({ value: String(value), type: "number", key: `ed/${kind}/${id}/${field}/exact`, onChange: (v) => set(kind, id, field, Number(v)) }),
-      ],
-    });
+    // two lines: the label, its value and the exact field; below it the steps (they wrap on a narrow card)
+    return h(
+      "div",
+      { class: "ed-amount" },
+      h(
+        "div",
+        { class: "ed-amount-top" },
+        h("div", { class: "label" }, h("b", null, label), h("span", null, show(value))),
+        kit.input({ value: String(value), type: "number", key: `ed/${kind}/${id}/${field}/exact`, onChange: (v) => set(kind, id, field, Number(v)) })
+      ),
+      h("div", { class: "ed-steps" }, ...steps.map((d) => btn(-d)).reverse(), ...steps.map((d) => btn(d)))
+    );
   }
 
   function playerCard(p, manager, title) {
@@ -126,7 +129,7 @@ module.exports = function activate(ctx) {
     const top = [];
     if (v.user) top.push(playerCard(v.user, v.manager, t("Dein Spieler: {n}", "Your player: {n}", { n: v.user.name })));
     if (v.wallet != null) top.push(kit.card({ title: t("Dein Geld", "Your money"), icon: "coin", body: [amount("wallet", 0, "balance", t("Kontostand", "Balance"), v.wallet, [1000, 10000, 100000], true)] }));
-    if (top.length) out.push(kit.grid(top, { min: 420 }));
+    if (top.length) out.push(kit.grid(top, { min: 460, className: "ed-grid" }));
     // a team: pick it, its budget and followers, its players
     const options = [{ value: -1, label: t("Free Agents ({n})", "Free agents ({n})", { n: v.free }) }].concat(v.teams.map((x) => ({ value: x.id, label: `${x.name}${x.id === v.own ? " ★" : ""}` })));
     const team = v.teams.find((x) => x.id === st.teamId) || null;
@@ -170,7 +173,7 @@ module.exports = function activate(ctx) {
           kit.card({ title: team ? team.name : t("Free Agents", "Free agents"), icon: "users", body: [...teamBody, rows.length ? h("div", { class: "ed-list" }, rows) : kit.empty({ size: "small", text: st.players ? L("Keine Spieler", "No players") : L("Lädt …", "Loading …") })] }),
           picked ? playerCard(picked, v.manager) : kit.card({ title: t("Spieler", "Player"), body: [kit.empty({ size: "small", icon: "user", text: L("Wähle links einen Spieler.", "Pick a player on the left.") })] }),
         ],
-        { min: 420 }
+        { min: 460, className: "ed-grid" }
       )
     );
     el.append(h("div", { class: "ed" }, out));
@@ -180,8 +183,15 @@ module.exports = function activate(ctx) {
     .ed { display: flex; flex-direction: column; gap: 18px; }
     .ed-list { display: flex; flex-direction: column; gap: 2px; max-height: 520px; overflow: auto; margin-top: 8px; }
     .ed-list .rlc-row.active { border-color: rgba(229,180,83,.6); background: rgba(229,180,83,.08); }
-    .ed .rlc-field-control { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-    .ed .rlc-input[type=number] { width: 140px; }
+    .ed .rlc-grid { align-items: start; }
+    .ed-amount { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-top: 1px solid var(--rlc-line); }
+    .ed-amount-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .ed-amount-top .label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .ed-amount-top .label span { color: var(--rlc-text-dim); font-size: 13px; }
+    .ed-amount .rlc-input { width: 150px; flex: none; }
+    .ed-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .ed-steps .rlc-btn { justify-content: center; min-width: 0; }
+    .ed .ed-grid { grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)) !important; }
   `);
 
   ctx.ui.addTab({

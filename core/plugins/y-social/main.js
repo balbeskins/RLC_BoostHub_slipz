@@ -2025,9 +2025,27 @@ module.exports = function activate(ctx) {
     if (!key) return ERR("tone");
     const opt = optionsFor(state, post).find((o) => o.key === key);
     const rt = fn("replyToPost");
-    if (!opt || !rt) return ERR("game");
-    const res = rt(state, post.id, opt.text, opt.label);
-    if (!res || !res.ok) return ERR((res && res.error) || "game");
+    if (!rt) {
+      ctx.log.warn("reply: the game's replyToPost is missing");
+      return ERR("game");
+    }
+    if (!opt) {
+      ctx.log.warn(`reply: no answer of tone ${key} for post ${post.id}`);
+      return ERR("tone");
+    }
+    let res;
+    try {
+      res = rt(state, post.id, opt.text, opt.label);
+    } catch (e) {
+      // the game's reply or one of the hooks on it failed: the reason goes to the log and to the window
+      ctx.log.error(`reply to post ${post.id} (${key}) failed:`, e);
+      return { ok: false, error: "failed", why: String((e && e.message) || e).slice(0, 200) };
+    }
+    if (!res || !res.ok) {
+      ctx.log.warn(`reply to post ${post.id} refused by the game: ${(res && res.error) || "no answer"}`);
+      // the game's own reason is a sentence (in the game's language): the window shows it as it is
+      return { ok: false, error: "refused", why: String((res && res.error) || "") };
+    }
     try {
       ctx.game.save();
     } catch (e) {

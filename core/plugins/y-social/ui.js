@@ -31,7 +31,11 @@ module.exports = function activate(ctx) {
     career: L("Keine Spieler-Karriere geladen.", "No player career loaded."),
     game: L("Ein Teil des Spiels fehlt (siehe Log).", "A part of the game is missing (see the log)."),
     tone: L("Unbekannter Ton.", "Unknown tone."),
+    failed: L("Die Antwort ging schief: {why}", "The answer failed: {why}"),
+    refused: L("Das Spiel nimmt die Antwort nicht an: {why}", "The game does not take the answer: {why}"),
   };
+  /** the text of an error the main part sent back ({ error, why }) */
+  const errorText = (r) => ctx.t(ERRORS[r && r.error] || ERRORS.game, { why: (r && r.why) || "?" });
   const MOODS = {
     warm: L("nimmt es gut auf", "takes it well"),
     laugh: L("lacht darüber", "laughs it off"),
@@ -185,7 +189,7 @@ module.exports = function activate(ctx) {
     try {
       const r = await ctx.invoke("options", { id });
       if (!r || !r.ok) {
-        toast(ctx.t(ERRORS[r && r.error] || ERRORS.game));
+        toast(errorText(r), "error");
         return;
       }
       const pick = await ctx.ui.choice({
@@ -202,7 +206,7 @@ module.exports = function activate(ctx) {
       if (!pick) return;
       const res = await ctx.invoke("reply", { id, tone: pick });
       if (!res || !res.ok) {
-        toast(ctx.t(ERRORS[res && res.error] || ERRORS.game));
+        toast(errorText(res), "error");
         return;
       }
       if (pick === "ignore") toast(t("Ignoriert.", "Ignored."));
@@ -211,7 +215,7 @@ module.exports = function activate(ctx) {
       await refresh();
     } catch (e) {
       ctx.log.warn("reply failed:", e);
-      toast(ctx.t(ERRORS.game));
+      toast(errorText({ error: "failed", why: String((e && e.message) || e).replace(/^Error:\s*/, "").slice(0, 160) }), "error");
     } finally {
       busy = false;
     }
