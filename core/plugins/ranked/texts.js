@@ -80,6 +80,79 @@ const T = {
     { en: "grinded {mode} with {target} all evening. {w}-{l}, good vibes only", de: "Den ganzen Abend {mode} mit {target} gegrindet. {w}-{l}, nur gute Stimmung" },
     { en: "{target} and me in {mode} ranked: {w}-{l}. same time tomorrow?", de: "{target} und ich im {mode} Ranked: {w}-{l}. Morgen gleiche Zeit?" },
   ],
+  // the coach's feedback by mail: what ranked did to his view (why: added to the first mail of a kind)
+  coach: {
+    warm: {
+      title: { en: "Coach: good warm-up", de: "Coach: gutes Aufwärmen" },
+      body: { en: "I saw you played a ranked game before today's match. That is how you get your hands going. Keep it short like that.", de: "Ich habe gesehen, dass du vor dem Spiel heute ein Ranked-Spiel gemacht hast. So kommen die Hände in Gang. Halte es so kurz." },
+      why: { en: "One ranked game on a match day, before the match, counts as a warm-up: I trust you a bit more and you start the match a little sharper. More than three games on a match day is grinding, not warming up.", de: "Ein Ranked-Spiel an einem Spieltag, vor dem Spiel, zählt als Aufwärmen: Ich vertraue dir etwas mehr und du gehst ein bisschen schärfer ins Spiel. Mehr als drei Spiele an einem Spieltag sind Grind, kein Aufwärmen." },
+    },
+    grind: {
+      title: { en: "Coach: save it for the match", de: "Coach: Heb dir das fürs Spiel auf" },
+      body: { en: "{n} ranked games on a match day is too much. You walk into the match tired. One game to warm up is enough.", de: "{n} Ranked-Spiele an einem Spieltag sind zu viel. Du gehst müde ins Spiel. Ein Spiel zum Aufwärmen reicht." },
+      why: { en: "From the fourth ranked game on a match day I count it as grinding: it costs trust and the warm-up edge for the match.", de: "Ab dem vierten Ranked-Spiel an einem Spieltag zähle ich es als Grind: Das kostet Vertrauen und den Vorteil vom Aufwärmen." },
+    },
+    lineup: {
+      title: { en: "Coach: you and {mate} start together", de: "Coach: Du und {mate} startet zusammen" },
+      body: { en: "You and {mate} understand each other (chemistry {chem}). In the next match {mate} starts instead of {out}.", de: "Du und {mate} versteht euch (Chemie {chem}). Im nächsten Spiel startet {mate} statt {out}." },
+      why: { en: "Chemistry grows when you play together, in ranked parties too. When a player on the bench gets on much better with you and is about as good, I put you two together.", de: "Chemie wächst, wenn ihr zusammen spielt, auch in Ranked-Partys. Wenn ein Spieler von der Bank viel besser mit dir kann und etwa gleich stark ist, stelle ich euch zusammen auf." },
+    },
+    weekGood: {
+      title: { en: "Coach: your ranked week", de: "Coach: deine Ranked-Woche" },
+      body: { en: "{wins} wins from {games} ranked games this week. Good form, I like what I see.", de: "{wins} Siege aus {games} Ranked-Spielen diese Woche. Gute Form, das gefällt mir." },
+      why: { en: "I look at your ranked once a week: ten games or more with a good win rate earn trust, too many days over your grind limit cost it.", de: "Ich schaue einmal pro Woche auf dein Ranked: Zehn Spiele oder mehr mit guter Siegquote bringen Vertrauen, zu viele Tage über deiner Grind-Grenze kosten es." },
+    },
+    weekPoor: {
+      title: { en: "Coach: your ranked week", de: "Coach: deine Ranked-Woche" },
+      body: { en: "{wins} wins from {games} ranked games this week. Not your week. Rest, then come back fresh.", de: "{wins} Siege aus {games} Ranked-Spielen diese Woche. Nicht deine Woche. Ruh dich aus und komm frisch zurück." },
+      why: { en: "I look at your ranked once a week: a poor week costs a little trust, playing with team-mates makes up for some of it.", de: "Ich schaue einmal pro Woche auf dein Ranked: Eine schwache Woche kostet etwas Vertrauen, mit Teamkollegen spielen gleicht einen Teil aus." },
+    },
+    weekGrind: {
+      title: { en: "Coach: too much ranked", de: "Coach: zu viel Ranked" },
+      body: { en: "You went over your grind limit on three days or more this week. That shows in training. Fewer games, more rest.", de: "Du warst diese Woche an drei Tagen oder mehr über deiner Grind-Grenze. Das sieht man im Training. Weniger Spiele, mehr Pause." },
+      why: { en: "Over the daily grind limit every game costs double. Three such days in a week cost trust.", de: "Über der täglichen Grind-Grenze kostet jedes Spiel doppelt. Drei solche Tage in einer Woche kosten Vertrauen." },
+    },
+    scrim: {
+      title: { en: "Coach: good scrim", de: "Coach: gutes Scrim" },
+      body: { en: "The scrim against {club} ({w}-{l}) was useful. That is the kind of practice we need.", de: "Das Scrim gegen {club} ({w}-{l}) hat was gebracht. Genau solches Training brauchen wir." },
+      why: { en: "A scrim counts as preparation: it builds trust with me and chemistry with the team-mates who play it. It costs a little energy, no MMR.", de: "Ein Scrim zählt als Vorbereitung: Es bringt Vertrauen bei mir und Chemie mit den Teamkollegen, die mitspielen. Es kostet etwas Energie, kein MMR." },
+    },
+    weekTeam: {
+      title: { en: "Coach: ranked with the team", de: "Coach: Ranked mit dem Team" },
+      body: { en: "{club} ranked games with team-mates this week. That builds chemistry we need in matches. Keep it up.", de: "{club} Ranked-Spiele mit Teamkollegen diese Woche. Das baut Chemie auf, die wir in den Spielen brauchen. Weiter so." },
+      why: { en: "Five or more ranked games a week in a party with team-mates earn a little trust: your chemistry counts in our matches.", de: "Fünf oder mehr Ranked-Spiele pro Woche in einer Party mit Teamkollegen bringen etwas Vertrauen: Eure Chemie zählt in unseren Spielen." },
+    },
+  },
+  // a mate asks the user to queue, on Y (a mention): after a good evening, or a friend now and then
+  askAgain: [
+    { en: "{target} same time today? {mode} again", de: "{target} heute gleiche Zeit? Nochmal {mode}" },
+    { en: "{target} yesterday was fun. run it back in {mode} tonight?", de: "{target} gestern hat Spass gemacht. Heute Abend nochmal {mode}?" },
+    { en: "{target} I am online later, {mode}? we were cooking yesterday", de: "{target} bin später online, {mode}? Gestern lief es richtig gut" },
+  ],
+  askFriend: [
+    { en: "{target} {mode} ranked later?", de: "{target} später {mode} Ranked?" },
+    { en: "{target} need a {mode} partner tonight, you in?", de: "{target} brauche heute Abend einen {mode}-Partner, bist du dabei?" },
+    { en: "{target} queue some {mode} with me later?", de: "{target} später ein paar Runden {mode} mit mir?" },
+  ],
+  // scrims: a friend at another org asks on Y, posts afterwards; a scrim that did not happen
+  scrimAsk: [
+    { en: "{target} scrim tomorrow? our team vs yours, {mode} {bo}", de: "{target} morgen Scrim? Unser Team gegen eures, {mode} {bo}" },
+    { en: "{target} we need practice. {bo} scrim this week, you in?", de: "{target} wir brauchen Training. {bo}-Scrim diese Woche, seid ihr dabei?" },
+    { en: "{target} {mode} scrim, {bo}? winner buys the energy drinks", de: "{target} {mode}-Scrim, {bo}? Der Gewinner zahlt die Energy Drinks" },
+  ],
+  scrimPostWon: [
+    { en: "good {bo} scrim vs {target}'s team. {score} us, but they made us work", de: "Gutes {bo}-Scrim gegen das Team von {target}. {score} für uns, aber sie haben uns gefordert" },
+    { en: "scrimmed {target} and co. {score}. we take that into the weekend", de: "Scrim gegen {target} und Co. {score}. Das nehmen wir mit ins Wochenende" },
+  ],
+  scrimPostLost: [
+    { en: "{target}'s team got us {score} in scrims. lessons learned, gg", de: "Das Team von {target} hat uns im Scrim {score} geschlagen. Was gelernt, gg" },
+    { en: "{score} scrim vs {target}. they were sharp today. rematch soon", de: "{score} im Scrim gegen {target}. Die waren heute scharf. Bald Revanche" },
+  ],
+  scrimMissedTitle: { en: "{name}: no scrim then?", de: "{name}: doch kein Scrim?" },
+  scrimMissedBody: {
+    en: "{name} and {club} were ready for the scrim yesterday, but your team never showed up. Next time say it early.",
+    de: "{name} und {club} waren gestern bereit fürs Scrim, aber dein Team ist nicht aufgetaucht. Sag nächstes Mal früher ab.",
+  },
   duoSpotted: {
     en: "Duo spotted: {name} and {mate} went {w}-{l} together in {mode} ranked tonight.",
     de: "Duo gesichtet: {name} und {mate} haben heute Abend im {mode} Ranked {w}-{l} zusammen gespielt.",
@@ -113,6 +186,10 @@ const T = {
     { en: "queue into me in {mode} {target}, then we talk", de: "komm mir im {mode} in die Queue {target}, dann reden wir" },
   ],
 };
+
+/** the coach's mails ({ title, body, why } per kind) stand apart from the flat list T */
+const COACH = T.coach;
+delete T.coach;
 
 /** nations -> home regions (fallback when the game has no home for a player) */
 const REGION_OF_NATION = {
@@ -163,4 +240,4 @@ const REGION_OF_NATION = {
   Afghanistan: "apac",
 };
 
-module.exports = { fill, ERR, T, REGION_OF_NATION };
+module.exports = { fill, ERR, T, COACH, REGION_OF_NATION };

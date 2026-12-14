@@ -818,8 +818,11 @@ function makeMatch(world, mode, userMmr, rand, opts = {}) {
   const skip = new Set(opts.skip || []);
   const fixedMates = (opts.mates || []).filter(Boolean);
   for (const m of fixedMates) skip.add(m.key);
+  // a known duo or trio on the other side (opts.opps): they are the opponents, the rest fills up as usual
+  const fixedOpps = (opts.opps || []).filter(Boolean).slice(0, mode);
+  for (const m of fixedOpps) skip.add(m.key);
   const share = Number(opts.searching) > 0 && Number(opts.searching) < 1 ? Number(opts.searching) : 0;
-  const want = need - fixedMates.length;
+  const want = need - fixedMates.length - fixedOpps.length;
   let cands;
   let limit = 220;
   if (share) {
@@ -852,6 +855,14 @@ function makeMatch(world, mode, userMmr, rand, opts = {}) {
   const fillAt = share && people.length ? Math.round(R.avg(people.map((x) => x.mmr))) : userMmr;
   let k = 0;
   while (people.length < want) people.push(anonymous(world.seed + ":" + (opts.salt || ""), mode, fillAt, k++, opts.region));
+  if (fixedOpps.length) {
+    // the known group plays together: the user's mates come from the rest (closest first), the group's side fills up
+    const fixed = fixedMates.slice(0, mode - 1);
+    const rest = people.slice().sort((a, b) => Math.abs(a.mmr - userMmr) - Math.abs(b.mmr - userMmr));
+    const mates = [...fixed, ...rest.splice(0, mode - 1 - fixed.length)];
+    const opps = [...fixedOpps, ...rest.splice(0, mode - fixedOpps.length)];
+    return { mates, opps };
+  }
   // balance: of every way to pick the user's mates, the one with the closest team averages
   const fixed = fixedMates.slice(0, mode - 1);
   const free = mode - 1 - fixed.length;
@@ -1058,6 +1069,7 @@ const PARTY = {
   tiredGames: 8, // after this many games together a day the step is small and he may call it a night
   leaveLosses: 3, // a run of losses together: a mate who is not a close friend may leave
   pals: 40, // partners kept in the user's record
+  maxMates: 2, // a 3-stack at most: two mates (then 3v3 only)
 };
 
 /**
@@ -1113,6 +1125,45 @@ function partyLeaves(o, rand) {
   if ((Number(x.run) || 0) >= PARTY.leaveLosses && him < 50 && r() < 0.4 + 0.1 * ((Number(x.run) || 0) - PARTY.leaveLosses)) return "tilt";
   if (n >= PARTY.tiredGames + (him >= 50 ? 4 : 0) && r() < 0.5) return "done";
   return null;
+}
+
+/** a party mate on a losing run is tilted: form points off his next game (nothing after one loss) */
+function tiltForm(run) {
+  const r = Number(run) || 0;
+  return r < 2 ? 0 : -Math.round(Math.min(4, 1.5 * (r - 1)) * 10) / 10;
+}
+
+/**
+ * Solo queue: the chance that a partner the user gets on with lands in his team. People who play together are
+ * online at the same hours and near the same MMR, so they meet in the queue more often than strangers.
+ */
+function palChance(chem) {
+  const c = Number(chem) || 0;
+  return c < 20 ? 0 : Math.round(Math.min(0.3, 0.04 + c / 400) * 100) / 100;
+}
+
+/** a scrim as the friend proposes it: 3v3 mostly (a "2s scrim" now and then), Bo1, Bo3 (most) or Bo5 */
+function scrimFormat(rand, can2) {
+  const r = typeof rand === "function" ? rand : Math.random;
+  const x = r();
+  const bestOf = x < 0.25 ? 1 : x < 0.8 ? 3 : 5;
+  const mode = can2 && r() < 0.2 ? 2 : 3;
+  return { mode, bestOf };
+}
+
+/** a series in the quick sim: games until one side has the majority of bestOf. -> { won, games: [[a, b, ot]], score: [w, l] } */
+function simulateSeries(mySkill, oppSkill, mode, bestOf, rand) {
+  const need = Math.floor((Number(bestOf) || 1) / 2) + 1;
+  const games = [];
+  let w = 0;
+  let l = 0;
+  while (w < need && l < need) {
+    const g = simulateGame(mySkill, oppSkill, mode, rand);
+    games.push([g.score[0], g.score[1], !!g.ot]);
+    if (g.won) w++;
+    else l++;
+  }
+  return { won: w > l, games, score: [w, l] };
 }
 
 /**
@@ -1323,6 +1374,10 @@ module.exports = {
   partyRelation,
   partyLeaves,
   chemForm,
+  tiltForm,
+  palChance,
+  scrimFormat,
+  simulateSeries,
   newUser,
   userMode,
   pruneUser,

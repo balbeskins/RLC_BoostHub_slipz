@@ -170,12 +170,19 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Freeplay as training.** Free training counts if it's in your plan.
 - ✅ **Ranked connects.** Duo and trio mates remember you: wins build friendships, losses frustration. Friends invite you to 2s, ranked duels can make rivals, and orgs notice you on the ladder.
 - ✅ **Ranked party: queue with your mates.** On the ranked screen you invite a teammate of your club, a pro who follows you on Y, a ranked friend or an old partner, and queue 2v2 or 3v3 together for the rest of the day.
+  - One mate (2v2, or 3v3 with a third from the queue) or two (a 3-stack, 3v3 only). Send one off and 2v2 opens again.
+  - Mates ask you themselves, on Y with a mention: friends now and then, and after a good evening "same time today?".
+  - After a few losses in a row a mate is tilted: he plays worse, his head drops, and he may leave.
   - They say yes or no by your relationship, how they feel, the MMR between you (450 at most) and their own day (an official match); who says no, you ask again tomorrow. Four invites a day.
   - Games together build chemistry both ways, a little more than with a random mate, the first games of an evening the most. That chemistry is the one your club, the squad cards, wellbeing, the bots in Rocket League and now the quick sim all read.
   - A friend in the party makes a win more fun and a loss lighter. Your coach likes teammates grinding together.
   - Your mate stops when he is tired, still has a match that day or has had enough after a losing run (setting). Leaving after one bad game, he notices.
   - The mate posts about a good session on Y, the ranked account spots known duos; a close friend at another org speaks well of you there. Every session goes into the career's memory.
   - A free agent you played with a lot and get on with: recommend him to your club. The club decides by its roster and his level.
+- ✅ **Chemistry everywhere.** In the solo queue a partner you get on with lands in your team now and then (you play at the same hours). Your coach starts a bench player next to you when you two have much better chemistry and he is about as good (a mail says why).
+- ✅ **Known duos and trios.** Now and then the other team is two or three pros of one club, or two pros who are friends; the match screen says who.
+- ✅ **Warm-up and the coach's feedback.** One ranked game before an official match is a warm-up: a little trust and a small edge in the match. Four or more on a match day is grinding. The coach writes it to your inbox, and the first time he says why; his weekly view of your ranked comes by mail too.
+- ✅ **Scrims.** A close friend at another org proposes a scrim on Y: his team against yours, Bo1, Bo3 or Bo5, 3v3 or now and then 2v2, on a day without an official match. You can ask from his profile too. Play it in Rocket League or simulate it: no MMR, no stats, but chemistry with your teammates, trust with the coach and a better view between the two clubs.
 - 📋 **Friends & DMs.**
   - add players you met in ranked as friends; a friends list with what you went through together;
   - friends and RLCS teammates write to you: queue 2s, scrims, tournaments; the conversation follows your history;

@@ -165,7 +165,12 @@ module.exports = function activate(ctx) {
     for (const k of ["notes", "trials", "rivalQueue"]) if (!Array.isArray(d[k])) d[k] = [];
     if (!Array.isArray(d.orgs.log)) d.orgs.log = [];
     if (!Array.isArray(d.me.asked.who)) d.me.asked.who = [];
-    if (d.me.party && !Number.isFinite(Number(d.me.party.pid))) d.me.party = null;
+    // a party of one mate as it was first saved ({ pid, ... }) becomes the party with a list of mates
+    if (d.me.party && !Array.isArray(d.me.party.mates)) {
+      const o = d.me.party;
+      d.me.party = Number.isFinite(Number(o.pid)) ? { since: o.since, mode: o.mode, g: o.g || 0, w: o.w || 0, l: o.l || 0, mates: [{ pid: Number(o.pid), joined: o.since, g: o.g || 0, w: o.w || 0, l: o.l || 0, run: o.run || 0, chem0: o.chem0 || 0, club: !!o.club, how: o.how || "invite" }] } : null;
+    }
+    if (d.me.party && !d.me.party.mates.length) d.me.party = null;
     return d;
   }
 
@@ -432,6 +437,7 @@ module.exports = function activate(ctx) {
       if (behind > days) w.day = today;
       commit(d, w);
       if (isPlayer(state)) userDay(state, d, w);
+      if (isPlayer(state)) safe("scrims day", () => scrimsDay(state, d));
       worldFame(state, d, w);
       orgsDay(state, d, w);
       newsOfNo1(state, d, w);
@@ -467,6 +473,25 @@ module.exports = function activate(ctx) {
     ctx.log.info(`ranked season ${old} over, soft reset for season ${state.season}`);
   }
 
+  /**
+   * A pro asks the user to queue (why: "friend" | "again"): an invite on the ranked screen, and he asks on Y, with
+   * a mention (y-social writes it in his voice; without y-social a plain post). Taking it starts a party.
+   */
+  function askUser(state, d, p, mode, why) {
+    const u = userOf(state);
+    if (!u || !p) return null;
+    const today = state.currentDate;
+    d.me.invites.unshift({ pid: p.id, until: W.addDays(today, 2), mode, why, at: today });
+    note(state, d, "invite", { pid: p.id, name: p.name, mode, why });
+    const list = why === "again" ? X.T.askAgain : X.T.askFriend;
+    const rand = ctx.career.rand(`ranked:ask:${p.id}:${today}`);
+    const t = list[Math.floor(rand() * list.length) % list.length];
+    const vars = { target: `@${handleOf(u.name)}`, mode: R.MODE_KEYS[mode] || "2v2" };
+    safe("ask post", () => proPost(state, p, { en: X.fill(t, "en", vars), de: X.fill(t, "de", vars) }, true, { family: "ranked", invite: true }));
+    ctx.log.info(`ranked: ${p.name} asks the user to queue ${R.MODE_KEYS[mode]} (${why})`);
+    return d.me.invites[0];
+  }
+
   /** the user's day: fame from the ladder, invites, the coach's week, rivals from ranked duels */
   function userDay(state, d, w) {
     const u = userOf(state);
@@ -483,7 +508,11 @@ module.exports = function activate(ctx) {
     if (!m.week.start) m.week.start = today;
     if (W.daysBetween(m.week.start, today) >= 7) {
       const c = W.coachWeek({ games: m.week.games, overDays: m.week.overDays, rate: m.week.games ? m.week.wins / m.week.games : 0, strength: effects(state), clubGames: m.week.club });
-      if (c.d && u.teamId != null && u.teamId >= 0) ctx.career.relate(`coach:${u.teamId}`, u.id, c.d, c.why);
+      if (c.d && u.teamId != null && u.teamId >= 0) {
+        ctx.career.relate(`coach:${u.teamId}`, u.id, c.d, c.why);
+        const kind = /too much/.test(c.why) ? "weekGrind" : /good form/.test(c.why) ? "weekGood" : /poor form/.test(c.why) ? "weekPoor" : "weekTeam";
+        coachMail(state, d, kind, { games: m.week.games, wins: m.week.wins || 0, club: m.week.club || 0 });
+      }
       m.week = { start: today, games: 0, wins: 0, overDays: 0, club: 0 };
     }
     if (!fxOn(state)) return;
@@ -505,6 +534,15 @@ module.exports = function activate(ctx) {
     }
     // friends ask for 2s: ranked friends, team-mates of the club and pros who follow the user on Y (they need less)
     m.invites = m.invites.filter((x) => x && x.until >= today);
+    // a mate of a good evening asks again the next day (on Y)
+    const again = m.again;
+    if (again && W.daysBetween(again.date, today) >= 1) {
+      m.again = null;
+      const p = playerOf(state, again.pid);
+      const rand = ctx.career.rand(`ranked:again:${today}:${again.pid}`);
+      if (!m.party && setting("parties", state) !== false && W.daysBetween(again.date, today) <= 2 && isPro(state, p) && w.pros[p.id] && rand() < 0.45 && !m.invites.some((x) => x.pid === p.id))
+        askUser(state, d, p, again.mode === 3 ? 3 : 2, "again");
+    }
     if (!m.invites.length && !m.party && setting("parties", state) !== false) {
       const rand = ctx.career.rand(`ranked:invite:${today}:${u.id}`);
       if (rand() < 0.08) {
@@ -523,8 +561,7 @@ module.exports = function activate(ctx) {
           });
         if (friends.length) {
           const p = friends[Math.floor(rand() * friends.length) % friends.length];
-          m.invites.unshift({ pid: p.id, until: W.addDays(today, 2) });
-          note(state, d, "invite", { pid: p.id, name: p.name });
+          askUser(state, d, p, 2, "friend");
         }
       }
     }
@@ -838,30 +875,41 @@ module.exports = function activate(ctx) {
     if (mm.mmr == null) mm.mmr = d.me.start[mode] != null ? d.me.start[mode] : suggestedStart(state, mode);
     if (d.me.party && d.me.party.since !== state.currentDate) safe("party end", () => endParty(state, d, "day"));
     // an invite of a friend taken ("Play together"): that is a party now, for the rest of the day
-    if (o && o.with != null && mode >= 2 && !d.me.party) {
+    if (o && o.with != null && mode >= 2 && partyIds(d).length < Math.min(W.PARTY.maxMates, mode - 1)) {
       const inv = d.me.invites.find((x) => x.pid === Number(o.with));
       if (inv && W.statsOf(w, "p" + inv.pid, mode)) {
         d.me.invites = d.me.invites.filter((x) => x !== inv);
         startParty(state, d, inv.pid, "invite");
       }
     }
-    // the party mate queues with the user (one mate: 2v2, or 3v3 with a third from the queue)
+    // the party queues with the user: one mate (2v2, or 3v3 with a third from the queue) or two (3v3, a 3-stack)
     let fixed = [];
-    if (d.me.party) {
-      const pid = Number(d.me.party.pid);
-      const mate = playerOf(state, pid);
-      const s = W.statsOf(w, "p" + pid, mode);
-      if (!isPro(state, mate) || !w.pros[pid]) safe("party end", () => endParty(state, d, "gone"));
-      else if (mode === 1) return X.ERR("party1");
-      else if (!s) return X.ERR("partyMode");
-      else if (Math.abs(s.mmr - mm.mmr) > W.PARTY.gap) return X.ERR("partyGap");
-      else fixed = [{ key: "p" + pid, kind: "p", id: pid, mmr: s.mmr }];
+    for (const pid of partyIds(d)) if (!isPro(state, playerOf(state, pid)) || !w.pros[pid]) safe("party mate gone", () => dropMate(state, d, pid, "gone"));
+    const pids = partyIds(d);
+    if (pids.length) {
+      if (mode === 1) return X.ERR("party1");
+      if (pids.length + 1 > mode) return X.ERR("party2");
+      for (const pid of pids) {
+        const s = W.statsOf(w, "p" + pid, mode);
+        if (!s) return X.ERR("partyMode");
+        if (Math.abs(s.mmr - mm.mmr) > W.PARTY.gap) return X.ERR("partyGap");
+        fixed.push({ key: "p" + pid, kind: "p", id: pid, mmr: s.mmr });
+      }
     }
     const seq = (d.me.seq = (Number(d.me.seq) || 0) + 1);
     const rand = ctx.career.rand(`ranked:queue:${state.currentDate}:${seq}`);
-    const m = W.makeMatch(w, mode, mm.mmr, rand, { mates: fixed, salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), searching: searchingShare(state) });
+    // solo: a partner the user gets on with may land in his team (they play at the same hours, near the same MMR)
+    let met = null;
+    if (!fixed.length && mode >= 2 && setting("parties", state) !== false) {
+      met = safe("pal in queue", () => palInQueue(state, d, w, mode, mm.mmr, ctx.career.rand(`ranked:pal:${state.currentDate}:${seq}`)), null);
+      if (met) fixed = [met];
+    }
+    // now and then a known duo or trio (team-mates or friends among the pros) is the other team
+    const group = safe("known group", () => knownGroup(state, d, w, mode, mm.mmr, fixed, ctx.career.rand(`ranked:group:${state.currentDate}:${seq}`)), null);
+    const m = W.makeMatch(w, mode, mm.mmr, rand, { mates: fixed, opps: group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), searching: searchingShare(state) });
     // now and then a creator of the scene whose level fits the user's MMR (the shared roster, ctx.career.creators)
-    safe("ranked creator", () => addCreator(state, d, mode, mm.mmr, m, seq));
+    // (not in a match with a known group: the creator would take one of their places)
+    if (!group) safe("ranked creator", () => addCreator(state, d, mode, mm.mmr, m, seq));
     // everybody's form for this match ("Tagesform"): rolled once, the same in Rocket League and in the quick sim
     const formRand = ctx.career.rand(`ranked:form:${state.currentDate}:${seq}`);
     const formOf = (e) => {
@@ -886,8 +934,15 @@ module.exports = function activate(ctx) {
       userMmr: mm.mmr,
       myForm,
       duo: fixed.length ? fixed[0].id : null,
-      party: fixed.length && d.me.party ? fixed[0].id : null,
-      mates: withForm(m.mates, 0),
+      party: fixed.length && pids.length ? fixed.map((e) => e.id) : null,
+      met: met ? met.id : null,
+      group: group ? { kind: group.kind, club: group.club, ids: group.list.map((e) => e.id) } : null,
+      // a party mate on a losing run plays tilted (world.tiltForm): his form drops, the match screen says so
+      mates: withForm(m.mates, 0).map((e) => {
+        const x = e.kind === "p" ? mateOf(d, e.id) : null;
+        const tf = x ? W.tiltForm(x.run) : 0;
+        return tf ? { ...e, form: Math.round(R.clamp(e.form + tf, -W.FORM.max, W.FORM.max) * 10) / 10, tilt: true } : e;
+      }),
       opps: withForm(m.opps, air.form),
       pos,
       how,
@@ -934,7 +989,9 @@ module.exports = function activate(ctx) {
         age: pro ? pro.age || null : null,
         rating: pro ? Number(pro.rating) || null : null,
         creator: e.kind === "c" ? { platform: e.platform || null, followers: Number(e.followers) || 0 } : null,
-        party: p.party != null && e.kind === "p" && e.id === p.party,
+        party: Array.isArray(p.party) && e.kind === "p" && p.party.includes(e.id),
+        tilt: !!e.tilt,
+        met: p.met != null && e.kind === "p" && e.id === p.met,
         chem: rec === d.me.duo && e.kind === "p" && u ? chemOf(u.id, e.id) : null,
       };
     };
@@ -964,7 +1021,8 @@ module.exports = function activate(ctx) {
         : null,
       mates: p.mates.map((e) => show(e, d.me.duo)),
       opps: p.opps.map((e) => show(e, d.me.h2h)),
-      party: p.party != null ? { id: p.party, name: (playerOf(state, p.party) || {}).name || "?" } : null,
+      party: Array.isArray(p.party) && p.party.length ? { ids: p.party, id: p.party[0], name: p.party.map((id) => (playerOf(state, id) || {}).name || "?").join(" & ") } : null,
+      group: p.group ? { kind: p.group.kind, club: p.group.club ? (teamOf(state, p.group.club) || {}).name || null : null, names: p.group.ids.map((id) => (playerOf(state, id) || {}).name || "?") } : null,
       userMmr: p.userMmr,
       chance: Math.round(R.expected(mine, theirs, p.mode) * 100),
       winGain: R.delta(mine, theirs, true, (d.me.modes[p.mode] || {}).u == null ? 1 : d.me.modes[p.mode].u, p.mode, pl.done ? air.gain : kMul(state)),
@@ -1054,8 +1112,9 @@ module.exports = function activate(ctx) {
     if (res.won) m.week.wins = (m.week.wins || 0) + 1;
     const fx = { fatigue: 0, mind: 0, followers: 0, fans: 0 };
     // the party mate of this game (still in the party): a friend makes a win more fun and a loss lighter
-    const inParty = p.party != null && m.party && Number(m.party.pid) === p.party;
-    const friend = inParty && chemOf(u.id, p.party) >= 20;
+    const partyNow = Array.isArray(p.party) ? p.party.filter((id) => mateOf(d, id)) : [];
+    const inParty = partyNow.length > 0;
+    const friend = partyNow.some((id) => chemOf(u.id, id) >= 20);
     if (fxOn(state)) {
       const cost = W.grindCost(m.today.games, grindLimit(state), { real: res.how === "rl", strength: effects(state) });
       fx.fatigue = cost.fatigue;
@@ -1063,11 +1122,8 @@ module.exports = function activate(ctx) {
       ctx.career.nudge(u, { fatigue: fx.fatigue, mind: fx.mind }, res.won ? "ranked win" : "ranked loss");
       fx.over = cost.over;
       relationsAfter(state, d, w, p, res, u);
-      // ranked on a match day: the coach notices
-      if (!m.today.coachSaw && officialToday(state) && u.teamId != null && u.teamId >= 0) {
-        m.today.coachSaw = true;
-        ctx.career.relate(`coach:${u.teamId}`, u.id, -1, "ranked: grinding on a match day");
-      }
+      // ranked on a match day: one game is a warm-up, four and more is grinding (the coach notices both)
+      fx.matchDay = safe("match day", () => matchDay(state, d, u), null);
     }
     const party = inParty ? safe("party", () => partyAfter(state, d, p, res, u), null) : null;
     const placedNow = out.placedNow;
@@ -1119,7 +1175,7 @@ module.exports = function activate(ctx) {
       today: m.today.games,
       limit: grindLimit(state),
     };
-    ctx.events.emit("ranked:game", { mode, won: !!res.won, delta: out.delta, mmr: out.after, pos: posAfter, party: p.party != null ? p.party : null });
+    ctx.events.emit("ranked:game", { mode, won: !!res.won, delta: out.delta, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null });
     return result;
   }
 
@@ -1133,8 +1189,8 @@ module.exports = function activate(ctx) {
     for (const e of p.mates) {
       if (e.kind !== "p") continue;
       // the party mate: a little more for the first games of the day, less once the night gets long
-      const pm = p.party === e.id && d.me.party && Number(d.me.party.pid) === e.id;
-      const r = pm ? W.partyRelation(res.won, close, (Number(d.me.party.g) || 0) + 1, chemOf(u.id, e.id)) : W.mateRelation(res.won, close);
+      const pm = Array.isArray(p.party) && p.party.includes(e.id) ? mateOf(d, e.id) : null;
+      const r = pm ? W.partyRelation(res.won, close, (Number(pm.g) || 0) + 1, chemOf(u.id, e.id)) : W.mateRelation(res.won, close);
       const why = pm ? (res.won ? "ranked: won together in a party" : "ranked: lost together in a party") : res.won ? "ranked: won together" : "ranked: lost together";
       ctx.career.relate(e.id, u.id, r.toUser, why);
       ctx.career.relate(u.id, e.id, r.toMate, why);
@@ -1219,7 +1275,8 @@ module.exports = function activate(ctx) {
       const r = s ? R.rankOf(s.mmr, mode) : null;
       const official = officialOf(state, p);
       let status = "ok";
-      if (!s) status = "mode";
+      if (partyIds(d).includes(id)) status = "inParty";
+      else if (!s) status = "mode";
       else if (Math.abs(gap) > W.PARTY.gap) status = "gap";
       else if (asked.who.includes(id)) status = "asked";
       else if (c.fatigue >= 80) status = "tired";
@@ -1248,59 +1305,68 @@ module.exports = function activate(ctx) {
     return out.sort((a, b) => Number(b.club) - Number(a.club) || b.chem - a.chem || b.followers - a.followers).slice(0, 40);
   }
 
-  /** the party of today for the window */
+  /** the mates of today's party: [pid] (one, or two for a 3-stack) */
+  const partyIds = (d) => (d.me.party && Array.isArray(d.me.party.mates) ? d.me.party.mates.map((x) => Number(x.pid)) : []);
+  const mateOf = (d, pid) => (d.me.party && Array.isArray(d.me.party.mates) ? d.me.party.mates.find((x) => Number(x.pid) === Number(pid)) || null : null);
+
+  /** the party of today for the window: its mates, the day's record (id, name, chem: the first mate, for short views) */
   function partyView(state, d) {
     const pt = d.me.party;
     const u = userOf(state);
-    if (!pt || !u) return null;
-    const p = playerOf(state, Number(pt.pid));
-    const t = p ? teamOf(state, p.teamId) : null;
-    return { id: Number(pt.pid), name: p ? p.name : "?", org: t ? t.abbrev || t.name : null, club: !!pt.club, g: pt.g || 0, w: pt.w || 0, l: pt.l || 0, chem: chemOf(u.id, Number(pt.pid)), chem0: Number(pt.chem0) || 0, since: pt.since };
+    if (!pt || !u || !partyIds(d).length) return null;
+    const mates = pt.mates.map((x) => {
+      const p = playerOf(state, Number(x.pid));
+      const t = p ? teamOf(state, p.teamId) : null;
+      return { id: Number(x.pid), name: p ? p.name : "?", org: t ? t.abbrev || t.name : null, club: !!x.club, g: x.g || 0, w: x.w || 0, l: x.l || 0, run: x.run || 0, tilt: W.tiltForm(x.run) < 0, chem: chemOf(u.id, Number(x.pid)), chem0: Number(x.chem0) || 0 };
+    });
+    return { mates, size: mates.length + 1, g: pt.g || 0, w: pt.w || 0, l: pt.l || 0, since: pt.since, id: mates[0].id, name: mates.map((m) => m.name).join(" & "), club: mates.some((m) => m.club), chem: mates[0].chem, chem0: mates[0].chem0 };
   }
 
   function startParty(state, d, pid, how) {
     const u = userOf(state);
     const p = playerOf(state, pid);
-    if (!u || !p) return null;
-    d.me.party = { pid, since: state.currentDate, g: 0, w: 0, l: 0, run: 0, chem0: chemOf(u.id, pid), club: u.teamId != null && u.teamId >= 0 && p.teamId === u.teamId, how: how || "invite" };
+    if (!u || !p || mateOf(d, pid)) return d.me.party;
+    if (!d.me.party || !Array.isArray(d.me.party.mates)) d.me.party = { since: state.currentDate, g: 0, w: 0, l: 0, mates: [] };
+    if (d.me.party.mates.length >= W.PARTY.maxMates) return d.me.party;
+    const club = u.teamId != null && u.teamId >= 0 && p.teamId === u.teamId;
+    d.me.party.mates.push({ pid, joined: state.currentDate, g: 0, w: 0, l: 0, run: 0, chem0: chemOf(u.id, pid), club, how: how || "invite" });
     d.me.invites = d.me.invites.filter((x) => x.pid !== pid);
-    const first = !(d.me.pals || {})[pid];
-    if (first) ctx.career.remember({ type: "ranked:party-first", text: `${u.name} queued ranked with ${p.name} for the first time`, players: [u.id, p.id], data: { club: d.me.party.club, how: d.me.party.how } });
-    ctx.log.info(`ranked: party with ${p.name} (${how || "invite"})`);
+    if (!(d.me.pals || {})[pid]) ctx.career.remember({ type: "ranked:party-first", text: `${u.name} queued ranked with ${p.name} for the first time`, players: [u.id, p.id], data: { club, how: how || "invite" } });
+    ctx.log.info(`ranked: ${p.name} joins the party (${how || "invite"}, ${d.me.party.mates.length + 1} players)`);
     return d.me.party;
   }
 
   /**
-   * The party ends (why: "day" | "user" | "tired" | "done" | "tilt" | "match" | "gone"): the session goes to the
-   * timeline, a good one may get a post by the mate, a close friend at another org speaks of the user there.
+   * One mate's evening is over (why: "day" | "user" | "tired" | "done" | "tilt" | "match" | "gone"): the session
+   * goes to the timeline, a good one may get a post by him, a close friend at another org speaks of the user there.
    */
-  function endParty(state, d, why) {
-    const pt = d.me.party;
-    d.me.party = null;
-    if (!pt) return null;
+  function closeMate(state, d, x, why) {
     const u = userOf(state);
-    const p = playerOf(state, Number(pt.pid));
-    const g = pt.g || 0;
-    const out = { id: Number(pt.pid), name: p ? p.name : "?", g, w: pt.w || 0, l: pt.l || 0, why, chem: u ? chemOf(u.id, Number(pt.pid)) : 0, chem0: Number(pt.chem0) || 0 };
+    const p = playerOf(state, Number(x.pid));
+    const g = x.g || 0;
+    const out = { id: Number(x.pid), name: p ? p.name : "?", g, w: x.w || 0, l: x.l || 0, why, chem: u ? chemOf(u.id, Number(x.pid)) : 0, chem0: Number(x.chem0) || 0 };
     if (!u || !p || !g) return out;
-    const pal = (d.me.pals[pt.pid] = d.me.pals[pt.pid] || { g: 0, w: 0, l: 0, first: pt.since, last: pt.since, sessions: 0, best: 0 });
+    const pal = (d.me.pals[x.pid] = d.me.pals[x.pid] || { g: 0, w: 0, l: 0, first: x.joined || state.currentDate, last: state.currentDate, sessions: 0, best: 0 });
     pal.sessions = (pal.sessions || 0) + 1;
     pal.best = Math.max(pal.best || 0, out.w);
-    // leaving after one or two games on a loss: he notices (a small step; one evening never ends a friendship)
-    if (why === "user" && g <= 2 && pt.run > 0 && fxOn(state)) ctx.career.relate(p.id, u.id, -0.5, "ranked: left the party early");
-    ctx.career.remember({ type: "ranked:party", text: `${u.name} and ${p.name} queued ranked together: ${out.w}-${out.l}`, players: [u.id, p.id], teams: p.teamId >= 0 ? [p.teamId] : [], data: { w: out.w, l: out.l, g, why, chem0: out.chem0, chem: out.chem, club: !!pt.club } });
-    // the mate left (tired, a match tomorrow, a losing run ...): a notice; the day's end and the user's own leave need none
+    // leaving him after one or two games on a loss: he notices (a small step; one evening never ends a friendship)
+    if (why === "user" && g <= 2 && x.run > 0 && fxOn(state)) ctx.career.relate(p.id, u.id, -0.5, "ranked: left the party early");
+    ctx.career.remember({ type: "ranked:party", text: `${u.name} and ${p.name} queued ranked together: ${out.w}-${out.l}`, players: [u.id, p.id], teams: p.teamId >= 0 ? [p.teamId] : [], data: { w: out.w, l: out.l, g, why, chem0: out.chem0, chem: out.chem, club: !!x.club } });
+    // he left (tired, a match today, tilted ...): a notice; the day's end and the user's own leave need none
     if (why !== "day" && why !== "user") note(state, d, "partyEnd", { pid: p.id, name: p.name, w: out.w, l: out.l, why });
+    // a good evening: he may ask again the next day (on Y), see userDay
+    if (why === "day" || why === "done") {
+      if (out.w >= out.l && out.chem >= 20) d.me.again = { pid: p.id, date: x.joined || state.currentDate, mode: d.me.party && d.me.party.mode === 3 ? 3 : 2 };
+    }
     if (!fxOn(state)) return out;
-    // a good evening: the mate posts about it (at most one ranked post a day), the ranked account spots a known duo
+    // the mate posts about it (at most one ranked post a day), or the ranked account spots a known duo
     const good = out.w >= 4 && out.w > out.l;
     if (good && d.postDay !== state.currentDate && d.yDay !== state.currentDate) {
       const rand = ctx.career.rand(`ranked:party-post:${p.id}:${state.currentDate}`);
       if (rand() < 0.55) {
         d.postDay = state.currentDate;
-        const handleFor = league("handleFor") || ((n) => String(n).toLowerCase().replace(/[^a-z0-9_]/g, ""));
-        const mode = R.MODE_KEYS[pt.mode || 2] || "2v2";
-        const vars = { target: `@${handleFor(u.name)}`, w: out.w, l: out.l, mode };
+        const mode = R.MODE_KEYS[(d.me.party && d.me.party.mode) || 2] || "2v2";
+        const vars = { target: `@${handleOf(u.name)}`, w: out.w, l: out.l, mode };
         if ((p.followers || 0) >= 15000 || rand() < 0.5) {
           const list = X.T.partySession;
           const t = list[Math.floor(rand() * list.length) % list.length];
@@ -1308,46 +1374,78 @@ module.exports = function activate(ctx) {
         } else mediaPost(state, tx(X.T.duoSpotted, { name: u.name, mate: p.name, w: out.w, l: out.l, mode }), u.id);
       }
     }
-    // a close friend at another org talks about the user there
     if (good && out.chem >= 50 && p.teamId >= 0 && p.teamId !== u.teamId) ctx.career.relate(`club:${p.teamId}`, u.id, 1.5, `ranked: ${p.name} speaks well of him`);
     return out;
   }
+  const handleOf = (name) => (league("handleFor") || ((n) => String(n).toLowerCase().replace(/[^a-z0-9_]/g, "")))(name);
 
-  /** after a game with the party mate: the session, the partner record, maybe he leaves */
-  function partyAfter(state, d, p, res, u) {
-    const pt = d.me.party;
-    if (!pt || Number(pt.pid) !== p.party) return null;
-    pt.g = (pt.g || 0) + 1;
-    pt.mode = p.mode;
-    if (res.won) {
-      pt.w = (pt.w || 0) + 1;
-      pt.run = 0;
-    } else {
-      pt.l = (pt.l || 0) + 1;
-      pt.run = (pt.run || 0) + 1;
-    }
-    const pal = (d.me.pals[pt.pid] = d.me.pals[pt.pid] || { g: 0, w: 0, l: 0, first: state.currentDate, last: state.currentDate, sessions: 0, best: 0 });
-    pal.g++;
-    if (res.won) pal.w++;
-    else pal.l++;
-    pal.last = state.currentDate;
-    if (pt.club) d.me.week.club = (d.me.week.club || 0) + 1;
-    const mate = playerOf(state, Number(pt.pid));
-    const info = { id: Number(pt.pid), name: mate ? mate.name : "?", g: pt.g, w: pt.w, l: pt.l, chem: chemOf(u.id, Number(pt.pid)), chem0: Number(pt.chem0) || 0, left: null };
-    if (setting("partyLeave", state) !== false && mate) {
-      const c = ctx.career.peekCondition(mate);
-      const rand = ctx.career.rand(`ranked:party-leave:${p.id}:${state.currentDate}`);
-      const why = W.partyLeaves({ n: pt.g, run: pt.run, him: score(mate.id, u.id), fatigue: c.fatigue, official: officialOf(state, mate) }, rand);
-      if (why) {
-        info.left = why;
-        endParty(state, d, why);
-      }
-    }
-    W.pruneUser(d.me);
-    return info;
+  /** one mate leaves the party; the last one out ends it */
+  function dropMate(state, d, pid, why) {
+    const x = mateOf(d, pid);
+    if (!x) return null;
+    const out = closeMate(state, d, x, why);
+    d.me.party.mates = d.me.party.mates.filter((m) => m !== x);
+    if (!d.me.party.mates.length) d.me.party = null;
+    return out;
   }
 
-  /** the user invites someone (q: { pid, mode }): he answers right away */
+  /** the whole party ends: every mate's evening is closed. -> { g, w, l, mates: [..], plus the first mate's numbers } */
+  function endParty(state, d, why) {
+    const pt = d.me.party;
+    if (!pt) return null;
+    const mates = (pt.mates || []).map((x) => closeMate(state, d, x, why));
+    d.me.party = null;
+    return { ...(mates[0] || {}), g: pt.g || 0, w: pt.w || 0, l: pt.l || 0, mates, why };
+  }
+
+  /** after a game with the party: the day's record, each mate's evening, tilt, maybe one of them leaves */
+  function partyAfter(state, d, p, res, u) {
+    const pt = d.me.party;
+    const ids = (p.party || []).filter((id) => mateOf(d, id));
+    if (!pt || !ids.length) return null;
+    pt.g = (pt.g || 0) + 1;
+    pt.mode = p.mode;
+    if (res.won) pt.w = (pt.w || 0) + 1;
+    else pt.l = (pt.l || 0) + 1;
+    const out = [];
+    let club = false;
+    for (const pid of ids) {
+      const x = mateOf(d, pid);
+      x.g = (x.g || 0) + 1;
+      if (res.won) {
+        x.w = (x.w || 0) + 1;
+        x.run = 0;
+      } else {
+        x.l = (x.l || 0) + 1;
+        x.run = (x.run || 0) + 1;
+      }
+      if (x.club) club = true;
+      const pal = (d.me.pals[pid] = d.me.pals[pid] || { g: 0, w: 0, l: 0, first: state.currentDate, last: state.currentDate, sessions: 0, best: 0 });
+      pal.g++;
+      if (res.won) pal.w++;
+      else pal.l++;
+      pal.last = state.currentDate;
+      const mate = playerOf(state, pid);
+      // a losing run gets to him: his head drops a little (he plays it in his form too: tiltForm at the next queue)
+      if (mate && !res.won && x.run >= 2 && fxOn(state)) ctx.career.nudge(mate, { mind: -0.4 }, "ranked: tilted in a party");
+      const info = { id: pid, name: mate ? mate.name : "?", g: x.g, w: x.w, l: x.l, run: x.run, tilt: W.tiltForm(x.run) < 0, chem: chemOf(u.id, pid), chem0: Number(x.chem0) || 0, left: null };
+      if (setting("partyLeave", state) !== false && mate) {
+        const c = ctx.career.peekCondition(mate);
+        const rand = ctx.career.rand(`ranked:party-leave:${p.id}:${pid}:${state.currentDate}`);
+        const why = W.partyLeaves({ n: x.g, run: x.run, him: score(mate.id, u.id), fatigue: c.fatigue, official: officialOf(state, mate) }, rand);
+        if (why) {
+          info.left = why;
+          dropMate(state, d, pid, why);
+        }
+      }
+      out.push(info);
+    }
+    if (club) d.me.week.club = (d.me.week.club || 0) + 1;
+    W.pruneUser(d.me);
+    return { ...out[0], mates: out, g: pt.g, w: pt.w, l: pt.l };
+  }
+
+  /** the user invites someone (q: { pid, mode }): he answers right away; a second mate makes a 3-stack (3v3) */
   function invite(state, q) {
     if (!isPlayer(state)) return X.ERR("career");
     if (setting("parties", state) === false) return X.ERR("partiesOff");
@@ -1356,11 +1454,13 @@ module.exports = function activate(ctx) {
     if (!d.me.start) return X.ERR("start");
     if (d.pending) return X.ERR("queued");
     if (d.me.party && d.me.party.since !== state.currentDate) endParty(state, d, "day");
-    if (d.me.party) return X.ERR("inParty");
+    if (partyIds(d).length >= W.PARTY.maxMates) return X.ERR("partyFull");
     const pid = Number(q && q.pid);
-    const mode = Number(q && q.mode) === 3 ? 3 : 2;
+    // the third of a 3-stack has to fit 3v3
+    const mode = partyIds(d).length ? 3 : Number(q && q.mode) === 3 ? 3 : 2;
     const c = partyCands(state, d, w, mode).find((x) => x.id === pid);
     if (!c) return X.ERR("stranger");
+    if (c.status === "inParty") return X.ERR("inParty");
     const mate = playerOf(state, pid);
     // he asked first: a yes
     if (d.me.invites.some((x) => x.pid === pid)) {
@@ -1382,13 +1482,467 @@ module.exports = function activate(ctx) {
     return { ok: true, yes: true, name: mate.name, party: partyView(state, d) };
   }
 
-  /** the user leaves the party (not while a match of it is queued) */
-  function leaveParty(state) {
+  /** the user leaves the party, or sends one mate off (q.pid) (not while a match of it is queued) */
+  function leaveParty(state, q) {
     const d = data(state);
     if (!d.me.party) return { ok: true };
     if (d.pending && d.pending.party != null) return X.ERR("queued");
-    const out = endParty(state, d, "user");
-    return { ok: true, ended: out };
+    if (q && q.pid != null && mateOf(d, q.pid)) return { ok: true, ended: dropMate(state, d, Number(q.pid), "user") };
+    return { ok: true, ended: endParty(state, d, "user") };
+  }
+
+  /** solo queue: a partner or friend near the user's MMR, by the chance his chemistry gives (world.palChance) */
+  function palInQueue(state, d, w, mode, mmr, rand) {
+    const u = userOf(state);
+    if (!u) return null;
+    const ids = new Set(Object.keys(d.me.pals || {}).map(Number));
+    for (const r of ctx.career.relations({ to: u.id })) if (/^\d+$/.test(r.from) && r.score >= 20) ids.add(Number(r.from));
+    let best = null;
+    for (const id of ids) {
+      const p = playerOf(state, id);
+      if (!isPro(state, p) || !w.pros[id]) continue;
+      const s = W.statsOf(w, "p" + id, mode);
+      if (!s || Math.abs(s.mmr - mmr) > 200) continue;
+      const c = W.palChance(chemOf(u.id, id));
+      if (c && (!best || c > best.c)) best = { c, e: { key: "p" + id, kind: "p", id, mmr: s.mmr } };
+    }
+    if (!best || rand() >= best.c) return null;
+    return best.e;
+  }
+
+  /**
+   * A known duo or trio on the other side now and then: pros of one club (team-mates queue together) or two pros
+   * who are friends, all near the user's MMR. The same group not again within three days.
+   * -> { kind: "club"|"friends", club, list: [entry] } | null
+   */
+  const GROUP_CHANCE = 0.12;
+  function knownGroup(state, d, w, mode, mmr, mates, rand) {
+    if (mode < 2 || rand() >= GROUP_CHANCE) return null;
+    const u = userOf(state);
+    const skip = new Set([u ? u.id : -1, ...(mates || []).map((e) => e.id), ...partyIds(d)]);
+    if (!d.groupSeen || typeof d.groupSeen !== "object") d.groupSeen = {};
+    const near = (id) => {
+      const p = playerOf(state, id);
+      if (skip.has(id) || !isPro(state, p) || !w.pros[id]) return null;
+      const s = W.statsOf(w, "p" + id, mode);
+      return s && Math.abs(s.mmr - mmr) <= 250 ? { key: "p" + id, kind: "p", id, mmr: s.mmr } : null;
+    };
+    const groups = [];
+    for (const t of state.teams) {
+      if (!t || t.national || t.duelSide || !Array.isArray(t.playerIds)) continue;
+      const list = t.playerIds.map(near).filter(Boolean).sort((a, b) => Math.abs(a.mmr - mmr) - Math.abs(b.mmr - mmr)).slice(0, mode);
+      if (list.length === mode) groups.push({ kind: "club", club: t.id, key: `c${t.id}`, list });
+    }
+    if (mode === 2) {
+      for (const r of ctx.career.relations()) {
+        if (!/^\d+$/.test(r.from) || !/^\d+$/.test(r.to) || r.score < 40 || score(Number(r.to), Number(r.from)) < 40) continue;
+        const a = near(Number(r.from));
+        const b = near(Number(r.to));
+        if (a && b && a.id < b.id && (playerOf(state, a.id) || {}).teamId !== (playerOf(state, b.id) || {}).teamId) groups.push({ kind: "friends", club: null, key: `f${a.id}-${b.id}`, list: [a, b] });
+      }
+    }
+    const fresh = groups.filter((g) => !d.groupSeen[g.key] || W.daysBetween(d.groupSeen[g.key], state.currentDate) >= 3).filter((g) => Math.abs(R.avg(g.list.map((e) => e.mmr)) - mmr) <= 150);
+    if (!fresh.length) return null;
+    const g = fresh[Math.floor(rand() * fresh.length) % fresh.length];
+    d.groupSeen[g.key] = state.currentDate;
+    const keys = Object.keys(d.groupSeen);
+    if (keys.length > 60) for (const k of keys.slice(0, keys.length - 60)) delete d.groupSeen[k];
+    return g;
+  }
+
+  // ------------------------------------------------------------------ the coach: warm-up, line-up, feedback by mail
+  //
+  // What ranked does to the coach's view shows up in the inbox, so a player who never read about it knows why:
+  // a warm-up game before an official match (one is enough), too much ranked on a match day, the week's verdict,
+  // and a line-up that puts two players with chemistry together.
+
+  const COACH_GAP = 7; // the same kind of coach mail at most once a week (the first one always, with the reason)
+  function coachMail(state, d, kind, vars, force) {
+    const u = userOf(state);
+    if (!u || setting("coachMails", state) === false) return false;
+    if (!d.coachMails || typeof d.coachMails !== "object") d.coachMails = {};
+    const last = d.coachMails[kind];
+    if (!force && last && W.daysBetween(last, state.currentDate) < COACH_GAP) return false;
+    const first = !last;
+    d.coachMails[kind] = state.currentDate;
+    const t = X.COACH[kind];
+    if (!t) return false;
+    const club = teamOf(state, u.teamId);
+    const all = { club: club ? club.name : "", name: u.name, ...(vars || {}) };
+    const body = tx(t.body, all) + (first && t.why ? `\n\n${tx(t.why, all)}` : "");
+    ctx.career.mail({ title: tx(t.title, all), body }, state);
+    return true;
+  }
+
+  /** the user's ranked on a match day (before the official match): a warm-up game or too much grind */
+  function matchDay(state, d, u) {
+    const m = d.me;
+    if (!officialToday(state) || u.teamId == null || u.teamId < 0) return null;
+    const n = m.today.games;
+    if (n <= 1 && !m.today.warm) {
+      m.today.warm = true;
+      d.me.warmDay = state.currentDate;
+      ctx.career.relate(`coach:${u.teamId}`, u.id, 1, "ranked: warmed up before the match");
+      coachMail(state, d, "warm");
+      return "warm";
+    }
+    if (n >= 4 && !m.today.coachSaw) {
+      m.today.coachSaw = true;
+      ctx.career.relate(`coach:${u.teamId}`, u.id, -1, "ranked: grinding on a match day");
+      coachMail(state, d, "grind", { n }, true);
+      return "grind";
+    }
+    return null;
+  }
+  // a warm-up gives the user a small edge in today's official match; grinding on the day takes it away
+  ctx.career.modify(
+    "rating",
+    (p, state) => {
+      if (!p || !on(state) || !isPlayer(state) || p.id !== state.userPlayerId || !fxOn(state)) return 0;
+      const d = data(state);
+      if (d.me.warmDay !== state.currentDate || (d.me.today && d.me.today.date === state.currentDate && d.me.today.coachSaw)) return 0;
+      return effects(state) === "light" ? 0.25 : 0.5;
+    },
+    "ranked warm-up"
+  );
+
+  /**
+   * The line-up of the user's club for its own matches: when a player on the bench has much better chemistry with
+   * the user than one who would start, and is about as good, the coach puts the two together (decided once per
+   * match, a mail says why the first time for a pair each season). Never the user himself, never in events.
+   */
+  function lineupFor(state, fx, ids) {
+    if (!Array.isArray(ids) || !fx || typeof fx !== "object" || fx.rlcRanked || fx.rlcEvent || fx.rlcShow || fx.kickoff) return ids;
+    if (!on(state) || !isPlayer(state) || setting("lineupChem", state) === false || !fxOn(state)) return ids;
+    const u = userOf(state);
+    if (!u || !ids.includes(u.id) || (fx.homeId !== u.teamId && fx.awayId !== u.teamId)) return ids;
+    const d = data(state);
+    if (!d.lineups || typeof d.lineups !== "object") d.lineups = {};
+    const key = String(fx.id);
+    if (!(key in d.lineups)) {
+      d.lineups[key] = null;
+      const team = teamOf(state, u.teamId);
+      const ok = (p) => isPro(state, p) && p.teamId === u.teamId && !(p.absence && p.absence.until >= state.currentDate) && !p.refusing;
+      const bench = (team ? team.playerIds : []).filter((id) => !ids.includes(id)).map((id) => playerOf(state, id)).filter(ok);
+      let best = null;
+      for (const id of ids) {
+        if (id === u.id) continue;
+        const out = playerOf(state, id);
+        if (!out) continue;
+        const cOut = chemOf(u.id, id);
+        for (const b of bench) {
+          const cIn = chemOf(u.id, b.id);
+          const gain = cIn - cOut;
+          if (cIn >= 40 && gain >= 25 && (Number(b.rating) || 0) >= (Number(out.rating) || 0) - 2 && (!best || gain > best.gain)) best = { out: id, in: b.id, gain, chem: cIn };
+        }
+      }
+      if (best) {
+        d.lineups[key] = [best.out, best.in];
+        const pin = playerOf(state, best.in);
+        const pout = playerOf(state, best.out);
+        ctx.career.remember({ type: "ranked:lineup", text: `the coach started ${pin.name} next to ${u.name} (chemistry)`, players: [u.id, pin.id, pout.id], teams: [u.teamId], data: { fixture: fx.id, in: pin.id, out: pout.id, chem: Math.round(best.chem) } });
+        if (!d.lineupPairs || typeof d.lineupPairs !== "object") d.lineupPairs = {};
+        const pair = `${pin.id}:${state.season}`;
+        if (!d.lineupPairs[pair]) {
+          d.lineupPairs[pair] = state.currentDate;
+          coachMail(state, d, "lineup", { mate: pin.name, out: pout.name, chem: Math.round(best.chem) }, true);
+        }
+        ctx.log.info(`ranked: line-up of fixture ${fx.id}: ${pin.name} starts for ${pout.name} (chemistry ${Math.round(best.chem)} with the user)`);
+      }
+      const keys = Object.keys(d.lineups);
+      if (keys.length > 12) for (const k of keys.slice(0, keys.length - 12)) delete d.lineups[k];
+    }
+    const sw = d.lineups[key];
+    return sw ? ids.map((id) => (id === sw[0] ? sw[1] : id)) : ids;
+  }
+  if (ctx.hooks.has("league:lineupFor"))
+    ctx.hooks.around("league:lineupFor", (next, state, team, f, ...rest) => {
+      const ids = next(state, team, f, ...rest);
+      const u = isCareer(state) ? userOf(state) : null;
+      return u && team && team.id === u.teamId ? safe("line-up", () => lineupFor(state, f, ids), ids) : ids;
+    });
+  if (ctx.hooks.has("league:sideLineup"))
+    ctx.hooks.around("league:sideLineup", (next, state, f, ...rest) => {
+      const ids = next(state, f, ...rest);
+      return isCareer(state) ? safe("line-up", () => lineupFor(state, f, ids), ids) : ids;
+    });
+
+  // ------------------------------------------------------------------ scrims: a friend's club against yours
+  //
+  // A close friend at another org (often a party partner) proposes a scrim on Y: his club against the user's, a
+  // Bo1, Bo3 or Bo5, 3v3 (a "2s scrim" now and then), on the next day neither club has an official match. The user
+  // can ask too, from the friend's profile. A scrim is practice: no MMR, no stats, no standings (it is played as a
+  // fixture of ours, the same isolation as ranked). It builds chemistry with the team-mates who play it, the
+  // friend's view and his club's view of the user's club, and the coach counts it as preparation.
+
+  const scrimsOf = (d) => {
+    if (!d.scrims || typeof d.scrims !== "object") d.scrims = { offers: [], next: null, log: [], seq: 0 };
+    if (!Array.isArray(d.scrims.offers)) d.scrims.offers = [];
+    if (!Array.isArray(d.scrims.log)) d.scrims.log = [];
+    return d.scrims;
+  };
+  const scrimsOn = (state) => isPlayer(state) && setting("scrims", state) !== false;
+  /** an official match of this club on a day (not ours, not played) */
+  const clubBusy = (state, teamId, date) => (state.fixtures || []).some((f) => f && !f.played && !f.rlcRanked && f.date === date && (f.homeId === teamId || f.awayId === teamId));
+  /** the next day (1..4 days ahead) without an official match of either club */
+  function scrimDay(state, a, b) {
+    for (let k = 1; k <= 4; k++) {
+      const day = W.addDays(state.currentDate, k);
+      if (!clubBusy(state, a, day) && !clubBusy(state, b, day)) return day;
+    }
+    return null;
+  }
+  /** a club's players for a scrim: the friend (or the user) first, then by chemistry with him and rating */
+  function scrimSide(state, teamId, first, size, chemWith) {
+    const t = teamOf(state, teamId);
+    if (!t) return [];
+    const ok = (p) => p && !p.retired && !(p.absence && p.absence.until >= state.currentDate);
+    const rest = t.playerIds
+      .map((id) => playerOf(state, id))
+      .filter((p) => ok(p) && p.id !== first)
+      .sort((a, b) => (chemWith ? chemOf(chemWith, b.id) / 10 : 0) + (Number(b.rating) || 0) - ((chemWith ? chemOf(chemWith, a.id) / 10 : 0) + (Number(a.rating) || 0)));
+    return [first, ...rest.slice(0, size - 1).map((p) => p.id)];
+  }
+  /** who may ask for (or be asked to) a scrim: a friend at another org with a club that can field the mode */
+  function scrimFriend(state, u, p, mode) {
+    if (!u || !isPro(state, p) || p.teamId == null || p.teamId < 0 || p.teamId === u.teamId || u.teamId == null || u.teamId < 0) return false;
+    const t = teamOf(state, p.teamId);
+    const mine = teamOf(state, u.teamId);
+    return !!t && !!mine && !t.national && !t.duelSide && t.playerIds.length >= mode && mine.playerIds.length >= mode;
+  }
+  function scrimView(state, s) {
+    if (!s) return null;
+    const p = playerOf(state, s.from);
+    const t = teamOf(state, s.club);
+    return { id: s.id, from: s.from, name: p ? p.name : "?", club: t ? t.name : "?", clubTag: t ? t.abbrev || t.name : "?", mode: s.mode, bestOf: s.bestOf, date: s.date, until: s.until || null, mine: !!s.mine, today: s.date === state.currentDate };
+  }
+
+  /** the scrims' day: offers run out, a missed scrim costs, a friend may propose one (on Y) */
+  function scrimsDay(state, d) {
+    const u = userOf(state);
+    const sc = scrimsOf(d);
+    const today = state.currentDate;
+    sc.offers = sc.offers.filter((o) => o.until >= today);
+    if (sc.next && sc.next.date < today) {
+      const p = playerOf(state, sc.next.from);
+      if (p && u) {
+        ctx.career.relate(p.id, u.id, -1.5, "ranked: missed our scrim");
+        if (u.teamId >= 0) ctx.career.relate(`club:${sc.next.club}`, `club:${u.teamId}`, -1, "ranked: a scrim that did not happen");
+        ctx.career.mail({ title: tx(X.T.scrimMissedTitle, { name: p.name }), body: tx(X.T.scrimMissedBody, { name: p.name, club: (teamOf(state, sc.next.club) || {}).name || "" }) }, state);
+      }
+      sc.next = null;
+    }
+    if (!u || !scrimsOn(state) || !fxOn(state) || sc.next || sc.offers.length) return;
+    const rand = ctx.career.rand(`ranked:scrim:${today}:${u.id}`);
+    // friends at other orgs; a partner of the last days asks much more often
+    const cands = ctx.career
+      .relations({ to: u.id })
+      .filter((r) => /^\d+$/.test(r.from))
+      .map((r) => playerOf(state, Number(r.from)))
+      .filter((p) => scrimFriend(state, u, p, 3) && (chemOf(u.id, p.id) >= 40 || score(p.id, u.id) >= 45));
+    if (!cands.length) return;
+    const recent = cands.filter((p) => d.me.pals[p.id] && W.daysBetween(d.me.pals[p.id].last, today) <= 3);
+    const pool = recent.length ? recent : cands;
+    if (rand() >= (recent.length ? 0.25 : 0.05)) return;
+    const p = pool[Math.floor(rand() * pool.length) % pool.length];
+    const day = scrimDay(state, p.teamId, u.teamId);
+    if (!day) return;
+    const f = W.scrimFormat(rand, true);
+    const o = { id: ++sc.seq, from: p.id, club: p.teamId, mode: f.mode, bestOf: f.bestOf, date: day, until: W.addDays(day, -1) < today ? today : W.addDays(day, -1), at: today };
+    sc.offers.push(o);
+    note(state, d, "scrim", { pid: p.id, name: p.name, club: (teamOf(state, p.teamId) || {}).name || "", mode: o.mode, bestOf: o.bestOf, date: day });
+    const list = X.T.scrimAsk;
+    const t = list[Math.floor(rand() * list.length) % list.length];
+    const vars = { target: `@${handleOf(u.name)}`, bo: `Bo${o.bestOf}`, mode: R.MODE_KEYS[o.mode] };
+    safe("scrim post", () => proPost(state, p, { en: X.fill(t, "en", vars), de: X.fill(t, "de", vars) }, true, { family: "ranked", scrim: true }));
+    ctx.log.info(`ranked: ${p.name} proposes a scrim (${R.MODE_KEYS[o.mode]} Bo${o.bestOf}) on ${day}`);
+  }
+
+  /** the user answers an offer (q: { id, yes }) */
+  function scrimAnswer(state, q) {
+    if (!scrimsOn(state)) return X.ERR("scrimsOff");
+    const d = data(state);
+    const sc = scrimsOf(d);
+    const u = userOf(state);
+    const o = sc.offers.find((x) => x.id === Number(q && q.id));
+    if (!o || !u) return X.ERR("scrimGone");
+    sc.offers = sc.offers.filter((x) => x !== o);
+    const p = playerOf(state, o.from);
+    if (!(q && q.yes)) {
+      if (p) ctx.career.relate(p.id, u.id, -0.3, "ranked: no time for a scrim");
+      return { ok: true, yes: false };
+    }
+    if (sc.next) return X.ERR("scrimBusy");
+    sc.next = { ...o };
+    if (p) ctx.career.relate(p.id, u.id, 0.5, "ranked: up for a scrim");
+    return { ok: true, yes: true, scrim: scrimView(state, sc.next) };
+  }
+
+  /** the user asks a friend at another org (q: { pid, mode, bestOf }): he answers right away */
+  function scrimAsk(state, q) {
+    if (!scrimsOn(state)) return X.ERR("scrimsOff");
+    const d = data(state);
+    const sc = scrimsOf(d);
+    const u = userOf(state);
+    const p = playerOf(state, Number(q && q.pid));
+    const mode = Number(q && q.mode) === 2 ? 2 : 3;
+    const bestOf = [1, 3, 5].includes(Number(q && q.bestOf)) ? Number(q.bestOf) : 3;
+    if (!u || u.teamId == null || u.teamId < 0) return X.ERR("noClub");
+    if (!scrimFriend(state, u, p, mode)) return X.ERR("scrimWho");
+    if (sc.next) return X.ERR("scrimBusy");
+    const day = scrimDay(state, p.teamId, u.teamId);
+    if (!day) return X.ERR("scrimNoDay");
+    if (!sc.asked || sc.asked.date !== state.currentDate) sc.asked = { date: state.currentDate, who: [] };
+    if (sc.asked.who.includes(p.id)) return X.ERR("asked");
+    sc.asked.who.push(p.id);
+    const rand = ctx.career.rand(`ranked:scrim-ask:${state.currentDate}:${p.id}`);
+    const him = score(p.id, u.id);
+    const chance = R.clamp(0.25 + him / 120 + (bestOf === 5 ? -0.1 : 0), 0.05, 0.9);
+    if (rand() >= chance) return { ok: true, yes: false, name: p.name, why: him < 20 ? "rel" : "busy" };
+    sc.next = { id: ++sc.seq, from: p.id, club: p.teamId, mode, bestOf, date: day, at: state.currentDate, mine: true };
+    ctx.career.relate(p.id, u.id, 0.5, "ranked: asked for a scrim");
+    return { ok: true, yes: true, name: p.name, scrim: scrimView(state, sc.next) };
+  }
+
+  /** the scrim of today, played: how "sim" (our series model) or "rl" (a series in Rocket League) */
+  function scrimPlay(state, q) {
+    if (!scrimsOn(state)) return X.ERR("scrimsOff");
+    const d = data(state);
+    const sc = scrimsOf(d);
+    const s = sc.next;
+    const u = userOf(state);
+    if (!s || !u) return X.ERR("scrimGone");
+    if (s.date !== state.currentDate) return X.ERR("scrimNotToday");
+    if (ctx.game.matchRunning()) return X.ERR("match");
+    if (d.pending) return X.ERR("queued");
+    if (officialToday(state)) return X.ERR("scrimMatchDay");
+    const mine = scrimSide(state, u.teamId, u.id, s.mode, u.id);
+    const theirs = scrimSide(state, s.club, s.from, s.mode, s.from);
+    if (mine.length < s.mode || theirs.length < s.mode) return X.ERR("scrimShort");
+    if (q && q.how === "rl") return scrimReal(state, d, s, mine, theirs);
+    const skillOf = (id) => {
+      const p = playerOf(state, id);
+      if (!p) return 0;
+      const base = id === u.id ? userSkill(state, u, s.mode) : W.toWorld(world(state, d), s.mode, R.skillOfRating(effRating(p), s.mode));
+      return base + (id !== u.id && mine.includes(id) ? W.chemForm(chemOf(u.id, id)) * R.perPoint(s.mode) : 0);
+    };
+    const rand = ctx.career.rand(`ranked:scrim-sim:${s.id}:${state.currentDate}`);
+    const r = W.simulateSeries(R.avg(mine.map(skillOf)), R.avg(theirs.map(skillOf)), s.mode, s.bestOf, rand);
+    return scrimDone(state, d, s, { won: r.won, score: r.score, games: r.games, how: "sim", mine, theirs });
+  }
+
+  /** the scrim in Rocket League: a series of our own fixture (kickoff, team size, line-ups), isolated like ranked */
+  function scrimReal(state, d, s, mine, theirs) {
+    const st = rlStatus(state, s.mode);
+    if (!st.ok) return X.ERR(st.why);
+    const play = mainFn("playMatch");
+    const fid = state.nextId++;
+    const fx = {
+      id: fid,
+      kickoff: true,
+      teamSize: s.mode,
+      lineups: { [state.userTeamId]: mine, [s.club]: theirs },
+      homeId: state.userTeamId,
+      awayId: s.club,
+      date: state.currentDate,
+      played: false,
+      overtime: false,
+      userPlayed: false,
+      bestOf: s.bestOf,
+      games: [],
+      homeWins: 0,
+      awayWins: 0,
+      homeGoals: 0,
+      awayGoals: 0,
+      scorerIds: [],
+      assistIds: [],
+      stage: "scrim",
+      mode: "ranked",
+      round: 0,
+      botShift: { mine: 0, opp: 0 },
+      rlcRanked: { id: `scrim${s.id}`, scrim: s.id, mode: s.mode, ghosts: [], bots: {}, done: false },
+    };
+    state.fixtures.push(fx);
+    if (!installLive()) {
+      state.fixtures = state.fixtures.filter((f) => f !== fx);
+      return X.ERR("game");
+    }
+    s.fixtureId = fid;
+    safe("hold kickoff", () => sendHold(state, d, fx));
+    try {
+      const r = play(fid, false);
+      if (r && typeof r.then === "function") r.catch((e) => ctx.log.warn("playMatch: " + (e && e.message)));
+    } catch (e) {
+      ctx.log.error("playMatch failed:", e);
+      s.fixtureId = null;
+      state.fixtures = state.fixtures.filter((f) => f !== fx);
+      return X.ERR("game");
+    }
+    ctx.log.info(`scrim in Rocket League: fixture ${fid} (${R.MODE_KEYS[s.mode]} Bo${s.bestOf})`);
+    return { ok: true, started: true, fixtureId: fid };
+  }
+  /** our scrim fixture is through in Rocket League: its series counts */
+  function finishScrim(state, fx) {
+    const d = data(state);
+    const s = scrimsOf(d).next;
+    fx.rlcRanked.done = true;
+    if (!s || s.id !== fx.rlcRanked.scrim) return;
+    const games = (fx.games || []).map((g) => [Number(g.homeGoals) || 0, Number(g.awayGoals) || 0, !!g.overtime]);
+    const w = Number(fx.homeWins) || 0;
+    const l = Number(fx.awayWins) || 0;
+    const r = scrimDone(state, d, s, { won: w > l, score: [w, l], games, how: "rl", mine: fx.lineups[fx.homeId] || [], theirs: fx.lineups[fx.awayId] || [] });
+    clearForfeit(d, "scrim over");
+    ctx.ui.push("scrim", r);
+    const later = typeof queueMicrotask === "function" ? queueMicrotask : (f) => Promise.resolve().then(f);
+    later(() => safe("purge", () => {
+      const st = ctx.game.state();
+      if (st === state && st.pendingMatch !== fx.id && purge(st, data(st))) saveQuietly();
+    }));
+  }
+
+  /** a scrim is over: relations, the coach, the timeline, a post */
+  function scrimDone(state, d, s, res) {
+    const sc = scrimsOf(d);
+    const u = userOf(state);
+    const p = playerOf(state, s.from);
+    const club = teamOf(state, s.club);
+    const won = !!res.won;
+    const close = Math.abs(res.score[0] - res.score[1]) <= 1;
+    sc.next = null;
+    const entry = { id: s.id, d: state.currentDate, from: s.from, name: p ? p.name : "?", club: club ? club.name : "?", mode: s.mode, bestOf: s.bestOf, won, score: res.score, games: res.games, how: res.how, mates: res.mine.filter((id) => id !== u.id).map((id) => (playerOf(state, id) || {}).name || "?") };
+    sc.log.unshift(entry);
+    if (sc.log.length > 10) sc.log.length = 10;
+    const fx = { chem: [], fatigue: 0 };
+    if (fxOn(state) && u) {
+      // the team-mates who played it: chemistry, a little less than a ranked game each
+      for (const id of res.mine) {
+        if (id === u.id) continue;
+        const r = W.mateRelation(won, close);
+        ctx.career.relate(id, u.id, Math.round(r.toUser * 0.8 * 10) / 10, won ? "ranked: won a scrim together" : "ranked: lost a scrim together");
+        ctx.career.relate(u.id, id, Math.round(r.toMate * 0.8 * 10) / 10, won ? "ranked: won a scrim together" : "ranked: lost a scrim together");
+        fx.chem.push({ id, name: (playerOf(state, id) || {}).name || "?", chem: chemOf(u.id, id) });
+      }
+      if (p) ctx.career.relate(p.id, u.id, close ? 1.5 : 1, "ranked: a good scrim");
+      if (u.teamId >= 0 && club) {
+        ctx.career.relate(`club:${club.id}`, `club:${u.teamId}`, 1, `ranked: a scrim with ${p ? p.name : "?"}`);
+        ctx.career.relate(`coach:${u.teamId}`, u.id, 1, "ranked: a scrim as preparation");
+        coachMail(state, d, "scrim", { club: club.name, w: res.score[0], l: res.score[1] });
+      }
+      fx.fatigue = Math.round(0.5 * res.games.length * 10) / 10;
+      ctx.career.nudge(u, { fatigue: fx.fatigue, mind: won ? 0.4 : -0.2 }, won ? "scrim won" : "scrim lost");
+      // the friend may post about it
+      const rand = ctx.career.rand(`ranked:scrim-post:${s.id}:${state.currentDate}`);
+      if (p && d.postDay !== state.currentDate && rand() < 0.5) {
+        d.postDay = state.currentDate;
+        const list = won ? X.T.scrimPostLost : X.T.scrimPostWon;
+        const t = list[Math.floor(rand() * list.length) % list.length];
+        const vars = { target: `@${handleOf(u.name)}`, score: `${Math.max(...res.score)}-${Math.min(...res.score)}`, bo: `Bo${s.bestOf}` };
+        safe("scrim post", () => proPost(state, p, { en: X.fill(t, "en", vars), de: X.fill(t, "de", vars) }, true, { family: "ranked", userWon: won }));
+      }
+    }
+    ctx.career.remember({ type: "ranked:scrim", text: `${u ? u.name : "?"}'s team ${won ? "won" : "lost"} a scrim against ${club ? club.name : "?"} ${res.score[0]}-${res.score[1]}`, players: [u ? u.id : null, p ? p.id : null, ...res.mine].filter((x) => x != null), teams: [u ? u.teamId : null, s.club].filter((x) => x != null && x >= 0), data: { id: s.id, won, score: res.score, bestOf: s.bestOf, mode: s.mode, how: res.how } });
+    ctx.log.info(`scrim vs ${club ? club.name : "?"}: ${res.score[0]}-${res.score[1]} (${res.how})`);
+    return { ok: true, ...entry, effects: fx };
   }
 
   /**
@@ -1553,7 +2107,7 @@ module.exports = function activate(ctx) {
         .sort((a, b) => (b.followers || 0) - (a.followers || 0))[0] || null;
     const opp = proOf(p.opps);
     // the party mate speaks for the user's side when there is one
-    const pal = p.party != null ? playerOf(state, p.party) : null;
+    const pal = Array.isArray(p.party) && p.party.length ? playerOf(state, p.party[0]) : null;
     const mate = pal && !pal.retired ? pal : proOf(p.mates);
     const mm = W.userMode(d.me, p.mode);
     const rankUp = !!counted && out.rankAfter.i > out.rankBefore.i;
@@ -1720,7 +2274,7 @@ module.exports = function activate(ctx) {
           "main:scoreBugSpec",
           (spec, args) => {
             const fx = args && args[0];
-            if (!isRanked(fx) || !spec) return spec;
+            if (!isRanked(fx) || !spec || fx.rlcRanked.scrim != null) return spec;
             return safe("score line", () => LV.rankedBug(spec, bugInfo(ctx.game.state(), fx)), spec);
           },
           any
@@ -2042,6 +2596,7 @@ module.exports = function activate(ctx) {
 
   let purgeTimer = null;
   function finishLive(state, fx, ffOnly) {
+    if (fx.rlcRanked && fx.rlcRanked.scrim != null) return finishScrim(state, fx);
     const d = data(state);
     const p = d.pending;
     fx.rlcRanked.done = true;
@@ -2222,6 +2777,14 @@ module.exports = function activate(ctx) {
     if (!isCareer(state) || state.pendingMatch != null) return;
     const d = data(state);
     const open = rankedFixtures(state).filter((f) => !f.played);
+    // a scrim that did not finish: it stays planned for today, it can be started again or simulated
+    if (open.length && open[0].rlcRanked.scrim != null) {
+      const s = scrimsOf(d).next;
+      if (s && s.fixtureId === open[0].id) s.fixtureId = null;
+      purge(state, d);
+      ctx.ui.push("scrimFailed", { ok: ok !== false });
+      return;
+    }
     // the plugin ended the match by a forfeit and the game recorded nothing: it counts with the report's score
     if (open.length && d.pending && !d.pending.abort && d.pending.fixtureId === open[0].id) {
       const rep = ffReports.get(open[0].id);
@@ -2359,6 +2922,12 @@ module.exports = function activate(ctx) {
       invites: d.me.invites.map((x) => ({ ...x, name: (playerOf(state, x.pid) || {}).name || "?" })),
       party: partyView(state, d),
       parties: setting("parties", state) !== false,
+      scrims: scrimsOn(state)
+        ? (() => {
+            const sc = scrimsOf(d);
+            return { on: true, offers: sc.offers.map((o) => scrimView(state, o)), next: scrimView(state, sc.next), log: sc.log.slice(0, 3), live: !!(sc.next && sc.next.fixtureId != null && state.pendingMatch === sc.next.fixtureId) };
+          })()
+        : { on: false, offers: [], next: null, log: [] },
       asks: { left: Math.max(0, W.PARTY.asksPerDay - (d.me.asked && d.me.asked.date === state.currentDate ? d.me.asked.n : 0)), of: W.PARTY.asksPerDay },
       seasons: d.me.seasons.slice(0, 6),
       rewards: d.me.rewards.slice(0, 12),
@@ -2478,16 +3047,17 @@ module.exports = function activate(ctx) {
       });
       // parties: the record together, the chemistry, and what the user can do from here
       if (u) {
-        const cand = partyCands(state, d, w, 2).find((x) => x.id === p.id) || null;
+        const cand = partyCands(state, d, w, partyIds(d).length ? 3 : 2).find((x) => x.id === p.id) || null;
         const rec = canRecommend(state, d, u, p);
         Object.assign(out, {
           pal: d.me.pals[p.id] || null,
           chem: chemOf(u.id, p.id),
           follows: followerIds(state).has(p.id),
           club: u.teamId != null && u.teamId >= 0 && p.teamId === u.teamId,
-          inParty: !!(d.me.party && Number(d.me.party.pid) === p.id),
-          invite: setting("parties", state) !== false && cand && !d.me.party && !d.pending ? cand.status : null,
+          inParty: partyIds(d).includes(p.id),
+          invite: setting("parties", state) !== false && cand && partyIds(d).length < W.PARTY.maxMates && !d.pending ? cand.status : null,
           recommend: rec.ok ? "ok" : p.teamId === -1 && d.me.pals[p.id] ? rec.why : null,
+          scrim: scrimsOn(state) && scrimFriend(state, u, p, 2) && (chemOf(u.id, p.id) >= 30 || score(p.id, u.id) >= 30) ? (scrimsOf(d).next ? "busy" : "ok") : null,
         });
       }
     } else if (kind === "r") {
@@ -2749,8 +3319,14 @@ module.exports = function activate(ctx) {
     READ
   );
   ctx.actions.register("partyInvite", (q) => saved(invite(current(), q)));
-  ctx.actions.register("partyLeave", () => saved(leaveParty(current())));
+  ctx.actions.register("partyLeave", (q) => saved(leaveParty(current(), q)));
   ctx.actions.register("recommend", (q) => saved(recommend(current(), q)));
+  ctx.actions.register("scrimAnswer", (q) => saved(scrimAnswer(current(), q)));
+  ctx.actions.register("scrimAsk", (q) => saved(scrimAsk(current(), q)));
+  ctx.actions.register("scrimPlay", (q) => {
+    const r = scrimPlay(current(), q);
+    return r && r.started ? r : saved(r);
+  });
   ctx.actions.register("realList", (q) => saved(realList(current(), q)));
   ctx.actions.register(
     "notes",
@@ -2850,6 +3426,6 @@ module.exports = function activate(ctx) {
       if (purgeTimer) clearTimeout(purgeTimer);
       uninstallLive();
     },
-    _internal: { data, world, daily, queue, resolve, view, leaderboard, profile, purge, playReal, finishLive, rlStatus, trial, trialsDay, orgsDay, compact, installLive, uninstallLive, isLive: () => !!liveOff, partyCands, invite, endParty, recommend },
+    _internal: { data, world, daily, queue, resolve, view, leaderboard, profile, purge, playReal, finishLive, rlStatus, trial, trialsDay, orgsDay, compact, installLive, uninstallLive, isLive: () => !!liveOff, partyCands, invite, endParty, recommend, scrimsDay, scrimPlay, scrimAsk, scrimAnswer, askUser, lineupFor },
   };
 };

@@ -337,6 +337,42 @@
       }
     },
     {
+      "key": "scrims",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Spielen", "en": "Playing" },
+      "label": { "de": "Scrims", "en": "Scrims" },
+      "description": {
+        "de": "Freunde bei anderen Orgs schlagen auf Y ein Scrim vor: ihr Team gegen deins, Bo1, Bo3 oder Bo5. Du kannst auch selbst fragen. Kein MMR, keine Statistik, aber Chemie und Vertrauen beim Coach.",
+        "en": "Friends at other orgs propose a scrim on Y: their team against yours, Bo1, Bo3 or Bo5. You can ask too. No MMR, no stats, but chemistry and the coach's trust."
+      }
+    },
+    {
+      "key": "lineupChem",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Wirkung", "en": "Effects" },
+      "label": { "de": "Chemie in der Aufstellung", "en": "Chemistry in the line-up" },
+      "description": {
+        "de": "Spielt ein Teamkollege von der Bank viel besser mit dir zusammen und ist etwa gleich stark, stellt dich der Coach mit ihm auf. Nie in Turnieren und Events.",
+        "en": "When a team-mate on the bench gets on much better with you and is about as good, the coach starts you together. Never in tournaments and events."
+      }
+    },
+    {
+      "key": "coachMails",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Wirkung", "en": "Effects" },
+      "label": { "de": "Feedback vom Coach", "en": "Feedback from the coach" },
+      "description": {
+        "de": "Der Coach schreibt dir, was er von deinem Ranked hält: Aufwärmen, zu viel Grind, die Woche, die Aufstellung. Beim ersten Mal erklärt er, warum.",
+        "en": "The coach writes what he makes of your ranked: warm-ups, too much grind, the week, the line-up. The first time he says why."
+      }
+    },
+    {
       "key": "effects",
       "type": "select",
       "default": "normal",

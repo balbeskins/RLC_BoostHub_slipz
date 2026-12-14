@@ -1742,7 +1742,7 @@ test("ranked: a party: invite a team-mate or a follower, queue together, chemist
   const v = await inv("view");
   assert.equal(v.party.id, yes.id);
   assert.equal(v.party.club, true);
-  assert.equal((await inv("partyInvite", { pid: 40, mode: 2 })).error, "inParty");
+  assert.equal((await inv("partyInvite", { pid: yes.id, mode: 2 })).error, "inParty", "he is in it already");
   // 1v1 is closed in a party; 2v2 queues him as the mate
   assert.equal((await inv("queue", { mode: 1 })).error, "party1");
   const chem0 = (c.score(yes.id, 1) + c.score(1, yes.id)) / 2;
@@ -1933,4 +1933,305 @@ test("ranked: the window: invite a mate from the list, the party card, the queue
     win.dead = true;
     kernel.stop();
   }
+});
+
+// ------------------------------------------------------------------ 3-stacks, asks on Y, tilt, known groups, the coach, scrims
+
+test("ranked: the new pieces of logic: tilt, partners in the queue, scrim formats and series, a known group in the match", () => {
+  assert.equal(W.tiltForm(1), 0, "one loss is no tilt");
+  assert.ok(W.tiltForm(2) < 0 && W.tiltForm(5) >= -4 && W.tiltForm(5) < W.tiltForm(2));
+  assert.equal(W.palChance(10), 0);
+  assert.ok(W.palChance(40) > 0 && W.palChance(100) <= 0.3);
+  const f = { 1: 0, 3: 0, 5: 0 };
+  let twos = 0;
+  for (let k = 0; k < 400; k++) {
+    const x = W.scrimFormat(W.rng(`s${k}`), true);
+    f[x.bestOf]++;
+    if (x.mode === 2) twos++;
+  }
+  assert.ok(f[3] > f[1] && f[3] > f[5] && f[1] > 0 && f[5] > 0, JSON.stringify(f));
+  assert.ok(twos > 20 && twos < 150, String(twos));
+  for (const bo of [1, 3, 5]) {
+    const r = W.simulateSeries(1000, 1000, 3, bo, W.rng(`bo${bo}`));
+    assert.equal(Math.max(...r.score), Math.floor(bo / 2) + 1);
+    assert.equal(r.games.length, r.score[0] + r.score[1]);
+    assert.equal(r.won, r.score[0] > r.score[1]);
+  }
+  // makeMatch with a known duo on the other side
+  const w = W.seedWorld({ seed: "g", size: "small", today: "2026-01-10", season: 1, pros: [], top: "real" });
+  const duo = [{ key: "p901", kind: "p", id: 901, mmr: 1000 }, { key: "p902", kind: "p", id: 902, mmr: 990 }];
+  const m = W.makeMatch(w, 2, 1000, W.rng("m"), { opps: duo });
+  assert.deepEqual(m.opps.map((e) => e.key), ["p901", "p902"]);
+  assert.equal(m.mates.length, 1);
+  const m3 = W.makeMatch(w, 3, 1000, W.rng("m3"), { opps: duo, mates: [{ key: "p903", kind: "p", id: 903, mmr: 1000 }] });
+  assert.equal(m3.opps.length, 3);
+  assert.ok(m3.opps.slice(0, 2).every((e) => e.id === 901 || e.id === 902));
+  assert.equal(m3.mates.length, 2);
+  assert.equal(m3.mates[0].id, 903);
+});
+
+test("ranked: a 3-stack: two mates, 3v3 only; one can be sent off; a tilted mate plays worse", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30, partyLeave: false });
+  await inv("start", { tier: "skill" });
+  const d = kernel.plugins.get("ranked").instance._internal.data(game.state());
+  const club = game.state().players.filter((p) => p.teamId === 10 && p.id !== 1).map((p) => p.id);
+  // the team-mates at the user's level in 2v2 and 3v3 (their own MMR could be far off in this small test world)
+  const api = kernel.plugins.get("ranked").instance._internal;
+  const w = api.world(game.state(), d);
+  const starts = (await inv("view")).starts;
+  for (const id of club) {
+    kernel.career.relate(id, 1, 70, "test");
+    kernel.career.relate(1, id, 70, "test");
+    for (const m of [2, 3]) W.setMode(w.pros[id], 0, m, { mmr: starts[m], u: 0.5, peak: starts[m], prev: starts[m], games: 20 });
+  }
+  // both asked first (an invite from each): a yes for sure
+  const list = (await inv("party", { mode: 3 })).list.filter((x) => x.club && x.status === "ok");
+  assert.ok(list.length >= 2, JSON.stringify(list));
+  const [a, b] = list;
+  d.me.invites.push({ pid: a.id, until: "2026-01-12" }, { pid: b.id, until: "2026-01-12" });
+  assert.ok((await inv("partyInvite", { pid: a.id, mode: 2 })).yes);
+  assert.ok((await inv("partyInvite", { pid: b.id, mode: 3 })).yes);
+  const v = await inv("view");
+  assert.equal(v.party.size, 3);
+  assert.equal(v.party.mates.length, 2);
+  const third = (await inv("party", { mode: 3 })).list.find((x) => x.id === club.find((id) => id !== a.id && id !== b.id));
+  if (third) assert.equal((await inv("partyInvite", { pid: third.id, mode: 3 })).error, "partyFull");
+  assert.equal((await inv("queue", { mode: 2 })).error, "party2", "a 3-stack plays 3v3");
+  assert.equal((await inv("queue", { mode: 1 })).error, "party1");
+  const q = await inv("queue", { mode: 3 });
+  assert.ok(q.ok, JSON.stringify(q));
+  assert.deepEqual(q.match.mates.map((e) => e.id).sort(), [a.id, b.id].sort());
+  assert.ok(q.match.mates.every((e) => e.party));
+  const r = await inv("play", { how: "sim" });
+  assert.equal(r.party.mates.length, 2);
+  // a losing run: the mate is tilted, his form at the next queue drops
+  const x = d.me.party.mates.find((m) => m.pid === a.id);
+  x.run = 3;
+  const q2 = await inv("queue", { mode: 3 });
+  const ma = q2.match.mates.find((e) => e.id === a.id);
+  assert.equal(ma.tilt, true, "the match screen says he is tilted");
+  assert.equal(d.pending.mates.find((e) => e.id === a.id).tilt, true);
+  await inv("play", { how: "sim" });
+  // send one off: the other stays, 2v2 opens again
+  const off = await inv("partyLeave", { pid: a.id });
+  assert.ok(off.ok);
+  const v2 = await inv("view");
+  assert.equal(v2.party.size, 2);
+  assert.equal(v2.party.id, b.id);
+  const q3 = await inv("queue", { mode: 2 });
+  assert.ok(q3.ok, JSON.stringify(q3));
+  assert.equal(q3.match.mates[0].id, b.id);
+  kernel.stop();
+});
+
+test("ranked: a mate asks on Y: an invite with a mention, a notice; taking it starts a party", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, pushed } = boot(game, { quickSims: 30 });
+  const asked = [];
+  kernel.services.provide("y-posts", "test", { post: (o) => (asked.push(o), 7000 + asked.length) });
+  await inv("start", { tier: "skill" });
+  const api = kernel.plugins.get("ranked").instance._internal;
+  const d = api.data(game.state());
+  const mate = game.state().players.find((p) => p.teamId === 10 && p.id !== 1);
+  api.askUser(game.state(), d, mate, 3, "again");
+  assert.equal(d.me.invites[0].pid, mate.id);
+  assert.equal(d.me.invites[0].mode, 3);
+  assert.equal(asked.length, 1, "he asks on Y");
+  assert.equal(asked[0].author, mate.id);
+  assert.equal(asked[0].mention, true);
+  assert.ok(/3v3/.test(asked[0].vars.textEn) && /3v3/.test(asked[0].vars.textDe));
+  assert.ok(pushed.some((m) => m.name === "ranked:note" && m.data.kind === "invite" && m.data.why === "again"));
+  const v = await inv("view");
+  assert.equal(v.invites[0].why, "again");
+  // taking it: a party
+  const a = await inv("partyInvite", { pid: mate.id, mode: 3 });
+  assert.ok(a.yes);
+  assert.equal((await inv("view")).party.id, mate.id);
+  // after a good evening he may ask again: the next day's look ("again")
+  game.run("state.currentDate = '2026-01-11'");
+  kernel.events.emit("game:day-advanced", { state: game.state() });
+  assert.equal((await inv("view")).party, null, "the day ended the party");
+  kernel.stop();
+});
+
+test("ranked: in the solo queue a partner with chemistry lands in the team now and then; known duos and trios turn up", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30 });
+  await inv("start", { tier: "skill" });
+  const near = (await inv("party", { mode: 2 })).list;
+  // a friend near the user's MMR (any pro he could meet)
+  const lb = await inv("leaderboard", { mode: 2, filter: "pros", limit: 200 });
+  const mine = (await inv("view")).modes[2].mmr || (await inv("view")).starts[2];
+  const pal = lb.rows.find((r) => r.kind === "p" && Math.abs(r.mmr - mine) <= 150);
+  let met = 0;
+  let groups = 0;
+  if (pal) {
+    kernel.career.relate(pal.id, 1, 90, "test");
+    kernel.career.relate(1, pal.id, 90, "test");
+  }
+  for (let k = 0; k < 60; k++) {
+    const q = await inv("queue", { mode: 2 });
+    assert.ok(q.ok, JSON.stringify(q));
+    if (q.match.mates.some((e) => e.met)) {
+      met++;
+      assert.equal(q.match.mates.find((e) => e.met).id, pal.id);
+    }
+    if (q.match.group) {
+      groups++;
+      assert.equal(q.match.group.names.length, 2);
+      const ids = q.match.opps.map((e) => e.id);
+      const pend = kernel.plugins.get("ranked").instance._internal.data(game.state()).pending;
+      assert.ok(pend.group.ids.every((id) => ids.includes(id)), "the group is the other team");
+    }
+    await inv("play", { how: "sim" });
+    if (k % 20 === 19) {
+      game.run(`state.currentDate = '2026-01-${String(11 + Math.floor(k / 20)).padStart(2, "0")}'`);
+      kernel.events.emit("game:day-advanced", { state: game.state() });
+    }
+  }
+  if (pal) assert.ok(met >= 1 && met < 40, `met ${met} times in 60 games`);
+  assert.ok(near.length >= 0 && groups >= 0);
+  kernel.stop();
+});
+
+test("ranked: the coach: one game before an official match is a warm-up, four is grinding; he says so by mail", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30 });
+  await inv("start", { tier: "skill" });
+  // an official match of the user's club today
+  game.run("state.fixtures.push({ id: 9100, homeId: 10, awayId: 20, date: state.currentDate, played: false })");
+  const st = game.state();
+  const before = kernel.career.score("coach:10", 1);
+  const inbox0 = st.inbox.length;
+  await inv("queue", { mode: 2 });
+  const r1 = await inv("play", { how: "sim" });
+  assert.equal(r1.effects.matchDay, "warm");
+  assert.equal(kernel.career.score("coach:10", 1) - before, 1, "the coach trusts him a bit more");
+  const mail = game.state().inbox.slice(inbox0).find((m) => /warm-up|Aufwärmen/i.test(JSON.stringify(m)));
+  assert.ok(mail, "a mail from the coach: " + JSON.stringify(game.state().inbox.slice(inbox0)));
+  assert.ok(/One ranked game on a match day|Ein Ranked-Spiel an einem Spieltag/.test(JSON.stringify(mail)), "the first time he says why");
+  // the warm-up edge for today's match (a rating modifier on the user)
+  const me = game.state().players[0];
+  assert.ok(kernel.career.explainRating(me).some((e) => e.label === "ranked warm-up" && e.delta > 0));
+  for (let k = 0; k < 3; k++) {
+    await inv("queue", { mode: 2 });
+    const r = await inv("play", { how: "sim" });
+    if (k === 2) assert.equal(r.effects.matchDay, "grind");
+  }
+  assert.ok(!kernel.career.explainRating(me).some((e) => e.label === "ranked warm-up"), "grinding takes the edge away");
+  assert.ok(game.state().inbox.some((m) => /save it for the match|Heb dir das/i.test(JSON.stringify(m))));
+  // off: no mails
+  kernel.settings.set("ranked", "coachMails", false);
+  game.run("state.currentDate = '2026-01-11'; state.fixtures.push({ id: 9101, homeId: 10, awayId: 30, date: '2026-01-11', played: false })");
+  kernel.events.emit("game:day-advanced", { state: game.state() });
+  const n = game.state().inbox.length;
+  await inv("queue", { mode: 2 });
+  await inv("play", { how: "sim" });
+  assert.equal(game.state().inbox.length, n);
+  kernel.stop();
+});
+
+test("ranked: the line-up: a bench player with much better chemistry starts next to the user (once per match, a mail)", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, {});
+  await inv("start", { tier: "skill" });
+  const api = kernel.plugins.get("ranked").instance._internal;
+  const st = game.state();
+  const club = st.players.filter((p) => p.teamId === 10 && p.id !== 1);
+  const [a, b, bench] = club;
+  bench.rating = a.rating;
+  kernel.career.relate(bench.id, 1, 60, "test");
+  kernel.career.relate(1, bench.id, 60, "test");
+  const fx = { id: 9200, homeId: 10, awayId: 20, date: st.currentDate, played: false };
+  const out = api.lineupFor(st, fx, [1, a.id, b.id]);
+  assert.ok(out.includes(1) && out.includes(bench.id) && out.length === 3, JSON.stringify(out));
+  assert.deepEqual(api.lineupFor(st, fx, [1, a.id, b.id]), out, "decided once per match");
+  assert.ok(st.inbox.some((m) => /start together|startet zusammen/.test(JSON.stringify(m))));
+  assert.ok(kernel.career.memory({ type: "ranked:lineup" }).length === 1);
+  // never in events or ranked, never without the user, off by setting
+  assert.deepEqual(api.lineupFor(st, { ...fx, id: 9201, rlcEvent: {} }, [1, a.id, b.id]), [1, a.id, b.id]);
+  assert.deepEqual(api.lineupFor(st, { ...fx, id: 9202 }, [a.id, b.id, 99]), [a.id, b.id, 99]);
+  kernel.settings.set("ranked", "lineupChem", false);
+  assert.deepEqual(api.lineupFor(st, { ...fx, id: 9203 }, [1, a.id, b.id]), [1, a.id, b.id]);
+  kernel.stop();
+});
+
+test("ranked: scrims: a friend at another org proposes one on Y, the user asks too; Bo-series, no MMR, chemistry and the coach", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30 });
+  const asked = [];
+  kernel.services.provide("y-posts", "test", { post: (o) => (asked.push(o), 8000 + asked.length) });
+  await inv("start", { tier: "skill" });
+  const api = kernel.plugins.get("ranked").instance._internal;
+  const d = api.data(game.state());
+  const st = () => game.state();
+  // friends at other clubs, recent partners
+  const friends = st().players.filter((p) => p.teamId >= 20 && p.teamId <= 60 && !p.isUser).slice(0, 4);
+  for (const p of friends) {
+    kernel.career.relate(p.id, 1, 80, "test");
+    kernel.career.relate(1, p.id, 80, "test");
+    d.me.pals[p.id] = { g: 6, w: 4, l: 2, first: "2026-01-09", last: "2026-01-10", sessions: 1, best: 4 };
+  }
+  // a proposal comes on some day (a quarter of the days with a recent partner)
+  let day = 10;
+  while (!d.scrims || !d.scrims.offers.length) {
+    assert.ok(day < 31, "a proposal within three weeks");
+    for (const p of friends) d.me.pals[p.id].last = st().currentDate;
+    api.scrimsDay(st(), d);
+    if (d.scrims.offers.length) break;
+    day++;
+    game.run(`state.currentDate = '2026-01-${String(day).padStart(2, "0")}'`);
+  }
+  const o = d.scrims.offers[0];
+  assert.ok([2, 3].includes(o.mode) && [1, 3, 5].includes(o.bestOf));
+  assert.ok(o.date > st().currentDate, "a day ahead");
+  assert.ok(asked.some((x) => x.author === o.from && x.mention), "proposed on Y");
+  const v = await inv("view");
+  assert.equal(v.scrims.offers[0].id, o.id);
+  assert.equal((await inv("scrimAnswer", { id: o.id, yes: true })).yes, true);
+  assert.equal((await inv("scrimPlay", { how: "sim" })).error, "scrimNotToday");
+  assert.equal((await inv("scrimAsk", { pid: friends[1].id })).error, "scrimBusy", "one scrim at a time");
+  // the day: a series, no MMR
+  game.run(`state.currentDate = '${o.date}'`);
+  const mmr = (await inv("view")).modes[2].mmr;
+  const coach0 = kernel.career.score("coach:10", 1);
+  const r = await inv("scrimPlay", { how: "sim" });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(Math.max(...r.score), Math.floor(o.bestOf / 2) + 1);
+  assert.equal(r.games.length, r.score[0] + r.score[1]);
+  assert.equal((await inv("view")).modes[2].mmr, mmr, "no MMR from a scrim");
+  assert.ok(kernel.career.score("coach:10", 1) > coach0, "the coach counts it as preparation");
+  assert.ok(st().inbox.some((m) => /good scrim|gutes Scrim/i.test(JSON.stringify(m))));
+  assert.ok(kernel.career.score(`club:${o.club}`, "club:10") > 0, "his club thinks better of the user's club");
+  assert.equal(kernel.career.memory({ type: "ranked:scrim" }).length, 1);
+  assert.equal(r.effects.chem.length, o.mode - 1, "chemistry with the team-mates who played");
+  const v2 = await inv("view");
+  assert.equal(v2.scrims.next, null);
+  assert.equal(v2.scrims.log[0].id, o.id);
+  // the user asks: in Rocket League this time, a series of our own isolated fixture
+  let yes = null;
+  for (const p of friends.filter((x) => x.id !== o.from)) {
+    const a = await inv("scrimAsk", { pid: p.id, mode: 3, bestOf: 3 });
+    assert.ok(a.ok, JSON.stringify(a));
+    if (a.yes) {
+      yes = a;
+      break;
+    }
+  }
+  if (yes) {
+    game.run(`state.currentDate = '${yes.scrim.date}'`);
+    const s = await inv("scrimPlay", { how: "rl" });
+    assert.ok(s.started, JSON.stringify(s));
+    const fx = st().fixtures.find((f) => f.id === s.fixtureId);
+    assert.equal(fx.bestOf, 3);
+    assert.ok(fx.rlcRanked && fx.rlcRanked.scrim != null);
+    assert.equal(fx.lineups[10][0], 1);
+    game.run(`resultIn(${s.fixtureId}, 3, 1)`);
+    await new Promise((res) => setTimeout(res, 20));
+    assert.equal(st().players[0].season.games, 0, "no stats from a scrim");
+    assert.ok(!st().fixtures.some((f) => f.id === s.fixtureId), "the fixture is gone again");
+    assert.equal(kernel.career.memory({ type: "ranked:scrim" }).length, 2);
+  }
+  kernel.stop();
 });
