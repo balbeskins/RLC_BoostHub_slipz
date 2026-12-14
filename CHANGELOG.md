@@ -249,6 +249,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.19] – Two more testers in the crew (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **vouvent | Tester** and **Mr Figg | Tester** join the crew (crew 0.3.1): real players in every career, with the tester icon in the hub and their role in the name in Rocket League. Thanks for testing!
+
+---
+
 ## [0.2.0-beta.18] – The crew's role in Rocket League, icons in the hub (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

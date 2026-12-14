@@ -69,6 +69,22 @@
       "home": "na"
     },
     {
+      "name": "vouvent",
+      "role": "vanguard",
+      "rating": 85,
+      "age": 22,
+      "followers": 21000,
+      "home": "eu"
+    },
+    {
+      "name": "Mr Figg",
+      "role": "vanguard",
+      "rating": 84,
+      "age": 23,
+      "followers": 19000,
+      "home": "eu"
+    },
+    {
       "name": "Milan",
       "role": "modsmith",
       "rating": 85,
