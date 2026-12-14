@@ -249,6 +249,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.11] – Match preview without a scrollbar (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **No scrollbar in the match preview** (career UI 0.1.5): the left column was a little taller than the pitch beside it, so the page scrolled a few pixels and showed a bar on the right. The panels are a little tighter up to 1100 px of height, the compact look starts at 960 px, "3 more to learn" sits on the kickoff calls' title line, and the bar is never shown. Checked at 1366 × 768, 1600 × 900, 1816 × 1025 and 1920 × 1080: nothing scrolls.
+
+---
+
 ## [0.2.0-beta.10] – The match preview as a pitch (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
