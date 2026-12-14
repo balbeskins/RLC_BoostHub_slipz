@@ -159,6 +159,15 @@ module.exports = function activate(ctx) {
     }
     return REGION_OF_NATION[p.nation] || "eu";
   }
+  /** a player's BoostHub crew badge (the crew plugin), or null */
+  const crewOf = (id) => {
+    try {
+      const svc = ctx.services.get("crew");
+      return svc && typeof svc.of === "function" && id != null ? svc.of(id) : null;
+    } catch (e) {
+      return null;
+    }
+  };
   const isPro = (state, p) => !!p && !p.retired && !p.isUser && p.id !== state.userPlayerId;
 
   // ------------------------------------------------------------------ our data and the world
@@ -1004,6 +1013,7 @@ module.exports = function activate(ctx) {
         creator: e.kind === "c" ? { platform: e.platform || null, followers: Number(e.followers) || 0 } : null,
         party: Array.isArray(p.party) && e.kind === "p" && p.party.includes(e.id),
         tilt: !!e.tilt,
+        crew: e.kind === "p" ? crewOf(e.id) : null,
         met: p.met != null && e.kind === "p" && e.id === p.met,
         chem: rec === d.me.duo && e.kind === "p" && u ? chemOf(u.id, e.id) : null,
       };
@@ -1322,6 +1332,7 @@ module.exports = function activate(ctx) {
         chem: chemOf(u.id, id),
         official,
         followers: p.followers || 0,
+        crew: crewOf(id),
         status,
       });
     }
@@ -2998,6 +3009,7 @@ module.exports = function activate(ctx) {
       trend: e.trend || 0,
       rating: p ? Number(p.rating) || null : null,
       known: e.kind === "p" ? (p && (p.followers || 0) >= 15000) || false : false,
+      crew: e.kind === "p" ? crewOf(e.id) : null,
       real: e.kind === "r" && W.isReal(w, e.id),
     };
   }
@@ -3081,6 +3093,7 @@ module.exports = function activate(ctx) {
         nation: p.nation || null,
         rel: u ? { him: Math.round(score(p.id, u.id)), me: Math.round(score(u.id, p.id)) } : null,
         fromRanked: p.rankedFrom != null,
+        crew: crewOf(p.id),
       });
       // parties: the record together, the chemistry, and what the user can do from here
       if (u) {

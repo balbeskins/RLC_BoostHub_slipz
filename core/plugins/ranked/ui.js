@@ -413,6 +413,13 @@ module.exports = function activate(ctx) {
     tilt: L("Nach der Niederlagenserie hat er keine Lust mehr.", "After the losing run he has had enough."),
     gone: L("Er ist nicht mehr da.", "He is gone."),
   };
+  /** a BoostHub crew member's icon next to his name (the crew plugin's badge: role icon in its colour, title) */
+  const crewBadge = (b) => {
+    if (!b || !b.icon) return null;
+    const el = h("span", { class: ["crew-badge", `crew-${b.role}`], style: { color: b.color }, title: `${b.title} · ${t(L(b.de, b.en))}` });
+    el.innerHTML = b.icon;
+    return el;
+  };
   /** the win streak bonus: a gold chip ("+2 streak bonus") with what it is in the tooltip */
   const BONUS_HOW = L("Ab dem dritten Sieg in Folge gibt es MMR extra, mit der Serie wachsend (Einstellung «Bonus für Siegesserien»).", "From the third win in a row you get extra MMR, growing with the streak (setting “Win streak bonus”).");
   const bonusChip = (n, text) => h("span", { class: "rlc-chip gold rk-bonus", title: t(BONUS_HOW) }, t(text, { n }));
@@ -630,7 +637,7 @@ module.exports = function activate(ctx) {
         "div",
         { class: ["rk-pi", ok ? "" : "off"] },
         emblem(x.tier, 40),
-        h("div", { class: "rk-pi-t" }, h("b", null, x.name), h("small", { class: "rk-faint" }, [x.org || t(L("Free Agent", "Free agent")), ...why].join(" · "))),
+        h("div", { class: "rk-pi-t" }, h("b", null, x.name, crewBadge(x.crew)), h("small", { class: "rk-faint" }, [x.org || t(L("Free Agent", "Free agent")), ...why].join(" · "))),
         h(
           "div",
           { class: "rk-pi-s" },
@@ -919,7 +926,7 @@ module.exports = function activate(ctx) {
       "div",
       { class: ["rk-pb", big ? "big" : "row", e.kind === "p" ? "pro" : e.kind === "c" ? "creator" : "", role] },
       h("div", { class: "rk-pb-e" }, emblem(placed ? e.tier : -1, big ? 124 : 76)),
-      h("div", { class: "rk-pb-t" }, h("b", { class: "rk-pb-n" }, e.name || "?"), h("span", { class: "rk-pb-r" }, rankText), tags),
+      h("div", { class: "rk-pb-t" }, h("b", { class: "rk-pb-n" }, e.name || "?", crewBadge(e.crew)), h("span", { class: "rk-pb-r" }, rankText), tags),
       stats,
       extra
     );
@@ -1722,7 +1729,7 @@ module.exports = function activate(ctx) {
       h("span", { class: "rk-pos" }, r.pos ? fmt(r.pos) : "–"),
       h("span", null, emblem(r.tier, 24)),
       h("span", { class: "rk-mmr" }, fmt(r.mmr)),
-      h("span", { class: "rk-name" }, r.name || "?", r.kind === "r" ? h("small", { class: r.real ? "rk-real-tag" : "" }, r.real ? t(L(" echt", " real")) : t(L(" unbekannt", " unknown"))) : null),
+      h("span", { class: "rk-name" }, r.name || "?", crewBadge(r.crew), r.kind === "r" ? h("small", { class: r.real ? "rk-real-tag" : "" }, r.real ? t(L(" echt", " real")) : t(L(" unbekannt", " unknown"))) : null),
       h("span", { class: r.fa ? "rk-fa" : "" }, r.org || (r.fa ? t(L("Free Agent", "Free agent")) : "")),
       h("span", null, REGION[r.region] || ""),
       h("span", { class: r.trend > 0 ? "up" : r.trend < 0 ? "down" : "" }, r.trend ? `${r.trend > 0 ? "▲" : "▼"} ${Math.abs(r.trend)}` : "–")
@@ -1766,6 +1773,7 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "rk-prof" },
+            p.crew ? h("div", { class: "rk-prof-crew", style: { color: p.crew.color } }, crewBadge(p.crew), h("b", null, p.crew.title), h("span", null, t(L(p.crew.de, p.crew.en)))) : null,
             h("div", { class: "rk-faint" }, facts.join(" · ")),
             h(
               "div",
@@ -2209,6 +2217,11 @@ const CSS = `
 .rk-pb-tags i.party { color: var(--rlc-gold); border-color: rgba(243,207,107,.5); }
 .rk-pb-tags i.chem.up { color: #8fe6a0; }
 .rk-pb-tags i.chem.down { color: #ff8a80; }
+.crew-badge { display: inline-flex; width: 1.05em; height: 1.05em; margin-left: 0.3em; vertical-align: -0.12em; filter: drop-shadow(0 0 4px currentColor); }
+.crew-badge svg { width: 100%; height: 100%; display: block; }
+.rk-prof-crew { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.rk-prof-crew b { letter-spacing: 0.08em; text-shadow: 0 0 8px currentColor; }
+.rk-prof-crew span { color: var(--rlc-text-dim); }
 .rk-party-mmr { display: flex; flex-wrap: wrap; gap: 4px 14px; flex: 1 1 100%; color: var(--rlc-text-dim); font-size: 13px; }
 .rk-party-ms { display: grid; gap: 8px; flex: 1 1 100%; }
 .rk-party-m { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }

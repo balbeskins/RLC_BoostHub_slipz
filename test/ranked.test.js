@@ -2414,3 +2414,19 @@ test("ranked: Rocket League's party rules: 3 ranks for two in 3v3, none in 2v2, 
   await inv("cancel");
   kernel.stop();
 });
+
+test("ranked: a BoostHub crew member carries his badge in the leaderboard, the match screen and his profile", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30 });
+  const pro = game.state().players.find((p) => p.teamId === 20);
+  const badge = { key: "x", name: pro.name, role: "vanguard", title: "VANGUARD", color: "#AEF7FF", de: "Tester", en: "Tester", icon: "<svg></svg>" };
+  kernel.services.provide("crew", "test", { of: (id) => (id === pro.id ? badge : null), list: () => [] });
+  await inv("start", { tier: "skill" });
+  const lb = await inv("leaderboard", { mode: 2, filter: "pros", limit: 200 });
+  const row = lb.rows.find((r) => r.id === pro.id);
+  if (row) assert.equal(row.crew.role, "vanguard");
+  assert.ok(lb.rows.filter((r) => r.id !== pro.id).every((r) => r.crew == null));
+  const prof = await inv("profile", { key: "p" + pro.id });
+  assert.equal(prof.crew.title, "VANGUARD");
+  kernel.stop();
+});

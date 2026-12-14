@@ -249,6 +249,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.15] – The BoostHub crew (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **The BoostHub crew** (new plugin, crew 0.1.0): the people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers, as real players in every career (free agents at first). So they are wherever players are: the ranked world and its leaderboards, cups and tournaments, Y, transfers, world stats, player profiles, and in your match as bots.
+  - **Roles:** BoostHub Founder (ikwy), Hub Architect (STA, Elekid, MaskedDev: RL Career Hub), Modsmith (the add-on makers: Milan, r1nnit, LMDZN, Billy, Axou, Yami, Fibby, Jinxy, Matiyo), Vanguard (the day-one testers: quindub).
+  - **In Rocket League:** their title above the car and on the scoreboard, in their role's colour (gold, purple, mint, ice blue). Your own player's title stays yours.
+  - **An icon per role** next to their name: on Y (posts and account lists) and in ranked (leaderboards, the match screen, profiles, the invite list).
+  - Nobody twice: a player with the same name already in the career is that crew member (your player named "ikwy" shows as the founder). The list is `core/plugins/crew/crew.json`. Settings: **The crew in the world**, **Crew titles in Rocket League**.
+
+---
+
 ## [0.2.0-beta.14] – Party rules like Rocket League, the kickoff waits for the bots (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

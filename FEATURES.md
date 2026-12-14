@@ -332,6 +332,9 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 
 ---
 
+### 🧢 The BoostHub crew
+- ✅ **The crew in your world.** The people behind BoostHub, RL Career Hub and its add-ons, and the testers, as real players in every career: in ranked, cups, on Y, in transfers. Their title in their role's colour above the car in Rocket League, and a role icon on Y and in the ranked leaderboards.
+
 ### 🙏 Inspiration & Thanks
 Many ideas come from the community. They are built here independently and from scratch.
 - **Milan**: Addon Manager and addons.

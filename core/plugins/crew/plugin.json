@@ -1,0 +1,68 @@
+{
+  "id": "crew",
+  "name": "BoostHub Crew",
+  "version": "0.1.0",
+  "description": {
+    "de": "Die Leute hinter BoostHub, RL Career Hub und seinen Add-ons und die Tester von BoostHub: als echte Spieler in jeder Karriere, mit eigenem Titel über dem Auto in Rocket League und einem Icon auf Y und in den Ranked-Ranglisten.",
+    "en": "The people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers: real players in every career, with their own title above the car in Rocket League and an icon on Y and in the ranked leaderboards."
+  },
+  "features": [
+    {
+      "de": "Die Crew als echte Spieler: in Ranked und den Ranglisten, in Cups und Turnieren, auf Y, bei Transfers, in den Weltstatistiken",
+      "en": "The crew as real players: in ranked and its leaderboards, in cups and tournaments, on Y, in transfers, in the world stats"
+    },
+    {
+      "de": "Crew-Titel über dem Auto und auf der Anzeigetafel in Rocket League, in der Farbe ihrer Rolle",
+      "en": "Crew titles above the car and on the scoreboard in Rocket League, in their role's colour"
+    },
+    {
+      "de": "Ein Icon pro Rolle neben dem Namen: Gründer, Macher von RL Career Hub, Add-on-Macher, Tester der ersten Stunde",
+      "en": "An icon per role next to the name: founder, maker of RL Career Hub, add-on maker, day-one tester"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "styles": [
+    "style.css"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "provides": [
+    "crew"
+  ],
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Crew", "en": "Crew" },
+      "label": { "de": "Die Crew in der Welt", "en": "The crew in the world" },
+      "description": {
+        "de": "Die Leute hinter BoostHub, RL Career Hub und seinen Add-ons spielen als echte Spieler mit (zuerst als Free Agents). Aus: keine neuen, keine Titel und Icons; wer schon da ist, bleibt ein normaler Spieler.",
+        "en": "The people behind BoostHub, RL Career Hub and its add-ons play as real players (free agents at first). Off: none added, no titles or icons; those already there stay as ordinary players."
+      }
+    },
+    {
+      "key": "titles",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": { "de": "Crew", "en": "Crew" },
+      "label": { "de": "Crew-Titel in Rocket League", "en": "Crew titles in Rocket League" },
+      "description": {
+        "de": "Ihr Titel in der Farbe ihrer Rolle über dem Auto und auf der Anzeigetafel, wenn sie in deinem Match sind.",
+        "en": "Their title in their role's colour above the car and on the scoreboard when they are in your match."
+      }
+    }
+  ]
+}

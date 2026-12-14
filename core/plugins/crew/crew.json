@@ -1,0 +1,149 @@
+{
+  "note": "The BoostHub crew: the people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers. Each one is a real player in every career (a free agent at first), with a role: its title above the car in Rocket League (its text in the colour of a Rocket League title: titleId, one of the samples in core/plugins/titles/rl-titles.json) and its icon on Y and in the ranked leaderboards. A person may have a title of their own (\"title\"). Add testers here.",
+  "roles": {
+    "founder": {
+      "title": "BOOSTHUB FOUNDER",
+      "de": "BoostHub-Gründer",
+      "en": "BoostHub founder",
+      "color": "#FFEB5C",
+      "titleId": "CRL_Season_1_Champion"
+    },
+    "architect": {
+      "title": "HUB ARCHITECT",
+      "de": "Macher von RL Career Hub",
+      "en": "Maker of RL Career Hub",
+      "color": "#BF5FFF",
+      "titleId": "Squishy"
+    },
+    "modsmith": {
+      "title": "MODSMITH",
+      "de": "Add-on-Macher",
+      "en": "Add-on maker",
+      "color": "#00FFAA",
+      "titleId": "Developer"
+    },
+    "vanguard": {
+      "title": "VANGUARD",
+      "de": "Tester der ersten Stunde",
+      "en": "Day-one tester",
+      "color": "#AEF7FF",
+      "titleId": "RLCS_01_Contender"
+    }
+  },
+  "people": [
+    {
+      "name": "ikwy",
+      "role": "founder",
+      "rating": 91,
+      "nation": "Poland",
+      "age": 22,
+      "followers": 185000,
+      "home": "eu"
+    },
+    {
+      "name": "STA",
+      "role": "architect",
+      "rating": 90,
+      "age": 24,
+      "followers": 160000,
+      "home": "eu"
+    },
+    {
+      "name": "Elekid",
+      "role": "architect",
+      "rating": 90,
+      "age": 23,
+      "followers": 150000,
+      "home": "eu"
+    },
+    {
+      "name": "MaskedDev",
+      "role": "architect",
+      "rating": 87,
+      "age": 25,
+      "followers": 90000,
+      "home": "eu"
+    },
+    {
+      "name": "quindub",
+      "role": "vanguard",
+      "rating": 86,
+      "age": 21,
+      "followers": 24000,
+      "home": "na"
+    },
+    {
+      "name": "Milan",
+      "role": "modsmith",
+      "rating": 85,
+      "age": 24,
+      "followers": 52000,
+      "home": "eu"
+    },
+    {
+      "name": "r1nnit",
+      "role": "modsmith",
+      "rating": 86,
+      "age": 23,
+      "followers": 61000,
+      "home": "eu"
+    },
+    {
+      "name": "LMDZN",
+      "role": "modsmith",
+      "title": "X-TRA SMITH",
+      "rating": 84,
+      "age": 22,
+      "followers": 47000,
+      "home": "eu"
+    },
+    {
+      "name": "Billy",
+      "role": "modsmith",
+      "rating": 83,
+      "age": 24,
+      "followers": 38000,
+      "home": "eu"
+    },
+    {
+      "name": "Axou",
+      "role": "modsmith",
+      "rating": 83,
+      "age": 22,
+      "followers": 35000,
+      "home": "eu"
+    },
+    {
+      "name": "Yami",
+      "role": "modsmith",
+      "rating": 82,
+      "age": 23,
+      "followers": 33000,
+      "home": "eu"
+    },
+    {
+      "name": "Fibby",
+      "role": "modsmith",
+      "rating": 81,
+      "age": 22,
+      "followers": 29000,
+      "home": "na"
+    },
+    {
+      "name": "Jinxy",
+      "role": "modsmith",
+      "rating": 84,
+      "age": 24,
+      "followers": 44000,
+      "home": "eu"
+    },
+    {
+      "name": "Matiyo",
+      "role": "modsmith",
+      "rating": 82,
+      "age": 23,
+      "followers": 31000,
+      "home": "eu"
+    }
+  ]
+}
