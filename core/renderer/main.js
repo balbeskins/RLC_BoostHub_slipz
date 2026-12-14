@@ -196,6 +196,18 @@ function start(boot, globals, plugins) {
     }
     return handleAction(RLC, shell, focus, action, source, event);
   });
+  // held buttons: △ has its second meaning (the side panel) only when there is one and no dialog waits for an answer
+  input.canHold = (action) => action === "prevTab" || (action === "aux2" && shell.sideAvailable && !overlays.open);
+  input.onHold((e) => shell.showHold(e));
+  shell.onHoldChip = (what) => handleAction(RLC, shell, focus, what, "mouse");
+  shell.onSideFocus = (el) => focus.mark(el, true);
+  shell.onSideDrawn = () => {
+    if (input.pointer || !shell.sideOpen) return;
+    const cur = focus.current;
+    if (cur && cur.isConnected && shell.sidePanel.contains(cur)) return;
+    const first = shell.sideFirst();
+    if (first) focus.mark(first, true);
+  };
   input.onMode((mode) => {
     shell.setInputMode(mode);
     document.documentElement.classList.toggle("rlc-pad", mode !== "keyboard");
@@ -388,6 +400,24 @@ function uiApi(shell, overlays, game, i18n, boot) {
     addHeaderItem: (def) => shell.addHeaderItem(def),
     addAvatarBadge: (def) => shell.addAvatarBadge(def),
     addMenuItem: (def) => shell.addMenuItem(def),
+    /** a tab of the side panel (hold △ / Tab): { id, icon, title, order, badge(), visible(), render(el, api) } */
+    addSideTab: (def) => shell.addSideTab(def),
+    /** open the side panel, on one of its tabs */
+    openSide: (id) => {
+      const first = shell.openSide(id);
+      if (first && shell.onSideFocus) shell.onSideFocus(first);
+      return !!first;
+    },
+    /** draw the side panel's open tab again (data changed) */
+    refreshSide: () => shell.refreshSide(),
+    /** close the side panel (before opening a window of the game from it) */
+    closeSide: () => shell.closeMenu(),
+    get sideOpen() {
+      return shell.sideOpen;
+    },
+    get sideTab() {
+      return shell.sideOpen ? shell.sideTab : null;
+    },
     setChrome: (on) => shell.setChrome(on),
     /** fn(source) runs on "back" before the core's own back; return true when it handled it */
     onBack: (fn) => shell.onBack(fn),
@@ -432,8 +462,23 @@ function uiApi(shell, overlays, game, i18n, boot) {
 /** What every button does. Returns true when the core used the input. */
 function handleAction(RLC, shell, focus, action, source, event) {
   const frameShown = !shell.chromeEl.classList.contains("hidden");
+  // △ again (a short press) closes the side panel
+  if (action === "aux2" && shell.sideOpen) {
+    shell.closeMenu();
+    return true;
+  }
   if ((action === "aux" || action === "aux2") && !shell.menuOpen && shell.runContextHint(action)) return true;
   switch (action) {
+    case "social": {
+      if (shell.sideOpen) {
+        shell.closeMenu();
+        return true;
+      }
+      if (!shell.sideAvailable || (shell.overlays && shell.overlays.open)) return false;
+      const first = shell.openSide();
+      if (first) focus.mark(first, true);
+      return true;
+    }
     case "menu":
       if (shell.chrome) shell.toggleMenu();
       else shell.toggle("core.settings");
@@ -449,6 +494,12 @@ function handleAction(RLC, shell, focus, action, source, event) {
     }
     case "prev":
     case "next":
+      // L1/R1 switch the side panel's tabs while it is open (not the sections behind it)
+      if (shell.sideOpen) {
+        const first = shell.cycleSide(action === "next" ? 1 : -1);
+        if (first) focus.mark(first, true);
+        return true;
+      }
       if (shell.menuOpen) return true;
       if (windowRoot(shell, focus)) {
         cycleWindowTabs(shell, focus, action);
@@ -503,6 +554,11 @@ function handleAction(RLC, shell, focus, action, source, event) {
 
 function back(RLC, shell, focus, source) {
   if (shell.overlays && shell.overlays.back()) return true;
+  // inside the side panel: its own step back first (a conversation back to the list), then it closes
+  if (shell.sideBackStep(source)) {
+    focus.ensure();
+    return true;
+  }
   if (shell.closeMenu()) return true;
   // a dropdown of the game, a start screen without its own way back...
   if (shell.runBack(source)) {
@@ -609,6 +665,11 @@ function scrollWith(shell, focus, delta) {
 }
 
 function hintsFor(shell) {
+  if (shell.sideOpen) {
+    const list = [{ action: "confirm", label: "hint.select" }, { action: "back", label: shell.sideBack ? "hint.back" : "hint.close" }];
+    if (shell.visibleSideTabs().length > 1) list.push({ action: "sections", label: "hint.sideTabs" });
+    return list;
+  }
   if (shell.menuOpen) return [{ action: "confirm", label: "hint.select" }, { action: "back", label: "hint.close" }];
   const frame = !shell.chromeEl.classList.contains("hidden");
   const list = [{ action: "confirm", label: "hint.select" }, { action: "back", label: "hint.back" }];

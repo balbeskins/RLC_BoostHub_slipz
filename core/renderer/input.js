@@ -11,6 +11,8 @@ const { EventBus } = require("../kernel/events");
  *   prev next            L1/R1 LB/RB   (Q, E)     sections
  *   prevTab nextTab      L2/R2 LT/RT   (1, 3)     tabs
  *   menu                 Options/Start (F10)
+ *   quick                hold L2/LT    (hold 1)   the quick navigation (left)
+ *   social               hold △/Y      (Tab)      the side panel (right): friends, messages, inbox ...
  *   scroll               right stick   (sent every frame while it is pushed, with { dx, dy } in pixels)
  *
  * Also knows what the player uses right now (mode: "ps", "xbox" or "keyboard"), so the button bar
@@ -19,8 +21,13 @@ const { EventBus } = require("../kernel/events");
 
 const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const REPEAT_DELAY = 360;
-/** holding L2 (or the 1 key) this long opens the quick navigation instead of going one tab back */
-const HOLD_QUICK = 320;
+/**
+ * Buttons with a second meaning when held: a short press does what the button always does, holding it this long
+ * does the other thing. While it is held the core draws a ring that fills (event "hold": start, end, fire).
+ *   L2 (the 1 key)  short: one tab back     held: the quick navigation
+ *   △               short: its usual action  held: the side panel (only when there is one, see `canHold`)
+ */
+const HOLDS = { prevTab: { ms: 320, fire: "quick" }, aux2: { ms: 420, fire: "social" } };
 const REPEAT_EVERY = 95;
 const STICK = 0.5;
 const MOVES = new Set(["up", "down", "left", "right"]);
@@ -40,6 +47,7 @@ const KEYS = {
   E: "next",
   1: "prevTab",
   3: "nextTab",
+  Tab: "social",
 };
 
 class Input {
@@ -56,6 +64,15 @@ class Input {
     this.guard = null;
     /** true while the mouse is in use; false after a key or pad press (the start counts as keys) */
     this.pointer = false;
+    /** the held buttons: action -> { timer, fired, since } */
+    this.holds = new Map();
+    /** may this button be held for its second meaning now? (aux2 only when a side panel is there) */
+    this.canHold = (/** @type {string} */ action) => action === "prevTab";
+  }
+
+  /** fn({ action, phase: "start"|"end"|"fire", ms, source }) while a button with a second meaning is held */
+  onHold(fn) {
+    return this.events.on("hold", fn);
   }
 
   /** @param {(action: string, source: string, event?: KeyboardEvent) => boolean|void} fn return true when handled */
@@ -93,10 +110,10 @@ class Input {
     window.addEventListener(
       "keyup",
       (e) => {
-        if (e.isTrusted && KEYS[e.key] === "prevTab" && this.holdDown) {
+        if (e.isTrusted && KEYS[e.key] === "prevTab" && this.holds.has("prevTab")) {
           e.preventDefault();
           e.stopPropagation();
-          this.holdEnd("key");
+          this.holdEnd("prevTab", "key");
         }
       },
       true
@@ -134,7 +151,16 @@ class Input {
     if (action === "prevTab") {
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) this.holdStart("key");
+      if (!e.repeat) this.holdStart("prevTab", "key");
+      return;
+    }
+    // Tab opens and closes the side panel at once (keys need no hold); the browser's own Tab is not used here
+    if (action === "social") {
+      if (e.shiftKey || e.repeat) return;
+      if (this.emit("social", "keyboard", e)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       return;
     }
     if (this.emit(action, "keyboard", e)) {
@@ -143,23 +169,43 @@ class Input {
     }
   }
 
-  /** L2 / the 1 key went down: a short press is "prevTab", a long one "quick" */
-  holdStart(source) {
-    clearTimeout(this.holdTimer);
-    this.holdDown = true;
-    this.holdFired = false;
-    this.holdTimer = setTimeout(() => {
-      if (!this.holdDown) return;
-      this.holdFired = true;
-      this.emit("quick", source === "key" ? "keyboard" : "gamepad");
-    }, HOLD_QUICK);
+  /** a button with a second meaning went down (L2, the 1 key, △): short = its action, held = HOLDS[action].fire */
+  holdStart(action, source) {
+    const def = HOLDS[action];
+    if (!def) return;
+    this.holdCancel(action);
+    const src = source === "key" ? "keyboard" : "gamepad";
+    const h = { fired: false, since: performance.now(), timer: 0 };
+    h.timer = setTimeout(() => {
+      if (this.holds.get(action) !== h) return;
+      h.fired = true;
+      this.events.emit("hold", { action, phase: "fire", ms: def.ms, source: src });
+      this.emit(def.fire, src);
+    }, def.ms);
+    this.holds.set(action, h);
+    this.events.emit("hold", { action, phase: "start", ms: def.ms, source: src });
   }
 
-  holdEnd(source) {
-    if (!this.holdDown) return;
-    this.holdDown = false;
-    clearTimeout(this.holdTimer);
-    if (!this.holdFired) this.emit("prevTab", source === "key" ? "keyboard" : "gamepad");
+  holdEnd(action, source) {
+    const h = this.holds.get(action);
+    if (!h) return;
+    this.holds.delete(action);
+    clearTimeout(h.timer);
+    const src = source === "key" ? "keyboard" : "gamepad";
+    if (h.fired) return;
+    this.events.emit("hold", { action, phase: "end", ms: HOLDS[action].ms, source: src });
+    // let go early: the button's usual action (a press button waits while a new screen settles, input-guard.js)
+    if (PRESSES.has(action) && this.guard && !this.guard.allows(h.since, performance.now())) return;
+    this.emit(action, src);
+  }
+
+  /** forget a hold without acting (the controller was let go of while the window had no focus) */
+  holdCancel(action) {
+    const h = this.holds.get(action);
+    if (!h) return;
+    this.holds.delete(action);
+    clearTimeout(h.timer);
+    if (!h.fired) this.events.emit("hold", { action, phase: "end", ms: HOLDS[action].ms, source: "gamepad" });
   }
 
   pads() {
@@ -178,7 +224,10 @@ class Input {
       const pads = this.pads();
       if (!pads.length) return; // started again by "gamepadconnected"
       if (this.gamepadEnabled && document.hasFocus()) for (const p of pads) this.readPad(p);
-      else this.held.clear();
+      else {
+        this.held.clear();
+        for (const a of [...this.holds.keys()]) this.holdCancel(a);
+      }
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
@@ -221,16 +270,17 @@ class Input {
       const id = key + action;
       const hold = this.held.get(id);
       if (!down) {
-        if (hold && action === "prevTab") this.holdEnd("pad");
+        if (hold && hold.holding) this.holdEnd(action, "pad");
         this.held.delete(id);
         continue;
       }
       if (!hold) {
-        this.held.set(id, { since: now, last: now });
+        const holding = !!HOLDS[action] && safeCall(() => this.canHold(action));
+        this.held.set(id, { since: now, last: now, holding });
         this.padType = padType(pad.id);
         this.setMode(this.padType);
         this.setPointer(false);
-        if (action === "prevTab") this.holdStart("pad");
+        if (holding) this.holdStart(action, "pad");
         // right after a screen change (a save just loaded) the press buttons wait (input-guard.js)
         else if (PRESSES.has(action) && this.guard && !this.guard.allows(now, now)) continue;
         else this.emit(action, "gamepad");
@@ -239,6 +289,14 @@ class Input {
         this.emit(action, "gamepad");
       }
     }
+  }
+}
+
+function safeCall(fn) {
+  try {
+    return !!fn();
+  } catch (e) {
+    return false;
   }
 }
 
@@ -287,4 +345,4 @@ function adjust(el, direction) {
   return false;
 }
 
-module.exports = { Input, adjust, isTyping, PAD };
+module.exports = { Input, adjust, isTyping, PAD, HOLDS };

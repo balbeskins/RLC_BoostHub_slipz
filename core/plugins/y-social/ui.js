@@ -112,6 +112,18 @@ module.exports = function activate(ctx) {
     });
   });
 
+  /**
+   * The social panel (plugin "social") answers a post and opens a profile through events:
+   *   ctx.events.emit("y-social:answer", { id, where })   the post on Y with its reply list open (else the choice)
+   *   ctx.events.emit("y-social:profile", { key })         an account's profile in the game's Y ("p12", "k3" ...)
+   */
+  ctx.events.on("y-social:answer", (e) => {
+    if (e && e.id != null) answer(Number(e.id), e.where === "notifications" ? "notifications" : "home");
+  });
+  ctx.events.on("y-social:profile", (e) => {
+    if (e && e.key) openProfile(String(e.key));
+  });
+
   /** one of the game's own data-action buttons (its click handler sits on the document) */
   function press(action, attrs) {
     if (typeof document === "undefined" || !document.createElement || !document.querySelector) return;

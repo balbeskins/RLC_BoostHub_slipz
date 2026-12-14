@@ -200,7 +200,6 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 **Ranked & Training**
 - **Warm-up before the match** and **freeplay as training**.
-- **Friends & DMs.** A friends list from ranked; friends and teammates write about 2s, scrims and tournaments.
 - **Rosters from ranked.** Invites to RLCS teams, recommendations to orgs, rosters with friends, free agents to found one.
 - **Teammates remember** why you left; rivals after roster changes, reunions; AI players with their own duos and friendships; one bad game never ruins a good relationship.
 - **Player profiles, more.** Former teams, match history, teammate chemistry, friends and rivals.
@@ -246,6 +245,23 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.20] – The social panel: friends, messages, invites (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Hold △ (Y on Xbox, Tab on the keyboard): the social panel opens on the right**, the mirror of the quick navigation (hold L2, left). Its tabs are icons and **L1/R1 switch them**; while it is open, L1/R1 do not switch the sections behind it. A short △ press still does what △ always does; △ again or ○ closes it.
+- **Both held buttons in the header**: L2 · Navigation on the left, △ · Social on the right, with a **ring around the key that fills while you hold it** (also over the game's windows, at the edge where the panel opens). On narrower windows only the key, its ring and an icon. The △ key carries the badges of all tabs.
+- New plugin **Friends & messages** (social 0.1.0), five tabs:
+  - **Friends**: everyone you know, grouped into party, friends (you follow each other, you like each other, regular party partners), team, rivals and people you know (followed, met in ranked, wrote with). Each with what he is up to (match today, ranked rank, exhausted, free agent) and where you stand; his card shows what he thinks of you and the other way round, your ranked record together and the way to a message, his player file and his Y profile.
+  - **Messages**: coach and agent (the game's chat) and creator DMs at the top, then a conversation with **every player you know**, randoms you met included. You pick from a few fitting messages: an answer to what he wrote, **Up for 2s/3s?**, **Scrim?**, **GG**, **Congrats** or **Chin up** after his team's last series, **Thanks for the support**, small talk, **1v1?**, an apology or trash talk when things are bad. He answers after a moment of typing, by what he thinks of you and his personality (the same one he has on Y); 2s, scrims and 1v1s go through ranked and rivals with their rules. It counts a little (setting), three messages a day per person.
+  - **Players write to you**: ranked invites and scrim offers come as a message with **Accept / Decline in it**; a friend congratulates after a won series or comforts after a lost one, a loud rival rubs a loss in, a teammate gets you ready on a match day, your new team says welcome after a transfer, now and then a friend just says hello. A card with **Read** opens the conversation (setting **Players write to you**).
+  - **Invites**: everything waiting for an answer in one list (ranked invites, scrim offers, 1v1 challenges) with yes and no right there, plus the agreed scrim and showmatch.
+  - **Y**: posts waiting for your answer (answered in the game's Y) and new followers. **Inbox**: the game's mails, one press opens the mail in the inbox.
+- Ranked (0.5.4): its player profile has a **Message** button; the service gives the social panel open invites, saying no, scrim offers and asking from a conversation. Y (0.1.6): other plugins can open an answer or a profile.
+- For plugin makers: `ctx.ui.addSideTab(...)` adds a tab to the panel (see the SDK's window API).
 
 ---
 

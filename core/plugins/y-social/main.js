@@ -1980,7 +1980,8 @@ module.exports = function activate(ctx) {
         .filter((p) => canReply(state, p))
         .map((p) => ({ p, where: whereShown(state, p) }))
         .filter((x) => x.where);
-      const open = all.slice(0, 3).map(({ p, where }) => ({ id: p.id, name: p.name, handle: p.handle, text: p.text, date: p.date, where, unseen: !!p.mention && !p.seen }));
+      // the home card shows three, the social panel (plugin "social") up to eight
+      const open = all.slice(0, 8).map(({ p, where }) => ({ id: p.id, name: p.name, handle: p.handle, text: p.text, date: p.date, where, unseen: !!p.mention && !p.seen, authorId: p.authorId != null ? p.authorId : null, kind: p.kind || null }));
       const feuds = Object.keys(d.feuds)
         .map((id) => player(state, Number(id)))
         .filter(Boolean)

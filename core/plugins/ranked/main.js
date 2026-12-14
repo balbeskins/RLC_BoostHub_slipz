@@ -3432,7 +3432,13 @@ module.exports = function activate(ctx) {
           const s = W.statsOf(w, "p" + Number(pid), m);
           if (!s) return null;
           const r = R.rankOf(s.mmr, m);
-          return { mmr: s.mmr, tier: r.i, div: r.div, pos: R.position(s.mmr, W.ladder(w, m).map((e) => e.mmr).filter((x) => x !== s.mmr), m, { dense: W.denseOf(w), top: w.top }) };
+          return {
+            mmr: s.mmr,
+            tier: r.i,
+            div: r.div,
+            rank: { de: R.rankName(r, "de"), en: R.rankName(r, "en") },
+            pos: R.position(s.mmr, W.ladder(w, m).map((e) => e.mmr).filter((x) => x !== s.mmr), m, { dense: W.denseOf(w), top: w.top }),
+          };
         },
         null
       ),
@@ -3461,6 +3467,90 @@ module.exports = function activate(ctx) {
         },
         []
       ),
+    /**
+     * Friends & messages (plugin "social"): what is open for the user and the answers to it. Each one that changes
+     * the save returns { ok, ... } like the actions do; the caller saves.
+     */
+    /** the pros who asked the user to queue, still open: [{ pid, name, mode, why, until, at }] */
+    invites: () =>
+      safe(
+        "service invites",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state) || setting("parties", state) === false) return [];
+          const d = data(state);
+          return (d.me.invites || [])
+            .filter((x) => x && x.until >= state.currentDate && !partyIds(d).includes(Number(x.pid)))
+            .map((x) => ({ pid: Number(x.pid), name: (playerOf(state, Number(x.pid)) || {}).name || "?", mode: x.mode === 3 ? 3 : 2, why: x.why || "friend", until: x.until, at: x.at || null }));
+        },
+        []
+      ),
+    /** queue with someone (he asked: a yes; else he answers by relation, form and rank): the party action's answer */
+    invite: (pid, mode) => safe("service invite", () => invite(ctx.game.state(), { pid, mode }), X.ERR("error")),
+    /** say no to a pro's invite: it goes, he takes it a little personally */
+    declineInvite: (pid) =>
+      safe(
+        "service declineInvite",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state)) return X.ERR("career");
+          const d = data(state);
+          const had = (d.me.invites || []).some((x) => Number(x.pid) === Number(pid));
+          if (!had) return X.ERR("gone");
+          d.me.invites = d.me.invites.filter((x) => Number(x.pid) !== Number(pid));
+          const u = userOf(state);
+          if (u && fxOn(state)) ctx.career.relate(Number(pid), u.id, -0.3, "ranked: said no to queueing");
+          return { ok: true };
+        },
+        X.ERR("error")
+      ),
+    /** can the user ask him to queue now? { 2: status, 3: status } with "ok" | "inParty" | "asked" | "tired" | "mode" | "far3", or null */
+    partyStatus: (pid) =>
+      safe(
+        "service partyStatus",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state) || setting("parties", state) === false) return null;
+          const d = data(state);
+          if (!d.me.start || d.pending) return null;
+          if (partyIds(d).length >= W.PARTY.maxMates && !partyIds(d).includes(Number(pid))) return null;
+          const w = world(state, d);
+          const out = {};
+          for (const mode of [2, 3]) {
+            if (partyIds(d).length && mode === 2) continue; // the third of a party is for 3v3
+            const c = partyCands(state, d, w, mode).find((x) => x.id === Number(pid));
+            out[mode] = c ? (c.far3 ? "far3" : c.status) : null;
+          }
+          return out;
+        },
+        null
+      ),
+    /** scrims: the offers waiting for an answer and the one agreed: { offers: [view], next: view|null } */
+    scrims: () =>
+      safe(
+        "service scrims",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !scrimsOn(state)) return { offers: [], next: null };
+          const sc = scrimsOf(data(state));
+          return { offers: sc.offers.filter((o) => !o.until || o.until >= state.currentDate).map((o) => scrimView(state, o)), next: scrimView(state, sc.next) };
+        },
+        { offers: [], next: null }
+      ),
+    /** can the user ask this pro for a scrim? (another org, the user has one, nothing agreed yet) */
+    canScrim: (pid) =>
+      safe(
+        "service canScrim",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !scrimsOn(state)) return false;
+          const sc = scrimsOf(data(state));
+          return !sc.next && scrimFriend(state, userOf(state), playerOf(state, Number(pid)), 3);
+        },
+        false
+      ),
+    answerScrim: (id, yes) => safe("service answerScrim", () => scrimAnswer(ctx.game.state(), { id, yes }), X.ERR("error")),
+    askScrim: (pid, mode, bestOf) => safe("service askScrim", () => scrimAsk(ctx.game.state(), { pid, mode, bestOf }), X.ERR("error")),
     /** the top of a ladder: [{ key, name, mmr }] */
     top: (mode, n) =>
       safe(

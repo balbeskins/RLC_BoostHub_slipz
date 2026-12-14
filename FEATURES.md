@@ -49,7 +49,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Controller, mouse and keyboard everywhere.** Something is always selected.
 - ✅ **Start where you want to go.** Every page starts on its main tile: the match preview on "Play match", the screen after a match on "Continue", Kick Off on "Play". Text fields (the settings search too) take every key, Q and E included.
 - ✅ **L1/R1 and L2/R2.** Sections and tabs, in game windows too (tournaments, events, tables).
-- ✅ **Quick navigation.** Holding L2 shows every page of the career in one list.
+- ✅ **Quick navigation.** Holding L2 shows every page of the career in one list (on the left).
+- ✅ **Social panel.** Holding △ opens friends, messages, invites, Y and the inbox on the right; L1/R1 switch its tabs. Both held buttons sit in the header with a ring that fills while you hold, so you see they are there.
 - ✅ **Right stick scrolls** every list and every window.
 - ✅ **Button bar** with PlayStation or Xbox symbols, depending on the controller, without duplicate buttons.
 - ✅ **Dropdowns for the controller.** Our own selection list: open with ✕, choose, close with ○.
@@ -187,10 +188,11 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Known duos and trios.** Now and then the other team is two or three pros of one club, or two pros who are friends; the match screen says who.
 - ✅ **Warm-up and the coach's feedback.** One ranked game before an official match is a warm-up: a little trust and a small edge in the match. Four or more on a match day is grinding. The coach writes it to your inbox, and the first time he says why; his weekly view of your ranked comes by mail too.
 - ✅ **Scrims.** A close friend at another org proposes a scrim on Y: his team against yours, Bo1, Bo3 or Bo5, 3v3 or now and then 2v2, on a day without an official match. You can ask from his profile too. Play it in Rocket League or simulate it: no MMR, no stats, but chemistry with your teammates, trust with the coach and a better view between the two clubs.
-- 📋 **Friends & DMs.**
-  - add players you met in ranked as friends; a friends list with what you went through together;
-  - friends and RLCS teammates write to you: queue 2s, scrims, tournaments; the conversation follows your history;
-  - they accept or decline by your relationship, never by chance alone.
+- ✅ **Friends & messages** 👤 (hold △, Tab on the keyboard: the social panel on the right, its tabs switched with L1/R1)
+  - a friends list of everyone you know: party, friends, team, rivals, people you met; what each is up to and where you stand;
+  - messages with every player you know, randoms you met included: a few fitting messages to pick (GG, congrats, up for 2s?, scrim, 1v1, an apology ...); he answers by your relationship and his personality, never by chance alone, and it counts;
+  - players write to you: ranked invites and scrim offers with yes and no in the message, congratulations, jabs from rivals, the team on a match day, a welcome at a new club;
+  - coach, agent and creator DMs in the same list; invites, Y notifications and the inbox in their own tabs.
 - 📋 **Rosters from ranked.** *(first step done: recommend a free agent party partner to your club)*
   - ranked mates invite you to their RLCS team or recommend you to orgs;
   - friends want to build a roster with you; invite free agents to found one (player career too);

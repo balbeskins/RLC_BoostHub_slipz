@@ -1,0 +1,95 @@
+{
+  "id": "social",
+  "name": "Friends & messages",
+  "version": "0.1.0",
+  "description": {
+    "de": "△ halten (Tastatur: Tab) öffnet rechts die Social-Leiste: deine Freunde, Nachrichten mit allen Spielern, die du kennst, der Posteingang, Y und alles, was auf eine Antwort wartet. Die Tabs wechselst du mit L1/R1.",
+    "en": "Hold △ (keyboard: Tab) to open the social panel on the right: your friends, messages with every player you know, the inbox, Y and everything waiting for an answer. Switch its tabs with L1/R1."
+  },
+  "features": [
+    {
+      "de": "Freunde: Party, Freunde, Team, Rivalen und Bekannte, mit Status (Match heute, Rang, erschöpft) und allem, was du mit ihnen machen kannst",
+      "en": "Friends: party, friends, team, rivals and people you know, with their status (match today, rank, exhausted) and everything you can do with them"
+    },
+    {
+      "de": "Nachrichten mit jedem Spieler, den du kennst: passende Nachrichten zur Auswahl (GG, Glückwunsch, Lust auf 2s?, Scrim, 1v1 ...), er antwortet nach eurer Beziehung und seinem Charakter",
+      "en": "Messages with every player you know: fitting messages to pick (GG, congrats, up for 2s?, scrim, 1v1 ...), he answers by your relationship and his personality"
+    },
+    {
+      "de": "Spieler schreiben dir selbst: Einladungen zu Ranked und Scrims (direkt in der Nachricht annehmen), Glückwünsche, Sprüche von Rivalen, das Team am Matchtag",
+      "en": "Players write to you: invites to ranked and scrims (accept right in the message), congratulations, jabs from rivals, the team on a match day"
+    },
+    {
+      "de": "Coach, Agent und Creator-DMs in derselben Liste, Posteingang und Y-Mitteilungen in eigenen Tabs",
+      "en": "Coach, agent and creator DMs in the same list, the inbox and Y notifications in their own tabs"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.2.0-beta.20",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "player"
+  ],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": {
+        "de": "Freunde & Nachrichten",
+        "en": "Friends & messages"
+      },
+      "label": {
+        "de": "Social-Leiste",
+        "en": "Social panel"
+      },
+      "description": {
+        "de": "△ halten (Tastatur: Tab) öffnet rechts Freunde, Nachrichten, Posteingang, Y und Einladungen.",
+        "en": "Hold △ (keyboard: Tab) to open friends, messages, inbox, Y and invites on the right."
+      }
+    },
+    {
+      "key": "dms",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": {
+        "de": "Freunde & Nachrichten",
+        "en": "Friends & messages"
+      },
+      "label": {
+        "de": "Spieler schreiben dir",
+        "en": "Players write to you"
+      },
+      "description": {
+        "de": "Glückwünsche nach Siegen, Sprüche von Rivalen nach Niederlagen, das Team am Matchtag, ab und zu ein Hallo. Einladungen zu Ranked und Scrims kommen immer.",
+        "en": "Congratulations after wins, jabs from rivals after losses, the team on a match day, now and then a hello. Invites to ranked and scrims always come."
+      }
+    },
+    {
+      "key": "effects",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": {
+        "de": "Freunde & Nachrichten",
+        "en": "Friends & messages"
+      },
+      "label": {
+        "de": "Nachrichten zählen",
+        "en": "Messages count"
+      },
+      "description": {
+        "de": "Was du schreibst, verändert ein wenig, was er von dir hält: ein GG oder eine Entschuldigung hilft, Sticheln schadet.",
+        "en": "What you write changes a little what he thinks of you: a GG or an apology helps, trash talk hurts."
+      }
+    }
+  ]
+}

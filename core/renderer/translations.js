@@ -172,6 +172,13 @@ const ROWS = {
 
   "Quick navigation": ["Navegación rápida", "Navigation rapide", "Navegação rápida", "تنقل سريع"],
   "Jump straight to any screen": ["Ve directo a cualquier pantalla", "Va directement à n'importe quel écran", "Vá direto para qualquer tela", "انتقل مباشرة إلى أي شاشة"],
+  Hold: ["Mantener", "Maintenir", "Segurar", "اضغط مطولًا"],
+  Press: ["Pulsar", "Appuyer", "Pressionar", "اضغط"],
+  Navigation: ["Navegación", "Navigation", "Navegação", "التنقل"],
+  Social: ["Social", "Social", "Social", "اجتماعي"],
+  Tabs: ["Pestañas", "Onglets", "Abas", "علامات التبويب"],
+  "Hold: every screen at a glance (left)": ["Mantén: todas las pantallas de un vistazo (izquierda)", "Maintiens : tous les écrans d'un coup d'œil (à gauche)", "Segure: todas as telas num relance (esquerda)", "اضغط مطولًا: كل الشاشات بنظرة واحدة (يسار)"],
+  "Hold: friends, messages, inbox and invites (right)": ["Mantén: amigos, mensajes, bandeja de entrada e invitaciones (derecha)", "Maintiens : amis, messages, boîte de réception et invitations (à droite)", "Segure: amigos, mensagens, caixa de entrada e convites (direita)", "اضغط مطولًا: الأصدقاء والرسائل والبريد والدعوات (يمين)"],
 
   // ---- career frame and home screen (career-ui plugin)
   Home: ["Inicio", "Accueil", "Início", "الرئيسية"],

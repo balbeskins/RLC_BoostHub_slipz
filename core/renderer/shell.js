@@ -19,6 +19,14 @@ const theme = require("./theme");
  *   RLC.ui.addTab({ id: "hub.squad", section: "team", title: "Kader", activate() {...}, isActive() {...} }) // a screen of the game
  *   RLC.ui.addTab({ id: "my.socials", section: "career", replaces: "hub.socials", render(el) { ... } })  // instead of one
  *
+ * The side panel (hold △, or Tab): a panel on the right with tabs of its own, shown as icons and switched with L1/R1:
+ *
+ *   RLC.ui.addSideTab({ id: "my.friends", icon: "users", title: { de: "Freunde", en: "Friends" }, order: 10,
+ *                       badge() { return 3 }, render(el, api) { ... } })
+ *
+ * api: { id, h, icon, t, refresh, close, open(tabId), onBack(fn), focus(el) }. onBack(fn) takes "back" first while
+ * this tab is drawn (a conversation goes back to the list); fn returns true when it handled it.
+ *
  * A tab with `replaces` (a tab id or a list) takes the place of those tabs while it is visible: they leave the tab
  * row (select() still reaches them), it sits where the first of them sat, shows their badge when it has none of its
  * own, and counts as the active tab while one of those game screens is on.
@@ -47,6 +55,11 @@ class Shell {
     this.contextHints = new Map();
     /** things that want "back" first (a game dropdown, a start screen): fn(source) returns true when it handled it */
     this.backHandlers = new Set();
+    /** the side panel: its tabs, the tab on screen, what that tab cleans up and takes "back" with */
+    this.sideTabs = new Map();
+    this.sideTab = null;
+    this.sideCleanup = null;
+    this.sideBack = null;
   }
 
   /** @param {(source: string) => boolean} fn */
@@ -84,7 +97,10 @@ class Shell {
     this.tabPrev = h("button", { class: "rlc-bumper", tabindex: "-1", onclick: () => this.cycleTab(-1) });
     this.tabNext = h("button", { class: "rlc-bumper", tabindex: "-1", onclick: () => this.cycleTab(1) });
     this.right = h("div", { class: "rlc-head-right" });
-    this.header = h("header", { class: "rlc-header" }, this.ident, this.navPrev, this.nav, this.navNext, this.right);
+    // the two buttons with a second meaning when held: L2 (quick navigation, left) and △ (the side panel, right)
+    this.holdNav = holdChip("nav", () => this.onHoldChip && this.onHoldChip("quick"));
+    this.holdSocial = holdChip("social", () => this.onHoldChip && this.onHoldChip("social"));
+    this.header = h("header", { class: "rlc-header" }, this.ident, this.holdNav.el, this.navPrev, this.nav, this.navNext, this.holdSocial.el, this.right);
     this.tabsBar = h("div", { class: "rlc-tabs" });
     this.tabsRow = h("div", { class: "rlc-tabs-row" }, this.tabPrev, this.tabsBar, this.tabNext);
     this.chromeEl = h("div", { class: "rlc-chrome hidden" }, this.header, this.tabsRow);
@@ -108,7 +124,24 @@ class Shell {
     this.hudRoot = this.hud.attachShadow({ mode: "open" });
     this.hintsEl = h("div", { class: "rlc-hints" });
     this.toasts = h("div", { class: "rlc-toasts" });
-    this.hudRoot.append(style(), this.hintsEl, this.toasts);
+    // the side panel lives up here: it opens over the game's own windows too (Y, the office), below the button bar
+    this.sideTitle = h("div", { class: "rlc-side-title" });
+    this.sideKey = h("div", { class: "rlc-side-key" });
+    this.sideTabsEl = h("div", { class: "rlc-side-tabs" });
+    this.sidePrev = h("button", { class: "rlc-bumper", tabindex: "-1", onclick: () => this.cycleSide(-1) });
+    this.sideNext = h("button", { class: "rlc-bumper", tabindex: "-1", onclick: () => this.cycleSide(1) });
+    this.sideBody = h("div", { class: "rlc-side-body" });
+    this.sidePanel = h(
+      "aside",
+      { class: "rlc-side-panel" },
+      h("div", { class: "rlc-side-head" }, this.sideTitle, this.sideKey),
+      h("div", { class: "rlc-side-tabrow rlc-no-focus" }, this.sidePrev, this.sideTabsEl, this.sideNext),
+      this.sideBody
+    );
+    this.side = h("div", { class: "rlc-side hidden", onclick: (e) => e.target === this.side && this.closeMenu() }, this.sidePanel);
+    // the ring that fills while a button is held, when its button in the header is not on screen
+    this.holdFloat = h("div", { class: "rlc-hold-float hidden" });
+    this.hudRoot.append(style(), this.side, this.hintsEl, this.toasts, this.holdFloat);
 
     document.addEventListener("pointerdown", (e) => {
       if (!this.dropdown.classList.contains("hidden") && !e.composedPath().includes(this.dropdown)) this.closeMenu();
@@ -215,7 +248,238 @@ class Shell {
   addStyle(css) {
     const el = h("style", null, css);
     this.root.appendChild(el);
-    return () => el.remove();
+    // the side panel lives in the hud: plugin styles reach it too
+    const hud = this.hudRoot ? h("style", null, css) : null;
+    if (hud) this.hudRoot.insertBefore(hud, this.side || null);
+    return () => {
+      el.remove();
+      if (hud) hud.remove();
+    };
+  }
+
+  // ---------------------------------------------------------------- side panel (hold △)
+
+  /** a tab of the side panel: { id, icon (or glyph: one or two letters), title, order, badge(), visible(), render(el, api) } */
+  addSideTab(def) {
+    need(def, "id");
+    if (typeof def.render !== "function") throw new Error('"render" is required');
+    this.sideTabs.set(def.id, { order: 100, icon: "info", ...def });
+    this.update();
+    if (this.sideOpen && this.sideTab === def.id) this.drawSide();
+    return () => {
+      this.sideTabs.delete(def.id);
+      if (this.sideTab === def.id) this.sideTab = null;
+      if (this.sideOpen) {
+        if (this.visibleSideTabs().length) this.drawSide();
+        else this.closeMenu();
+      }
+      this.update();
+    };
+  }
+
+  visibleSideTabs() {
+    return [...this.sideTabs.values()].filter((t) => safe(() => (t.visible ? t.visible() : true), false)).sort(byOrder);
+  }
+
+  /** a side tab's badge now (number, "dot" or 0) */
+  sideBadge(/** @type {any} */ tab) {
+    const b = tab && tab.badge ? safe(() => tab.badge(), 0) : 0;
+    return b === "dot" || (typeof b === "number" && b > 0) ? b : 0;
+  }
+
+  /** all side tabs together: for the △ button in the header */
+  sideBadgeTotal() {
+    let n = 0;
+    let dot = false;
+    for (const t of this.visibleSideTabs()) {
+      const b = this.sideBadge(t);
+      if (b === "dot") dot = true;
+      else n += b;
+    }
+    return n || (dot ? "dot" : 0);
+  }
+
+  /** can the side panel open now? (a career is loaded and a plugin gave it tabs) */
+  get sideAvailable() {
+    return !!this.chrome && this.visibleSideTabs().length > 0;
+  }
+
+  get sideOpen() {
+    return !!this.side && !this.side.classList.contains("hidden");
+  }
+
+  /** open the side panel (on a tab, else the last one, else the first); returns the element to select first */
+  openSide(tabId) {
+    const tabs = this.visibleSideTabs();
+    if (!tabs.length || !this.chrome) return null;
+    this.dropdown.classList.add("hidden");
+    this.quick.classList.add("hidden");
+    const id = tabId && tabs.some((t) => t.id === tabId) ? tabId : tabs.some((t) => t.id === this.sideTab) ? this.sideTab : tabs[0].id;
+    const fresh = !this.sideOpen;
+    this.side.classList.remove("hidden");
+    if (fresh) {
+      // the slide-in plays once per opening, not on every redraw
+      this.sidePanel.classList.remove("in");
+      void this.sidePanel.offsetWidth;
+      this.sidePanel.classList.add("in");
+    }
+    this.showSide(id);
+    this.emitChange();
+    return this.sideFirst();
+  }
+
+  /** the element to select on a tab: its data-focus-default, else the first button of the body */
+  sideFirst() {
+    return this.sideBody.querySelector("[data-focus-default]") || this.sideBody.querySelector("button:not([disabled]), [tabindex]:not([tabindex='-1'])") || this.sideTabsEl.querySelector(".active");
+  }
+
+  showSide(id) {
+    const changed = this.sideTab !== id;
+    this.sideTab = id;
+    this.drawSide(!changed);
+  }
+
+  /** draw the open side tab again (data changed): the selection stays where it was */
+  refreshSide() {
+    if (this.sideOpen) this.drawSide(true);
+  }
+
+  drawSide(keep) {
+    const tab = this.sideTabs.get(this.sideTab);
+    if (!tab) return;
+    const t = this.t;
+    clear(this.sideTitle);
+    this.sideTitle.append(h("b", null, t(tab.title)));
+    if (tab.subtitle) this.sideTitle.append(h("span", null, t(tab.subtitle)));
+    clear(this.sideKey);
+    this.sideKey.append(...keys(this.mode, "aux2"));
+    clear(this.sideTabsEl);
+    const tabs = this.visibleSideTabs();
+    for (const x of tabs) {
+      const title = t(x.title);
+      this.sideTabsEl.append(
+        h(
+          "button",
+          { class: ["rlc-side-tab", x.id === tab.id && "active"], tabindex: "-1", "aria-label": title, title, onclick: () => this.showSide(x.id) },
+          x.glyph ? h("span", { class: "rlc-side-glyph" }, String(x.glyph).slice(0, 2)) : icon(x.icon, 22),
+          badgeEl(this.sideBadge(x)),
+          h("span", { class: "rlc-side-tab-tip", "aria-hidden": "true" }, title)
+        )
+      );
+    }
+    const many = tabs.length > 1;
+    this.sidePrev.classList.toggle("hidden", !many);
+    this.sideNext.classList.toggle("hidden", !many);
+    clear(this.sidePrev);
+    this.sidePrev.append(keys(this.mode, "sections")[0]);
+    clear(this.sideNext);
+    this.sideNext.append(keys(this.mode, "sections")[1]);
+    const draw = () => {
+      if (this.sideCleanup) safe(() => this.sideCleanup(), null);
+      this.sideCleanup = null;
+      this.sideBack = null;
+      clear(this.sideBody);
+      const body = h("div", { class: "rlc-side-page", "data-side": tab.id });
+      this.sideBody.append(body);
+      try {
+        const out = tab.render(body, this.sideApi(tab.id));
+        if (typeof out === "function") this.sideCleanup = out;
+      } catch (e) {
+        this.log.error(`side tab "${tab.id}" failed:`, e);
+        body.append(h("div", { class: "rlc-problem" }, this.t("core.error", { msg: e.message })));
+      }
+    };
+    const scroll = keep ? this.sideBody.scrollTop : 0;
+    if (keep) keepFocus(this.sideBody, draw);
+    else draw();
+    this.sideBody.scrollTop = scroll;
+    this.sideBadgeSig = this.sideSignature();
+    // the selected control went away with the redraw (a message was sent): the tab's first one instead
+    if (this.onSideDrawn) safe(() => this.onSideDrawn(), null, this.log);
+    this.emitChange();
+  }
+
+  sideApi(id) {
+    return {
+      id,
+      h,
+      icon,
+      t: this.i18n.t,
+      refresh: () => this.sideTab === id && this.refreshSide(),
+      close: () => this.closeMenu(),
+      open: (tabId) => {
+        const first = this.openSide(tabId);
+        if (first && this.onSideFocus) this.onSideFocus(first);
+      },
+      onBack: (fn) => {
+        if (this.sideTab === id) this.sideBack = fn;
+      },
+      focus: (el) => el && this.onSideFocus && this.onSideFocus(el),
+      toast: (m, k) => this.toast(m, k),
+    };
+  }
+
+  /** L1/R1 while the side panel is open */
+  cycleSide(step) {
+    const tabs = this.visibleSideTabs();
+    if (tabs.length < 2) return null;
+    const i = tabs.findIndex((x) => x.id === this.sideTab);
+    this.showSide(tabs[(i + step + tabs.length) % tabs.length].id);
+    this.emitChange();
+    return this.sideFirst();
+  }
+
+  /** "back" inside the side panel: the tab's own back first (a conversation to its list) */
+  sideBackStep(source) {
+    if (!this.sideOpen || !this.sideBack) return false;
+    return !!safe(() => this.sideBack(source), false, this.log);
+  }
+
+  closeSide() {
+    if (!this.sideOpen) return false;
+    this.side.classList.add("hidden");
+    if (this.sideCleanup) safe(() => this.sideCleanup(), null);
+    this.sideCleanup = null;
+    this.sideBack = null;
+    clear(this.sideBody);
+    return true;
+  }
+
+  sideSignature() {
+    return this.visibleSideTabs()
+      .map((x) => x.id + ":" + this.sideBadge(x))
+      .join("|");
+  }
+
+  // ---------------------------------------------------------------- the ring of a held button
+
+  /** a held button (input "hold" events): the ring around its key fills, in the header or near the panel's edge */
+  showHold(e) {
+    if (!e || !this.holdNav) return;
+    const chip = e.action === "prevTab" ? this.holdNav : e.action === "aux2" ? this.holdSocial : null;
+    if (!chip) return;
+    const inHeader = !this.chromeEl.classList.contains("hidden") && !chip.el.classList.contains("hidden") && chip.el.getClientRects().length > 0;
+    const target = inHeader ? chip.el : this.holdFloat;
+    if (e.phase === "start") {
+      if (!inHeader) {
+        clear(this.holdFloat);
+        const k = h("span", { class: "rlc-hold-key" }, ringSvg(), ...keys(this.mode, e.action === "prevTab" ? "tabs" : "aux2").slice(0, 1));
+        this.holdFloat.append(k);
+        this.holdFloat.classList.toggle("left", e.action === "prevTab");
+        this.holdFloat.classList.remove("hidden");
+      }
+      target.style.setProperty("--hold-ms", `${e.ms}ms`);
+      target.classList.remove("fired", "charging");
+      void target.offsetWidth;
+      target.classList.add("charging");
+      return;
+    }
+    for (const el of [chip.el, this.holdFloat]) el.classList.remove("charging");
+    if (e.phase === "fire") {
+      target.classList.add("fired");
+      setTimeout(() => target.classList.remove("fired"), 260);
+    }
+    if (!inHeader || e.phase !== "start") setTimeout(() => !this.holdFloat.classList.contains("charging") && this.holdFloat.classList.add("hidden"), e.phase === "fire" ? 260 : 120);
   }
 
   onChange(fn) {
@@ -427,6 +691,19 @@ class Shell {
     glyph(this.navNext, "sections", 1);
     glyph(this.tabPrev, "tabs", 0);
     glyph(this.tabNext, "tabs", 1);
+    // the held buttons: L2 when there are sections to jump to, △ when a plugin gave the side panel tabs
+    const navOn = this.chrome && this.visibleSections().length > 0;
+    const sideOn = this.sideAvailable;
+    this.holdNav.draw(this.mode, navOn, { key: keys(this.mode, "tabs")[0], label: this.t("hold.nav"), cap: this.t("hold.hold"), tip: this.t("hold.navTip"), icon: "menu" });
+    this.holdSocial.draw(this.mode, sideOn, {
+      key: keys(this.mode, "aux2")[0],
+      label: this.t("hold.social"),
+      cap: this.t(this.mode === "keyboard" ? "hold.press" : "hold.hold"),
+      tip: this.t("hold.socialTip"),
+      icon: "chat",
+      badge: sideOn ? this.sideBadgeTotal() : 0,
+    });
+    if (!sideOn && this.sideOpen) this.closeMenu();
 
     // the page below keeps its place while a game window covers it (no jump when the window closes);
     // the window itself uses the whole height, the header is hidden then
@@ -593,14 +870,19 @@ class Shell {
   badgeSignature() {
     return this.visibleSections()
       .map((s) => s.id + ":" + this.tabsOf(s.id).map((t) => this.tabBadge(t)).join(","))
-      .join("|");
+      .join("|") + "#" + this.sideBadgeTotal();
   }
 
   /** badges change without the page changing (a new mail, a mention): redraw the header when they do */
   watchBadges() {
     if (this.badgeTimer) return;
     this.badgeTimer = setInterval(() => {
-      if (!this.root || this.chromeEl.classList.contains("hidden")) return;
+      if (!this.root) return;
+      if (this.sideOpen) {
+        const ss = safe(() => this.sideSignature(), "", this.log);
+        if (ss !== this.sideBadgeSig) this.drawSide(true);
+      }
+      if (this.chromeEl.classList.contains("hidden")) return;
       const sig = safe(() => this.badgeSignature(), "", this.log);
       if (sig !== this.badgeSig) this.update();
     }, 1500);
@@ -614,6 +896,7 @@ class Shell {
   }
 
   openMenu() {
+    this.closeSide();
     clear(this.dropdown);
     let lastDanger = false;
     for (const it of [...this.menuItems.values()].sort(byOrder)) {
@@ -642,7 +925,8 @@ class Shell {
   }
 
   closeMenu() {
-    if (this.dropdown.classList.contains("hidden") && this.quick.classList.contains("hidden") && !this.pickerOpen) return false;
+    if (this.dropdown.classList.contains("hidden") && this.quick.classList.contains("hidden") && !this.pickerOpen && !this.sideOpen) return false;
+    this.closeSide();
     this.dropdown.classList.add("hidden");
     this.quick.classList.add("hidden");
     const sel = this.pickerOpen ? this.pickerFor : null;
@@ -654,7 +938,7 @@ class Shell {
   }
 
   get menuOpen() {
-    return !this.dropdown.classList.contains("hidden") || this.quickOpen || this.pickerOpen;
+    return !this.dropdown.classList.contains("hidden") || this.quickOpen || this.pickerOpen || this.sideOpen;
   }
 
   get pickerOpen() {
@@ -668,6 +952,7 @@ class Shell {
    */
   openPicker(select) {
     if (!select || !select.options || !select.options.length) return null;
+    this.closeSide();
     this.dropdown.classList.add("hidden");
     this.quick.classList.add("hidden");
     clear(this.picker);
@@ -728,6 +1013,7 @@ class Shell {
   /** the element that holds the open menu */
   get menuEl() {
     if (this.pickerOpen) return this.picker;
+    if (this.sideOpen) return this.sidePanel;
     return this.quickOpen ? this.quick : this.dropdown;
   }
 
@@ -738,6 +1024,7 @@ class Shell {
     const sections = this.visibleSections();
     if (!sections.length || !this.chrome) return false;
     this.dropdown.classList.add("hidden");
+    this.closeSide();
     const t = this.t;
     const cur = this.activeTab();
     clear(this.quickTitle);
@@ -922,6 +1209,42 @@ const PICTURES = {
     '<path d="M16 7.6l2 2.6h-4zM16 24.4l2-2.6h-4zM7.6 16l2.6-2v4zM24.4 16l-2.6-2v4z" fill="rgba(243,243,245,.75)"/>' +
     "</svg>",
 };
+
+/** the ring that fills around a key while it is held (stroke-dashoffset runs from full to 0, theme.js) */
+function ringSvg() {
+  const wrap = document.createElement("span");
+  wrap.className = "rlc-hold-ring";
+  wrap.innerHTML =
+    '<svg viewBox="0 0 40 40" aria-hidden="true"><circle class="track" cx="20" cy="20" r="17"/><circle class="fill" cx="20" cy="20" r="17" pathLength="100"/></svg>';
+  return wrap;
+}
+
+/** a held button in the header: its key in a ring, a caption ("Halten") and what it opens; click opens it too */
+function holdChip(kind, onClick) {
+  const el = h("button", { class: ["rlc-hold", kind, "hidden"], tabindex: "-1", onclick: (e) => (e.stopPropagation(), onClick()) });
+  let sig = "";
+  return {
+    el,
+    draw(mode, on, o) {
+      el.classList.toggle("hidden", !on);
+      if (!on) return;
+      const badge = o.badge || 0;
+      const next = [mode, o.label, o.cap, o.tip, badge].join("|");
+      if (next === sig) return; // the same: keep the element as it is (a ring that fills goes on filling)
+      sig = next;
+      el.title = o.tip;
+      el.setAttribute("aria-label", o.tip);
+      clear(el);
+      el.append(
+        h("span", { class: "rlc-hold-key" }, ringSvg(), o.key),
+        h("span", { class: "rlc-hold-mini" }, icon(o.icon, 18)),
+        h("span", { class: "rlc-hold-text" }, h("small", null, o.cap), h("b", null, icon(o.icon, 15), o.label))
+      );
+      const b = badgeEl(badge);
+      if (b) el.append(b);
+    },
+  };
+}
 
 function pictureKey(name) {
   const el = h("span", { class: "rlc-key picture" });

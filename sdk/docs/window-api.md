@@ -166,6 +166,31 @@ ctx.ui.onBack((source) => false);     // "back" before the core's own back: retu
 
 Clear your context hints when your page goes away (return a cleanup from `render`).
 
+## The side panel (hold △)
+
+Holding △ (Y on Xbox, Tab on the keyboard) opens a panel on the right, the mirror of the quick navigation (hold L2,
+left). Its tabs are icons, L1/R1 switch them; a short △ press keeps doing what △ always does. A plugin adds a tab:
+
+```js
+ctx.ui.addSideTab({
+  id: "my-plugin.notes",
+  icon: "news",                       // or glyph: "Y"
+  title: { de: "Notizen", en: "Notes" },
+  order: 60,
+  badge: () => unread,                // adds up on the △ key in the header
+  visible: () => !!ctx.snapshot(),
+  render(el, api) {
+    el.append(api.h("button", { class: "rlc-btn", "data-focus-default": "", onclick: () => api.refresh() }, "Refresh"));
+    api.onBack(() => false);          // a sub-view? go back to its list here and return true
+  },
+});
+ctx.ui.openSide("my-plugin.notes");   // open it on your tab
+ctx.ui.closeSide();                   // close it before you open a window of the game
+```
+
+Styles from `ctx.ui.addStyle` reach the panel too. The built-in tabs (friends, messages, invites, Y, inbox) come
+from the plugin `social`; another plugin opens a conversation there with `ctx.events.emit("social:open", { pid })`.
+
 ## Data from the main part
 
 | Need | Use |

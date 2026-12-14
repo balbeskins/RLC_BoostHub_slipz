@@ -189,6 +189,85 @@ button { cursor: pointer; }
 }
 .rlc-quick-item .name { flex: 1; }
 .rlc-quick-item .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--rlc-gold); color: var(--rlc-gold-ink); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+/* ---------- held buttons in the header: L2 (quick navigation) and △ (side panel) ---------- */
+.rlc-hold { pointer-events: auto; position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 4px 12px 4px 4px;
+  border: 1px solid transparent; border-radius: 999px; background: none; color: var(--rlc-text-dim); text-align: left;
+  transition: background var(--rlc-speed), border-color var(--rlc-speed), color var(--rlc-speed); }
+.rlc-hold.hidden { display: none; }
+.rlc-hold:hover { color: var(--rlc-text); background: rgba(255,255,255,.04); border-color: var(--rlc-line); }
+.rlc-ident-slot { flex: none; }
+.rlc-header .rlc-hold.nav { margin-left: -14px; }
+.rlc-header .rlc-hold.nav + .rlc-bumper { margin-left: -8px; }
+.rlc-header .rlc-hold.social { margin-left: auto; }
+.rlc-header .rlc-hold.social:not(.hidden) + .rlc-head-right { margin-left: 0; }
+.rlc-hold-key { position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; }
+.rlc-hold-key > .rlc-key { position: relative; z-index: 1; }
+.rlc-hold-ring { position: absolute; inset: 0; }
+.rlc-hold-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.rlc-hold-ring circle { fill: none; stroke-width: 2.6; }
+.rlc-hold-ring .track { stroke: rgba(255,255,255,.12); }
+.rlc-hold-ring .fill { stroke: var(--rlc-gold); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0;
+  filter: drop-shadow(0 0 4px rgba(229,180,83,.65)); }
+.charging .rlc-hold-ring .fill { opacity: 1; animation: rlc-hold-fill var(--hold-ms, 400ms) linear forwards; }
+.fired .rlc-hold-ring .fill { opacity: 1; stroke-dashoffset: 0; }
+.fired .rlc-hold-key { animation: rlc-hold-pop .26s ease-out; }
+.charging .rlc-hold-key > .rlc-key, .fired .rlc-hold-key > .rlc-key { border-color: rgba(229,180,83,.7); }
+@keyframes rlc-hold-fill { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes rlc-hold-pop { 50% { transform: scale(1.14); } }
+.rlc-hold-text { display: flex; flex-direction: column; line-height: 1.15; white-space: nowrap; }
+.rlc-hold-text small { color: var(--rlc-text-faint); font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+.rlc-hold-text b { display: inline-flex; align-items: center; gap: 6px; color: var(--rlc-text); font-size: 13.5px; font-weight: 650; }
+.rlc-hold-text b .rlc-icon { color: var(--rlc-gold); }
+.rlc-hold > .badge { position: absolute; top: -2px; left: 28px; display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px;
+  border-radius: 10px; background: var(--rlc-gold); color: var(--rlc-gold-ink); font-size: 11.5px; font-weight: 800; box-shadow: 0 0 0 2px #0b0d11; z-index: 2; }
+.rlc-hold > .badge.dot { min-width: 10px; width: 10px; height: 10px; padding: 0; top: 2px; left: 32px; }
+/* narrower windows: the key in its ring and a small icon (the tip names it) */
+.rlc-hold-mini { display: none; color: var(--rlc-gold); }
+@media (max-width: 1799px) {
+  .rlc-hold-text { display: none; }
+  .rlc-hold { padding: 4px 8px 4px 4px; gap: 4px; }
+  .rlc-hold-mini { display: inline-flex; }
+  .rlc-header .rlc-hold.nav { margin-left: -20px; }
+}
+/* the ring on its own, near the edge where the panel opens (when the header is not on screen) */
+.rlc-hold-float { position: fixed; top: 50%; right: 34px; z-index: 5; transform: translateY(-50%); pointer-events: none;
+  padding: 10px; border-radius: 50%; background: rgba(13,15,20,.88); border: 1px solid var(--rlc-line-2); box-shadow: var(--rlc-shadow); }
+.rlc-hold-float.left { right: auto; left: 34px; }
+.rlc-hold-float.hidden { display: none; }
+.rlc-hold-float .rlc-hold-key { width: 54px; height: 54px; }
+
+/* ---------- side panel (hold △): the mirror of the quick navigation, on the right ---------- */
+.rlc-side { position: fixed; inset: 0; z-index: 2; pointer-events: auto; background: rgba(5, 6, 9, .55); }
+.rlc-side.hidden { display: none; }
+.rlc-side-panel {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 480px; max-width: 92vw; display: flex; flex-direction: column;
+  padding: 30px 0 var(--rlc-hints-h); background: rgba(13, 15, 20, .97); border-left: 1px solid var(--rlc-line);
+  box-shadow: -30px 0 80px rgba(0,0,0,.5); backdrop-filter: blur(14px);
+}
+.rlc-side-panel.in { animation: rlc-slide-r var(--rlc-speed) ease-out; }
+@keyframes rlc-slide-r { from { transform: translateX(30px); opacity: 0; } }
+.rlc-side-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 28px; margin-bottom: 16px; }
+.rlc-side-title b { display: block; font-size: 20px; font-weight: 700; }
+.rlc-side-title span { display: block; margin-top: 2px; color: var(--rlc-text-dim); font-size: 13px; }
+.rlc-side-tabrow { display: flex; align-items: center; gap: 8px; padding: 0 22px 14px; border-bottom: 1px solid var(--rlc-line); }
+.rlc-side-tabrow .rlc-bumper { margin: 0; }
+.rlc-side-tabs { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.rlc-side-tab { position: relative; flex: 1; display: grid; place-items: center; height: 46px; border: 1px solid transparent; border-radius: 12px;
+  background: none; color: var(--rlc-text-dim); transition: color var(--rlc-speed), background var(--rlc-speed); }
+.rlc-side-tab:hover { color: var(--rlc-text); background: rgba(255,255,255,.04); }
+.rlc-side-tab.active { color: var(--rlc-gold); background: var(--rlc-gold-soft); border-color: rgba(229,180,83,.35); }
+.rlc-side-tab.active::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: -15px; height: 3px; border-radius: 3px 3px 0 0;
+  background: var(--rlc-gold); box-shadow: 0 0 14px rgba(229,180,83,.55); }
+.rlc-side-tab .badge { position: absolute; top: 3px; right: calc(50% - 22px); display: inline-grid; place-items: center; min-width: 18px; height: 18px;
+  padding: 0 5px; border-radius: 9px; background: var(--rlc-gold); color: var(--rlc-gold-ink); font-size: 11px; font-weight: 800; box-shadow: 0 0 0 2px #0d0f14; }
+.rlc-side-tab .badge.dot { min-width: 9px; width: 9px; height: 9px; padding: 0; right: calc(50% - 15px); top: 8px; }
+.rlc-side-tab-tip { position: absolute; top: calc(100% + 18px); left: 50%; transform: translate(-50%, -4px); padding: 5px 10px; border-radius: 8px; z-index: 3;
+  background: var(--rlc-surface-solid); border: 1px solid var(--rlc-line); color: var(--rlc-text); font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity .12s ease, transform .12s ease; }
+.rlc-side-tab:hover .rlc-side-tab-tip { opacity: 1; transform: translate(-50%, 0); }
+.rlc-side-body { flex: 1; overflow: auto; padding: 16px 22px 22px; }
+.rlc-side-glyph { font: 800 21px/1 var(--rlc-font-num); letter-spacing: -.02em; }
+.rlc-side-page { min-height: 100%; }
 :host(.rlc-over) .rlc-host { visibility: hidden !important; }
 .rlc-host.full { padding: 0; background: transparent; top: 0; bottom: 0; }
 .rlc-host.hidden { display: none; }

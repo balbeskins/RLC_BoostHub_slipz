@@ -1825,6 +1825,10 @@ module.exports = function activate(ctx) {
       out.push(
         h("button", { class: "rlc-btn small", "data-focus-key": "ranked/prof/detail", onclick: () => (close(), press("player-detail", { "data-pid": String(p.id) })) }, ctx.icon ? ctx.icon("user", 14) : null, t(L("Spielerakte", "Player file")))
       );
+      // a message to him (plugin "social": the conversation opens in the side panel)
+      const social = window.RLC && window.RLC.plugins && window.RLC.plugins.has("social");
+      if (social && !p.user)
+        out.push(h("button", { class: "rlc-btn small", "data-focus-key": "ranked/prof/msg", onclick: () => (close(), ctx.events.emit("social:open", { pid: p.id })) }, ctx.icon ? ctx.icon("chat", 14) : null, t(L("Nachricht", "Message"))));
       if (p.career === "manager" && p.fa)
         out.push(h("button", { class: "rlc-btn small gold", "data-focus-key": "ranked/prof/scout", onclick: () => (close(), press("scout-player", { "data-pid": String(p.id) })) }, ctx.icon ? ctx.icon("target", 14) : null, t(L("Scouten", "Scout"))));
     }

@@ -569,6 +569,38 @@ export interface Kit {
   badge(b: number | "dot" | 0 | null | undefined): HTMLElement | null;
 }
 
+export interface SideTabApi {
+  id: string;
+  h: typeof h;
+  icon(name: string, size?: number): SVGElement;
+  t(text: Text, vars?: Record<string, any>): string;
+  /** draw this tab again (data changed) */
+  refresh(): void;
+  /** close the panel */
+  close(): void;
+  /** open the panel on another of its tabs */
+  open(tabId: string): void;
+  /** "back" in this tab first (a conversation back to its list): return true when you used it; set again on every draw */
+  onBack(fn: (source: string) => boolean): void;
+  /** select an element with the controller */
+  focus(el: Element): void;
+  toast(message: string, kind?: string): void;
+}
+
+export interface SideTabDef {
+  id: string;
+  icon?: IconName | string;
+  /** one or two letters instead of an icon ("Y") */
+  glyph?: string;
+  title: Text;
+  subtitle?: Text;
+  order?: number;
+  badge?: () => number | "dot" | 0;
+  visible?: () => boolean;
+  /** draw the tab into el; mark the element to select first with data-focus-default; return a cleanup if you need one */
+  render(el: HTMLElement, api: SideTabApi): void | (() => void);
+}
+
 export interface WindowUi {
   addSection(def: SectionDef): Off;
   addTab(def: TabDef): Off;
@@ -579,6 +611,20 @@ export interface WindowUi {
   /** a badge on the avatar at the top right; the first one (by order) that gives something is drawn */
   addAvatarBadge(def: { id: string; order?: number; render(): { text: string; tone?: "live" | "info"; title?: string } | null }): Off;
   addMenuItem(def: { id: string; title: Text; icon?: string; order?: number; danger?: boolean; visible?: () => boolean; run(): void }): Off;
+  /**
+   * A tab of the side panel on the right (hold △ / Y, keyboard Tab; L1/R1 switch its tabs). Its icon, or a glyph of one
+   * or two letters, sits in the panel's tab row with its badge; the badges of all tabs add up on the △ key in the header.
+   */
+  addSideTab(def: SideTabDef): Off;
+  /** open the side panel (on one of its tabs); false when there is none now */
+  openSide(tabId?: string): boolean;
+  /** close the side panel (before you open a window of the game from it) */
+  closeSide(): void;
+  /** draw the open side tab again: the selection stays where it was */
+  refreshSide(): void;
+  readonly sideOpen: boolean;
+  /** the side tab on screen, or null when the panel is closed */
+  readonly sideTab: string | null;
   setContextHints(source: string, list: { action: "aux" | "aux2"; label: Text; key?: string; run(): void }[]): void;
   /**
    * You are about to change the game's screen (e.g. load a save): clicks, Enter and the controller's press
