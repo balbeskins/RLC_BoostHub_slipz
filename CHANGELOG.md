@@ -249,6 +249,19 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.14] – Party rules like Rocket League, the kickoff waits for the bots (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Party rules as in Rocket League** (ranked 0.5.0), from Epic's own help page:
+  - **No rank limit in 2v2 and for a full 3-stack.** The old 450 MMR limit is gone. The one rule left is Rocket League's: **two players queueing 3v3** (the third from the queue) must be **at most 3 ranks apart**; the invite list says "3v3 only as a trio" and the 3v3 card says why. Mates are still less keen to queue far from their level.
+  - **The party MMR leans more towards the best player from Champion up** (three quarters of the way from the average to the best, below Champion half way).
+  - **The lower ranked player earns more for a win and loses less for a loss**, the higher ranked one the other way round: each member's change goes by his side, halfway between his own MMR and the party's. The match screen's win chance and +/- MMR show it.
+  - World players' MMR after a ranked game with you is worked out from their own side's view now (the opponents were counted from yours).
+- **The first kickoff waits for the bots** (bots 0.3.1, car presets 0.4.6, BakkesMod plugin): RLBot starts the bots only once the match has loaded, so their cars could stand still for a few seconds. Our relay in front of every bot now tells the BakkesMod plugin when its bot starts and when it has loaded; after your key press the held kickoff goes on only once every bot is ready (the notice says "Bots loading … 1/3"), at most 20 seconds. Psyonix bots are not waited for. Setting **Wait for the bots at the first kickoff** (Plugins → Bots → Performance, on by default). The kickoff hold itself is ranked's (setting "Hold the first kickoff").
+
+---
+
 ## [0.2.0-beta.13] – Party matchmaking like Rocket League (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

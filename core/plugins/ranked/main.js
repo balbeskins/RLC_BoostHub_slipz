@@ -110,6 +110,8 @@ module.exports = function activate(ctx) {
     return v === "off" || v === "light" ? v : "normal";
   };
   const fxOn = (state) => effects(state) !== "off";
+  /** the MMR of Champion I in a mode: from there a party leans more towards its best player (as in Rocket League) */
+  const champOf = (mode) => R.mmrOfTier(R.CHAMP1, mode);
   /** the win streak bonus: "normal" (default), "light" or "off" (world.streakBonus) */
   const streakLevel = (state) => {
     const v = setting("streakBonus", state);
@@ -897,7 +899,8 @@ module.exports = function activate(ctx) {
       for (const pid of pids) {
         const s = W.statsOf(w, "p" + pid, mode);
         if (!s) return X.ERR("partyMode");
-        if (Math.abs(s.mmr - mm.mmr) > W.PARTY.gap) return X.ERR("partyGap");
+        // Rocket League's one rule: two players in 3v3 (the third from the queue) at most 3 ranks apart
+        if (mode === 3 && pids.length === 1 && W.rankGap(s.mmr, mm.mmr, 3) > W.PARTY.ranks3) return X.ERR("partyRanks");
         fixed.push({ key: "p" + pid, kind: "p", id: pid, mmr: s.mmr });
       }
     }
@@ -911,7 +914,7 @@ module.exports = function activate(ctx) {
     }
     // now and then a known duo or trio (team-mates or friends among the pros) is the other team
     // a party searches with its party MMR, weighted towards its strongest player (as in Rocket League)
-    const searchMmr = pids.length ? W.partyMmr([mm.mmr, ...fixed.map((e) => e.mmr)]) : mm.mmr;
+    const searchMmr = pids.length ? W.partyMmr([mm.mmr, ...fixed.map((e) => e.mmr)], champOf(mode)) : mm.mmr;
     const group = safe("known group", () => knownGroup(state, d, w, mode, searchMmr, fixed, ctx.career.rand(`ranked:group:${state.currentDate}:${seq}`)), null);
     const m = W.makeMatch(w, mode, searchMmr, rand, { mates: fixed, opps: group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), searching: searchingShare(state) });
     // now and then a creator of the scene whose level fits the user's MMR (the shared roster, ctx.career.creators)
@@ -968,7 +971,8 @@ module.exports = function activate(ctx) {
     const p = d.pending;
     if (!p) return null;
     // the user's side: party members at the party MMR (weighted towards the strongest), random mates at their own
-    const mine = W.teamMmr(p.userMmr, p.mates, p.party);
+    const teamW = W.teamMmr(p.userMmr, p.mates, p.party, champOf(p.mode));
+    const mine = Array.isArray(p.party) && p.party.length ? W.sideMmr(p.userMmr, teamW) : teamW;
     const theirs = R.avg(p.opps.map((x) => x.mmr));
     const u = userOf(state);
     const mm = W.userMode(d.me, p.mode);
@@ -1031,7 +1035,7 @@ module.exports = function activate(ctx) {
         : null,
       mates: p.mates.map((e) => show(e, d.me.duo)),
       opps: p.opps.map((e) => show(e, d.me.h2h)),
-      party: Array.isArray(p.party) && p.party.length ? { ids: p.party, id: p.party[0], name: p.party.map((id) => (playerOf(state, id) || {}).name || "?").join(" & "), mmr: W.partyMmr([p.userMmr, ...p.mates.filter((e) => p.party.includes(e.id)).map((e) => e.mmr)]) } : null,
+      party: Array.isArray(p.party) && p.party.length ? { ids: p.party, id: p.party[0], name: p.party.map((id) => (playerOf(state, id) || {}).name || "?").join(" & "), mmr: W.partyMmr([p.userMmr, ...p.mates.filter((e) => p.party.includes(e.id)).map((e) => e.mmr)], champOf(p.mode)) } : null,
       group: p.group ? { kind: p.group.kind, club: p.group.club ? (teamOf(state, p.group.club) || {}).name || null : null, names: p.group.ids.map((id) => (playerOf(state, id) || {}).name || "?") } : null,
       userMmr: p.userMmr,
       chance: Math.round(R.expected(mine, theirs, p.mode) * 100),
@@ -1092,24 +1096,29 @@ module.exports = function activate(ctx) {
     const mode = p.mode;
     const m = d.me;
     const mm = W.userMode(m, mode);
-    const teamMmr = W.teamMmr(mm.mmr, p.mates, p.party);
+    // the user's team at its party MMR (weighted towards the strongest); in a party each member's own change goes
+    // by his side: halfway between his own MMR and the team's (lower ranked: more for a win, less for a loss)
+    const queuedTogether = Array.isArray(p.party) && p.party.length > 0;
+    const teamW = W.teamMmr(mm.mmr, p.mates, p.party, champOf(mode));
+    const teamMmr = queuedTogether ? W.sideMmr(mm.mmr, teamW) : teamW;
     const oppMmr = R.avg(p.opps.map((e) => e.mmr));
     const posBefore = userPosition(state, d, w, mode, null);
     const air = airFor(state, posBefore);
     const out = W.applyUserGame(m, mode, { won: res.won, teamMmr, oppMmr, placements: placements(state), air, streak: streakLevel(state) });
     // the world players of the match move too (their own uncertainty)
-    const moveWorld = (list, won) => {
+    const moveWorld = (list, mates) => {
       for (const e of list) {
         if (e.kind !== "p" && e.kind !== "r") continue;
         const s = W.statsOf(w, e.key, mode);
         if (!s) continue;
-        const dd = R.delta(won ? teamMmr : oppMmr, won ? oppMmr : teamMmr, won, s.u, mode, kMul(state));
+        const side = !mates ? oppMmr : queuedTogether && p.party.includes(e.id) ? W.sideMmr(s.mmr, teamW) : teamW;
+        const dd = R.delta(side, mates ? oppMmr : teamW, mates ? !!res.won : !res.won, s.u, mode, kMul(state));
         const row = e.kind === "p" ? w.pros[e.id] : W.findRandom(w, e.id);
         if (row) W.setMode(row, e.kind === "p" ? 0 : W.RND_HEAD, mode, { mmr: s.mmr + dd, u: R.afterGame(s.u), peak: Math.max(s.peak, s.mmr + dd), prev: s.prev, games: s.games + 1 });
       }
     };
-    moveWorld(p.mates, res.won);
-    moveWorld(p.opps, !res.won);
+    moveWorld(p.mates, true);
+    moveWorld(p.opps, false);
     commit(d, w);
     // head-to-head and duos
     for (const e of p.opps) if (e.kind === "p" || e.kind === "r" || e.kind === "c") (m.h2h[e.key] = m.h2h[e.key] || [0, 0])[res.won ? 0 : 1]++;
@@ -1291,7 +1300,6 @@ module.exports = function activate(ctx) {
       let status = "ok";
       if (partyIds(d).includes(id)) status = "inParty";
       else if (!s) status = "mode";
-      else if (Math.abs(gap) > W.PARTY.gap) status = "gap";
       else if (asked.who.includes(id)) status = "asked";
       else if (c.fatigue >= 80) status = "tired";
       out.push({
@@ -1308,6 +1316,8 @@ module.exports = function activate(ctx) {
         tier: r ? r.i : -1,
         div: r ? r.div : 0,
         gap,
+        // Rocket League lets two queue 3v3 only within 3 ranks (with a third of the party it is fine)
+        far3: mode === 3 && !partyIds(d).length && s ? W.rankGap(s.mmr, mine, 3) > W.PARTY.ranks3 : false,
         him: Math.round(score(id, u.id)),
         chem: chemOf(u.id, id),
         official,
@@ -1336,14 +1346,16 @@ module.exports = function activate(ctx) {
     // the MMR the party searches with in 2v2 and 3v3 (weighted towards the strongest), next to the user's own
     const w = world(state, d);
     const mmr = {};
+    let blocked3 = false;
     for (const mode of [2, 3]) {
       if (mates.length + 1 > mode) continue;
       const theirs = mates.map((m) => W.statsOf(w, "p" + m.id, mode)).map((x) => (x ? x.mmr : null));
       if (theirs.some((x) => x == null)) continue;
       const mine = userMmrIn(state, d, mode);
-      mmr[mode] = { party: W.partyMmr([mine, ...theirs]), me: mine };
+      mmr[mode] = { party: W.partyMmr([mine, ...theirs], champOf(mode)), me: mine, blocked: mode === 3 && theirs.length === 1 && W.rankGap(theirs[0], mine, 3) > W.PARTY.ranks3 };
     }
-    return { mates, mmr, size: mates.length + 1, g: pt.g || 0, w: pt.w || 0, l: pt.l || 0, since: pt.since, id: mates[0].id, name: mates.map((m) => m.name).join(" & "), club: mates.some((m) => m.club), chem: mates[0].chem, chem0: mates[0].chem0 };
+    blocked3 = !!(mmr[3] && mmr[3].blocked);
+    return { mates, mmr, blocked3, size: mates.length + 1, g: pt.g || 0, w: pt.w || 0, l: pt.l || 0, since: pt.since, id: mates[0].id, name: mates.map((m) => m.name).join(" & "), club: mates.some((m) => m.club), chem: mates[0].chem, chem0: mates[0].chem0 };
   }
 
   function startParty(state, d, pid, how) {

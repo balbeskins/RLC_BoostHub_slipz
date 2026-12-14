@@ -1665,7 +1665,9 @@ test("ranked: party answers: friends and team-mates say yes, a too big gap, a ti
   const always = () => 0;
   const never = () => 0.999;
   assert.deepEqual(W.partyAnswer({ him: 80, gap: null }, always).why, "mode", "he does not play the mode");
-  assert.equal(W.partyAnswer({ him: 80, gap: W.PARTY.gap + 1 }, always).why, "gap");
+  // a big gap is no rule (Rocket League has none in 2v2), only less keen
+  assert.equal(W.partyAnswer({ him: 80, gap: W.PARTY.gap + 300 }, always).yes, true);
+  assert.ok(W.partyAnswer({ him: 40, gap: W.PARTY.gap + 1 }, never).chance < W.partyAnswer({ him: 40, gap: 50 }, never).chance);
   assert.equal(W.partyAnswer({ him: 80, gap: 0, fatigue: 85 }, always).why, "tired");
   assert.equal(W.partyAnswer({ him: -40, gap: 0 }, always).yes, false, "an enemy says no");
   const friend = W.partyAnswer({ him: 70, club: true, gap: 50 }, never);
@@ -2353,7 +2355,7 @@ test("ranked: queued with a much stronger mate, the opponents come at the party'
   W.setMode(w.pros[mate.id], 0, 2, { mmr: me + 420, u: 0.3, peak: me + 420, prev: me + 420, games: 50 });
   d.me.invites.push({ pid: mate.id, until: "2026-01-12" });
   assert.ok((await inv("partyInvite", { pid: mate.id, mode: 2 })).yes);
-  const party = W.partyMmr([me, me + 420]);
+  const party = W.partyMmr([me, me + 420], R.mmrOfTier(R.CHAMP1, 2));
   const v = await inv("view");
   assert.equal(v.party.mmr[2].party, party, "the party card shows what it searches with");
   let opps = 0;
@@ -2370,5 +2372,45 @@ test("ranked: queued with a much stronger mate, the opponents come at the party'
   }
   const avg = opps / n;
   assert.ok(Math.abs(avg - party) < Math.abs(avg - me), `opponents at ${Math.round(avg)}: nearer the party (${party}) than the user (${me})`);
+  kernel.stop();
+});
+
+test("ranked: Rocket League's party rules: 3 ranks for two in 3v3, none in 2v2, more weight on the best from Champion, the lower ranked earns more", async () => {
+  // more towards the best player from Champion up
+  const champ = R.mmrOfTier(R.CHAMP1, 2);
+  assert.equal(W.partyMmr([champ - 400, champ - 100], champ), Math.round(champ - 250 + 75), "below Champion: half way");
+  assert.equal(W.partyMmr([champ, champ + 400], champ), Math.round(champ + 200 + 150), "from Champion: three quarters of the way");
+  assert.equal(W.sideMmr(1400, 1800), 1600);
+  assert.equal(W.rankGap(R.mmrOfTier(9, 3), R.mmrOfTier(14, 3), 3), 5);
+
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30, partyLeave: false });
+  await inv("start", { tier: "skill" });
+  const api = kernel.plugins.get("ranked").instance._internal;
+  const d = api.data(game.state());
+  const w = api.world(game.state(), d);
+  const v0 = await inv("view");
+  const mate = game.state().players.find((p) => p.teamId === 10 && p.id !== 1);
+  // the mate 5 ranks below the user in 3v3, far above in 2v2
+  const meTier3 = R.rankOf(v0.starts[3], 3).i;
+  const far3 = R.mmrOfTier(Math.max(0, meTier3 - 5), 3) + 5;
+  W.setMode(w.pros[mate.id], 0, 3, { mmr: far3, u: 0.3, peak: far3, prev: far3, games: 50 });
+  W.setMode(w.pros[mate.id], 0, 2, { mmr: v0.starts[2] + 600, u: 0.3, peak: v0.starts[2] + 600, prev: v0.starts[2] + 600, games: 50 });
+  d.me.invites.push({ pid: mate.id, until: "2026-01-12" });
+  assert.ok((await inv("partyInvite", { pid: mate.id, mode: 2 })).yes);
+  const v = await inv("view");
+  assert.equal(v.party.blocked3, true, "the party card knows 3v3 is closed for the two");
+  assert.equal((await inv("queue", { mode: 3 })).error, "partyRanks", "two in 3v3: at most 3 ranks apart");
+  const q = await inv("queue", { mode: 2 });
+  assert.ok(q.ok, "2v2: no rank rule, 600 MMR apart is fine: " + JSON.stringify(q));
+  // the lower ranked earns more for a win and loses less for a loss than the higher ranked, against the same team
+  const team = W.partyMmr([1400, 1900], R.mmrOfTier(R.CHAMP1, 2));
+  const weak = W.sideMmr(1400, team);
+  const strong = W.sideMmr(1900, team);
+  assert.ok(R.delta(weak, team, true, 0.3, 2) > R.delta(strong, team, true, 0.3, 2), "a win: more for the lower ranked");
+  assert.ok(-R.delta(weak, team, false, 0.3, 2) < -R.delta(strong, team, false, 0.3, 2), "a loss: less for the lower ranked");
+  // and the match screen works it out from the user's side, not the team's
+  assert.equal(q.match.chance, Math.round(R.expected(W.sideMmr(q.match.userMmr, W.teamMmr(q.match.userMmr, q.match.mates, [mate.id], R.mmrOfTier(R.CHAMP1, 2))), R.avg(q.match.opps.map((e) => e.mmr)), 2) * 100));
+  await inv("cancel");
   kernel.stop();
 });

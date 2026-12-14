@@ -82,6 +82,7 @@ module.exports = function activate(ctx) {
       chem: on("chemistry"),
       chemAmount: pct("chemistryStrength", 100),
       rival: on("rival"),
+      waitBots: on("waitBots"),
     };
   }
 
@@ -416,7 +417,19 @@ module.exports = function activate(ctx) {
     const chat = cfg.chatAmount !== "off";
     // the spec is per toml, and Nexto's toml is shared by every car at the same strength (either team): whatever one
     // of them needs, the relay works out at run time which car is whose
-    return teamRules || r.teamwork || chat || p.s > 0 || cfg.light !== "off";
+    return teamRules || r.teamwork || chat || p.s > 0 || cfg.light !== "off" || !!readyBox(cfg);
+  }
+
+  /** our BakkesMod plugin's link folder, for the bot's "started" / "loaded" lines (the first kickoff waits for them); null: off or no plugin */
+  function readyBox(cfg) {
+    if (!cfg.waitBots) return null;
+    try {
+      const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+      const dir = bm && typeof bm.linkDir === "function" ? bm.linkDir() : null;
+      return typeof dir === "string" && dir ? dir : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   /** the game's toml rewritten to start our relay; the hub's own command goes into the spec. Returns a log word. */
@@ -442,6 +455,7 @@ module.exports = function activate(ctx) {
       hold: p.hold > 0 ? p.hold : 0,
       rules: cfg.rules,
       chat: { amount: cfg.chatAmount, lang, opponents: cfg.chatOpponents, where: cfg.chatWhere, box: chatBox(cfg) },
+      ready: { box: readyBox(cfg) },
       log: logFile(),
       perf: { level: cfg.light, label: `${p.name}${p.slot ? ` (${p.slot})` : ""}` },
     };

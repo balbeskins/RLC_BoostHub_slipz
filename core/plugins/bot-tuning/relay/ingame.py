@@ -42,6 +42,55 @@ def command(name, team, text, only_team, at_ms):
             "name": str(name), "team": int(team), "text": str(text), "teamOnly": bool(only_team)}
 
 
+def write_command(box, cmd, fields, clock=time.time):
+    """One command file into the plugin's inbox (box/to-game); False when the folder is not there or it failed."""
+    if not isinstance(box, str) or not box or not os.path.isdir(box):
+        return False
+    inbox = os.path.join(box, "to-game")
+    ms = int(clock() * 1000)
+    write_command.count = getattr(write_command, "count", 0) + 1
+    file = os.path.join(inbox, f"{ms:013d}-{os.getpid()}-l{write_command.count}.json")
+    tmp = file + ".tmp"
+    body = {"v": PROTOCOL, "kind": "rlcareercore-command", "cmd": str(cmd), "at": ms, "pid": os.getpid()}
+    body.update(fields or {})
+    try:
+        os.makedirs(inbox, exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(body, f, ensure_ascii=False)
+        os.replace(tmp, file)
+        return True
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+
+
+class BotLoad:
+    """Tells the plugin this relay's bot started ("bot-start") and when it has loaded ("bot-ready"): the plugin
+    holds the first kickoff until every bot is ready, so no car stands still at the start (kickoff_game.cpp)."""
+
+    def __init__(self, box, name, clock=time.time):
+        self.box = box if isinstance(box, str) and box else None
+        self.name = str(name or "bot")
+        self.clock = clock
+        self.started = False
+        self.ready = False
+
+    def start(self):
+        if self.box and not self.started:
+            self.started = write_command(self.box, "bot-start", {"name": self.name}, self.clock)
+        return self.started
+
+    def loaded(self):
+        """Once: the bot said it has loaded (RLBot's InitComplete)."""
+        if self.ready:
+            return False
+        self.ready = True
+        return bool(self.box) and write_command(self.box, "bot-ready", {"name": self.name}, self.clock)
+
+
 class GameChat:
     """One relay's way into the plugin's inbox."""
 

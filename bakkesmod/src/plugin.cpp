@@ -351,6 +351,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleStream(c);
 	} else if (cmd == "bot-chat") {
 		handleBotChat(c);
+	} else if (cmd == "bot-start" || cmd == "bot-ready") {
+		handleBotLoad(c, cmd == "bot-ready");
 	} else if (cmd == "team-names") {
 		handleTeamNames(c);
 	} else if (cmd == "showroom") {

@@ -216,6 +216,8 @@ private:
 		int team = 0;
 		int lang = -1;            // -1 the plugin's language, 0 English, 1 German
 		int64_t until = 0;        // kickoff: when the hold ends by itself
+		bool botsWaiting = false;  // kickoff: pressed, the bots are still loading
+		int botsReady = 0, botsStarted = 0;
 		std::vector<std::string> names;
 		std::string line;
 		int64_t at = 0, doneAt = 0;
@@ -299,6 +301,8 @@ private:
 
 	// ------------------------------------------------------------ kickoff_game.cpp: hold the first kickoff (game thread)
 	void handleHoldKickoff(const Json& c);
+	void handleBotLoad(const Json& c, bool ready);  // a bot relay's "bot-start" / "bot-ready" (game thread)
+	void kickoffBotsNotice();                 // the notice's bot count (game thread, takes mx_)
 	void kickoffTick();                       // from tick(), every 200 ms
 	void kickoffFrame();                      // every frame while held: the keys and buttons
 	void kickoffCountdownStarted();           // the game's kickoff countdown began
@@ -322,6 +326,8 @@ private:
 	int64_t khUnpauseCheckAt_ = 0;
 	bool khPadPress_ = false;     // a controller button came through the game's input (hook)
 	kickoff::PressWatch khWatch_;
+	kickoff::BotWait khBots_;     // the bots of the held match: started and ready (their relays tell us)
+	int64_t khPressAt_ = 0;       // the user pressed (0: not yet); the release waits for the bots
 	std::vector<int> khSkipKeys_;  // keys that never count (BakkesMod's menu keys)
 
 	// ------------------------------------------------------------ binds_game.cpp: the hub's match keys (game thread)

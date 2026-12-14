@@ -422,6 +422,34 @@ static void testKickoff() {
 	CHECK(startsInLine(272, true) == "Startet von selbst in 4:32" && startsInLine(5, false) == "Starts by itself in 0:05");
 	CHECK(startsInLine(-3, false) == "Starts by itself in 0:00");
 	// when a press counts
+	{
+		// the bots: a press waits until every started bot is ready, at least the grace, at most kBotWaitMs
+		BotWait b;
+		b.reset(100000);
+		CHECK(!b.pending() && b.started() == 0);
+		CHECK(!b.start(7, 100000 - kBotStaleMs - 1));  // from before the hold: another match
+		CHECK(b.start(7, 101000) && !b.start(7, 101200));
+		CHECK(b.start(8, 101100) && b.started() == 2 && b.pending());
+		CHECK(!releaseAfterPress(b, 100000, 0, 110000));                 // no press yet
+		CHECK(!releaseAfterPress(b, 100000, 102000, 103000));            // pressed, bots loading
+		CHECK(b.ready(7, 104000) && !b.ready(7, 104100) && b.pending());
+		CHECK(b.ready(8, 105000) && !b.pending() && b.readyCount() == 2);
+		CHECK(releaseAfterPress(b, 100000, 102000, 105100));             // all ready: go
+		BotWait none;
+		none.reset(100000);
+		CHECK(!releaseAfterPress(none, 100000, 100200, 100500));         // no relay yet: the grace first
+		CHECK(releaseAfterPress(none, 100000, 100200, 100000 + kBotGraceMs));  // Psyonix bots: nothing to wait for
+		BotWait stuck;
+		stuck.reset(100000);
+		stuck.start(9, 100500);
+		CHECK(!releaseAfterPress(stuck, 100000, 102000, 102000 + kBotWaitMs - 1));
+		CHECK(releaseAfterPress(stuck, 100000, 102000, 102000 + kBotWaitMs));  // never longer than that
+		BotWait late;
+		late.reset(100000);
+		CHECK(late.ready(4, 103000) && late.started() == 1 && !late.pending());  // a ready without its start counts
+		CHECK(botsLine(1, 3, false) == "Bots loading \xe2\x80\xa6 1/3");
+		CHECK(botsLine(2, 2, true) == "Bots laden \xe2\x80\xa6 2/2");
+	}
 	PressWatch w;
 	std::vector<bool> none(8, false), alt = none, key = none, both = none;
 	alt[0] = true;

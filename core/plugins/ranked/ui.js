@@ -200,6 +200,7 @@ module.exports = function activate(ctx) {
     party1: L("Mit einer Party geht nur 2v2 oder 3v3. Verlass die Party für 1v1.", "A party plays 2v2 or 3v3 only. Leave the party for 1v1."),
     partyMode: L("Dein Mate spielt diesen Modus nicht.", "Your mate does not play this mode."),
     partyGap: L("Ihr liegt in diesem Modus zu weit auseinander (mehr als 450 MMR).", "You are too far apart in this mode (more than 450 MMR)."),
+    partyRanks: L("Zu zweit im 3v3 dürft ihr höchstens 3 Ränge auseinander sein (wie in Rocket League). Spielt 2v2 oder holt einen Dritten in die Party.", "Two in 3v3 may be at most 3 ranks apart (as in Rocket League). Play 2v2 or get a third into the party."),
     partiesOff: L("Partys sind in den Einstellungen aus.", "Parties are off in the settings."),
     queued: L("Erst das Spiel in der Queue fertig spielen.", "Finish the queued game first."),
     inParty: L("Du bist schon in einer Party.", "You are in a party already."),
@@ -630,7 +631,14 @@ module.exports = function activate(ctx) {
         { class: ["rk-pi", ok ? "" : "off"] },
         emblem(x.tier, 40),
         h("div", { class: "rk-pi-t" }, h("b", null, x.name), h("small", { class: "rk-faint" }, [x.org || t(L("Free Agent", "Free agent")), ...why].join(" · "))),
-        h("div", { class: "rk-pi-s" }, x.mmr != null ? h("span", null, `${fmt(x.mmr)} MMR`, gap ? h("small", { class: "rk-faint" }, ` (${gap})`) : null) : null, chemChip(x.chem), x.official && ok ? h("small", { class: "rk-faint" }, t(L("hat heute ein Spiel", "has a match today"))) : null),
+        h(
+          "div",
+          { class: "rk-pi-s" },
+          x.mmr != null ? h("span", null, `${fmt(x.mmr)} MMR`, gap ? h("small", { class: "rk-faint" }, ` (${gap})`) : null) : null,
+          chemChip(x.chem),
+          x.official && ok ? h("small", { class: "rk-faint" }, t(L("hat heute ein Spiel", "has a match today"))) : null,
+          x.far3 && ok ? h("small", { class: "rk-faint", title: t(L("Zu zweit im 3v3 höchstens 3 Ränge auseinander, wie in Rocket League.", "Two in 3v3 at most 3 ranks apart, as in Rocket League.")) }, t(L("3v3 nur zu dritt", "3v3 only as a trio"))) : null
+        ),
         ok
           ? h("button", { class: "rlc-btn small gold", "data-focus-key": `ranked/party/ask/${x.id}`, disabled: !(r.asks && r.asks.left > 0), onclick: () => ask(x.id) }, t(L("Einladen", "Invite")))
           : h("small", { class: "rk-pi-why" }, t(PARTY_WHY[x.status] || PARTY_WHY.busy))
@@ -661,7 +669,7 @@ module.exports = function activate(ctx) {
     const rl = (v.rl && v.rl[mode]) || { ok: false, why: "game" };
     const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
     // in a party 1v1 is closed (like the game: a party queues the team modes)
-    const solo = !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3));
+    const solo = !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
     // the mode's picture (subject in the middle and right) under a dark veil: the emblem and the text stay readable
     const bg = artBg(`ranked/mode-${MODE[mode]}.jpg`, "radial-gradient(ellipse 70% 60% at 50% 32%, rgba(10,12,16,.35), rgba(10,12,16,.7) 70%), linear-gradient(180deg, rgba(10,12,16,.25) 0%, rgba(10,12,16,.72) 48%, rgba(10,12,16,.94) 100%)");
     return h(
@@ -689,7 +697,7 @@ module.exports = function activate(ctx) {
         { class: "rk-mode-go" },
         h("button", { class: "rlc-btn gold", "data-focus-key": `ranked/queue/${mode}`, disabled: !rl.ok || solo, onclick: () => queue(mode, null, "rl") }, ctx.icon ? ctx.icon(v.party && !solo ? "users" : "play", 16) : null, v.party && !solo ? t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name }) : t(L("Suchen", "Queue"))),
         h("button", { class: "rlc-btn small rk-mode-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, ctx.icon ? ctx.icon("forward", 14) : null, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
-        solo ? h("small", { class: "rk-mode-why" }, errText(mode === 1 ? "party1" : "party2")) : !rl.ok ? h("small", { class: "rk-mode-why" }, errText(rl.why)) : null
+        solo ? h("small", { class: "rk-mode-why" }, errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2")) : !rl.ok ? h("small", { class: "rk-mode-why" }, errText(rl.why)) : null
       )
     );
   }

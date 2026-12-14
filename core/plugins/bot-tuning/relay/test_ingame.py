@@ -87,5 +87,45 @@ class InGame(unittest.TestCase):
         self.assertFalse(G.team_only("got_it", False), "an opponent never writes to the user's team")
 
 
+
+class BotLoadTest(unittest.TestCase):
+    def setUp(self):
+        self.box = tempfile.mkdtemp(prefix="rlcc-botload-")
+
+    def tearDown(self):
+        shutil.rmtree(self.box, ignore_errors=True)
+
+    def commands(self):
+        inbox = os.path.join(self.box, "to-game")
+        out = []
+        for name in sorted(os.listdir(inbox)) if os.path.isdir(inbox) else []:
+            with open(os.path.join(inbox, name), encoding="utf-8") as f:
+                out.append(json.load(f))
+        return out
+
+    def test_start_then_ready_once_each(self):
+        clock = Clock()
+        b = G.BotLoad(self.box, "Nexto (t1s0)", clock)
+        self.assertTrue(b.start())
+        self.assertTrue(b.start(), "already told: no second file")
+        clock.t += 4.2
+        self.assertTrue(b.loaded())
+        self.assertFalse(b.loaded(), "once")
+        cmds = self.commands()
+        self.assertEqual([c["cmd"] for c in cmds], ["bot-start", "bot-ready"])
+        self.assertEqual(cmds[0]["name"], "Nexto (t1s0)")
+        self.assertEqual(cmds[0]["pid"], os.getpid())
+        self.assertEqual(cmds[0]["kind"], "rlcareercore-command")
+        self.assertEqual(cmds[1]["at"] - cmds[0]["at"], 4200)
+        self.assertFalse(any(n.endswith(".tmp") for n in os.listdir(os.path.join(self.box, "to-game"))))
+
+    def test_no_plugin_folder_nothing_written(self):
+        b = G.BotLoad(os.path.join(self.box, "missing"), "bot")
+        self.assertFalse(b.start())
+        self.assertFalse(b.loaded())
+        self.assertFalse(os.path.exists(os.path.join(self.box, "missing")))
+        self.assertFalse(G.BotLoad(None, "bot").start())
+
+
 if __name__ == "__main__":
     unittest.main()

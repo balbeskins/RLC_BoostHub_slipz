@@ -1063,7 +1063,8 @@ function mateRelation(won, closeGame) {
  * squad cards, wellbeing, the bots), the first games of a day the most: grinding all night is no shortcut.
  */
 const PARTY = {
-  gap: 450, // the most MMR between the two in a mode (Rocket League keeps parties within a range too)
+  gap: 450, // above this many MMR apart a mate is much less keen (no rule: Rocket League has none in 2v2 or a 3-stack)
+  ranks3: 3, // Rocket League's one rule: two players queueing 3v3 (a third from the queue) at most 3 ranks apart
   asksPerDay: 4, // invites the user can send in a day
   fullGames: 4, // games together a day at the full step
   tiredGames: 8, // after this many games together a day the step is small and he may call it a night
@@ -1085,7 +1086,6 @@ function partyAnswer(o, rand) {
   const mind = Number.isFinite(Number(x.mind)) ? Number(x.mind) : 70;
   if (x.gap == null || !Number.isFinite(Number(x.gap))) return { yes: false, why: "mode", chance: 0 };
   const gap = Math.abs(Number(x.gap));
-  if (gap > PARTY.gap) return { yes: false, why: "gap", chance: 0 };
   if (fatigue >= 80) return { yes: false, why: "tired", chance: 0 };
   if (him <= -30) return { yes: false, why: "rel", chance: 0.03 };
   let c = 0.35 + (R.clamp(him, -30, 100) / 100) * 0.6;
@@ -1094,7 +1094,9 @@ function partyAnswer(o, rand) {
   if (mind < 40) c -= 0.15;
   if (fatigue >= 60) c -= 0.2;
   if (x.official) c -= 0.25;
+  // far apart: no rule stops it (as in Rocket League), but a mate is less keen to play far from his level
   if (gap > 250) c -= 0.15;
+  if (gap > PARTY.gap) c -= 0.15;
   const chance = Math.round(R.clamp(c, 0.05, 0.95) * 100) / 100;
   if (r() < chance) return { yes: true, why: "yes", chance };
   const why = x.official ? "match" : fatigue >= 60 ? "tired" : gap > 250 ? "gap" : him < 10 ? "rel" : "busy";
@@ -1131,22 +1133,33 @@ function partyLeaves(o, rand) {
  * The MMR a party searches with, as in Rocket League: weighted towards its strongest player (the mean and the best
  * of the party, half each). A GC1 with an SSL is not searched as a GC1: they meet teams near the SSL's level.
  */
-function partyMmr(list) {
+function partyMmr(list, champ) {
   const xs = (list || []).map(Number).filter(Number.isFinite);
   if (!xs.length) return null;
   if (xs.length === 1) return xs[0];
   const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
-  return Math.round((mean + Math.max(...xs)) / 2);
+  const best = Math.max(...xs);
+  // from Champion up (champ: the MMR of Champion I in the mode) more towards the best, as Rocket League does
+  const k = Number.isFinite(Number(champ)) && best >= Number(champ) ? 0.75 : 0.5;
+  return Math.round(mean + (best - mean) * k);
 }
+/**
+ * The MMR a party member's own change is worked out from: halfway between his own and his team's, so the lower
+ * ranked player earns more for a win and loses less for a loss, the higher ranked one the other way round (Rocket
+ * League's rule for parties). Outside a party a player's side is just his team.
+ */
+const sideMmr = (own, team) => (Number(own) + Number(team)) / 2;
+/** how many ranks apart two MMRs are in a mode */
+const rankGap = (a, b, mode) => Math.abs(R.rankOf(a, mode).i - R.rankOf(b, mode).i);
 /**
  * A team's MMR in a match: the party's members count at the party MMR, random mates at their own.
  * userMmr: the user's; mates: [{ id, mmr }]; party: the ids of the user's party mates (or null).
  */
-function teamMmr(userMmr, mates, party) {
+function teamMmr(userMmr, mates, party, champ) {
   const ids = new Set(Array.isArray(party) ? party : []);
   const inParty = (mates || []).filter((e) => e && ids.has(e.id));
   const rest = (mates || []).filter((e) => e && !ids.has(e.id));
-  const eff = partyMmr([userMmr, ...inParty.map((e) => e.mmr)]);
+  const eff = partyMmr([userMmr, ...inParty.map((e) => e.mmr)], champ);
   return R.avg([...Array(1 + inParty.length).fill(eff), ...rest.map((e) => e.mmr)]);
 }
 
@@ -1420,6 +1433,8 @@ module.exports = {
   chemForm,
   partyMmr,
   teamMmr,
+  sideMmr,
+  rankGap,
   tiltForm,
   palChance,
   scrimFormat,

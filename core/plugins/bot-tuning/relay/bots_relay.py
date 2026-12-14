@@ -106,6 +106,9 @@ class Brain:
         self.chatters = {}
         box = talk.get("box")
         self.game_chat = G.GameChat(box) if talk.get("where", "game") == "game" and isinstance(box, str) and box else None
+        # the plugin waits at the first kickoff until every bot has loaded: this relay says when its bot has
+        load = spec.get("ready") or {}
+        self.load = G.BotLoad(load.get("box"), (spec.get("perf") or {}).get("label") or "bot")
         self.hold = max(0.0, min(0.98, float(spec.get("hold") or 0.0)))
         self.own = set()
         self.team = None
@@ -310,6 +313,12 @@ class Link:
             except OSError:
                 pass
 
+    def is_init(self, body):
+        try:
+            return isinstance(self.flat.InterfacePacket.unpack(body).message, getattr(self.flat, "InitComplete", ()))
+        except Exception:
+            return False
+
     def send_up(self, body):
         with self.up_lock:
             self.server.sendall(framed(body))
@@ -322,6 +331,10 @@ class Link:
                 if body is None:
                     break
                 kind = self.bot_kinds.of(body)
+                if not self.brain.load.ready and (kind == "init" or (kind is None and self.is_init(body))):
+                    # the bot has loaded (RLBot's InitComplete, sent once after the bot's initialize)
+                    if self.brain.load.loaded():
+                        note(f"{self.brain.load.name}: loaded, told the plugin")
                 if kind == "input" and self.gate is not None:
                     self.gate.answered()
                 if kind in ("input", None) and not self.brain.broken and self.brain.own:
@@ -461,6 +474,8 @@ def boot(spec_path):
     except Exception as exc:
         note(f"could not start: {exc!r}")
         return run_plain(spec)
+    if brain.load.start():
+        note(f"{brain.load.name}: started, told the plugin (the first kickoff waits until it has loaded)")
     rules = spec.get("rules") or {}
     on = [k for k, v in rules.items() if v is True]
     note(f"in front of the bot (hold {float(spec.get('hold') or 0):g}, rules {', '.join(on) or 'none'}, "

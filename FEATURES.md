@@ -175,7 +175,9 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - One mate (2v2, or 3v3 with a third from the queue) or two (a 3-stack, 3v3 only). Send one off and 2v2 opens again.
   - Mates ask you themselves, on Y with a mention: friends now and then, and after a good evening "same time today?".
   - After a few losses in a row a mate is tilted: he plays worse, his head drops, and he may leave.
-  - They say yes or no by your relationship, how they feel, the MMR between you (450 at most) and their own day (an official match); who says no, you ask again tomorrow. Four invites a day.
+  - They say yes or no by your relationship, how they feel, the MMR between you and their own day (an official match); who says no, you ask again tomorrow. Four invites a day.
+  - Rocket League's party rules: the party searches at an MMR leaning towards its best player (more so from Champion up), the lower ranked earns more for a win and loses less for a loss, and two players in 3v3 must be within 3 ranks (2v2 and full trios have no limit).
+  - The first kickoff waits until every bot has loaded, so no car stands still at the start.
   - Games together build chemistry both ways, a little more than with a random mate, the first games of an evening the most. That chemistry is the one your club, the squad cards, wellbeing, the bots in Rocket League and now the quick sim all read.
   - A friend in the party makes a win more fun and a loss lighter. Your coach likes teammates grinding together.
   - Your mate stops when he is tired, still has a match that day or has had enough after a losing run (setting). Leaving after one bad game, he notices.

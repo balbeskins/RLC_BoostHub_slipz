@@ -1,7 +1,7 @@
 {
   "id": "bot-tuning",
   "name": "Bots",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": {
     "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel und leichte Bots für schwache PCs. Alles einzeln abschaltbar.",
     "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, and light bots for slow PCs. Each part can be switched off."
@@ -64,6 +64,17 @@
   ],
   "defaultEnabled": true,
   "settings": [
+    {
+      "key": "waitBots",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Leistung", "en": "Performance" },
+      "label": { "de": "Am ersten Anstoss auf die Bots warten", "en": "Wait for the bots at the first kickoff" },
+      "description": {
+        "de": "Die Bots starten erst, wenn Rocket League das Match geladen hat, und brauchen ein paar Sekunden, bis sie fahren. Wenn der erste Anstoss angehalten ist (Ranked), geht es nach deinem Tastendruck erst weiter, wenn alle Bots geladen sind, höchstens 20 Sekunden. Braucht das BakkesMod-Plugin.",
+        "en": "The bots only start once Rocket League has loaded the match and need a few seconds before they drive. When the first kickoff is held (ranked), it goes on after your key press only once every bot has loaded, at most 20 seconds. Needs the BakkesMod plugin."
+      }
+    },
     {
       "key": "lightBots",
       "type": "select",

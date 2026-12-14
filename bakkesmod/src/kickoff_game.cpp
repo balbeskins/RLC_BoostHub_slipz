@@ -13,6 +13,11 @@
 //
 // The hold is cleared when the match ends, when it is left, when the plugin unloads ("on": false too); a running
 // hold is released then (the game is never left paused by us).
+//
+// The bots: RLBot starts each bot as its own program once the match has loaded, so the bots could still be loading
+// when the countdown runs (their cars stand still for a few seconds). Our relay in front of each bot writes
+// "bot-start" and, once its bot has loaded, "bot-ready". After the press the kickoff waits until every bot that
+// started is ready (the notice says "Bots loading 1/3"), at most kickoff::kBotWaitMs.
 #include "imgui.h"
 
 #include "plugin.h"
@@ -77,6 +82,8 @@ void RLCareerCore::handleHoldKickoff(const Json& c) {
 	}
 	kh_ = h;
 	khMatchSeen_ = khCountdown_ = false;
+	khBots_.reset(nowMs());
+	khPressAt_ = 0;
 	// a match running now that is past its first kickoff: the hold is for the next match
 	khSkipMatch_ = false;
 	ServerWrapper sw = where() == Where::Offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
@@ -97,6 +104,27 @@ void RLCareerCore::clearKickoffHold(const char* why) {
 	if (kh_.on) logLine(std::string("kickoff: hold cleared (") + why + ")");
 	kh_ = kickoff::Hold{};
 	khSkipMatch_ = khMatchSeen_ = khCountdown_ = false;
+	khBots_.reset(0);
+	khPressAt_ = 0;
+}
+
+void RLCareerCore::handleBotLoad(const Json& c, bool ready) {
+	if (!kh_.on && !khHolding_) return;  // nothing held or armed: the bots start whenever they like
+	const int pid = c["pid"].asInt(0);
+	const int64_t at = static_cast<int64_t>(c["at"].asNumber(0));
+	const bool fresh = ready ? khBots_.ready(pid, at) : khBots_.start(pid, at);
+	if (!fresh) return;
+	logLine(std::string("kickoff: a bot ") + (ready ? "is ready" : "started") + " (" + c["name"].str() + ", relay " + std::to_string(pid) + "): " +
+	        std::to_string(khBots_.readyCount()) + "/" + std::to_string(khBots_.started()) + " ready");
+	kickoffBotsNotice();
+}
+
+void RLCareerCore::kickoffBotsNotice() {
+	Lock lk(mx_);
+	if (!notice_.on || notice_.kind != Notice::Kickoff) return;
+	notice_.botsWaiting = khPressAt_ > 0 && khBots_.pending();
+	notice_.botsReady = khBots_.readyCount();
+	notice_.botsStarted = khBots_.started();
 }
 
 void RLCareerCore::kickoffCountdownStarted() {
@@ -191,6 +219,11 @@ void RLCareerCore::kickoffTick() {
 			releaseKickoff("failed");
 			return;
 		}
+		// pressed: on as soon as the bots are ready (or never later than kBotWaitMs after the press)
+		if (khPressAt_ > 0 && kickoff::releaseAfterPress(khBots_, khHoldAt_, khPressAt_, now)) {
+			releaseKickoff(khBots_.pending() ? "input, the bots did not all load in time" : khBots_.started() ? "input, bots ready" : "input");
+			return;
+		}
 		if (now - khHoldAt_ >= static_cast<int64_t>(kh_.timeoutS) * 1000) releaseKickoff("timeout");
 		return;
 	}
@@ -218,6 +251,7 @@ void RLCareerCore::startKickoffHold(bool late) {
 	khHoldAt_ = now;
 	khCheckAt_ = now + kCheckMs;
 	khPadPress_ = false;
+	khPressAt_ = 0;
 	khWatch_.reset();
 	khSkipKeys_ = {VK_ESCAPE, VK_MENU, VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN};
 	{
@@ -272,7 +306,14 @@ void RLCareerCore::kickoffFrame() {
 		khPadPress_ = false;
 		if (front && khWatch_.settled(now)) pressed = true;
 	}
-	if (pressed) releaseKickoff("input");
+	if (!pressed || khPressAt_ > 0) return;
+	khPressAt_ = now;
+	if (kickoff::releaseAfterPress(khBots_, khHoldAt_, khPressAt_, now)) {
+		releaseKickoff(khBots_.started() ? "input, bots ready" : "input");
+		return;
+	}
+	logLine("kickoff: pressed, waiting for the bots (" + std::to_string(khBots_.readyCount()) + "/" + std::to_string(khBots_.started()) + " ready)");
+	kickoffBotsNotice();
 }
 
 void RLCareerCore::releaseKickoff(const char* how) {
@@ -294,6 +335,7 @@ void RLCareerCore::releaseKickoff(const char* how) {
 	}
 	kh_.on = false;  // only the first kickoff
 	khCountdown_ = false;
+	khPressAt_ = 0;
 	Lock lk(mx_);
 	if (notice_.on && notice_.kind == Notice::Kickoff) notice_.on = false;  // away at once: the countdown is to be seen
 }
@@ -313,7 +355,8 @@ void RLCareerCore::renderKickoffNotice() {
 	NoticeBlock b(noticeStyle(), alpha);
 	b.title(de ? "ANSTOSS" : "KICKOFF", rgb(kGold), rgb(kGold, breathe));
 	b.gap(4.f);
-	b.headline(kickoff::readyLine(de), rgb(kText));
+	// pressed while the bots still load: say so (it goes on by itself once they are ready)
+	b.headline(notice_.botsWaiting ? kickoff::botsLine(notice_.botsReady, notice_.botsStarted, de) : kickoff::readyLine(de), rgb(kText));
 	b.gap(8.f);
 	b.sub(sub, rgb(kText, 0.85f));
 	b.gap(12.f);

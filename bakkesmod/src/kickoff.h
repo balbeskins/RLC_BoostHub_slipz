@@ -53,5 +53,42 @@ private:
 	std::vector<bool> prev_;
 };
 
+/**
+ * The bots: each bot's relay (BoostHub's, in front of every RLBot bot) writes "bot-start" when it starts and
+ * "bot-ready" when its bot has loaded (RLBot's InitComplete). A press releases the held kickoff only once every
+ * bot that started is ready, after kBotGraceMs (the relays may still be starting) and never later than kBotWaitMs
+ * after the press. Bots without our relay (Psyonix bots) never start here: nothing to wait for.
+ */
+constexpr int kBotGraceMs = 1500;
+constexpr int kBotWaitMs = 20000;
+constexpr int kBotStaleMs = 5000;  // a relay's line from before the hold was armed (this much earlier): not this match
+
+class BotWait {
+public:
+	void reset(int64_t armedAt) {
+		armed_ = armedAt;
+		started_.clear();
+		ready_.clear();
+	}
+	/** a relay started (pid, its time); false when it is too old for this hold or already known */
+	bool start(int pid, int64_t at);
+	/** a relay's bot is ready; false when it is too old or already known */
+	bool ready(int pid, int64_t at);
+	int started() const { return static_cast<int>(started_.size()); }
+	int readyCount() const { return static_cast<int>(ready_.size()); }
+	/** a bot started and is not ready yet */
+	bool pending() const;
+
+private:
+	static bool has(const std::vector<int>& v, int x);
+	int64_t armed_ = 0;
+	std::vector<int> started_, ready_;
+};
+
+/** after the user's press: release the kickoff now? */
+bool releaseAfterPress(const BotWait& w, int64_t holdAt, int64_t pressAt, int64_t now);
+/** "Bots laden … 1/3" / "Bots loading … 1/3" */
+std::string botsLine(int ready, int started, bool german);
+
 }  // namespace kickoff
 }  // namespace rlcc

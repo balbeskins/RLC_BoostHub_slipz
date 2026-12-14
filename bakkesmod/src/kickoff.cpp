@@ -55,5 +55,41 @@ bool PressWatch::update(bool front, int64_t now, const std::vector<bool>& down) 
 	return false;
 }
 
+bool BotWait::has(const std::vector<int>& v, int x) { return std::find(v.begin(), v.end(), x) != v.end(); }
+
+bool BotWait::start(int pid, int64_t at) {
+	if (at > 0 && at < armed_ - kBotStaleMs) return false;
+	if (has(started_, pid)) return false;
+	started_.push_back(pid);
+	return true;
+}
+
+bool BotWait::ready(int pid, int64_t at) {
+	if (at > 0 && at < armed_ - kBotStaleMs) return false;
+	if (!has(started_, pid)) started_.push_back(pid);  // its start may have come too late or been missed
+	if (has(ready_, pid)) return false;
+	ready_.push_back(pid);
+	return true;
+}
+
+bool BotWait::pending() const {
+	for (int pid : started_)
+		if (!has(ready_, pid)) return true;
+	return false;
+}
+
+bool releaseAfterPress(const BotWait& w, int64_t holdAt, int64_t pressAt, int64_t now) {
+	if (pressAt <= 0) return false;
+	if (now - pressAt >= kBotWaitMs) return true;   // never longer than this after the press
+	if (now - holdAt < kBotGraceMs) return false;   // the relays may still be starting
+	return !w.pending();
+}
+
+std::string botsLine(int ready, int started, bool german) {
+	char b[64];
+	std::snprintf(b, sizeof b, "%s %d/%d", german ? "Bots laden \xe2\x80\xa6" : "Bots loading \xe2\x80\xa6", ready, started);
+	return b;
+}
+
 }  // namespace kickoff
 }  // namespace rlcc

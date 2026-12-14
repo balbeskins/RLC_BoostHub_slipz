@@ -247,7 +247,10 @@ def server_kinds(flat):
 
 
 def bot_kinds(flat):
-    return Kinds(lambda b: flat.InterfacePacket.unpack(b).message, [(flat.PlayerInput, "input")])
+    table = [(flat.PlayerInput, "input")]
+    if hasattr(flat, "InitComplete"):
+        table.append((flat.InitComplete, "init"))  # the bot has loaded (the kickoff waits for it)
+    return Kinds(lambda b: flat.InterfacePacket.unpack(b).message, table)
 
 
 # ---------------------------------------------------------------- the way to the bot
