@@ -9,10 +9,6 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Team names on Rocket League's scoreboard, as in Rocket League** *(built, tests and self test passed; not checked in game yet)*
-- The Tab scoreboard showed the name of some esports team (for example "FUT Esports" against "Gen.G Mobil1 Racing"), whose items a bot happened to wear. Now it is as in Rocket League: when you play with your club mates (league, tournaments, Majors, national team, Kick Off) it shows both teams' names, otherwise (ranked, showmatches) just Blue and Orange.
-- New setting **Team names on the Tab scoreboard** (Plugins → Auto-Presets), on by default. Needs our BakkesMod plugin; the plugin has a new command `team-names`.
-
 **New name: BoostHub** *(done)*
 - RL Career Core is now called **BoostHub**, with its own GitHub repository: https://github.com/imikwy/RLC_BoostHub (bugs and ideas as issues).
 - Menu, installer and shortcut show the new name, the BakkesMod plugin from its next build on. The install folder `Documents\RL Career Core`, saves and settings stay as they are; the installer replaces old shortcuts.
@@ -44,17 +40,6 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - Help with **"BakkesMod did not connect to this game"**: BakkesMod not injected, plugins not loaded, RCON off, the RCON port held by another program, a DLL quarantined by the antivirus, BakkesMod out of date for this Rocket League build.
 - Ends with what works, what is missing and what that means. Again any time: Settings → Setup → **Run setup again**. Controller: ○/B back, L1/R1 step by step.
 - For plugin developers: new setting type `"action"`, a button that calls one of the plugin's actions.
-
-**Player cards in the line-up** *(built and tested in code, checked in a browser mock-up with the hub's own squad page; not checked in the hub yet)*
-- New plugin **Spielerkarten / Player cards**: Team → Squad → Line up shows the starters as big cards like a trading card game and the bench as compact cards. **All starter cards are the same size now** (your own card was smaller: the game left two lines out of it).
-- **Card front:** overall with the playstyle below it (TIK, TEC+ …, the bot that plays him; **DU / YOU** on your card), club crest and nation in one box, the **BHUB** mark, portrait (the game's photo or your avatar, else a silhouette), name with a gold check for a pro under contract, age and tier, SHO / PAS / DEF at the bottom.
-- **Three card stats: SHO, PAS, DEF** (shooting, passing, defence) for every player, from the game's own numbers over his career: goals per game and per shot, assists per game, saves per game. Each one is ranked against every player of the league and moves the value up to 20 around his rating (40–99). With fewer than 10 games it is partly taken from the rating and shown with a "~" as an estimate. The season's numbers are in the tooltip.
-- **Real photos** wherever the game has one (its own photo lookup, the same pictures as everywhere else in the game), else a silhouette. No AI faces of real players.
-- **Form and morale as round gauges**, the number in the middle and a ring that fills up (green, gold, red): the two values that change a bot's strength in a match (form −5 to +5 = up to ±5 rating, morale up to +2 / −4). The tooltip says how much.
-- **Three tiers:** PRO, **ELITE** (gold) from form +3, **SIGNATURE** (purple) with an award (e.g. event MVP) or a big title (Major, Worlds, 1v1) of this season with games of his own. A regional title alone does not count: the whole squad gets it, the bench too.
-- **Chemistry links** between the starters on a new arena floor (solid: yours with a mate, it changes his bot; dashed: between two mates), the squad's chemistry next to its morale, a "pushing" badge for a sub close to the weakest starter.
-- The big club tile beside the squad is now **Match strength**: the next opponent, both line-ups' strength for the match (the game's match rating with every BoostHub modifier) and what moves yours (form, morale, condition, chemistry, team mood). The club / national team switch moved into it.
-- Each part can be switched off (Plugins → Player cards); off, the game's own cards are back.
 
 **Your say in the team** 👤 *(built and tested in code; not checked in game yet)*
 - **Propose roster changes as a player**, in the coach chat (new "Team" category) and in a teammate's or another club's player profile: start a bench player (instead of whom, or let the coach decide), bench a starter, sign a player, let a player go.
@@ -135,16 +120,6 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Quick chat** from teammates (Off / Little / Normal / Lots).
 - **Everything adjustable** under Plugins → Bots: every rule on its own, teammate and opponent strength separately, or the old behaviour back.
 - **Mates by team chemistry**, and the rival gives everything.
-
-**Light bots for slow PCs** *(built and tested in code; not played in a match yet)*
-- On slow PCs the bots stood still, drove in circles or ignored the ball: the PC could not keep up with what RLBot sends every bot 120 times a second, so the bots played on an old picture of the game. New setting **Plugins → Bots → Performance → Light bots**: Automatic / Off / Light / Lightest.
-- **Light** (same strength): every bot and its helpers do their maths on one thread (the pack bots otherwise start one thread per core each and keep them spinning), Windows may not slow the bots down as background programs, a bot still thinking gets the newest game state instead of a queue of old ones, ball predictions 60 times a second, our team rules 20 times a second.
-- **Lightest**: on top, the bots see the game 60 instead of 120 times a second and ball predictions 30 times: about half the work for every bot and the relay in front of it, a touch coarser.
-- Both levels keep one bot per player all match, so no idle bots of a switching group sit in memory.
-- **Automatic** (default) picks by the PC: 4 threads or less, or under 9 GB of memory, Lightest; 8 threads or less, or under 13 GB, Light; otherwise Off, so nothing changes on a strong PC. The menu's performance mode makes it at least Light.
-- Our relay now reads a message's type from its first bytes and unpacks only what it uses (never a ball prediction), at every level.
-- The log says the level per match; `logs\bots-relay.log` has a line a minute per bot (share of one core, memory) and a verdict at the end ("kept up" or "BEHIND: this bot is heavy for this PC").
-- Built on r1nnit's Light Bots (MIT, credited in THIRD_PARTY_NOTICES.md), and broader: thread limits, power throttling, a lighter level, our own relay's work and one bot per player.
 
 **Money & Life** *(built, loaded in game; weekly routine in game not tested yet)*
 - **Own "Wealth" section** with an overview and a home screen card (net worth, week, next salary).
@@ -271,6 +246,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.7] – Player cards, light bots for slow PCs, team names on the scoreboard (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Player cards in the line-up** (new plugin, player cards 0.1.0): Team → Squad → Line up shows the starters as big trading cards and the bench as compact cards. Overall and playstyle, club crest and flag, the game's own photo where it has one, form and morale as round gauges (the two values that change a bot's strength) and three stats: **SHO, PAS, DEF**, worked out for every player from his goals, shots, assists and saves against the whole league (values from fewer than 10 games are marked "~"). Three tiers: PRO, ELITE (form +3) and SIGNATURE (an award or a big title this season). Chemistry links between the starters, and **Match strength** instead of the big club tile. All starter cards are the same size now (yours was smaller). Each part can be switched off.
+- **Light bots for slow PCs** (bots 0.3.0): on weak PCs the bots stood still, drove in circles or ignored the ball. New setting **Plugins → Bots → Performance → Light bots**: Automatic (default, picks by your PC: nothing changes on a strong one) / Off / Light (same strength: one thread per bot, no background throttling, always the newest game state) / Lightest (the bots also see the game 60 instead of 120 times a second). `logs\bots-relay.log` says per bot whether it kept up. Built on r1nnit's Light Bots (MIT).
+- **Team names on the Tab scoreboard, as in Rocket League** (car presets 0.4.4): it showed some esports team whose items a bot wore ("FUT Esports"). Now your club and the opponent when you play with your club mates (league, tournaments, Majors, national team, Kick Off), otherwise Blue and Orange. Setting **Team names on the Tab scoreboard** (on by default).
+- **Who is who in the chats** (career UI 0.1.3): every conversation in Inbox → Chats shows the contact's role next to the name: Coach, Agent, Player.
+- For plugin developers: plugins can read a core setting with `ctx.settings.core(key)`; the BakkesMod plugin has a new command `team-names`.
 
 ---
 
