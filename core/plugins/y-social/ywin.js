@@ -144,15 +144,15 @@ module.exports = function activate(ctx) {
       return "";
     }
   }
-  /** a BoostHub crew member's icon (the crew plugin's badge, by player id), else nothing */
+  /** a BoostHub crew member's tag ("| Developer" in his role's colour; the crew plugin's badge, by player id), else nothing */
   const crewIcon = (row) => {
     if (!row || row.kind !== "player" || row.id == null) return "";
     const S = ctx.game.snapshot();
     const c = S && S.rlcCore && S.rlcCore.plugins && S.rlcCore.plugins.crew;
     const b = c && c.on && c.pids ? c.pids[row.id] : null;
-    if (!b || !b.icon) return "";
+    if (!b || !b.tag) return "";
     const de = ctx.i18n && typeof ctx.i18n.language === "function" && ctx.i18n.language() === "de";
-    return `<span class="crew-badge crew-${esc(b.role)}" style="color:${esc(b.color)}" title="${esc(`${b.title} · ${de ? b.de : b.en}`)}">${b.icon}</span>`;
+    return `<span class="crew-tag crew-${esc(b.role)}" style="color:${esc(b.color)}" title="${esc(de ? b.de : b.en)}">| ${esc(b.tag)}</span>`;
   };
   const check = (row) => (row.verified ? `<span class="xs-check" title="${esc(t("Verifiziert", "Verified"))}">&#10004;</span>` : "") + crewIcon(row);
   const duelBtns = (cid, postId) =>

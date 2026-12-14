@@ -10,11 +10,10 @@ const C = require("./logic");
  *    everywhere players are, by the game's own rules: the ranked world and its leaderboards, cups and tournaments,
  *    Y, transfers, world stats, player profiles, in a match as a bot. A player with the same name (the user named
  *    "ikwy") is that crew member already: nobody is added twice.
- *  - In Rocket League each one wears the crew title of his role above the car and on the scoreboard (the game's
- *    match title lines: our text in the colour of a Rocket League title). Not on the user's own player: his title
- *    stays his to pick.
- *  - The service "crew" ({ of(playerId), list() }) and the window's data (badge: role, title, colour, icon) for the
- *    icon on Y, in the ranked leaderboards and profiles.
+ *  - Each one carries the tag of his role next to his name, in the role's colour ("ikwy | Developer"): not a title
+ *    (anyone can pick a title), only this list gives it.
+ *  - The service "crew" ({ of(playerId), list() }) and the window's data (badge: role, tag, colour) for the tag on
+ *    Y and in ranked (leaderboards, match screen, profiles, the invite list).
  */
 module.exports = function activate(ctx) {
   const store = ctx.store.define({ version: 1, defaults: () => ({ added: {} }) });
@@ -108,43 +107,6 @@ module.exports = function activate(ctx) {
     const x = members(state).get(Number(pid));
     return x ? C.badge(x, crew().roles) : null;
   }
-
-  // the crew title above the car and on the scoreboard in Rocket League
-  if (ctx.hooks.has("engine:matchTitleLines")) {
-    ctx.hooks.after("engine:matchTitleLines", (lines, args) => {
-      if (!on() || setting("titles") === false || !Array.isArray(lines)) return lines;
-      return safe(
-        "crew titles",
-        () => {
-          const state = ctx.game.state() || args[0];
-          const keyOf = (() => {
-            try {
-              return ctx.game.get("titles", "keyOf");
-            } catch (e) {
-              return null;
-            }
-          })();
-          if (typeof keyOf !== "function") return lines;
-          const map = members(state);
-          const out = lines.slice();
-          for (const id of args[1] || []) {
-            const x = map.get(Number(id));
-            if (!x) continue;
-            const p = state.players.find((q) => q && q.id === Number(id));
-            if (!p || p.isUser || p.id === state.userPlayerId) continue;
-            const who = keyOf(p.name);
-            if (!who) continue;
-            const line = C.titleLine(who, x, crew().roles);
-            const at = out.findIndex((l) => typeof l === "string" && l.split("\t")[0] === who);
-            if (at >= 0) out[at] = line;
-            else out.push(line);
-          }
-          return out;
-        },
-        lines
-      );
-    });
-  } else ctx.log.warn("engine:matchTitleLines not found: no crew titles in Rocket League");
 
   // the window: every crew member's badge by player id (the icon on Y and in ranked)
   ctx.ui.snapshot((state) => {

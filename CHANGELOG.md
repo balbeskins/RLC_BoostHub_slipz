@@ -249,6 +249,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.16] – The crew's tag instead of a title (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **The crew carries a tag, not a title** (crew 0.2.0): a title is something anyone can pick, so the crew no longer wears one in Rocket League. Instead their name stays as it is and a tag in their role's colour sits next to it: **ikwy | Developer**, **STA | Hub Creator**, **Milan | Modsmith**, **quindub | Vanguard**. Only the crew list gives it. Shown on Y (posts, account lists) and in ranked (leaderboards, the match screen, profiles with what they did, the invite list). The setting "Crew titles in Rocket League" is gone.
+
+---
+
 ## [0.2.0-beta.15] – The BoostHub crew (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

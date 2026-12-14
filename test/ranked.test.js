@@ -2419,7 +2419,7 @@ test("ranked: a BoostHub crew member carries his badge in the leaderboard, the m
   const game = fakeGame(playerCareer());
   const { kernel, inv } = boot(game, { quickSims: 30 });
   const pro = game.state().players.find((p) => p.teamId === 20);
-  const badge = { key: "x", name: pro.name, role: "vanguard", title: "VANGUARD", color: "#AEF7FF", de: "Tester", en: "Tester", icon: "<svg></svg>" };
+  const badge = { key: "x", name: pro.name, role: "vanguard", tag: "Vanguard", color: "#7CC8FF", de: "Tester", en: "Tester", icon: "<svg></svg>" };
   kernel.services.provide("crew", "test", { of: (id) => (id === pro.id ? badge : null), list: () => [] });
   await inv("start", { tier: "skill" });
   const lb = await inv("leaderboard", { mode: 2, filter: "pros", limit: 200 });
@@ -2427,6 +2427,34 @@ test("ranked: a BoostHub crew member carries his badge in the leaderboard, the m
   if (row) assert.equal(row.crew.role, "vanguard");
   assert.ok(lb.rows.filter((r) => r.id !== pro.id).every((r) => r.crew == null));
   const prof = await inv("profile", { key: "p" + pro.id });
-  assert.equal(prof.crew.title, "VANGUARD");
+  assert.equal(prof.crew.tag, "Vanguard");
   kernel.stop();
+});
+
+test("ranked: the window shows a crew member's tag next to his name in the invite list", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30 });
+  const mate = game.state().players.find((p) => p.teamId === 10 && p.id !== 1);
+  kernel.services.provide("crew", "test", { of: (id) => (id === mate.id ? { key: "q", name: mate.name, role: "vanguard", tag: "Vanguard", color: "#7CC8FF", de: "Tester", en: "Tester" } : null), list: () => [] });
+  await inv("start", { tier: "skill" });
+  kernel.career.relate(mate.id, 1, 60, "test");
+  kernel.career.relate(1, mate.id, 60, "test");
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const win = fakeWindow(kernel, false);
+  try {
+    require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
+    const host = win.mk("div");
+    win.tabs.find((x) => x.id === "ranked.play").render(host);
+    await wait(80);
+    await win.click(host, "ranked/party/open");
+    await wait(20);
+    const tag = win.find(win.top().body, (n) => n.attrs && n.attrs.class && [].concat(n.attrs.class).includes("crew-tag"))[0];
+    assert.ok(tag, "the tag is drawn");
+    assert.equal(win.textOf(tag), "| Vanguard");
+    assert.equal(tag.style.color, "#7CC8FF");
+    assert.match(win.text(), new RegExp(`${mate.name}\\| Vanguard`), "right after the name");
+  } finally {
+    win.dead = true;
+    kernel.stop();
+  }
 });

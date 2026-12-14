@@ -1,33 +1,29 @@
 {
-  "note": "The BoostHub crew: the people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers. Each one is a real player in every career (a free agent at first), with a role: its title above the car in Rocket League (its text in the colour of a Rocket League title: titleId, one of the samples in core/plugins/titles/rl-titles.json) and its icon on Y and in the ranked leaderboards. A person may have a title of their own (\"title\"). Add testers here.",
+  "note": "The BoostHub crew: the people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers. Each one is a real player in every career (a free agent at first) and carries a tag of his role next to his name, in the role's colour (\"ikwy | Developer\"), on Y and in ranked. The tag is not a title: nobody can pick it, only this list gives it. A person may have a tag of his own (\"tag\"). Add testers here.",
   "roles": {
     "founder": {
-      "title": "BOOSTHUB FOUNDER",
-      "de": "BoostHub-Gründer",
-      "en": "BoostHub founder",
-      "color": "#FFEB5C",
-      "titleId": "CRL_Season_1_Champion"
+      "tag": "Developer",
+      "de": "Hat BoostHub gebaut",
+      "en": "Built BoostHub",
+      "color": "#FFD166"
     },
     "architect": {
-      "title": "HUB ARCHITECT",
-      "de": "Macher von RL Career Hub",
-      "en": "Maker of RL Career Hub",
-      "color": "#BF5FFF",
-      "titleId": "Squishy"
+      "tag": "Hub Creator",
+      "de": "Hat RL Career Hub gemacht",
+      "en": "Made RL Career Hub",
+      "color": "#C79BFF"
     },
     "modsmith": {
-      "title": "MODSMITH",
-      "de": "Add-on-Macher",
-      "en": "Add-on maker",
-      "color": "#00FFAA",
-      "titleId": "Developer"
+      "tag": "Modsmith",
+      "de": "Hat ein Add-on für RL Career Hub gebaut",
+      "en": "Built an add-on for RL Career Hub",
+      "color": "#4FE3B0"
     },
     "vanguard": {
-      "title": "VANGUARD",
-      "de": "Tester der ersten Stunde",
-      "en": "Day-one tester",
-      "color": "#AEF7FF",
-      "titleId": "RLCS_01_Contender"
+      "tag": "Vanguard",
+      "de": "Hat BoostHub von Anfang an getestet",
+      "en": "Tested BoostHub from day one",
+      "color": "#7CC8FF"
     }
   },
   "people": [
@@ -91,11 +87,11 @@
     {
       "name": "LMDZN",
       "role": "modsmith",
-      "title": "X-TRA SMITH",
       "rating": 84,
       "age": 22,
       "followers": 47000,
-      "home": "eu"
+      "home": "eu",
+      "tag": "X-tra Smith"
     },
     {
       "name": "Billy",

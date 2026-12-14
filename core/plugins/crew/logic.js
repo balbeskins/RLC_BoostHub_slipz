@@ -1,8 +1,8 @@
 "use strict";
 
 /**
- * The BoostHub crew (pure): the list (crew.json) read and checked, which players of a career they are, and the
- * title line each gets in Rocket League. No game, no state changes here: main.js does those.
+ * The BoostHub crew (pure): the list (crew.json) read and checked, which players of a career they are, and the tag
+ * each carries next to his name ("ikwy | Developer"). No game, no state changes here: main.js does those.
  */
 
 const ROLE_KEYS = ["founder", "architect", "modsmith", "vanguard"];
@@ -23,12 +23,10 @@ function read(data) {
     const r = src[k] || {};
     roles[k] = {
       key: k,
-      title: String(r.title || k.toUpperCase()).slice(0, 32),
+      tag: String(r.tag || k).slice(0, 24),
       de: String(r.de || r.en || k),
       en: String(r.en || r.de || k),
       color: HEX.test(String(r.color || "")) ? String(r.color) : "#e5b453",
-      // the Rocket League title whose colour the crew title takes (its text is ours)
-      titleId: /^[A-Za-z0-9_]+$/.test(String(r.titleId || "")) ? String(r.titleId) : "CRL_Season_1_Champion",
     };
   }
   const people = [];
@@ -53,7 +51,7 @@ function read(data) {
       key: nameKey(name),
       name,
       role: p.role,
-      title: p.title ? String(p.title).slice(0, 32) : roles[p.role].title,
+      tag: p.tag ? String(p.tag).slice(0, 24) : roles[p.role].tag,
       rating: num(p.rating, 50, 95, 82),
       age: num(p.age, 16, 40, 23),
       followers: num(p.followers, 0, 5000000, 20000),
@@ -105,15 +103,10 @@ const ICONS = {
   vanguard: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z"/><path fill="#0b0d11" d="M10.6 15.6l-3.3-3.3 1.4-1.4 1.9 1.9 4.6-4.6 1.4 1.4z"/></svg>',
 };
 
-/** what the window and other plugins see of a crew member: name, role, title, colour, words, icon */
+/** what the window and other plugins see of a crew member: name, role, his tag, its colour, what he did, icon */
 function badge(person, roles) {
   const r = roles[person.role];
-  return { key: person.key, name: person.name, role: person.role, title: person.title, color: r.color, de: r.de, en: r.en, icon: ICONS[person.role] || ICONS.founder };
+  return { key: person.key, name: person.name, role: person.role, tag: person.tag, color: r.color, de: r.de, en: r.en, icon: ICONS[person.role] || ICONS.founder };
 }
 
-/** a crew member's title line for the game's match titles: "<who>\t<title id>\t<text>" */
-function titleLine(who, person, roles) {
-  return `${who}\t${roles[person.role].titleId}\t${person.title}`;
-}
-
-module.exports = { ROLE_KEYS, ICONS, nameKey, read, match, missing, badge, titleLine };
+module.exports = { ROLE_KEYS, ICONS, nameKey, read, match, missing, badge };

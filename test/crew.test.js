@@ -25,17 +25,19 @@ test("crew: the list is read and checked; the manifest is valid; texts without t
   assert.ok(c.people.some((x) => x.name === "ikwy" && x.role === "founder"));
   assert.ok(c.people.some((x) => x.name === "quindub" && x.role === "vanguard"));
   for (const k of C.ROLE_KEYS) {
-    assert.ok(c.roles[k].title && c.roles[k].de && c.roles[k].en && /^#[0-9a-f]{6}$/i.test(c.roles[k].color), k);
-    assert.ok(/^[A-Za-z0-9_]+$/.test(c.roles[k].titleId), k);
+    assert.ok(c.roles[k].tag && c.roles[k].de && c.roles[k].en && /^#[0-9a-f]{6}$/i.test(c.roles[k].color), k);
     assert.ok(C.ICONS[k].startsWith("<svg"), k);
   }
   for (const f of ["plugin.json", "crew.json", "main.js", "ui.js", "logic.js"]) assert.ok(!fs.readFileSync(path.join(PLUGIN_DIR, f), "utf8").includes("ß"), f);
-  // a bad entry is skipped with a warning, a person's own title is kept
-  const bad = C.read({ roles: DATA.roles, people: [{ name: "" }, { name: "x", role: "boss" }, { name: "A", role: "vanguard", title: "QA LEGEND" }, { name: "a", role: "vanguard" }] });
+  // a bad entry is skipped with a warning, a person's own tag is kept
+  const bad = C.read({ roles: DATA.roles, people: [{ name: "" }, { name: "x", role: "boss" }, { name: "A", role: "vanguard", tag: "Bug Hunter" }, { name: "a", role: "vanguard" }] });
   assert.equal(bad.people.length, 1);
-  assert.equal(bad.people[0].title, "QA LEGEND");
+  assert.equal(bad.people[0].tag, "Bug Hunter");
   assert.equal(bad.warnings.length, 3);
-  assert.equal(C.titleLine("ikwy", c.people.find((x) => x.name === "ikwy"), c.roles), "ikwy\tCRL_Season_1_Champion\tBOOSTHUB FOUNDER");
+  // the tags: "| Developer" for ikwy, the role's for the rest
+  assert.equal(C.badge(c.people.find((x) => x.name === "ikwy"), c.roles).tag, "Developer");
+  assert.equal(C.badge(c.people.find((x) => x.name === "quindub"), c.roles).tag, "Vanguard");
+  assert.equal(C.badge(c.people.find((x) => x.name === "STA"), c.roles).tag, "Hub Creator");
 });
 
 test("crew: who is who in a career: a marked player, else the same name; nobody twice", () => {
@@ -83,7 +85,7 @@ function boot(state) {
   return { kernel, engine };
 }
 
-test("crew: they join a career as free agents once, wear their title in Rocket League, and other plugins see their badge", () => {
+test("crew: they join a career as free agents once, carry their tag (no title in Rocket League), and other plugins see it", () => {
   const state = { mode: "player", season: 1, currentDate: "2026-01-10", userPlayerId: 1, userTeamId: 10, teams: [{ id: 10, name: "GHT", playerIds: [1] }], players: [{ id: 1, name: "ikwy", isUser: true, teamId: 10, rating: 74 }] };
   const { kernel, engine } = boot(state);
   assert.equal(kernel.plugins.get("crew").status, "active", kernel.plugins.get("crew").problems.join("; "));
@@ -101,21 +103,16 @@ test("crew: they join a career as free agents once, wear their title in Rocket L
   kernel.events.emit("game:career-loaded", { state, type: "player" });
   kernel.events.emit("game:day-advanced", { state });
   assert.equal(state.players.length, c.people.length);
-  // the titles: theirs replaces the game's line, the user's own stays his
+  // no title of ours in Rocket League: a title anyone can pick; the tag is the crew's
   const quin = state.players.find((p) => p.rlcCrew === "quindub");
-  const lines = engine.matchTitleLines(state, [1, sta.id, quin.id]);
-  assert.equal(lines[0], "ikwy\tGameTitle\tGAME", "the user's own title stays");
-  assert.equal(lines[1], "sta\tSquishy\tHUB ARCHITECT");
-  assert.equal(lines[2], "quindub\tRLCS_01_Contender\tVANGUARD");
+  assert.deepEqual(engine.matchTitleLines(state, [1, sta.id, quin.id]), ["ikwy\tGameTitle\tGAME", "sta\tGameTitle\tGAME", "quindub\tGameTitle\tGAME"]);
   // the service and the window's data
   const svc = kernel.services.get("crew");
   assert.equal(svc.of(sta.id).role, "architect");
-  assert.ok(svc.of(sta.id).icon.startsWith("<svg"));
+  assert.equal(svc.of(sta.id).tag, "Hub Creator");
   assert.equal(svc.of(1).role, "founder", "the user named ikwy shows as the founder");
   assert.equal(svc.list().length, c.people.length);
-  // off: no titles, no badges, nobody new
-  kernel.settings.set("crew", "titles", false);
-  assert.equal(engine.matchTitleLines(state, [sta.id])[0], "sta\tGameTitle\tGAME");
+  // off: no tags
   kernel.settings.set("crew", "enabled", false);
   assert.equal(svc.of(sta.id), null);
   kernel.stop();
