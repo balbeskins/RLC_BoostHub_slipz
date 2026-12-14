@@ -252,6 +252,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - Teammates like in a real team: no bumping, leaving the ball, boost discipline, passes and centres to you, quick chat.
   - 🛠️ **Quick chat in Rocket League's own chat:** "I got it!", "Nice shot!" … under the bot's name, team-mates with [TEAM] (through our BakkesMod plugin; RLBot's text as a setting).
   - Everything adjustable on its own, teammate and opponent strength separately.
+  - 🛠️ **Light bots for slow PCs:** Light (same strength, one thread per bot, the newest game state instead of a backlog, fewer ball predictions) or Lightest (the game 60 times a second, about half the work); Automatic picks by the PC and the menu's performance mode.
 - ✅ **Mates by team chemistry.** With good chemistry your teammate bots play cleaner and sharper with you, with bad chemistry sloppier. Against your rival, the opponent gives everything.
 - ✅ **Rocket League stays open** after series and training; the next match starts in the already open game, and the game comes to the front for the next drill. The drill's loading screen is in the BoostHub look.
 - 🛠️ **No restart for a new arena.** A new series in another arena no longer restarts Rocket League for the event posters (optional: restart for the new posters).
@@ -311,7 +312,7 @@ Many ideas come from the community. They are built here independently and from s
 - **Axou**: First Touch Awards.
 - **Yami**: Records Book.
 - **Fibby**: Cross Regional Stats.
-- **r1nnit**: Keep RL Open, Sim the Rest, Car Presets, Play as a Pro.
+- **r1nnit**: Keep RL Open, Sim the Rest, Car Presets, Play as a Pro, Light Bots.
 - **Liam (LMDZN)**: Liam's X-tra (Invitationals, Creator Showmatches, Sketchy Offers, Quick Sim, Away on Orange, Creators+, Keep Open, Match Skip).
 - **Jinxy**: RL Career+.
 - **Modifier** and **Overhaul**.

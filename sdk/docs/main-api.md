@@ -130,6 +130,7 @@ const level = ctx.settings.get("difficulty");          // global setting
 const news = ctx.settings.get("showNews", state);       // "save" setting of that career (default: the loaded one)
 ctx.settings.set("difficulty", "easy");                  // validated; throws on a bad value
 ctx.settings.onChange(({ key, value }) => { /* ... */ });
+const lite = ctx.settings.core("lite");                  // a core setting, read only (the menu's performance mode)
 ```
 
 ## Data

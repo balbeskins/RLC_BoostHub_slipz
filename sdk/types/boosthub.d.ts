@@ -159,6 +159,8 @@ export interface MainSettings {
   /** declare more settings at run time (prefer plugin.json) */
   define(defs: SettingDef[]): void;
   onChange(fn: (e: { key: string; value: any; before: any }) => void): Off;
+  /** a core setting, read only (e.g. "lite": the menu's performance mode) */
+  core(key: string): any;
 }
 
 export interface SaveStore<T = any> {

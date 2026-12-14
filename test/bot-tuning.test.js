@@ -588,6 +588,7 @@ test("bot-tuning: one bot per player, native level first, team players as team-m
   kernel.settings.set("bot-tuning", "oneBot", false);
   kernel.settings.set("bot-tuning", "nativeFirst", false);
   kernel.settings.set("bot-tuning", "teamBots", false);
+  kernel.settings.set("bot-tuning", "lightBots", "off"); // light bots keep one bot per player too
   run("calls.length = 0");
   run(`botTomlFor(state.players[4], 0, { botSystem: "switching" }, "t1s1")`);
   const free = plainOf(run("calls"))[0];
@@ -619,6 +620,74 @@ test("bot-tuning: the toml the game writes is chained through our relay, with a 
   assert.equal(spec.rules.passHelp, false);
   assert.equal(spec.rules.noBump, true);
   assert.ok(spec.hold >= 0 && spec.hold < 1);
+  kernel.stop();
+});
+
+// ------------------------------------------------------------------ light bots
+
+test("bot-tuning: light bots: the setting wins, auto goes by the PC and the menu's performance mode", () => {
+  assert.equal(T.lightLevel("off", { threads: 2, memGB: 4 }), "off");
+  assert.equal(T.lightLevel("lightest", { threads: 32, memGB: 64 }), "lightest");
+  assert.equal(T.lightLevel("auto", { threads: 20, memGB: 31 }), "off", "a strong PC: as before");
+  assert.equal(T.lightLevel("auto", { threads: 20, memGB: 31, menuLite: true }), "light", "the menu's performance mode");
+  assert.equal(T.lightLevel("auto", { threads: 8, memGB: 16 }), "light");
+  assert.equal(T.lightLevel("auto", { threads: 12, memGB: 12 }), "light", "little memory");
+  assert.equal(T.lightLevel("auto", { threads: 4, memGB: 16 }), "lightest", "four threads");
+  assert.equal(T.lightLevel("auto", { threads: 16, memGB: 8 }), "lightest", "8 GB");
+  assert.equal(T.lightLevel("auto", {}), "off", "nothing known: as before");
+  assert.equal(T.lightLevel(undefined, { threads: 4 }), "lightest", "no setting is auto");
+  // more of the PC never makes the bots heavier... less never lighter
+  const order = ["off", ...T.LIGHT_LEVELS.slice(1)];
+  for (const memGB of [4, 8, 12, 16, 32]) {
+    let prev = 3;
+    for (const threads of [2, 4, 6, 8, 12, 16, 32]) {
+      const at = order.indexOf(T.lightLevel("auto", { threads, memGB }));
+      assert.ok(at <= prev, `${threads} threads, ${memGB} GB`);
+      prev = at;
+    }
+  }
+});
+
+test("bot-tuning: light bots: our relay in front of every bot, the level in its spec, one bot per player", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-light-"));
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  // everything the relay does otherwise is off: only light bots puts it there
+  const nothing = { consistent: false, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false, chatAmount: "off", oneBot: false, chemistry: false, rival: false, dayForm: "off" };
+  const kernel = start(game, { ...nothing, lightBots: "off" });
+  const build = () => {
+    const file = game.main.run(`botTomlFor(state.players[4], 0, { botSystem: "switching" }, "t1s1")`);
+    const specFile = file.replace(/\.bot\.toml$/, ".bots.json");
+    const chained = T.tomlString(fs.readFileSync(file, "utf8"), "run_command").includes(T.RELAY_MARK);
+    const spec = chained ? JSON.parse(fs.readFileSync(specFile, "utf8")) : null;
+    const call = plainOf(game.main.run("calls")).pop();
+    return { chained, spec, system: call.system };
+  };
+  const off = build();
+  assert.equal(off.chained, false, "off and nothing else: the bot as the game makes it");
+  assert.equal(off.system, "switching");
+  kernel.settings.set("bot-tuning", "lightBots", "lightest");
+  const lightest = build();
+  assert.equal(lightest.chained, true, "light bots: our relay in front");
+  assert.deepEqual(lightest.spec.perf, { level: "lightest", label: "Opp B (t1s1)" });
+  assert.equal(lightest.system, "players", "no idle bots of a switching group in memory");
+  kernel.settings.set("bot-tuning", "lightBots", "light");
+  assert.equal(build().spec.perf.level, "light");
+  // auto with the menu's performance mode: at least light, whatever the PC
+  kernel.settings.set("bot-tuning", "lightBots", "auto");
+  kernel.settings.set("core", "lite", true);
+  assert.ok(["light", "lightest"].includes(build().spec.perf.level));
+  kernel.stop();
+});
+
+test("bot-tuning: light bots: a plugin reads a core setting, and has no way to change it", () => {
+  const game = fakeGame(packLadder());
+  const kernel = start(game);
+  const ctx = kernel.createContext(kernel.plugins.records.get("bot-tuning"));
+  assert.equal(ctx.settings.core("lite"), false, "the menu's performance mode, off by default");
+  kernel.settings.set("core", "lite", true);
+  assert.equal(ctx.settings.core("lite"), true);
+  assert.equal(ctx.settings.set.length, 3, "set is the plugin's own (key, value, state): no owner to name");
+  assert.throws(() => ctx.settings.set("lite", false), "the core's key is not one of the plugin's");
   kernel.stop();
 });
 

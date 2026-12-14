@@ -120,6 +120,16 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Everything adjustable** under Plugins → Bots: every rule on its own, teammate and opponent strength separately, or the old behaviour back.
 - **Mates by team chemistry**, and the rival gives everything.
 
+**Light bots for slow PCs** *(built and tested in code; not played in a match yet)*
+- On slow PCs the bots stood still, drove in circles or ignored the ball: the PC could not keep up with what RLBot sends every bot 120 times a second, so the bots played on an old picture of the game. New setting **Plugins → Bots → Performance → Light bots**: Automatic / Off / Light / Lightest.
+- **Light** (same strength): every bot and its helpers do their maths on one thread (the pack bots otherwise start one thread per core each and keep them spinning), Windows may not slow the bots down as background programs, a bot still thinking gets the newest game state instead of a queue of old ones, ball predictions 60 times a second, our team rules 20 times a second.
+- **Lightest**: on top, the bots see the game 60 instead of 120 times a second and ball predictions 30 times: about half the work for every bot and the relay in front of it, a touch coarser.
+- Both levels keep one bot per player all match, so no idle bots of a switching group sit in memory.
+- **Automatic** (default) picks by the PC: 4 threads or less, or under 9 GB of memory, Lightest; 8 threads or less, or under 13 GB, Light; otherwise Off, so nothing changes on a strong PC. The menu's performance mode makes it at least Light.
+- Our relay now reads a message's type from its first bytes and unpacks only what it uses (never a ball prediction), at every level.
+- The log says the level per match; `logs\bots-relay.log` has a line a minute per bot (share of one core, memory) and a verdict at the end ("kept up" or "BEHIND: this bot is heavy for this PC").
+- Built on r1nnit's Light Bots (MIT, credited in THIRD_PARTY_NOTICES.md), and broader: thread limits, power throttling, a lighter level, our own relay's work and one bot per player.
+
 **Money & Life** *(built, loaded in game; weekly routine in game not tested yet)*
 - **Own "Wealth" section** with an overview and a home screen card (net worth, week, next salary).
 - **Home:** city apartment, house on the outskirts or villa by the lake, rent or buy, furnish rooms (gaming room, gym, bedroom, studio, lounge). Helps only a little and only when you're not doing well.

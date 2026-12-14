@@ -70,6 +70,38 @@ The 23 rank emblems (Unranked, Bronze I to Grand Champion III, Supersonic Legend
 256 pixels. BoostHub is not affiliated with, endorsed or sponsored by Psyonix or Epic Games. BoostHub's own emblems
 (`core/assets/ranks/*.png`) can be chosen instead in the Ranked settings.
 
+### Light Bots (in `core/plugins/bot-tuning/relay/light.py`)
+
+The "Light bots" levels of the `bot-tuning` plugin adapt ideas and code from Light Bots by r1nnit
+(https://github.com/r1nnit/Light-Bots-Standalone-RLCH): reading a message's type from the first bytes of its
+flatbuffer (`union_type`, `Kinds`), passing a bot that is still busy only the newest game state, holding the next one
+until a bot that answers every state has answered, thinning ball predictions, and the per-bot reply times and verdict
+in the log.
+
+```
+MIT License
+
+Copyright (c) 2026 r1nnit
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### BakkesMod SDK (build time only)
 
 `RLCareerCore.dll` is compiled against the BakkesMod SDK (headers and `pluginsdk.lib`) from the builder's own

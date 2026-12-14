@@ -1,10 +1,10 @@
 {
   "id": "bot-tuning",
   "name": "Bots",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": {
-    "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, und Quick-Chat wie im echten Spiel. Alles einzeln abschaltbar.",
-    "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, and quick chat like a real game. Each part can be switched off."
+    "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel und leichte Bots für schwache PCs. Alles einzeln abschaltbar.",
+    "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, and light bots for slow PCs. Each part can be switched off."
   },
   "features": [
     {
@@ -64,6 +64,23 @@
   ],
   "defaultEnabled": true,
   "settings": [
+    {
+      "key": "lightBots",
+      "type": "select",
+      "default": "auto",
+      "section": { "de": "Leistung", "en": "Performance" },
+      "label": { "de": "Leichte Bots", "en": "Light bots" },
+      "description": {
+        "de": "Für schwache PCs, auf denen die Bots stehen bleiben, im Kreis fahren oder nicht zum Ball gehen. Leicht: jeder Bot rechnet mit einem Thread statt mit allen Kernen, Windows bremst die Bots nicht als Hintergrundprogramme, ein Bot, der noch rechnet, bekommt den neusten Spielstand statt einer Warteschlange alter, Ballvorhersagen 60 statt 120 Mal pro Sekunde. Die Stärke bleibt gleich. Am leichtesten: dazu sehen die Bots das Spiel 60 statt 120 Mal pro Sekunde und Ballvorhersagen 30 Mal; braucht etwa halb so viel, spielt minimal gröber. In beiden Stufen spielt jeder Bot das ganze Match (ein Bot pro Spieler). Automatisch: nach Prozessoren und Arbeitsspeicher deines PCs, mit dem Leistungsmodus des Menüs mindestens Leicht. Gilt ab dem nächsten Match.",
+        "en": "For slow PCs where the bots stand still, drive in circles or don't go for the ball. Light: every bot does its maths on one thread instead of all cores, Windows doesn't slow the bots down as background programs, a bot still thinking gets the newest game state instead of a queue of old ones, ball predictions 60 instead of 120 times a second. Same strength. Lightest: on top, the bots see the game 60 instead of 120 times a second and ball predictions 30 times; needs about half as much, plays a touch coarser. At both levels every bot plays the whole match (one bot per player). Automatic: by your PC's processors and memory, at least Light with the menu's performance mode. From the next match."
+      },
+      "options": [
+        { "value": "auto", "label": { "de": "Automatisch", "en": "Automatic" } },
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "light", "label": { "de": "Leicht", "en": "Light" } },
+        { "value": "lightest", "label": { "de": "Am leichtesten", "en": "Lightest" } }
+      ]
+    },
     {
       "key": "consistent",
       "type": "boolean",

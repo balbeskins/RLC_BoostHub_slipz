@@ -537,6 +537,28 @@ function withForm(rating, form, scale) {
   return round(clamp(r, lo, hi), 3);
 }
 
+// ------------------------------------------------------------------ light bots
+
+/** the levels of the "Light bots" setting, lightest last (relay/light.py has what each does) */
+const LIGHT_LEVELS = ["off", "light", "lightest"];
+/** "auto": a PC at or below these gets that level (logical processors, GB of memory) */
+const LIGHT_AUTO = { lightest: { threads: 4, memGB: 9 }, light: { threads: 8, memGB: 13 } };
+
+/**
+ * The level the bots run at: the setting itself, or for "auto" by the PC: few processors or little memory make the
+ * bots lighter, and the menu's performance mode makes them at least "light" (someone who turned that on has a PC
+ * that struggles).
+ */
+function lightLevel(setting, pc = {}) {
+  if (LIGHT_LEVELS.includes(setting)) return setting;
+  const threads = Number(pc.threads) || 0;
+  const gb = Number(pc.memGB) || 0;
+  const below = (t) => (threads > 0 && threads <= t.threads) || (gb > 0 && gb < t.memGB);
+  if (below(LIGHT_AUTO.lightest)) return "lightest";
+  if (below(LIGHT_AUTO.light) || pc.menuLite === true) return "light";
+  return "off";
+}
+
 /** a rival: both views at or below RIVAL_AT */
 function isRival(userToOther, otherToUser) {
   return num(userToOther) && num(otherToUser) && userToOther <= RIVAL_AT && otherToUser <= RIVAL_AT;
@@ -555,6 +577,9 @@ module.exports = {
   RIVAL_POINTS,
   RIVAL_AT,
   RELAY_MARK,
+  LIGHT_LEVELS,
+  LIGHT_AUTO,
+  lightLevel,
   FORM,
   FORM_STRENGTH,
   FORM_POINTS,
