@@ -471,6 +471,13 @@ module.exports = function activate(ctx) {
         h("small", { class: "rk-faint" }, p.g ? t(L("heute {w}-{l}", "today {w}-{l}"), { w: p.w, l: p.l }) : t(L("noch kein Spiel", "no game yet")))
       ),
       h("div", { class: "rk-party-ms" }, p.mates.map(mateRow)),
+      Object.keys(p.mmr || {}).length
+        ? h(
+            "div",
+            { class: "rk-party-mmr", title: t(L("Wie in Rocket League sucht eine Party mit einem MMR, das zum stärksten Spieler hin gewichtet ist: Ihr trefft Teams auf seinem Niveau.", "As in Rocket League, a party searches with an MMR weighted towards its strongest player: you meet teams at his level.")) },
+            Object.entries(p.mmr).map(([m, x]) => h("span", null, t(L("{m}: ihr sucht mit {n} MMR (du {me})", "{m}: you search at {n} MMR (you {me})"), { m: MODE[m], n: fmt(x.party), me: fmt(x.me) })))
+          )
+        : null,
       h("small", { class: "rk-faint" }, p.size >= 3 ? t(L("Zu dritt spielt ihr 3v3. Die Party endet mit dem Tag.", "As a three you play 3v3. The party ends with the day.")) : t(L("2v2, oder 3v3 mit einem Dritten aus der Queue. Die Party endet mit dem Tag.", "2v2, or 3v3 with a third from the queue. The party ends with the day."))),
       h(
         "div",
@@ -942,6 +949,7 @@ module.exports = function activate(ctx) {
               h("div", { class: "rk-ms-chance" }, h("span", null, t(L("Siegchance", "Win chance"))), h("b", null, `${p.chance}%`)),
               h("div", { class: "rk-ms-cbar" }, h("i", { style: { width: `${Math.max(4, Math.min(96, p.chance))}%` } })),
               h("div", { class: "rk-ms-stakes" }, h("span", { class: "up" }, `${sign(p.winGain)}`), h("small", null, "MMR"), h("span", { class: "down" }, `${sign(p.lossCost)}`)),
+              p.party && p.party.mmr ? h("div", { class: "rk-ms-air", title: t(L("Gewichtet zum stärksten Spieler der Party, wie in Rocket League.", "Weighted towards the party's strongest player, as in Rocket League.")) }, t(L("Party-MMR {n}: danach wurde gesucht", "Party MMR {n}: the search went by it"), { n: fmt(p.party.mmr) })) : null,
               p.streakBonus ? h("div", { class: "rk-ms-bonus" }, bonusChip(p.streakBonus, L("davon +{n} Serien-Bonus", "incl. +{n} streak bonus"))) : null,
               p.air ? h("div", { class: "rk-ms-air" }, t(L("Dünne Luft an der Spitze: Siege bringen weniger, Niederlagen kosten mehr.", "Thin air at the top: wins bring less, losses cost more."))) : null,
               p.favourite ? h("div", { class: "rk-ms-air" }, t(L("Auf deiner Höhe sucht kaum jemand: ihr seid Favorit. Ein Sieg bringt wenig, eine Niederlage kostet mehr.", "Hardly anyone at your level is searching: you are the favourites. A win brings little, a loss costs more."))) : null,
@@ -2193,6 +2201,7 @@ const CSS = `
 .rk-pb-tags i.party { color: var(--rlc-gold); border-color: rgba(243,207,107,.5); }
 .rk-pb-tags i.chem.up { color: #8fe6a0; }
 .rk-pb-tags i.chem.down { color: #ff8a80; }
+.rk-party-mmr { display: flex; flex-wrap: wrap; gap: 4px 14px; flex: 1 1 100%; color: var(--rlc-text-dim); font-size: 13px; }
 .rk-party-ms { display: grid; gap: 8px; flex: 1 1 100%; }
 .rk-party-m { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .rk-rs-pm { display: inline-flex; gap: 6px; align-items: center; }

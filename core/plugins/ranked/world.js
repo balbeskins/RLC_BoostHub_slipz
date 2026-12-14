@@ -1127,6 +1127,29 @@ function partyLeaves(o, rand) {
   return null;
 }
 
+/**
+ * The MMR a party searches with, as in Rocket League: weighted towards its strongest player (the mean and the best
+ * of the party, half each). A GC1 with an SSL is not searched as a GC1: they meet teams near the SSL's level.
+ */
+function partyMmr(list) {
+  const xs = (list || []).map(Number).filter(Number.isFinite);
+  if (!xs.length) return null;
+  if (xs.length === 1) return xs[0];
+  const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+  return Math.round((mean + Math.max(...xs)) / 2);
+}
+/**
+ * A team's MMR in a match: the party's members count at the party MMR, random mates at their own.
+ * userMmr: the user's; mates: [{ id, mmr }]; party: the ids of the user's party mates (or null).
+ */
+function teamMmr(userMmr, mates, party) {
+  const ids = new Set(Array.isArray(party) ? party : []);
+  const inParty = (mates || []).filter((e) => e && ids.has(e.id));
+  const rest = (mates || []).filter((e) => e && !ids.has(e.id));
+  const eff = partyMmr([userMmr, ...inParty.map((e) => e.mmr)]);
+  return R.avg([...Array(1 + inParty.length).fill(eff), ...rest.map((e) => e.mmr)]);
+}
+
 /** a party mate on a losing run is tilted: form points off his next game (nothing after one loss) */
 function tiltForm(run) {
   const r = Number(run) || 0;
@@ -1395,6 +1418,8 @@ module.exports = {
   partyRelation,
   partyLeaves,
   chemForm,
+  partyMmr,
+  teamMmr,
   tiltForm,
   palChance,
   scrimFormat,

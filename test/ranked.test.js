@@ -2327,3 +2327,48 @@ test("ranked: the window shows the streak bonus on the mode card", async () => {
     kernel.stop();
   }
 });
+
+// ------------------------------------------------------------------ party matchmaking like Rocket League
+
+test("ranked: a party searches with an MMR weighted towards its strongest player", () => {
+  assert.equal(W.partyMmr([1435]), 1435);
+  assert.equal(W.partyMmr([1435, 1900]), 1784, "GC1 with an SSL: (mean + best) / 2");
+  assert.equal(W.partyMmr([1000, 1000, 1000]), 1000);
+  assert.ok(W.partyMmr([1000, 1100, 1400]) > (1000 + 1100 + 1400) / 3, "more than the plain average");
+  // the team in a match: party members at the party MMR, a random third at his own
+  assert.equal(W.teamMmr(1435, [{ id: 5, mmr: 1900 }], [5]), 1784);
+  assert.equal(Math.round(W.teamMmr(1435, [{ id: 5, mmr: 1900 }, { id: 9, mmr: 1500 }], [5])), Math.round((1784 * 2 + 1500) / 3));
+  assert.equal(W.teamMmr(1435, [{ id: 9, mmr: 1500 }], null), 1467.5, "no party: the plain average");
+});
+
+test("ranked: queued with a much stronger mate, the opponents come at the party's level, not the user's", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30, partyLeave: false });
+  await inv("start", { tier: "skill" });
+  const api = kernel.plugins.get("ranked").instance._internal;
+  const d = api.data(game.state());
+  const w = api.world(game.state(), d);
+  const me = (await inv("view")).starts[2];
+  const mate = game.state().players.find((p) => p.teamId === 10 && p.id !== 1);
+  W.setMode(w.pros[mate.id], 0, 2, { mmr: me + 420, u: 0.3, peak: me + 420, prev: me + 420, games: 50 });
+  d.me.invites.push({ pid: mate.id, until: "2026-01-12" });
+  assert.ok((await inv("partyInvite", { pid: mate.id, mode: 2 })).yes);
+  const party = W.partyMmr([me, me + 420]);
+  const v = await inv("view");
+  assert.equal(v.party.mmr[2].party, party, "the party card shows what it searches with");
+  let opps = 0;
+  let n = 0;
+  for (let k = 0; k < 8; k++) {
+    const q = await inv("queue", { mode: 2 });
+    assert.ok(q.ok, JSON.stringify(q));
+    assert.equal(q.match.party.mmr, party, "the match screen shows the party MMR");
+    for (const e of q.match.opps) {
+      opps += e.mmr;
+      n++;
+    }
+    await inv("cancel");
+  }
+  const avg = opps / n;
+  assert.ok(Math.abs(avg - party) < Math.abs(avg - me), `opponents at ${Math.round(avg)}: nearer the party (${party}) than the user (${me})`);
+  kernel.stop();
+});

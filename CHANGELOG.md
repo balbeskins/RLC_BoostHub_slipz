@@ -249,6 +249,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.13] – Party matchmaking like Rocket League (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **A party searches like in Rocket League** (ranked 0.4.1): with a party MMR weighted towards its strongest player (half the party's average, half its best), no longer with your own MMR. A GC1 queued with an SSL now meets teams near the SSL's level, not GC1 teams; the win chance and the MMR change are worked out from that party MMR too (a random third in 3v3 counts at his own MMR). The 450 MMR limit for a party stays.
+- **You see it:** the party card shows what you search with in 2v2 and 3v3 ("2v2: you search at 1,784 MMR (you 1,435)"), the match screen "Party MMR 1,784: the search went by it".
+
+---
+
 ## [0.2.0-beta.12] – Win streak bonus in ranked (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

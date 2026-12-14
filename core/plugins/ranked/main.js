@@ -910,11 +910,13 @@ module.exports = function activate(ctx) {
       if (met) fixed = [met];
     }
     // now and then a known duo or trio (team-mates or friends among the pros) is the other team
-    const group = safe("known group", () => knownGroup(state, d, w, mode, mm.mmr, fixed, ctx.career.rand(`ranked:group:${state.currentDate}:${seq}`)), null);
-    const m = W.makeMatch(w, mode, mm.mmr, rand, { mates: fixed, opps: group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), searching: searchingShare(state) });
+    // a party searches with its party MMR, weighted towards its strongest player (as in Rocket League)
+    const searchMmr = pids.length ? W.partyMmr([mm.mmr, ...fixed.map((e) => e.mmr)]) : mm.mmr;
+    const group = safe("known group", () => knownGroup(state, d, w, mode, searchMmr, fixed, ctx.career.rand(`ranked:group:${state.currentDate}:${seq}`)), null);
+    const m = W.makeMatch(w, mode, searchMmr, rand, { mates: fixed, opps: group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), searching: searchingShare(state) });
     // now and then a creator of the scene whose level fits the user's MMR (the shared roster, ctx.career.creators)
     // (not in a match with a known group: the creator would take one of their places)
-    if (!group) safe("ranked creator", () => addCreator(state, d, mode, mm.mmr, m, seq));
+    if (!group) safe("ranked creator", () => addCreator(state, d, mode, searchMmr, m, seq));
     // everybody's form for this match ("Tagesform"): rolled once, the same in Rocket League and in the quick sim
     const formRand = ctx.career.rand(`ranked:form:${state.currentDate}:${seq}`);
     const formOf = (e) => {
@@ -937,6 +939,7 @@ module.exports = function activate(ctx) {
       mode,
       created: state.currentDate,
       userMmr: mm.mmr,
+      partyMmr: pids.length ? searchMmr : null,
       myForm,
       duo: fixed.length ? fixed[0].id : null,
       party: fixed.length && pids.length ? fixed.map((e) => e.id) : null,
@@ -964,7 +967,8 @@ module.exports = function activate(ctx) {
   function pendingView(state, d) {
     const p = d.pending;
     if (!p) return null;
-    const mine = R.avg([p.userMmr, ...p.mates.map((x) => x.mmr)]);
+    // the user's side: party members at the party MMR (weighted towards the strongest), random mates at their own
+    const mine = W.teamMmr(p.userMmr, p.mates, p.party);
     const theirs = R.avg(p.opps.map((x) => x.mmr));
     const u = userOf(state);
     const mm = W.userMode(d.me, p.mode);
@@ -1027,7 +1031,7 @@ module.exports = function activate(ctx) {
         : null,
       mates: p.mates.map((e) => show(e, d.me.duo)),
       opps: p.opps.map((e) => show(e, d.me.h2h)),
-      party: Array.isArray(p.party) && p.party.length ? { ids: p.party, id: p.party[0], name: p.party.map((id) => (playerOf(state, id) || {}).name || "?").join(" & ") } : null,
+      party: Array.isArray(p.party) && p.party.length ? { ids: p.party, id: p.party[0], name: p.party.map((id) => (playerOf(state, id) || {}).name || "?").join(" & "), mmr: W.partyMmr([p.userMmr, ...p.mates.filter((e) => p.party.includes(e.id)).map((e) => e.mmr)]) } : null,
       group: p.group ? { kind: p.group.kind, club: p.group.club ? (teamOf(state, p.group.club) || {}).name || null : null, names: p.group.ids.map((id) => (playerOf(state, id) || {}).name || "?") } : null,
       userMmr: p.userMmr,
       chance: Math.round(R.expected(mine, theirs, p.mode) * 100),
@@ -1088,7 +1092,7 @@ module.exports = function activate(ctx) {
     const mode = p.mode;
     const m = d.me;
     const mm = W.userMode(m, mode);
-    const teamMmr = R.avg([mm.mmr, ...p.mates.map((e) => e.mmr)]);
+    const teamMmr = W.teamMmr(mm.mmr, p.mates, p.party);
     const oppMmr = R.avg(p.opps.map((e) => e.mmr));
     const posBefore = userPosition(state, d, w, mode, null);
     const air = airFor(state, posBefore);
@@ -1329,7 +1333,17 @@ module.exports = function activate(ctx) {
       const t = p ? teamOf(state, p.teamId) : null;
       return { id: Number(x.pid), name: p ? p.name : "?", org: t ? t.abbrev || t.name : null, club: !!x.club, g: x.g || 0, w: x.w || 0, l: x.l || 0, run: x.run || 0, tilt: W.tiltForm(x.run) < 0, chem: chemOf(u.id, Number(x.pid)), chem0: Number(x.chem0) || 0 };
     });
-    return { mates, size: mates.length + 1, g: pt.g || 0, w: pt.w || 0, l: pt.l || 0, since: pt.since, id: mates[0].id, name: mates.map((m) => m.name).join(" & "), club: mates.some((m) => m.club), chem: mates[0].chem, chem0: mates[0].chem0 };
+    // the MMR the party searches with in 2v2 and 3v3 (weighted towards the strongest), next to the user's own
+    const w = world(state, d);
+    const mmr = {};
+    for (const mode of [2, 3]) {
+      if (mates.length + 1 > mode) continue;
+      const theirs = mates.map((m) => W.statsOf(w, "p" + m.id, mode)).map((x) => (x ? x.mmr : null));
+      if (theirs.some((x) => x == null)) continue;
+      const mine = userMmrIn(state, d, mode);
+      mmr[mode] = { party: W.partyMmr([mine, ...theirs]), me: mine };
+    }
+    return { mates, mmr, size: mates.length + 1, g: pt.g || 0, w: pt.w || 0, l: pt.l || 0, since: pt.since, id: mates[0].id, name: mates.map((m) => m.name).join(" & "), club: mates.some((m) => m.club), chem: mates[0].chem, chem0: mates[0].chem0 };
   }
 
   function startParty(state, d, pid, how) {
