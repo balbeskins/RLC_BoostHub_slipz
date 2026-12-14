@@ -1,8 +1,8 @@
 "use strict";
 
 /**
- * Deutsche Teile, zweiter Satz: 1v1-Duelle (mit dem Rivalen-Plugin) und eigene Posts (Composer).
- * Gleiche Regeln wie de.js, Schweizer Schreibweise (ss statt ß).
+ * German parts, second set: 1v1 duels (with the rivals plugin) and the user's own posts (composer).
+ * Same rules as de.js, Swiss spelling ("ss", never "ß").
  */
 module.exports = {
   sits: {

@@ -83,9 +83,47 @@ module.exports = function activate(ctx) {
     }
     return el;
   }
-  /** a rank emblem: our picture of the family (crisp up to 128 px) and the step; the drawn crest without it */
+  /** Rocket League's own emblem of a rank (ranks/rl/*.png, one per step), "" when switched off or missing */
+  function rlArt(tier, fam) {
+    let pick = "rl";
+    try {
+      pick = ctx.settings.get("rankIcons") || "rl";
+    } catch (e) {
+      pick = "rl";
+    }
+    if (pick === "own") return "";
+    const name = fam === "none" || fam === "ssl" ? RANK_ART[fam] : `${RANK_ART[fam]}-${(tier % 3) + 1}`;
+    return art(`ranks/rl/${name}.png`);
+  }
+  /** a rank emblem: the game's own (default), else our picture of the family and the step; the drawn crest last */
   function emblem(tier, size = 40, extra) {
     const fam = tier == null || tier < 0 ? "none" : FAMILY[tier];
+    const real = rlArt(tier, fam);
+    if (real) {
+      const px = Math.min(128, Math.round(size));
+      const el = h(
+        "span",
+        { class: ["rk-emb", "art", "rl", fam, extra] },
+        h("img", {
+          class: "rk-emb-img",
+          src: real,
+          alt: "",
+          width: px,
+          height: px,
+          draggable: "false",
+          decoding: "async",
+          // the picture is missing: ours instead
+          onerror: () => {
+            if (typeof el.replaceWith === "function") el.replaceWith(ownEmblem(tier, size, extra, fam));
+          },
+        })
+      );
+      return el;
+    }
+    return ownEmblem(tier, size, extra, fam);
+  }
+  /** our picture of the rank family with the step I-III under it; the drawn crest without the picture */
+  function ownEmblem(tier, size, extra, fam) {
     const url = art(`ranks/${RANK_ART[fam]}.png`);
     if (!url) return drawnEmblem(tier, size, extra);
     const px = Math.min(128, Math.round(size));
@@ -551,7 +589,7 @@ module.exports = function activate(ctx) {
   }
   function playerBlock(e, role, big) {
     const placed = e.tier != null && e.tier >= 0;
-    const rankText = placed ? rankLabel(e.tier, 0, false) : e.placement ? t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: e.placement.played, b: e.placement.of }) : t(L("Nicht platziert", "Unranked"));
+    const rankText = placed ? rankLabel(e.tier, e.div) : e.placement ? t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: e.placement.played, b: e.placement.of }) : t(L("Nicht platziert", "Unranked"));
     const third =
       role === "me"
         ? [t(L("Serie", "Streak")), streakShort(e.streak), e.streak > 0 ? "up" : e.streak < 0 ? "down" : ""]
@@ -1516,7 +1554,7 @@ module.exports = function activate(ctx) {
       if (!c.started) return t(L("Wähle deinen Start-Rang", "Pick your start rank"));
       const parts = MODES.filter((m) => c.modes[m]).map((m) => {
         const x = c.modes[m];
-        return x.tier != null ? `${MODE[m]} ${rankLabel(x.tier, 0, false)}${x.pos ? ` ${pos(x.pos)}` : ""}` : `${MODE[m]} ${x.placed}/${x.of}`;
+        return x.tier != null ? `${MODE[m]} ${rankLabel(x.tier, x.div)}${x.pos ? ` ${pos(x.pos)}` : ""}` : `${MODE[m]} ${x.placed}/${x.of}`;
       });
       return parts.join(" · ") || t(L("Noch nicht gespielt", "Not played yet"));
     },
@@ -1536,7 +1574,7 @@ module.exports = function activate(ctx) {
             { class: "rk-hc-modes" },
             MODES.map((m) => {
               const x = c.modes[m];
-              return h("div", { class: "rk-hc-m" }, emblem(x && x.tier != null ? x.tier : -1, 44), h("b", null, MODE[m]), h("small", null, x ? (x.tier != null ? rankLabel(x.tier, 0, false) : t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: x.placed, b: x.of })) : "–"), x && x.pos ? h("small", { class: "rk-faint" }, pos(x.pos)) : null);
+              return h("div", { class: "rk-hc-m" }, emblem(x && x.tier != null ? x.tier : -1, 44), h("b", null, MODE[m]), h("small", null, x ? (x.tier != null ? rankLabel(x.tier, x.div) : t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: x.placed, b: x.of })) : "–"), x && x.pos ? h("small", { class: "rk-faint" }, pos(x.pos)) : null);
             })
           ),
           c.games ? h("div", { class: "rk-faint" }, t(c.games === 1 ? L("{n} Spiel heute (Grenze {l})", "{n} game today (limit {l})") : L("{n} Spiele heute (Grenze {l})", "{n} games today (limit {l})"), { n: c.games, l: c.limit })) : null,

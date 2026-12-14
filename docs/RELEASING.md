@@ -119,11 +119,13 @@ git push origin main --tags
 ```
 
 On GitHub: **Releases → Draft a new release**, choose the tag, title `RLC BoostHub v0.2.0-beta.1`, paste the changelog
-section and the SHA-256, attach the ZIP **and every file of `dist/update/`**. Tick **Set as a pre-release** for
-betas. Publish. With the GitHub CLI:
+section and the SHA-256, attach the ZIP **and every file of `dist/update/`**. Do **not** tick *Set as a pre-release*,
+betas included: every release goes out as **Latest**, so the repository page, the README's release badge and
+"Download the newest version" show it. (The updater does not look at that flag: a version with "-beta" in it
+reaches only installs with "Beta versions too" on, either way.) Publish. With the GitHub CLI:
 
 ```
-gh release create v0.2.0-beta.2 dist/RLC-BoostHub-v0.2.0-beta.2.zip dist/update/* --prerelease --title "RLC BoostHub v0.2.0-beta.2 (Beta)" --notes-file notes.md
+gh release create v0.2.0-beta.2 dist/RLC-BoostHub-v0.2.0-beta.2.zip dist/update/* --latest --title "RLC BoostHub v0.2.0-beta.2 (Beta)" --notes-file notes.md
 ```
 
 ## 8. Afterwards

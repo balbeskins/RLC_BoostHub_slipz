@@ -63,6 +63,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### Rocket League rank emblems (in `core/assets/ranks/rl/`)
+
+The 23 rank emblems (Unranked, Bronze I to Grand Champion III, Supersonic Legend) are Rocket League's own artwork,
+© Psyonix LLC / Epic Games, Inc. They are used as fan content to show ranks the way the game does, resized to
+256 pixels. BoostHub is not affiliated with, endorsed or sponsored by Psyonix or Epic Games. BoostHub's own emblems
+(`core/assets/ranks/*.png`) can be chosen instead in the Ranked settings.
+
 ### BakkesMod SDK (build time only)
 
 `RLCareerCore.dll` is compiled against the BakkesMod SDK (headers and `pluginsdk.lib`) from the builder's own
