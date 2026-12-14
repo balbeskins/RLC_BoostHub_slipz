@@ -248,6 +248,12 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.21] – (not released yet)
+
+- Fixed: a training mail could show the manager's trust change as "trust +6.400000000000006". The game keeps trust with one decimal and shows it whole; at the 0 or 100 limit a drill (played or simulated) reported the fractional difference. The mail and the drill result now show the whole-number change you see on the trust display (+6), and mails already in your save are rounded when the career loads (career-ui 0.1.6).
+
+---
+
 ## [0.2.0-beta.20] – The social panel: friends, messages, invites (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
