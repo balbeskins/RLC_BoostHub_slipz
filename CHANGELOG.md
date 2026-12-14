@@ -13,6 +13,13 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - With **Scoreboard in the match** on *Game default*, RL Career's own score line still showed at the top: only our board was left out. *Game default (only Rocket League's own)* now turns RL Career's score line off too. New option **RL Career's score line** for anyone who wants to keep it (Plugins → Auto-Presets).
 - For plugin developers: the BakkesMod plugin's `board` command has a new field `hubLine`.
 
+**Player photos** 📸 *(built and tested in code, the card avatar checked in a browser mock-up; not seen in the hub yet)*
+- New plugin **Spielerfotos / Player photos**. Every picture of a player goes one way now, everywhere the game shows a photo (cards, profile, chats): **your own picture** first, then **the game's photo**, then **BoostHub's photo pack**.
+- **Your own picture for any player:** in the player profile, "Own picture" (and "Remove picture"). Or put files into the plugin's folder, named after the player (`Hyderr.jpg`; case and special characters do not count): Plugins → Player photos → "Folder for own pictures". Both hold in every career.
+- **Photo pack:** `scripts/player-photos.js` asks Liquipedia once for every player of the hub's world the game has no photo of (1,281: rosters 2026 and 2027, free agents, comebacks, national pools, your careers) and keeps only pictures with a free licence, with author and licence in `CREDITS.md`. Nothing is downloaded in the game. The first run found **no new free photo**: of 1,190 player pages only 5 have a picture at all, and none of those 5 is free (Hyderr, Gramma and tms have none on Liquipedia; Wikidata and Wikimedia Commons have almost no Rocket League pros). The pack is empty until free pictures appear; the script fills it then.
+- **Player cards:** without a photo, a drawn **avatar in the club's colours** with the player's initials and the crest, instead of the grey silhouette.
+- Core: a plugin's main part gets `ctx.filesDir`, a folder for its own files (`data\rlc-core\plugins\<id>\`).
+
 **New name: BoostHub** *(done)*
 - RL Career Core is now called **BoostHub**, with its own GitHub repository: https://github.com/imikwy/RLC_BoostHub (bugs and ideas as issues).
 - Menu, installer and shortcut show the new name, the BakkesMod plugin from its next build on. The install folder `Documents\RL Career Core`, saves and settings stay as they are; the installer replaces old shortcuts.

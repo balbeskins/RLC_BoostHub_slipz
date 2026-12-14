@@ -54,7 +54,6 @@ module.exports = function activate(ctx) {
     ["elite", "card-elite.webp"],
     ["signature", "card-signature.webp"],
     ["arena", "arena.webp"],
-    ["silhouette", "silhouette.webp"],
   ])
     root.style.setProperty(`--sc-img-${k}`, `url("${ctx.asset("img/" + f)}")`);
 
@@ -134,7 +133,25 @@ module.exports = function activate(ctx) {
     };
   }
 
-  /** the portrait: the game's photo or the user's avatar when there is one, else our silhouette */
+  const COLOR = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
+  /**
+   * no photo: a drawn avatar in the club's colours, the player's initials and the club's crest. A national team or
+   * no club: graphite.
+   */
+  function avatarHtml(/** @type {any} */ d, /** @type {string} */ cls) {
+    const colors = d.team && !d.team.national && Array.isArray(d.team.colors) ? d.team.colors.filter((/** @type {any} */ c) => COLOR.test(String(c))) : [];
+    const c1 = colors[0] || "#4a505c";
+    const c2 = colors[1] && colors[1] !== c1 ? colors[1] : "#101216";
+    const crest = d.team ? String(call("crest", d.team, "club") || "") : "";
+    return (
+      `<div class="${cls} sc-avatar" style="--sc-av1:${c1};--sc-av2:${c2}">` +
+      `<div class="sc-av-disc"><span>${esc(call("initials", d.p.name) || String(d.p.name || "?").slice(0, 2).toUpperCase())}</span>` +
+      (crest ? `<i class="sc-av-crest">${crest}</i>` : "") +
+      `</div></div>`
+    );
+  }
+
+  /** the portrait: the game's photo (with player-photos: also an own or pack photo) or the user's avatar, else a drawn avatar */
   function portraitHtml(/** @type {any} */ d, /** @type {string} */ cls) {
     const face = String(call("faceHtml", d.p.name, d.pid, "") || "");
     const m = /<img src="([^"]+)"(?:[^>]*style="object-position:([^"]+)")?/.exec(face);
@@ -142,7 +159,7 @@ module.exports = function activate(ctx) {
       const logo = d.isUser; // the user's avatar is often a logo: show it whole
       return `<div class="${cls} sc-photo${logo ? " sc-logo" : ""}"><img src="${m[1]}" alt=""${m[2] ? ` style="object-position:${esc(m[2])}"` : ""}></div>`;
     }
-    return `<div class="${cls} sc-sil"><i></i><span>${esc(call("initials", d.p.name) || "")}</span></div>`;
+    return avatarHtml(d, cls);
   }
 
   const CHECK =

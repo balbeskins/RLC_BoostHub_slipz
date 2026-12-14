@@ -1,6 +1,7 @@
 // @ts-check
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const { EventBus } = require("./events");
 const { HookRegistry } = require("./hooks");
@@ -312,6 +313,12 @@ class Kernel {
       id,
       manifest: m,
       dir: rec.dir,
+      /** a folder for the plugin's own files, outside the install (data\rlc-core\plugins\<id>\), made when asked for */
+      get filesDir() {
+        const d = path.join(kernel.dataDir, "plugins", id);
+        fs.mkdirSync(d, { recursive: true });
+        return d;
+      },
       version: m.version,
       core: { version: kernel.version, gameVersion: kernel.gameVersion },
       log,

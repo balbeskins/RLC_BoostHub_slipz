@@ -766,14 +766,20 @@ async function pagesText(client, base, titles, log) {
   return out;
 }
 
-async function pictures(client, wanted, dir, log) {
+/**
+ * Download the pictures with a free licence. opts.width: the thumbnail's width (default 256);
+ * opts.prefix: the folder inside dir (default "photos").
+ */
+async function pictures(client, wanted, dir, log, opts) {
+  const width = String((opts && opts.width) || 256);
+  const folder = (opts && opts.prefix) || "photos";
   /** file name -> credit + saved file */
   const done = {};
   const names = [...new Set(wanted)];
   const meta = new Map();
   for (let i = 0; i < names.length; i += BATCH) {
     const chunk = names.slice(i, i + BATCH).map((n) => "File:" + n);
-    const j = await client.api(API, { action: "query", prop: "imageinfo|revisions", iiprop: "url|extmetadata|mime|size", iiurlwidth: "256", rvprop: "content", rvslots: "main", titles: chunk.join("|") });
+    const j = await client.api(API, { action: "query", prop: "imageinfo|revisions", iiprop: "url|extmetadata|mime|size", iiurlwidth: width, rvprop: "content", rvslots: "main", titles: chunk.join("|") });
     for (const p of (j.query && j.query.pages) || []) {
       const info = p.imageinfo && p.imageinfo[0];
       if (!info) continue;
@@ -805,8 +811,8 @@ async function pictures(client, wanted, dir, log) {
       continue;
     }
     const body = await client.get(url, true);
-    const rel = `photos/${fold(name.replace(/\.[a-z]+$/i, "")).slice(0, 60) || "img"}-${crypto.createHash("sha1").update(name).digest("hex").slice(0, 6)}${ext}`;
-    fs.mkdirSync(path.join(dir, "photos"), { recursive: true });
+    const rel = `${folder}/${fold(name.replace(/\.[a-z]+$/i, "")).slice(0, 60) || "img"}-${crypto.createHash("sha1").update(name).digest("hex").slice(0, 6)}${ext}`;
+    fs.mkdirSync(path.join(dir, folder), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), body);
     done[name] = { file: rel, licence: lic.licence, author: lic.author, source: m.info.descriptionurl || `${WIKI}File:${encodeURI(name.replace(/ /g, "_"))}` };
     free++;
@@ -932,6 +938,10 @@ module.exports = {
   plan,
   defaultEvents,
   Client,
+  pagesText,
+  pictures,
+  fold,
+  API,
   FLAGS,
   HOMEPAGE,
   userAgentFor,

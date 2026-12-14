@@ -350,6 +350,8 @@ export interface MainContext {
   manifest: PluginManifest;
   /** the plugin's folder */
   dir: string;
+  /** a folder for the plugin's own files, outside the install (data\rlc-core\plugins\<id>\), made when asked for */
+  readonly filesDir: string;
   version: string;
   core: { version: string; gameVersion: string };
   log: Logger;
