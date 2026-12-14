@@ -32,6 +32,13 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - With **Scoreboard in the match** on *Game default*, RL Career's own score line still showed at the top: only our board was left out. *Game default (only Rocket League's own)* now turns RL Career's score line off too. New option **RL Career's score line** for anyone who wants to keep it (Plugins → Auto-Presets).
 - For plugin developers: the BakkesMod plugin's `board` command has a new field `hubLine`.
 
+**Player cards in the match preview** 🃏 *(built, window tests pass, checked in a browser mock-up with the game's own preview code at 1366 × 768 and 1920 × 1080; the full test suite and the hub itself not yet: Rocket League was running)*
+- The match preview shows **player cards for both teams**: the line-up on screen as big cards (the same front as on the squad page: overall and playstyle, club and nation, photo or avatar, form and morale, SHO / PAS / DEF, tier), the **other team as a strip of chips below**, so both are there at a glance. "Their line-up" swaps them.
+- The opponents get the same tiers and stats, worked out in the game window from the whole league (not only your club).
+- Every fixture with the game's preview: league, Majors, tournaments, national team, showmatch duels (1v1: one card each). **Kick Off** gets cards too, from what Kick Off knows (rating, playstyle, nation, club, photo): no form, morale or stats there.
+- The page keeps its size: at 1366 × 768 the cards fit the pitch box, the kickoff calls and the buttons stay where they were. Cards and chips open the player profile like before (mouse, keys, controller).
+- New switch: Plugins → Player cards → "Player cards in the match preview" (on by default); off, the game's own tiles are back.
+
 **Player photos** 📸 *(built and tested in code, the card avatar checked in a browser mock-up; not seen in the hub yet)*
 - New plugin **Spielerfotos / Player photos**. Every picture of a player goes one way now, everywhere the game shows a photo (cards, profile, chats): **your own picture** first, then **the game's photo**, then **BoostHub's photo pack**.
 - **Your own picture for any player:** in the player profile, "Own picture" (and "Remove picture"). Or put files into the plugin's folder, named after the player (`Hyderr.jpg`; case and special characters do not count): Plugins → Player photos → "Folder for own pictures". Both hold in every career.

@@ -11,12 +11,18 @@
  *   hub:sideTileHtml     the club tile beside the squad becomes "Match strength" (the next opponent, both
  *                        line-ups' strength and what moves ours); the club / national team switch stays in it
  *   hub:squadMoraleHtml  the squad's chemistry next to its morale
+ *   hub:previewPitchHtml the match preview: the line-up on screen as big cards, the other team as chips below it
+ *   hub:koPitchCardHtml  Kick Off's preview: cards from Kick Off's own players (no form, morale or stats there)
+ *
+ * Tiers and stats of players our snapshot does not cover (the opponents, a national team) are worked out here, from
+ * the game window's career (model.js, the same rules as the main part).
  *
  * The game's player data (rating, form, morale, playstyle, nation, photo) comes from the game window; tiers,
  * chemistry, condition and the match strength from our main part (ctx.snapshot()).
  */
 /** @param {any} ctx */
 module.exports = function activate(ctx) {
+  const M = require("./model");
   const L = (/** @type {string} */ de, /** @type {string} */ en) => ({ de, en });
   const t = (/** @type {any} */ x, /** @type {any} */ v) => ctx.t(x, v);
   const esc = (/** @type {any} */ v) =>
@@ -46,6 +52,7 @@ module.exports = function activate(ctx) {
   const enabled = () => ctx.settings.get("enabled") !== false;
   const chemLinks = () => ctx.settings.get("chemLinks") !== false;
   const matchTile = () => ctx.settings.get("matchTile") !== false;
+  const previewOn = () => ctx.settings.get("preview") !== false;
 
   // our pictures, for the styles in the game window
   const root = document.documentElement;
@@ -92,6 +99,28 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ one player's card data
 
+  /** the league's stat table, from the game window's career (any player: the opponents too) */
+  let tableCache = /** @type {{ key: string, table: any } | null} */ (null);
+  function statTable() {
+    const c = call("C");
+    const list = (c && c.players) || [];
+    if (!list.length) return null;
+    let games = 0;
+    for (const p of list) games += (p && p.season && p.season.games) || 0;
+    const key = `${c.currentDate}|${list.length}|${games}`;
+    if (!tableCache || tableCache.key !== key) tableCache = { key, table: M.statTable(list) };
+    return tableCache.table;
+  }
+  /** tier, pro contract and stats of a player our snapshot does not have (an opponent, a national team) */
+  function windowInfo(/** @type {any} */ p, /** @type {any} */ team) {
+    const c = call("C");
+    const v = view();
+    const year = v && num(v.year) ? v.year : M.seasonYearOf(c);
+    const tier = M.tierOf(p, { year, season: c ? c.season : undefined });
+    const table = statTable();
+    return { tier: tier.tier, why: tier.why, pro: M.isPro(p, team), stats: table ? M.cardStats(p, table) : null };
+  }
+
   /** everything a card shows, from the game window and our snapshot */
   function cardData(/** @type {any} */ pid) {
     const p = call("playerById", pid);
@@ -103,8 +132,9 @@ module.exports = function activate(ctx) {
     const form = s ? s.form : Number(p.form) || 0;
     const morale = s && num(s.morale) ? s.morale : num(p.morale) ? p.morale : null;
     const isUser = !!p.isUser || (v && v.userId === pid);
-    const tier = s ? s.tier : form >= 3 ? "elite" : "pro";
-    const team = call("teamById", p.teamId);
+    const team = p.teamId != null && p.teamId >= 0 ? call("teamById", p.teamId) : null;
+    const w = s || windowInfo(p, team);
+    const tier = w.tier;
     const nation = call("nationOf", pid);
     const styles = call("playstylesOf", pid);
     const styleNames = styles ? [call("playstyleName", styles.main) + (styles.plus ? "+" : "")].concat((styles.extra || []).map((/** @type {any} */ x) => call("playstyleName", x))).filter(Boolean) : [];
@@ -114,14 +144,14 @@ module.exports = function activate(ctx) {
       p,
       isUser,
       tier,
-      why: s ? s.why : tier === "elite" ? "form" : null,
-      pro: s ? !!s.pro : !!team && !p.freeAgent,
+      why: w.why,
+      pro: !!w.pro,
       form,
       morale,
       moraleLabel: morale != null ? t(MORALE[moraleKey(morale)]) : "",
       moraleKey: flag && flag.key ? flag.key : morale != null ? moraleKey(morale) : "settled",
       chem: s ? s.chem : null,
-      stats: s && s.stats ? s.stats : null,
+      stats: w.stats || null,
       cond: s ? s.cond : null,
       team,
       nation,
@@ -407,6 +437,108 @@ module.exports = function activate(ctx) {
     });
   }
 
+  // ------------------------------------------------------------------ the match preview
+
+  /**
+   * The other side of the match preview: the game shows one line-up (its "Their line-up" switch); we show that one
+   * as big cards and the other one as a strip below it, so both are there at a glance. The same picks as the game's
+   * matchPreviewHtml: our starting three, their starters for this fixture (or their line-up), a duel's players.
+   */
+  function otherSideIds(/** @type {any} */ fx, /** @type {number} */ mode) {
+    const ours = call("mySideTeam", fx);
+    const side = call("sideOf", fx);
+    const theirId = fx.homeId === side ? fx.awayId : fx.homeId;
+    const theirs = call("teamById", theirId);
+    const showingOurs = String(ctx.game.has("previewSide") ? ctx.game.get("previewSide") : "") !== "theirs";
+    const team = showingOurs ? theirs : ours;
+    if (!team) return { team: null, ids: [] };
+    let ids;
+    if (fx.duelId != null) ids = (team.playerIds || []).slice(0, mode || 1);
+    else if (!showingOurs) ids = call("squadStartingIds", team) || [];
+    else {
+      const S = ctx.game.snapshot() || {};
+      const starters = S.oppStarters && S.oppStarters[fx.id];
+      ids = (starters || (team.lineup && team.lineup.length ? team.lineup : team.playerIds) || []).slice(0, 3);
+    }
+    return { team, ids: ids.filter((/** @type {any} */ x) => x != null) };
+  }
+
+  /** a compact chip of a player of the other side: face, rating, name, playstyle */
+  function chipHtml(/** @type {any} */ pid) {
+    const d = cardData(pid);
+    if (!d) return "";
+    return (
+      `<button type="button" class="sc-chip sc-${d.tier}" data-action="player-detail" data-pid="${esc(pid)}" title="${esc(tierTitle(d))}">` +
+      portraitHtml(d, "sc-chip-face") +
+      `<b class="sc-chip-ovr">${esc(d.rating)}</b>` +
+      `<span class="sc-chip-name">${esc(d.p.name)}</span>` +
+      `<i class="sc-chip-style">${esc(d.isUser ? t(L("DU", "YOU")) : d.style || "")}</i>` +
+      `</button>`
+    );
+  }
+
+  function hookPreview() {
+    ctx.hooks.around("hub:previewPitchHtml", (/** @type {Function} */ next, /** @type {any} */ shown, /** @type {any} */ mode, /** @type {any[]} */ ...rest) => {
+      if (!enabled() || !previewOn()) return next(shown, mode, ...rest);
+      try {
+        const fx = call("previewFixture");
+        const ids = (Array.isArray(shown) ? shown : []).slice(0, Number(mode) || 3);
+        pitch = { starters: ids, weakest: null };
+        let cards;
+        try {
+          cards = ids.map((/** @type {any} */ pid) => `<div class="sc-pv-slot">${pid == null ? `<div class="pcard empty">${esc(call("tl", "Nobody fit") || "")}</div>` : String(call("playerCardHtml", pid, "on-pitch", { draggable: false }) || "")}</div>`).join("");
+        } finally {
+          pitch = null;
+        }
+        const other = fx ? otherSideIds(fx, Number(mode) || 3) : { team: null, ids: [] };
+        const strip = other.ids.length
+          ? `<div class="sc-pv-other"><div class="sc-pv-other-h">${other.team ? String(call("crest", other.team, "club") || "") : ""}<span>${esc(other.team ? other.team.abbrev || other.team.name : "")}</span></div>` +
+            `<div class="sc-pv-chips">${other.ids.map(chipHtml).join("")}</div></div>`
+          : "";
+        return `<div class="squad-pitch flat-pitch sc-squad sc-preview"><div class="sc-pv-cards sc-n${ids.length}">${cards}</div>${strip}</div>`;
+      } catch (e) {
+        warnOnce("preview", e);
+        pitch = null;
+        return next(shown, mode, ...rest);
+      }
+    });
+  }
+
+  /** Kick Off's preview: its own players (any club, no career), so a card from what it knows: no form or morale */
+  function koCard(/** @type {any} */ p, /** @type {boolean} */ you) {
+    const style = p.style && p.style.main ? (STYLE_CODE[p.style.main] || String(p.style.main).slice(0, 3).toUpperCase()) + (p.style.plus ? "+" : "") : "";
+    const styleName = p.style && p.style.main ? String(call("playstyleName", p.style.main) || "") + (p.style.plus ? "+" : "") : "";
+    const me = !!p.me || you;
+    const tier = M.tierOf(p, { year: null }).tier;
+    const flag = p.nation ? String(call("flagHtml", p.nation, "sc-flag-img") || "") : "";
+    const face = p.src
+      ? `<div class="sc-face sc-photo"><img src="${esc(p.src)}" alt="" style="object-position:${num(p.x) ? p.x : 50}% ${num(p.y) ? p.y : 34}%"></div>`
+      : `<div class="sc-face sc-avatar" style="--sc-av1:#4a505c;--sc-av2:#101216"><div class="sc-av-disc"><span>${esc(call("initials", p.name) || "")}</span></div></div>`;
+    return (
+      `<div class="pcard on-pitch sc-card sc-ko sc-${tier}${me ? " sc-me" : ""}">` +
+      `<div class="sc-art"></div>${face}<div class="sc-shade"></div>` +
+      `<div class="sc-ovr"><b>${esc(p.rating)}</b>${me ? `<span class="sc-style sc-you">${esc(t(L("DU", "YOU")))}</span>` : style ? `<span class="sc-style">${esc(style)}</span>` : ""}</div>` +
+      (flag ? `<div class="sc-side"><div class="sc-flag">${flag}</div></div>` : "") +
+      `<div class="sc-brand" aria-hidden="true">BHUB</div>` +
+      `<div class="sc-name"><span>${esc(p.name)}</span>${p.club && !p.free ? CHECK : ""}</div>` +
+      `<div class="sc-meta"><span>${esc(me ? t(L("Dein Spieler", "Your player")) : p.club || "")}</span></div>` +
+      `<div class="sc-ko-style">${esc(styleName)}</div>` +
+      `</div>`
+    );
+  }
+
+  function hookKickoff() {
+    ctx.hooks.around("hub:koPitchCardHtml", (/** @type {Function} */ next, /** @type {any} */ p, /** @type {any} */ empty, /** @type {any} */ you, /** @type {any[]} */ ...rest) => {
+      if (!enabled() || !previewOn() || !p) return next(p, empty, you, ...rest);
+      try {
+        return koCard(p, !!you);
+      } catch (e) {
+        warnOnce("kick off card", e);
+        return next(p, empty, you, ...rest);
+      }
+    });
+  }
+
   // ------------------------------------------------------------------ the side tile: match strength
 
   const PARTS = /** @type {[string, any][]} */ ([
@@ -498,6 +630,8 @@ module.exports = function activate(ctx) {
     ["hub:squadPitchHtml", hookPitch],
     ["hub:sideTileHtml", hookSide],
     ["hub:squadMoraleHtml", hookMorale],
+    ["hub:previewPitchHtml", hookPreview],
+    ["hub:koPitchCardHtml", hookKickoff],
   ])) {
     try {
       fn();

@@ -30,6 +30,10 @@
     {
       "de": "Match-Stärke gegen den nächsten Gegner statt der Vereinskachel",
       "en": "Match strength against the next opponent instead of the club tile"
+    },
+    {
+      "de": "Spielerkarten auch in der Matchvorschau, für dein Team und den Gegner (auch Kick Off)",
+      "en": "Player cards in the match preview too, for your team and the opponent (Kick Off too)"
     }
   ],
   "author": "BoostHub",
@@ -37,26 +41,68 @@
   "core": ">=0.1.0",
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
-  "renderer": ["ui.js"],
-  "styles": ["cards.css"],
-  "provides": ["squad-cards"],
-  "careers": ["player", "manager"],
+  "renderer": [
+    "model.js",
+    "ui.js"
+  ],
+  "styles": [
+    "cards.css"
+  ],
+  "provides": [
+    "squad-cards"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
   "defaultEnabled": true,
   "settings": [
     {
       "key": "enabled",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielerkarten", "en": "Player cards" },
-      "label": { "de": "Spielerkarten in der Aufstellung", "en": "Player cards in the line-up" },
-      "description": { "de": "Team → Kader → Aufstellung. Aus: die Karten des Spiels.", "en": "Team → Squad → Line up. Off: the game's own cards." }
+      "section": {
+        "de": "Spielerkarten",
+        "en": "Player cards"
+      },
+      "label": {
+        "de": "Spielerkarten in der Aufstellung",
+        "en": "Player cards in the line-up"
+      },
+      "description": {
+        "de": "Team → Kader → Aufstellung. Aus: die Karten des Spiels.",
+        "en": "Team → Squad → Line up. Off: the game's own cards."
+      }
+    },
+    {
+      "key": "preview",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Spielerkarten",
+        "en": "Player cards"
+      },
+      "label": {
+        "de": "Spielerkarten in der Matchvorschau",
+        "en": "Player cards in the match preview"
+      },
+      "description": {
+        "de": "Beide Teams: die gezeigte Aufstellung als grosse Karten, die andere darunter. Auch in Kick Off. Aus: die Kacheln des Spiels.",
+        "en": "Both teams: the line-up shown as big cards, the other one below it. In Kick Off too. Off: the game's own tiles."
+      }
     },
     {
       "key": "chemLinks",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielerkarten", "en": "Player cards" },
-      "label": { "de": "Chemie-Linien zwischen den Startern", "en": "Chemistry links between the starters" },
+      "section": {
+        "de": "Spielerkarten",
+        "en": "Player cards"
+      },
+      "label": {
+        "de": "Chemie-Linien zwischen den Startern",
+        "en": "Chemistry links between the starters"
+      },
       "description": {
         "de": "Durchgezogen: deine Chemie mit einem Mitspieler, sie wirkt auf seinen Bot. Gestrichelt: zwischen zwei Mitspielern, nur zur Info.",
         "en": "Solid: your chemistry with a mate, it changes his bot. Dashed: between two mates, for information."
@@ -66,9 +112,18 @@
       "key": "matchTile",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielerkarten", "en": "Player cards" },
-      "label": { "de": "Match-Stärke statt Vereinskachel", "en": "Match strength instead of the club tile" },
-      "description": { "de": "Rechts neben dem Kader: der nächste Gegner und was eure Stärke im Match ausmacht.", "en": "Beside the squad: the next opponent and what makes up your strength in the match." }
+      "section": {
+        "de": "Spielerkarten",
+        "en": "Player cards"
+      },
+      "label": {
+        "de": "Match-Stärke statt Vereinskachel",
+        "en": "Match strength instead of the club tile"
+      },
+      "description": {
+        "de": "Rechts neben dem Kader: der nächste Gegner und was eure Stärke im Match ausmacht.",
+        "en": "Beside the squad: the next opponent and what makes up your strength in the match."
+      }
     }
   ]
 }
