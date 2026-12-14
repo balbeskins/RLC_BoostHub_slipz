@@ -36,8 +36,9 @@ test("crew: the list is read and checked; the manifest is valid; texts without t
   assert.equal(bad.warnings.length, 3);
   // the tags: "| Developer" for ikwy, the role's for the rest
   assert.equal(C.badge(c.people.find((x) => x.name === "ikwy"), c.roles).tag, "Developer");
-  assert.equal(C.badge(c.people.find((x) => x.name === "quindub"), c.roles).tag, "Vanguard");
-  assert.equal(C.badge(c.people.find((x) => x.name === "STA"), c.roles).tag, "Hub Creator");
+  assert.equal(C.badge(c.people.find((x) => x.name === "quindub"), c.roles).tag, "Tester");
+  assert.equal(C.badge(c.people.find((x) => x.name === "STA"), c.roles).tag, "RL Career Hub");
+  assert.equal(C.badge(c.people.find((x) => x.name === "Milan"), c.roles).tag, "Modder");
 });
 
 test("crew: who is who in a career: a marked player, else the same name; nobody twice", () => {
@@ -109,7 +110,7 @@ test("crew: they join a career as free agents once, carry their tag (no title in
   // the service and the window's data
   const svc = kernel.services.get("crew");
   assert.equal(svc.of(sta.id).role, "architect");
-  assert.equal(svc.of(sta.id).tag, "Hub Creator");
+  assert.equal(svc.of(sta.id).tag, "RL Career Hub");
   assert.equal(svc.of(1).role, "founder", "the user named ikwy shows as the founder");
   assert.equal(svc.list().length, c.people.length);
   // off: no tags

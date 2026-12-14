@@ -1,7 +1,7 @@
 {
   "id": "crew",
   "name": "BoostHub Crew",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": {
     "de": "Die Leute hinter BoostHub, RL Career Hub und seinen Add-ons und die Tester von BoostHub: als echte Spieler in jeder Karriere, mit einem farbigen Tag neben dem Namen («ikwy | Developer») auf Y und in Ranked. Kein Titel: Den gibt nur die Crew-Liste.",
     "en": "The people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers: real players in every career, with a coloured tag next to their name (\"ikwy | Developer\") on Y and in ranked. Not a title: only the crew list gives it."
@@ -12,8 +12,8 @@
       "en": "The crew as real players: in ranked and its leaderboards, in cups and tournaments, on Y, in transfers, in the world stats"
     },
     {
-      "de": "Ein farbiger Tag neben dem Namen: | Developer, | Hub Creator, | Modsmith, | Vanguard",
-      "en": "A coloured tag next to the name: | Developer, | Hub Creator, | Modsmith, | Vanguard"
+      "de": "Ein farbiger Tag neben dem Namen: | Developer, | RL Career Hub, | Modder, | Tester",
+      "en": "A coloured tag next to the name: | Developer, | RL Career Hub, | Modder, | Tester"
     }
   ],
   "author": "BoostHub",

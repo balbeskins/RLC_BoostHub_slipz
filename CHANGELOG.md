@@ -249,6 +249,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.17] – Plain crew tags (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Plain crew tags** (crew 0.2.1): simple and clean instead of made-up names: **| Developer**, **| RL Career Hub**, **| Modder**, **| Tester**, each in its colour next to the name.
+
+---
+
 ## [0.2.0-beta.16] – The crew's tag instead of a title (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
