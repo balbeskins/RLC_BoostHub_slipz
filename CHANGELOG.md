@@ -61,6 +61,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 
 **Chat choices as a compact menu** *(built; not checked in game yet)*
 - The coach and agent chats no longer show four or five big buttons: a row of categories (Playing time, Team, Goals, Contract & pay, Market, Future, Agent) and slim action rows below it. Left/right on the categories switches at once, down goes into the actions, A / Enter sends; mouse and keyboard work the same. Few choices (an answer he waits for, the reasons for playing time, a player's replies as a manager) are a flat list of the same slim rows.
+- Inbox → Chats says who each contact is: a small label next to the name, **Coach** (gold), **Agent** (blue), **Player** in a manager career, in German or English like the rest of the app. Rows whose role is unknown stay as they were; a plugin that adds a contact of its own (team-mate, social media manager, staff) names its role and gets the same label.
 
 **In-game notices** *(built, self test passed; not checked in game yet)*
 - The forfeit notice, the forfeit offer in the pause and the kickoff hold are now plain, slightly bolder text with a soft shadow, without the dark box, centred right under the scoreboard by default.

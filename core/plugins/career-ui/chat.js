@@ -13,10 +13,48 @@
  * Controller and keys: left/right on the category row switches the category as soon as it is selected (no
  * extra press), down goes into its actions, A / Enter sends. Few choices (an answer he waits for, the reasons
  * for playing time) stay a flat list of slim rows.
+ *
+ * The list of conversations on the left also says who each contact is: a small role label next to the name
+ * (Coach, Agent, Player, ...). The game marks its rows with data-with (player career: "manager", "agent") or
+ * data-pid (manager career: a player); a plugin that adds a row of its own sets data-role to one of ROLES.
  */
+const L = (de, en) => ({ de, en });
+
+/** the roles a contact can have; keys are the game's data-with values and the staff plugin's role keys */
+const ROLES = {
+  coach: L("Trainer", "Coach"),
+  agent: L("Berater", "Agent"),
+  player: L("Spieler", "Player"),
+  teammate: L("Mitspieler", "Team-mate"),
+  org_manager: L("Org-Manager", "Org manager"),
+  social_media: L("Social-Media-Manager", "Social media manager"),
+  scout: L("Scout", "Scout"),
+  assistant_coach: L("Co-Trainer", "Assistant coach"),
+  mental_coach: L("Mentaltrainer", "Mental coach"),
+  playstyle_coach: L("Spielstil-Coach", "Playstyle coach"),
+  physio: L("Physiotherapeut", "Physiotherapist"),
+  media_trainer: L("Medientrainer", "Media trainer"),
+  financial_director: L("Finanzdirektor", "Financial director"),
+  data_analyst: L("Datenanalyst", "Data analyst"),
+  youth_coach: L("Nachwuchstrainer", "Youth coach"),
+};
+/** the game's data-with → role (in a player career the game calls the coach "manager") */
+const WITH_ROLE = { manager: "coach", coach: "coach", agent: "agent" };
+
+/**
+ * The role key of a conversation row, from its data attributes, or null when nobody knows.
+ * @param {{ role?: string, with?: string, pid?: string }} data
+ */
+function chatRole(data) {
+  const d = data || {};
+  if (d.role && ROLES[d.role]) return d.role;
+  if (d.with) return WITH_ROLE[d.with] || (ROLES[d.with] ? d.with : null);
+  if (d.pid != null && d.pid !== "") return "player";
+  return null;
+}
+
 /** @param {any} ctx */
 module.exports = function activate(ctx) {
-  const L = (de, en) => ({ de, en });
   const { h } = ctx.dom;
 
   /** the categories, in this order; icons are the core's line icons */
@@ -127,8 +165,26 @@ module.exports = function activate(ctx) {
     select(active);
   }
 
+  /** the role label next to the name in each conversation row; rows without a known role stay as they are */
+  function labelRows() {
+    for (const row of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("#office-root .pc-row, #app .pc-row"))) {
+      const name = /** @type {HTMLElement | null} */ (row.querySelector(".pc-row-name"));
+      if (!name) continue;
+      const key = chatRole({ role: row.dataset.role, with: row.dataset.with, pid: row.dataset.pid });
+      const old = /** @type {HTMLElement | null} */ (name.querySelector(".cu-role"));
+      const text = key ? ctx.t(ROLES[key]) : "";
+      if (old && old.dataset.role === key && old.textContent === text) continue;
+      if (old) old.remove();
+      if (!key) continue;
+      // right after the name, before the game's unread count or "left" tag
+      const after = name.querySelector(".nav-badge, .pc-gone");
+      name.insertBefore(h("span", { class: "cu-role", "data-role": key }, text), after);
+    }
+  }
+
   function sync() {
     for (const opts of document.querySelectorAll("#office-root .pc-opts, #app .pc-opts")) build(/** @type {HTMLElement} */ (opts));
+    labelRows();
   }
 
   // with keys or a pad, selecting a category is picking it: left/right walks the categories
@@ -163,3 +219,6 @@ module.exports = function activate(ctx) {
   if (!watch()) ctx.events.on("core:ui-ready", () => watch());
   sync();
 };
+
+module.exports.chatRole = chatRole;
+module.exports.ROLES = ROLES;

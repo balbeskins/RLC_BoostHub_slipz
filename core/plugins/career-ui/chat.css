@@ -148,3 +148,35 @@
 .cu-cmd-flat .cc-back {
   grid-column: 1 / -1;
 }
+
+/* the list of conversations: who each contact is, a small label right after the name (chat.js labelRows) */
+#office-root .pc-row .cu-role,
+#app .pc-row .cu-role,
+#office-root .pc-row.on .cu-role,
+#app .pc-row.on .cu-role {
+  display: inline-block;
+  margin: 0 4px 0 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #b4b8c0 !important;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+#office-root .pc-row .cu-role[data-role="coach"],
+#app .pc-row .cu-role[data-role="coach"] {
+  border-color: rgba(229, 180, 83, 0.4);
+  background: rgba(229, 180, 83, 0.1);
+  color: #f0cf8a !important;
+}
+#office-root .pc-row .cu-role[data-role="agent"],
+#app .pc-row .cu-role[data-role="agent"] {
+  border-color: rgba(120, 170, 255, 0.4);
+  background: rgba(120, 170, 255, 0.1);
+  color: #a9c6ff !important;
+}
