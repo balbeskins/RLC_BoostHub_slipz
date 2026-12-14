@@ -125,6 +125,6 @@ module.exports = function activate(ctx) {
       const them = opp ? lineupStrength(state, opp, fx) : null;
       match = { date: fx.date, bestOf: fx.bestOf || null, opp: opp ? { id: opp.id, name: opp.name, abbrev: opp.abbrev || "" } : null, us, them };
     }
-    return { on: true, userId, teamId: team.id, players, pairs, match };
+    return { on: true, userId, teamId: team.id, year, players, pairs, match };
   });
 };

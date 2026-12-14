@@ -139,7 +139,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - SHO / PAS / DEF from each player's own numbers, ranked against the whole league (estimated with few games);
   - form and morale as round gauges: the two values that make the bots stronger or weaker in a match;
   - tiers PRO, ELITE (in form) and SIGNATURE (an award or a big title this season);
-  - chemistry links between the starters, and the match strength against the next opponent beside the squad.
+  - chemistry links between the starters, and the match strength against the next opponent beside the squad;
+  - in the match preview too, for both teams (the other one as a strip), and in Kick Off.
 - ✅ **Player photos.** Your own picture for any player (in the profile, or a folder of files named after the players), then the game's photo, then free-licensed photos from BoostHub's pack; cards draw an avatar in the club's colours for the rest.
 - ✅ **Team chemistry.** Wins together, losses and strong games change how you and each teammate get along. This affects the sim and how your mates play with you in Rocket League.
 - 📋 **Fights and making up** in the team, with decisions.
