@@ -416,6 +416,7 @@ function fakeGame(state) {
     function playerById(s, id) { return s.players.find(function (p) { return p.id === id; }) || null; }
     function teamById(s, id) { return s.teams.find(function (t) { return t.id === id; }) || null; }
     function effRating(p) { return Math.max(40, Math.min(99, (p.rating || 0) + (p.form || 0))); }
+    function teamSizeOf(f) { return f && f.kickoff && [1, 2, 3].indexOf(f.teamSize) >= 0 ? f.teamSize : 3; }
     function handleFor(n) { return String(n).toLowerCase().replace(/[^a-z0-9]/g, ""); }
     function bumpFollowers(s, p, reach, rand) { var g = Math.round(reach * 10); p.followers = (p.followers || 0) + g; return g; }
     function pushInbox(s, m) { s.inbox.push(m); }
@@ -697,6 +698,13 @@ test("ranked: Rocket League is refused with a reason when the game cannot play i
   assert.equal((await inv("view")).rl[1].why, "bots", "1v1 needs the community bots");
   assert.equal((await inv("view")).rl[3].ok, true, "3v3 does not");
   assert.equal((await inv("play", { how: "rl" })).error, "bots");
+  // an RL Career Hub before 0.2.0-beta.38 plays every match in Rocket League as 3v3: no 1v1/2v2 there, said why
+  game.run("rlbotAvailable = function () { return true; }; var keepSize = teamSizeOf; teamSizeOf = function () { return 3; }");
+  assert.equal((await inv("view")).rl[1].why, "gameOld");
+  assert.equal((await inv("view")).rl[2].why, "gameOld");
+  assert.equal((await inv("view")).rl[3].ok, true, "3v3 still plays");
+  game.run("teamSizeOf = keepSize");
+  assert.equal((await inv("view")).rl[1].ok, true);
   game.run("state.freeAgency = true");
   assert.equal((await inv("view")).rl[3].why, "freeAgency");
   game.run("state.freeAgency = false");

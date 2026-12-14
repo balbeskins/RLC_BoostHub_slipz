@@ -172,6 +172,13 @@ const ROWS = {
 
   "Quick navigation": ["Navegación rápida", "Navigation rapide", "Navegação rápida", "تنقل سريع"],
   "Jump straight to any screen": ["Ve directo a cualquier pantalla", "Va directement à n'importe quel écran", "Vá direto para qualquer tela", "انتقل مباشرة إلى أي شاشة"],
+  "RL Career Hub {version} is too old": ["RL Career Hub {version} es demasiado antiguo", "RL Career Hub {version} est trop ancien", "RL Career Hub {version} é antigo demais", "إصدار RL Career Hub {version} قديم جدًا"],
+  "BoostHub needs RL Career Hub {min} or newer. With this version parts of the game are missing: answers on Y, 1v1 and 2v2 in Rocket League and more. Update RL Career Hub, then run \"Repair or update RLC BoostHub\".": [
+    "BoostHub necesita RL Career Hub {min} o más reciente. Con esta versión faltan partes del juego: respuestas en Y, 1v1 y 2v2 en Rocket League y más. Actualiza RL Career Hub y luego ejecuta \"Repair or update RLC BoostHub\".",
+    "BoostHub a besoin de RL Career Hub {min} ou plus récent. Avec cette version, des parties du jeu manquent : réponses sur Y, 1v1 et 2v2 dans Rocket League et plus. Mets à jour RL Career Hub, puis lance \"Repair or update RLC BoostHub\".",
+    "O BoostHub precisa do RL Career Hub {min} ou mais recente. Com esta versão faltam partes do jogo: respostas no Y, 1v1 e 2v2 no Rocket League e mais. Atualize o RL Career Hub e depois execute \"Repair or update RLC BoostHub\".",
+    "يحتاج BoostHub إلى RL Career Hub {min} أو أحدث. مع هذا الإصدار تنقص أجزاء من اللعبة: الردود على Y و1v1 و2v2 في Rocket League وغيرها. حدّث RL Career Hub ثم شغّل \"Repair or update RLC BoostHub\".",
+  ],
   Hold: ["Mantener", "Maintenir", "Segurar", "اضغط مطولًا"],
   Press: ["Pulsar", "Appuyer", "Pressionar", "اضغط"],
   Navigation: ["Navegación", "Navigation", "Navegação", "التنقل"],

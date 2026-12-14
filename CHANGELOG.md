@@ -248,6 +248,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.24] – A clear word when RL Career Hub is too old, the world map stays still (2026-12-14)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **RL Career Hub older than 0.2.0-beta.38:** BoostHub now says so at every start, with what to do (update RL Career Hub, then run "Repair or update RLC BoostHub"). Before, it ran as if nothing was wrong, and features that need the newer game failed: answers on Y ("A part of the game is missing"), 1v1 and 2v2 in Rocket League (played as 3v3). Thanks Riptide for the log!
+- Fixed (thanks Paskii for the clip): the map of **World standings** jumped up and down on tall windows (16:10, e.g. 2560x1600). The map was about as high as its room, so a scrollbar came and went many times a second; the room for it is now kept (career-ui 0.1.7).
+- Ranked (0.5.6): on such an older game, 1v1 and 2v2 are no longer started in Rocket League as a 3v3; the mode card says why and offers the sim.
+
+---
+
 ## [0.2.0-beta.23] – Ranked loads the right match, a way out after a crash, the editor's layout (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

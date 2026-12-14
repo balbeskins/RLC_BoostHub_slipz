@@ -9,6 +9,8 @@ const DICT = {
   de: {
     "quick.title": "Schnellnavigation",
     "quick.sub": "Direkt zu jedem Bereich wechseln",
+    "game.old.title": "RL Career Hub {version} ist zu alt",
+    "game.old.text": "BoostHub braucht RL Career Hub {min} oder neuer. Mit dieser Version fehlen Teile des Spiels: Antworten auf Y, 1v1 und 2v2 in Rocket League und mehr. Aktualisiere RL Career Hub und starte danach «Repair or update RLC BoostHub».",
     "hold.hold": "Halten",
     "hold.press": "Drücken",
     "hold.nav": "Navigation",
@@ -104,6 +106,8 @@ const DICT = {
   en: {
     "quick.title": "Quick navigation",
     "quick.sub": "Jump straight to any screen",
+    "game.old.title": "RL Career Hub {version} is too old",
+    "game.old.text": "BoostHub needs RL Career Hub {min} or newer. With this version parts of the game are missing: answers on Y, 1v1 and 2v2 in Rocket League and more. Update RL Career Hub, then run \"Repair or update RLC BoostHub\".",
     "hold.hold": "Hold",
     "hold.press": "Press",
     "hold.nav": "Navigation",

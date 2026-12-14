@@ -788,6 +788,9 @@ module.exports = function activate(ctx) {
     if (!LIVE_HOOKS.every((id) => ctx.hooks.has(id))) return { ok: false, why: "game" };
     if (state.pendingMatch != null) return { ok: false, why: "match" };
     if (mode && mode < 3) {
+      // an older RL Career Hub (before 0.2.0-beta.38) plays every match in Rocket League as 3v3: no 1v1/2v2 there
+      const size = league("teamSizeOf");
+      if (!size || safe("teamSizeOf", () => size({ kickoff: true, teamSize: mode }), 3) !== mode) return { ok: false, why: "gameOld" };
       const rb = mainFn("rlbotAvailable");
       if (rb) {
         const ok = safe("rlbotAvailable", () => !!rb(), true);

@@ -3742,3 +3742,11 @@ html.rlc-hints-on #app .pm.ko.ko-tm .pre-back,
 #app .pre .pre-form .btn.primary.pre-go:hover {
   background: linear-gradient(180deg, #f5d084, #e2b052) !important;
 }
+
+/* World standings (Season › "Standings around the world"): on tall windows (16:10, 2560x1600) the map is about as high
+   as its room, so a scrollbar coming in makes the map narrower and lower, the scrollbar goes, the map grows again ...
+   many times a second: the map "jumps". The scroll room is reserved for good there, so the width never changes. */
+#office-root :has(.world-map) {
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+}

@@ -21,6 +21,10 @@ const { installHubTexts } = require("./hub-texts");
 const { bannerKey } = require("./banners");
 const { createKit } = require("./kit");
 const { setupUpdatePill } = require("./update-pill");
+const semver = require("../kernel/semver");
+
+/** the oldest RL Career Hub BoostHub is made for: older ones lack game parts (Y answers, 1v1/2v2 in Rocket League ...) */
+const MIN_GAME = "0.2.0-beta.38";
 
 /**
  * Starts the core inside the game window and builds window.RLC, the API plugins use here.
@@ -315,6 +319,25 @@ function start(boot, globals, plugins) {
   // plugins draw on the next frame: lift the start cover (boot/preload.js) the frame after
   requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("rlc-ready")));
   events.emit("core:ui-ready", {});
+
+  // an RL Career Hub older than BoostHub is made for: say it once per start, clearly (features miss game parts there)
+  try {
+    if (boot.gameVersion && semver.parse(boot.gameVersion) && semver.compare(boot.gameVersion, MIN_GAME) < 0) {
+      setTimeout(
+        () =>
+          overlays.notify({
+            kicker: "BoostHub",
+            title: i18n.t("game.old.title", { version: boot.gameVersion }),
+            text: i18n.t("game.old.text", { min: MIN_GAME }),
+            kind: "error",
+            timeout: 30000,
+          }),
+        2500
+      );
+    }
+  } catch (e) {
+    log.error("game version check:", e);
+  }
 
   // BoostHub's own updates: the notice at the bottom left (update-pill.js)
   try {
