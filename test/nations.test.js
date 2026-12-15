@@ -31,8 +31,8 @@ test("nations: the list is valid; Czech Republic with its real players", () => {
   assert.ok(["Tadpole", "DJ."].every((n) => d.players.some((p) => p.name === n && p.nation === "Wales")));
   assert.ok(d.players.filter((p) => p.nation === "Czech Republic").length >= 3, "enough for a team of three");
   for (const n of d.nations) assert.ok(d.players.filter((p) => p.nation === n).length <= 8, `${n}: at most 8`);
-  const raw = require("../core/plugins/nations/nations.json");
-  assert.ok(raw.nations.slice(1).every((n) => /^Liquipedia, \d{4}-\d{2}-\d{2}$/.test(n.source)), "a source and a date for each new nation");
+  const list = require("../core/plugins/nations/nations.json");
+  assert.ok(list.nations.slice(1).every((n) => /^Liquipedia, \d{4}-\d{2}-\d{2}$/.test(n.source)), "a source and a date for each new nation");
   // nobody twice: a player with the same name (any case) or the mark counts as there
   assert.deepEqual(N.missing([{ name: "SYRACKS" }, { name: "renamed", rlcNation: "lauty" }], d.players).map((p) => p.name).slice(0, 2), ["Nalmon", "šedou"]);
 });
@@ -53,7 +53,7 @@ test("nations: they join a career once, as free agents of their nation; the nati
   assert.equal(kernel.plugins.get("nations").status, "active", kernel.plugins.get("nations").problems.join("; "));
   kernel.events.emit("game:career-loaded", { state, type: "player" });
   const cz = state.players.filter((p) => p.nation === "Czech Republic");
-  assert.equal(cz.length, N.read(require("../core/plugins/nations/nations.json")).players.length);
+  assert.equal(cz.length, N.read(require("../core/plugins/nations/nations.json")).players.filter((p) => p.nation === "Czech Republic").length);
   const s = cz.find((p) => p.name === "syracks");
   assert.ok(s, "their own names, never the game's made-up ones");
   assert.equal(s.teamId, -1);

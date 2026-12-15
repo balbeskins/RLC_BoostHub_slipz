@@ -205,7 +205,7 @@ test("validatePack: the shipped more-players pack is fine: source, date, every p
   assert.equal(r.pack.orgs.length, 0);
   // the three kinds the list promises: legends, active players and talents, creators
   const by = (h) => r.pack.players.find((p) => p.handle === h);
-  assert.deepEqual([by("Markydooda").nation, by("Markydooda").status], ["Scotland", "inactive"]);
+  assert.deepEqual([by("Markydooda").nation, by("Markydooda").status], ["Scotland", "retired"], "a coach now: a former player");
   assert.deepEqual([by("gReazymeister").nation, by("Deevo").nation], ["Norway", "England"]);
   assert.deepEqual([by("Alpha54").nation, by("Alpha54").status, by("Alpha54").tier], ["France", "active", 1]);
   assert.equal(by("Azfura").status, "creator");
@@ -247,7 +247,9 @@ test("merge: the more-players pack loads with the built-in packs; legends only w
   assert.equal(marky.potential, marky.rating, "a legend has no room to grow");
   assert.ok(marky.rating <= 80, "a legend comes back near the game's own comeback level");
   assert.ok(fa(all, "Azfura"));
-  assert.equal(all.real.customFreeAgents.length, morePlayersPack().players.length);
+  // every one of them is in the world: a free agent, or on a short roster (world-plus fills rosters to 3 from free pack players)
+  const inWorld = new Set([...all.real.customFreeAgents, ...all.real.regions.flatMap((r) => r.teams.flatMap((t) => t.players))].map((p) => fold(p.name)));
+  assert.deepEqual(morePlayersPack().players.filter((p) => !inWorld.has(fold(p.handle))).map((p) => p.handle), []);
   // the game's own pros are never doubled; the default cap keeps the best
   const capped = mergeWorld(game, list, { ...BASE_OPTS, categories: ["rl-active", "rl-legends", "creators"] });
   assert.equal(capped.real.customFreeAgents.length, 400);
