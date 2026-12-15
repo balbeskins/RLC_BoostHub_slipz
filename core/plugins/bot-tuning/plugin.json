@@ -1,12 +1,16 @@
 {
   "id": "bot-tuning",
   "name": "Bots",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": {
-    "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel und leichte Bots für schwache PCs. Alles einzeln abschaltbar.",
-    "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, and light bots for slow PCs. Each part can be switched off."
+    "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel, leichte Bots für schwache PCs und Bot-Presets für alle Bots, dein Team oder die Gegner, mit Schnelltest. Alles einzeln abschaltbar.",
+    "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, light bots for slow PCs, and bot presets for every bot, your team or the opponents, with a quick test. Each part can be switched off."
   },
   "features": [
+    {
+      "de": "Bot-Presets (Einstellungen → Bot-Presets) für alle Bots, dein Team oder die Gegner: Bot-Wahl, Stärke nach Rang, eigene Handicaps, Teamspiel und Chat, Schnelltest im Kick Off, teilen als Datei oder Code",
+      "en": "Bot presets (Settings → Bot presets) for every bot, your team or the opponents: the bot, a strength by rank, handicaps of your own, team play and chat, a quick test in Kick Off, shared as a file or a code"
+    },
     {
       "de": "Gleichmässige Bots: schwächer heisst später reagieren, nicht zufällig danebenhauen",
       "en": "Steady bots: weaker means reacting later, not whiffing at random"
@@ -50,7 +54,8 @@
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
   "renderer": [
-    "ui.js"
+    "ui.js",
+    "presets-ui.js"
   ],
   "styles": [
     "preview.css"
@@ -64,6 +69,30 @@
   ],
   "defaultEnabled": true,
   "settings": [
+    {
+      "key": "presetAll",
+      "type": "text",
+      "default": "",
+      "hidden": true,
+      "section": { "de": "Bot-Presets", "en": "Bot presets" },
+      "label": { "de": "Bot-Preset für alle Bots", "en": "Bot preset for every bot" }
+    },
+    {
+      "key": "presetMates",
+      "type": "text",
+      "default": "",
+      "hidden": true,
+      "section": { "de": "Bot-Presets", "en": "Bot presets" },
+      "label": { "de": "Bot-Preset für dein Team", "en": "Bot preset for your team" }
+    },
+    {
+      "key": "presetOpponents",
+      "type": "text",
+      "default": "",
+      "hidden": true,
+      "section": { "de": "Bot-Presets", "en": "Bot presets" },
+      "label": { "de": "Bot-Preset für die Gegner", "en": "Bot preset for the opponents" }
+    },
     {
       "key": "waitBots",
       "type": "boolean",

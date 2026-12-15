@@ -1,0 +1,829 @@
+"use strict";
+
+/**
+ * Bots (game window): the "Bot presets" page in the settings.
+ *
+ *  - Overview: which preset plays for every bot, for your team and for the opponents; the presets (one per rank built
+ *    in, your own from the bot-presets folder) with where each is used; new preset, paste a shared code, open the folder.
+ *  - Bots & ranks: the eleven bots by strength with the rank each plays at by itself (an estimate), and how far the
+ *    strongest is above a Supersonic Legend; the ranks with their level on the bot scale.
+ *  - The editor (a sub-page): every setting of a preset, the quick test (a Kick Off match 1v1/2v2/3v3 with the preset
+ *    as it is now, saved or not), then save, assign, share or delete. Work in progress is kept as a draft in the main
+ *    part, so it is still there after the test match.
+ */
+module.exports = function activate(ctx) {
+  const kit = ctx.ui.kit;
+  const { h } = ctx.dom;
+  const t = ctx.t;
+  const L = (de, en) => ({ de, en });
+  const TAB = "bot-tuning.presets";
+
+  ctx.ui.addStyle(`
+    .bp-rank { display: inline-flex; align-items: center; gap: 8px; }
+    .bp-rank img { width: 28px; height: 28px; object-fit: contain; flex: none; }
+    .bp-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .bp-note { color: var(--rlc-text-dim); font-size: 13px; line-height: 1.45; margin: 4px 0 10px; }
+    .bp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+    .bp-sum { display: flex; align-items: center; gap: 12px; padding: 10px 0 4px; }
+    .bp-sum b { font-size: 18px; }
+    .bp-test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .bp-dim { opacity: 0.55; }
+    .bp-row-rank { min-width: 150px; justify-content: flex-end; }
+    .bp-wide { width: min(420px, 46vw) !important; }
+  `);
+
+  // ------------------------------------------------------------------ data
+
+  let st = null; // the main part's presets.state
+  let loading = null;
+  /** the preset being edited: { id (the one it came from, or null), preset, dirty } */
+  let draft = null;
+  let draftTimer = null;
+  const test = { size: 1, sides: "opponents", minutes: 2, busy: false };
+
+  function load(force) {
+    if (loading && !force) return loading;
+    loading = ctx.invoke("presets.state").then(
+      (s) => {
+        st = s;
+        loading = null;
+        if (!draft && s && s.draft && s.draft.preset) draft = { id: s.draft.id, from: s.draft.id, preset: s.draft.preset, dirty: true };
+        return s;
+      },
+      (e) => {
+        loading = null;
+        throw e;
+      }
+    );
+    return loading;
+  }
+  const reload = () => load(true).then(() => ctx.ui.refresh(), (e) => fail(e));
+
+  function fail(e) {
+    const msg = String((e && e.message) || e || "");
+    if (msg.startsWith("locked:")) ctx.ui.toast(L("Nicht während eines Matches", "Not during a match"), "error");
+    else {
+      ctx.log.warn("presets: " + msg);
+      ctx.ui.toast(L("Das hat nicht geklappt", "That did not work"), "error");
+    }
+  }
+
+  /** keep the draft in the main part (a short moment after the last change) */
+  function keepDraft() {
+    if (draftTimer) clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      draftTimer = null;
+      ctx.invoke("presets.draft", draft && draft.dirty ? { id: draft.id, preset: draft.preset } : {}).catch(() => {});
+    }, 400);
+  }
+
+  const nameOf = (p) => (p ? t(p.name) : "") || t(L("Ohne Namen", "Untitled"));
+  const allPresets = () => (st ? [...st.builtin, ...st.own.filter((o) => o.preset && o.id)] : []);
+  const presetById = (id) => allPresets().find((p) => p.id === id) || null;
+  const rankById = (id) => (st ? st.ranks.find((r) => r.id === id) : null) || null;
+  const botById = (id) => (st ? st.bots.list.find((b) => b.id === id) : null) || null;
+  const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+  const signed = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : "±0");
+
+  const TARGET = {
+    all: L("Alle Bots", "Every bot"),
+    mates: L("Mein Team", "My team"),
+    opponents: L("Gegner", "Opponents"),
+  };
+  const TARGET_TEXT = {
+    all: L("Gilt für jeden Bot, ausser eine Seite hat ihr eigenes Preset.", "For every bot, unless a side has its own preset."),
+    mates: L("Deine Mitspieler. Geht vor «Alle Bots».", "Your team-mates. Goes before \"Every bot\"."),
+    opponents: L("Das andere Team. Geht vor «Alle Bots».", "The other team. Goes before \"Every bot\"."),
+  };
+  const usedFor = (id) => (st ? ["all", "mates", "opponents"].filter((k) => st.assign[k] === id) : []);
+
+  function rankPic(r) {
+    if (!r) return null;
+    const img = ctx.ui.picture ? ctx.ui.picture(r.icon) : null;
+    return h("span", { class: "bp-rank" }, img, h("span", null, t(r.name)));
+  }
+  /** "Diamant II" for a preset that ignores skill, "Spielerstärke +3" otherwise */
+  function strengthWord(p) {
+    if (p.ignoreSkill) {
+      const r = rankById(p.rank);
+      return `${r ? t(r.name) : p.rank}${p.fine ? ` ${signed(p.fine)}` : ""}`;
+    }
+    return `${t(L("Spielerstärke", "Player strength"))} ${signed(p.offset)}`;
+  }
+  function botWord(p) {
+    if (p.bot === "auto") return t(L("Bot automatisch", "Bot automatic"));
+    const b = botById(p.bot);
+    return b ? b.name : p.bot;
+  }
+
+  // ------------------------------------------------------------------ the page
+
+  const nav = kit.subpages({
+    tab: TAB,
+    keep: true,
+    home(body) {
+      if (!st) {
+        body.append(kit.empty({ size: "inline", text: L("Lädt …", "Loading …") }));
+        load().then(() => ctx.ui.refresh(), (e) => fail(e));
+        return;
+      }
+      return kit.views(body, {
+        id: "bot-tuning.presets.views",
+        views: [
+          { id: "overview", title: L("Presets", "Presets"), render: (b) => overview(b) },
+          { id: "bots", title: L("Bots & Ränge", "Bots & ranks"), render: (b) => botsView(b) },
+        ],
+      }).dispose;
+    },
+    pages: {
+      edit: {
+        title: () => (draft ? nameOf(draft.preset) : ""),
+        render: (body, params) => editor(body, params),
+      },
+    },
+  });
+
+  ctx.ui.addTab({
+    id: TAB,
+    section: "settings",
+    order: 15,
+    title: L("Bot-Presets", "Bot presets"),
+    subtitle: L("Wie die Bots spielen: für alle, dein Team oder die Gegner", "How the bots play: for everybody, your team or the opponents"),
+    activate: () => {
+      load(true).then(() => ctx.ui.refresh(), () => {});
+    },
+    render: nav.render,
+  });
+
+  // ------------------------------------------------------------------ overview: assignment and presets
+
+  function overview(body) {
+    if (draft && draft.dirty) {
+      body.append(
+        kit.banner(t(L("Ungespeicherte Änderungen an «{name}».", "Unsaved changes to \"{name}\"."), { name: nameOf(draft.preset) }), {
+          icon: "info",
+          actions: [kit.button(L("Weiter bearbeiten", "Keep editing"), { small: true, kind: "gold", key: "bp/draft", onClick: () => nav.open("edit", { id: draft.id || "" }) })],
+        })
+      );
+    }
+    if (st.test) body.append(kit.banner(L("Ein Schnelltest ist für das nächste Kick-Off-Match bereit.", "A quick test is ready for the next Kick Off match."), { icon: "play" }));
+
+    // which preset plays where
+    const options = [
+      { value: "", label: L("Keins (normale Bot-Einstellungen)", "None (normal bot settings)") },
+      ...allPresets().map((p) => ({ value: p.id, label: p.builtin ? `${t(p.preset.name)} · ${t(L("eingebaut", "built in"))}` : t(p.preset.name) })),
+    ];
+    const rows = ["all", "mates", "opponents"].map((k) => {
+      const id = st.assign[k] || "";
+      const missing = id && !presetById(id);
+      return kit.field({
+        label: TARGET[k],
+        text: missing ? t(L("Preset «{id}» fehlt im Ordner: es gelten die normalen Einstellungen.", "Preset \"{id}\" is missing from the folder: the normal settings apply."), { id }) : TARGET_TEXT[k],
+        control: kit.select({
+          value: missing ? "" : id,
+          options,
+          key: `bp/assign/${k}`,
+          onChange: (v) => assign(k, v),
+        }),
+      });
+    });
+    body.append(kit.list(rows, { title: L("Wer spielt mit welchem Preset", "Which preset plays where") }));
+
+    // the presets
+    const row = (p) => {
+      const pr = p.preset;
+      const used = usedFor(p.id);
+      return kit.row({
+        title: nameOf(pr),
+        text: `${botWord(pr)} · ${strengthWord(pr)}${pr.manual.on ? ` · ${t(L("eigene Handicaps", "own handicaps"))}` : ""}`,
+        key: `bp/preset/${p.id}`,
+        right: h("div", { class: "bp-chips" }, used.map((k) => kit.chip(TARGET[k], "gold"))),
+        onClick: () => openEditor(p.id),
+      });
+    };
+    const own = st.own.filter((o) => o.preset && o.id);
+    const broken = st.own.filter((o) => !o.preset || !o.id);
+    body.append(
+      kit.card({
+        title: L("Deine Presets", "Your presets"),
+        chip: own.length || null,
+        body: [
+          own.length
+            ? h("div", null, own.map(row))
+            : kit.empty({ size: "inline", text: L("Noch keine eigenen Presets. Bau eins aus einem Rang unten oder neu.", "No presets of your own yet. Build one from a rank below or from scratch.") }),
+          broken.length
+            ? h(
+                "p",
+                { class: "bp-note" },
+                t(L("Nicht lesbar im Ordner: {files}", "Not readable in the folder: {files}"), { files: broken.map((b) => b.file).join(", ") })
+              )
+            : null,
+          h(
+            "div",
+            { class: "bp-actions" },
+            kit.button(L("Neues Preset", "New preset"), { kind: "gold", icon: "star", key: "bp/new", onClick: () => openEditor(null) }),
+            kit.button(L("Code einfügen", "Paste a code"), { key: "bp/paste", onClick: paste, title: L("Ein geteiltes Preset aus der Zwischenablage", "A shared preset from the clipboard") }),
+            kit.button(L("Ordner öffnen", "Open folder"), { key: "bp/folder", onClick: openFolder, title: st.folder || "" })
+          ),
+          st.folder ? h("p", { class: "bp-note" }, t(L("Presets teilen: Datei aus dem Ordner schicken, oder «Code kopieren» im Preset. Erhaltene Dateien einfach in den Ordner legen.", "To share a preset, send its file from the folder or use \"Copy code\" in the preset. Put files you get into the folder."))) : null,
+        ],
+      })
+    );
+    body.append(
+      kit.card({
+        title: L("Eingebaut", "Built in"),
+        body: [
+          h("p", { class: "bp-note" }, t(L("Fertige Presets pro Rang (gleichmässige Bots auf diesem Niveau, egal welcher Spieler) und eins wie im Spiel. Zum Anpassen öffnen und als eigenes speichern.", "Ready presets per rank (steady bots at that level, whatever the player) and one as in the game. Open one to adjust it and save it as your own."))),
+          h("div", null, st.builtin.map(row)),
+        ],
+      })
+    );
+  }
+
+  function assign(target, id) {
+    ctx.invoke("presets.assign", { target, id }).then(
+      (r) => {
+        if (st) st.assign = r.assign;
+        ctx.ui.toast(id ? t(L("{target}: {name}", "{target}: {name}"), { target: t(TARGET[target]), name: nameOf((presetById(id) || {}).preset) }) : t(L("{target}: normale Einstellungen", "{target}: normal settings"), { target: t(TARGET[target]) }));
+        ctx.ui.refresh();
+      },
+      (e) => fail(e)
+    );
+  }
+
+  function paste() {
+    ctx.invoke("presets.paste").then(
+      (r) => {
+        if (!r || !r.ok) {
+          ctx.ui.toast(L("In der Zwischenablage ist kein Bot-Preset", "There is no bot preset on the clipboard"), "error");
+          return;
+        }
+        ctx.ui.toast(t(L("«{name}» hinzugefügt", "\"{name}\" added"), { name: r.name }));
+        reload();
+      },
+      (e) => fail(e)
+    );
+  }
+
+  function openFolder() {
+    ctx.invoke("presets.openFolder").catch((e) => fail(e));
+  }
+
+  // ------------------------------------------------------------------ bots and ranks
+
+  function botsView(body) {
+    const best = st.bots.best;
+    const ssl = rankById("ssl");
+    if (best) {
+      const above = best.gap > 0;
+      body.append(
+        kit.card({
+          title: L("Der stärkste Bot gegen einen SSL", "The strongest bot against an SSL"),
+          body: [
+            h(
+              "div",
+              { class: "bp-sum" },
+              rankPic(ssl),
+              h(
+                "span",
+                null,
+                h("b", null, best.name),
+                " · ",
+                t(L("Bot-Stufe {a} gegen {b}", "bot level {a} against {b}"), { a: fmt1(best.native), b: fmt1(best.sslRating) })
+              )
+            ),
+            h(
+              "p",
+              { class: "bp-note" },
+              above
+                ? t(
+                    L(
+                      "{name} liegt über dem Niveau, das wir einem Supersonic Legend geben: Bot gegen Bot träfe er etwa {x}-mal so oft wie ein Bot auf SSL-Niveau. Gegen Menschen ist das eine Schätzung: Bots lassen sich ausspielen, ein guter SSL schlägt auch ihn.",
+                      "{name} is above the level we give a Supersonic Legend: bot against bot it would score about {x} times as often as a bot at SSL level. Against people this is an estimate: bots can be outplayed, and a good SSL beats it too."
+                    ),
+                    { name: best.name, x: String(best.goals).replace(".", t(L(",", "."))) }
+                  )
+                : t(L("{name} liegt etwa auf SSL-Niveau (Schätzung).", "{name} is about at SSL level (estimate)."), { name: best.name })
+            ),
+          ],
+        })
+      );
+    }
+    const botRows = st.bots.list.map((b) => {
+      const r = rankById(b.rank);
+      const bits = [`${t(L("Stufe", "Level"))} ${fmt1(b.native)}`];
+      if (b.team) bits.push(t(L("Teamspiel gelernt", "learned team play")));
+      if (b.style) bits.push(b.style.name);
+      if (b.installed === false) bits.push(t(L("nicht installiert", "not installed")));
+      return kit.row({
+        title: b.name,
+        text: bits.join(" · "),
+        key: `bp/bot/${b.id}`,
+        className: b.installed === false ? "bp-dim" : "",
+        right: h("span", { class: "bp-rank bp-row-rank" }, rankPic(r), b.rank === "ssl" && b.above > 0.05 ? kit.chip("+", "gold") : null),
+      });
+    });
+    body.append(
+      kit.list(botRows, { title: t(L("Die {n} Bots, stärkste zuerst", "The {n} bots, strongest first"), { n: st.bots.list.length }) }),
+      h(
+        "p",
+        { class: "bp-note" },
+        t(
+          L(
+            "Stufe: wie stark der Bot von sich aus spielt, auf der Skala des Spiels (Bot gegen Bot gemessen; Nexto ohne Bremse = 90). Der Rang daneben ist eine Schätzung, wie Menschen dieses Rangs ihn erleben. Nicht installierte Bots lädt RL Career Hub unter «Spieler-Bots» herunter.",
+            "Level: how strong the bot plays by itself, on the game's scale (measured bot against bot; Nexto without handicap = 90). The rank beside it is an estimate of how people of that rank would find it. Bots that are not installed come with RL Career Hub's \"player bots\" download."
+          )
+        )
+      )
+    );
+    body.append(
+      kit.list(
+        st.ranks
+          .slice()
+          .reverse()
+          .map((r) => h("div", { class: "rlc-row" }, h("div", { class: "label" }, rankPic(r)), h("span", { class: "rlc-value num" }, fmt1(r.rating)))),
+        { title: L("Ränge auf der Bot-Skala (Schätzung)", "Ranks on the bot scale (estimate)") }
+      )
+    );
+  }
+
+  // ------------------------------------------------------------------ the editor
+
+  function openEditor(id) {
+    startDraft(id);
+    nav.open("edit", { id: id || "" });
+  }
+
+  /** the draft for a preset (or a new one); unsaved changes to the same preset are kept */
+  function startDraft(id) {
+    const keep = draft && draft.dirty && (draft.from || null) === (id || null);
+    if (!keep) {
+      const src = id ? presetById(id) : null;
+      const base = src ? JSON.parse(JSON.stringify(src.preset)) : blankPreset();
+      if (src && src.builtin) {
+        // a copy of a built-in one: its name as a start, no note (it would no longer say what the copy does)
+        base.name = t(src.preset.name);
+        base.note = "";
+      }
+      draft = { id: src && !src.builtin ? id : null, from: id || null, preset: base, dirty: false };
+    }
+  }
+
+  function blankPreset() {
+    const p = JSON.parse(JSON.stringify(st.builtin[0].preset));
+    return Object.assign(p, { name: "", note: "", rank: "diamond-2" });
+  }
+
+  /** change the draft and draw again (the focus stays on the control that changed) */
+  function change(fn) {
+    fn(draft.preset);
+    draft.dirty = true;
+    keepDraft();
+    ctx.ui.refresh();
+  }
+
+  function editor(body, params) {
+    if (!st) {
+      body.append(kit.empty({ size: "inline", text: L("Lädt …", "Loading …") }));
+      load().then(() => ctx.ui.refresh(), (e) => fail(e));
+      return;
+    }
+    if (!draft) startDraft(params && params.id ? params.id : null);
+    const p = draft.preset;
+    const k = (s) => `bp/ed/${s}`;
+    const sw = (key, label, text, get, set, disabled) =>
+      kit.field({ label, text, disabled, control: kit.toggle({ value: get(), key: k(key), label, disabled, onChange: (v) => change(() => set(v)) }) });
+    const sl = (key, label, text, value, min, max, step, format, set, disabled) =>
+      kit.field({ label, text, disabled, control: disabled ? h("span", { class: "rlc-value num" }, format(value)) : kit.slider({ value, min, max, step, format, key: k(key), onChange: (v) => change(() => set(v)) }) });
+    const wide = (el) => (el.classList.add("bp-wide"), el);
+    const sel = (key, label, text, value, options, set) => kit.field({ label, text, control: kit.select({ value, options, key: k(key), onChange: (v) => change(() => set(v)) }) });
+
+    // name
+    body.append(
+      kit.list(
+        [
+          kit.field({
+            label: L("Name", "Name"),
+            control: wide(kit.input({ value: typeof p.name === "string" ? p.name : t(p.name), maxLength: 40, placeholder: L("z. B. Diamant-Gegner", "e.g. Diamond opponents"), key: k("name"), onChange: (v) => change((x) => (x.name = v)) })),
+          }),
+          kit.field({
+            label: L("Notiz", "Note"),
+            control: wide(kit.input({ value: typeof p.note === "string" ? p.note : t(p.note), maxLength: 240, placeholder: L("Wofür ist es gedacht?", "What is it for?"), key: k("note"), onChange: (v) => change((x) => (x.note = v)) })),
+          }),
+        ],
+        { title: L("Preset", "Preset") }
+      )
+    );
+
+    // the bot
+    const botOptions = [
+      { value: "auto", label: L("Automatisch (passend zur Stärke)", "Automatic (to suit the strength)") },
+      ...st.bots.list.map((b) => {
+        const r = rankById(b.rank);
+        return { value: b.id, label: `${b.name} · ${fmt1(b.native)} · ~${r ? t(r.name) : ""}${b.installed === false ? ` · ${t(L("nicht installiert", "not installed"))}` : ""}` };
+      }),
+    ];
+    const chosen = p.bot !== "auto" ? botById(p.bot) : null;
+    body.append(
+      kit.list(
+        [
+          sel(
+            "bot",
+            L("Spielt mit", "Played by"),
+            chosen && chosen.installed === false
+              ? L("Nicht installiert: es spielt der automatisch gewählte Bot.", "Not installed: the automatic pick plays instead.")
+              : p.bot === "nexto"
+                ? L("Nexto spielt höchstens auf seiner eigenen Stufe (90) und nicht schwächer als etwa Gold II.", "Nexto plays at most at its own level (90) and no weaker than about Gold II.")
+                : L("Automatisch: der Bot, der von sich aus knapp über der Stärke liegt, wenig gebremst.", "Automatic: the bot whose own level is just above the strength, held back a little."),
+            p.bot,
+            botOptions,
+            (v) => (p.bot = v)
+          ),
+        ],
+        { title: L("Welcher Bot", "Which bot") }
+      )
+    );
+
+    // strength
+    const sRows = [
+      sw(
+        "ignore",
+        L("Spielerstärke ignorieren", "Ignore the player's strength"),
+        p.ignoreSkill
+          ? L("An: fester Rang. Rating, Form, Teamchemie und Schwierigkeit zählen nicht, der Bot spielt nur nach diesem Preset.", "On: a fixed rank. Rating, form, team chemistry and difficulty do not count: the bot plays only by this preset.")
+          : L("Aus: die Stärke kommt vom Spieler hinter dem Bot (Rating, Form, Schwierigkeit), plus deine Anpassung.", "Off: the strength comes from the player behind the bot (rating, form, difficulty), plus your adjustment."),
+        () => p.ignoreSkill,
+        (v) => (p.ignoreSkill = v)
+      ),
+    ];
+    if (p.ignoreSkill) {
+      const r = rankById(p.rank);
+      sRows.push(
+        sel(
+          "rank",
+          L("Rang", "Rank"),
+          r ? t(L("Bot-Stufe {v} (Schätzung)", "Bot level {v} (estimate)"), { v: fmt1(r.rating + p.fine) }) : "",
+          p.rank,
+          st.ranks.map((x) => ({ value: x.id, label: `${t(x.name)} · ${fmt1(x.rating)}` })),
+          (v) => (p.rank = v)
+        ),
+        sl("fine", L("Feinjustierung", "Fine adjustment"), L("Punkte auf der Bot-Skala, etwa 3 sind spürbar.", "Points on the bot scale, about 3 are noticeable."), p.fine, -10, 10, 0.5, (v) => signed(v), (v) => (p.fine = v))
+      );
+    } else {
+      sRows.push(
+        sl("offset", L("Stärke", "Strength"), L("Punkte auf der Bot-Skala dazu oder weg, etwa 3 sind spürbar.", "Points on the bot scale up or down, about 3 are noticeable."), p.offset, -20, 20, 1, (v) => signed(v), (v) => (p.offset = v)),
+        sel(
+          "form",
+          L("Tagesform", "Form of the day"),
+          L("Pro Match etwas besser oder schlechter, das ganze Match gleich.", "A little better or worse per match, the same all match."),
+          p.form,
+          [
+            { value: "off", label: L("Aus", "Off") },
+            { value: "light", label: L("Leicht", "Light") },
+            { value: "normal", label: L("Normal", "Normal") },
+            { value: "strong", label: L("Stark", "Strong") },
+          ],
+          (v) => (p.form = v)
+        ),
+        sw("chem", L("Teamchemie (Mitspieler)", "Team chemistry (team-mates)"), L("Gute Chemie: ruhiger und schärfer, schlechte: fahriger.", "Good chemistry: calmer and sharper, poor: more erratic."), () => p.chemistry, (v) => (p.chemistry = v)),
+        sw("rival", L("Rivalen geben alles (Gegner)", "Rivals go all out (opponents)"), L("Spielt dein Rivale mit, spielt sein Team ohne Zufall.", "When your rival plays, his team plays without the randomness."), () => p.rival, (v) => (p.rival = v))
+      );
+    }
+    body.append(kit.list(sRows, { title: L("Stärke", "Strength") }));
+
+    // how they play
+    const m = p.manual;
+    body.append(
+      kit.list(
+        [
+          sl(
+            "steady",
+            L("Gleichmässig", "Steady"),
+            m.on
+              ? L("Aus, solange eigene Handicaps an sind.", "Off while your own handicaps are on.")
+              : L("100 %: kein Zufall, schwächer heisst später reagieren. 0 %: wie im Spiel, mit zufälligen Aussetzern.", "100 %: no chance, weaker means reacting later. 0 %: as in the game, with random freezes."),
+            p.steady,
+            0,
+            100,
+            5,
+            (v) => `${v} %`,
+            (v) => (p.steady = v),
+            m.on
+          ),
+          sw(
+            "manual",
+            L("Eigene Handicaps", "Own handicaps"),
+            L("Für Experten: Reaktionszeit, Pausen, Aussetzer und Zufall selbst setzen, statt sie aus der Stärke zu rechnen.", "For experts: set reaction time, pauses, freezes and randomness yourself instead of working them out from the strength."),
+            () => m.on,
+            (v) => (m.on = v)
+          ),
+          ...(m.on
+            ? [
+                sl("reaction", L("Reaktionszeit", "Reaction time"), L("So spät sieht der Bot Ball und Autos (0 = sofort).", "How late the bot sees the ball and the cars (0 = at once)."), m.reaction, 0, 500, 10, (v) => `${v} ms`, (v) => (m.reaction = v)),
+                sl("pauses", L("Gleichmässige Pausen", "Even pauses"), L("Anteil der Momente, in denen er seine Eingaben hält, gleichmässig verteilt.", "Share of moments in which he keeps his inputs, spread evenly."), m.pauses, 0, 90, 5, (v) => `${v} %`, (v) => (m.pauses = v)),
+                sl("freezes", L("Zufällige Aussetzer", "Random freezes"), L("Wie oben, aber zufällig verteilt: das «komische» Spielgefühl. Bei Nexto gleichmässig.", "As above but at random: the \"weird\" feel. Even for Nexto."), m.freezes, 0, 90, 5, (v) => `${v} %`, (v) => (m.freezes = v)),
+                sl("random", L("Zufällige Entscheidungen", "Random decisions"), L("Wie oft er würfelt statt das Beste zu tun (Nexto, Ripple; die anderen Bots haben das nicht).", "How often he rolls the dice instead of doing the best (Nexto, Ripple; the other bots have none)."), m.random, 0, 100, 5, (v) => `${v} %`, (v) => (m.random = v)),
+              ]
+            : []),
+        ],
+        { title: L("Spielgefühl", "How they play") }
+      )
+    );
+
+    // team play
+    const tm = p.team;
+    body.append(
+      kit.list(
+        [
+          sw("teamBots", L("Teamspieler als Mitspieler", "Team players as team-mates"), L("Bei «Automatisch» nur Bots, die Teamspiel gelernt haben (Ripple, Nexto, Seer).", "With \"Automatic\" only bots that learned team play (Ripple, Nexto, Seer)."), () => tm.teamBots, (v) => (tm.teamBots = v), p.bot !== "auto"),
+          sw("noBump", L("Kein Rempeln", "No bumping"), L("Mitspieler weichen dir aus.", "Team-mates steer around you."), () => tm.noBump, (v) => (tm.noBump = v)),
+          sw("yield", L("Ball lassen", "Leave you the ball"), L("Bist du klar zuerst am Ball, lässt er ihn dir.", "When you are clearly first, he leaves it to you."), () => tm.yieldBall, (v) => (tm.yieldBall = v)),
+          ...(tm.yieldBall
+            ? [
+                sel(
+                  "yieldWhen",
+                  L("Ball lassen ab", "Leave the ball from"),
+                  null,
+                  tm.yieldWhen,
+                  [
+                    { value: "early", label: L("Früh (knapp vorne)", "Early (just ahead)") },
+                    { value: "normal", label: L("Normal", "Normal") },
+                    { value: "late", label: L("Spät (klar vorne)", "Late (well ahead)") },
+                  ],
+                  (v) => (tm.yieldWhen = v)
+                ),
+              ]
+            : []),
+          sw("boost", L("Boost-Disziplin", "Boost discipline"), L("Mit genug Boost lässt er dir das grosse Pad.", "With enough boost he leaves you the big pad."), () => tm.boostDiscipline, (v) => (tm.boostDiscipline = v)),
+          sw("pass", L("Flanken", "Centring"), L("Stehst du frei, legt er eher in die Mitte.", "When you are open, he rather centres."), () => tm.passHelp, (v) => (tm.passHelp = v)),
+          sw("teamwork", L("Bots unter sich", "Bots among themselves"), L("Zwei Bots im selben Team gehen nicht beide auf den Ball.", "Two bots in the same team don't both go for the ball."), () => tm.teamwork, (v) => (tm.teamwork = v)),
+          sel(
+            "chat",
+            L("Quick-Chat", "Quick chat"),
+            L("Wie oft sie etwas sagen.", "How often they say something."),
+            p.chat,
+            [
+              { value: "off", label: L("Aus", "Off") },
+              { value: "few", label: L("Wenig", "A little") },
+              { value: "normal", label: L("Normal", "Normal") },
+              { value: "many", label: L("Viel", "A lot") },
+            ],
+            (v) => (p.chat = v)
+          ),
+        ],
+        { title: L("Teamspiel und Chat", "Team play and chat") }
+      ),
+      h("p", { class: "bp-note" }, t(L("Teamspiel-Regeln wirken bei deinen Mitspielern. In Ranked bestimmt dein MMR die Stärke: dort gelten nur Bot, Gleichmässigkeit, Teamspiel und Chat.", "Team play rules act for your team-mates. In ranked your MMR decides the strength: there only the bot, steadiness, team play and chat apply.")))
+    );
+
+    // the quick test
+    const sizes = [1, 2, 3].map((n) => ({ id: String(n), title: `${n}v${n}` }));
+    body.append(
+      kit.card({
+        title: L("Schnelltest", "Quick test"),
+        icon: "play",
+        body: [
+          h(
+            "p",
+            { class: "bp-note" },
+            t(
+              st.inCareer
+                ? L("Startet sofort ein kurzes Kick-Off-Match (Bo1) in Rocket League mit diesem Preset, auch ungespeichert. Deine Karriere wird vorher gespeichert und geschlossen. 1 und 2 Minuten brauchen unser BakkesMod-Plugin (sonst 5).", "Starts a short Kick Off match (Bo1) in Rocket League with this preset right away, saved or not. Your career is saved and closed first. 1 and 2 minutes need our BakkesMod plugin (else 5).")
+                : L("Startet sofort ein kurzes Kick-Off-Match (Bo1) in Rocket League mit diesem Preset, auch ungespeichert. 1 und 2 Minuten brauchen unser BakkesMod-Plugin (sonst 5).", "Starts a short Kick Off match (Bo1) in Rocket League with this preset right away, saved or not. 1 and 2 minutes need our BakkesMod plugin (else 5).")
+            )
+          ),
+          h(
+            "div",
+            { class: "bp-test-row" },
+            kit.pills({ items: sizes, value: String(test.size), key: k("size"), onSelect: (id) => ((test.size = Number(id)), ctx.ui.refresh()) }),
+            kit.select({
+              value: test.sides,
+              key: k("sides"),
+              options: [
+                { value: "opponents", label: L("Preset für die Gegner", "Preset for the opponents") },
+                { value: "mates", label: L("Preset für dein Team", "Preset for your team") },
+                { value: "both", label: L("Preset für beide Teams", "Preset for both teams") },
+              ],
+              onChange: (v) => {
+                test.sides = v;
+                ctx.ui.refresh();
+              },
+            }),
+            kit.select({
+              value: test.minutes,
+              key: k("minutes"),
+              options: [
+                { value: 1, label: L("1 Minute", "1 minute") },
+                { value: 2, label: L("2 Minuten", "2 minutes") },
+                { value: 5, label: L("5 Minuten", "5 minutes") },
+              ],
+              onChange: (v) => {
+                test.minutes = v;
+                ctx.ui.refresh();
+              },
+            }),
+            kit.button(L("Jetzt testen", "Test now"), { kind: "gold", icon: "play", key: k("test"), disabled: test.busy || !st.kickoff, onClick: () => quickTest() })
+          ),
+          test.size === 1 && test.sides === "mates" ? h("p", { class: "bp-note" }, t(L("Im 1v1 hast du keine Mitspieler: wähle Gegner oder beide.", "In 1v1 you have no team-mates: pick opponents or both."))) : null,
+        ],
+      })
+    );
+
+    // save, assign, share, delete
+    const own = !!draft.id;
+    body.append(
+      kit.card({
+        title: L("Speichern und teilen", "Save and share"),
+        chip: draft.dirty ? L("Ungespeichert", "Not saved") : L("Gespeichert", "Saved"),
+        chipKind: draft.dirty ? "warn" : "ok",
+        body: h(
+          "div",
+          { class: "bp-actions" },
+          kit.button(own ? L("Speichern", "Save") : L("Als Preset speichern", "Save as preset"), { kind: "gold", icon: "save", key: k("save"), disabled: own && !draft.dirty, onClick: () => save(false) }),
+          own ? kit.button(L("Als neues speichern", "Save as new"), { key: k("saveNew"), onClick: () => save(true) }) : null,
+          own ? kit.button(L("Zuweisen …", "Assign …"), { key: k("assign"), disabled: draft.dirty, onClick: assignDraft }) : null,
+          kit.button(L("Code kopieren", "Copy code"), { key: k("copy"), onClick: copy, title: L("Zum Teilen, z. B. auf Discord", "To share, e.g. on Discord") }),
+          draft.dirty ? kit.button(L("Änderungen verwerfen", "Discard changes"), { key: k("discard"), onClick: discard }) : null,
+          own ? kit.button(L("Löschen", "Delete"), { key: k("delete"), icon: "trash", onClick: remove }) : null
+        ),
+      })
+    );
+  }
+
+  function save(asNew) {
+    const p = draft.preset;
+    const name = String(typeof p.name === "string" ? p.name : t(p.name)).trim();
+    if (!name) {
+      ctx.ui.toast(L("Gib dem Preset zuerst einen Namen", "Give the preset a name first"), "error");
+      return;
+    }
+    p.name = name;
+    if (typeof p.note !== "string") p.note = t(p.note);
+    const id = asNew ? null : draft.id;
+    ctx.invoke("presets.save", { preset: p, id }).then(
+      (r) => {
+        draft = { id: r.id, from: r.id, preset: p, dirty: false };
+        keepDraft();
+        ctx.ui.toast(t(L("«{name}» gespeichert", "\"{name}\" saved"), { name }));
+        reload();
+      },
+      (e) => fail(e)
+    );
+  }
+
+  async function assignDraft() {
+    const target = await ctx.ui.choice({
+      title: t(L("«{name}» zuweisen", "Assign \"{name}\""), { name: nameOf(draft.preset) }),
+      options: ["all", "mates", "opponents"].map((k) => ({ label: TARGET[k], value: k, hint: TARGET_TEXT[k] })),
+    });
+    if (target) assign(target, draft.id);
+  }
+
+  function copy() {
+    ctx.invoke("presets.copy", { preset: draft.preset }).then(
+      () => ctx.ui.toast(L("Code kopiert: einfach in den Chat einfügen", "Code copied: just paste it into the chat")),
+      (e) => fail(e)
+    );
+  }
+
+  function discard() {
+    const from = draft.from;
+    draft = null;
+    keepDraft();
+    if (from && presetById(from)) {
+      startDraft(from);
+      ctx.ui.refresh();
+    } else nav.back();
+  }
+
+  async function remove() {
+    const name = nameOf(draft.preset);
+    const ok = await kit.confirm({
+      title: t(L("«{name}» löschen?", "Delete \"{name}\"?"), { name }),
+      text: L("Die Datei wird aus dem Presets-Ordner gelöscht. Wo es zugewiesen war, gelten wieder die normalen Einstellungen.", "The file is deleted from the presets folder. Where it was assigned, the normal settings apply again."),
+      yes: L("Löschen", "Delete"),
+      danger: true,
+    });
+    if (!ok) return;
+    ctx.invoke("presets.remove", { id: draft.id }).then(
+      () => {
+        draft = null;
+        keepDraft();
+        nav.back();
+        reload();
+      },
+      (e) => fail(e)
+    );
+  }
+
+  // ------------------------------------------------------------------ the quick test: the game's own Kick Off
+
+  /** two clubs that each have enough players for the size, from one region */
+  function pickClubs(setup, size) {
+    const regions = Array.isArray(setup.regions) ? setup.regions : [];
+    const ok = (c) => c && c.id !== setup.custom && !c.custom && Array.isArray(c.squad) && c.squad.length >= size;
+    for (const r of regions) {
+      const clubs = (r.clubs || []).filter(ok);
+      if (clubs.length >= 2) {
+        const a = Math.floor(Math.random() * clubs.length);
+        let b = Math.floor(Math.random() * (clubs.length - 1));
+        if (b >= a) b++;
+        return [clubs[a], clubs[b]];
+      }
+    }
+    return null;
+  }
+
+  async function quickTest() {
+    if (test.busy) return;
+    const hub = window.hub;
+    if (!hub || typeof hub.kickoffStart !== "function" || typeof hub.kickoffSetup !== "function") {
+      ctx.ui.toast(L("Diese Spielversion hat kein Kick Off", "This game version has no Kick Off"), "error");
+      return;
+    }
+    const size = test.size;
+    const sides = size === 1 && test.sides === "mates" ? "opponents" : test.sides;
+    test.busy = true;
+    ctx.ui.refresh();
+    try {
+      await load(true);
+      if (st.inCareer) {
+        const ok = await kit.confirm({
+          title: L("Karriere für den Test schliessen?", "Close your career for the test?"),
+          text: L("Kick Off läuft ausserhalb der Karriere. Sie wird jetzt gespeichert und geschlossen; danach lädst du sie wie gewohnt.", "Kick Off runs outside a career. It is saved and closed now; afterwards you load it as usual."),
+          yes: L("Speichern und testen", "Save and test"),
+        });
+        if (!ok) return;
+        await ctx.invoke("presets.saveCareer");
+        const closed = await hub.closeCareer();
+        if (!closed || closed.ok === false) throw new Error((closed && closed.error) || "closeCareer");
+        ctx.game.set("S", closed);
+      }
+      const setup = await hub.kickoffSetup({});
+      if (!setup || setup.ok === false) throw new Error((setup && setup.error) || "kickoffSetup");
+      const clubs = pickClubs(setup, size);
+      if (!clubs) throw new Error("no clubs");
+      const [home, away] = clubs;
+      const me = setup.prefs && setup.prefs.me && setup.prefs.me.name ? setup.prefs.me : null;
+      const homeIds = home.squad.slice(0, me ? size - 1 : size).map((p) => p.id);
+      const options = (withMe) => ({
+        worldId: setup.worldId || null,
+        rosterYear: setup.rosterYear,
+        home: home.id,
+        away: away.id,
+        watch: false,
+        lineups: { home: withMe ? ["me", ...homeIds] : home.squad.slice(0, size).map((p) => p.id), away: away.squad.slice(0, size).map((p) => p.id) },
+        me: withMe ? me : null,
+        control: withMe ? "me" : home.squad[0].id,
+        kits: { home: null, away: null },
+        teamSize: size,
+        bestOf: 1,
+        matchLength: (setup.matchLengths && setup.matchLengths[0]) || "FiveMinutes",
+        boost: (setup.boosts && setup.boosts[0]) || "NormalBoost",
+        difficulty: "professional",
+        botSystem: "players",
+        arena: null,
+        prefs: setup.prefs || {},
+      });
+      await ctx.invoke("presets.test", { preset: draft.preset, sides, minutes: test.minutes });
+      let r = await hub.kickoffStart(options(!!me));
+      if (me && (!r || r.ok === false)) r = await hub.kickoffStart(options(false)); // your Kick Off player did not fit: play as a pro
+      if (!r || r.ok === false) {
+        ctx.invoke("presets.untest").catch(() => {});
+        throw new Error((r && r.error) || "kickoffStart");
+      }
+      // what the game's own Kick Off screen does after its start (renderer/kickoff.js koStart)
+      ctx.game.set("S", r);
+      for (const [name, v] of [["bigList", null], ["officeOpen", false]]) {
+        try {
+          ctx.game.set(name, v);
+        } catch (e) {
+          // an older or newer game: the screen is drawn again below anyway
+        }
+      }
+      try {
+        const fx = r.career && Array.isArray(r.career.fixtures) ? r.career.fixtures[0] : null;
+        if (fx) ctx.game.set("lastPlayFixtureId", fx.id);
+      } catch (e) {
+        // as above
+      }
+      ctx.log.info(`quick test: ${size}v${size}, ${test.minutes} min, ${home.name} vs ${away.name}, preset for ${sides}`);
+      ctx.ui.close();
+      ctx.game.render();
+    } catch (e) {
+      const msg = String((e && e.message) || e || "");
+      ctx.log.warn("quick test: " + msg);
+      if (msg.startsWith("locked:")) ctx.ui.toast(L("Nicht während eines Matches", "Not during a match"), "error");
+      else ctx.ui.toast(msg && !/^(closeCareer|kickoffSetup|kickoffStart|no clubs)$/.test(msg) ? msg : t(L("Der Test konnte nicht starten", "The test could not start")), "error");
+    } finally {
+      test.busy = false;
+      // the career may have changed: read everything again
+      load(true).then(() => ctx.ui.refresh(), () => {});
+    }
+  }
+
+  // the page is drawn from the main part's state: read it again when the menu opens on it
+  ctx.events.on("settings:changed", (e) => {
+    if (e && e.owner === ctx.id && st && ctx.ui.page === TAB) reload();
+  });
+};

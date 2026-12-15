@@ -9,6 +9,15 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Bot presets** *(released in v0.2.0-beta.28; the quick test played live twice in Kick Off from the main menu; the lower ranks after that test and the quick test from inside a career not checked live yet)*
+- New page **Settings → Bot presets** (plugin Bots, 0.4.0). Assign a preset to **every bot**, **your team** or **the opponents**; a team's own preset goes before the general one, and a side without one plays by the normal bot settings, as before.
+- A preset holds everything the bots can change: **the bot** (automatic, or one of the 11 by name: Nexto, Ripple 1.1 and 1.0, GalactusV2, ChronosV2, Megabyte, Dice, SeerV6, Fury, Rain, Ducky), **the strength**, **steadiness**, **handicaps by hand** (reaction time in ms, even pauses, random freezes, random decisions), **team play** and **quick chat**.
+- **Ignore the player's strength** (one switch): on, the bot plays a fixed **rank** from Bronze I to Supersonic Legend plus a fine adjustment, and the player's rating, form, chemistry, rival and the difficulty do not count. Off, the strength comes from the career as before, plus an offset, with form, chemistry and rivals as the preset says. In ranked the MMR keeps deciding the strength; only the bot, steadiness, team play and chat apply there.
+- **Bots & ranks**: the 11 bots strongest first, with their own level (as RL Career Hub measured them, bot against bot), whether they learned team play, their playstyle, whether they are installed, and the rank each plays at. The ranks are an **estimate** (stock Nexto = Grand Champion I, Bronze I near the bottom of the bots' own handicap ladders, even steps of goal rate between). Below the weakest bot RL Career Hub builds by itself (now about Gold II; in the first live test it was clearly better than real Bronze players) the bot is built from the lower rungs of its own ladder: later reactions and inputs held most of the time. Nexto cannot go that low and is skipped there; the page says so. GalactusV2, the strongest, is about 2.7 times the goal rate of a bot at our SSL level.
+- **Quick test**: 1v1, 2v2 or 3v3, the preset for the opponents, your team or both, a length of 1, 2 or 5 minutes (1 and 2 through our BakkesMod plugin, like the career settings), and **Test now** starts a short Kick Off match (Bo1) in Rocket League right away with the preset as it is, saved or not. In a career, it is saved and closed first (Kick Off runs outside careers). The preset only counts for that one match; the work in progress stays as a draft for afterwards.
+- Built in: one preset per rank tier (Bronze to SSL, division II) and **As in the game** (RL Career Hub's own bots, without our changes). Open one to adjust it and save it as your own.
+- **Sharing**: every preset is a JSON file in `Documents\RL Career Core\bot-presets` (Open folder). Send the file, put the ones you get into the folder; or **Copy code** and **Paste a code** through the clipboard, one word that is safe in any chat. Broken or foreign files are listed, never changed.
+
 **New name: BoostHub** *(done)*
 - RL Career Core is now called **BoostHub**, with its own GitHub repository: https://github.com/imikwy/RLC_BoostHub (bugs and ideas as issues).
 - Menu, installer and shortcut show the new name, the BakkesMod plugin from its next build on. The install folder `Documents\RL Career Core`, saves and settings stay as they are; the installer replaces old shortcuts.
@@ -245,6 +254,17 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.28] – Bot presets: build your own bots and test them in a quick match (2026-12-15)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **New page Settings → Bot presets** (bots 0.4.0). Give every bot, your team or the opponents a preset: which of the 11 bots plays, how strong (the player's own strength plus an offset, or a fixed rank from Bronze I to Supersonic Legend with **Ignore the player's strength**), how steady, handicaps by hand (reaction time, pauses, freezes, randomness), team play and quick chat. Without a preset nothing changes.
+- **Bots & ranks:** the 11 bots strongest first with the rank each plays at (an estimate) and how the strongest compares with an SSL.
+- **Quick test:** 1v1, 2v2 or 3v3, 1, 2 or 5 minutes, a Kick Off match right away with the preset as it is; then save it and assign it (career settings 0.2.2 sets the short clock in Kick Off).
+- **Share presets** as files in `Documents\RL Career Core\bot-presets` or as a code through the clipboard. Built in: one preset per rank tier and one "as in the game".
 
 ---
 

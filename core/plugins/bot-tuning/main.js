@@ -28,12 +28,19 @@
  * Light bots (setting "lightBots"): on a slow PC our relay goes in front of every bot, also with every rule off, and
  * thins what reaches the bot (relay/light.py); every player keeps one bot all match, so no idle bots of a switching
  * group sit in memory. "auto" picks the level by the PC and the menu's performance mode (tuning.js lightLevel).
+ *
+ * Bot presets (presets.js, preset-store.js, the "Bot presets" page in the settings): a preset for every bot, the
+ * user's team-mates or the opponents replaces the settings above for that side: the bot (auto or one of the eleven),
+ * the strength (the player's own plus an offset, or a fixed rank that ignores the player), steadiness or handicaps set
+ * by hand, team play and quick chat. The page's quick test arms a preset for the next Kick Off match only.
  */
 
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const T = require("./tuning");
+const P = require("./presets");
+const { createStore } = require("./preset-store");
 
 const WRAPPED = ["playerStrength", "switchStrengths", "strengthOn", "formOn", "worseOn"];
 const RELAY_DIR = path.join(__dirname, "relay");
@@ -57,7 +64,7 @@ module.exports = function activate(ctx) {
       return Number.isFinite(v) ? Math.max(-10, Math.min(10, v)) : 0;
     };
     const pick = (k, list, d) => (list.includes(get(k)) ? get(k) : d);
-    return {
+    const cfg = {
       steady: on("consistent"),
       amount: pct("consistency", 100),
       nativeFirst: on("nativeFirst"),
@@ -84,7 +91,96 @@ module.exports = function activate(ctx) {
       rival: on("rival"),
       waitBots: on("waitBots"),
     };
+    // the presets of both sides for this match: a team's own first, then the one for every bot; a quick test wins
+    let sides = { mates: null, opponents: null, ids: { mates: null, opponents: null } };
+    try {
+      sides = P.resolve(assignment(), (id) => store.get(id), testNow());
+    } catch (e) {
+      warnOnce("presets", e);
+    }
+    return { ...P.withPresets(cfg, sides), presets: sides };
   }
+
+  // ---------------------------------------------------------------- bot presets
+
+  /** the presets folder: <install>\bot-presets next to plugins\ and logs\ (outside the install: our files folder) */
+  function presetsDir() {
+    try {
+      if (typeof process.resourcesPath === "string" && process.resourcesPath) {
+        const root = path.resolve(process.resourcesPath, "..", "..");
+        if (fs.existsSync(path.join(root, "core")) || fs.existsSync(path.join(root, "logs"))) return path.join(root, "bot-presets");
+      }
+    } catch (e) {
+      // our own folder below
+    }
+    try {
+      return path.join(ctx.filesDir, "bot-presets");
+    } catch (e) {
+      return null;
+    }
+  }
+  const store = createStore(presetsDir());
+
+  /** which preset each target has: { all, mates, opponents } (ids, "" = none) */
+  function assignment() {
+    const out = {};
+    for (const t of P.TARGETS) {
+      const v = ctx.settings.get(P.SETTING_OF[t]);
+      out[t] = typeof v === "string" ? v : "";
+    }
+    return out;
+  }
+
+  // the quick test: a preset for one or both sides of the next Kick Off match, armed from the page
+  const TEST_TTL = 30 * 60 * 1000;
+  let testRun = null; // { mates, opponents, until, label }
+  function testNow() {
+    if (!testRun) return null;
+    if (Date.now() > testRun.until) {
+      testRun = null;
+      return null;
+    }
+    const s = ctx.game.state();
+    return s && s.kickoff ? testRun : null;
+  }
+  // the quick test's length: its Kick Off match carries the minutes; the career settings plugin sets Rocket League's
+  // clock from it (a 5-minute match whose clock our BakkesMod plugin shortens). Outermost, before the core announces
+  // the match.
+  if (ctx.hooks.has("main:playMatch")) {
+    ctx.hooks.around(
+      "main:playMatch",
+      (next, fixtureId, ...rest) => {
+        const run = testNow();
+        if (run && run.minutes) {
+          try {
+            const s = ctx.game.state();
+            const fx = (s && Array.isArray(s.fixtures) ? s.fixtures : []).find((f) => f && f.id === fixtureId);
+            if (fx && fx.kickoff) fx.rlcMinutes = run.minutes;
+          } catch (e) {
+            warnOnce("test length", e);
+          }
+        }
+        return next(fixtureId, ...rest);
+      },
+      { priority: 2000, anyCareer: true }
+    );
+  }
+  // one match only: the test is gone at the start of the match after its own (the game reports a Kick Off match as
+  // finished once Rocket League has it, long before it is played, so "finished" cannot end it), or when the career
+  // comes back, or after TEST_TTL
+  ctx.events.on("game:match-starting", () => {
+    if (!testRun) return;
+    if (testRun.started) {
+      log.info(`quick test over (${testRun.label})`);
+      testRun = null;
+    } else if (testNow()) testRun.started = true;
+  });
+  ctx.events.on("game:career-loaded", (e) => {
+    if (testRun && e && e.state && !e.state.kickoff) {
+      log.info(`quick test over: career loaded (${testRun.label})`);
+      testRun = null;
+    }
+  });
 
   /** the light-bots level for the setting: "auto" by this PC and the menu's performance mode */
   function lightNow(setting) {
@@ -210,24 +306,46 @@ module.exports = function activate(ctx) {
       rating: mate ? cfg.mates : team === 1 ? cfg.opponents : 0,
       form: 0,
       note: "",
+      fixed: null, // a bot-scale rating that replaces the game's (a preset that ignores the player's strength)
+      cap: null, // the highest bot-scale rating (Nexto chosen by a preset: above its own level the game plays Ripple)
+      bot: "auto", // a bot chosen by a preset
+      teamOnly: mate && cfg.teamBots,
+      manual: null, // handicaps set by hand (presets.js manualStrength)
+      preset: "",
     };
+    let dayForm = cfg.dayForm;
+    let chemOn = cfg.chem;
+    let rivalOn = cfg.rival;
+    // a preset for this side (the user's team is team 0, the other team 1)
+    const preset = team === 0 ? cfg.presets && cfg.presets.mates : team === 1 ? cfg.presets && cfg.presets.opponents : null;
+    if (preset) {
+      const pp = P.planOf(preset, { mate, ranked: !!(fx && fx.rlcRanked), scale: scaleNow() });
+      Object.assign(out, { s: pp.s, rating: pp.rating, fixed: pp.fixed, bot: pp.bot, teamOnly: pp.teamOnly, manual: pp.manual });
+      if (pp.bot === "nexto") out.cap = T.NEXTO_NATIVE;
+      dayForm = pp.form;
+      chemOn = pp.chemistry;
+      rivalOn = pp.rival;
+      const id = cfg.presets.ids[team === 0 ? "mates" : "opponents"];
+      const nm = typeof preset.name === "string" ? preset.name : preset.name.en || preset.name.de;
+      out.preset = `preset "${nm || id}"${id === "test" ? " (test)" : ""}`;
+    }
     // the form of the day: once per match and player (the same at every kickoff and in every game of the series);
     // a ranked match of the ranked plugin brings its own form
-    if (cfg.dayForm !== "off" && fx && !fx.rlcRanked && !(state && player.id === state.userPlayerId)) {
+    if (dayForm !== "off" && fx && !fx.rlcRanked && !(state && player.id === state.userPlayerId)) {
       const c = ctx.career.peekCondition(player);
-      out.form = T.dayForm(`${fx.id}:${player.id}`, { mind: c.mind, fatigue: c.fatigue }, cfg.dayForm);
+      out.form = T.dayForm(`${fx.id}:${player.id}`, { mind: c.mind, fatigue: c.fatigue }, dayForm);
     }
     const career = state && !state.kickoff && ctx.career.isPlayer(state);
     const user = career ? ctx.career.player() : null;
     if (user && player.id !== user.id) {
-      if (mate && cfg.chem) {
+      if (mate && chemOn) {
         const chem = chemWith(user.id, player.id);
         const c = ctx.career.peekCondition(player);
         const eff = T.mateEffect({ chem, mind: c.mind, fatigue: c.fatigue }, cfg.chemAmount);
         out.s = clamp01(out.s + eff.steady);
         out.rating += eff.rating;
         out.note = `chem ${chem > 0 ? "+" : ""}${chem}`;
-      } else if (team === 1 && cfg.rival) {
+      } else if (team === 1 && rivalOn) {
         const rivals = opponentsOf(state, player, fx).filter((id) => rivalOf(user.id, id));
         if (rivals.length) {
           out.s = 1;
@@ -245,9 +363,11 @@ module.exports = function activate(ctx) {
 
   /** `main`: the strength the bot plays (its hold, if any, goes to our relay); form / worse keep only what is random */
   function steadied(strength, ladder, pb, main = false) {
-    if (!current || !strength || !(current.s > 0)) return strength;
+    if (!current || !strength || !(current.s > 0 || current.manual)) return strength;
     try {
-      const out = T.steady(strength, ladder, current.s, { pooled: pooledSlope(pb) });
+      // handicaps set by hand (a preset): the same for the strength and its form / worse, so the bot plays just that
+      const kind = (ladder && ladder.kind === "ripple") || strength.blend != null || strength.temperature != null ? "ripple" : "pack";
+      const out = current.manual ? P.manualStrength(strength, current.manual, kind) : T.steady(strength, ladder, current.s, { pooled: pooledSlope(pb) });
       if (out && out.hold > 0) {
         if (main && current.relay && current.hold == null) current.hold = out.hold;
         else if (main && !current.relay) {
@@ -289,15 +409,52 @@ module.exports = function activate(ctx) {
    */
   function chooseBot(entry, args, pb) {
     const cfg = current.cfg;
-    const teamOnly = current.mate && cfg.teamBots;
-    if (!cfg.nativeFirst && !teamOnly) return entry;
+    const teamOnly = !!current.teamOnly;
+    const forced = current.bot && current.bot !== "auto" ? current.bot : null;
     const rating = Number(args[1]);
     if (!Number.isFinite(rating)) return entry;
     const data = typeof pb.load === "function" ? pb.load() : null;
     const ladders = data && data.ladders;
     const bots = (ladders && ladders.bots) || {};
     const ready = fromMain("botReady");
-    const candidates = [{ id: "nexto", native: T.NEXTO_NATIVE }];
+    // a preset's rank below the weakest the game builds (its floor, rating 40): the bot is built from its own
+    // ladder's lower rungs (measured down to rating -70); Nexto has none, so it is left out there
+    const floor = ladders && Number.isFinite(Number(ladders.floor)) ? Number(ladders.floor) : 40;
+    const low = current.fixed != null && rating < floor;
+    if (!cfg.nativeFirst && !teamOnly && !forced && !low) return entry;
+    const strengthOn = original(pb, "strengthOn");
+    const formOn = original(pb, "formOn");
+    const worseOn = original(pb, "worseOn");
+    const build = (id, ladder) =>
+      low
+        ? ((s) => ({ id, ladder, strength: s, form: s, worse: s }))(strengthOn(ladder, rating, P.DEEP_FLOOR, ladders.scale))
+        : { id, ladder, strength: strengthOn(ladder, rating, ladders.floor, ladders.scale), form: formOn(ladder, rating, data), worse: worseOn(ladder, rating, data) };
+    const bottom = (ladder) => {
+      const r = ladder && Array.isArray(ladder.rungs) ? ladder.rungs[ladder.rungs.length - 1] : null;
+      return r && Number.isFinite(r.rating) ? r.rating : floor;
+    };
+    // the bot a preset asks for: always that one (also above or below its own level), if it is installed
+    if (forced === "nexto") {
+      current.pick = low ? "Nexto (preset, at its weakest)" : "Nexto (preset)";
+      return null; // main.js then plays Nexto (the rating is capped at its level, see engine:botRating)
+    }
+    if (forced) {
+      const ladder = bots[forced];
+      let ok = false;
+      try {
+        ok = !!ladder && typeof ready === "function" && !!ready(ladder);
+      } catch (e) {
+        ok = false;
+      }
+      if (ok) {
+        current.pick = `${labelOf(ladder) || forced} (preset${low ? ", below the game's floor" : ""})`;
+        if (entry && entry.id === forced && !low) return entry;
+        return build(forced, ladder);
+      }
+      current.note = `${current.note ? current.note + ", " : ""}preset bot ${forced} not installed`;
+      if (!cfg.nativeFirst && !teamOnly && !low) return entry;
+    }
+    const candidates = low ? [] : [{ id: "nexto", native: T.NEXTO_NATIVE }];
     for (const [id, ladder] of Object.entries(bots)) {
       const native = T.nativeLevel(ladder);
       let ok = false;
@@ -306,7 +463,8 @@ module.exports = function activate(ctx) {
       } catch (e) {
         ok = false;
       }
-      if (ok && native != null) candidates.push({ id, native });
+      // below the floor: only bots whose ladder reaches that low
+      if (ok && native != null && (!low || bottom(ladder) <= rating + 1)) candidates.push({ id, native });
     }
     let own = entry ? entry.id : null;
     // a team-mate whose own bot did not learn team play: a team-trained bot of the same playstyle, where there is one
@@ -314,8 +472,8 @@ module.exports = function activate(ctx) {
       const family = (pb.switchGroup(own) || []).filter((id) => T.TEAM_TRAINED.includes(id) && candidates.some((c) => c.id === id));
       if (family.length) own = family[0];
     }
-    const id = T.pickNative(rating, candidates, { own, nativeFirst: cfg.nativeFirst, teamOnly });
-    if (!id || (entry && id === entry.id)) return entry;
+    const id = T.pickNative(rating, candidates, { own, nativeFirst: cfg.nativeFirst || low, teamOnly });
+    if (!id || (entry && id === entry.id && !low)) return entry;
     if (id === "nexto") {
       // main.js plays Nexto only up to its own level; above that its fallback is Ripple 1.1 anyway
       if (rating > T.NEXTO_NATIVE) return entry;
@@ -324,17 +482,10 @@ module.exports = function activate(ctx) {
     }
     const ladder = bots[id];
     if (!ladder || (typeof pb.reaches === "function" && !pb.reaches(ladder, rating))) return entry;
-    const strengthOn = original(pb, "strengthOn");
-    const formOn = original(pb, "formOn");
-    const worseOn = original(pb, "worseOn");
-    current.pick = `${labelOf(ladder) || id} (${entry ? `instead of ${labelOf(entry.ladder) || entry.id}` : "native first"})`;
-    return {
-      id,
-      ladder,
-      strength: strengthOn(ladder, rating, ladders.floor, ladders.scale),
-      form: formOn(ladder, rating, data),
-      worse: worseOn(ladder, rating, data),
-    };
+    current.pick = low
+      ? `${labelOf(ladder) || id} (below the game's floor)`
+      : `${labelOf(ladder) || id} (${entry ? `instead of ${labelOf(entry.ladder) || entry.id}` : "native first"})`;
+    return build(id, ladder);
   }
 
   const transforms = {
@@ -417,7 +568,7 @@ module.exports = function activate(ctx) {
     const chat = cfg.chatAmount !== "off";
     // the spec is per toml, and Nexto's toml is shared by every car at the same strength (either team): whatever one
     // of them needs, the relay works out at run time which car is whose
-    return teamRules || r.teamwork || chat || p.s > 0 || cfg.light !== "off" || !!readyBox(cfg);
+    return teamRules || r.teamwork || chat || p.s > 0 || !!p.manual || cfg.light !== "off" || !!readyBox(cfg);
   }
 
   /** our BakkesMod plugin's link folder, for the bot's "started" / "loaded" lines (the first kickoff waits for them); null: off or no plugin */
@@ -494,10 +645,12 @@ module.exports = function activate(ctx) {
   let last = [];
   function record(p, slot) {
     if (!p) return;
-    const changed = p.rating || p.form || p.pick || p.relayed || p.changes.some((c) => c.includes("->"));
+    const changed = p.rating || p.form || p.pick || p.relayed || p.preset || p.changes.some((c) => c.includes("->"));
     if (!changed) return;
     const parts = [];
+    if (p.preset) parts.push(p.preset);
     if (p.note) parts.push(p.note);
+    if (p.fixed != null) parts.push(`fixed ${p.fixed}`);
     if (p.form) parts.push(`form ${p.form > 0 ? "+" : ""}${p.form.toFixed(2)}${T.formWord(p.form) ? ` (${T.formWord(p.form)})` : ""}`);
     if (p.pick) parts.push(p.pick);
     if (p.rating) parts.push(`${p.rating > 0 ? "+" : ""}${p.rating} pts`);
@@ -542,10 +695,14 @@ module.exports = function activate(ctx) {
   if (onBotScale) {
     ctx.hooks.around("engine:botRating", (next, ...args) => {
       const r = next(...args);
-      if (!current || (!current.rating && !current.form) || current.rated || !Number.isFinite(r)) return r;
+      if (!current || current.rated || !Number.isFinite(r)) return r;
+      if (!current.rating && !current.form && current.fixed == null && current.cap == null) return r;
       current.rated = true; // once per bot
-      let out = r + (current.rating || 0);
-      if (current.form) out = T.withForm(out, current.form, scaleNow());
+      // a preset that ignores the player's strength: its rank's rating, whatever the player, his form and the
+      // difficulty make (and no form on top: the bot plays only by the preset)
+      let out = current.fixed != null ? current.fixed : r + (current.rating || 0);
+      if (current.form && current.fixed == null) out = T.withForm(out, current.form, scaleNow());
+      if (current.cap != null) out = Math.min(out, current.cap);
       return Math.round(out * 1000) / 1000;
     });
   }
@@ -568,7 +725,9 @@ module.exports = function activate(ctx) {
       // one bot per player: the player's own bot all match, not a new one of its group at every kickoff
       let diff = difficulty;
       // light bots too: the idle bots of a switching group would each sit in memory all match
-      if ((cfg.oneBot || cfg.light !== "off") && diff && typeof diff === "object" && diff.botSystem === "switching") diff = { ...diff, botSystem: "players" };
+      if ((cfg.oneBot || cfg.light !== "off" || p.bot !== "auto") && diff && typeof diff === "object" && diff.botSystem === "switching") diff = { ...diff, botSystem: "players" };
+      // a bot chosen by a preset: the "classic" system plays only Nexto or Ripple, the player system any of them
+      if (p.bot !== "auto" && diff && typeof diff === "object" && diff.botSystem === "classic") diff = { ...diff, botSystem: "players" };
       const outer = current;
       current = { ...p, slot, cfg, changes: [], hold: null, relay: wantsRelay(cfg, p) && !!pythonExe() && fs.existsSync(RELAY_SCRIPT) };
       const mine = current;
@@ -600,8 +759,15 @@ module.exports = function activate(ctx) {
   if (ctx.hooks.has("main:strengthForRating")) {
     ctx.hooks.around("main:strengthForRating", (next, ...args) => {
       const r = next(...args);
-      if (!current || !(current.s > 0)) return r;
+      if (!current || !(current.s > 0 || current.manual)) return r;
       try {
+        if (current.manual) {
+          // handicaps set by hand: Nexto's pauses go to our relay (it has no hesitating of its own)
+          const { hold, ...out } = P.manualStrength(r, current.manual, "nexto");
+          if (hold > 0 && current.relay && current.hold == null) current.hold = hold;
+          noteChange("Nexto", r, out);
+          return out;
+        }
         const out = T.steadyNexto(r, current.s);
         noteChange("Nexto", r, out);
         return out;
@@ -616,9 +782,11 @@ module.exports = function activate(ctx) {
   if (ctx.hooks.has("main:rippleStrengthForRating")) {
     ctx.hooks.around("main:rippleStrengthForRating", (next, ...args) => {
       const r = next(...args);
-      if (!current || !(current.s > 0) || !r || r.stock) return r;
+      if (!current || !(current.s > 0 || current.manual) || !r) return r;
+      if (r.stock && !current.manual) return r;
       try {
-        const out = T.steady(r, null, current.s);
+        const out = current.manual ? P.manualStrength(r, current.manual, "ripple") : T.steady(r, null, current.s);
+        if (current.manual && out.hold > 0 && current.relay && current.hold == null) current.hold = out.hold;
         noteChange("Ripple", r, out);
         return out;
       } catch (e) {
@@ -675,6 +843,141 @@ module.exports = function activate(ctx) {
     }
     return { show: cfg.chem, chemOn: cfg.chem, steadyOn: cfg.steady, mates, rival };
   });
+
+  // ---------------------------------------------------------------- the bot presets page
+
+  const nameOf = (p) => (p && (typeof p.name === "string" ? p.name : p.name.en || p.name.de)) || "";
+
+  /** the eleven bots as the game has them now (installed, own level, estimated rank, playstyle) */
+  function botsNow() {
+    const pb = playerBots();
+    let data = null;
+    try {
+      data = pb && typeof pb.load === "function" ? pb.load() : null;
+    } catch (e) {
+      data = null;
+    }
+    const ladders = (data && data.ladders && data.ladders.bots) || null;
+    const botReady = fromMain("botReady");
+    const ready = (id) => {
+      if (id === "nexto") return true; // part of the game itself
+      const l = ladders && ladders[id];
+      if (!l) return false;
+      return typeof botReady === "function" ? !!botReady(l) : null;
+    };
+    const styles = data && data.assignments && data.assignments.playstyles;
+    const names = (data && data.assignments && data.assignments.playstyleNames) || {};
+    const scale = scaleNow();
+    const list = P.catalogue({ ladders, ready, styles, scale }).map((b) => (b.style ? { ...b, style: { ...b.style, name: names[b.style.main] || b.style.main } } : b));
+    return { list, best: P.bestVsSsl(list, scale), live: !!ladders };
+  }
+
+  /** everything the page draws: presets, assignment, bots, ranks, the saved draft */
+  ctx.actions.register("presets.state", () => {
+    const s = ctx.game.state();
+    const scale = scaleNow();
+    let own = [];
+    try {
+      own = store.list();
+    } catch (e) {
+      warnOnce("presets list", e);
+    }
+    const d = ctx.data.load();
+    const kickoff = fromMain("KICK_OFF_READY");
+    return {
+      folder: store.dir,
+      builtin: P.BUILTIN.map((b) => ({ id: b.id, preset: b.preset, builtin: true })),
+      own,
+      assign: assignment(),
+      bots: botsNow(),
+      ranks: P.RANKS.map((r) => ({ id: r.id, tier: r.tier, n: r.n, name: r.name, icon: r.icon, rating: P.ratingOfRank(r.id, scale) })),
+      draft: d.draft && typeof d.draft === "object" ? { id: d.draft.id || null, preset: P.clean(d.draft.preset) } : null,
+      test: testRun ? { label: testRun.label } : null,
+      inCareer: !!(s && !s.kickoff),
+      kickoff: kickoff !== false,
+    };
+  });
+
+  /** the window's work in progress, kept across menu visits and the quick test's match */
+  ctx.actions.register("presets.draft", (p) => {
+    const d = ctx.data.load();
+    d.draft = p && p.preset ? { id: typeof p.id === "string" ? p.id : null, preset: P.clean(p.preset) } : null;
+    ctx.data.save();
+    return true;
+  });
+
+  ctx.actions.register("presets.save", (p) => {
+    const preset = P.clean(p && p.preset);
+    if (!nameOf(preset)) throw new Error("name");
+    const id = store.save(preset, p && p.id);
+    log.info(`preset saved: ${id} (${P.describe(preset, scaleNow())})`);
+    return { id };
+  });
+
+  ctx.actions.register("presets.remove", (p) => {
+    const id = p && p.id;
+    if (!store.remove(id)) return { ok: false };
+    for (const t of P.TARGETS) if (ctx.settings.get(P.SETTING_OF[t]) === id) ctx.settings.set(P.SETTING_OF[t], "");
+    log.info(`preset deleted: ${id}`);
+    return { ok: true };
+  });
+
+  ctx.actions.register("presets.assign", (p) => {
+    const target = p && p.target;
+    if (!P.TARGETS.includes(target)) throw new Error("target");
+    const id = p && typeof p.id === "string" ? p.id : "";
+    if (id && !store.get(id)) throw new Error("unknown preset");
+    ctx.settings.set(P.SETTING_OF[target], id);
+    log.info(`preset for ${target}: ${id || "none"}`);
+    return { assign: assignment() };
+  });
+
+  ctx.actions.register("presets.openFolder", () => {
+    if (!store.ensure()) throw new Error("no folder");
+    require("electron").shell.openPath(store.dir);
+    return true;
+  });
+
+  /** share: the preset as a short code on the clipboard (for Discord and the like) */
+  ctx.actions.register("presets.copy", (p) => {
+    const code = P.encode(P.clean(p && p.preset));
+    require("electron").clipboard.writeText(code);
+    return { length: code.length };
+  });
+
+  /** the code (or a preset file's JSON) on the clipboard becomes a preset in the folder */
+  ctx.actions.register("presets.paste", () => {
+    const preset = P.decode(require("electron").clipboard.readText());
+    if (!preset) return { ok: false };
+    if (!nameOf(preset)) preset.name = "Preset";
+    if (typeof preset.name !== "string") preset.name = nameOf(preset);
+    const id = store.save(preset);
+    log.info(`preset pasted: ${id}`);
+    return { ok: true, id, name: preset.name };
+  });
+
+  /** the quick test: this preset for the chosen side(s) of the next Kick Off match (the window starts it) */
+  ctx.actions.register("presets.test", (p) => {
+    const preset = P.clean(p && p.preset);
+    const sides = p && ["mates", "opponents", "both"].includes(p.sides) ? p.sides : "opponents";
+    const minutes = [1, 2, 3, 4, 5].includes(Number(p && p.minutes)) ? Number(p.minutes) : 2;
+    testRun = {
+      minutes: minutes < 5 ? minutes : 0,
+      mates: sides !== "opponents" ? preset : null,
+      opponents: sides !== "mates" ? preset : null,
+      until: Date.now() + TEST_TTL,
+      label: `${nameOf(preset) || "draft"} for ${sides}, ${minutes} min: ${P.describe(preset, scaleNow())}`,
+    };
+    log.info(`quick test armed: ${testRun.label}`);
+    return { ok: true };
+  });
+  ctx.actions.register("presets.untest", () => {
+    testRun = null;
+    return true;
+  });
+
+  /** before the quick test closes a career: the game writes it first */
+  ctx.actions.register("presets.saveCareer", () => ({ ok: ctx.game.save() }));
 
   // for debugging: what the last match's bots were changed to
   ctx.actions.register("last", () => last.slice(), { duringMatch: true });

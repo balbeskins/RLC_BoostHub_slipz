@@ -150,6 +150,11 @@ test("career settings: ranked and tournaments can have their own length", () => 
   // Kick Off (its own state): the game's own clock
   f.emit("game:match-starting", { state: { kickoff: {}, fixtures: [] }, args: [1] });
   assert.equal(f.sent.at(-1).seconds, 0);
+  // a Kick Off match with a short length of its own (the bot presets' quick test): that clock
+  f.emit("game:match-starting", { state: { kickoff: {}, fixtures: [{ id: 2, kickoff: true, rlcMinutes: 2 }] }, args: [2] });
+  assert.deepEqual(f.sent.at(-1), { cmd: "match-length", seconds: 120, match: 2 });
+  f.emit("game:match-starting", { state: { kickoff: {}, fixtures: [{ id: 3, kickoff: true }] }, args: [3] });
+  assert.equal(f.sent.at(-1).seconds, 0, "and the next Kick Off has the game's own clock again");
 });
 
 test("career settings: the manifest's choices are the hub's", () => {

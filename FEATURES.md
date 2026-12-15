@@ -294,6 +294,12 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - ✅ **Quick chat in Rocket League's chat:** "I got it!", "Nice shot!" … under the bot's name in the chat feed, team-mates' calls with [TEAM] (through our BakkesMod plugin; RLBot's text as a setting).
   - Everything adjustable on its own, teammate and opponent strength separately.
   - 🛠️ **Light bots for slow PCs:** Light (same strength, one thread per bot, the newest game state instead of a backlog, fewer ball predictions) or Lightest (the game 60 times a second, about half the work); Automatic picks by the PC and the menu's performance mode.
+- 🛠️ **Bot presets.** A new page under Settings → **Bot presets**: one preset for every bot, one for your team, one for the opponents (a team's own goes first; none = the normal bot settings).
+  - Each preset sets everything the bots can change: the bot (automatic or one of the 11 by name), the strength, steadiness, handicaps by hand (reaction time, even pauses, random freezes, random decisions), team play (no bumping, leaving the ball, boost discipline, centring, bots among themselves) and quick chat.
+  - **Ignore the player's strength**: one switch. On, the bot plays a fixed rank (Bronze I to Supersonic Legend, plus a fine adjustment) whatever the player's rating, form, chemistry and difficulty. Off, the career's strength counts as before, plus an offset. Ranked keeps its MMR strength.
+  - **Bots & ranks**: the 11 bots strongest first with their own level and the rank each plays at (an estimate), and how far the strongest (GalactusV2) is above a Supersonic Legend.
+  - **Quick test**: a Kick Off match 1v1, 2v2 or 3v3 (Bo1) with the preset as it is, saved or not; then save it and assign it. Built in: one preset per rank tier and one "as in the game".
+  - **Sharing**: every preset is a file in `Documents\RL Career Core\bot-presets` (send it, drop the ones you get in), or a short code through the clipboard (Copy code / Paste a code).
 - ✅ **Mates by team chemistry.** With good chemistry your teammate bots play cleaner and sharper with you, with bad chemistry sloppier. Against your rival, the opponent gives everything.
 - ✅ **Rocket League stays open** after series and training; the next match starts in the already open game, and the game comes to the front for the next drill. The drill's loading screen is in the BoostHub look.
   - a match of another team size (a 1v1 or 2v2 ranked game after a 3v3 series) restarts Rocket League first, so it never loads into the old lobby.

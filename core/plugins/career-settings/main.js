@@ -136,8 +136,15 @@ module.exports = function activate(ctx) {
   /** before a match and before each game of a series: the fixture's length, and the clock for the plugin */
   function lengthFor(state, fixtureId) {
     if (!isCareer(state)) {
-      if (lastClock !== 0) sendClock(0, fixtureId); // Kick Off and the rest: the game's own clock
-      lastClock = 0;
+      // Kick Off and the rest: the game's own clock, unless the match was given a short length of its own (the bot
+      // presets' quick test sets fx.rlcMinutes on its Kick Off match)
+      const id = Number(fixtureId);
+      const fx = state && Array.isArray(state.fixtures) ? state.fixtures.find((f) => f && f.id === id) : null;
+      const own = fx ? Number(fx.rlcMinutes) : 0;
+      const seconds = MINUTES.includes(own) && own < 5 ? own * 60 : 0;
+      if (seconds !== lastClock || seconds > 0) sendClock(seconds, Number.isFinite(id) ? id : fixtureId);
+      lastClock = seconds;
+      if (seconds > 0) log.info(`match length for Kick Off fixture ${id}: ${own} min`);
       return;
     }
     const id = Number(fixtureId);

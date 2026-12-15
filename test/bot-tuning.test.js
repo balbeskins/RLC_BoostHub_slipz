@@ -359,13 +359,13 @@ test("bot-tuning: the manifest is valid", () => {
   const { errors } = validateManifest(raw);
   assert.deepEqual(errors, []);
   assert.equal(raw.defaultEnabled, true);
-  const texts = JSON.stringify(raw) + fs.readFileSync(path.join(PLUGIN, "ui.js"), "utf8") + fs.readFileSync(path.join(PLUGIN, "relay", "chat.py"), "utf8");
+  const texts = JSON.stringify(raw) + fs.readFileSync(path.join(PLUGIN, "ui.js"), "utf8") + fs.readFileSync(path.join(PLUGIN, "presets-ui.js"), "utf8") + fs.readFileSync(path.join(PLUGIN, "relay", "chat.py"), "utf8");
   assert.ok(!texts.includes("ß"), "Swiss spelling");
   for (const s of raw.settings) {
     assert.ok(s.label && s.label.de && s.label.en, `${s.key}: label in both languages`);
     assert.ok(s.section && s.section.de && s.section.en, `${s.key}: section in both languages`);
   }
-  assert.ok(raw.features.length >= 5 && raw.features.length <= 9);
+  assert.ok(raw.features.length >= 5 && raw.features.length <= 10);
   for (const f of raw.features) assert.ok(f.de && f.en);
 });
 
