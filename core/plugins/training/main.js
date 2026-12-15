@@ -13,7 +13,8 @@ const M = require("./model");
  *     play and the touches of the ball ("freeplay" in status.json). Every 5 minutes with the ball becomes a little XP
  *     (ctx.career.train, so the coach, condition and burnout count), a little load (ctx.career.nudge), and a line
  *     in the game ("training" / "training-toast" commands). Free play and Heatseeker share one limit a day.
- *   - Heatseeker against a bot: Rocket League's own Heatseeker mode, you against a Psyonix bot or the hub's Nexto,
+ *   - Heatseeker against a bot: Rocket League's own Heatseeker mode, you against Rocket League's own Psyonix bot
+ *     (Rookie, Pro, All-Star),
  *     started through the hub's RLBot (heatseeker/heatseeker.py). Graded by the score; a win opens the next bot.
  *   - the club's weekly drill (the game's own): every result goes into a record book, a personal best or a new map
  *     gives a little more (the "training" modifier while the game's applyDrillSession runs), and good grades open
@@ -317,16 +318,10 @@ module.exports = function activate(ctx) {
     });
   }
 
-  /** the bot of a level: a Psyonix bot, or the hub's Nexto (its own generated bot file; Psyonix All-Star without it) */
+  /** the bot of a level: one of Rocket League's own Psyonix bots (they know Heatseeker) */
   function botFor(level) {
     const l = M.HEAT_LEVELS[level] || M.HEAT_LEVELS.easy;
-    if (l.bot === "nexto") {
-      const fn = mainGet("nextoTomlFor");
-      const toml = typeof fn === "function" ? safe("nexto bot", () => fn(0.6), null) : null;
-      if (toml && fs.existsSync(toml)) return { type: "rlbot", botToml: String(toml).replace(/\\/g, "/"), name: "Nexto" };
-      return { type: "psyonix", skill: "AllStar", name: "Nexto" };
-    }
-    return { type: "psyonix", skill: l.skill };
+    return { type: "psyonix", skill: l.skill, name: `${l.name} Bot` };
   }
 
   /** RLBot launches: a Heatseeker match ("heatseeker", watched to the end) or free play ("freeplay", ends once up) */
@@ -372,7 +367,7 @@ module.exports = function activate(ctx) {
       heat.error = "start";
     });
     child.on("exit", (code) => safe(`${mode} result`, () => heatOver(code)));
-    log.info(mode === "heatseeker" ? `heatseeker: ${level} against ${spec.bot.type === "rlbot" ? spec.bot.name : `Psyonix ${spec.bot.skill}`}` : "free play: starting");
+    log.info(mode === "heatseeker" ? `heatseeker: ${level} against the Psyonix ${spec.bot.skill} bot` : "free play: starting");
     push(mode === "heatseeker" ? "heat" : "freeplay", { stage: "starting", level });
     return { ok: true };
   }
@@ -449,7 +444,7 @@ module.exports = function activate(ctx) {
     note(d, { date: state.currentDate, kind: "heat", level, for: gf, against: ga, grade, xp: g.got, pb: r.pb });
     if (u && gf > ga && r.record.wins === 1) ctx.career.remember({ type: "training.heat-first-win", text: `${u.name} beat the ${level} bot at Heatseeker ${gf}-${ga}`, players: [u.id], data: { level, for: gf, against: ga } });
     const l = lang();
-    const bot = level === "hard" ? "Nexto" : level === "medium" ? "All-Star" : "Pro";
+    const bot = `${(M.HEAT_LEVELS[level] || M.HEAT_LEVELS.easy).name}-Bot`;
     ctx.career.mail(
       {
         title: l === "de" ? `Training: Heatseeker gegen ${bot}, ${gf}:${ga} (Note ${grade})` : `Training: Heatseeker against ${bot}, ${gf}-${ga} (grade ${grade})`,
@@ -457,7 +452,7 @@ module.exports = function activate(ctx) {
           (l === "de" ? `+${g.got} XP` : `+${g.got} XP`) +
           (g.capped ? (l === "de" ? " (Tageslimit erreicht)" : " (daily limit reached)") : "") +
           (r.pb ? (l === "de" ? "\nNeuer Bestwert auf dieser Stufe." : "\nA new best on this level.") : "") +
-          (opened ? (l === "de" ? `\nNeue Stufe offen: ${opened === "hard" ? "Nexto" : "All-Star"}.` : `\nNew level open: ${opened === "hard" ? "Nexto" : "All-Star"}.`) : ""),
+          (opened ? (l === "de" ? `\nNeuer Gegner offen: ${M.HEAT_LEVELS[opened].name}-Bot.` : `\nNew opponent open: the ${M.HEAT_LEVELS[opened].name} bot.`) : ""),
       },
       state
     );
@@ -682,12 +677,14 @@ module.exports = function activate(ctx) {
       freeplay: { ...fpView, blockMs: M.RULES.blockMs, blockTouches: M.RULES.blockTouches, on: setting("freeplay") !== false },
       goals,
       goalXp: Math.round(M.GOAL_XP * scale()),
-      heat: Object.fromEntries(M.HEAT_ORDER.map((l) => [l, { ...(d.heat[l] || { played: 0, wins: 0, draws: 0, losses: 0 }), open: M.heatOpen(d.heat)[l] }])),
+      heat: Object.fromEntries(M.HEAT_ORDER.map((l) => [l, { ...(d.heat[l] || { played: 0, wins: 0, draws: 0, losses: 0 }), open: M.heatOpen(d.heat)[l], maxXp: M.heatXp("A", l, scale()) }])),
+      blockXp: Math.round(M.RULES.blockXp * scale()),
       launching: heat.child ? { mode: heat.mode, level: heat.level, live: heat.live } : null,
       records,
       unlock: setting("unlock") !== false && next ? { next, points: d.unlock.points, of: M.RULES.unlockAt } : null,
       last: d.last,
       totals: d.totals,
+      recent: d.log.slice(0, 6),
     };
   });
 

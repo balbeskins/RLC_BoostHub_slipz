@@ -12,8 +12,8 @@
       "en": "Free play counts: a little XP every 5 minutes with the ball, up to 30 minutes a day"
     },
     {
-      "de": "Heatseeker gegen einen Bot (Pro, All-Star, Nexto): jeder Sieg öffnet den nächsten",
-      "en": "Heatseeker against a bot (Pro, All-Star, Nexto): every win opens the next one"
+      "de": "Heatseeker gegen die Bots von Rocket League (Rookie, Pro, All-Star): jeder Sieg öffnet den nächsten",
+      "en": "Heatseeker against Rocket League's own bots (Rookie, Pro, All-Star): every win opens the next one"
     },
     {
       "de": "Rekordbuch für den Drill der Woche: Bestzeit, letzte Läufe, ein Bestwert bringt mehr",
@@ -24,8 +24,8 @@
       "en": "Unlock drills by playing; buying is only a cheap shortcut"
     },
     {
-      "de": "Alles auf der Trainingsseite des Spiels: zwei neue Karten, Rekorde auf den Drill-Karten, Wochenziele unter dem XP-Balken",
-      "en": "All on the game's Training page: two new cards, records on the drill cards, weekly goals under the XP bar"
+      "de": "Alles auf der Trainingsseite des Spiels: Tabs für Drill der Woche, Freeplay und Heatseeker",
+      "en": "All on the game's Training page: tabs for the drill of the week, free play and Heatseeker"
     }
   ],
   "author": "BoostHub",

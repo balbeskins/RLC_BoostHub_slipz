@@ -1,28 +1,96 @@
-/* Training (BoostHub): our parts on the game's own Training screen (ui.js). */
+/* Training (BoostHub): our parts on the game's own Training screen (ui.js), in the career look (career-ui skin.css):
+   dark cards with a soft gradient, a thin light border, gold #e5b453 for what is on and what to press. */
 
-/* the row takes our two cards beside the game's: as many columns as cards */
-.ftr-cards.rtr-row { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.rtr-main { --rtr-gold: #e5b453; --rtr-gold-2: #f2cf83; --rtr-text: #f3f3f5; --rtr-dim: #a3a6ad; --rtr-mute: #8d9098;
+  --rtr-card: linear-gradient(180deg, rgba(27, 30, 37, 0.96), rgba(18, 20, 26, 0.96)); --rtr-line: rgba(255, 255, 255, 0.07); }
 
-/* a drill card's record, and how close the next drill is to being earned */
-.rtr-rec { text-align: center; font-size: 12px; font-weight: 600; color: var(--text-dim, rgba(255, 255, 255, 0.65)); margin: -4px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ftc.locked .rtr-rec { opacity: 1; color: var(--ftr-red, #e5b453); }
+/* ---- the tabs under the top bar ---- */
+.rtr-tabs { display: flex; justify-content: center; gap: 10px; flex: none; }
+.rtr-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 220px; padding: 10px 22px;
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; background: rgba(21, 24, 30, 0.9); color: var(--rtr-text);
+  font-family: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.rtr-tab b { font-size: 18px; font-weight: 700; letter-spacing: 0.01em; }
+.rtr-tab small { font-size: 13px; color: var(--rtr-dim); }
+.rtr-tab:hover { border-color: rgba(229, 180, 83, 0.45); }
+.rtr-tab.on { border-color: transparent; background: linear-gradient(180deg, var(--rtr-gold-2), var(--rtr-gold)); color: #1c1406; }
+.rtr-tab.on small { color: rgba(28, 20, 6, 0.75); }
 
-/* our cards' picture: a line drawing on the card's dark tile */
-.rtr-photo { display: grid; place-items: center; background: rgba(255, 255, 255, 0.04); color: var(--ftr-red, #e5b453); }
-.rtr-photo svg { width: 46%; height: auto; }
+/* ---- Drill der Woche: a card's record, the week's goals ---- */
+.rtr-rec { text-align: center; font-size: 12.5px; font-weight: 600; color: var(--rtr-dim); margin: -6px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ftc.locked .rtr-rec { opacity: 1 !important; color: var(--rtr-gold-2); }
+.rtr-week { flex: none; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: center; padding: 14px 22px;
+  border: 1px solid var(--rtr-line); border-radius: 16px; background: var(--rtr-card); color: var(--rtr-text); }
+.rtr-week-head { display: flex; flex-direction: column; gap: 2px; }
+.rtr-week-head b { font-size: 17px; }
+.rtr-week-head span { font-size: 13px; color: var(--rtr-dim); }
+.rtr-week-head em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--rtr-gold-2); margin-top: 4px; }
+.rtr-goals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.rtr-goal-top { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; margin-bottom: 7px; }
+.rtr-goal-top span { color: var(--rtr-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtr-goal-top b { color: var(--rtr-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rtr-goal.done .rtr-goal-top b { color: var(--rtr-gold-2); }
 
-/* our bars where the game has none of its own */
-.rtr-bar { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; flex: 1; }
-.rtr-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ftr-red, #e5b453); }
+/* ---- bars ---- */
+.rtr-bar { position: relative; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.rtr-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--rtr-gold); transition: width 0.4s ease; }
 
-/* the free play line in place of Simulate drill */
-.ftr-btn.rtr-info[disabled] { opacity: 1; cursor: default; font-variant-numeric: tabular-nums; }
-.ftr-ico svg { width: 22px; height: 22px; display: block; }
+/* ---- Freeplay and Heatseeker: a view of their own ---- */
+.rtr-page { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px; width: 100%; max-width: 1180px; margin: 4px auto 0; color: var(--rtr-text); }
+.rtr-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
+.rtr-kicker { font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--rtr-gold); }
+.rtr-title { font-size: 30px; font-weight: 750; line-height: 1.15; margin: 2px 0 6px; color: var(--rtr-text) !important; }
+.rtr-hero p { margin: 0; max-width: 720px; font-size: 15px; line-height: 1.45; color: var(--rtr-dim); }
+.rtr-status { flex: none; display: flex; align-items: center; gap: 10px; max-width: 420px; padding: 10px 16px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05); font-size: 14px; font-weight: 600; color: var(--rtr-dim); }
+.rtr-status i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--rtr-mute); }
+.rtr-status.on { color: var(--rtr-text); }
+.rtr-status.on i { background: #5fd07a; box-shadow: 0 0 0 4px rgba(95, 208, 122, 0.18); }
+.rtr-status.full i { background: var(--rtr-gold); }
 
-/* under the XP bar: today, the streak, the weekly goals, the last result */
-.rtr-strip { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 10px; }
-.rtr-chip { padding: 5px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); font-size: 13px; font-weight: 600; color: var(--text-dim, rgba(255, 255, 255, 0.7)); font-variant-numeric: tabular-nums; }
-.rtr-chip.strong { color: var(--text, #fff); background: rgba(255, 255, 255, 0.1); }
-.rtr-chip.gold { color: var(--accent-ink, #1a1300); background: var(--ftr-red, #e5b453); }
-.rtr-chip.done { color: var(--text, #fff); box-shadow: inset 0 0 0 1px var(--ftr-red, #e5b453); }
-.rtr-sep { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim, rgba(255, 255, 255, 0.5)); margin-left: 8px; }
+.rtr-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rtr-panel { display: flex; flex-direction: column; gap: 10px; padding: 18px 22px; border: 1px solid var(--rtr-line); border-radius: 18px;
+  background: var(--rtr-card); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3); }
+.rtr-k { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--rtr-mute); }
+.rtr-big { font-size: 40px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+.rtr-big small { font-size: 17px; font-weight: 500; color: var(--rtr-dim); margin-left: 8px; }
+.rtr-line { font-size: 14px; color: var(--rtr-dim); line-height: 1.45; }
+.rtr-line.center { text-align: center; }
+.rtr-segs { display: flex; gap: 6px; }
+.rtr-seg { position: relative; flex: 1; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.rtr-seg i { position: absolute; inset: 0 auto 0 0; background: var(--rtr-gold); transition: width 0.4s ease; }
+
+.rtr-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.rtr-step { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--rtr-line); }
+.rtr-step b { display: block; font-size: 15px; margin-bottom: 2px; }
+.rtr-step p { margin: 0; font-size: 13px; line-height: 1.4; color: var(--rtr-dim); }
+.rtr-num { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(229, 180, 83, 0.5); color: var(--rtr-gold); font-weight: 700; }
+.rtr-step.done .rtr-num { background: var(--rtr-gold); border-color: transparent; color: #1c1406; }
+
+/* ---- the three bots ---- */
+.rtr-bots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.rtr-bot { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 190px; padding: 18px 20px; text-align: left;
+  border: 1px solid var(--rtr-line); border-radius: 18px; background: var(--rtr-card); color: var(--rtr-text); font-family: inherit; cursor: pointer;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3); transition: border-color 0.15s, box-shadow 0.15s; }
+.rtr-bot:hover:not(:disabled) { border-color: rgba(229, 180, 83, 0.4); }
+.rtr-bot.on { border-color: rgba(229, 180, 83, 0.55); box-shadow: inset 0 3px 0 var(--rtr-gold), 0 16px 40px rgba(0, 0, 0, 0.3), 0 0 30px -10px rgba(229, 180, 83, 0.5); }
+.rtr-bot.locked { cursor: default; opacity: 0.55; }
+.rtr-bot-top { display: flex; justify-content: space-between; align-items: center; }
+.rtr-bot-top small { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--rtr-mute); }
+.rtr-pips { display: flex; gap: 4px; }
+.rtr-pips i { width: 18px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); }
+.rtr-pips i.on { background: var(--rtr-gold); }
+.rtr-bot-name { font-size: 22px; font-weight: 750; }
+.rtr-bot p { margin: 0; font-size: 14px; color: var(--rtr-dim); }
+.rtr-bot p.rtr-lock { color: var(--rtr-gold-2); }
+.rtr-rec3 { display: flex; gap: 18px; }
+.rtr-rec3 span { display: flex; flex-direction: column; font-size: 12px; color: var(--rtr-mute); }
+.rtr-rec3 b { font-size: 22px; color: var(--rtr-text); font-variant-numeric: tabular-nums; }
+.rtr-bot-xp { margin-top: auto; font-size: 13px; font-weight: 700; color: var(--rtr-gold-2); }
+
+.rtr-live { flex: none; display: flex; align-items: baseline; gap: 12px; padding: 10px 18px; border-radius: 12px; background: rgba(229, 180, 83, 0.12); }
+.rtr-live span { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--rtr-gold); }
+.rtr-live b { font-size: 28px; font-variant-numeric: tabular-nums; }
+.rtr-live small { color: var(--rtr-dim); }
+
+/* the one big button under our views */
+.rtr-page .ftr-actions { margin-top: 6px; }

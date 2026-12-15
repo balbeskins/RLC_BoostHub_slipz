@@ -122,11 +122,14 @@ function blockXp(/** @type {{ touches: number, ok: boolean, minutes: number }} *
 
 // ------------------------------------------------------------------ Heatseeker
 
-/** the bots, from easy to hard: the game's Psyonix bots and the hub's Nexto */
+/**
+ * The bots, from easy to hard: Rocket League's own Psyonix bots, the ones its Heatseeker playlist and exhibitions
+ * use, so they really play the mode (the hub's Nexto is trained on normal soccar only).
+ */
 const HEAT_LEVELS = {
-  easy: { bot: "psyonix", skill: "Pro", xp: 1 },
-  medium: { bot: "psyonix", skill: "AllStar", xp: 1.25 },
-  hard: { bot: "nexto", xp: 1.5 },
+  easy: { bot: "psyonix", skill: "Rookie", name: "Rookie", xp: 1 },
+  medium: { bot: "psyonix", skill: "Pro", name: "Pro", xp: 1.25 },
+  hard: { bot: "psyonix", skill: "AllStar", name: "All-Star", xp: 1.5 },
 };
 const HEAT_ORDER = ["easy", "medium", "hard"];
 const HEAT_XP = { A: 90, B: 70, C: 50, D: 35, F: 20 };

@@ -180,7 +180,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Coach and team see your ranked.** Good ranked form brings trust; too much grinding costs load. Milestones bring followers, fans, news and Y posts.
 - 📋 **Warm-up before the match.** 1v1 or 2v2 against a teammate, freeplay or a pack. The coach sees whether you prepare.
 - 🛠️ **Freeplay as training.** Every 5 minutes with the ball in free play give a little XP, with a daily limit (30 minutes a day are worth it), a training line in the game and "+30 XP" after every block.
-- 🛠️ **Heatseeker against a bot.** Rocket League's Heatseeker mode against the Pro bot, then All-Star, then Nexto; every win opens the next.
+- 🛠️ **Heatseeker against a bot.** Rocket League's Heatseeker mode against Rocket League's own bots (Rookie, Pro, All-Star); every win opens the next.
 - 🛠️ **Training records and weekly goals.** A record book for the drill of the week (a personal best gives more), three weekly goals, a training streak.
 - 🛠️ **Drills by playing.** Good grades open the next drill without buying it; buying is a cheaper shortcut.
 - ✅ **Ranked connects.** Duo and trio mates remember you: wins build friendships, losses frustration. Friends invite you to 2s, ranked duels can make rivals, and orgs notice you on the ladder.
