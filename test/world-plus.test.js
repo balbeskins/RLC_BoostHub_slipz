@@ -183,6 +183,78 @@ test("validatePack: the shipped corrections pack is fine", () => {
   assert.equal(breezi.status, "creator");
 });
 
+// the shipped pack of real players the game lacks (Liquipedia, docs/MORE-REAL-PLAYERS.md)
+const morePlayersPack = () => JSON.parse(fs.readFileSync(path.join(PLUGIN, "packs", "rl-more-players.json"), "utf8"));
+
+test("validatePack: the shipped more-players pack is fine: source, date, every player with a nation", () => {
+  const raw = morePlayersPack();
+  const r = packs.validatePack(raw, { file: "rl-more-players.json" });
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.deepEqual(r.warnings, [], "no entry left out");
+  assert.equal(r.pack.manifest.category, "rl-active");
+  assert.ok(/Liquipedia/.test(r.pack.manifest.source.name) && r.pack.manifest.source.licence === "CC-BY-SA 3.0");
+  assert.ok(util.isIsoDate(r.pack.manifest.date));
+  assert.equal(r.pack.players.length, raw.players.length);
+  assert.ok(r.pack.players.length >= 500);
+  for (const p of r.pack.players) {
+    assert.ok(p.nation, `${p.handle} has a nation`);
+    assert.ok(["active", "inactive", "retired", "creator"].includes(p.status), `${p.handle}: ${p.status}`);
+    assert.ok(p.tier >= 1 && p.tier <= 4);
+    assert.equal(p.team, null, "they come as free agents, never onto a roster");
+  }
+  assert.equal(r.pack.orgs.length, 0);
+  // the three kinds the list promises: legends, active players and talents, creators
+  const by = (h) => r.pack.players.find((p) => p.handle === h);
+  assert.deepEqual([by("Markydooda").nation, by("Markydooda").status], ["Scotland", "inactive"]);
+  assert.deepEqual([by("gReazymeister").nation, by("Deevo").nation], ["Norway", "England"]);
+  assert.deepEqual([by("Alpha54").nation, by("Alpha54").status, by("Alpha54").tier], ["France", "active", 1]);
+  assert.equal(by("Azfura").status, "creator");
+  assert.ok(r.pack.players.some((p) => p.status === "active" && p.born && p.born >= "2005-01-01"), "talents born 2005 or later");
+});
+
+test("the more-players pack and the nations plugin: each player once, nobody the game or BoostHub has already", () => {
+  const raw = morePlayersPack();
+  const nations = require("../core/plugins/nations/nations.json");
+  const inNations = new Set(nations.nations.flatMap((n) => n.players.map((p) => fold(p.name))));
+  assert.deepEqual(raw.players.filter((p) => inNations.has(fold(p.handle))).map((p) => p.handle), []);
+  const creators = require("../core/data/creators.json").creators;
+  const creatorNames = new Set(creators.map((c) => fold(c.name)));
+  assert.deepEqual(raw.players.filter((p) => creatorNames.has(fold(p.handle))).map((p) => p.handle), []);
+  assert.deepEqual(raw.players.filter((p) => fold(p.handle) === "breezi" || fold(p.handle) === "turbopolsa").map((p) => p.handle), []);
+  // the list in the repository names every one of them
+  const md = fs.readFileSync(path.join(__dirname, "..", "docs", "MORE-REAL-PLAYERS.md"), "utf8");
+  for (const p of raw.players) assert.ok(md.includes("| " + p.handle.replace(/\|/g, "\\|") + " | " + p.nation + " |"), `${p.handle} in the list`);
+  for (const n of nations.nations) for (const p of n.players) assert.ok(n.nation === "Czech Republic" || md.includes(p.name), `${p.name} in the list`);
+});
+
+test("merge: the more-players pack loads with the built-in packs; legends only with their switch", () => {
+  const { packs: list, problems } = packs.loadPacks([{ path: path.join(PLUGIN, "packs"), source: "builtin" }]);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(list.map((e) => e.pack.manifest.id), ["rl-more-players", "rl-corrections"]);
+  const game = hubReal();
+  const active = mergeWorld(game, list, { ...BASE_OPTS, categories: ["rl-active"], maxFreeAgents: 2000 });
+  const fa = (out, n) => (out.real.customFreeAgents || []).find((p) => p.name === n);
+  const alpha = fa(active, "Alpha54");
+  assert.ok(alpha, "an active player joins as a free agent");
+  assert.equal(alpha.nation, "France");
+  assert.ok(alpha.rating >= 75 && alpha.rating <= 90, String(alpha.rating));
+  assert.equal(fa(active, "Markydooda"), undefined, "legends are off");
+  assert.equal(fa(active, "Azfura"), undefined, "creators are off");
+  const all = mergeWorld(game, list, { ...BASE_OPTS, categories: ["rl-active", "rl-legends", "creators"], maxFreeAgents: 2000 });
+  const marky = fa(all, "Markydooda");
+  assert.ok(marky);
+  assert.equal(marky.nation, "Scotland");
+  assert.equal(marky.potential, marky.rating, "a legend has no room to grow");
+  assert.ok(marky.rating <= 80, "a legend comes back near the game's own comeback level");
+  assert.ok(fa(all, "Azfura"));
+  assert.equal(all.real.customFreeAgents.length, morePlayersPack().players.length);
+  // the game's own pros are never doubled; the default cap keeps the best
+  const capped = mergeWorld(game, list, { ...BASE_OPTS, categories: ["rl-active", "rl-legends", "creators"] });
+  assert.equal(capped.real.customFreeAgents.length, 400);
+  const ratings = capped.real.customFreeAgents.map((p) => p.rating);
+  assert.deepEqual(ratings, ratings.slice().sort((a, b) => b - a));
+});
+
 test("validatePack: errors stop a pack, each in German and English", () => {
   const bad = packs.validatePack({ format: "something", manifest: { id: "X", category: "cars" } }, { file: "bad.json" });
   assert.equal(bad.ok, false);

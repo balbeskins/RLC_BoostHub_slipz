@@ -1,15 +1,19 @@
 {
   "id": "nations",
   "name": "National teams",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
-    "de": "Echte Spieler von Nationen, für die das Spiel kein Team hat, in jeder Karriere: zuerst Tschechien. Sie kommen als Free Agents mit ihrer Nationalität dazu, Tschechien spielt als Nationalteam in eigenen World Cups und kann sich für den World Cup qualifizieren.",
-    "en": "Real players of nations the game has no team for, in every career: Czech Republic first. They join as free agents with their nationality; Czech Republic plays as a national team in your own World Cups and can qualify for the World Cup."
+    "de": "Echte Spieler von Nationen, für die das Spiel (fast) keine Spieler hat, in jeder Karriere: Tschechien und 17 weitere Nationen von Liquipedia (Wales, Russland, Kroatien, Ägypten, Serbien, Slowenien, Slowakei ...). Sie kommen als Free Agents mit ihrer Nationalität dazu, die Nationen spielen als Nationalteams in eigenen World Cups und können sich für den World Cup qualifizieren.",
+    "en": "Real players of nations the game has (almost) no players for, in every career: Czech Republic and 17 more nations from Liquipedia (Wales, Russia, Croatia, Egypt, Serbia, Slovenia, Slovakia ...). They join as free agents with their nationality; the nations play as national teams in your own World Cups and can qualify for the World Cup."
   },
   "features": [
     {
       "de": "Tschechien: syracks, Lauty, Nalmon, šedou, Aiipa, Salatos, 9hunta, Elko",
       "en": "Czech Republic: syracks, Lauty, Nalmon, šedou, Aiipa, Salatos, 9hunta, Elko"
+    },
+    {
+      "de": "Von Liquipedia (Stand 15.12.2026): Wales, Russland, Kroatien, Ägypten, Algerien, Jordanien, Bangladesch, Afghanistan, Brunei, Kasachstan, Serbien, Slowenien, Slowakei, Südkorea, Uruguay, Vereinigte Arabische Emirate, Vereinigtes Königreich",
+      "en": "From Liquipedia (as of 2026-12-15): Wales, Russia, Croatia, Egypt, Algeria, Jordan, Bangladesh, Afghanistan, Brunei, Kazakhstan, Serbia, Slovenia, Slovakia, South Korea, Uruguay, United Arab Emirates, United Kingdom"
     }
   ],
   "author": "BoostHub",
@@ -37,8 +41,8 @@
         "en": "More nations"
       },
       "description": {
-        "de": "Echte Spieler von Nationen, die das Spiel nicht hat (Tschechien), kommen als Free Agents dazu. Aus: keine neuen; wer schon da ist, bleibt.",
-        "en": "Real players of nations the game lacks (Czech Republic) join as free agents. Off: none added; those already there stay."
+        "de": "Echte Spieler von Nationen, die im Spiel (fast) fehlen, kommen als Free Agents dazu. Aus: keine neuen; wer schon da ist, bleibt.",
+        "en": "Real players of nations the game (almost) lacks join as free agents. Off: none added; those already there stay."
       }
     }
   ]

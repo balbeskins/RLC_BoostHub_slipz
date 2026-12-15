@@ -45,6 +45,9 @@ In `rl-active` / `rl-legends` packs, players with status `creator` count as `cre
 
 Pictures sit in a folder named like the pack: `<id>/logos/...`, `<id>/photos/...` (PNG or JPEG; JPEGs are
 turned into PNG and shrunk to 256 px). A pack in your folder with the id of a built-in one replaces it.
+Built in: `rl-corrections` (community reports) and `rl-more-players` (935 real players on Liquipedia the game lacks,
+as of 2026-12-15; the list with nation and category: [docs/MORE-REAL-PLAYERS.md](../../../docs/MORE-REAL-PLAYERS.md)).
+
 Packs are applied by `manifest.priority` (low first, default 0): a later pack changes only the fields it
 fills (the shipped `rl-corrections` pack has priority 10).
 

@@ -1,5 +1,5 @@
 {
-  "about": "Real players of nations the game has no roster for. Handles as on esportsearnings.com (country pages); ratings, ages and followers estimated by their level (semi-pro, regional events). Added as free agents with their nation; the nation's team is registered so tournaments and the World Cup can field it.",
+  "about": "Real players of nations the game has (almost) no players for. Czech Republic: handles as on esportsearnings.com (country pages). The other nations (added 2026-12-15): Liquipedia's country categories, every active or inactive player the game lacks, up to 8 a nation, for the nations with fewer than 4 players in the game. Ratings from the player's level (the world-plus formula: the game's teams, RLCS appearances, status, age), followers by level; a player without a known birth date gets age 22. Added as free agents with their nation; the nation's team is registered so tournaments and the World Cup can field it. The list: docs/MORE-REAL-PLAYERS.md.",
   "nations": [
     {
       "nation": "Czech Republic",
@@ -13,6 +13,152 @@
         { "name": "Salatos", "rating": 70, "age": 22, "followers": 4500 },
         { "name": "9hunta", "rating": 70, "age": 21, "followers": 4000 },
         { "name": "Elko", "rating": 69, "age": 22, "followers": 3500 }
+      ]
+    },
+    {
+      "nation": "Afghanistan",
+      "home": "apac",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Chrono", "rating": 69, "age": 21, "followers": 8000 }
+      ]
+    },
+    {
+      "nation": "Algeria",
+      "home": "mena",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "De4dth", "rating": 56, "age": 29, "followers": 1000 }
+      ]
+    },
+    {
+      "nation": "Bangladesh",
+      "home": "apac",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "kabbo", "rating": 58, "age": 23, "followers": 1000 },
+        { "name": "Walrus", "rating": 53, "age": 22, "followers": 1000 }
+      ]
+    },
+    {
+      "nation": "Brunei",
+      "home": "apac",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Easel", "rating": 61, "age": 23, "followers": 3000 }
+      ]
+    },
+    {
+      "nation": "Croatia",
+      "home": "eu",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "swizz", "rating": 66, "age": 23, "followers": 3000 }
+      ]
+    },
+    {
+      "nation": "Egypt",
+      "home": "mena",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Nine", "rating": 65, "age": 27, "followers": 3000 },
+        { "name": "Negative", "rating": 57, "age": 27, "followers": 1000 }
+      ]
+    },
+    {
+      "nation": "Jordan",
+      "home": "mena",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Bustanji", "rating": 58, "age": 25, "followers": 1000 }
+      ]
+    },
+    {
+      "nation": "Kazakhstan",
+      "home": "apac",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Yeezy", "rating": 59, "age": 28, "followers": 3000 }
+      ]
+    },
+    {
+      "nation": "Russia",
+      "home": "eu",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "lek0ms", "rating": 66, "age": 25, "followers": 3000 },
+        { "name": "Pett", "rating": 66, "age": 24, "followers": 3000 },
+        { "name": "Sozya", "rating": 66, "age": 25, "followers": 3000 },
+        { "name": "Klu", "rating": 64, "age": 28, "followers": 3000 },
+        { "name": "P1oNeRR", "rating": 61, "age": 25, "followers": 3000 }
+      ]
+    },
+    {
+      "nation": "Serbia",
+      "home": "eu",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "xeGi.", "rating": 61, "age": 22, "followers": 3000 }
+      ]
+    },
+    {
+      "nation": "Slovakia",
+      "home": "eu",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "dave", "rating": 61, "age": 23, "followers": 3000 }
+      ]
+    },
+    {
+      "nation": "Slovenia",
+      "home": "eu",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Niklas", "rating": 61, "age": 24, "followers": 3000 }
+      ]
+    },
+    {
+      "nation": "South Korea",
+      "home": "apac",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "J1.", "rating": 58, "followers": 1000 }
+      ]
+    },
+    {
+      "nation": "United Arab Emirates",
+      "home": "mena",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Alameri", "rating": 61, "followers": 3000 }
+      ]
+    },
+    {
+      "nation": "United Kingdom",
+      "home": "eu",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Jota", "rating": 66, "age": 24, "followers": 3000 },
+        { "name": "Lia", "rating": 58, "age": 25, "followers": 1000 }
+      ]
+    },
+    {
+      "nation": "Uruguay",
+      "home": "sam",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Navarro", "rating": 74, "age": 25, "followers": 8000 }
+      ]
+    },
+    {
+      "nation": "Wales",
+      "home": "eu",
+      "source": "Liquipedia, 2026-12-15",
+      "players": [
+        { "name": "Tadpole", "rating": 72, "age": 29, "followers": 8000 },
+        { "name": "DJ.", "rating": 66, "age": 23, "followers": 3000 },
+        { "name": "Jakeypoo", "rating": 61, "followers": 3000 },
+        { "name": "Pulsar", "rating": 53, "followers": 1000 }
       ]
     }
   ]
