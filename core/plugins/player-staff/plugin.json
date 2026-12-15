@@ -1,0 +1,82 @@
+{
+  "id": "player-staff",
+  "name": "Staff (Spieler)",
+  "version": "0.1.0",
+  "description": {
+    "de": "Dein eigener Staff als Spieler: persönlicher Coach, Mentalcoach, Physio und Analyst. Du stellst sie ein und bezahlst sie aus deinem Konto, sie helfen dir und deinen Mitspielern, haben eine Meinung von dir und reden mit dir.",
+    "en": "Your own staff as a player: a personal coach, a mental coach, a physio and an analyst. You hire them and pay them from your wallet; they help you and your team-mates, have an opinion of you and talk to you."
+  },
+  "features": [
+    { "de": "Vier Rollen in drei Stufen, Kandidaten jeden Monat neu, Wochenlohn aus deinem Konto", "en": "Four roles in three tiers, new candidates every month, a weekly wage from your wallet" },
+    { "de": "Coach: mehr aus dem Training; Mentalcoach: ruhigerer Kopf, Niederlagen treffen weniger", "en": "Coach: more from training; mental coach: a calmer head, defeats hurt less" },
+    { "de": "Physio: weniger Belastung, kürzere Verletzungen, Physio-Termine gratis; Analyst: Gegner-Bericht vor jeder Serie", "en": "Physio: less load, shorter injuries, free physio bookings; analyst: an opponent report before every series" },
+    { "de": "Gespräche: um Rat fragen, loben, klare Worte, Gehaltserhöhung, mit einem Mitspieler arbeiten lassen", "en": "Talks: ask for advice, praise, a hard word, a raise, send them to work with a team-mate" },
+    { "de": "Sie kümmern sich auch um deine Mitspieler, und dein Coach kann mit dem Clubtrainer aneinandergeraten: du entscheidest", "en": "They look after your team-mates too, and your coach can clash with the club coach: you decide" },
+    { "de": "Alle haben eine Meinung von dir: gut behandelt arbeiten sie besser, schlecht behandelt oder unbezahlt gehen sie", "en": "Each one has an opinion of you: treated well they work better, treated badly or unpaid they leave" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["player-staff"],
+  "careers": ["player"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Staff", "en": "Staff" },
+      "label": { "de": "Eigener Staff", "en": "Own staff" },
+      "description": {
+        "de": "Aus: keine Seite, keine Löhne, keine Effekte. Dein Staff bleibt im Spielstand und ist zurück, wenn du es wieder einschaltest.",
+        "en": "Off: no page, no wages, no effects. Your staff stays in the save and is back when you turn it on again."
+      }
+    },
+    {
+      "key": "strength",
+      "type": "select",
+      "default": "normal",
+      "section": { "de": "Staff", "en": "Staff" },
+      "label": { "de": "Wirkung", "en": "Effect" },
+      "description": {
+        "de": "Wie viel dein Staff bewirkt. Normal: ein kleines Extra, deine eigene Leistung zählt viel mehr.",
+        "en": "How much your staff does. Normal: a small extra, your own play counts far more."
+      },
+      "options": [
+        { "value": "low", "label": { "de": "Wenig", "en": "Low" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "high", "label": { "de": "Viel", "en": "High" } }
+      ]
+    },
+    {
+      "key": "wages",
+      "type": "select",
+      "default": "normal",
+      "section": { "de": "Staff", "en": "Staff" },
+      "label": { "de": "Löhne", "en": "Wages" },
+      "description": {
+        "de": "Was Kandidaten verlangen, im Verhältnis zu deinem Lohn. Gilt für neue Kandidaten.",
+        "en": "What candidates ask for, compared with your own wage. For new candidates."
+      },
+      "options": [
+        { "value": "low", "label": { "de": "Tief", "en": "Low" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "high", "label": { "de": "Hoch", "en": "High" } }
+      ]
+    },
+    {
+      "key": "initiative",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Staff", "en": "Staff" },
+      "label": { "de": "Eigeninitiative", "en": "Initiative" },
+      "description": {
+        "de": "Dein Staff kümmert sich von sich aus um müde oder niedergeschlagene Mitspieler, und dein Coach kann mit dem Clubtrainer aneinandergeraten.",
+        "en": "Your staff looks after tired or low team-mates by themselves, and your coach can clash with the club coach."
+      }
+    }
+  ]
+}

@@ -112,6 +112,11 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - wins, losses, titles, the bench and Y affect the head;
   - a card on the home screen, plus its own page with history and "Why is my rating like this?".
 - ✅ **Get help.** Rest day, sports psychologist, physio, short holiday, with costs and waiting time. A holiday right before a match costs trust with the coach.
+- 🛠️ **Your own staff** (Career → Staff). Hire a personal coach, a mental coach, a physio and an analyst, each in three tiers, paid weekly from your wallet; new candidates every month.
+  - Coach: more from training; mental coach: a calmer head, defeats hurt morale less; physio: less load, a fitter body, shorter injuries, free physio bookings; analyst: an opponent report before every series and a little sharper on match days. All small next to your own play.
+  - Talk to them: ask for advice, praise, a hard word (focus for a few weeks, if they like you), a pay rise, or send them to work with a team-mate (who remembers that you helped).
+  - On their own they look after tired or low team-mates, and your coach can clash with the club coach: you pick a side, both remember it.
+  - Everyone has an opinion of you: paid on time and treated well they work a little better; unpaid twice or treated badly they leave. Your social media manager from the Social Hub shows on the same page.
 - 📋 **Health in detail.** Sleep, wrist and back, travel fatigue at LANs (jet lag), illnesses and injuries.
   - Affects form and training.
   - Serious cases mean a break or a substitute.

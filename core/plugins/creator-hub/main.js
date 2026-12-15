@@ -1152,6 +1152,17 @@ module.exports = function activate(ctx) {
         () => (x && x.kind === "club" ? M.clubReach(x) : x && x.platform ? M.creatorReach(x) : M.playerReach(x)),
         null
       ),
+    /** the social media manager working for the user ({ name, tier, kind: "own" | "staff", fee }), or null; the
+     *  player staff page shows him next to the user's own staff */
+    socialManager: (state) =>
+      safe(
+        "socialManager",
+        () => {
+          const w = prWho(state || ctx.game.state());
+          return w ? { name: w.name, tier: w.tier, kind: w.kind, fee: w.fee == null ? null : w.fee } : null;
+        },
+        null
+      ),
     /** the chat lines of one match for the BakkesMod plugin (later: streams) */
     chatPack: (lang, vars) => X.chatPack(lang, vars),
     /** the running stream for the LIVE indicator ({ title, viewers }), or null */

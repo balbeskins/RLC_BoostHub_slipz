@@ -1,0 +1,326 @@
+"use strict";
+
+/**
+ * Personal staff (core/plugins/player-staff): the rules alone, then the plugin in a kernel with a small stand-in game:
+ * hiring through the wallet, paydays, the effects through the shared career (training, morale, rating, condition,
+ * absences), talks, team-mates, the clash with the club coach, the analyst's report, leaving.
+ */
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vm = require("vm");
+const M = require("../core/plugins/player-staff/model");
+const X = require("../core/plugins/player-staff/texts");
+const { Kernel } = require("../core/kernel/kernel");
+const { Logger } = require("../core/kernel/logger");
+const { GameAdapter } = require("../core/game/adapter");
+const { validateManifest } = require("../core/kernel/manifest");
+
+const PLUGIN_DIR = path.join(__dirname, "..", "core", "plugins", "player-staff");
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+// ------------------------------------------------------------------ the rules
+
+test("player staff manifest: valid, player career only, Swiss spelling everywhere", () => {
+  const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
+  const { errors, warnings, manifest } = validateManifest(raw);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(manifest.careers, ["player"]);
+  for (const s of raw.settings) assert.ok(s.label.de && s.label.en && s.section, `${s.key}: labels and a section`);
+  const all = fs.readdirSync(PLUGIN_DIR).map((f) => fs.readFileSync(path.join(PLUGIN_DIR, f), "utf8")).join("\n");
+  assert.ok(!all.includes("ß"), "no ß anywhere");
+});
+
+test("player staff model: wages follow the user's wage, the market is the same for the same day, never a name twice", () => {
+  assert.deepEqual(M.TIERS.map((t) => M.wageFor(t, 1700)), [150, 300, 550].map((x, i) => Math.max(M.WAGE.min[i], x)));
+  assert.ok(M.wageFor(3, 1700) > M.wageFor(2, 1700) && M.wageFor(2, 1700) > M.wageFor(1, 1700));
+  assert.ok(M.wageFor(2, 1700, "high") > M.wageFor(2, 1700) && M.wageFor(2, 1700, "low") < M.wageFor(2, 1700));
+  assert.equal(M.wageFor(1, 0), M.WAGE.min[0], "a minimum without a wage");
+  const a = M.market("physio", "2026-02-25:1", 1700);
+  assert.deepEqual(a, M.market("physio", "2026-02-25:1", 1700), "seeded");
+  assert.deepEqual(a.map((c) => c.tier), [1, 2, 3]);
+  assert.equal(new Set(a.map((c) => c.id)).size, 3);
+  const taken = a.map((c) => c.name);
+  const b = M.market("physio", "2026-02-25:1", 1700, "normal", taken);
+  assert.ok(b.every((c) => !taken.includes(c.name)), "names already in the staff are not offered again");
+  for (const c of a) assert.ok(M.MANNERS.includes(c.manner) && c.wage % 50 === 0);
+});
+
+test("player staff model: effects grow with the tier, the setting and his opinion of the user, and stay small", () => {
+  const p = (tier) => ({ role: "coach", tier });
+  assert.ok(M.effect(p(3), "training") > M.effect(p(2), "training") && M.effect(p(2), "training") > M.effect(p(1), "training"));
+  assert.equal(M.effect(p(2), "training", { opinion: 0 }), 0.12);
+  assert.ok(M.effect(p(2), "training", { opinion: 100 }) > M.effect(p(2), "training", { opinion: -100 }));
+  assert.ok(M.effect(p(2), "training", { focused: true }) > M.effect(p(2), "training"));
+  assert.equal(M.effect(p(2), "training", { strength: "low" }), 0.06);
+  assert.equal(M.effect(null, "training"), 0);
+  assert.equal(M.effect(p(2), "nope"), 0);
+  assert.ok(M.effect({ role: "coach", tier: 3 }, "training", { strength: "high", opinion: 100, focused: true }) < 0.5, "even at the top a small extra");
+  assert.deepEqual([M.moodFactor(-100), M.moodFactor(0), M.moodFactor(100)], [0.85, 1, 1.15]);
+});
+
+test("player staff model: paydays, talks with cooldowns, advice and every line in both languages", () => {
+  assert.deepEqual(M.payday(true, 1), { opinion: 1, unpaid: 0, quits: false });
+  assert.deepEqual(M.payday(false, 0), { opinion: -15, unpaid: 1, quits: false });
+  assert.equal(M.payday(false, 1).quits, true, "two in a row");
+  assert.deepEqual(M.talkReady(null, "praise", "2026-03-01"), { ok: true, left: 0 });
+  assert.deepEqual(M.talkReady("2026-03-01", "praise", "2026-03-05"), { ok: false, left: 6 });
+  assert.equal(M.talkReady("2026-03-01", "praise", "2026-03-11").ok, true);
+  assert.equal(M.pushFocuses(20), true);
+  assert.equal(M.pushFocuses(-5), false);
+  assert.equal(M.quits(-50), true);
+  assert.equal(M.quits(-10), false);
+  // every key the model can produce has a text
+  const keys = new Set();
+  for (const role of M.ROLES) {
+    for (const c of [{ fatigue: 80 }, { fitness: 40 }, { mind: 30 }, {}, { fatigue: 70 }]) for (const next of [null, 1, 5]) for (const form of [-2, 0, 3]) keys.add(M.adviceFor(role, c, next, form).key);
+    for (const won of [true, false]) for (const m of [1, 4]) keys.add(M.afterSeries(role, won, won ? m : -m).key);
+  }
+  for (const k of ["physio.mate", "mental.mate", "coach.session", "praise", "push.focus", "push.hurt", "raise", "work", "hired", "fired", "quit.unpaid", "quit.mood", "unpaid", "clash.ask", "clash.club", "clash.own"]) keys.add(k);
+  for (const k of keys) {
+    assert.ok(X.LINES[k], `text for ${k}`);
+    assert.ok(X.LINES[k].de && X.LINES[k].en, `${k} in both languages`);
+  }
+  assert.equal(X.line("work", "de", { mate: "Zen" }), "Ich arbeite die nächsten Tage auch mit Zen.");
+});
+
+test("player staff model: on their own they help the team-mate who needs it; clashes more likely with a cold club coach", () => {
+  const rand = M.rng("x");
+  const mates = [{ id: 2, name: "A", fatigue: 30, mind: 70 }, { id: 3, name: "B", fatigue: 75, mind: 40 }];
+  assert.equal(M.weeklyInitiative("physio", mates, rand).mate.id, 3);
+  assert.equal(M.weeklyInitiative("mental", mates, rand).mate.id, 3);
+  assert.equal(M.weeklyInitiative("physio", [{ id: 2, fatigue: 10 }], rand), null, "nobody tired: nothing");
+  assert.equal(M.weeklyInitiative("analyst", mates, rand), null);
+  assert.ok(M.clashChance(-80, "demanding") > M.clashChance(50, "calm"));
+  assert.ok(M.clashChance(-100, "demanding") <= 0.25);
+  assert.deepEqual(M.workWith("physio", 2).nudge, { fatigue: -10, fitness: 5 });
+});
+
+// ------------------------------------------------------------------ the plugin in a stand-in game
+
+function fakeGame(state) {
+  const sandbox = vm.createContext({});
+  vm.runInContext(
+    `
+    var state = null;
+    function isPlayerCareer(s) { return s.mode === "player"; }
+    function pushInbox(s, m) { s.inbox.push(m); }
+    function pushNews(s, rand, n) { s.news.unshift(n); }
+    function saveState() { return true; }
+    function matchRating(p) { return p.rating; }
+    function adjustMorale(p, d) { p.morale = (p.morale || 60) + d; return p.morale; }
+    function grantXp(s, xp) { s.xp = (s.xp || 0) + xp; }
+    function applyDrillSession(s) { grantXp(s, 100); return { ok: true }; }
+    function startAbsence(s, rand, p, reason, days) { p.absence = { days: days }; return days; }
+    function lineupFor(s, t) { return t.playerIds.slice(0, 3); }
+  `,
+    sandbox
+  );
+  const run = (code, v) => {
+    sandbox.__v = v;
+    return vm.runInContext(code, sandbox);
+  };
+  run("state = JSON.parse(__v)", JSON.stringify(state));
+  return { run, state: () => sandbox.state };
+}
+
+function boot(game) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-pstaff-"));
+  const builtin = path.join(base, "builtin");
+  fs.mkdirSync(path.join(builtin, "player-staff"), { recursive: true });
+  for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "player-staff", f));
+  const logger = new Logger({ console: false });
+  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
+  new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
+  kernel.start();
+  const p = kernel.plugins.get("player-staff");
+  assert.equal(p.status, "active", p.problems.join("; "));
+  return kernel;
+}
+
+function playerCareer(balance = 20000) {
+  const p = (id, teamId, rating, extra) => ({ id, name: "P" + id, teamId, rating, morale: 60, form: 0, season: { goals: 3 }, ...extra });
+  return {
+    mode: "player",
+    currentDate: "2026-02-25",
+    userTeamId: 10,
+    userPlayerId: 1,
+    wallet: { balance },
+    inbox: [],
+    news: [],
+    teams: [
+      { id: 10, name: "Mine", playerIds: [1, 2, 3] },
+      { id: 20, name: "Them", playerIds: [21, 22, 23] },
+    ],
+    players: [p(1, 10, 75, { name: "ikwy", isUser: true, wage: 1700 }), p(2, 10, 74, { name: "Zen" }), p(3, 10, 73, { name: "Vatira" }), p(21, 20, 80), p(22, 20, 79), p(23, 20, 78)],
+    fixtures: [{ id: 7, date: "2026-02-27", played: false, homeId: 10, awayId: 20, bestOf: 5, homeWins: 0, awayWins: 0 }],
+  };
+}
+const advance = (kernel, game, date) => {
+  game.run("state.currentDate = __v", date);
+  kernel.events.emit("game:day-advanced", { state: game.state() });
+};
+const inv = (kernel, name, payload) => kernel.invoke("player-staff", name, payload).then(plain);
+
+test("player staff: hire from the market, paid every 7 days, effects through the shared career", async () => {
+  const game = fakeGame(playerCareer());
+  const kernel = boot(game);
+  advance(kernel, game, "2026-02-25");
+  let v = await inv(kernel, "view");
+  assert.equal(v.market.coach.length, 3);
+  assert.deepEqual(v.staff, { coach: null, mental: null, physio: null, analyst: null });
+
+  // hire one of each (tier II)
+  const before = game.state().wallet.balance;
+  let fees = 0;
+  for (const role of M.ROLES) {
+    const c = v.market[role][1];
+    const r = await inv(kernel, "hire", { role, id: c.id });
+    assert.equal(r.ok, true);
+    fees += c.wage;
+  }
+  assert.equal(game.state().wallet.balance, before - fees, "one week's wage each to sign");
+  v = await inv(kernel, "view");
+  assert.ok(M.ROLES.every((r) => v.staff[r] && v.staff[r].opinion === 10), "they start liking the user a little");
+  assert.ok(v.feed.length >= 4 && v.feed[0].text.length > 10);
+  assert.equal(v.weekly, fees);
+
+  // coach: more XP from a drill
+  game.run("state.xp = 0; applyDrillSession(state)");
+  assert.ok(game.state().xp > 100, `drill XP ${game.state().xp}`);
+  // mental coach: a morale loss is softened, a gain is not
+  game.run("adjustMorale(state.players[0], -10)");
+  assert.ok(game.state().players[0].morale > 50 && game.state().players[0].morale < 60);
+  game.run("state.players[1].morale = 60; adjustMorale(state.players[1], -10)");
+  assert.equal(game.state().players[1].morale, 50, "only the user's");
+  // physio: shorter injuries, only for the user
+  game.run(`startAbsence(state, null, state.players[0], { cat: "injury" }, 10)`);
+  assert.ok(game.state().players[0].absence.days < 10);
+  game.run(`startAbsence(state, null, state.players[1], { cat: "injury" }, 10)`);
+  assert.equal(game.state().players[1].absence.days, 10);
+  // analyst: sharper on match days only
+  assert.equal(game.run("matchRating(state.players[0])"), 75, "no match today");
+  game.run("state.currentDate = '2026-02-27'");
+  assert.equal(game.run("matchRating(state.players[0])"), 76, "match day: +1");
+  game.run("state.currentDate = '2026-02-25'");
+
+  // a day: physio and mental coach work on body and head; the analyst writes before the series
+  const c0 = kernel.career.peekCondition(game.state().players[0]);
+  kernel.career.nudge(game.state().players[0], { fatigue: 40, mind: -20 }, "test");
+  const c1 = kernel.career.peekCondition(game.state().players[0]);
+  advance(kernel, game, "2026-02-26");
+  const c2 = kernel.career.peekCondition(game.state().players[0]);
+  assert.ok(c2.fatigue < c1.fatigue && c2.mind > c1.mind, `${JSON.stringify(c0)} ${JSON.stringify(c1)} ${JSON.stringify(c2)}`);
+  const mail = game.state().inbox.find((m) => /Them/.test(m.title));
+  assert.ok(mail && /P21/.test(mail.body) && /best of 5/.test(mail.body), "the analyst's report the day before");
+  advance(kernel, game, "2026-02-27");
+  assert.equal(game.state().inbox.filter((m) => /Them/.test(m.title)).length, 1, "once per series");
+
+  // payday after 7 days
+  const w0 = game.state().wallet.balance;
+  advance(kernel, game, "2026-03-04");
+  assert.equal(game.state().wallet.balance, w0 - fees, "the weekly wages");
+
+  // the wellbeing plugin asks the service
+  const svc = kernel.services.get("player-staff");
+  assert.equal(svc.covers("physio", game.state()), true);
+  assert.equal(svc.covers("psych", game.state()), true);
+  assert.equal(svc.covers("holiday", game.state()), false);
+  assert.equal(svc.member("analyst", game.state()).tier, 2);
+  kernel.stop();
+});
+
+test("player staff: talks, a team-mate, the club coach, a series, unpaid wages and letting go", async () => {
+  const game = fakeGame(playerCareer(5000));
+  const kernel = boot(game);
+  advance(kernel, game, "2026-02-25");
+  let v = await inv(kernel, "view");
+  for (const role of ["coach", "physio"]) await inv(kernel, "hire", { role, id: v.market[role][0].id });
+  v = await inv(kernel, "view");
+  const coach = v.staff.coach;
+  const key = `staff:${coach.id}`;
+
+  // praise: he likes it, then a cooldown
+  let r = await inv(kernel, "talk", { role: "coach", talk: "praise" });
+  assert.equal(r.ok, true);
+  assert.equal(kernel.career.score(key, 1), 14);
+  r = await inv(kernel, "talk", { role: "coach", talk: "praise" });
+  assert.deepEqual([r.ok, r.error], [false, "cooldown"]);
+  // a hard word: he likes the user enough, so he focuses
+  r = await inv(kernel, "talk", { role: "coach", talk: "push" });
+  assert.match(r.text, /step it up/);
+  assert.equal((await inv(kernel, "view")).staff.coach.focused, true);
+  // advice answers from what he sees
+  r = await inv(kernel, "talk", { role: "physio", talk: "advice" });
+  assert.ok(r.ok && r.text.length > 10);
+
+  // the physio works with a tired team-mate: costs a week's wage, the team-mate remembers it
+  kernel.career.nudge(game.state().players[1], { fatigue: 50 }, "test");
+  const wallet = game.state().wallet.balance;
+  const fat = kernel.career.peekCondition(game.state().players[1]).fatigue;
+  r = await inv(kernel, "talk", { role: "physio", talk: "work", mate: 2 });
+  assert.equal(r.ok, true);
+  assert.equal(game.state().wallet.balance, wallet - v.staff.physio.wage);
+  assert.ok(kernel.career.peekCondition(game.state().players[1]).fatigue < fat);
+  assert.ok(kernel.career.score(2, 1) > 0, "Zen thinks better of the user");
+  r = await inv(kernel, "talk", { role: "physio", talk: "work", mate: 21 });
+  assert.equal(r.ok, false, "only the user's own team-mates");
+
+  // the club coach and the personal coach: the user decides, both remember
+  game.state().rlcCore.plugins["player-staff"].data.pending.push({ id: 99, staffId: coach.id, date: "2026-02-25" });
+  const own = kernel.career.score(key, 1);
+  r = await inv(kernel, "decide", { id: 99, side: "own" });
+  assert.equal(r.ok, true);
+  assert.equal(kernel.career.score(key, 1), own + M.CLASH.own.own);
+  assert.equal(kernel.career.score("coach:10", 1), M.CLASH.own.club);
+  assert.ok(kernel.career.memory({ type: "player-staff.clash" }).length === 1);
+
+  // a lost series: they say something (some of them), the mental coach would lift the head
+  game.run("state.fixtures[0].played = true; state.fixtures[0].date = state.currentDate; state.fixtures[0].awayWins = 3; state.fixtures[0].homeGoals = 2; state.fixtures[0].awayGoals = 9");
+  const feedBefore = (await inv(kernel, "view")).feed.length;
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  const after = (await inv(kernel, "view")).feed;
+  assert.ok(after.length >= feedBefore && after.length <= feedBefore + 2, "once per series");
+
+  // no money: the first payday is missed (a warning), the second one and he is gone
+  game.run("state.wallet.balance = 0");
+  advance(kernel, game, "2026-03-04");
+  v = await inv(kernel, "view");
+  assert.equal(v.staff.coach.unpaid, 1);
+  advance(kernel, game, "2026-03-11");
+  v = await inv(kernel, "view");
+  assert.equal(v.staff.coach, null, "unpaid twice: he left");
+  assert.ok(game.state().inbox.some((m) => /left/.test(m.title)));
+  assert.ok(kernel.career.memory({ type: "player-staff.quit" }).length >= 1);
+
+  // let go with money in the wallet: one more week's wage
+  game.run("state.wallet.balance = 10000");
+  v = await inv(kernel, "view");
+  if (v.staff.physio) {
+    r = await inv(kernel, "fire", { role: "physio" });
+    assert.equal(r.ok, true);
+    assert.equal((await inv(kernel, "view")).staff.physio, null);
+  }
+  kernel.stop();
+});
+
+test("player staff: switched off, nothing runs and nothing is paid", async () => {
+  const game = fakeGame(playerCareer());
+  const kernel = boot(game);
+  advance(kernel, game, "2026-02-25");
+  const v = await inv(kernel, "view");
+  await inv(kernel, "hire", { role: "coach", id: v.market.coach[0].id });
+  kernel.settings.set("player-staff", "enabled", false);
+  const w = game.state().wallet.balance;
+  advance(kernel, game, "2026-03-04");
+  assert.equal(game.state().wallet.balance, w, "no wages while off");
+  game.run("state.xp = 0; applyDrillSession(state)");
+  assert.equal(game.state().xp, 100, "no effect while off");
+  await assert.rejects(kernel.invoke("player-staff", "view"), /player-only/);
+  kernel.stop();
+});

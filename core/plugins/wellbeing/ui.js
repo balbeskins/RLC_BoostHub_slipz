@@ -489,7 +489,7 @@ module.exports = function activate(ctx) {
     if (x.active) return { ok: false, text: t(L("Läuft bis {date}", "Until {date}"), { date: day(x.until) }) };
     if (x.left > 0) return { ok: false, text: t(L("Wieder in {n} Tag(en)", "Again in {n} day(s)"), { n: x.left }) };
     if (x.blocked) return { ok: false, text: t(ERRORS[x.blocked] || L("Nicht möglich", "Not possible")) };
-    return { ok: true, text: x.cost ? x.costText : t(L("Gratis", "Free")) };
+    return { ok: true, text: x.cost ? x.costText : x.own ? t(L("Gratis: {name} macht es", "Free: {name} does it"), { name: x.own }) : t(L("Gratis", "Free")) };
   }
 
   function helpButton(x) {

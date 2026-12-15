@@ -1,0 +1,516 @@
+"use strict";
+
+const M = require("./model");
+const X = require("./texts");
+
+/**
+ * Personal staff (main process, player careers): the user's own coach, mental coach, physio and analyst.
+ *
+ * Everything goes through the shared career (ctx.career), so the other features see it:
+ *   - wages: ctx.career.money from the wallet, every 7 days from the day he signed; two missed paydays and he leaves;
+ *   - coach: the career's "training" modifier (the user's drills give more), sessions with team-mates (relations);
+ *   - mental coach: the condition "mind" a little every day, the "morale" modifier takes part of every loss away;
+ *   - physio: condition "fatigue" / "fitness" every day, injuries and illness shorter (league:startAbsence), and the
+ *     wellbeing plugin's physio booking costs nothing (service "player-staff");
+ *   - analyst: a report by mail before every series of the user's club, the "rating" modifier on match days (not in
+ *     ranked), what he saw after the series;
+ *   - every one of them has an opinion of the user (relation "staff:<id>" -> user): pay, praise, a hard word, a raise
+ *     and results move it; it makes his work a little better or worse, and at the bottom he quits;
+ *   - on their own they look after the user's team-mates (relations both ways: the chemistry wellbeing, squad cards
+ *     and the bots read), and the personal coach and the club coach can clash (the user decides, both remember);
+ *   - hires, departures and clashes go into the career memory (ctx.career.remember).
+ * Messages keep keys (texts.js), so they show in the language the game has now.
+ */
+module.exports = function activate(ctx) {
+  const log = ctx.log;
+  const store = ctx.store.define({
+    version: 1,
+    defaults: () => ({
+      staff: {}, // role -> { id, role, name, tier, manner, wage, since, paid, unpaid }
+      market: { date: null, list: {} }, // role -> candidates
+      feed: [], // { id, date, staffId, role, name, key, vars, read }
+      talks: {}, // staffId -> { talk: date }
+      focus: {}, // staffId -> the date his focus after a hard word ends
+      pending: [], // clashes waiting for the user's answer: { id, staffId, date }
+      reacted: [], // fixture ids the staff already talked about
+      reported: [], // fixture ids the analyst already wrote about
+      lastDay: null,
+      seq: 0,
+    }),
+  });
+
+  // ------------------------------------------------------------------ basics
+
+  const setting = (key) => {
+    try {
+      return ctx.settings.get(key);
+    } catch (e) {
+      return undefined;
+    }
+  };
+  const safe = (what, run, fallback) => {
+    try {
+      return run();
+    } catch (e) {
+      log.error(`${what} failed:`, e);
+      return fallback;
+    }
+  };
+  const lang = () => {
+    try {
+      return String(ctx.game.language() || "en").startsWith("de") ? "de" : "en";
+    } catch (e) {
+      return "en";
+    }
+  };
+  const on = (state) => !!state && Array.isArray(state.players) && !state.kickoff && ctx.career.isPlayer(state) && setting("enabled") !== false;
+  const playerOf = (state, id) => (id == null ? null : (state.players || []).find((p) => p && p.id === id) || null);
+  const userOf = (state) => playerOf(state, state.userPlayerId);
+  const strength = () => (M.STRENGTH[setting("strength")] != null ? setting("strength") : "normal");
+  const wageScale = () => (M.WAGE_SCALE[setting("wages")] != null ? setting("wages") : "normal");
+  const roleName = (role) => X.ROLE[role] || { de: role, en: role };
+  const staffKey = (p) => `staff:${p.id}`;
+  const opinion = (state, p) => {
+    const u = userOf(state);
+    return u ? Number(ctx.career.score(staffKey(p), u.id)) || 0 : 0;
+  };
+  const focused = (state, d, p) => !!(d.focus[p.id] && d.focus[p.id] >= state.currentDate);
+  const team = (state) => {
+    const d = store.get(state);
+    return M.ROLES.map((r) => d.staff[r]).filter(Boolean);
+  };
+  /** one effect of the user's staff member of `role` (0 when there is none) */
+  function eff(state, role, which) {
+    if (!on(state)) return 0;
+    const d = store.get(state);
+    const p = d.staff[role];
+    if (!p) return 0;
+    return M.effect(p, which, { strength: strength(), opinion: opinion(state, p), focused: focused(state, d, p) });
+  }
+  const mates = (state) => {
+    const u = userOf(state);
+    if (!u) return [];
+    return (state.players || []).filter((p) => p && p.id !== u.id && p.teamId === u.teamId && u.teamId != null && u.teamId >= 0 && !p.retired);
+  };
+  const userSide = (state, f) => (f.homeId === state.userTeamId ? "home" : f.awayId === state.userTeamId ? "away" : null);
+  const ownSeries = (f, state) => f && !f.rlcRanked && !f.kickoff && userSide(state, f) != null;
+
+  // ------------------------------------------------------------------ the feed
+
+  function say(state, p, key, vars = {}) {
+    const d = store.get(state);
+    d.seq = (Number(d.seq) || 0) + 1;
+    d.feed.unshift({ id: d.seq, date: state.currentDate, staffId: p.id, role: p.role, name: p.name, key, vars, read: false });
+    if (d.feed.length > 40) d.feed.length = 40;
+    try {
+      ctx.ui.push("feed", { name: p.name, role: p.role, key });
+    } catch (e) {
+      // the window is not there: it reads the feed when it opens
+    }
+  }
+  const varsFor = (state, p, extra = {}) => {
+    const u = userOf(state);
+    return { user: u ? u.name : "", name: p.name, role: roleName(p.role), ...extra };
+  };
+
+  // ------------------------------------------------------------------ the market
+
+  function refreshMarket(state, d, force) {
+    if (!force && d.market.date && M.daysBetween(d.market.date, state.currentDate) < M.MARKET_DAYS) return;
+    const u = userOf(state);
+    const taken = team(state).map((p) => p.name);
+    d.market = { date: state.currentDate, list: {} };
+    for (const role of M.ROLES) {
+      d.market.list[role] = M.market(role, `${state.currentDate}:${u ? u.id : 0}`, u ? u.wage : 0, wageScale(), taken);
+      taken.push(...d.market.list[role].map((c) => c.name)); // nobody twice, across the roles too
+    }
+  }
+
+  // ------------------------------------------------------------------ the effects, through the shared career
+
+  ctx.career.modify(
+    "training",
+    (player, gain) => {
+      const state = ctx.game.state();
+      if (!state || !player || player.id !== state.userPlayerId || !(Number(gain) > 0)) return gain;
+      const x = eff(state, "coach", "training");
+      return x ? gain * (1 + x) : gain;
+    },
+    "player-staff: personal coach"
+  );
+
+  ctx.career.modify(
+    "morale",
+    (player, delta) => {
+      const state = ctx.game.state();
+      if (!state || !player || player.id !== state.userPlayerId || !(Number(delta) < 0)) return delta;
+      const x = eff(state, "mental", "soften");
+      return x ? delta * (1 - x) : delta;
+    },
+    "player-staff: mental coach"
+  );
+
+  // the analyst on match days: the date it was worked out for, and whether the user's club plays then
+  let matchDay = { date: null, on: false };
+  ctx.career.modify(
+    "rating",
+    (player, state) => {
+      const s = state || ctx.game.state();
+      if (!s || !player || player.id !== s.userPlayerId) return 0;
+      if (matchDay.date !== s.currentDate) {
+        matchDay = { date: s.currentDate, on: (s.fixtures || []).some((f) => f && !f.played && f.date === s.currentDate && ownSeries(f, s)) };
+      }
+      return matchDay.on ? eff(s, "analyst", "rating") : 0;
+    },
+    "player-staff: analyst"
+  );
+
+  // physio: the user's injuries and illness are shorter (before the game writes dates and news)
+  if (ctx.hooks.has("league:startAbsence")) {
+    ctx.hooks.around("league:startAbsence", (next, state, rand, player, reason, days, ...rest) => {
+      const cat = (reason && reason.cat) || "injury";
+      const n = Number(days);
+      if (!state || !player || player.id !== state.userPlayerId || !(cat === "injury" || cat === "illness") || !(n > 1)) return next(state, rand, player, reason, days, ...rest);
+      const x = eff(state, "physio", "shorten");
+      return next(state, rand, player, reason, x ? Math.max(1, n - Math.floor(n * x)) : n, ...rest);
+    });
+  }
+
+  // ------------------------------------------------------------------ one day
+
+  function leave(state, d, p, why) {
+    const u = userOf(state);
+    delete d.staff[p.role];
+    delete d.focus[p.id];
+    d.pending = d.pending.filter((x) => x.staffId !== p.id);
+    const l = lang();
+    say(state, p, why === "fired" ? "fired" : why === "unpaid" ? "quit.unpaid" : "quit.mood", varsFor(state, p));
+    if (why !== "fired") ctx.career.mail({ title: X.fill(X.MAIL.leftTitle, l, { name: p.name }), body: X.line(why === "unpaid" ? "quit.unpaid" : "quit.mood", l, varsFor(state, p)) }, state);
+    ctx.career.remember({ type: `player-staff.${why === "fired" ? "fired" : "quit"}`, text: `${p.name} (${p.role}) ${why === "fired" ? "was let go by" : "left"} ${u ? u.name : "the user"}`, players: u ? [u.id] : [], data: { role: p.role, tier: p.tier, why } });
+    log.info(`${p.role} ${p.name} left (${why})`);
+  }
+
+  function daily(state) {
+    if (!on(state)) return;
+    const u = userOf(state);
+    if (!u) return;
+    const d = store.get(state);
+    if (d.lastDay === state.currentDate) return;
+    d.lastDay = state.currentDate;
+    refreshMarket(state, d, false);
+    const rand = ctx.career.rand(`player-staff:${state.currentDate}`);
+    for (const p of team(state)) {
+      // payday every 7 days from the day he signed
+      if (M.daysBetween(p.paid || p.since, state.currentDate) >= M.PAY_DAYS) {
+        const paid = ctx.career.money(-p.wage, `Staff: ${p.name}`, state);
+        const r = M.payday(paid, p.unpaid);
+        p.paid = state.currentDate;
+        p.unpaid = r.unpaid;
+        ctx.career.relate(staffKey(p), u.id, r.opinion, paid ? "player-staff: paid" : "player-staff: not paid");
+        if (r.quits) {
+          leave(state, d, p, "unpaid");
+          continue;
+        }
+        if (!paid) say(state, p, "unpaid", varsFor(state, p));
+        // once a week, on his own: the team-mates, or a clash with the club coach
+        if (setting("initiative") !== false) weekly(state, d, p, u, rand);
+      }
+      if (M.quits(opinion(state, p))) {
+        leave(state, d, p, "mood");
+        continue;
+      }
+    }
+    // every day: body and head
+    const nudge = {};
+    const fat = eff(state, "physio", "fatigue");
+    const fit = eff(state, "physio", "fitness");
+    const mind = eff(state, "mental", "mind");
+    if (fat) nudge.fatigue = -fat;
+    if (fit) nudge.fitness = fit;
+    if (mind) nudge.mind = mind;
+    if (Object.keys(nudge).length) ctx.career.nudge(u, nudge, "player-staff: physio and mental coach");
+    analystReport(state, d, u);
+  }
+
+  function weekly(state, d, p, u, rand) {
+    const ms = mates(state).map((m) => ({ id: m.id, name: m.name, ...ctx.career.peekCondition(m) }));
+    const act = M.weeklyInitiative(p.role, ms, rand);
+    if (act) {
+      const mate = playerOf(state, act.mate.id);
+      if (mate) {
+        if (Object.keys(act.nudge).length) ctx.career.nudge(mate, act.nudge, `player-staff: ${p.role} of ${u.name}`);
+        ctx.career.relate(mate.id, u.id, act.bond, `player-staff: ${u.name}'s ${p.role} helped`);
+        if (p.role === "coach") ctx.career.relate(u.id, mate.id, act.bond, "player-staff: session together");
+        say(state, p, act.kind, varsFor(state, p, { mate: mate.name }));
+      }
+    }
+    // the personal coach and the club coach
+    if (p.role === "coach" && u.teamId != null && u.teamId >= 0 && !d.pending.some((x) => x.staffId === p.id)) {
+      const chance = M.clashChance(ctx.career.score(`coach:${u.teamId}`, u.id), p.manner);
+      if (rand() < chance) {
+        d.seq = (Number(d.seq) || 0) + 1;
+        d.pending.push({ id: d.seq, staffId: p.id, date: state.currentDate });
+        say(state, p, "clash.ask", varsFor(state, p));
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ the analyst's report before a series
+
+  const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+  const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0);
+  function lineup(state, teamId) {
+    const lf = ctx.game.get("league", "lineupFor");
+    const t = (state.teams || []).find((x) => x && x.id === teamId);
+    let ids = [];
+    try {
+      ids = typeof lf === "function" && t ? lf(state, t) || [] : [];
+    } catch (e) {
+      ids = [];
+    }
+    if (!ids.length && t) ids = (state.players || []).filter((p) => p && p.teamId === teamId && !p.retired).map((p) => p.id);
+    return ids.map((id) => playerOf(state, id)).filter(Boolean);
+  }
+  function analystReport(state, d, u) {
+    const p = d.staff.analyst;
+    if (!p) return;
+    const next = (state.fixtures || [])
+      .filter((f) => f && !f.played && ownSeries(f, state) && f.date >= state.currentDate && M.daysBetween(state.currentDate, f.date) <= 1)
+      .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+    if (!next || d.reported.includes(next.id)) return;
+    d.reported.unshift(next.id);
+    if (d.reported.length > 30) d.reported.length = 30;
+    const l = lang();
+    const oppId = next.homeId === state.userTeamId ? next.awayId : next.homeId;
+    const opp = (state.teams || []).find((t) => t && t.id === oppId);
+    const ours = lineup(state, state.userTeamId);
+    const theirs = lineup(state, oppId);
+    const rO = avg(ours.map((x) => Number(x.rating) || 0));
+    const rT = avg(theirs.map((x) => Number(x.rating) || 0));
+    const best = theirs.slice().sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))[0];
+    const lines = [
+      X.fill(X.MAIL.reportIntro, l, { name: p.name, date: next.date, bo: Number(next.bestOf) || 1 }),
+      "",
+      X.fill(X.MAIL.strength, l, { ours: fmt1(rO), theirs: fmt1(rT) }),
+      X.fill(rO - rT >= 3 ? X.MAIL.fav : rT - rO >= 3 ? X.MAIL.under : X.MAIL.even, l),
+    ];
+    if (best) lines.push(X.fill(X.MAIL.best, l, { who: best.name, r: Math.floor(Number(best.rating) || 0), g: Number(best.season && best.season.goals) || 0 }));
+    const form = Number(u.form) || 0;
+    lines.push("", X.fill(X.MAIL.you, l, { r: Math.floor(Number(u.rating) || 0), f: form > 0 ? `+${form}` : String(form), tip: X.fill(form >= 0 ? X.MAIL.tipGood : X.MAIL.tipLow, l) }));
+    ctx.career.mail({ title: X.fill(X.MAIL.reportTitle, l, { opp: opp ? opp.name : "?" }), body: lines.join("\n") }, state);
+  }
+
+  // ------------------------------------------------------------------ after a series
+
+  function afterMatch(state) {
+    if (!on(state)) return;
+    const u = userOf(state);
+    if (!u) return;
+    const d = store.get(state);
+    const f = (state.fixtures || []).filter((x) => x && x.played && ownSeries(x, state) && !d.reacted.includes(x.id) && x.date === state.currentDate).pop();
+    if (!f) return;
+    d.reacted.unshift(f.id);
+    if (d.reacted.length > 30) d.reacted.length = 30;
+    const side = userSide(state, f);
+    const mine = side === "home" ? Number(f.homeWins) || 0 : Number(f.awayWins) || 0;
+    const theirs = side === "home" ? Number(f.awayWins) || 0 : Number(f.homeWins) || 0;
+    const won = mine > theirs;
+    const gm = side === "home" ? (Number(f.homeGoals) || 0) - (Number(f.awayGoals) || 0) : (Number(f.awayGoals) || 0) - (Number(f.homeGoals) || 0);
+    const rand = ctx.career.rand(`player-staff:after:${f.id}`);
+    for (const p of team(state)) {
+      const r = M.afterSeries(p.role, won, gm);
+      if (r.rel) ctx.career.relate(staffKey(p), u.id, r.rel, `player-staff: series ${won ? "won" : "lost"}`);
+      // not everybody says something every time
+      if (rand() < 0.55) say(state, p, r.key, varsFor(state, p));
+    }
+    // the mental coach after a defeat: a little extra for the head
+    if (!won && d.staff.mental) ctx.career.nudge(u, { mind: Math.round(eff(state, "mental", "mind") * 3 * 10) / 10 }, "player-staff: mental coach after a defeat");
+  }
+
+  ctx.events.on("game:day-advanced", ({ state }) => safe("daily", () => daily(state)));
+  ctx.events.on("game:match-finished", () => safe("after match", () => afterMatch(ctx.game.state())));
+
+  // ------------------------------------------------------------------ the window
+
+  function view(state) {
+    const d = store.get(state);
+    const u = userOf(state);
+    refreshMarket(state, d, false);
+    const l = lang();
+    const person = (p) => ({
+      ...p,
+      opinion: opinion(state, p),
+      focused: focused(state, d, p),
+      talks: Object.fromEntries(Object.keys(M.TALKS).map((k) => [k, M.talkReady((d.talks[p.id] || {})[k], k, state.currentDate)])),
+      effects: Object.fromEntries(Object.keys(M.EFFECT[p.role]).map((k) => [k, M.effect(p, k, { strength: strength(), opinion: opinion(state, p), focused: focused(state, d, p) })])),
+    });
+    let smm = null;
+    try {
+      const hub = ctx.services.get("creator-hub");
+      smm = hub && typeof hub.socialManager === "function" ? hub.socialManager(state) : null;
+    } catch (e) {
+      smm = null;
+    }
+    const staff = {};
+    for (const r of M.ROLES) staff[r] = d.staff[r] ? person(d.staff[r]) : null;
+    return {
+      lang: l,
+      today: state.currentDate,
+      wallet: Number(state.wallet && state.wallet.balance) || 0,
+      wage: u ? Number(u.wage) || 0 : 0,
+      weekly: team(state).reduce((a, p) => a + p.wage, 0),
+      staff,
+      market: d.market.list,
+      marketDate: d.market.date,
+      marketNext: d.market.date ? M.addDays(d.market.date, M.MARKET_DAYS) : null,
+      feed: d.feed.map((x) => ({ ...x, text: X.line(x.key, l, { ...x.vars, role: roleName(x.role) }) })),
+      pending: d.pending.map((x) => ({ ...x, name: (team(state).find((p) => p.id === x.staffId) || {}).name || "" })),
+      mates: mates(state).map((m) => ({ id: m.id, name: m.name })),
+      smm,
+    };
+  }
+
+  const current = () => {
+    const s = ctx.game.state();
+    if (!on(s)) throw new Error("player-only");
+    return s;
+  };
+  const saved = (r) => {
+    try {
+      ctx.game.save();
+    } catch (e) {
+      // the game saves at its next step anyway
+    }
+    return r;
+  };
+
+  ctx.actions.register("view", () => view(current()));
+
+  ctx.actions.register("hire", (q) => {
+    const state = current();
+    const d = store.get(state);
+    const u = userOf(state);
+    const role = q && q.role;
+    const cand = ((d.market.list || {})[role] || []).find((c) => c && c.id === (q && q.id));
+    if (!cand || !u) return { ok: false, error: "gone" };
+    const old = d.staff[role];
+    const cost = M.signFee(cand) + (old ? M.severance(old) : 0);
+    if (!ctx.career.money(-cost, `Staff: ${cand.name} signs`, state)) return { ok: false, error: "money", cost };
+    if (old) leave(state, d, old, "fired");
+    const p = { ...cand, since: state.currentDate, paid: state.currentDate, unpaid: 0 };
+    d.staff[role] = p;
+    d.market.list[role] = (d.market.list[role] || []).filter((c) => c.id !== cand.id);
+    ctx.career.relate(staffKey(p), u.id, 10, "player-staff: hired");
+    say(state, p, "hired", varsFor(state, p));
+    ctx.career.remember({ type: "player-staff.hired", text: `${u.name} hired ${p.name} as ${p.role}`, players: [u.id], data: { role, tier: p.tier, wage: p.wage } });
+    log.info(`hired ${role} ${p.name} (tier ${p.tier}, ${p.wage} a week)`);
+    return saved({ ok: true, cost });
+  });
+
+  ctx.actions.register("fire", (q) => {
+    const state = current();
+    const d = store.get(state);
+    const p = d.staff[q && q.role];
+    if (!p) return { ok: false };
+    const cost = M.severance(p);
+    if (!ctx.career.money(-cost, `Staff: ${p.name} leaves`, state)) return { ok: false, error: "money", cost };
+    leave(state, d, p, "fired");
+    return saved({ ok: true, cost });
+  });
+
+  ctx.actions.register("talk", (q) => {
+    const state = current();
+    const d = store.get(state);
+    const u = userOf(state);
+    const p = d.staff[q && q.role];
+    const talk = q && q.talk;
+    const t = M.TALKS[talk];
+    if (!p || !t || !u) return { ok: false };
+    const rec = (d.talks[p.id] = d.talks[p.id] || {});
+    const ready = M.talkReady(rec[talk], talk, state.currentDate);
+    if (!ready.ok) return { ok: false, error: "cooldown", left: ready.left };
+    let reply = null;
+    if (talk === "advice") {
+      const next = (state.fixtures || []).filter((f) => f && !f.played && ownSeries(f, state) && f.date >= state.currentDate).map((f) => M.daysBetween(state.currentDate, f.date)).sort((a, b) => a - b)[0];
+      reply = M.adviceFor(p.role, ctx.career.peekCondition(u), next == null ? null : next, Number(u.form) || 0);
+    } else if (talk === "praise") reply = { key: "praise", vars: {} };
+    else if (talk === "push") {
+      const focus = M.pushFocuses(opinion(state, p));
+      if (focus) d.focus[p.id] = M.addDays(state.currentDate, M.PUSH_FOCUS_DAYS);
+      reply = { key: focus ? "push.focus" : "push.hurt", vars: {} };
+    } else if (talk === "raise") {
+      p.wage = Math.round((p.wage * (1 + t.raise)) / 50) * 50;
+      reply = { key: "raise", vars: {} };
+    } else if (talk === "work") {
+      const mate = playerOf(state, Number(q.mate));
+      if (!mate || !mates(state).some((m) => m.id === mate.id)) return { ok: false, error: "mate" };
+      const cost = Math.round(p.wage * t.cost);
+      if (!ctx.career.money(-cost, `Staff: ${p.name} works with ${mate.name}`, state)) return { ok: false, error: "money", cost };
+      const w = M.workWith(p.role, p.tier);
+      if (Object.keys(w.nudge).length) ctx.career.nudge(mate, w.nudge, `player-staff: ${u.name}'s ${p.role}`);
+      if (w.morale) ctx.career.morale(mate, w.morale);
+      ctx.career.relate(mate.id, u.id, w.bond, `player-staff: ${u.name} sent their ${p.role}`);
+      ctx.career.relate(u.id, mate.id, Math.ceil(w.bond / 2), "player-staff: working together");
+      reply = { key: "work", vars: { mate: mate.name } };
+    }
+    rec[talk] = state.currentDate;
+    ctx.career.relate(staffKey(p), u.id, t.rel, `player-staff: ${talk}`);
+    say(state, p, reply.key, varsFor(state, p, reply.vars));
+    for (const x of store.get(state).feed) if (x.staffId === p.id) x.read = true;
+    return saved({ ok: true, text: X.line(reply.key, lang(), varsFor(state, p, reply.vars)) });
+  });
+
+  ctx.actions.register("decide", (q) => {
+    const state = current();
+    const d = store.get(state);
+    const u = userOf(state);
+    const c = d.pending.find((x) => x.id === Number(q && q.id));
+    const side = q && q.side;
+    if (!c || !u || !M.CLASH[side]) return { ok: false };
+    d.pending = d.pending.filter((x) => x !== c);
+    const p = team(state).find((x) => x.id === c.staffId);
+    const r = M.CLASH[side];
+    if (u.teamId != null && u.teamId >= 0) ctx.career.relate(`coach:${u.teamId}`, u.id, r.club, `player-staff: the coach's plan ${side === "club" ? "first" : "passed over"}`);
+    if (p) {
+      ctx.career.relate(staffKey(p), u.id, r.own, `player-staff: ${side === "own" ? "backed" : "held back"}`);
+      say(state, p, side === "club" ? "clash.club" : "clash.own", varsFor(state, p));
+    }
+    ctx.career.remember({ type: "player-staff.clash", text: `${u.name} sided with ${side === "club" ? "the club coach" : "his personal coach"}`, players: [u.id], teams: [u.teamId], data: { side } });
+    return saved({ ok: true });
+  });
+
+  ctx.actions.register("seen", () => {
+    const state = current();
+    for (const x of store.get(state).feed) x.read = true;
+    return true;
+  });
+
+  // what the window draws at once: visible, unread messages, open decisions
+  ctx.ui.snapshot((state) => {
+    if (!on(state)) return null;
+    const d = store.get(state);
+    return { unread: d.feed.filter((x) => !x.read).length, pending: d.pending.length, count: team(state).length };
+  });
+
+  // other features: does the user's own staff cover this (the wellbeing plugin's bookings)
+  ctx.services.provide("player-staff", {
+    version: 1,
+    /** the user's staff member of a role ({ name, tier, role }) or null */
+    member: (role, state) => safe("member", () => {
+      const s = state || ctx.game.state();
+      if (!on(s)) return null;
+      const p = store.get(s).staff[role];
+      return p ? { name: p.name, tier: p.tier, role: p.role } : null;
+    }, null),
+    /** wellbeing's booking keys his own staff does for free: "physio" (physio), "psych" (mental coach) */
+    covers: (key, state) => safe("covers", () => {
+      const s = state || ctx.game.state();
+      if (!on(s)) return false;
+      const st = store.get(s).staff;
+      return (key === "physio" && !!st.physio) || (key === "psych" && !!st.mental);
+    }, false),
+  });
+
+  log.info("ready");
+  return {};
+};

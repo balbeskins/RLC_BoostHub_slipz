@@ -528,6 +528,18 @@ module.exports = function activate(ctx) {
       (/** @type {any} */ f) => f && !f.played && (f.homeId === state.userTeamId || f.awayId === state.userTeamId) && f.date >= from && f.date <= to
     );
 
+  /** the user's own staff member who does this booking (player-staff: "physio" -> physio, "psych" -> mental coach) */
+  function ownStaff(/** @type {any} */ state, /** @type {string} */ key) {
+    try {
+      const svc = ctx.services.has("player-staff") ? ctx.services.get("player-staff") : null;
+      if (!svc || typeof svc.covers !== "function" || !svc.covers(key, state)) return null;
+      const m = typeof svc.member === "function" ? svc.member(key === "psych" ? "mental" : "physio", state) : null;
+      return m ? m.name : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function helpView(/** @type {any} */ state, /** @type {any} */ d, /** @type {any} */ user) {
     const today = state.currentDate;
     const costs = setting("helpCosts", state) !== false;
@@ -536,7 +548,9 @@ module.exports = function activate(ctx) {
       const rec = d.help[key] || {};
       const since = rec.last ? M.daysBetween(rec.last, today) : Infinity;
       const left = Math.max(0, h.cooldown - since);
-      const cost = costs ? M.helpCost(/** @type {any} */ (key), user.wage) : 0;
+      // the user's own physio or mental coach (plugin player-staff) does it for nothing
+      const own = ownStaff(state, key);
+      const cost = costs && !own ? M.helpCost(/** @type {any} */ (key), user.wage) : 0;
       return {
         key,
         cost,
@@ -548,6 +562,7 @@ module.exports = function activate(ctx) {
         until: rec.until || null,
         blocked: key === "rest" && matchOn(state, today, today) ? "matchday" : null,
         matchSoon: key === "holiday" ? matchOn(state, today, M.addDays(today, h.days)) : false,
+        own,
       };
     });
   }
