@@ -291,6 +291,8 @@ private:
 	// ------------------------------------------------------------ botchat_game.cpp: bots' lines in the game's own chat
 	void handleBotChat(const Json& c);        // the relay's "bot-chat" command (game thread)
 	std::set<std::string> botChatMissed_;     // names not found in the match, said once (game thread)
+	std::set<std::string> botChatNoted_;      // log lines said once per match: first line shown, why one was dropped
+	void botChatNote(const std::string& key, const std::string& line);
 
 	// ------------------------------------------------------------ matchlen_game.cpp: matches shorter than 5 minutes
 	void handleMatchLength(const Json& c);    // the core's "match-length" command (game thread)

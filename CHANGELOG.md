@@ -248,6 +248,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.27] – Bots' quick chat shows in Rocket League (2026-12-15)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **The bots' quick chat shows again.** "I got it!", "Nice shot!" and the rest went to our BakkesMod plugin, which put them in through the game's own chat call, and no line appeared. They now go through BakkesMod's chat line: under the bot's name in the chat feed, team-mates' calls with "[TEAM]" (BakkesMod plugin, car-presets 0.4.7). The old way stays as a choice (`rlcc_botchat_method game`).
+- **A missing chat can be followed.** The bots' relay logs where its first line went (Rocket League's chat, RLBot's text, or that the BakkesMod plugin does not answer); the plugin logs the first line it shows and why a line was dropped (late, outside a match), once per match (bots 0.3.2).
+
+---
+
 ## [0.2.0-beta.26] – Three more testers in the crew (2026-12-15)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

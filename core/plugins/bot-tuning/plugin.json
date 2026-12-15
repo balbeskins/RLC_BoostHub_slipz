@@ -1,7 +1,7 @@
 {
   "id": "bot-tuning",
   "name": "Bots",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": {
     "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel und leichte Bots für schwache PCs. Alles einzeln abschaltbar.",
     "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, and light bots for slow PCs. Each part can be switched off."

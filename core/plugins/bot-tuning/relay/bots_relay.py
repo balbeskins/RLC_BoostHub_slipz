@@ -104,6 +104,7 @@ class Brain:
         self.chat_lang = str(talk.get("lang", "en"))
         self.chat_opponents = bool(talk.get("opponents", False))
         self.chatters = {}
+        self.chat_noted = set()    # what the log has been told about the chat (once per relay)
         box = talk.get("box")
         self.game_chat = G.GameChat(box) if talk.get("where", "game") == "game" and isinstance(box, str) and box else None
         # the plugin waits at the first kickoff until every bot has loaded: this relay says when its bot has
@@ -247,13 +248,26 @@ class Brain:
                 chatter = self.chatters[index] = C.Chatter(self.chat_lang, self.chat_amount,
                                                            seed=(os.getpid() * 7919 + index))
             line = chatter.say(kind, world.time)
-            if line and self.game_chat is not None and self.game_chat.ready() and self.game_chat.send(
-                    me.name, me.team, line, G.team_only(kind, human is not None and me.team == human.team)):
-                continue                  # in Rocket League's own chat
+            if not line:
+                continue
+            if self.game_chat is not None:
+                if self.game_chat.ready() and self.game_chat.send(
+                        me.name, me.team, line, G.team_only(kind, human is not None and me.team == human.team)):
+                    self.chat_note("game", f"chat: first line into Rocket League's chat ({me.name}: {line})")
+                    continue              # in Rocket League's own chat
+                self.chat_note("not-ready", "chat: the BakkesMod plugin does not answer (status.json old or without "
+                                            "botChat), lines go to RLBot's text instead")
+            else:
+                self.chat_note("rlbot", f"chat: first line as RLBot's text ({me.name}: {line})")
             if line:
                 comm = self.flat.MatchComm(index=index, team=me.team, team_only=False, display=line, content=b"")
                 out.append(self.flat.InterfacePacket(comm).pack())
         return out
+
+    def chat_note(self, key, msg):
+        if key not in self.chat_noted:
+            self.chat_noted.add(key)
+            note(msg)
 
     # ---- bot -> server
     def controls(self, index, wanted):

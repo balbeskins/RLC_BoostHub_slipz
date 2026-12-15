@@ -29,6 +29,8 @@ void RLCareerCore::onLoad() {
 	fs::create_directories(box_.outbox(), ec);
 	fs::create_directories(box_.thumbs(), ec);
 
+	cvarManager->registerCvar("rlcc_botchat_method", "chatbox",
+	                          "BoostHub: how bots' quick chat reaches the chat feed: chatbox (BakkesMod's chat line) or game (the game's own chat call)", true);
 	cvarManager->registerCvar("rlcc_live", "1", "BoostHub: show presets live on your car in freeplay", true, true, 0, true, 1);
 	cvarManager->registerCvar("rlcc_live_method", "itemmod",
 	                          "BoostHub: how the live look is put on the car: itemmod, itemmod_respawn, bot or force");
@@ -192,6 +194,7 @@ void RLCareerCore::tick() {
 	where_ = where();
 	if (where_ == Where::Freeplay && before != Where::Freeplay) freeplayAt_ = now;
 	if (where_ != Where::Freeplay) resendLook_ = true;
+	if (before == Where::Offline && where_ != Where::Offline) botChatMissed_.clear(), botChatNoted_.clear();
 	bool hasCar;
 	bool editorOpen;
 	{
