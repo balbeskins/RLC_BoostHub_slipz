@@ -416,53 +416,82 @@ const SNAP = {
   unlock: { next: "saving", points: 2, of: 3 },
   last: null,
   totals: {},
+  today: "2026-03-04",
+  coach: null,
+  club: { done: true, grade: "A", kind: "rings" },
+  recent: [
+    { date: "2026-03-04", kind: "drill", drill: "rings", map: "rings-13", grade: "A", seconds: 18.4, xp: 70, pb: true },
+    { date: "2026-03-03", kind: "heat", level: "easy", for: 4, against: 1, grade: "A", xp: 90 },
+  ],
 };
-const TRAINING = { drills: [{ kind: "rings", map: "rings-13", owned: true }, { kind: "saving", map: "saving-long", owned: false, next: true }] };
+const TRAINING = {
+  week: { index: 3, daysLeft: 5, done: false },
+  drills: [
+    { kind: "rings", name: "Aerial rings", map: "rings-13", owned: true, growth: { xp: { gain: 220 } } },
+    { kind: "saving", name: "Saving", map: "saving-long", owned: false, next: true, affordable: true, price: 4000 },
+  ],
+  maps: [
+    { id: "rings-13", kind: "rings", name: "Flight School", difficulty: "Easy", image: "drill-maps/rings-13.jpg" },
+    { id: "saving-long", kind: "saving", name: "Long Range", difficulty: "Easy", image: "drill-maps/saving-long.jpg" },
+  ],
+};
 
-test("training screen: tabs on the game's own page; the drill tab keeps the game's screen, with records and the week", () => {
+test("training screen: the Training Center in the game's own page, only from real data", () => {
   const w = windowPart(SNAP);
   assert.equal(typeof w.hook, "function", "hooked into the game's drillCardsHtml");
   const html = w.hook(GAME_HTML, [TRAINING]);
-  assert.match(html, /class="rtr-tabs"/);
-  assert.match(html, /class="rtr-tab on" data-action="rtr-tab" data-tab="drill"/);
-  assert.match(html, /data-tab="freeplay"/);
-  assert.match(html, /data-tab="heat"/);
-  assert.match(html, /<div class="ftc-flag rtr-flag">Record 18\.4 s<\/div><\/div><div class="ftc locked"/, "the record in the card's foot line");
-  assert.match(html, /<div class="ftc-flag rtr-flag">Free: 2 of 3 points<\/div>/);
-  assert.match(html, /<div class="ftc-name">Aerial rings<\/div><div class="ftc-banner">/, "nothing pushed into the middle of a card");
-  assert.match(html, /data-action="drill-begin"/, "the game's buttons stay");
-  assert.ok(!/data-rtr=/.test(html), "no extra cards in the game's row");
-  assert.match(html, /Weekly goals/);
-  assert.match(html, /45 minutes of free play/);
-  assert.ok(html.indexOf("rtr-week") < html.indexOf('<div class="ftr-foot">'), "the week sits on the page, above the back button");
+  assert.match(html, /<div class="ftr-top">/, "the game's top bar stays");
+  assert.match(html, /data-action="big-close"/, "and its back button");
+  assert.ok(!/class="ftr-cards/.test(html), "the game's row of cards gives way to the page");
+  assert.match(html, /Player Career/);
+  assert.match(html, /Training Center/);
+  assert.match(html, /Training week 4 · Club drill done · grade A/);
+  assert.match(html, /New week in 5 days/);
+  assert.match(html, /Recommendation · Club coach/, "no coach of your own: the club coach");
+  assert.match(html, /data-area="mechanics"/);
+  assert.match(html, /data-area="shooting"/);
+  assert.match(html, /data-area="defense"/);
+  assert.ok(!/data-area="teamplay"/.test(html), "no kickoff strats in the game: no teamplay area");
+  assert.match(html, /<img src="drill-maps\/rings-13\.jpg"/, "the game's own drill pictures");
+  assert.match(html, /Difficulty: <b>Easy<\/b>/);
+  assert.match(html, /Weekly Objective/);
+  assert.match(html, /<b>1 \/ 3<\/b>/, "one weekly goal done");
+  assert.match(html, /Personal Records/);
+  assert.match(html, /<span class="rtr-val">18\.4 s<\/span>/);
+  assert.match(html, /Recent Results/);
+  assert.match(html, /rtr-grade gA">A</);
+  assert.match(html, /Heatseeker · Easy/);
   assert.equal((html.match(/<div\b/g) || []).length, (html.match(/<\/div>/g) || []).length, "every div closed");
+  const coached = windowPart({ ...SNAP, coach: { name: "Lena Brandt", tier: 2 } }).hook(GAME_HTML, [TRAINING]);
+  assert.match(coached, /Your coach · Lena Brandt/);
+  assert.match(coached, /class="rtr-avatar">LB</);
 });
 
-test("training screen: the Freeplay and Heatseeker tabs are views of their own with one clear button", () => {
+test("training screen: an area opens with the game's own buttons and ours", () => {
   const w = windowPart(SNAP);
-  w.click({ "data-action": "rtr-tab", "data-tab": "heat" });
+  w.click({ "data-action": "rtr-area", "data-area": "mechanics" });
   assert.equal(w.rendered.length, 1, "the game draws its screen again");
   let html = w.hook(GAME_HTML, [TRAINING]);
-  assert.ok(!/data-action="drill-begin"/.test(html), "the game's drill view gives way");
-  assert.match(html, /1v1 in Heatseeker/);
-  assert.match(html, /class="rtr-bot on" data-action="rtr-heat-level" data-level="medium"/, "the hardest open bot picked");
-  assert.match(html, /class="rtr-bot locked" data-action="rtr-heat-level" data-level="hard" disabled/);
-  assert.match(html, /Locked: win on Medium first\./);
-  assert.match(html, /data-action="rtr-heat-start" data-level="medium">Play Heatseeker · Medium/);
+  assert.match(html, /data-action="drill-begin" data-drill="rings"/, "start: the game's own button");
+  assert.match(html, /data-action="drill-sim" data-drill="rings" data-map="rings-13" disabled/, "simulating is once a week");
+  assert.match(html, /data-action="rtr-fp-start" disabled title="You are in free play"/);
+  assert.match(html, /Counting: 3:12 \/ 5:00 · 24 touches/);
+  w.click({ "data-action": "rtr-area", "data-area": "defense" });
+  html = w.hook(GAME_HTML, [TRAINING]);
+  assert.match(html, /Earn it free: 2 of 3 points/);
+  assert.match(html, /data-action="drill-buy" data-drill="saving"/);
+  w.click({ "data-action": "rtr-area", "data-area": "shooting" });
+  html = w.hook(GAME_HTML, [TRAINING]);
+  assert.match(html, /data-action="rtr-heat-start" data-level="medium"/, "the hardest open level");
+  assert.match(html, /data-action="rtr-heat-level" data-level="hard" disabled/);
   w.click({ "data-action": "rtr-heat-level", "data-level": "easy" });
   html = w.hook(GAME_HTML, [TRAINING]);
-  assert.match(html, /data-level="easy">Play Heatseeker · Easy/);
-  w.click({ "data-action": "rtr-tab", "data-tab": "freeplay" });
-  html = w.hook(GAME_HTML, [TRAINING]);
-  assert.match(html, /Train freely in Rocket League/);
-  assert.match(html, /Counting right now\./);
-  assert.match(html, /id="rtr-fp-time">3:12</);
-  assert.match(html, /data-action="rtr-fp-start" disabled title="You are in free play"/, "already in free play: nothing to start");
-  assert.equal((html.match(/class="rtr-seg[" ]/g) || []).length, 6, "six 5-minute blocks a day");
+  assert.match(html, /data-action="rtr-heat-start" data-level="easy"/);
   assert.equal((html.match(/<div\b/g) || []).length, (html.match(/<\/div>/g) || []).length, "every div closed");
-  w.click({ "data-action": "rtr-tab", "data-tab": "drill" });
+  w.click({ "data-action": "rtr-area", "data-area": "" });
   html = w.hook(GAME_HTML, [TRAINING]);
-  assert.match(html, /data-action="drill-begin"/, "back on the game's screen");
+  assert.match(html, /Training Center/);
+  assert.match(html, /data-area="mechanics"/, "back on the overview");
   assert.equal(w.hook("<div>something else</div>", []), "<div>something else</div>", "other HTML untouched");
 });
 

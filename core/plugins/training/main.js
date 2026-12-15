@@ -800,6 +800,16 @@ module.exports = function activate(ctx) {
       last: d.last,
       totals: d.totals,
       recent: d.log.slice(0, 6),
+      today: state.currentDate,
+      coach: (() => {
+        try {
+          const staff = ctx.services.get("player-staff");
+          const m = staff && typeof staff.member === "function" ? staff.member("coach", state) : null;
+          return m ? { name: m.name, tier: m.tier } : null;
+        } catch (e) {
+          return null;
+        }
+      })(),
       club: (() => {
         const w = realWeek(state);
         return w ? { done: !!w.done, grade: w.result && w.result.grade, kind: w.kind, name: w.name } : null;
