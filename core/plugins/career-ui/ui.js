@@ -265,7 +265,7 @@ module.exports = function activate(ctx) {
   }
   function advSig() {
     const a = readAdvance();
-    return a ? (a.running ? "run" : "stop") + "|" + a.meta + "|" + topDate() + "|" + (advPending ? "p" : "") : "none";
+    return a ? (a.running ? "run" : "stop") + "|" + a.meta + "|" + topDate() + "|" + (advPending ? "p" : "") + (nextRun ? "n" : "") : "none";
   }
   // a click: the game waits about 2 s before the first day, so the button says "starting" meanwhile;
   // every click is logged with what the game did, so a click that does nothing can be traced.
@@ -279,6 +279,11 @@ module.exports = function activate(ctx) {
     if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
     if (Date.now() - advLastPress < 500) return;
     advLastPress = Date.now();
+    // while "To next event" runs, Advance (and a click on the Today card) stops that run
+    if (nextRun) {
+      nextRun.stop = true;
+      return;
+    }
     const card = $("#app .grid-home [data-action='advance-day']");
     const cur = readAdvance();
     const before = { date: topDate(), running: !!(cur && cur.running) };
@@ -331,6 +336,104 @@ module.exports = function activate(ctx) {
   function advanceLabel(a) {
     if (advPending) return ctx.t(L("Startet …", "Starting …"));
     return a && a.running ? ctx.t(L("Vorspulen stoppen", "Stop advancing")) : ctx.t(L("Vorspulen", "Advance"));
+  }
+
+  // "To next event": the calendar moves one day at a time with the game's own step (advanceStep, what its
+  // "Advance" runs every second) and stops at the user's next match or training (rules in next-event.js).
+  // The game's step does everything a day brings (results, mails, its own stops and its decision popup).
+  const NE = ctx.careerNextEvent || (typeof require === "function" ? require("./next-event") : null);
+  const NEXT_STEP_MS = 350;
+  /** @type {{ days: number, stop: boolean } | null} */
+  let nextRun = null;
+  const popupOpen = () =>
+    ["modal-root", "office-root"].some((id) => {
+      const r = document.getElementById(id);
+      return !!r && [...r.children].some((c) => c.getClientRects().length > 0);
+    });
+  function nextNote(reason, days) {
+    const t = ctx.t;
+    const date = topDate();
+    switch (reason) {
+      case "match": return t(L("Angehalten: dein nächstes Spiel.", "Stopped: your next match."));
+      case "training": return t(L("Angehalten: Training steht an.", "Stopped: training is due.")) + (date ? " · " + date : "");
+      case "decision": return t(L("Angehalten: das Spiel wartet auf eine Entscheidung.", "Stopped: the game is waiting for a decision."));
+      case "limit": return t(L("Nach {n} Tagen angehalten: kein Termin gefunden.", "Stopped after {n} days: no event found.")).replace("{n}", String(days));
+      case "season-end": return t(L("Die Saison ist vorbei.", "The season is over."));
+      case "drill": return t(L("Dein Training läuft noch: schliess Rocket League, dann geht es weiter.", "Your training is still running: close Rocket League, then it carries on."));
+      default: return t(L("Angehalten am ", "Stopped on ")) + date;
+    }
+  }
+  async function pressNext(ev) {
+    if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+    if (Date.now() - advLastPress < 500) return;
+    advLastPress = Date.now();
+    if (nextRun) {
+      nextRun.stop = true;
+      return;
+    }
+    const step = ctx.game.get("advanceStep");
+    if (!NE || typeof step !== "function") {
+      ctx.log.warn("next event: the game's day step (advanceStep) is not there");
+      if (ui.toast) ui.toast(ctx.t(L("Das geht mit dieser Spielversion nicht.", "This does not work with this game version.")), "error");
+      return;
+    }
+    // the game's own advance gives way first
+    const stopAuto = ctx.game.get("stopAutoAdvance");
+    if (typeof stopAuto === "function" && stopAuto()) ctx.game.render();
+    advPending = 0;
+    const ids = () => {
+      const f = ctx.game.get("decisionIds");
+      try {
+        return typeof f === "function" ? f() : [];
+      } catch (e) {
+        return [];
+      }
+    };
+    const start = NE.marks(snap());
+    const from = topDate();
+    const run = (nextRun = { days: 0, stop: false });
+    advNote = "";
+    ui.refresh();
+    let reason = null;
+    try {
+      while (!reason) {
+        if (run.stop) {
+          reason = "stopped";
+          break;
+        }
+        if (popupOpen()) {
+          reason = "decision";
+          break;
+        }
+        const known = new Set(ids());
+        const prevDate = NE.marks(snap()).date;
+        await step();
+        run.days++;
+        const S = snap();
+        reason = NE.stopReason({
+          start,
+          now: NE.marks(S),
+          prevDate,
+          stopped: S.advance && S.advance.stopped,
+          decision: ids().some((id) => !known.has(id)),
+          days: run.days,
+        });
+        if (!reason) {
+          ui.refresh();
+          await new Promise((r) => setTimeout(r, NEXT_STEP_MS));
+        }
+      }
+    } catch (e) {
+      ctx.log.warn("next event: a day step failed:", e);
+      reason = "error";
+    }
+    nextRun = null;
+    advNote = nextNote(reason, run.days);
+    ctx.log.info(`next event: ${from} -> ${topDate()}, ${run.days} day(s), stopped: ${reason}`);
+    ui.refresh();
+  }
+  function nextLabel() {
+    return nextRun ? ctx.t(L("Stoppen", "Stop")) : ctx.t(L("Bis zum nächsten Termin", "To next event"));
   }
   function weekStrip(a) {
     if (!a || !a.days || !a.days.length) return null;
@@ -413,6 +516,14 @@ module.exports = function activate(ctx) {
           icon(data.advance.running || advPending ? "pause" : "forward", 18),
           h("span", null, advanceLabel(data.advance)),
           icon("chevron", 18)
+        )
+      );
+      buttons.push(
+        h(
+          "button",
+          { class: ["cu-ghost", nextRun && "running"], "data-focus-key": "home/next-event", onclick: pressNext },
+          icon(nextRun ? "pause" : "target", 18),
+          nextLabel()
         )
       );
     }
@@ -560,8 +671,13 @@ module.exports = function activate(ctx) {
       const a = data.advance;
       if (!a) return h("div", { class: "cu-card featured" }, cardHead("star", t(L("Nächstes Spiel", "Next match"))), h("div", { class: "rlc-empty small cu-empty" }, t(L("Heute kein Spiel.", "No match today."))));
       const today = a.days.find((d) => d.today) || a.days[0];
-      const busy = a.running || !!advPending;
+      const busy = a.running || !!advPending || !!nextRun;
       const idle = advNote || (today && today.title ? today.title + " · " + t(L("kein Spiel für dich", "no match for you")) : t(L("Heute kein Spiel.", "No match today.")));
+      const state = nextRun
+        ? t(L("Bis zum nächsten Termin … klick zum Stoppen.", "To next event … click to stop."))
+        : busy
+          ? t(L("Kalender läuft … klick zum Stoppen.", "Calendar running … click to stop."))
+          : idle;
       return h(
         "div",
         { class: ["cu-card featured clickable cu-adv", busy && "running"], role: "button", tabindex: "0", "data-focus-key": "home/advance-card", onclick: pressAdvance },
@@ -570,10 +686,22 @@ module.exports = function activate(ctx) {
           "div",
           { class: "cu-adv-top" },
           h("div", { class: "cu-adv-date" }, h("b", null, today ? today.dow + " " + today.num + "." : topDate()), h("span", null, a.meta)),
-          h("div", { class: "cu-adv-state" }, busy ? t(L("Kalender läuft … klick zum Stoppen.", "Calendar running … click to stop.")) : idle)
+          h("div", { class: "cu-adv-state" }, state)
         ),
         weekStrip(a),
-        h("div", { class: "cu-adv-btn" }, h("span", { class: "rlc-chip gold" }, icon(busy ? "pause" : "forward", 16), " ", advanceLabel(a)))
+        h(
+          "div",
+          { class: "cu-adv-btn" },
+          h("span", { class: "rlc-chip gold" }, icon(a.running || advPending ? "pause" : "forward", 16), " ", advanceLabel(a)),
+          // its own button inside the card: a press here is not a press on the card (pressNext stops it going further)
+          h(
+            "button",
+            { class: ["rlc-chip cu-adv-next", nextRun && "running"], type: "button", "data-focus-key": "home/next-event-card", onclick: pressNext },
+            icon(nextRun ? "pause" : "target", 16),
+            " ",
+            nextLabel()
+          )
+        )
       );
     }
     const vs = m.sub.split(/\s+vs\.?\s+/i);
@@ -1527,7 +1655,11 @@ const CSS = `
 .cu-when .dim::before { content: "·"; margin-right: 8px; }
 .cu-empty { flex: 1; }
 .cu-cta.running { background: linear-gradient(180deg, #f3c862, #d9a63a); }
-.cu-adv .cu-adv-btn { display: flex; justify-content: center; }
+.cu-adv .cu-adv-btn { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.cu-adv .cu-adv-btn .cu-adv-next { border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.05); color: var(--rlc-text); letter-spacing: .08em; text-transform: uppercase; font-size: 12px; cursor: pointer; font-family: inherit; }
+.cu-adv .cu-adv-btn .cu-adv-next:hover { background: rgba(255,255,255,.10); }
+.cu-adv .cu-adv-btn .cu-adv-next.running, .cu-ghost.running { border-color: rgba(229,180,83,.7); color: var(--rlc-gold-2); }
+.cu-ghost.running .rlc-icon { color: var(--rlc-gold-2); }
 .cu-adv { gap: 12px; }
 .cu-adv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
 .cu-adv-date b { font-size: 30px; font-weight: 750; letter-spacing: -.01em; }

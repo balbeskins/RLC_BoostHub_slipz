@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**To next event** *(built, tests pass, seen in the UI preview with a stand-in home; not run in the hub yet)*
+- A second button next to **Advance**, on the career home and on the **Today** card: **To next event** moves the calendar day by day, with the game's own day step (the one its Advance uses), and stops at your **next match** or your **next training** (player career: the new week's drill; manager career: the training ready again). Player and manager careers.
+- It also stops wherever the game itself would: a message that needs an answer, a drill still running in Rocket League, the end of the season. After 60 days without any of these it stops by itself and says so.
+- A second press (or Advance, or a click on the Today card) stops it; the card says why it stopped. Controller, keyboard and mouse (plugin Career view 0.1.9).
+
 **Bot presets** *(released in v0.2.0-beta.28; the quick test played live twice in Kick Off from the main menu; the lower ranks after that test and the quick test from inside a career not checked live yet)*
 - New page **Settings → Bot presets** (plugin Bots, 0.4.0). Assign a preset to **every bot**, **your team** or **the opponents**; a team's own preset goes before the general one, and a side without one plays by the normal bot settings, as before.
 - A preset holds everything the bots can change: **the bot** (automatic, or one of the 11 by name: Nexto, Ripple 1.1 and 1.0, GalactusV2, ChronosV2, Megabyte, Dice, SeerV6, Fury, Rain, Ducky), **the strength**, **steadiness**, **handicaps by hand** (reaction time in ms, even pauses, random freezes, random decisions), **team play** and **quick chat**.

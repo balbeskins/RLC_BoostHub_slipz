@@ -70,6 +70,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Game windows** sit directly on the menu background instead of in large cards.
 - ✅ **Chat choices as a compact menu.** Categories in a row, slim actions below, quick with a controller (left/right switches the category) and a keyboard.
 - ✅ **Who is who in the chats.** Each conversation in Inbox → Chats shows the contact's role next to the name: Coach, Agent, Player.
+- ✅ **To next event.** Next to Advance on the home and on the Today card: moves the calendar day by day to your next match or training and stops there (also on a message that needs an answer, at the latest after 60 days).
 - ✅ **Home fits the window** at 1920x1080, 1600x900 and 1366x768, without scrolling.
 - ✅ **Main menu fixes.** You can get back out of the settings with ○, ○ closes the language menu.
 - ✅ **New plugin page.** The list on the left, on the right everything the plugin brings as soon as you move onto it with the controller: functions, where to find it, what it changes in the game, settings.

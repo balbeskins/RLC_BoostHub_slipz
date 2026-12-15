@@ -69,7 +69,60 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>BoostHub â
 .fake{opacity:.5;text-align:center}</style></head><body>
 <div class="fake"><h1>RL Career Hub (stand-in)</h1><p>F10 or the BoostHub button opens the BoostHub menu.</p></div>
 <script>let S = { state: { mode: "player" } }; function render() { console.log("game render()"); }</script>
-<script src="/bridge.js"></script><script src="/bundle.js"></script></body></html>`;
+<script src="/career.js"></script><script src="/bridge.js"></script><script src="/bundle.js"></script></body></html>`;
+
+// http://localhost:5178/?career : a stand-in career home (player career, Wed 25 Feb 2026) with the game's advance card
+// and a day step (advanceStep) that moves the date: a new week's drill on Mon 2 Mar, a match on Sat 7 Mar.
+// Enough for the career home, its Advance and "To next event" buttons; nothing else of the game is there.
+const CAREER = `(function () {
+  if (!/[?&]career\\b/.test(location.search)) return;
+  var MATCH = "2026-03-07";
+  var DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+  var MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  var d = function (s) { return new Date(s + "T12:00:00Z"); };
+  var iso = function (x) { return x.toISOString().slice(0, 10); };
+  var add = function (s, n) { var x = d(s); x.setUTCDate(x.getUTCDate() + n); return iso(x); };
+  var monday = function (s) { return add(s, -((d(s).getUTCDay() + 6) % 7)); };
+  var weekDone = { "2026-02-23": true };
+  function snap(date, stopped) {
+    var key = monday(date);
+    return {
+      career: { mode: "player", currentDate: date, season: 1, teams: [{ id: 1, name: "Team Vitality" }], players: [{ id: 7, name: "Preview Player", teamId: 1 }], userTeamId: 1, userPlayerId: 7, inbox: [] },
+      player: { week: { key: key, done: !!weekDone[key], daysLeft: 0 } },
+      advance: stopped ? { stopped: stopped } : undefined,
+    };
+  }
+  S = snap("2026-02-25");
+  window.autoAdvance = false;
+  window.stopAutoAdvance = function () { var was = window.autoAdvance; window.autoAdvance = false; return was; };
+  window.decisionIds = function () { return []; };
+  window.advanceStep = function () {
+    return new Promise(function (res) {
+      setTimeout(function () {
+        var date = add(S.career.currentDate, 1);
+        S = snap(date, date === MATCH ? "matchday" : "day");
+        draw();
+        res();
+      }, 60);
+    });
+  };
+  render = function () { draw(); };
+  function draw() {
+    var date = S.career.currentDate, x = d(date);
+    var label = DOW[x.getUTCDay()] + " " + x.getUTCDate() + " " + MON[x.getUTCMonth()] + " " + x.getUTCFullYear();
+    var days = "";
+    for (var i = 0; i < 5; i++) {
+      var s = add(date, i), y = d(s);
+      days += '<div class="adv-day' + (i === 0 ? " today" : "") + (s === MATCH ? " match" : "") + '"><span class="adv-dow">' + DOW[y.getUTCDay()] + '</span><span class="adv-num">' + y.getUTCDate() + "</span>" + (s === MATCH ? '<span class="adv-ev">MATCH</span>' : "") + "</div>";
+    }
+    var app = document.getElementById("app") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "app" }));
+    app.innerHTML = '<div class="topbar"><div class="ident"><span class="ident-name">Preview Player</span><span class="ident-club">Team Vitality</span></div>' +
+      "<div>Date " + label + "</div></div>" +
+      '<div class="navrow"><div class="nav"><button data-action="tab" data-tab="home" class="active">Home</button></div></div>' +
+      '<div class="grid-home"><div class="card" data-action="advance-day"><div class="card-meta">' + MON[x.getUTCMonth()] + " " + x.getUTCFullYear() + "</div>" + days + "</div></div>";
+  }
+  document.addEventListener("DOMContentLoaded", draw);
+})();`;
 
 const BRIDGE = `window.RLCBridge = {
   version: 1,
@@ -96,7 +149,7 @@ function bundle() {
     modules: coreRendererModules(path.join(ROOT, "core")),
     entry: "renderer/main",
     boot: { version: kernel.version, gameVersion: kernel.gameVersion, language: process.env.LANG_UI || "de", settings: kernel.settings.describe() },
-    globals: ["S", "render"],
+    globals: ["S", "render", "advanceStep", "decisionIds", "stopAutoAdvance", "autoAdvance"],
     plugins,
   });
 }
@@ -106,6 +159,8 @@ http
     try {
       if (req.url === "/") return reply(res, 200, "text/html", PAGE);
       if (req.url === "/bridge.js") return reply(res, 200, "text/javascript", BRIDGE);
+      if (req.url === "/career.js") return reply(res, 200, "text/javascript", CAREER);
+      if (req.url.startsWith("/?")) return reply(res, 200, "text/html", PAGE);
       if (req.url === "/bundle.js") return reply(res, 200, "text/javascript", bundle());
       if (req.url === "/events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
