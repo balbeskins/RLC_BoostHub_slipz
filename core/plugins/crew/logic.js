@@ -49,6 +49,8 @@ function read(data) {
     const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : d);
     people.push({
       key: nameKey(name),
+      // former names (a renamed crew member): a player of an older career carrying one is this person, renamed
+      was: (Array.isArray(p.was) ? p.was : []).map((x) => nameKey(x)).filter(Boolean),
       name,
       role: p.role,
       tag: p.tag ? String(p.tag).slice(0, 24) : roles[p.role].tag,
@@ -68,6 +70,8 @@ function read(data) {
  */
 function match(players, people) {
   const byKey = new Map(people.map((x) => [x.key, x]));
+  // a mark or a name of before (crew.json "was") still finds the person
+  for (const x of people) for (const k of x.was || []) if (!byKey.has(k)) byKey.set(k, x);
   const out = new Map();
   const taken = new Set();
   for (const p of players || []) {

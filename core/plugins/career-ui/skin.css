@@ -3750,3 +3750,10 @@ html.rlc-hints-on #app .pm.ko.ko-tm .pre-back,
   scrollbar-gutter: stable;
   overflow-anchor: none;
 }
+/* The real trigger (Paskii's 2560x1600 at 150 %: 1706.67 px wide): the region row above the map fits one line from
+   about 1707 px on and needs two below. At that edge it flips between one and two lines, and every flip moved the map
+   29 px up or down. The row now always keeps the room of two lines, so the map stays where it is either way. */
+#office-root .tb-pick:has(> [data-action="world-region"]) {
+  min-height: 56px;
+  align-content: flex-start;
+}

@@ -93,12 +93,15 @@
       "home": "eu"
     },
     {
-      "name": "rxge 7",
+      "name": "patsoniccc",
       "role": "vanguard",
       "rating": 83,
       "age": 20,
       "followers": 16000,
-      "home": "eu"
+      "home": "eu",
+      "was": [
+        "rxge 7"
+      ]
     },
     {
       "name": "axalt",

@@ -1,7 +1,7 @@
 {
   "id": "editor",
   "name": "Editor",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": {
     "de": "Ändere Spieler und Teams deiner Karriere: Rating, Potenzial, Alter, Form, Moral und Follower jedes Spielers, das Budget der Teams und dein Geld. Unter Einstellungen → Editor.",
     "en": "Change the players and teams of your career: every player's rating, potential, age, form, morale and followers, the teams' budgets and your money. Under Settings → Editor."

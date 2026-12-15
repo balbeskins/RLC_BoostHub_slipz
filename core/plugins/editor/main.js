@@ -59,6 +59,15 @@ module.exports = function activate(ctx) {
     const list = state.players.filter((p) => p && !p.retired && p.teamId === id).map(playerOut);
     return { ok: true, players: list.sort((a, b) => Number(b.isUser) - Number(a.isUser) || b.rating - a.rating || a.name.localeCompare(b.name)).slice(0, 200) };
   });
+  /** players of every team (and free agents) by name: { players: [...with team] } */
+  ctx.actions.register("search", (q) => {
+    const state = current();
+    const teamName = (id) => {
+      const t = state.teams.find((x) => x && x.id === id);
+      return t ? t.abbrev || t.name : null;
+    };
+    return { ok: true, players: E.search(state.players, String((q && q.q) || ""), 40).map((p) => Object.assign(playerOut(p), { team: p.teamId === -1 ? null : teamName(p.teamId) })) };
+  });
   ctx.actions.register("set", (q) => {
     const state = current();
     const kind = q && q.kind;

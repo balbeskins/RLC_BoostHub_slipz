@@ -32,6 +32,8 @@ test("editor: the manifest is valid, no sharp s; values stay inside the game's l
   const npc = { rating: 70, ratingExact: 70.4, potential: 72 };
   E.applyPlayer(npc, "rating", 80);
   assert.deepEqual([npc.rating, npc.ratingExact, npc.potential], [80, 80, 80], "the potential never below the rating");
+  assert.deepEqual(E.search([{ name: "Šedou", rating: 73 }, { name: "syracks", rating: 76 }, { name: "Old", rating: 90, retired: true }], "SE").map((p) => p.name), ["Šedou"], "accents and case ignored, retired players left out");
+  assert.deepEqual(E.search([{ name: "abc", rating: 60 }, { name: "xab", rating: 90 }, { name: "abz", rating: 70 }], "ab").map((p) => p.name), ["abz", "abc", "xab"], "names that start with it first, the better first");
   E.applyPlayer(npc, "potential", 60);
   assert.equal(npc.potential, 80);
   const me = { isUser: true, rating: 74, strengthProgress: 0.6, potential: 74 };
@@ -75,6 +77,12 @@ test("editor: the actions change the career and save it", async () => {
   const pl = await inv("players", { teamId: 10 });
   assert.deepEqual(pl.players.map((p) => p.name), ["ikwy", "Hyderr"], "the user first");
   assert.equal((await inv("players", { teamId: -1 })).players[0].name, "FA");
+  // the search over every team: case and accents ignored, names that start with it first, with the team
+  const found = await inv("search", { q: "U" });
+  assert.deepEqual(found.players.map((p) => p.name), ["juicy", "Hyderr"].filter((n) => n.toLowerCase().includes("u")));
+  assert.equal(found.players[0].team, "KC");
+  assert.equal((await inv("search", { q: "fa" })).players[0].team, null, "a free agent has no team");
+  assert.deepEqual((await inv("search", { q: "  " })).players, []);
   let r = await inv("set", { kind: "player", id: 3, field: "rating", value: 97 });
   assert.equal(r.player.rating, 97);
   assert.equal(state.players[2].ratingExact, 97);

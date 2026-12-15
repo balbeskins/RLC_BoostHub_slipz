@@ -248,6 +248,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.25] – A player search in the editor, the world map stays still (2026-12-15)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- Fixed for real this time (thanks Paskii!): the **World standings** map jumping up and down at 2560x1600 with 150 % Windows scaling. The window is then 1706.67 px wide, exactly where the region row above the map flips between one and two lines; every flip moved the map. The row now always keeps the room of two lines, so the map stays still (career-ui 0.1.8).
+- Crew (0.3.3): the tester **rxge 7** is now called **patsoniccc**. In careers that have him already, his player takes the new name (and "patsoniccc | Tester" in Rocket League); nobody is added twice.
+- Editor (0.1.2, community request): **search players by name** over every team and the free agents. Case and accents don't matter ("sedou" finds šedou), names that start with what you type come first, each hit shows its team; pick one and edit him as before.
+
+---
+
 ## [0.2.0-beta.24] – A clear word when RL Career Hub is too old, the world map stays still (2026-12-14)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

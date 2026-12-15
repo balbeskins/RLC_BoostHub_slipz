@@ -67,6 +67,16 @@ module.exports = function activate(ctx) {
     if (!make) return 0;
     const d = store.get(state);
     if (!d.added || typeof d.added !== "object") d.added = {};
+    // a crew member who was renamed (crew.json "was"): the player he already is takes the new name and mark
+    for (const [pid, x] of C.match(state.players, crew().people)) {
+      const p = state.players.find((q) => q && q.id === pid);
+      if (!p || p.rlcCrew == null || (p.rlcCrew === x.key && p.name === x.name)) continue;
+      ctx.log.info(`crew: ${p.name} is now called ${x.name}`);
+      p.name = x.name;
+      p.rlcCrew = x.key;
+      if (d.added && typeof d.added === "object") d.added[x.key] = p.id;
+      cache = { players: null, n: -1, map: new Map() };
+    }
     const want = C.missing(state.players, crew().people).filter((x) => d.added[x.key] == null);
     if (!want.length) return 0;
     const usedFn = league("usedNamesSet");

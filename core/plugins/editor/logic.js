@@ -54,4 +54,31 @@ function applyPlayer(p, field, v) {
   return p;
 }
 
-module.exports = { PLAYER, TEAM, WALLET, valueFor, applyPlayer };
+/** a name the way a search compares it: lower case, accents and signs away ("Šedou" -> "sedou") */
+const fold = (/** @type {any} */ s) =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/**
+ * Players whose name matches a search: names that start with it first, then the rest, the better rated first.
+ * @param {any[]} players @param {string} q @param {number} [max]
+ */
+function search(players, q, max) {
+  const want = fold(q);
+  if (!want) return [];
+  const hits = [];
+  for (const p of players || []) {
+    if (!p || p.retired) continue;
+    const name = fold(p.name);
+    const at = name.indexOf(want);
+    if (at < 0) continue;
+    hits.push({ p, starts: at === 0 ? 0 : 1 });
+  }
+  hits.sort((a, b) => a.starts - b.starts || (Number(b.p.rating) || 0) - (Number(a.p.rating) || 0) || String(a.p.name).localeCompare(String(b.p.name)));
+  return hits.slice(0, max || 40).map((x) => x.p);
+}
+
+module.exports = { PLAYER, TEAM, WALLET, valueFor, applyPlayer, search, fold };

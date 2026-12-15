@@ -24,7 +24,7 @@ test("crew: the list is read and checked; the manifest is valid; texts without t
   assert.ok(c.people.length >= 10);
   assert.ok(c.people.some((x) => x.name === "ikwy" && x.role === "founder"));
   assert.ok(c.people.some((x) => x.name === "quindub" && x.role === "vanguard"));
-  assert.ok(["vouvent", "Mr Figg", "Paskii", "rxge 7", "axalt", "riesxzz", "riptide", "Mercury"].every((n) => c.people.some((x) => x.name === n && x.role === "vanguard")), "the testers");
+  assert.ok(["vouvent", "Mr Figg", "Paskii", "patsoniccc", "axalt", "riesxzz", "riptide", "Mercury"].every((n) => c.people.some((x) => x.name === n && x.role === "vanguard")), "the testers");
   for (const k of C.ROLE_KEYS) {
     assert.ok(c.roles[k].tag && c.roles[k].de && c.roles[k].en && /^#[0-9a-f]{6}$/i.test(c.roles[k].color), k);
     assert.ok(C.ICONS[k].startsWith("<svg"), k);
@@ -130,5 +130,23 @@ test("crew: they join a career as free agents once, carry their role in their na
   // off: no tags
   kernel.settings.set("crew", "enabled", false);
   assert.equal(svc.of(sta.id), null);
+  kernel.stop();
+});
+
+test("crew: a renamed member: the player he already is takes the new name, nobody is added twice", () => {
+  const state = { mode: "player", season: 1, currentDate: "2026-01-10", userPlayerId: 1, userTeamId: 10, teams: [{ id: 10, name: "GHT", playerIds: [1] }], players: [{ id: 1, name: "ikwy", isUser: true, teamId: 10, rating: 74 }] };
+  const c = C.read(DATA);
+  // an older career: the tester was added under his former name
+  const old = c.people.find((x) => x.name === "patsoniccc");
+  assert.ok(old && old.was.includes("rxge7"), "the former name is known");
+  state.players.push({ id: 50, name: "rxge 7", rlcCrew: "rxge7", teamId: -1, rating: 83 });
+  const { kernel } = boot(state);
+  kernel.events.emit("game:career-loaded", { state, type: "player" });
+  const him = state.players.filter((p) => p.name === "patsoniccc" || p.name === "rxge 7");
+  assert.equal(him.length, 1, "one player, renamed");
+  assert.equal(him[0].id, 50);
+  assert.equal(him[0].name, "patsoniccc");
+  assert.equal(him[0].rlcCrew, "patsoniccc");
+  assert.equal(kernel.services.get("crew").of(50).tag, "Tester");
   kernel.stop();
 });
