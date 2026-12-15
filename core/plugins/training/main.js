@@ -344,25 +344,59 @@ module.exports = function activate(ctx) {
       const server = await running("RLBotServer.exe");
       if (server === false) return { ok: false, error: "normal" }; // started by hand: RLBot cannot use it
     }
-    // free play counts through our BakkesMod plugin: BakkesMod has to run (the game's own way to start it)
-    if (mode === "freeplay") {
+    // from here on it takes a while (the game may have to open): the window gets its answer now
+    Object.assign(heat, { child: { pending: true }, mode, level: mode === "heatseeker" ? level : null, live: { stage: "starting" }, startedState: state, files: null, error: null, startedAt: Date.now() });
+    push(mode === "heatseeker" ? "heat" : "freeplay", { stage: "starting", level });
+    start(mode, level, r, !!rl).catch((e) => {
+      log.warn(`${mode} could not start:`, (e && e.message) || e);
+      heat.child = null;
+      heat.live = { stage: "failed" };
+      push(mode === "heatseeker" ? "heat" : "freeplay", { stage: "failed", level, error: (e && e.message) || String(e) });
+    });
+    return { ok: true };
+  }
+
+  /**
+   * The start itself, the hub's way: with Rocket League closed, its anti-cheat check and its own opening of the game
+   * (Epic's sign-in copy and Steam handled, BakkesMod started), then RLBot only loads the match into it
+   * ("NoLaunch"); the bots run with the hub's environment (rlbotEnv: Nexto's numpy and torch).
+   */
+  async function start(mode, level, r, rlOpen) {
+    const say = (phase, msg) => {
+      if (msg) log.info(`${mode}: ${msg}`);
+      heat.live = { stage: "starting", msg: msg || null };
+      push(mode === "heatseeker" ? "heat" : "freeplay", { stage: "starting", level, msg: msg || null });
+    };
+    let launcher = r.launcher;
+    if (!rlOpen) {
+      const ac = mainGet("anticheatClear");
+      if (typeof ac === "function") {
+        const res = await ac((msg) => say("launching", msg), () => false);
+        if (res && res.ok === false && !res.aborted) throw new Error(res.error || "Easy Anti-Cheat is still running");
+      }
+      const open = mainGet("openGameInMenu");
+      if (typeof open === "function") {
+        const opened = await open(() => true, { steam: r.launcher === "Steam", say, plugin: true });
+        if (opened) launcher = "NoLaunch";
+        else log.warn(`${mode}: the hub could not open the game at its menu; RLBot opens it`);
+      }
+    } else if (mode === "freeplay") {
+      // free play counts through our BakkesMod plugin: BakkesMod has to run (the game's own way to start it)
       const bp = mainGet("bakkesProcess");
       const proc = typeof bp === "function" ? safe("bakkesProcess", () => bp("BoostHub training: free play"), null) : null;
-      if (proc && typeof proc.isRunning === "function" && typeof proc.start === "function") {
-        Promise.resolve(proc.isRunning("BakkesMod.exe"))
-          .then((up) => (up === false ? proc.start() : null))
-          .catch((e) => log.warn("BakkesMod could not be started:", e && e.message));
-      }
+      if (proc && typeof proc.isRunning === "function" && typeof proc.start === "function" && (await proc.isRunning("BakkesMod.exe")) === false) await proc.start();
     }
     const dir = path.join(os.tmpdir(), "boosthub-training");
     fs.mkdirSync(dir, { recursive: true });
     const id = `${mode}-${Date.now()}`;
     const files = { spec: path.join(dir, `${id}.json`), out: path.join(dir, `${id}-result.json`), live: path.join(dir, `${id}-live.json`) };
-    const spec = { mode, rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), launcher: r.launcher, map: "Stadium_P", matchLength: "FiveMinutes", bot: mode === "heatseeker" ? botFor(level) : null, out: files.out, live: files.live };
+    const spec = { mode, rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), launcher, map: "Stadium_P", matchLength: "FiveMinutes", bot: mode === "heatseeker" ? botFor(level) : null, out: files.out, live: files.live };
     fs.writeFileSync(files.spec, JSON.stringify(spec, null, 1), "utf8");
+    const envFn = mainGet("rlbotEnv");
+    const env = typeof envFn === "function" ? safe("rlbotEnv", () => envFn(), null) : null;
     const script = path.join(__dirname, "rlbot", "training_match.py");
-    const child = spawn(r.python, [script, files.spec], { cwd: path.dirname(r.python), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-    Object.assign(heat, { child, mode, level: mode === "heatseeker" ? level : null, live: { stage: "starting" }, startedState: state, files, error: null, startedAt: Date.now() });
+    const child = spawn(r.python, [script, files.spec], { cwd: path.dirname(r.python), windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: env || process.env });
+    Object.assign(heat, { child, files });
     const out = (buf) => String(buf).split(/\r?\n/).filter(Boolean).forEach((line) => log.info(`${mode}: ${line}`));
     child.stdout.on("data", out);
     child.stderr.on("data", out);
@@ -371,9 +405,7 @@ module.exports = function activate(ctx) {
       heat.error = "start";
     });
     child.on("exit", (code) => safe(`${mode} result`, () => heatOver(code)));
-    log.info(mode === "heatseeker" ? `heatseeker: ${level} against ${spec.bot.type === "rlbot" ? "Nexto" : `Psyonix ${spec.bot.skill}`}` : "free play: starting");
-    push(mode === "heatseeker" ? "heat" : "freeplay", { stage: "starting", level });
-    return { ok: true };
+    log.info(mode === "heatseeker" ? `heatseeker: ${level} against ${spec.bot.type === "rlbot" ? "Nexto" : `Psyonix ${spec.bot.skill}`} (${launcher}${env ? ", hub bot environment" : ""})` : `free play: starting (${launcher})`);
   }
 
   const liveTimer = setInterval(() => {

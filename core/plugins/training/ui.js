@@ -194,7 +194,7 @@ module.exports = function activate(ctx) {
       );
     }).join("");
     const liveBox = live
-      ? `<div class="rtr-live"><span>${tx("Läuft", "Live")}</span><b>${live.stage === "running" ? `${live.for || 0} : ${live.against || 0}` : tx("Startet …", "Starting …")}</b>${live.stage === "running" && live.left != null ? `<small>${tx("noch {c}", "{c} left", { c: clock(live.left * 1000) })}</small>` : ""}</div>`
+      ? `<div class="rtr-live"><span>${tx("Läuft", "Live")}</span><b>${live.stage === "running" ? `${live.for || 0} : ${live.against || 0}` : tx("Startet …", "Starting …")}</b>${live.stage !== "running" && live.msg ? `<small>${esc(live.msg)}</small>` : ""}${live.stage === "running" && live.left != null ? `<small>${tx("noch {c}", "{c} left", { c: clock(live.left * 1000) })}</small>` : ""}</div>`
       : "";
     const r = s.last && s.last.kind === "heat" && !s.last.left ? s.last : null;
     const lastLine = r ? `<div class="rtr-line center">${tx("Letztes Spiel gegen {b}: {a} : {c}, Note {g}, +{xp} XP", "Last match against {b}: {a} : {c}, grade {g}, +{xp} XP", { b: t(BOT[r.level]), a: r.for, c: r.against, g: r.grade, xp: r.xp })}</div>` : "";
