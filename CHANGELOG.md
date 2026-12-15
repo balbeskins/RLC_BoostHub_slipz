@@ -9,13 +9,18 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Your own staff in a player career** *(built, tests pass, the page checked in a UI preview with a copy of a real save; not played in the hub yet)*
+**Your own staff in a player career** *(released in v0.2.0-beta.29; the page checked in a UI preview with a copy of a real save; not played in the hub yet)*
 - New plugin **Staff (Spieler)** (player-staff 0.1.0), page **Career → Staff**: hire a **personal coach**, a **mental coach**, a **physio** and an **analyst**, each in three tiers. Three candidates per role, new every 28 days; wages a share of your own wage (setting Wages), one week's wage to sign and to let go, paid every 7 days from your wallet.
 - What they do, through the shared career so every feature sees it: the coach adds to your drills' XP (training), the mental coach lifts your head a little every day and takes part of every morale loss away, the physio lowers your load and builds your body every day and shortens your injuries and illness, the analyst mails a report before every series of your club (strength, their best player, your form) and makes you a little sharper on match days (not in ranked). Setting Effect: low, normal, high; all small next to your own play.
 - **Talks**: ask for advice (they answer from your condition, form and the next series), praise, a hard word (they focus for three weeks if they like you, else they are only hurt), a pay rise (+10 %), or send them to work with a team-mate for a week's wage: the team-mate recovers or feels better and thinks better of you, the coach builds your chemistry.
 - **On their own** (setting Initiative): the physio treats a tired team-mate, the mental coach talks to a low one, the coach runs a session with you and a team-mate; and your coach can clash with the club coach: you side with one, both relations move and the career remembers it.
 - **Opinion of you** (relation "staff:<id>"): pay, results, praise and hard words move it; it makes their work 15 % better or worse at most; two missed paydays or a very low opinion and they leave (with a mail). Messages after every series, in German or English like the game.
 - **Wellbeing**: with your own physio or mental coach, the physio or sports psychologist booking is free ("Free: <name> does it"; wellbeing 0.1.1). The **social media manager** you hired in the Social Hub shows on the Staff page too (creator-hub 0.5.1, service `socialManager`).
+
+**To next event** *(released in v0.2.0-beta.29; seen in the UI preview with a stand-in home; not run in the hub yet)*
+- A second button next to **Advance**, on the career home and on the **Today** card: **To next event** moves the calendar day by day, with the game's own day step (the one its Advance uses), and stops at your **next match** or your **next training** (player career: the new week's drill; manager career: the training ready again). Player and manager careers.
+- It also stops wherever the game itself would: a message that needs an answer, a drill still running in Rocket League, the end of the season. After 60 days without any of these it stops by itself and says so.
+- A second press (or Advance, or a click on the Today card) stops it; the card says why it stopped. Controller, keyboard and mouse (plugin Career view 0.1.9).
 
 **Bot presets** *(released in v0.2.0-beta.28; the quick test played live twice in Kick Off from the main menu; the lower ranks after that test and the quick test from inside a career not checked live yet)*
 - New page **Settings → Bot presets** (plugin Bots, 0.4.0). Assign a preset to **every bot**, **your team** or **the opponents**; a team's own preset goes before the general one, and a side without one plays by the normal bot settings, as before.
@@ -262,6 +267,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.29] – Your own staff as a player, and a button to the next event (2026-12-15)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Your own staff in a player career** (new plugin Staff, player-staff 0.1.0): under **Career → Staff** hire a personal coach, a mental coach, a physio and an analyst, each in three tiers and paid weekly from your wallet. They help your training, head, body and match preparation (small extras next to your own play), talk to you, look after your team-mates, can clash with the club coach, and have an opinion of you: treated badly or unpaid, they leave.
+- **To next event** (career view 0.1.9): a second button next to **Advance** and on the **Today** card moves the calendar day by day until your next match or training, or until the game stops by itself; press again to stop.
+- With your own physio or mental coach, wellbeing's physio and sports psychologist bookings are free (wellbeing 0.1.1); your social media manager from the Social Hub shows on the Staff page (creator-hub 0.5.1).
 
 ---
 

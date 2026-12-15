@@ -1,7 +1,7 @@
 {
   "id": "career-ui",
   "name": "Karriere-Ansicht",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": {
     "de": "Das Karriere-Menü im Look von BoostHub: Spieler-Badge, Bereiche, neue Startseite und Controller-Steuerung für jeden Bildschirm.",
     "en": "The career menu in the BoostHub look: player badge, sections, home dashboard, controller support for every screen."
@@ -14,6 +14,10 @@
     {
       "de": "Neue Startseite mit den wichtigsten Infos auf einen Blick",
       "en": "A new home with what matters at a glance"
+    },
+    {
+      "de": "\"Bis zum nächsten Termin\": spult bis zum nächsten Training oder Spiel vor",
+      "en": "\"To next event\": advances to your next training or match"
     },
     {
       "de": "Spieler-Badge, Bereiche und Seiten statt verschachtelter Menüs",
@@ -33,6 +37,7 @@
   "core": ">=0.1.0",
   "main": "main.js",
   "renderer": [
+    "next-event.js",
     "ui.js",
     "chat.js"
   ],
