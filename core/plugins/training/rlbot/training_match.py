@@ -1,6 +1,9 @@
-"""BoostHub training: a Heatseeker match against one bot, started through RLBot and watched to the end.
+"""BoostHub training: a Heatseeker match against one bot, or free play, started through RLBot.
 
-    python.exe heatseeker.py <spec.json>
+    python.exe training_match.py <spec.json>
+
+mode "heatseeker" (the default): a Heatseeker match, watched to the end. mode "freeplay": free play on its own
+(the training plugin counts it through our BakkesMod plugin); this script ends once it has loaded.
 
 Run with RL Career Hub's own Python, beside its RLBot (resources/rlbot): the server, the match start and the
 waiting are the hub's own (start_match.py), only the match is ours - Rocket League's Heatseeker mode, you (blue)
@@ -11,6 +14,7 @@ Spec (written by core/plugins/training/main.js):
   serverPath  RLBotServer.exe
   launcher    Steam | Epic
   map         the arena (Stadium_P)
+  mode        heatseeker | freeplay
   bot         {"type": "psyonix", "skill": "Pro"} or {"type": "rlbot", "botToml": "...", "name": "..."}
   out         the result file: {"v": 1, "completed", "for", "against", "seconds", "overtime", "error"}
   live        the live file, renewed about twice a second: {"v": 1, "stage", "for", "against", "left"}
@@ -53,9 +57,12 @@ def main():
         from rlbot.interface import MsgHandlingResult
         from rlbot.managers import MatchManager
 
+        freeplay = spec.get("mode") == "freeplay"
         bot = spec.get("bot") or {}
         players = [get_human(0)]
-        if str(bot.get("type", "psyonix")).lower() == "psyonix":
+        if freeplay:
+            pass
+        elif str(bot.get("type", "psyonix")).lower() == "psyonix":
             skill = sm.enum_by_name(flat.PsyonixSkill, bot.get("skill"), flat.PsyonixSkill.Pro)
             players.append(load_psyonix_config(1, skill, bot.get("name") or None))
         else:
@@ -67,7 +74,8 @@ def main():
             wait_for_agents=True,
             game_map_upk=spec.get("map", "Stadium_P"),
             player_configurations=players,
-            game_mode=flat.GameMode.Heatseeker,
+            game_mode=flat.GameMode.Soccar if freeplay else flat.GameMode.Heatseeker,
+            freeplay=freeplay,
             skip_replays=True,
             instant_start=False,
             mutators=flat.MutatorSettings(
@@ -80,14 +88,23 @@ def main():
         )
 
         server = Path(spec["serverPath"])
-        print(f"[heatseeker] starting via {server}", flush=True)
+        print(f"[training] starting via {server}", flush=True)
         port = sm.start_server_ourselves(server)
         mm = MatchManager(server)
         mm.rlbot_server_port = port
         mm.connect(wants_match_communications=False, wants_ball_predictions=False, close_between_matches=False)
         mm.start_match(config, wait_for_start=False, ensure_server_started=False)
         sm.wait_for_match(mm)
-        print("[heatseeker] match started", flush=True)
+        print("[training] match started", flush=True)
+        if freeplay:
+            result["completed"] = True
+            try:
+                mm.disconnect()
+            except OSError:
+                pass
+            write(out, result)
+            print("[training] free play is up", flush=True)
+            return
 
         relay = mm.rlbot_interface
         started = time.monotonic()
@@ -125,10 +142,10 @@ def main():
             pass
     except Exception as exc:  # the hub reads the result; the reason goes there and to the log
         result["error"] = f"{type(exc).__name__}: {exc}"
-        print(f"[heatseeker] failed: {exc!r}", flush=True)
+        print(f"[training] failed: {exc!r}", flush=True)
     write(live, {"stage": "over", "for": result["for"], "against": result["against"], "left": 0})
     write(out, result)
-    print(f"[heatseeker] {result}", flush=True)
+    print(f"[training] {result}", flush=True)
 
 
 if __name__ == "__main__":

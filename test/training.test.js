@@ -31,7 +31,7 @@ test("training manifest: valid, player career only, Swiss spelling everywhere", 
   assert.deepEqual(warnings, []);
   assert.deepEqual(manifest.careers, ["player"]);
   for (const s of raw.settings) assert.ok(s.label.de && s.label.en && s.section, `${s.key}: labels and a section`);
-  const all = ["plugin.json", "main.js", "ui.js", "model.js", path.join("heatseeker", "heatseeker.py")].map((f) => fs.readFileSync(path.join(PLUGIN_DIR, f), "utf8")).join("\n");
+  const all = ["plugin.json", "main.js", "ui.js", "model.js", path.join("rlbot", "training_match.py"), "training.css"].map((f) => fs.readFileSync(path.join(PLUGIN_DIR, f), "utf8")).join("\n");
   assert.ok(!all.includes("ß"), "no ß anywhere");
 });
 
@@ -329,4 +329,122 @@ test("training: the week's goals pay once, a new week brings new ones", async ()
   assert.equal(v.week.key, "2026-03-09");
   assert.equal(v.goals.every((g) => !g.claimed), true);
   kernel.stop();
+});
+
+// ------------------------------------------------------------------ the game's training screen (ui.js)
+
+/** the window part with a stand-in ctx: the hook on the game's drillCardsHtml, our clicks, a snapshot */
+function windowPart(snapshot) {
+  const hooks = {};
+  const listeners = [];
+  const rendered = [];
+  const ctx = {
+    t: (x, vars) => {
+      const s = typeof x === "string" ? x : x.en;
+      return s.replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? vars[k] : m));
+    },
+    snapshot: () => snapshot,
+    log: { error: (...a) => { throw new Error(a.join(" ")); }, warn() {} },
+    game: { has: (n) => n === "drillCardsHtml", get: () => null, render: () => rendered.push(1), refresh: () => Promise.resolve() },
+    hooks: { after: (id, fn) => (hooks[id] = fn) },
+    ui: { toast() {}, notify() {} },
+    invoke: () => Promise.resolve({ ok: true }),
+    on() {},
+  };
+  const doc = { addEventListener: (type, fn) => listeners.push(fn), getElementById: () => null, querySelector: () => null };
+  const g = globalThis;
+  const old = g.document;
+  g.document = doc;
+  try {
+    require("../core/plugins/training/ui.js")(ctx);
+  } finally {
+    g.document = old;
+  }
+  delete require.cache[require.resolve("../core/plugins/training/ui.js")];
+  const click = (attrs) => {
+    const el = {
+      getAttribute: (k) => attrs[k] ?? null,
+      hasAttribute: (k) => k in attrs,
+      closest: (sel) => {
+        const m = sel.match(/\[data-action(\^?)="([^"]+)"\]/);
+        if (!m) return null;
+        const a = attrs["data-action"] || "";
+        return (m[1] ? a.startsWith(m[2]) : a === m[2]) ? el : null;
+      },
+    };
+    for (const fn of listeners) fn({ target: el, preventDefault() {}, stopPropagation() {} });
+  };
+  return { hook: hooks["hub:drillCardsHtml"], click, rendered };
+}
+
+/** the game's drillCardsHtml, shaped as RL Career Hub 0.2.0 writes it (two drills, one locked) */
+const GAME_HTML =
+  '<div class="ftr"><div class="ftr-top"></div><div class="ftr-main"><div class="ftr-cards">' +
+  '<div class="ftc picked" data-action="drill-pick" data-drill="rings" role="button" tabindex="0"><div class="ftc-head"><span class="ftc-pos">RNG</span><div class="ftc-photo"></div></div><div class="ftc-rate"><span>74</span><span>75</span></div><div class="ftc-name">Aerial rings</div><div class="ftc-banner"><span>Flight School</span><i></i></div><div class="ftc-rows"><div class="ftg-row"></div></div></div>' +
+  '<div class="ftc locked" data-action="drill-pick" data-drill="saving" role="button" tabindex="0"><div class="ftc-head"><span class="ftc-pos">SAV</span><div class="ftc-photo lock"></div></div><div class="ftc-rate"></div><div class="ftc-name">Saving</div><button class="ftc-banner buy" data-action="drill-buy" data-drill="saving"><span>Buy</span><i></i></button><div class="ftc-rows"></div></div>' +
+  '</div><div class="ftr-actions"><button class="ftr-btn" data-action="drill-begin" data-drill="rings">Begin training</button><button class="ftr-btn hot" data-action="drill-sim" data-drill="rings">Simulate drill</button></div>' +
+  '<div class="oxb train"><span class="oxb-num">74</span><div class="oxb-track"><i style="width:30%"></i></div><span class="oxb-num">75</span></div><div class="oxb-cap train">300 / 1,000 XP to 75</div></div>' +
+  '<div class="ftr-foot"><button class="ftr-back" data-action="big-close">&larr;</button></div></div>';
+
+const SNAP = {
+  xp: 60,
+  cap: 180,
+  blocks: 2,
+  streak: 3,
+  streakBonus: 0.1,
+  freeplay: { counting: true, why: null, activeMs: 192000, touches: 24, blockMs: 300000, blockTouches: 12, on: true },
+  goals: [
+    { id: "freeplay", target: 45, now: 10, of: 45, done: false, claimed: false },
+    { id: "heat", target: 2, now: 0, of: 2, done: false, claimed: false },
+    { id: "drill", target: "B", now: 1, of: 1, done: true, claimed: true },
+  ],
+  goalXp: 40,
+  heat: { easy: { played: 2, wins: 1, draws: 0, losses: 1, open: true }, medium: { played: 0, wins: 0, draws: 0, losses: 0, open: true }, hard: { played: 0, wins: 0, draws: 0, losses: 0, open: false } },
+  launching: null,
+  records: { "rings-13": { best: { seconds: 18.4, grade: "A", kind: "rings" }, runs: 3, kind: "rings" } },
+  unlock: { next: "saving", points: 2, of: 3 },
+  last: null,
+  totals: {},
+};
+const TRAINING = { drills: [{ kind: "rings", map: "rings-13", owned: true }, { kind: "saving", map: "saving-long", owned: false, next: true }] };
+
+test("training screen: the game's own page gets records, two new cards and the week, without a page of its own", () => {
+  const w = windowPart(SNAP);
+  assert.equal(typeof w.hook, "function", "hooked into the game's drillCardsHtml");
+  const html = w.hook(GAME_HTML, [TRAINING]);
+  assert.match(html, /<div class="ftc-name">Aerial rings<\/div><div class="rtr-rec">Record 18\.4 s · A<\/div>/);
+  assert.match(html, /<div class="ftc-name">Saving<\/div><div class="rtr-rec">Earn it: 2\/3 points/);
+  assert.match(html, /class="rtr-row ftr-cards"/);
+  const cardsEnd = html.indexOf('<div class="ftr-actions');
+  assert.ok(html.indexOf('data-rtr="freeplay"') > 0 && html.indexOf('data-rtr="freeplay"') < cardsEnd, "Freeplay card inside the row");
+  assert.ok(html.indexOf('data-rtr="heat"') > 0 && html.indexOf('data-rtr="heat"') < cardsEnd, "Heatseeker card inside the row");
+  assert.match(html, /data-action="drill-begin"/, "the game's buttons while its card is picked");
+  assert.match(html, /class="ftc picked" data-action="drill-pick"/);
+  assert.match(html, /Training today 60 \/ 180 XP/);
+  assert.match(html, /Streak 3 days · \+10 %/);
+  assert.match(html, /✓ Drill at grade B\+/);
+  assert.ok(html.indexOf("rtr-strip") < html.indexOf('<div class="ftr-foot">'), "the week sits on the page, above the back button");
+  assert.equal((html.match(/<div\b/g) || []).length, (html.match(/<\/div>/g) || []).length, "every div closed");
+});
+
+test("training screen: picking Heatseeker or Freeplay brings their buttons, a game card gives the screen back", () => {
+  const w = windowPart(SNAP);
+  w.click({ "data-action": "rtr-pick", "data-rtr": "heat" });
+  assert.equal(w.rendered.length, 1, "the game draws its screen again");
+  let html = w.hook(GAME_HTML, [TRAINING]);
+  assert.ok(!/class="ftc picked" data-action="drill-pick"/.test(html), "the game's card lets go");
+  assert.match(html, /class="ftc rtr-card picked" data-action="rtr-pick" data-rtr="heat"/);
+  assert.match(html, /data-action="rtr-heat-start" data-level="medium"/, "the hardest open bot first");
+  assert.ok(!/data-action="drill-begin"/.test(html), "our buttons in place of the game's");
+  w.click({ "data-action": "rtr-heat-level" });
+  html = w.hook(GAME_HTML, [TRAINING]);
+  assert.match(html, /data-level="easy"/, "Change bot goes round the open ones");
+  w.click({ "data-action": "rtr-pick", "data-rtr": "freeplay" });
+  html = w.hook(GAME_HTML, [TRAINING]);
+  assert.match(html, /data-action="rtr-fp-start" disabled/, "already in free play: nothing to start");
+  assert.match(html, /3:12 \/ 5:00 · 24 touches/);
+  w.click({ "data-action": "drill-pick", "data-drill": "rings" });
+  html = w.hook(GAME_HTML, [TRAINING]);
+  assert.match(html, /data-action="drill-begin"/, "the game's card picked: the game's screen");
+  assert.equal(w.hook("<div>something else</div>", []), "<div>something else</div>", "other HTML untouched");
 });

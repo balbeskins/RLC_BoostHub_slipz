@@ -200,7 +200,7 @@ module.exports = function activate(ctx) {
     if (st.where !== "freeplay") return "where";
     if (state.pendingMatch != null) return "match";
     if (drillBusy()) return "drill";
-    if (heat.child) return "heat";
+    if (heat.child && heat.mode === "heatseeker") return "heat";
     if ((st.editor && st.editor.open) || st.showroom) return "editor";
     if (!st.freeplay) return "old";
     return null;
@@ -293,7 +293,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ Heatseeker
 
-  const heat = { child: null, level: null, live: null, startedState: null, files: null, error: null, startedAt: 0 };
+  const heat = { child: null, mode: null, level: null, live: null, startedState: null, files: null, error: null, startedAt: 0 };
 
   function resources() {
     const res = typeof process.resourcesPath === "string" && process.resourcesPath ? process.resourcesPath : null;
@@ -329,13 +329,14 @@ module.exports = function activate(ctx) {
     return { type: "psyonix", skill: l.skill };
   }
 
-  async function heatStart(level) {
+  /** RLBot launches: a Heatseeker match ("heatseeker", watched to the end) or free play ("freeplay", ends once up) */
+  async function launch(mode, level) {
     const state = ctx.game.state();
     if (!on(state)) return { ok: false, error: "career" };
     if (testRun()) return { ok: false, error: "test" };
     if (heat.child) return { ok: false, error: "running" };
     const d = store.get(state);
-    if (!M.HEAT_LEVELS[level] || !M.heatOpen(d.heat)[level]) return { ok: false, error: "locked" };
+    if (mode === "heatseeker" && (!M.HEAT_LEVELS[level] || !M.heatOpen(d.heat)[level])) return { ok: false, error: "locked" };
     if (state.pendingMatch != null || drillBusy()) return { ok: false, error: "busy" };
     const r = resources();
     if (!r.python || !r.rlbotDir || !r.server) return { ok: false, error: "rlbot" };
@@ -344,25 +345,35 @@ module.exports = function activate(ctx) {
       const server = await running("RLBotServer.exe");
       if (server === false) return { ok: false, error: "normal" }; // started by hand: RLBot cannot use it
     }
+    // free play counts through our BakkesMod plugin: BakkesMod has to run (the game's own way to start it)
+    if (mode === "freeplay") {
+      const bp = mainGet("bakkesProcess");
+      const proc = typeof bp === "function" ? safe("bakkesProcess", () => bp("BoostHub training: free play"), null) : null;
+      if (proc && typeof proc.isRunning === "function" && typeof proc.start === "function") {
+        Promise.resolve(proc.isRunning("BakkesMod.exe"))
+          .then((up) => (up === false ? proc.start() : null))
+          .catch((e) => log.warn("BakkesMod could not be started:", e && e.message));
+      }
+    }
     const dir = path.join(os.tmpdir(), "boosthub-training");
     fs.mkdirSync(dir, { recursive: true });
-    const id = `heat-${Date.now()}`;
+    const id = `${mode}-${Date.now()}`;
     const files = { spec: path.join(dir, `${id}.json`), out: path.join(dir, `${id}-result.json`), live: path.join(dir, `${id}-live.json`) };
-    const spec = { rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), launcher: r.launcher, map: "Stadium_P", matchLength: "FiveMinutes", bot: botFor(level), out: files.out, live: files.live };
+    const spec = { mode, rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), launcher: r.launcher, map: "Stadium_P", matchLength: "FiveMinutes", bot: mode === "heatseeker" ? botFor(level) : null, out: files.out, live: files.live };
     fs.writeFileSync(files.spec, JSON.stringify(spec, null, 1), "utf8");
-    const script = path.join(__dirname, "heatseeker", "heatseeker.py");
+    const script = path.join(__dirname, "rlbot", "training_match.py");
     const child = spawn(r.python, [script, files.spec], { cwd: path.dirname(r.python), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
-    Object.assign(heat, { child, level, live: { stage: "starting" }, startedState: state, files, error: null, startedAt: Date.now() });
-    const out = (buf) => String(buf).split(/\r?\n/).filter(Boolean).forEach((line) => log.info(`heatseeker: ${line}`));
+    Object.assign(heat, { child, mode, level: mode === "heatseeker" ? level : null, live: { stage: "starting" }, startedState: state, files, error: null, startedAt: Date.now() });
+    const out = (buf) => String(buf).split(/\r?\n/).filter(Boolean).forEach((line) => log.info(`${mode}: ${line}`));
     child.stdout.on("data", out);
     child.stderr.on("data", out);
     child.on("error", (e) => {
-      log.warn("heatseeker could not start:", e && e.message);
+      log.warn(`${mode} could not start:`, e && e.message);
       heat.error = "start";
     });
-    child.on("exit", (code) => safe("heatseeker result", () => heatOver(code)));
-    log.info(`heatseeker: ${level} against ${spec.bot.type === "rlbot" ? spec.bot.name : `Psyonix ${spec.bot.skill}`}`);
-    push("heat", { stage: "starting", level });
+    child.on("exit", (code) => safe(`${mode} result`, () => heatOver(code)));
+    log.info(mode === "heatseeker" ? `heatseeker: ${level} against ${spec.bot.type === "rlbot" ? spec.bot.name : `Psyonix ${spec.bot.skill}`}` : "free play: starting");
+    push(mode === "heatseeker" ? "heat" : "freeplay", { stage: "starting", level });
     return { ok: true };
   }
 
@@ -383,6 +394,7 @@ module.exports = function activate(ctx) {
   function heatOver(code) {
     const files = heat.files;
     const level = heat.level;
+    const mode = heat.mode;
     const started = heat.startedState;
     heat.child = null;
     let res = null;
@@ -392,6 +404,12 @@ module.exports = function activate(ctx) {
       res = null;
     }
     if (files) for (const f of Object.values(files)) fs.rm(f, { force: true }, () => {});
+    if (mode === "freeplay") {
+      const up = !!(res && res.completed);
+      if (!up) log.warn(`free play did not start (code ${code})${res && res.error ? ": " + res.error : ""}`);
+      push("freeplay", { stage: up ? "up" : "failed", error: res && res.error });
+      return;
+    }
     const state = ctx.game.state();
     if (!res || !state || state !== started || !on(state)) {
       log.warn(`heatseeker ended (code ${code}) without a result for this career`);
@@ -579,7 +597,7 @@ module.exports = function activate(ctx) {
 
   const HEAT_WHY = {
     career: ["Nur in einer Spielerkarriere.", "Only in a player career."],
-    running: ["Ein Heatseeker-Match läuft schon.", "A Heatseeker match is already running."],
+    running: ["Es startet gerade schon etwas.", "Something is starting already."],
     locked: ["Diese Stufe ist noch zu: gewinne zuerst gegen den leichteren Bot.", "This level is still locked: beat the easier bot first."],
     busy: ["Gerade läuft ein Match oder ein Drill.", "A match or a drill is running right now."],
     rlbot: ["RLBot des Hubs wurde nicht gefunden. Öffne Setup und installiere die Bots.", "The hub's RLBot was not found. Open Setup and install the bots."],
@@ -626,7 +644,12 @@ module.exports = function activate(ctx) {
 
   ctx.actions.register("view", () => view(current()));
   ctx.actions.register("heat-start", async (q) => {
-    const r = await heatStart(q && q.level);
+    const r = await launch("heatseeker", q && q.level);
+    if (r.ok === false && HEAT_WHY[r.error]) r.text = HEAT_WHY[r.error][lang() === "de" ? 0 : 1];
+    return r;
+  });
+  ctx.actions.register("freeplay-start", async () => {
+    const r = await launch("freeplay");
     if (r.ok === false && HEAT_WHY[r.error]) r.text = HEAT_WHY[r.error][lang() === "de" ? 0 : 1];
     return r;
   });
@@ -636,24 +659,47 @@ module.exports = function activate(ctx) {
     return true;
   });
 
+  /** what the game's training screen draws (the window's hooks are synchronous: everything is in the snapshot) */
   ctx.ui.snapshot((state) => {
     if (!on(state)) return null;
     const d = store.get(state);
     const day = M.dayOf(d.day, state.currentDate);
     const w = d.week && d.week.key === M.weekKey(state.currentDate) ? d.week : { freeplayMin: 0, heatWins: 0, drillGrade: null, done: [] };
     const u = userOf(state);
-    const goals = M.weekGoals(M.weekKey(state.currentDate), u ? Number(u.id) || 0 : 0);
+    const goals = M.weekGoals(M.weekKey(state.currentDate), u ? Number(u.id) || 0 : 0).map((g) => ({ ...g, ...M.goalProgress(g, w), claimed: (w.done || []).includes(g.id) }));
+    const st = M.streak(d.streak, state.currentDate);
+    const records = {};
+    for (const [id, m] of Object.entries(d.book || {})) records[id] = { best: m.best, runs: m.runs, kind: m.best && m.best.kind };
+    const order = safe("drill order", () => drillOrder(state), []);
+    const own = safe("owned", () => owned(state), []);
+    const next = order.find((k) => !own.includes(k)) || null;
     return {
       xp: day.xp,
       cap: Math.round(M.RULES.dayCap * scale()),
-      streak: M.streak(d.streak, state.currentDate),
-      counting: fpView.counting,
-      heat: !!heat.child,
-      goalsDone: goals.filter((g) => M.goalProgress(g, w).done).length,
-      goals: goals.length,
-      unseen: !!d.last,
+      blocks: day.blocks,
+      streak: st,
+      streakBonus: M.streakBonus(st),
+      freeplay: { ...fpView, blockMs: M.RULES.blockMs, blockTouches: M.RULES.blockTouches, on: setting("freeplay") !== false },
+      goals,
+      goalXp: Math.round(M.GOAL_XP * scale()),
+      heat: Object.fromEntries(M.HEAT_ORDER.map((l) => [l, { ...(d.heat[l] || { played: 0, wins: 0, draws: 0, losses: 0 }), open: M.heatOpen(d.heat)[l] }])),
+      launching: heat.child ? { mode: heat.mode, level: heat.level, live: heat.live } : null,
+      records,
+      unlock: setting("unlock") !== false && next ? { next, points: d.unlock.points, of: M.RULES.unlockAt } : null,
+      last: d.last,
+      totals: d.totals,
     };
   });
+
+  // the free play line on the training screen, live (the window writes it into the screen without a redraw)
+  let fpSent = "";
+  const fpPush = setInterval(() => {
+    const text = JSON.stringify(fpView);
+    if (text === fpSent) return;
+    fpSent = text;
+    push("fp", fpView);
+  }, 2000);
+  if (fpPush && typeof fpPush.unref === "function") fpPush.unref();
 
   // tests and other features: a Heatseeker result without a match (the tests), free play now (tests)
   ctx.services.provide("training", {
@@ -675,6 +721,7 @@ module.exports = function activate(ctx) {
     deactivate() {
       clearInterval(fpTimer);
       clearInterval(liveTimer);
+      clearInterval(fpPush);
       // our own Heatseeker launcher (not the game): it ends by itself when the match ends; nothing is killed here
     },
   };

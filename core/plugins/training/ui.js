@@ -1,88 +1,49 @@
 "use strict";
 
 /**
- * Training (game window): Career → Training, and a home card.
- *  - Today: the day's XP against its limit, the streak, free play right now (counting, or why not).
- *  - The last result, big: a Heatseeker score or a drill's time against the old best, the XP, what opened.
- *  - The week's three goals.
- *  - Heatseeker: three bots, each with its record; a win opens the next one.
- *  - The drill of the week: how close the next drill is, and the record book (best and last runs per map).
- *  - What was trained lately.
+ * Training (game window): the game's own Training screen becomes the new training. No page of its own.
+ *
+ * The screen is the game's drillCardsHtml (its row of drill cards, Begin training / Simulate drill, the XP bar).
+ * After it, we change its HTML:
+ *  - every drill card shows its record (best time or score on its map), the next locked drill how close it is
+ *    to being earned (points from grades);
+ *  - two cards of the same kind join the row: Freeplay (the day's XP, the 5-minute block, the touches) and
+ *    Heatseeker (the three bots and your record against each);
+ *  - picked, they bring their own buttons (start free play, play Heatseeker, change the bot) in place of the game's;
+ *  - under the XP bar: today's training XP against the daily limit, the streak, the three weekly goals.
+ * Clicks on our parts are ours (data-action="rtr-..."); a click on a game card gives the screen back to the game.
+ * Everything comes from our snapshot (the hook is synchronous); the free play line updates in place.
  */
 module.exports = function activate(ctx) {
-  const kit = ctx.ui.kit;
-  const { h } = ctx.dom;
   const t = ctx.t;
   const L = (de, en) => ({ de, en });
-  const TAB = "training.page";
-
-  ctx.ui.addStyle(`
-    .tr-bar { position: relative; height: 10px; border-radius: 5px; background: var(--rlc-line); overflow: hidden; margin: 10px 0 6px; }
-    .tr-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--rlc-gold, #e5b453); border-radius: 5px; transition: width .4s ease; }
-    .tr-bar.small { height: 6px; margin: 6px 0 2px; }
-    .tr-line { color: var(--rlc-text-dim); font-size: 13px; line-height: 1.45; margin: 2px 0; }
-    .tr-big { font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: .5px; }
-    .tr-big small { font-size: 16px; font-weight: 500; color: var(--rlc-text-dim); margin-left: 8px; }
-    .tr-delta { font-size: 15px; font-weight: 600; margin-top: 4px; }
-    .tr-delta.good { color: var(--rlc-gold, #e5b453); }
-    .tr-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-    .tr-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .tr-live { font-size: 28px; font-weight: 700; }
-    .tr-lock { opacity: .55; }
-  `);
-
-  let data = null;
-  let loading = null;
   const snap = () => ctx.snapshot();
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const tx = (de, en, vars) => esc(t(L(de, en), vars));
 
-  function load(force) {
-    if (loading && !force) return loading;
-    loading = ctx.invoke("view").then(
-      (v) => {
-        data = v;
-        loading = null;
-        return v;
-      },
-      (e) => {
-        loading = null;
-        throw e;
-      }
-    );
-    return loading;
-  }
-  const reload = () => load(true).then(() => ctx.ui.refresh(), (e) => fail(e));
-  function fail(e) {
-    const msg = String((e && e.message) || e || "");
-    if (msg.startsWith("locked:")) return ctx.ui.toast(L("Nicht während eines Matches", "Not during a match"), "error");
-    ctx.log.warn("training: " + msg);
-  }
+  /** our card picked on the game's screen (null: the game's own pick) and the bot for Heatseeker */
+  let pick = null;
+  let level = null;
 
-  // ------------------------------------------------------------------ words and numbers
-
-  const LEVEL = { easy: L("Pro-Bot", "Pro bot"), medium: L("All-Star-Bot", "All-Star bot"), hard: L("Nexto", "Nexto") };
-  const LEVEL_TEXT = {
-    easy: L("Psyonix-Bot auf Pro. Zum Reinkommen.", "Psyonix bot on Pro. To get going."),
-    medium: L("Psyonix-Bot auf All-Star. Liest den Ball schon gut.", "Psyonix bot on All-Star. Reads the ball well already."),
-    hard: L("Der Nexto-Bot des Hubs. Richtig schwer.", "The hub's Nexto bot. Really hard."),
-  };
-  const UNLOCK_TEXT = { medium: L("Gewinne gegen den Pro-Bot", "Beat the Pro bot"), hard: L("Gewinne gegen den All-Star-Bot", "Beat the All-Star bot") };
+  const LEVELS = ["easy", "medium", "hard"];
+  const BOT = { easy: L("Pro-Bot", "Pro bot"), medium: L("All-Star-Bot", "All-Star bot"), hard: L("Nexto", "Nexto") };
   const WHY = {
-    off: L("Freeplay-Training ist in den Einstellungen aus.", "Free play training is off in the settings."),
-    career: L("Lade eine Spielerkarriere.", "Load a player career."),
-    plugin: L("Rocket League läuft nicht mit BoostHubs BakkesMod-Plugin. Starte das Spiel über den Hub (ein Match oder einen Drill), dann ins Freeplay.", "Rocket League is not running with BoostHub's BakkesMod plugin. Start the game through the hub (a match or a drill), then go to free play."),
-    where: L("Geh in Rocket League ins Freeplay: dort zählt jede Minute mit dem Ball.", "Go to free play in Rocket League: every minute with the ball counts there."),
-    match: L("Erst das Match fertig spielen.", "Finish the match first."),
-    drill: L("Ein Drill läuft: der zählt für sich.", "A drill is running: it counts on its own."),
-    heat: L("Ein Heatseeker-Match läuft.", "A Heatseeker match is running."),
-    editor: L("Der Editor ist offen: Pause.", "The editor is open: paused."),
-    old: L("Das BakkesMod-Plugin ist noch alt. Schliesse Rocket League einmal, dann aktualisiert der Hub es.", "The BakkesMod plugin is still old. Close Rocket League once, then the hub updates it."),
+    off: L("Freeplay-Training ist aus (Einstellungen)", "Free play training is off (settings)"),
+    career: L("Lade eine Spielerkarriere", "Load a player career"),
+    plugin: L("Starte Freeplay hier, dann zählt jede Minute", "Start free play here, then every minute counts"),
+    where: L("Geh ins Freeplay: dort zählt jede Minute", "Go to free play: every minute counts there"),
+    match: L("Erst das Match fertig spielen", "Finish the match first"),
+    drill: L("Ein Drill läuft: der zählt für sich", "A drill is running: it counts on its own"),
+    heat: L("Ein Heatseeker-Match läuft", "A Heatseeker match is running"),
+    editor: L("Editor offen: Pause", "Editor open: paused"),
+    old: L("BakkesMod-Plugin veraltet: Rocket League einmal schliessen", "BakkesMod plugin out of date: close Rocket League once"),
   };
   const GOAL = {
-    freeplay: (n) => t(L("{n} Minuten Freeplay", "{n} minutes of free play"), { n }),
-    heat: (n) => t(n === 1 ? L("1 Heatseeker-Sieg", "1 Heatseeker win") : L("{n} Heatseeker-Siege", "{n} Heatseeker wins"), { n }),
-    drill: (g) => t(L("Drill der Woche mit Note {g} oder besser", "Drill of the week at grade {g} or better"), { g }),
+    freeplay: (g) => tx("{n} Min. Freeplay", "{n} min of free play", { n: g.target }),
+    heat: (g) => (g.target === 1 ? tx("1 Heatseeker-Sieg", "1 Heatseeker win") : tx("{n} Heatseeker-Siege", "{n} Heatseeker wins", { n: g.target })),
+    drill: (g) => tx("Drill mit Note {g}+", "Drill at grade {g}+", { g: g.target }),
   };
-  const gradeKind = (g) => (g === "A" ? "gold" : g === "B" ? "ok" : g === "D" ? "warn" : g === "F" ? "bad" : "");
+
   const clock = (ms) => {
     const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -90,273 +51,321 @@ module.exports = function activate(ctx) {
   const secs = (v) => {
     if (v == null) return "–";
     const m = Math.floor(v / 60);
-    const s = (v - m * 60).toFixed(1).padStart(4, "0");
-    return m ? `${m}:${s}` : `${(+v).toFixed(1)} s`;
+    return m ? `${m}:${(v - m * 60).toFixed(1).padStart(4, "0")}` : `${(+v).toFixed(1)} s`;
   };
-  const result = (e) => (e == null ? "–" : e.score != null ? `${e.score}${e.total != null ? ` / ${e.total}` : ""}` : secs(e.seconds));
-  const bar = (frac, small) => h("div", { class: ["tr-bar", small && "small"] }, h("i", { style: { width: `${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%` } }));
-  const line = (text) => h("p", { class: "tr-line" }, t(text));
+  const resultText = (e) => (!e ? "–" : e.score != null ? `${e.score}${e.total != null ? `/${e.total}` : ""}` : secs(e.seconds));
 
-  // ------------------------------------------------------------------ the page
-
-  function page(el) {
-    if (!data) {
-      el.append(kit.empty({ size: "inline", text: L("Lädt …", "Loading …") }));
-      load().then(() => ctx.ui.refresh(), (e) => fail(e));
-      return;
+  /** the game's own bar, or one like it */
+  function bar(frac, add = 0) {
+    const f = ctx.game.has("ftBarHtml") ? ctx.game.get("ftBarHtml") : null;
+    const a = Math.max(0, Math.min(1, Number(frac) || 0));
+    if (typeof f === "function") {
+      try {
+        return f("ftg-bar", a, Math.max(0, Math.min(1 - a, add)));
+      } catch (e) {
+        // our own below
+      }
     }
-    const d = data;
-    if (d.last) el.append(lastCard(d.last));
-    el.append(kit.grid([todayCard(d), goalsCard(d)], { min: 320 }));
-    el.append(kit.title(L("Heatseeker", "Heatseeker")));
-    el.append(heatCards(d));
-    el.append(kit.title(L("Drill der Woche", "Drill of the week")));
-    el.append(drillCards(d));
-    if (d.log.length) el.append(logCard(d));
+    return `<div class="ftg-bar rtr-bar"><i style="width:${Math.round(a * 100)}%"></i></div>`;
   }
+  const row = (k, lo, frac, hi, id) => `<div class="ftg-row"${id ? ` id="${id}"` : ""}><div class="ftg-k">${k}</div><div class="ftg-line"><span class="ftg-lo">${lo}</span>${bar(frac)}<span class="ftg-hi">${hi}</span></div></div>`;
 
-  function todayCard(d) {
-    const fp = d.freeplay;
-    const full = d.day.xp >= d.day.cap;
-    const body = [
-      h("div", { class: "tr-row" }, h("div", { class: "tr-big num" }, `${d.day.xp}`, h("small", {}, `/ ${d.day.cap} XP`)), d.streak.days > 1 ? kit.chip(t(L("Serie {n} Tage · +{p} %", "Streak {n} days · +{p} %"), { n: d.streak.days, p: Math.round(d.streak.bonus * 100) }), "gold") : null),
-      bar(d.day.cap ? d.day.xp / d.day.cap : 0),
-      line(full ? L("Tageslimit erreicht. Morgen zählt wieder alles.", "Daily limit reached. Everything counts again tomorrow.") : L("Freeplay und Heatseeker teilen sich das Tageslimit: 30 Minuten am Tag lohnen sich.", "Free play and Heatseeker share the daily limit: 30 minutes a day are worth it.")),
-    ];
-    body.push(kit.title(L("Freeplay", "Free play")));
-    if (fp.counting) {
-      body.push(h("div", { class: "tr-row" }, h("b", {}, `${clock(fp.activeMs)} / ${clock(fp.blockMs)}`), h("span", { class: "tr-line" }, t(L("{n} Ballkontakte", "{n} touches"), { n: fp.touches }))));
-      body.push(bar(fp.activeMs / fp.blockMs, true));
-      body.push(line(t(L("Läuft. Alle 5 Minuten mit mindestens {n} Ballkontakten gibt es XP.", "Counting. Every 5 minutes with at least {n} touches give XP."), { n: fp.blockTouches })));
-    } else body.push(line(WHY[fp.why] || WHY.where));
-    return kit.card({ title: L("Heute", "Today"), icon: "dumbbell", body });
-  }
+  const ICON_FP =
+    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="40" cy="20" r="9"/><path d="M8 50h34l8-10H20z"/><path d="M14 40l6-8h14"/><path d="M40 33v-4"/></svg>';
+  const ICON_HS =
+    '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="36" r="10"/><path d="M34 30l18-12M36 38h20M34 46l18 10"/><path d="M50 14l6 4-4 6"/></svg>';
+  const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
+  const SWAP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>';
 
-  function goalsCard(d) {
-    const rows = d.goals.map((g) =>
-      kit.row({
-        title: GOAL[g.id] ? GOAL[g.id](g.target) : g.id,
-        text: g.claimed ? t(L("Geschafft: +{xp} XP", "Done: +{xp} XP"), { xp: g.xp }) : g.id === "drill" ? t(L("Belohnung {xp} XP", "Reward {xp} XP"), { xp: g.xp }) : t(L("{now} von {of} · Belohnung {xp} XP", "{now} of {of} · reward {xp} XP"), { now: g.now, of: g.of, xp: g.xp }),
-        icon: g.claimed ? "check" : "target",
-        right: g.claimed ? kit.chip(L("Erledigt", "Done"), "ok") : null,
-      })
+  // ------------------------------------------------------------------ our two cards
+
+  function freeplayCard(s) {
+    const fp = s.freeplay;
+    const full = s.xp >= s.cap;
+    const status = full ? tx("Tageslimit erreicht", "Daily limit reached") : fp.counting ? tx("Zählt gerade", "Counting now") : esc(t(WHY[fp.why] || WHY.where));
+    return (
+      `<div class="ftc rtr-card${pick === "freeplay" ? " picked" : ""}" data-action="rtr-pick" data-rtr="freeplay" role="button" tabindex="0">` +
+      `<div class="ftc-head"><span class="ftc-pos">FP</span><div class="ftc-photo rtr-photo">${ICON_FP}</div></div>` +
+      `<div class="ftc-rate"><span>${s.xp}</span>${bar(s.cap ? s.xp / s.cap : 0)}<span>${s.cap}</span></div>` +
+      `<div class="ftc-name">${tx("Freeplay", "Free play")}</div>` +
+      `<div class="ftc-banner${full ? " off" : ""}"><span id="rtr-fp-status">${status}</span><i>${ICON_FP}</i></div>` +
+      `<div class="ftc-rows">` +
+      row(tx("Block (5 Min.)", "Block (5 min)"), `<span id="rtr-fp-time">${clock(fp.activeMs)}</span>`, fp.activeMs / fp.blockMs, "5:00", "rtr-fp-block") +
+      row(tx("Ballkontakte", "Touches"), `<span id="rtr-fp-touch">${fp.touches}</span>`, fp.touches / fp.blockTouches, String(fp.blockTouches), "rtr-fp-touches") +
+      row(tx("XP heute", "XP today"), String(s.xp), s.cap ? s.xp / s.cap : 0, String(s.cap)) +
+      `</div></div>`
     );
-    return kit.list(rows, { title: L("Wochenziele", "Weekly goals") });
   }
 
-  function lastCard(r) {
-    let big;
-    let sub = [];
-    if (r.kind === "heat") {
-      big = h("div", { class: "tr-big num" }, `${r.for} : ${r.against}`, h("small", {}, t(LEVEL[r.level] || r.level)));
-      if (r.left) sub.push(line(L("Abgebrochen: zählt nicht.", "Left early: does not count.")));
-      else {
-        sub.push(h("div", { class: ["tr-delta", r.for > r.against && "good"] }, t(r.for > r.against ? L("Sieg", "Win") : r.for === r.against ? L("Unentschieden", "Draw") : L("Niederlage", "Loss")) + (r.overtime ? " (OT)" : "")));
-        if (r.pb) sub.push(line(L("Neuer Bestwert auf dieser Stufe.", "A new best on this level.")));
-        if (r.opened) sub.push(line(t(L("Neue Stufe offen: {l}", "New level open: {l}"), { l: t(LEVEL[r.opened]) })));
-      }
-    } else {
-      const now = r.score != null ? `${r.score}${r.total != null ? ` / ${r.total}` : ""}` : secs(r.seconds);
-      big = h("div", { class: "tr-big num" }, now, h("small", {}, [r.drillName, r.mapName].filter(Boolean).join(" · ")));
-      if (r.pb) {
-        const delta = r.seconds != null && r.oldSeconds != null ? `−${(r.oldSeconds - r.seconds).toFixed(1)} s` : r.score != null && r.oldScore != null ? `+${r.score - r.oldScore}` : "";
-        sub.push(h("div", { class: "tr-delta good" }, t(L("Neuer Bestwert {d}", "New personal best {d}"), { d: delta }).trim()));
-      } else if (r.first) sub.push(h("div", { class: "tr-delta good" }, t(L("Erster Lauf auf dieser Map", "First run on this map"))));
-      else if (r.oldSeconds != null || r.oldScore != null) sub.push(line(t(L("Bestwert bleibt {b}", "Best stays {b}"), { b: r.oldScore != null ? String(r.oldScore) : secs(r.oldSeconds) })));
-      if (r.openedName) sub.push(line(t(L("Freigeschaltet: {d}", "Unlocked: {d}"), { d: r.openedName })));
+  function heatCard(s) {
+    const lv = level && s.heat[level] && s.heat[level].open ? level : highestOpen(s);
+    const wins = LEVELS.reduce((a, l) => a + (Number(s.heat[l].wins) || 0), 0);
+    const opened = LEVELS.filter((l) => s.heat[l].open).length;
+    const rows = LEVELS.map((l) => {
+      const r = s.heat[l];
+      if (!r.open) return row(esc(t(BOT[l])), "–", 0, "–");
+      return row(tx("{bot}: Siege", "{bot}: wins", { bot: t(BOT[l]) }), String(r.wins), r.played ? r.wins / r.played : 0, String(r.played));
+    }).join("");
+    return (
+      `<div class="ftc rtr-card${pick === "heat" ? " picked" : ""}" data-action="rtr-pick" data-rtr="heat" role="button" tabindex="0">` +
+      `<div class="ftc-head"><span class="ftc-pos">HS</span><div class="ftc-photo rtr-photo">${ICON_HS}</div></div>` +
+      `<div class="ftc-rate"><span>${opened}</span>${bar(opened / 3)}<span>3</span></div>` +
+      `<div class="ftc-name">Heatseeker</div>` +
+      `<div class="ftc-banner"><span>${esc(t(BOT[lv]))}${wins ? ` · ${tx("{n} Siege", "{n} wins", { n: wins })}` : ""}</span><i>${ICON_HS}</i></div>` +
+      `<div class="ftc-rows">${rows}</div></div>`
+    );
+  }
+  const highestOpen = (s) => ["hard", "medium", "easy"].find((l) => s.heat[l] && s.heat[l].open) || "easy";
+
+  // ------------------------------------------------------------------ our buttons and lines
+
+  function actionsHtml(s) {
+    const busy = !!s.launching;
+    const dis = (why) => ` disabled title="${esc(why)}"`;
+    if (pick === "freeplay") {
+      const fp = s.freeplay;
+      const inFp = fp.counting || fp.why === "editor";
+      const go = busy ? dis(t(L("Startet gerade", "Starting"))) : inFp ? dis(t(L("Du bist schon im Freeplay", "You are in free play already"))) : !fp.on ? dis(t(WHY.off)) : "";
+      return (
+        `<div class="ftr-actions">` +
+        `<button class="ftr-btn" data-action="rtr-fp-start"${go}><span class="ftr-ico">${PLAY}</span>${tx("Freeplay starten", "Start free play")}</button>` +
+        `<button class="ftr-btn hot rtr-info" disabled><span id="rtr-fp-line">${fpLine(s)}</span></button></div>`
+      );
     }
-    return kit.card({
-      kicker: L("Letztes Training", "Last training"),
-      title: r.kind === "heat" ? L("Heatseeker", "Heatseeker") : L("Drill der Woche", "Drill of the week"),
-      icon: r.kind === "heat" ? "target" : "dumbbell",
-      chip: r.grade ? t(L("Note {g}", "Grade {g}"), { g: r.grade }) : null,
-      chipKind: gradeKind(r.grade),
-      body: [big, ...sub, r.xp != null && !r.left ? line(t(r.capped ? L("+{xp} XP (Tageslimit erreicht)", "+{xp} XP (daily limit reached)") : L("+{xp} XP", "+{xp} XP"), { xp: r.xp })) : null],
-      actions: [kit.button(L("OK", "OK"), { small: true, key: "tr/last/ok", onClick: () => ctx.invoke("seen").then(reload, fail) })],
-    });
+    const lv = level && s.heat[level] && s.heat[level].open ? level : highestOpen(s);
+    const open = LEVELS.filter((l) => s.heat[l].open);
+    const live = busy && s.launching.mode === "heatseeker" ? s.launching.live || {} : null;
+    const playLabel = live ? (live.stage === "running" ? `${live.for || 0} : ${live.against || 0}` : tx("Startet …", "Starting …")) : tx("Spielen gegen {bot}", "Play against {bot}", { bot: t(BOT[lv]) });
+    return (
+      `<div class="ftr-actions">` +
+      `<button class="ftr-btn" data-action="rtr-heat-start" data-level="${lv}"${busy ? dis(t(L("Läuft gerade", "Running"))) : ""}><span class="ftr-ico">${PLAY}</span>${playLabel}</button>` +
+      `<button class="ftr-btn hot" data-action="rtr-heat-level"${open.length < 2 || busy ? dis(t(L("Gewinne, um den nächsten Bot zu öffnen", "Win to open the next bot"))) : ""}><span class="ftr-ico">${SWAP}</span>${tx("Gegner wechseln", "Change bot")}</button></div>`
+    );
   }
 
-  function heatCards(d) {
-    const hs = d.heat;
-    const cards = ["easy", "medium", "hard"].map((lv) => {
-      const r = hs.levels[lv];
-      const open = r.open;
-      const runningHere = hs.running && hs.level === lv;
-      const body = [line(LEVEL_TEXT[lv])];
-      if (r.played) {
-        body.push(kit.kv([
-          [t(L("Bilanz", "Record")), `${r.wins} – ${r.draws} – ${r.losses}`],
-          [t(L("Tore", "Goals")), `${r.goals} : ${r.against}`],
-          [t(L("Bestes Spiel", "Best match")), r.best ? `${r.best.for} : ${r.best.against}` : "–"],
-        ]));
-      } else if (open) body.push(line(L("Noch nicht gespielt.", "Not played yet.")));
-      if (!open) body.push(line(t(L("Offen nach: {w}", "Opens after: {w}"), { w: t(UNLOCK_TEXT[lv]) })));
-      if (runningHere) {
-        const lv2 = hs.live || {};
-        body.push(h("div", { class: "tr-live num" }, lv2.stage === "running" ? `${lv2.for || 0} : ${lv2.against || 0}` : t(L("Startet …", "Starting …"))));
-        if (lv2.stage === "running" && lv2.left != null) body.push(line(t(L("Noch {c}", "{c} left"), { c: clock(lv2.left * 1000) })));
+  function fpLine(s) {
+    const fp = s.freeplay;
+    if (s.xp >= s.cap) return tx("Tageslimit erreicht: morgen zählt Freeplay wieder", "Daily limit reached: free play counts again tomorrow");
+    if (fp.counting) return tx("{a} / 5:00 · {n} Ballkontakte", "{a} / 5:00 · {n} touches", { a: clock(fp.activeMs), n: fp.touches });
+    return esc(t(WHY[fp.why] || WHY.where));
+  }
+
+  /** the line under the XP bar: what our pick is about, or the last result */
+  function captionHtml(s) {
+    if (pick === "freeplay") return tx("Alle 5 Minuten mit mindestens {n} Ballkontakten gibt es XP, bis {cap} XP am Tag.", "Every 5 minutes with at least {n} touches give XP, up to {cap} XP a day.", { n: s.freeplay.blockTouches, cap: s.cap });
+    if (pick === "heat") return tx("Rocket Leagues Heatseeker, 5 Minuten gegen einen Bot. Ein Sieg öffnet den nächsten.", "Rocket League's Heatseeker, 5 minutes against a bot. A win opens the next one.");
+    return null;
+  }
+
+  function stripHtml(s) {
+    const last = s.last;
+    let lastLine = "";
+    if (last && last.kind === "drill" && (last.pb || last.first || last.openedName)) {
+      const bits = [];
+      if (last.pb) {
+        const d = last.seconds != null && last.oldSeconds != null ? ` (−${(last.oldSeconds - last.seconds).toFixed(1)} s)` : last.score != null && last.oldScore != null ? ` (+${last.score - last.oldScore})` : "";
+        bits.push(tx("Neuer Rekord: {r}{d}", "New record: {r}{d}", { r: resultText(last), d }));
+      } else if (last.first) bits.push(tx("Erster Lauf auf {m}: {r}", "First run on {m}: {r}", { m: last.mapName || "", r: resultText(last) }));
+      if (last.openedName) bits.push(tx("Freigespielt: {d}", "Earned: {d}", { d: last.openedName }));
+      lastLine = `<span class="rtr-chip gold">${bits.join(" · ")}</span>`;
+    } else if (last && last.kind === "heat" && !last.left) {
+      lastLine = `<span class="rtr-chip${last.for > last.against ? " gold" : ""}">Heatseeker ${last.for} : ${last.against} · ${tx("Note {g}", "grade {g}", { g: last.grade })}${last.opened ? ` · ${tx("neu: {b}", "new: {b}", { b: t(BOT[last.opened]) })}` : ""}</span>`;
+    }
+    const goals = s.goals
+      .map((g) => `<span class="rtr-chip${g.claimed ? " done" : ""}">${g.claimed ? "✓ " : ""}${GOAL[g.id] ? GOAL[g.id](g) : esc(g.id)}${g.claimed || g.id === "drill" ? "" : ` · ${g.now}/${g.of}`}</span>`)
+      .join("");
+    return (
+      `<div class="rtr-strip">` +
+      `<span class="rtr-chip strong">${tx("Training heute {xp} / {cap} XP", "Training today {xp} / {cap} XP", { xp: s.xp, cap: s.cap })}</span>` +
+      (s.streak > 1 ? `<span class="rtr-chip gold">${tx("Serie {n} Tage · +{p} %", "Streak {n} days · +{p} %", { n: s.streak, p: Math.round(s.streakBonus * 100) })}</span>` : "") +
+      `<span class="rtr-sep">${tx("Wochenziele (je {xp} XP)", "Weekly goals ({xp} XP each)", { xp: s.goalXp })}</span>${goals}` +
+      (lastLine ? `<span class="rtr-sep"></span>${lastLine}` : "") +
+      `</div>`
+    );
+  }
+
+  // ------------------------------------------------------------------ into the game's HTML
+
+  /** the end of the element that starts at `start` (a <div>), counting nested divs; -1 if not found */
+  function divEnd(html, start) {
+    const re = /<div\b|<\/div>/g;
+    re.lastIndex = start;
+    let depth = 0;
+    let m;
+    while ((m = re.exec(html))) {
+      depth += m[0] === "</div>" ? -1 : 1;
+      if (depth === 0) return m.index + 6;
+    }
+    return -1;
+  }
+
+  /** a drill card's record and, for the next locked one, how close it is to being earned */
+  function drillLines(html, training, s) {
+    let out = html;
+    for (const dr of (training && training.drills) || []) {
+      const at = out.indexOf(`data-action="drill-pick" data-drill="${dr.kind}"`);
+      if (at < 0) continue;
+      const nameAt = out.indexOf('<div class="ftc-name">', at);
+      if (nameAt < 0) continue;
+      const nameEnd = out.indexOf("</div>", nameAt) + 6;
+      let line = "";
+      if (dr.owned) {
+        const rec = (dr.map && s.records[dr.map]) || Object.values(s.records).find((r) => r.kind === dr.kind) || null;
+        line = rec && rec.best ? tx("Rekord {r} · {g}", "Record {r} · {g}", { r: resultText(rec.best), g: rec.best.grade }) : tx("Noch kein Rekord", "No record yet");
+      } else if (s.unlock && s.unlock.next === dr.kind) line = tx("Erspielen: {p}/{of} Punkte (A = 3, B = 2, C = 1)", "Earn it: {p}/{of} points (A = 3, B = 2, C = 1)", { p: s.unlock.points, of: s.unlock.of });
+      if (line) out = out.slice(0, nameEnd) + `<div class="rtr-rec">${line}</div>` + out.slice(nameEnd);
+    }
+    return out;
+  }
+
+  function transform(html, training) {
+    const s = snap();
+    if (!s || typeof html !== "string" || !html.includes('class="ftr-cards')) return html;
+    let out = drillLines(html, training, s);
+    // our two cards at the end of the row
+    const actionsAt = out.indexOf('<div class="ftr-actions');
+    const cardsAt = out.indexOf('<div class="ftr-cards');
+    if (actionsAt < 0 || cardsAt < 0) return out;
+    const cardsEnd = divEnd(out, cardsAt);
+    if (cardsEnd < 0) return out;
+    out = out.slice(0, cardsEnd - 6) + freeplayCard(s) + heatCard(s) + out.slice(cardsEnd - 6);
+    out = out.replace('<div class="ftr-cards', '<div class="rtr-row ftr-cards');
+    // our pick: the game's cards let go, our buttons and caption instead of the game's
+    if (pick) {
+      out = out.replace(/(class="ftc(?: locked)?(?: ftc-ko)?) picked"/g, '$1"');
+      const aAt = out.indexOf('<div class="ftr-actions');
+      const aEnd = divEnd(out, aAt);
+      if (aAt >= 0 && aEnd > 0) out = out.slice(0, aAt) + actionsHtml(s) + out.slice(aEnd);
+      const cap = captionHtml(s);
+      const capAt = out.indexOf('<div class="oxb-cap train">');
+      if (cap && capAt >= 0) {
+        const capEnd = out.indexOf("</div>", capAt);
+        out = out.slice(0, capAt) + `<div class="oxb-cap train">${cap}` + out.slice(capEnd);
       }
-      const btn = kit.button(runningHere ? L("Läuft …", "Running …") : L("Spielen", "Play"), {
-        kind: lv === highestOpen(hs) ? "gold" : "primary",
-        icon: "play",
-        key: `tr/heat/${lv}`,
-        disabled: !open || hs.running,
-        onClick: () => startHeat(lv),
-      });
-      return kit.card({ title: LEVEL[lv], icon: "target", className: open ? "" : "tr-lock", chip: r.wins ? t(L("{n} Siege", "{n} wins"), { n: r.wins }) : null, chipKind: "ok", body, actions: [btn] });
-    });
-    const wrap = h("div", {});
-    wrap.append(line(L("Rocket Leagues Heatseeker: der Ball fliegt nach jedem Kontakt aufs Tor. Du gegen einen Bot, 5 Minuten, im Rocket League des Hubs.", "Rocket League's Heatseeker: the ball flies at a goal after every touch. You against a bot, 5 minutes, in the hub's Rocket League.")));
-    wrap.append(kit.grid(cards, { min: 240 }));
-    return wrap;
+    }
+    // today, the streak, the week's goals, the last result: under the XP bar
+    const footAt = out.indexOf('<div class="ftr-foot">');
+    if (footAt >= 0) {
+      const mainEnd = out.lastIndexOf("</div>", footAt);
+      if (mainEnd > 0) out = out.slice(0, mainEnd) + stripHtml(s) + out.slice(mainEnd);
+    }
+    return out;
   }
-  const highestOpen = (hs) => ["hard", "medium", "easy"].find((l) => hs.levels[l].open) || "easy";
 
-  async function startHeat(level) {
+  if (ctx.game.has("drillCardsHtml")) {
+    ctx.hooks.after("hub:drillCardsHtml", (html, args) => {
+      try {
+        return transform(html, args && args[0]);
+      } catch (e) {
+        ctx.log.error("training screen:", e);
+        return html;
+      }
+    });
+  } else ctx.log.warn("the game's training screen (drillCardsHtml) was not found: training shows nowhere");
+
+  // ------------------------------------------------------------------ clicks
+
+  const redraw = () => {
     try {
-      const r = await ctx.invoke("heat-start", { level });
+      ctx.game.render();
+    } catch (e) {
+      // the game draws again on its own
+    }
+  };
+  async function run(action, payload, okText) {
+    try {
+      const r = await ctx.invoke(action, payload);
       if (r && r.ok === false) {
-        ctx.ui.toast(r.text || L("Heatseeker konnte nicht starten", "Heatseeker could not start"), "error");
+        ctx.ui.toast(r.text || L("Das hat nicht geklappt", "That did not work"), "error");
         return;
       }
-      ctx.ui.toast(L("Heatseeker startet: Rocket League kommt gleich", "Heatseeker is starting: Rocket League is coming up"));
-      reload();
+      if (okText) ctx.ui.toast(okText);
+      await ctx.game.refresh();
     } catch (e) {
-      fail(e);
+      const msg = String((e && e.message) || e || "");
+      ctx.ui.toast(msg.startsWith("locked:") ? L("Nicht während eines Matches", "Not during a match") : L("Das hat nicht geklappt", "That did not work"), "error");
     }
   }
 
-  function drillCards(d) {
-    const wrap = h("div", {});
-    if (d.unlock.on && d.unlock.next) {
-      wrap.append(
-        kit.card({
-          title: t(L("Nächster Drill: {d}", "Next drill: {d}"), { d: d.unlock.nextName }),
-          icon: "star",
-          body: [
-            bar(d.unlock.points / d.unlock.of),
-            line(t(L("{p} von {of} Punkten. Note A im Drill der Woche: 3 Punkte, B: 2, C: 1. Kaufen geht auch, als Abkürzung.", "{p} of {of} points. Grade A in the drill of the week: 3 points, B: 2, C: 1. Buying works too, as a shortcut."), { p: d.unlock.points, of: d.unlock.of })),
-          ],
-        })
-      );
-    }
-    if (!d.maps.length) {
-      wrap.append(kit.empty({ size: "small", icon: "dumbbell", title: L("Noch keine Rekorde", "No records yet"), text: L("Spiel den Drill der Woche auf der Trainingsseite des Spiels: jede Zeit und jede Punktzahl landet hier.", "Play the drill of the week on the game's Training page: every time and every score ends up here.") }));
-      return wrap;
-    }
-    const rows = d.maps
-      .slice()
-      .sort((a, b) => String(a.kindName).localeCompare(String(b.kindName)))
-      .map((m) =>
-        kit.row({
-          title: `${m.kindName} · ${m.name}`,
-          text: t(L("{n} Läufe · zuletzt {last}", "{n} runs · last {last}"), { n: m.runs, last: (m.last || []).slice(0, 3).map((e) => `${result(e)} (${e.grade})`).join(", ") }),
-          icon: "medal",
-          right: h("span", {}, kit.chip(result(m.best), m.best ? gradeKind(m.best.grade) : "")),
-        })
-      );
-    wrap.append(kit.list(rows, { title: L("Rekordbuch", "Record book") }));
-    return wrap;
-  }
-
-  function logCard(d) {
-    const rows = d.log.map((e) => {
-      let title;
-      if (e.kind === "freeplay") title = e.idle ? t(L("Freeplay: {m} Minuten, zu wenig Ball ({n})", "Free play: {m} minutes, too little ball ({n})"), { m: e.minutes, n: e.touches }) : t(L("Freeplay: {m} Minuten, {n} Ballkontakte", "Free play: {m} minutes, {n} touches"), { m: e.minutes, n: e.touches });
-      else if (e.kind === "heat") title = e.left ? t(L("Heatseeker gegen {l}: abgebrochen", "Heatseeker against {l}: left"), { l: t(LEVEL[e.level]) }) : t(L("Heatseeker gegen {l}: {f} : {a}", "Heatseeker against {l}: {f} : {a}"), { l: t(LEVEL[e.level]), f: e.for, a: e.against });
-      else if (e.kind === "goal") title = t(L("Wochenziel geschafft", "Weekly goal done"));
-      else title = t(L("Drill: {r}", "Drill: {r}"), { r: result(e) }) + (e.pb ? t(L(" · Bestwert", " · personal best")) : "");
-      return kit.row({ title, text: e.date, right: e.xp ? kit.chip(`+${e.xp} XP`, e.pb ? "gold" : "") : e.grade ? kit.chip(e.grade, gradeKind(e.grade)) : null });
-    });
-    return kit.list(rows, { title: L("Zuletzt", "Lately") });
-  }
-
-  ctx.ui.addTab({
-    id: TAB,
-    section: "career",
-    order: 8,
-    title: L("Training", "Training"),
-    subtitle: L("Freeplay, Heatseeker, Rekorde und Wochenziele", "Free play, Heatseeker, records and weekly goals"),
-    banner: "stats",
-    visible: () => !!snap(),
-    badge: () => {
+  document.addEventListener(
+    "click",
+    (ev) => {
+      const target = ev.target && ev.target.closest ? ev.target : null;
+      if (!target) return;
+      if (target.closest('[data-action="drill-pick"]')) {
+        pick = null; // the game's card: the game's screen again (the game handles the click)
+        return;
+      }
+      const el = target.closest('[data-action^="rtr-"]');
+      if (!el || el.hasAttribute("disabled")) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const a = el.getAttribute("data-action");
       const s = snap();
-      return s && s.unseen ? "dot" : 0;
+      if (a === "rtr-pick") {
+        pick = el.getAttribute("data-rtr");
+        if (pick === "heat" && s && !(level && s.heat[level] && s.heat[level].open)) level = highestOpen(s);
+        redraw();
+      } else if (a === "rtr-heat-level" && s) {
+        const open = LEVELS.filter((l) => s.heat[l].open);
+        const cur = open.indexOf(level && open.includes(level) ? level : highestOpen(s));
+        level = open[(cur + 1) % open.length];
+        redraw();
+      } else if (a === "rtr-heat-start") {
+        run("heat-start", { level: el.getAttribute("data-level") }, L("Heatseeker startet: Rocket League kommt gleich", "Heatseeker is starting: Rocket League is coming up"));
+      } else if (a === "rtr-fp-start") {
+        run("freeplay-start", null, L("Freeplay startet: Rocket League kommt gleich", "Free play is starting: Rocket League is coming up"));
+      }
     },
-    activate: () => {
-      load(true).then(() => ctx.ui.refresh(), () => {});
-    },
-    render: (el) => {
-      page(el);
-      // the live numbers while the page is open (free play, a Heatseeker match)
-      const timer = setInterval(() => {
-        if (ctx.ui.page === TAB) load(true).then(() => ctx.ui.refresh(), () => {});
-      }, 5000);
-      return () => clearInterval(timer);
-    },
+    true
+  );
+
+  // ------------------------------------------------------------------ live: free play in place, results with a note
+
+  ctx.on("fp", (fp) => {
+    if (!fp) return;
+    const s = snap();
+    const set = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    set("rtr-fp-time", clock(fp.activeMs));
+    set("rtr-fp-touch", String(fp.touches));
+    const block = document.querySelector("#rtr-fp-block .ftg-bar i, #rtr-fp-block .rtr-bar i");
+    if (block) block.style.width = `${Math.round(Math.max(0, Math.min(1, fp.activeMs / ((s && s.freeplay.blockMs) || 300000))) * 100)}%`;
+    if (s) {
+      const full = s.xp >= s.cap;
+      set("rtr-fp-status", t(full ? L("Tageslimit erreicht", "Daily limit reached") : fp.counting ? L("Zählt gerade", "Counting now") : WHY[fp.why] || WHY.where));
+      set("rtr-fp-line", t(fp.counting && !full ? L("{a} / 5:00 · {n} Ballkontakte", "{a} / 5:00 · {n} touches") : full ? L("Tageslimit erreicht: morgen zählt Freeplay wieder", "Daily limit reached: free play counts again tomorrow") : WHY[fp.why] || WHY.where, { a: clock(fp.activeMs), n: fp.touches }));
+    }
   });
 
-  ctx.ui.addHomeCard({
-    id: "training.card",
-    title: L("Training", "Training"),
-    icon: "dumbbell",
-    order: 30,
-    visible: () => !!snap(),
-    badge: () => {
-      const s = snap();
-      return s && s.unseen ? "dot" : 0;
-    },
-    hint: () => {
-      const s = snap();
-      return s ? `${s.xp} / ${s.cap} XP` : "";
-    },
-    render(el) {
-      const s = snap();
-      if (!s) return;
-      el.append(
-        h("div", { class: "tr-big num" }, `${s.xp}`, h("small", {}, `/ ${s.cap} XP`)),
-        bar(s.cap ? s.xp / s.cap : 0),
-        line(s.counting ? L("Freeplay zählt gerade mit.", "Free play is counting right now.") : L("Freeplay zählt, sobald du in Rocket League im Freeplay bist.", "Free play counts as soon as you are in free play in Rocket League.")),
-        line(t(L("Wochenziele: {n} von {of}", "Weekly goals: {n} of {of}"), { n: s.goalsDone, of: s.goals })),
-        s.streak > 1 ? line(t(L("Serie: {n} Tage", "Streak: {n} days"), { n: s.streak })) : null,
-        h("div", { class: "tr-actions" }, kit.button(L("Zum Training", "Open training"), { kind: "gold", key: "tr/card/open", onClick: () => ctx.ui.select(TAB) }))
-      );
-    },
+  const refresh = () => ctx.game.refresh().catch(() => {});
+  ctx.on("block", refresh);
+  ctx.on("freeplay", (m) => {
+    refresh();
+    if (m && m.stage === "failed") ctx.ui.toast(L("Freeplay ist nicht gestartet", "Free play did not start"), "error");
   });
-
-  // ------------------------------------------------------------------ results while the hub is in the background
-
-  const refreshIfOpen = () => {
-    if (ctx.ui.page === TAB) reload();
-    ctx.ui.update();
-  };
   ctx.on("heat", (m) => {
-    refreshIfOpen();
+    if (!m || m.stage !== "running") refresh();
     if (!m) return;
     if (m.stage === "done" && m.result) {
       const r = m.result;
-      ctx.ui.notify({
-        kicker: t(L("Heatseeker", "Heatseeker")),
-        title: `${r.for} : ${r.against} · ${t(L("Note", "Grade"))} ${r.grade}`,
-        text: t(L("+{xp} XP", "+{xp} XP"), { xp: r.xp }),
-        action: { label: L("Ansehen", "View"), run: () => ctx.ui.select(TAB) },
-      });
+      ctx.ui.notify({ kicker: "Heatseeker", title: `${r.for} : ${r.against} · ${t(L("Note", "Grade"))} ${r.grade}`, text: `+${r.xp} XP` });
     } else if (m.stage === "failed") ctx.ui.toast(L("Heatseeker ist ohne Ergebnis zu Ende gegangen", "Heatseeker ended without a result"), "error");
   });
   ctx.on("drill", (r) => {
-    refreshIfOpen();
+    refresh();
     if (r && (r.pb || r.openedName)) {
       ctx.ui.notify({
         kicker: t(L("Training", "Training")),
-        title: r.openedName ? t(L("Freigeschaltet: {d}", "Unlocked: {d}"), { d: r.openedName }) : t(L("Neuer Bestwert", "New personal best")),
+        title: r.openedName ? t(L("Freigespielt: {d}", "Earned: {d}"), { d: r.openedName }) : t(L("Neuer Rekord", "New record")),
         text: [r.drillName, r.mapName].filter(Boolean).join(" · "),
-        action: { label: L("Ansehen", "View"), run: () => ctx.ui.select(TAB) },
       });
     }
   });
-  ctx.on("block", refreshIfOpen);
   ctx.on("goal", (m) => {
-    refreshIfOpen();
-    if (m) ctx.ui.notify({ kicker: t(L("Training", "Training")), title: t(L("Wochenziel geschafft", "Weekly goal done")), text: t(L("+{xp} XP", "+{xp} XP"), { xp: m.xp }) });
+    refresh();
+    if (m) ctx.ui.notify({ kicker: t(L("Training", "Training")), title: t(L("Wochenziel geschafft", "Weekly goal done")), text: `+${m.xp} XP` });
   });
 };
