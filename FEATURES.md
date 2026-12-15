@@ -291,7 +291,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 ## 🚗 Match & Rocket League
 - ✅ **Steady bots.** Until now, weaker bots are made weaker by randomness: sometimes they play like pros, sometimes completely clueless, and a different bot plays at every kickoff. Now they pick their best action, stay the same per player and are evenly weaker (reacting later instead of randomly missing).
   - Teammates like in a real team: no bumping, leaving the ball, boost discipline, passes and centres to you, quick chat.
-  - 🛠️ **Quick chat in Rocket League's own chat:** "I got it!", "Nice shot!" … under the bot's name, team-mates with [TEAM] (through our BakkesMod plugin; RLBot's text as a setting).
+  - ✅ **Quick chat in Rocket League's chat:** "I got it!", "Nice shot!" … under the bot's name in the chat feed, team-mates' calls with [TEAM] (through our BakkesMod plugin; RLBot's text as a setting).
   - Everything adjustable on its own, teammate and opponent strength separately.
   - 🛠️ **Light bots for slow PCs:** Light (same strength, one thread per bot, the newest game state instead of a backlog, fewer ball predictions) or Lightest (the game 60 times a second, about half the work); Automatic picks by the PC and the menu's performance mode.
 - ✅ **Mates by team chemistry.** With good chemistry your teammate bots play cleaner and sharper with you, with bad chemistry sloppier. Against your rival, the opponent gives everything.
