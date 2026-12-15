@@ -327,7 +327,12 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
 
   const team = st.teams.find((x) => x.id === st.userTeamId);
   // a club mate without big titles of his own
-  const mate = team.playerIds.map((id) => look(st, id)).find((p) => p && p.id !== st.userPlayerId && !(p.titles || []).some((x) => /worlds|major|solo/.test(x.k)));
+  let mate = team.playerIds.map((id) => look(st, id)).find((p) => p && p.id !== st.userPlayerId && !(p.titles || []).some((x) => /worlds|major|solo/.test(x.k)));
+  // the real save moves on (every club mate may have won something by now): then a mate whose titles we take away
+  if (!mate) {
+    mate = team.playerIds.map((id) => look(st, id)).find((p) => p && p.id !== st.userPlayerId);
+    mate.titles = [];
+  }
   // a 1v1 world title won before the plugin: given when the career opens
   mate.duels = { titles: [{ season: st.season, mode: 1, kind: "finals" }] };
   kernel.events.emit("game:career-loaded", { state: st, type: "player" });

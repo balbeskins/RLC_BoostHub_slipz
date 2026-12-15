@@ -136,6 +136,30 @@
       "home": "eu"
     },
     {
+      "name": "super_shad",
+      "role": "vanguard",
+      "rating": 83,
+      "age": 21,
+      "followers": 14000,
+      "home": "eu"
+    },
+    {
+      "name": "qieson",
+      "role": "vanguard",
+      "rating": 82,
+      "age": 20,
+      "followers": 12000,
+      "home": "eu"
+    },
+    {
+      "name": "jdace",
+      "role": "vanguard",
+      "rating": 82,
+      "age": 22,
+      "followers": 12000,
+      "home": "eu"
+    },
+    {
       "name": "Milan",
       "role": "modsmith",
       "rating": 85,

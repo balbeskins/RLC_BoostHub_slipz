@@ -542,7 +542,10 @@ test("lifestyle: the real player save (copy)", { skip: fs.existsSync(SAVE) ? fal
   let v = await kernel.invoke("lifestyle", "view", {});
   assert.equal(v.scale, s.economy === "real" ? 1 : 10);
   assert.equal(v.worth.cash, start);
-  assert.ok(v.bets.fixtures.length > 0, "open series to bet on");
+  // the real save moves on: between two events there is nothing to bet on, then this part is left out
+  const soon = new Date(Date.parse(s.currentDate + "T00:00:00Z") + 14 * 86400000).toISOString().slice(0, 10);
+  const between = !(s.fixtures || []).some((f) => f && !f.played && f.date >= s.currentDate && f.date <= soon);
+  if (!between) assert.ok(v.bets.fixtures.length > 0, "open series to bet on");
   assert.ok(v.bets.fixtures.filter((f) => f.own).every((f) => f.odds === null));
   const other = v.bets.fixtures.find((f) => !f.own);
   if (other && v.bets.stakes.length) {

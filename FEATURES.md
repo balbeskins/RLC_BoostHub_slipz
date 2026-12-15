@@ -39,6 +39,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **BoostHub updates** from inside the game.
 - ✅ **Automatic updates.** New versions from GitHub, only the changed parts (system, pictures, single plugins), checked file by file, put in at the next start; notice bottom left. Can be switched off.
 - ✅ **Settings search.** Find any setting by name, description, plugin or choice, in German or English.
+- ✅ **A clear word when RL Career Hub is too old.** On a game older than BoostHub is made for (0.2.0-beta.38), a notice at every start says what is missing and what to do (update RL Career Hub, then "Repair or update RLC BoostHub"); features that need the newer game say so instead of failing quietly.
 - 📋 **Plugin browser.** Find, install and update plugins right in the game.
 - 📋 **Save backups** with restore in the menu.
 
@@ -50,7 +51,9 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Start where you want to go.** Every page starts on its main tile: the match preview on "Play match", the screen after a match on "Continue", Kick Off on "Play". Text fields (the settings search too) take every key, Q and E included.
 - ✅ **L1/R1 and L2/R2.** Sections and tabs, in game windows too (tournaments, events, tables).
 - ✅ **Quick navigation.** Holding L2 shows every page of the career in one list (on the left).
-- ✅ **Editor.** Settings → Editor: every player's rating, potential, age, form, morale and followers, the teams' budget and followers, your money; saved at once.
+- ✅ **Editor.** Settings → Editor: every player's rating, potential, age, form, morale and followers, the teams' budget and followers, your money; saved at once, inside the game's own limits.
+  - search players by name over every team and the free agents (case and accents don't matter), or pick a team and its players;
+  - sliders move with left/right on a controller, big numbers have steps and a field for the exact value.
 - ✅ **Social panel.** Holding △ opens friends, messages, invites, Y and the inbox on the right; L1/R1 switch its tabs. Both held buttons sit in the header with a ring that fills while you hold, so you see they are there.
 - ✅ **Right stick scrolls** every list and every window.
 - ✅ **Button bar** with PlayStation or Xbox symbols, depending on the controller, without duplicate buttons.
@@ -188,6 +191,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Chemistry everywhere.** In the solo queue a partner you get on with lands in your team now and then (you play at the same hours). Your coach starts a bench player next to you when you two have much better chemistry and he is about as good (a mail says why).
 - ✅ **Known duos and trios.** Now and then the other team is two or three pros of one club, or two pros who are friends; the match screen says who.
 - ✅ **Warm-up and the coach's feedback.** One ranked game before an official match is a warm-up: a little trust and a small edge in the match. Four or more on a match day is grinding. The coach writes it to your inbox, and the first time he says why; his weekly view of your ranked comes by mail too.
+- ✅ **A way out after a crash.** "Rocket League crashed?" on the loading and live screen of a ranked match: once the game is really gone, the match stops (nothing counts) and you start it again or simulate it. While Rocket League still runs it does nothing, so a lost match is never simply started over.
 - ✅ **Scrims.** A close friend at another org proposes a scrim on Y: his team against yours, Bo1, Bo3 or Bo5, 3v3 or now and then 2v2, on a day without an official match. You can ask from his profile too. Play it in Rocket League or simulate it: no MMR, no stats, but chemistry with your teammates, trust with the coach and a better view between the two clubs.
 - ✅ **Friends & messages** 👤 (hold △, Tab on the keyboard: the social panel on the right, its tabs switched with L1/R1)
   - a friends list of everyone you know: party, friends, team, rivals, people you met; what each is up to and where you stand;
@@ -268,6 +272,14 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - you accept or decline;
   - playable, watchable and simulable.
 - ✅ **Esports World Cup** 🧠. Between Major 2 and the LCQ: 15 invited clubs, EWC LCQ, GSL groups, playoffs, $1'000'000 prize money.
+- ✅ **Host your own tournament**, as an org or as a player with your own money, or ask your club, sponsors or friendly orgs to pay for it:
+  - presets (EWC, World Cup, Worlds, Major, Open, Invitational, 1v1, 2v2, custom, random), your own field (ranking, regions, picks, random);
+  - formats: knockout, double elimination with reset, groups (round robin or GSL), Swiss, an open qualifier; series lengths per stage, dates on the season calendar, online or LAN;
+  - a real budget: production, venue, staff, travel, licence, prize pool against sponsors, tickets, stream, merch and entry fees;
+  - invitations and sponsor offers by mail, teams accept or decline; your team plays real match days; an archive with placings and the money sheet.
+- ✅ **Prize money by the format's places.** Every format pays the places it really hands out: Swiss + 8-team single elimination pays 1st, 2nd, 3rd–4th, 5th–8th and the Swiss records 2-3 (9th–11th), 1-3 (12th–14th), 0-3 (15th–16th), as in RLCS; a third place match splits 3rd and 4th, double elimination pays 5th–6th and 7th–8th. Your own shares get one stepper per band.
+- ✅ **The bracket before the draw.** The tournament's Bracket tab shows every stage before it is drawn: the Swiss stage round by round by record (who goes through at 3-0, 3-1, 3-2, who goes out), the playoff tree with its seeds, the lower bracket, the groups.
+- ✅ **More nations: Czech Republic.** Real Czech players (syracks, Lauty, Nalmon, šedou, Aiipa, Salatos, 9hunta, Elko) join every career as free agents; the Czech national team plays in your own World Cups and can qualify for the World Cup by its players' strength.
 - ✅ **Host a tournament: premium setup.** A template carousel (controller left/right; prize pool, teams, LAN/Online and format big on every card), large choice tiles in every step, step headers and a live summary of your picks and budget.
 - ✅ **1v1 & 2v2 lineup** 🧠. Your 1v1 player and your 2v2 duo for the game's events.
 - 📋 **Tournament builder.** Your own events as a package (community cups, showmatches) with format, prize money and banner.
@@ -284,6 +296,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - 🛠️ **Light bots for slow PCs:** Light (same strength, one thread per bot, the newest game state instead of a backlog, fewer ball predictions) or Lightest (the game 60 times a second, about half the work); Automatic picks by the PC and the menu's performance mode.
 - ✅ **Mates by team chemistry.** With good chemistry your teammate bots play cleaner and sharper with you, with bad chemistry sloppier. Against your rival, the opponent gives everything.
 - ✅ **Rocket League stays open** after series and training; the next match starts in the already open game, and the game comes to the front for the next drill. The drill's loading screen is in the BoostHub look.
+  - a match of another team size (a 1v1 or 2v2 ranked game after a 3v3 series) restarts Rocket League first, so it never loads into the old lobby.
 - 🛠️ **No restart for a new arena.** A new series in another arena no longer restarts Rocket League for the event posters (optional: restart for the new posters).
 - ✅ **Sim the rest.** Simulate a running match to the end from its current state.
 - ✅ **Car presets.** Up to 8 looks of your own (body, decal, wheels, boost, trail, goal explosion, paints), starting from a pro's look, in Kick Off as "My car".
@@ -337,6 +350,9 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 
 ### 🧢 The BoostHub crew
 - ✅ **The crew in your world.** The people behind BoostHub, RL Career Hub and its add-ons, and the testers, as real players in every career: in ranked, cups, on Y, in transfers. In Rocket League their role in the name ("ikwy | Developer"), in the hub their role's icon next to the name on Y and in ranked; not a title, only the crew list gives it.
+
+### 🧪 Testers
+Thanks to everyone who tests BoostHub, reports bugs and sends ideas: **quindub**, **vouvent**, **Mr Figg**, **Paskii**, **patsoniccc**, **axalt**, **riesxzz**, **riptide**, **Mercury**, **super_shad**, **qieson** and **jdace**.
 
 ### 🙏 Inspiration & Thanks
 Many ideas come from the community. They are built here independently and from scratch.

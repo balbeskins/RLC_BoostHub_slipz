@@ -248,6 +248,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.26] – Three more testers in the crew (2026-12-15)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **super_shad | Tester**, **qieson | Tester** and **jdace | Tester** join the crew (crew 0.3.4): real players in every career, with the tester icon in the hub and their role in the name in Rocket League. Thanks for testing!
+- Two tests that read the developer's own save no longer fail when that career moves on (between events, every club mate a title winner).
+- The feature list (FEATURES.md) is up to date again: hosted tournaments in full, prize places by format, the bracket preview, Czech Republic, the editor's search, the crash way out in ranked, the notice for an old RL Career Hub, and a list of all testers.
+
+---
+
 ## [0.2.0-beta.25] – A player search in the editor, the world map stays still (2026-12-15)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
