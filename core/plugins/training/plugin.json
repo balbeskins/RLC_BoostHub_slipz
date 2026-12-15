@@ -122,6 +122,17 @@
       ]
     },
     {
+      "key": "anytime",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Training", "en": "Training" },
+      "label": { "de": "Drills jeden Tag", "en": "Drills any day" },
+      "description": {
+        "de": "Der erste Drill der Woche ist der Club-Drill (Form, Vertrauen des Trainers). Jeder weitere zählt als eigenes Training: weniger XP, im Tageslimit. Aus: ein Drill pro Woche wie im Spiel.",
+        "en": "The first drill of the week is the club's (form, the coach's trust). Every one after it counts as your own training: less XP, within the daily limit. Off: one drill a week, as in the game."
+      }
+    },
+    {
       "key": "unlock",
       "type": "boolean",
       "default": true,

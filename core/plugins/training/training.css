@@ -1,12 +1,14 @@
 /* Training (BoostHub): our parts on the game's own Training screen (ui.js), in the career look (career-ui skin.css):
    dark cards with a soft gradient, a thin light border, gold #e5b453 for what is on and what to press. */
 
+/* the game leaves a big gap above its middle: our tabs use it, so the cards keep their height */
+.ftr-main.rtr-main { margin-top: clamp(6px, 1.5vh, 22px) !important; gap: 12px !important; }
 .rtr-main { --rtr-gold: #e5b453; --rtr-gold-2: #f2cf83; --rtr-text: #f3f3f5; --rtr-dim: #a3a6ad; --rtr-mute: #8d9098;
   --rtr-card: linear-gradient(180deg, rgba(27, 30, 37, 0.96), rgba(18, 20, 26, 0.96)); --rtr-line: rgba(255, 255, 255, 0.07); }
 
 /* ---- the tabs under the top bar ---- */
 .rtr-tabs { display: flex; justify-content: center; gap: 10px; flex: none; }
-.rtr-tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 220px; padding: 10px 22px;
+.rtr-tab { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 230px; padding: 8px 22px;
   border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; background: rgba(21, 24, 30, 0.9); color: var(--rtr-text);
   font-family: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
 .rtr-tab b { font-size: 18px; font-weight: 700; letter-spacing: 0.01em; }
@@ -15,10 +17,10 @@
 .rtr-tab.on { border-color: transparent; background: linear-gradient(180deg, var(--rtr-gold-2), var(--rtr-gold)); color: #1c1406; }
 .rtr-tab.on small { color: rgba(28, 20, 6, 0.75); }
 
-/* ---- Drill der Woche: a card's record, the week's goals ---- */
-.rtr-rec { text-align: center; font-size: 12.5px; font-weight: 600; color: var(--rtr-dim); margin: -6px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ftc.locked .rtr-rec { opacity: 1 !important; color: var(--rtr-gold-2); }
-.rtr-week { flex: none; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: center; padding: 14px 22px;
+/* ---- Drill der Woche: a card's record in its foot line, the week's goals ---- */
+.rtr-flag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#office-root .ftc.locked > .rtr-flag { opacity: 1; color: var(--rtr-gold-2) !important; }
+.rtr-week { flex: none; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: center; padding: 10px 22px;
   border: 1px solid var(--rtr-line); border-radius: 16px; background: var(--rtr-card); color: var(--rtr-text); }
 .rtr-week-head { display: flex; flex-direction: column; gap: 2px; }
 .rtr-week-head b { font-size: 17px; }

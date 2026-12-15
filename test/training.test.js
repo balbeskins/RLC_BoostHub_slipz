@@ -73,7 +73,8 @@ test("training model: the day's limit, the streak, Heatseeker grades and levels"
   assert.equal(M.streakBonus(30), 0.2, "at most +20 %");
   assert.deepEqual([M.heatGrade(5, 1), M.heatGrade(3, 2), M.heatGrade(2, 2), M.heatGrade(1, 3), M.heatGrade(0, 5)], ["A", "B", "C", "D", "F"]);
   assert.equal(M.heatXp("A", "hard"), 135);
-  assert.deepEqual(M.HEAT_ORDER.map((l) => M.HEAT_LEVELS[l].bot), ["psyonix", "psyonix", "psyonix"], "Rocket League's own bots: they know Heatseeker");
+  assert.deepEqual(M.HEAT_ORDER.map((l) => M.HEAT_LEVELS[l].bot), ["nexto", "nexto", "nexto"], "the hub's Nexto (RLBot): it really plays");
+  assert.ok(M.HEAT_LEVELS.easy.strength.beta < M.HEAT_LEVELS.medium.strength.beta && M.HEAT_LEVELS.medium.strength.beta < M.HEAT_LEVELS.hard.strength.beta);
   assert.equal(M.heatXp("F", "easy"), 20);
   assert.deepEqual(M.heatOpen({}), { easy: true, medium: false, hard: false });
   let rec = M.heatRecord(null, 2, 3, "2026-03-02");
@@ -143,11 +144,18 @@ function fakeGame(state) {
     function drillMapOf(s, kind) { return MAPS.find((m) => m.kind === kind) || null; }
     function drillPrice(s, kind) { return { rings: 0, saving: 5000, shooting: 15000 }[kind] || 0; }
     var DRILL_PAY = { A: 200, B: 140, C: 90, D: 50, F: 20 };
+    function drillXp(g, kind, map) { return DRILL_PAY[g] || 20; }
+    function drillWeek(s) { const w = s.drillWeek && s.drillWeek.key === "W" ? s.drillWeek : null; return { key: "W", done: !!(w && w.done), kind: w ? w.kind : null, result: w ? w.result : null }; }
     function applyDrillSession(s, session) {
+      if (s.oneDrillAWeek && drillWeek(s).done) return null;
       const g = session.best ? session.best.grade : "F";
       grantXp(s, DRILL_PAY[g]);
-      return { grade: g, xp: DRILL_PAY[g], map: drillMapOf(s, session.kind).id };
+      s.form = (s.form || 0) + 1;
+      const r = { grade: g, xp: DRILL_PAY[g], map: drillMapOf(s, session.kind).id };
+      if (s.oneDrillAWeek) s.drillWeek = { key: "W", done: true, kind: session.kind, result: r };
+      return r;
     }
+    function simulateDrill(s, kind) { if (drillWeek(s).done) return { ok: false, error: "done" }; s.drillWeek = { key: "W", done: true, kind }; return { ok: true }; }
   `,
     sandbox
   );
@@ -418,8 +426,9 @@ test("training screen: tabs on the game's own page; the drill tab keeps the game
   assert.match(html, /class="rtr-tab on" data-action="rtr-tab" data-tab="drill"/);
   assert.match(html, /data-tab="freeplay"/);
   assert.match(html, /data-tab="heat"/);
-  assert.match(html, /<div class="ftc-name">Aerial rings<\/div><div class="rtr-rec">Your record: 18\.4 s \(grade A\)<\/div>/);
-  assert.match(html, /<div class="ftc-name">Saving<\/div><div class="rtr-rec">Earn it free: 2 of 3 points<\/div>/);
+  assert.match(html, /<div class="ftc-flag rtr-flag">Record 18\.4 s<\/div><\/div><div class="ftc locked"/, "the record in the card's foot line");
+  assert.match(html, /<div class="ftc-flag rtr-flag">Free: 2 of 3 points<\/div>/);
+  assert.match(html, /<div class="ftc-name">Aerial rings<\/div><div class="ftc-banner">/, "nothing pushed into the middle of a card");
   assert.match(html, /data-action="drill-begin"/, "the game's buttons stay");
   assert.ok(!/data-rtr=/.test(html), "no extra cards in the game's row");
   assert.match(html, /Weekly goals/);
@@ -437,11 +446,11 @@ test("training screen: the Freeplay and Heatseeker tabs are views of their own w
   assert.match(html, /1v1 in Heatseeker/);
   assert.match(html, /class="rtr-bot on" data-action="rtr-heat-level" data-level="medium"/, "the hardest open bot picked");
   assert.match(html, /class="rtr-bot locked" data-action="rtr-heat-level" data-level="hard" disabled/);
-  assert.match(html, /Locked: beat the Pro bot first\./);
-  assert.match(html, /data-action="rtr-heat-start" data-level="medium">Play Heatseeker against the Pro bot/);
+  assert.match(html, /Locked: beat Nexto \(medium\) first\./);
+  assert.match(html, /data-action="rtr-heat-start" data-level="medium">Play Heatseeker against Nexto \(medium\)/);
   w.click({ "data-action": "rtr-heat-level", "data-level": "easy" });
   html = w.hook(GAME_HTML, [TRAINING]);
-  assert.match(html, /data-level="easy">Play Heatseeker against the Rookie bot/);
+  assert.match(html, /data-level="easy">Play Heatseeker against Nexto \(easy\)/);
   w.click({ "data-action": "rtr-tab", "data-tab": "freeplay" });
   html = w.hook(GAME_HTML, [TRAINING]);
   assert.match(html, /Train freely in Rocket League/);
@@ -454,4 +463,28 @@ test("training screen: the Freeplay and Heatseeker tabs are views of their own w
   html = w.hook(GAME_HTML, [TRAINING]);
   assert.match(html, /data-action="drill-begin"/, "back on the game's screen");
   assert.equal(w.hook("<div>something else</div>", []), "<div>something else</div>", "other HTML untouched");
+});
+
+test("training: drills any day; the first of the week is the club's, more are your own training within the day's limit", async () => {
+  const game = fakeGame({ ...playerCareer(), oneDrillAWeek: true });
+  const { kernel } = boot(game);
+  const play = (grade) => game.run("applyDrillSession(state, __v)", { kind: "rings", best: { grade, seconds: 20, completed: true } });
+  assert.equal(game.run("drillWeek(state).done"), false);
+  const club = play("A");
+  assert.equal(club.xp, 200, "the club drill: the game's own result");
+  assert.equal(game.state().form, 1, "the game's form for the club drill");
+  assert.equal(game.run("drillWeek(state).done"), false, "the screen and the drill start see an open week");
+  assert.equal(game.run("drillWeek(state).clubDone"), true);
+  const xp = game.state().xp;
+  const own = play("A");
+  assert.ok(own && own.own, "a second drill: your own training");
+  assert.equal(game.state().form, 1, "no second form or trust from the game");
+  assert.equal(game.state().xp - xp, Math.round(200 * M.EXTRA_DRILL), "a share of the drill's XP");
+  for (let i = 0; i < 8; i++) play("A");
+  const v = await inv(kernel, "view");
+  assert.equal(v.day.xp, 180, "within the day's limit");
+  assert.deepEqual(plain(game.run("simulateDrill(state, 'rings')")), { ok: false, error: "done" }, "simulating stays once a week");
+  await kernel.settings.set("training", "anytime", false);
+  assert.equal(game.run("drillWeek(state).done"), true, "setting off: one drill a week, as in the game");
+  kernel.stop();
 });

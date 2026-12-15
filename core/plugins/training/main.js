@@ -13,8 +13,8 @@ const M = require("./model");
  *     play and the touches of the ball ("freeplay" in status.json). Every 5 minutes with the ball becomes a little XP
  *     (ctx.career.train, so the coach, condition and burnout count), a little load (ctx.career.nudge), and a line
  *     in the game ("training" / "training-toast" commands). Free play and Heatseeker share one limit a day.
- *   - Heatseeker against a bot: Rocket League's own Heatseeker mode, you against Rocket League's own Psyonix bot
- *     (Rookie, Pro, All-Star),
+ *   - Heatseeker against a bot: Rocket League's own Heatseeker mode, you against the hub's Nexto (RLBot) at
+ *     three strengths,
  *     started through the hub's RLBot (heatseeker/heatseeker.py). Graded by the score; a win opens the next bot.
  *   - the club's weekly drill (the game's own): every result goes into a record book, a personal best or a new map
  *     gives a little more (the "training" modifier while the game's applyDrillSession runs), and good grades open
@@ -318,10 +318,14 @@ module.exports = function activate(ctx) {
     });
   }
 
-  /** the bot of a level: one of Rocket League's own Psyonix bots (they know Heatseeker) */
+  /** the bot of a level: the hub's Nexto at that strength (its own generated bot file, as for career matches) */
   function botFor(level) {
     const l = M.HEAT_LEVELS[level] || M.HEAT_LEVELS.easy;
-    return { type: "psyonix", skill: l.skill, name: `${l.name} Bot` };
+    const fn = mainGet("nextoTomlFor");
+    const toml = typeof fn === "function" ? safe("nexto bot", () => fn(l.strength), null) : null;
+    if (toml && fs.existsSync(toml)) return { type: "rlbot", botToml: String(toml).replace(/\\/g, "/"), name: "Nexto" };
+    log.warn("heatseeker: the hub's Nexto was not found (Setup -> Install bots); the Psyonix All-Star bot plays instead");
+    return { type: "psyonix", skill: "AllStar", name: "All-Star" };
   }
 
   /** RLBot launches: a Heatseeker match ("heatseeker", watched to the end) or free play ("freeplay", ends once up) */
@@ -367,7 +371,7 @@ module.exports = function activate(ctx) {
       heat.error = "start";
     });
     child.on("exit", (code) => safe(`${mode} result`, () => heatOver(code)));
-    log.info(mode === "heatseeker" ? `heatseeker: ${level} against the Psyonix ${spec.bot.skill} bot` : "free play: starting");
+    log.info(mode === "heatseeker" ? `heatseeker: ${level} against ${spec.bot.type === "rlbot" ? "Nexto" : `Psyonix ${spec.bot.skill}`}` : "free play: starting");
     push(mode === "heatseeker" ? "heat" : "freeplay", { stage: "starting", level });
     return { ok: true };
   }
@@ -444,7 +448,8 @@ module.exports = function activate(ctx) {
     note(d, { date: state.currentDate, kind: "heat", level, for: gf, against: ga, grade, xp: g.got, pb: r.pb });
     if (u && gf > ga && r.record.wins === 1) ctx.career.remember({ type: "training.heat-first-win", text: `${u.name} beat the ${level} bot at Heatseeker ${gf}-${ga}`, players: [u.id], data: { level, for: gf, against: ga } });
     const l = lang();
-    const bot = `${(M.HEAT_LEVELS[level] || M.HEAT_LEVELS.easy).name}-Bot`;
+    const word = { easy: ["leicht", "easy"], medium: ["mittel", "medium"], hard: ["schwer", "hard"] }[level] || ["", ""];
+    const bot = l === "de" ? `Nexto (${word[0]})` : `Nexto (${word[1]})`;
     ctx.career.mail(
       {
         title: l === "de" ? `Training: Heatseeker gegen ${bot}, ${gf}:${ga} (Note ${grade})` : `Training: Heatseeker against ${bot}, ${gf}-${ga} (grade ${grade})`,
@@ -452,7 +457,7 @@ module.exports = function activate(ctx) {
           (l === "de" ? `+${g.got} XP` : `+${g.got} XP`) +
           (g.capped ? (l === "de" ? " (Tageslimit erreicht)" : " (daily limit reached)") : "") +
           (r.pb ? (l === "de" ? "\nNeuer Bestwert auf dieser Stufe." : "\nA new best on this level.") : "") +
-          (opened ? (l === "de" ? `\nNeuer Gegner offen: ${M.HEAT_LEVELS[opened].name}-Bot.` : `\nNew opponent open: the ${M.HEAT_LEVELS[opened].name} bot.`) : ""),
+          (opened ? (l === "de" ? `\nNeue Stufe offen: Nexto ${opened === "hard" ? "schwer" : "mittel"}.` : `\nNew level open: Nexto ${opened === "hard" ? "hard" : "medium"}.`) : ""),
       },
       state
     );
@@ -506,6 +511,41 @@ module.exports = function activate(ctx) {
     return typeof of === "function" ? safe("drillMapOf", () => of(state, session && session.kind), null) : null;
   }
 
+  // ---- drills any day: the first of the week is the club's (the game's own rules: form, trust, the squad),
+  // every one after it is your own training: a share of the XP, within the day's limit. The game's drillWeek says
+  // "not done" to its screen and its drill start; its own result, the simulation and the kickoff strats read
+  // the real week (raw), so nothing of the club's weekly drill comes twice.
+  let raw = 0;
+  const realWeek = (state) => {
+    const f = league("drillWeek");
+    if (typeof f !== "function") return null;
+    raw++;
+    try {
+      return f(state);
+    } finally {
+      raw--;
+    }
+  };
+  const anytime = (state) => on(state) && setting("anytime") !== false;
+  if (ctx.hooks.has("league:drillWeek")) {
+    ctx.hooks.around("league:drillWeek", (next, state, ...rest) => {
+      const w = next(state, ...rest);
+      if (raw || !w || !w.done || !anytime(state)) return w;
+      return { ...w, done: false, clubDone: true };
+    });
+    for (const id of ["league:simulateDrill", "league:requestKickoffStrat", "league:kickoffBookView"]) {
+      if (!ctx.hooks.has(id)) continue;
+      ctx.hooks.around(id, (next, ...args) => {
+        raw++;
+        try {
+          return next(...args);
+        } finally {
+          raw--;
+        }
+      });
+    }
+  }
+
   if (ctx.hooks.has("league:applyDrillSession")) {
     ctx.hooks.around("league:applyDrillSession", (next, state, session, ...rest) => {
       if (!on(state) || !session || typeof session !== "object") return next(state, session, ...rest);
@@ -513,17 +553,39 @@ module.exports = function activate(ctx) {
       const map = mapOf(state, session);
       const pre = M.drillEntry(session, map ? { map: map.id } : null, state.currentDate);
       const verdict = M.drillVerdict(d.book, pre);
+      const week = realWeek(state);
+      if (week && week.done && anytime(state)) return safe("own drill", () => ownDrill(state, d, session, map, verdict), null);
       drillBonus = M.drillBonus(verdict);
       let result;
+      raw++;
       try {
         result = next(state, session, ...rest);
       } finally {
+        raw--;
         drillBonus = null;
       }
       if (result && typeof result === "object") safe("drill record", () => afterDrill(state, d, session, result, verdict, map));
       return result;
     });
   } else log.warn("the game has no applyDrillSession: drill records are off");
+
+  /** a drill after the club's weekly one: your own training (XP within the day's limit, a little load, the record) */
+  function ownDrill(state, d, session, map, verdict) {
+    if (!owned(state).includes(session.kind)) return null;
+    const best = session.best && typeof session.best === "object" ? session.best : null;
+    const grade = best && M.HEAT_XP[best.grade] != null ? best.grade : "F";
+    const xpFn = league("drillXp");
+    const full = typeof xpFn === "function" ? Number(safe("drillXp", () => xpFn(grade, session.kind, map), 0)) || 0 : { A: 200, B: 140, C: 90, D: 50, F: 20 }[grade];
+    const g = grant(state, d, Math.round(full * M.EXTRA_DRILL * M.drillBonus(verdict)), "training: an own drill");
+    const u = userOf(state);
+    if (u) ctx.career.nudge(u, { fatigue: M.RULES.heatFatigue }, "training: an own drill");
+    const result = { grade, best, beaten: 0, tied: 0, of: 0, trust: 0, form: 0, xp: g.got, rank: 1, map: map && map.id, own: true, capped: g.capped };
+    afterDrill(state, d, session, result, verdict, map);
+    if (d.last) Object.assign(d.last, { own: true, capped: g.capped });
+    log.info(`own drill ${session.kind}: grade ${grade}, ${g.got} XP${g.capped ? " (daily limit)" : ""}`);
+    save();
+    return result;
+  }
 
   function afterDrill(state, d, session, result, verdict, map) {
     const e = M.drillEntry(session, { map: result.map || (map && map.id), grade: result.grade }, state.currentDate);
@@ -685,6 +747,10 @@ module.exports = function activate(ctx) {
       last: d.last,
       totals: d.totals,
       recent: d.log.slice(0, 6),
+      club: (() => {
+        const w = realWeek(state);
+        return w ? { done: !!w.done, grade: w.result && w.result.grade, kind: w.kind, name: w.name } : null;
+      })(),
     };
   });
 

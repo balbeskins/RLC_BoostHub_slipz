@@ -123,14 +123,18 @@ function blockXp(/** @type {{ touches: number, ok: boolean, minutes: number }} *
 // ------------------------------------------------------------------ Heatseeker
 
 /**
- * The bots, from easy to hard: Rocket League's own Psyonix bots, the ones its Heatseeker playlist and exhibitions
- * use, so they really play the mode (the hub's Nexto is trained on normal soccar only).
+ * The bot, from easy to hard: the hub's Nexto (RLBot), the bot of its career matches, at three strengths
+ * ({ beta, delay, tickSkip, commit } as the hub's nextoTomlFor takes them: beta 1 = its best action every time,
+ * delay = ticks before it reacts). It goes for the ball and plays Heatseeker for real (its tags include it);
+ * Rocket League's own Psyonix bots stood about in RLBot's Heatseeker (live test 2026-12-15, 7-0).
  */
 const HEAT_LEVELS = {
-  easy: { bot: "psyonix", skill: "Rookie", name: "Rookie", xp: 1 },
-  medium: { bot: "psyonix", skill: "Pro", name: "Pro", xp: 1.25 },
-  hard: { bot: "psyonix", skill: "AllStar", name: "All-Star", xp: 1.5 },
+  easy: { bot: "nexto", strength: { beta: 0.35, delay: 12, tickSkip: 8, commit: 0 }, xp: 1 },
+  medium: { bot: "nexto", strength: { beta: 0.75, delay: 5, tickSkip: 8, commit: 0 }, xp: 1.25 },
+  hard: { bot: "nexto", strength: { beta: 1, delay: 0, tickSkip: 8, commit: 0 }, xp: 1.5 },
 };
+/** more drills after the club's weekly one: a share of the game's drill XP, within the day's limit */
+const EXTRA_DRILL = 0.35;
 const HEAT_ORDER = ["easy", "medium", "hard"];
 const HEAT_XP = { A: 90, B: 70, C: 50, D: 35, F: 20 };
 
@@ -266,6 +270,7 @@ module.exports = {
   SCALE,
   HEAT_LEVELS,
   HEAT_ORDER,
+  EXTRA_DRILL,
   HEAT_XP,
   GOAL_XP,
   UNLOCK_POINTS,
