@@ -24,7 +24,7 @@ module.exports = function activate(ctx) {
   let level = null;
 
   const LEVELS = ["easy", "medium", "hard"];
-  const BOT = { easy: L("Nexto (leicht)", "Nexto (easy)"), medium: L("Nexto (mittel)", "Nexto (medium)"), hard: L("Nexto (schwer)", "Nexto (hard)") };
+  const BOT = { easy: L("Leicht", "Easy"), medium: L("Mittel", "Medium"), hard: L("Schwer", "Hard") };
   const HARD = { easy: L("Leicht", "Easy"), medium: L("Mittel", "Medium"), hard: L("Schwer", "Hard") };
   const WHY = {
     off: L("Freeplay-Training ist in den Einstellungen aus.", "Free play training is off in the settings."),
@@ -180,7 +180,7 @@ module.exports = function activate(ctx) {
       const r = s.heat[l];
       const pips = [0, 1, 2].map((k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("");
       let body;
-      if (!r.open) body = `<p class="rtr-lock">${tx("Gesperrt: gewinne zuerst gegen {b}.", "Locked: beat {b} first.", { b: t(BOT[LEVELS[i - 1]]) })}</p>`;
+      if (!r.open) body = `<p class="rtr-lock">${tx("Gesperrt: gewinne zuerst auf {b}.", "Locked: win on {b} first.", { b: t(BOT[LEVELS[i - 1]]) })}</p>`;
       else if (!r.played) body = `<p>${tx("Noch nicht gespielt.", "Not played yet.")}</p>`;
       else
         body =
@@ -189,7 +189,7 @@ module.exports = function activate(ctx) {
       return (
         `<button class="rtr-bot${l === lv ? " on" : ""}${r.open ? "" : " locked"}" data-action="rtr-heat-level" data-level="${l}"${r.open ? "" : " disabled"}>` +
         `<div class="rtr-bot-top"><span class="rtr-pips">${pips}</span><small>${esc(t(HARD[l]))}</small></div>` +
-        `<div class="rtr-bot-name">Nexto</div>${body}` +
+        `<div class="rtr-bot-name">${tx("Heatseeker-Bot", "Heatseeker bot")}</div>${body}` +
         `<div class="rtr-bot-xp">${tx("bis {xp} XP", "up to {xp} XP", { xp: r.maxXp })}</div></button>`
       );
     }).join("");
@@ -197,16 +197,16 @@ module.exports = function activate(ctx) {
       ? `<div class="rtr-live"><span>${tx("Läuft", "Live")}</span><b>${live.stage === "running" ? `${live.for || 0} : ${live.against || 0}` : tx("Startet …", "Starting …")}</b>${live.stage !== "running" && live.msg ? `<small>${esc(live.msg)}</small>` : ""}${live.stage === "running" && live.left != null ? `<small>${tx("noch {c}", "{c} left", { c: clock(live.left * 1000) })}</small>` : ""}</div>`
       : "";
     const r = s.last && s.last.kind === "heat" && !s.last.left ? s.last : null;
-    const lastLine = r ? `<div class="rtr-line center">${tx("Letztes Spiel gegen {b}: {a} : {c}, Note {g}, +{xp} XP", "Last match against {b}: {a} : {c}, grade {g}, +{xp} XP", { b: t(BOT[r.level]), a: r.for, c: r.against, g: r.grade, xp: r.xp })}</div>` : "";
+    const lastLine = r ? `<div class="rtr-line center">${tx("Letztes Spiel ({b}): {a} : {c}, Note {g}, +{xp} XP", "Last match ({b}): {a} : {c}, grade {g}, +{xp} XP", { b: t(BOT[r.level]), a: r.for, c: r.against, g: r.grade, xp: r.xp })}</div>` : "";
     return (
       `<div class="rtr-page">` +
       `<div class="rtr-hero"><div><div class="rtr-kicker">Heatseeker</div>` +
       `<div class="rtr-title">${tx("1 gegen 1 im Heatseeker-Modus", "1v1 in Heatseeker")}</div>` +
-      `<p>${tx("Rocket Leagues Extra-Modus: Nach jeder Berührung fliegt der Ball von selbst aufs gegnerische Tor. 5 Minuten gegen Nexto, den RLBot aus deinen Karriere-Matches. Gewinnst du, ist die nächste, stärkere Stufe frei.", "Rocket League's extra mode: after every touch the ball flies at the other goal by itself. 5 minutes against Nexto, the RLBot of your career matches. Win, and the next, stronger level opens.")}</p></div>${liveBox}</div>` +
+      `<p>${tx("Rocket Leagues Extra-Modus: Nach jeder Berührung fliegt der Ball von selbst aufs gegnerische Tor. 5 Minuten gegen BoostHubs Heatseeker-Bot: Er hält sein Tor, springt dem Ball entgegen und geht flache Bälle an. Gewinnst du, ist die nächste, stärkere Stufe frei.", "Rocket League's extra mode: after every touch the ball flies at the other goal by itself. 5 minutes against BoostHub's Heatseeker bot: it keeps its goal, jumps to meet the ball and goes for low balls. Win, and the next, stronger level opens.")}</p></div>${liveBox}</div>` +
       `<div class="rtr-bots">${bots}</div>` +
       `<div class="rtr-line center">${tx("Note: A = mit 3 Toren Vorsprung gewonnen · B = gewonnen · C = unentschieden · D = knapp verloren · F = klar verloren. Freeplay und Heatseeker teilen sich {cap} XP pro Tag.", "Grade: A = won by 3 or more · B = won · C = draw · D = lost narrowly · F = lost clearly. Free play and Heatseeker share {cap} XP a day.", { cap: s.cap })}</div>` +
       lastLine +
-      `<div class="ftr-actions one"><button class="ftr-btn hot" data-action="rtr-heat-start" data-level="${lv}"${busy ? ` disabled title="${tx("Läuft gerade", "Running")}"` : ""}>${busy ? tx("Läuft gerade …", "Running …") : tx("Heatseeker spielen gegen {b}", "Play Heatseeker against {b}", { b: t(BOT[lv]) })}</button></div>` +
+      `<div class="ftr-actions one"><button class="ftr-btn hot" data-action="rtr-heat-start" data-level="${lv}"${busy ? ` disabled title="${tx("Läuft gerade", "Running")}"` : ""}>${busy ? tx("Läuft gerade …", "Running …") : tx("Heatseeker spielen · {b}", "Play Heatseeker · {b}", { b: t(BOT[lv]) })}</button></div>` +
       `</div>`
     );
   }

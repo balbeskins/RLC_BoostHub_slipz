@@ -13,8 +13,8 @@ const M = require("./model");
  *     play and the touches of the ball ("freeplay" in status.json). Every 5 minutes with the ball becomes a little XP
  *     (ctx.career.train, so the coach, condition and burnout count), a little load (ctx.career.nudge), and a line
  *     in the game ("training" / "training-toast" commands). Free play and Heatseeker share one limit a day.
- *   - Heatseeker against a bot: Rocket League's own Heatseeker mode, you against the hub's Nexto (RLBot) at
- *     three strengths,
+ *   - Heatseeker against a bot: Rocket League's own Heatseeker mode, you against BoostHub's own Heatseeker bot
+ *     (rlbot/heatseeker_bot.py) at three levels,
  *     started through the hub's RLBot (heatseeker/heatseeker.py). Graded by the score; a win opens the next bot.
  *   - the club's weekly drill (the game's own): every result goes into a record book, a personal best or a new map
  *     gives a little more (the "training" modifier while the game's applyDrillSession runs), and good grades open
@@ -318,14 +318,35 @@ module.exports = function activate(ctx) {
     });
   }
 
-  /** the bot of a level: the hub's Nexto at that strength (its own generated bot file, as for career matches) */
-  function botFor(level) {
-    const l = M.HEAT_LEVELS[level] || M.HEAT_LEVELS.easy;
-    const fn = mainGet("nextoTomlFor");
-    const toml = typeof fn === "function" ? safe("nexto bot", () => fn(l.strength), null) : null;
-    if (toml && fs.existsSync(toml)) return { type: "rlbot", botToml: String(toml).replace(/\\/g, "/"), name: "Nexto" };
-    log.warn("heatseeker: the hub's Nexto was not found (Setup -> Install bots); the Psyonix All-Star bot plays instead");
-    return { type: "psyonix", skill: "AllStar", name: "All-Star" };
+  /**
+   * The bot of a level: BoostHub's Heatseeker bot (rlbot/heatseeker_bot.py) at that level, run with the hub's Python
+   * like the hub's own bots (a bot file of its own, the command shell-free: the script's path and arguments as data).
+   */
+  function botFor(level, python, dir) {
+    const script = path.join(__dirname, "rlbot", "heatseeker_bot.py");
+    const lv = M.HEAT_LEVELS[level] ? level : "easy";
+    const args = Buffer.from(JSON.stringify([script, "--level", lv]), "utf8").toString("base64");
+    const code = ["import base64,json,os,runpy,sys", `sys.argv=json.loads(base64.b64decode('${args}'))`, "sys.path.insert(0,os.path.dirname(sys.argv[0]))", "runpy.run_path(sys.argv[0],run_name='__main__')"].join("\n");
+    const command = `.\\python.exe -c "import base64;exec(base64.b64decode('${Buffer.from(code, "utf8").toString("base64")}'))"`;
+    const toml = [
+      "#:schema https://rlbot.org/schemas/agent.json",
+      "# Written by BoostHub's training for one Heatseeker match.",
+      "[settings]",
+      'name = "Heatseeker Bot"',
+      `root_dir = ${JSON.stringify(path.dirname(python).replace(/\\/g, "/"))}`,
+      `run_command = ${JSON.stringify(command)}`,
+      `agent_id = "boosthub/heatseeker-${lv}"`,
+      "",
+      "[details]",
+      'description = "BoostHub\'s Heatseeker bot: keeps goal, meets the homing ball in the air, challenges low balls."',
+      'developer = "BoostHub"',
+      'language = "python"',
+      'tags = ["1v1", "heatseeker"]',
+      "",
+    ].join("\n");
+    const file = path.join(dir, `heatseeker-${lv}.bot.toml`);
+    fs.writeFileSync(file, toml, "utf8");
+    return { type: "rlbot", botToml: file.replace(/\\/g, "/"), name: "Heatseeker Bot" };
   }
 
   /** RLBot launches: a Heatseeker match ("heatseeker", watched to the end) or free play ("freeplay", ends once up) */
@@ -390,7 +411,7 @@ module.exports = function activate(ctx) {
     fs.mkdirSync(dir, { recursive: true });
     const id = `${mode}-${Date.now()}`;
     const files = { spec: path.join(dir, `${id}.json`), out: path.join(dir, `${id}-result.json`), live: path.join(dir, `${id}-live.json`) };
-    const spec = { mode, rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), launcher, map: "Stadium_P", matchLength: "FiveMinutes", bot: mode === "heatseeker" ? botFor(level) : null, out: files.out, live: files.live };
+    const spec = { mode, rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), launcher, map: "Stadium_P", matchLength: "FiveMinutes", bot: mode === "heatseeker" ? botFor(level, r.python, dir) : null, out: files.out, live: files.live };
     fs.writeFileSync(files.spec, JSON.stringify(spec, null, 1), "utf8");
     const envFn = mainGet("rlbotEnv");
     const env = typeof envFn === "function" ? safe("rlbotEnv", () => envFn(), null) : null;
@@ -405,7 +426,7 @@ module.exports = function activate(ctx) {
       heat.error = "start";
     });
     child.on("exit", (code) => safe(`${mode} result`, () => heatOver(code)));
-    log.info(mode === "heatseeker" ? `heatseeker: ${level} against ${spec.bot.type === "rlbot" ? "Nexto" : `Psyonix ${spec.bot.skill}`} (${launcher}${env ? ", hub bot environment" : ""})` : `free play: starting (${launcher})`);
+    log.info(mode === "heatseeker" ? `heatseeker: ${level} against BoostHub's Heatseeker bot (${launcher}${env ? ", hub bot environment" : ""})` : `free play: starting (${launcher})`);
   }
 
   const liveTimer = setInterval(() => {
@@ -481,7 +502,7 @@ module.exports = function activate(ctx) {
     if (u && gf > ga && r.record.wins === 1) ctx.career.remember({ type: "training.heat-first-win", text: `${u.name} beat the ${level} bot at Heatseeker ${gf}-${ga}`, players: [u.id], data: { level, for: gf, against: ga } });
     const l = lang();
     const word = { easy: ["leicht", "easy"], medium: ["mittel", "medium"], hard: ["schwer", "hard"] }[level] || ["", ""];
-    const bot = l === "de" ? `Nexto (${word[0]})` : `Nexto (${word[1]})`;
+    const bot = l === "de" ? `den Heatseeker-Bot (${word[0]})` : `the Heatseeker bot (${word[1]})`;
     ctx.career.mail(
       {
         title: l === "de" ? `Training: Heatseeker gegen ${bot}, ${gf}:${ga} (Note ${grade})` : `Training: Heatseeker against ${bot}, ${gf}-${ga} (grade ${grade})`,
@@ -489,7 +510,7 @@ module.exports = function activate(ctx) {
           (l === "de" ? `+${g.got} XP` : `+${g.got} XP`) +
           (g.capped ? (l === "de" ? " (Tageslimit erreicht)" : " (daily limit reached)") : "") +
           (r.pb ? (l === "de" ? "\nNeuer Bestwert auf dieser Stufe." : "\nA new best on this level.") : "") +
-          (opened ? (l === "de" ? `\nNeue Stufe offen: Nexto ${opened === "hard" ? "schwer" : "mittel"}.` : `\nNew level open: Nexto ${opened === "hard" ? "hard" : "medium"}.`) : ""),
+          (opened ? (l === "de" ? `\nNeue Stufe offen: ${opened === "hard" ? "schwer" : "mittel"}.` : `\nNew level open: ${opened === "hard" ? "hard" : "medium"}.`) : ""),
       },
       state
     );

@@ -123,15 +123,15 @@ function blockXp(/** @type {{ touches: number, ok: boolean, minutes: number }} *
 // ------------------------------------------------------------------ Heatseeker
 
 /**
- * The bot, from easy to hard: the hub's Nexto (RLBot), the bot of its career matches, at three strengths
- * ({ beta, delay, tickSkip, commit } as the hub's nextoTomlFor takes them: beta 1 = its best action every time,
- * delay = ticks before it reacts). It goes for the ball and plays Heatseeker for real (its tags include it);
- * Rocket League's own Psyonix bots stood about in RLBot's Heatseeker (live test 2026-12-15, 7-0).
+ * The bot, from easy to hard: BoostHub's own Heatseeker bot (rlbot/heatseeker_bot.py), made for the mode: it keeps
+ * goal on the spot where the homing ball will cross its line and meets it in the air, challenges low balls and
+ * takes kickoffs with a flip. The levels differ in reaction time, jump timing, positioning and boost.
+ * (The hub's Nexto is trained on normal soccar and got lost in Heatseeker; the Psyonix bots stood about.)
  */
 const HEAT_LEVELS = {
-  easy: { bot: "nexto", strength: { beta: 0.35, delay: 12, tickSkip: 8, commit: 0 }, xp: 1 },
-  medium: { bot: "nexto", strength: { beta: 0.75, delay: 5, tickSkip: 8, commit: 0 }, xp: 1.25 },
-  hard: { bot: "nexto", strength: { beta: 1, delay: 0, tickSkip: 8, commit: 0 }, xp: 1.5 },
+  easy: { bot: "boosthub", xp: 1 },
+  medium: { bot: "boosthub", xp: 1.25 },
+  hard: { bot: "boosthub", xp: 1.5 },
 };
 /** more drills after the club's weekly one: a share of the game's drill XP, within the day's limit */
 const EXTRA_DRILL = 0.35;

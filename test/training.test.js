@@ -31,7 +31,7 @@ test("training manifest: valid, player career only, Swiss spelling everywhere", 
   assert.deepEqual(warnings, []);
   assert.deepEqual(manifest.careers, ["player"]);
   for (const s of raw.settings) assert.ok(s.label.de && s.label.en && s.section, `${s.key}: labels and a section`);
-  const all = ["plugin.json", "main.js", "ui.js", "model.js", path.join("rlbot", "training_match.py"), "training.css"].map((f) => fs.readFileSync(path.join(PLUGIN_DIR, f), "utf8")).join("\n");
+  const all = ["plugin.json", "main.js", "ui.js", "model.js", path.join("rlbot", "training_match.py"), path.join("rlbot", "heatseeker_bot.py"), "training.css"].map((f) => fs.readFileSync(path.join(PLUGIN_DIR, f), "utf8")).join("\n");
   assert.ok(!all.includes("ß"), "no ß anywhere");
 });
 
@@ -73,8 +73,9 @@ test("training model: the day's limit, the streak, Heatseeker grades and levels"
   assert.equal(M.streakBonus(30), 0.2, "at most +20 %");
   assert.deepEqual([M.heatGrade(5, 1), M.heatGrade(3, 2), M.heatGrade(2, 2), M.heatGrade(1, 3), M.heatGrade(0, 5)], ["A", "B", "C", "D", "F"]);
   assert.equal(M.heatXp("A", "hard"), 135);
-  assert.deepEqual(M.HEAT_ORDER.map((l) => M.HEAT_LEVELS[l].bot), ["nexto", "nexto", "nexto"], "the hub's Nexto (RLBot): it really plays");
-  assert.ok(M.HEAT_LEVELS.easy.strength.beta < M.HEAT_LEVELS.medium.strength.beta && M.HEAT_LEVELS.medium.strength.beta < M.HEAT_LEVELS.hard.strength.beta);
+  assert.deepEqual(M.HEAT_ORDER.map((l) => M.HEAT_LEVELS[l].bot), ["boosthub", "boosthub", "boosthub"], "BoostHub's own Heatseeker bot");
+  const bot = fs.readFileSync(path.join(PLUGIN_DIR, "rlbot", "heatseeker_bot.py"), "utf8");
+  for (const l of M.HEAT_ORDER) assert.match(bot, new RegExp(`"${l}": dict\\(`), `the bot knows the level ${l}`);
   assert.equal(M.heatXp("F", "easy"), 20);
   assert.deepEqual(M.heatOpen({}), { easy: true, medium: false, hard: false });
   let rec = M.heatRecord(null, 2, 3, "2026-03-02");
@@ -446,11 +447,11 @@ test("training screen: the Freeplay and Heatseeker tabs are views of their own w
   assert.match(html, /1v1 in Heatseeker/);
   assert.match(html, /class="rtr-bot on" data-action="rtr-heat-level" data-level="medium"/, "the hardest open bot picked");
   assert.match(html, /class="rtr-bot locked" data-action="rtr-heat-level" data-level="hard" disabled/);
-  assert.match(html, /Locked: beat Nexto \(medium\) first\./);
-  assert.match(html, /data-action="rtr-heat-start" data-level="medium">Play Heatseeker against Nexto \(medium\)/);
+  assert.match(html, /Locked: win on Medium first\./);
+  assert.match(html, /data-action="rtr-heat-start" data-level="medium">Play Heatseeker · Medium/);
   w.click({ "data-action": "rtr-heat-level", "data-level": "easy" });
   html = w.hook(GAME_HTML, [TRAINING]);
-  assert.match(html, /data-level="easy">Play Heatseeker against Nexto \(easy\)/);
+  assert.match(html, /data-level="easy">Play Heatseeker · Easy/);
   w.click({ "data-action": "rtr-tab", "data-tab": "freeplay" });
   html = w.hook(GAME_HTML, [TRAINING]);
   assert.match(html, /Train freely in Rocket League/);
