@@ -1,0 +1,681 @@
+"use strict";
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { execFile, spawn } = require("child_process");
+const M = require("./model");
+
+/**
+ * Training (main process, player careers). Everything goes through the shared career (ctx.career):
+ *
+ *   - free play counts: our BakkesMod plugin (car-presets, RLCareerCore.dll) reports the time really played in free
+ *     play and the touches of the ball ("freeplay" in status.json). Every 5 minutes with the ball becomes a little XP
+ *     (ctx.career.train, so the coach, condition and burnout count), a little load (ctx.career.nudge), and a line
+ *     in the game ("training" / "training-toast" commands). Free play and Heatseeker share one limit a day.
+ *   - Heatseeker against a bot: Rocket League's own Heatseeker mode, you against a Psyonix bot or the hub's Nexto,
+ *     started through the hub's RLBot (heatseeker/heatseeker.py). Graded by the score; a win opens the next bot.
+ *   - the club's weekly drill (the game's own): every result goes into a record book, a personal best or a new map
+ *     gives a little more (the "training" modifier while the game's applyDrillSession runs), and good grades open
+ *     the next drill without paying for it (the game's own drillsOwned list).
+ *   - three goals a week, a streak of days with training, and the career memory (ctx.career.remember).
+ *
+ * It never closes Rocket League or any process it did not start, and starts nothing in a test run.
+ */
+module.exports = function activate(ctx) {
+  const log = ctx.log;
+  const store = ctx.store.define({
+    version: 1,
+    defaults: () => ({
+      day: null, // { date, xp, blocks, heat }
+      streak: null, // { last, days, best }
+      week: null, // { key, freeplayMin, heatWins, drillGrade, done: [] }
+      heat: {}, // level -> record (model.heatRecord)
+      book: {}, // drill map id -> { best, last, runs }
+      unlock: { points: 0 },
+      totals: { freeplayMin: 0, blocks: 0, heatPlayed: 0, xp: 0 },
+      log: [], // newest first: { date, kind, ... }
+      last: null, // the last result, for the result card
+    }),
+  });
+
+  // ------------------------------------------------------------------ basics
+
+  const setting = (key) => {
+    try {
+      return ctx.settings.get(key);
+    } catch (e) {
+      return undefined;
+    }
+  };
+  const safe = (what, run, fallback) => {
+    try {
+      return run();
+    } catch (e) {
+      log.error(`${what} failed:`, e);
+      return fallback;
+    }
+  };
+  const lang = () => {
+    try {
+      return String(ctx.game.language() || "en").startsWith("de") ? "de" : "en";
+    } catch (e) {
+      return "en";
+    }
+  };
+  const L = (de, en) => (lang() === "de" ? de : en);
+  const testRun = () => !!process.env.NODE_TEST_CONTEXT;
+  const on = (state) => !!state && Array.isArray(state.players) && ctx.career.isPlayer(state) && setting("enabled") !== false;
+  const userOf = (state) => (state.players || []).find((p) => p && p.id === state.userPlayerId) || null;
+  const scale = () => M.SCALE[setting("xp")] || 1;
+  const league = (name) => {
+    try {
+      const f = ctx.game.get("league", name);
+      return f == null ? null : f;
+    } catch (e) {
+      return null;
+    }
+  };
+  const mainGet = (name) => {
+    try {
+      return ctx.game.get("main", name);
+    } catch (e) {
+      return null;
+    }
+  };
+  const save = () => {
+    try {
+      ctx.game.save();
+    } catch (e) {
+      // the game saves at its next step anyway
+    }
+  };
+  const push = (name, data) => {
+    try {
+      ctx.ui.push(name, data);
+    } catch (e) {
+      // the window is not there
+    }
+  };
+
+  /** the day's record, the week's, the streak: each made fresh when the date moved on */
+  function dayOf(state, d) {
+    d.day = M.dayOf(d.day, state.currentDate);
+    return d.day;
+  }
+  function weekOf(state, d) {
+    const key = M.weekKey(state.currentDate);
+    if (!d.week || d.week.key !== key) d.week = { key, freeplayMin: 0, heatWins: 0, drillGrade: null, done: [] };
+    return d.week;
+  }
+  const goalsOf = (state, d) => {
+    const u = userOf(state);
+    return M.weekGoals(weekOf(state, d).key, u ? Number(u.id) || 0 : 0);
+  };
+  function note(d, entry) {
+    d.log.unshift(entry);
+    if (d.log.length > 40) d.log.length = 40;
+  }
+
+  /** XP of a session within the day's limit: the streak's bonus on top, then cut to what is left */
+  function grant(state, d, xp, why) {
+    const day = dayOf(state, d);
+    const want = Math.round(xp * (1 + M.streakBonus(M.trainedOn(d.streak, state.currentDate).days)));
+    const give = Math.min(want, M.room(day, scale()));
+    day.xp += give;
+    const got = give > 0 ? ctx.career.train(give, why, state) : 0;
+    d.totals.xp = (Number(d.totals.xp) || 0) + got;
+    d.streak = M.trainedOn(d.streak, state.currentDate);
+    return { asked: want, counted: give, got: Math.round(got), capped: give < want };
+  }
+
+  /** the week's goals: each one done gives its XP once */
+  function checkGoals(state, d) {
+    const w = weekOf(state, d);
+    for (const g of goalsOf(state, d)) {
+      if (w.done.includes(g.id)) continue;
+      if (!M.goalProgress(g, w).done) continue;
+      w.done.push(g.id);
+      const got = Math.round(ctx.career.train(Math.round(M.GOAL_XP * scale()), `training: weekly goal ${g.id}`, state));
+      d.totals.xp = (Number(d.totals.xp) || 0) + got;
+      note(d, { date: state.currentDate, kind: "goal", goal: g.id, target: g.target, xp: got });
+      push("goal", { goal: g.id, xp: got });
+      toastInGame(L("WOCHENZIEL", "WEEKLY GOAL"), L(`Geschafft: +${got} XP`, `Done: +${got} XP`));
+    }
+  }
+
+  // ------------------------------------------------------------------ our BakkesMod plugin
+
+  const bm = () => {
+    try {
+      return ctx.services.get("bm-plugin");
+    } catch (e) {
+      return null;
+    }
+  };
+  /** the plugin's status.json, or null when it is not running */
+  function bmStatus() {
+    const s = bm();
+    const dir = s && typeof s.linkDir === "function" ? s.linkDir() : null;
+    if (!dir) return null;
+    try {
+      const st = JSON.parse(fs.readFileSync(path.join(dir, "status.json"), "utf8"));
+      if (!st || st.kind !== "rlcareercore-status" || !(Number(st.v) >= 1)) return null;
+      const alive = typeof st.at === "number" && Date.now() - st.at < 5000 && st.loaded !== false;
+      return alive ? st : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function toGame(cmd, payload) {
+    const s = bm();
+    if (!s || typeof s.send !== "function") return false;
+    return safe(`send ${cmd}`, () => s.send(cmd, payload), false);
+  }
+  function toastInGame(title, line) {
+    if (setting("hud") === false) return;
+    toGame("training-toast", { title, line });
+  }
+
+  /** a drill of the game running (its own free play match: never counted as free play) */
+  const DRILL_BUSY = new Set(["preparing", "launching", "loading", "ready", "running", "choice", "between", "restarting", "closing"]);
+  function drillBusy() {
+    const drills = mainGet("drills");
+    const st = drills && typeof drills.status === "function" ? safe("drill status", () => drills.status(), null) : null;
+    return !!(st && st.phase && DRILL_BUSY.has(String(st.phase)));
+  }
+
+  // ------------------------------------------------------------------ free play
+
+  let fp = null; // { base, last } in the plugin's running totals (model.freeplayStep); not saved
+  let fpView = { counting: false, why: "off", activeMs: 0, touches: 0 };
+  let sentHud = "";
+  let sentAt = 0;
+
+  /** why free play does not count right now, or null when it does */
+  function freeplayBlocked(state, st) {
+    if (setting("freeplay") === false) return "off";
+    if (!on(state)) return "career";
+    if (!st) return "plugin";
+    if (st.where !== "freeplay") return "where";
+    if (state.pendingMatch != null) return "match";
+    if (drillBusy()) return "drill";
+    if (heat.child) return "heat";
+    if ((st.editor && st.editor.open) || st.showroom) return "editor";
+    if (!st.freeplay) return "old";
+    return null;
+  }
+
+  function freeplayTick() {
+    const state = ctx.game.state();
+    const st = bmStatus();
+    const totals = st && st.freeplay ? { touches: Number(st.freeplay.touches) || 0, activeMs: Number(st.freeplay.activeMs) || 0 } : null;
+    const why = freeplayBlocked(state, st);
+    if (!totals) {
+      fp = null;
+      fpView = { counting: false, why: why || "plugin", activeMs: 0, touches: 0 };
+      return hud(state, false);
+    }
+    if (why) {
+      // the time and touches meanwhile do not count: the block keeps what it had
+      if (fp && fp.last) {
+        const reset = totals.activeMs < fp.last.activeMs || totals.touches < fp.last.touches;
+        const da = reset ? 0 : totals.activeMs - fp.last.activeMs;
+        const dt = reset ? 0 : totals.touches - fp.last.touches;
+        const held = { activeMs: fp.last.activeMs - fp.base.activeMs, touches: fp.last.touches - fp.base.touches };
+        fp = reset ? { base: { activeMs: totals.activeMs - held.activeMs, touches: totals.touches - held.touches }, last: totals } : { base: { activeMs: fp.base.activeMs + da, touches: fp.base.touches + dt }, last: totals };
+      } else fp = { base: { ...totals }, last: { ...totals } };
+      fpView = { counting: false, why, activeMs: fp.last.activeMs - fp.base.activeMs, touches: fp.last.touches - fp.base.touches };
+      return hud(state, !!st && st.where === "freeplay" && (why === "editor" || why === "old"));
+    }
+    const r = M.freeplayStep(fp, totals);
+    fp = r.fp;
+    fpView = { counting: true, why: null, activeMs: fp.last.activeMs - fp.base.activeMs, touches: fp.last.touches - fp.base.touches };
+    if (r.blocks.length) safe("free play block", () => blocksDone(state, r.blocks));
+    hud(state, true);
+  }
+
+  function blocksDone(state, blocks) {
+    const d = store.get(state);
+    const u = userOf(state);
+    for (const b of blocks) {
+      const w = weekOf(state, d);
+      if (!b.ok) {
+        note(d, { date: state.currentDate, kind: "freeplay", minutes: b.minutes, touches: b.touches, xp: 0, idle: true });
+        toastInGame(L("FREEPLAY", "FREE PLAY"), L(`Nur ${b.touches} Ballkontakte: dieser Block zaehlt nicht`, `Only ${b.touches} touches: this block does not count`));
+        continue;
+      }
+      const day = dayOf(state, d);
+      day.blocks++;
+      w.freeplayMin += b.minutes;
+      d.totals.freeplayMin = (Number(d.totals.freeplayMin) || 0) + b.minutes;
+      d.totals.blocks = (Number(d.totals.blocks) || 0) + 1;
+      const g = grant(state, d, M.blockXp(b, scale()), "training: free play");
+      if (u) ctx.career.nudge(u, { fatigue: M.RULES.blockFatigue }, "training: free play");
+      note(d, { date: state.currentDate, kind: "freeplay", minutes: b.minutes, touches: b.touches, xp: g.got, capped: g.capped });
+      const busy = b.touches / Math.max(1, b.minutes) >= M.RULES.busyPerMinute;
+      if (g.counted > 0) toastInGame(`+${g.got} XP`, busy ? L(`Starker Block: ${b.touches} Ballkontakte`, `Strong block: ${b.touches} touches`) : L(`${b.minutes} Minuten Freeplay, ${b.touches} Ballkontakte`, `${b.minutes} minutes of free play, ${b.touches} touches`));
+      else toastInGame(L("TAGESLIMIT", "DAILY LIMIT"), L("Freeplay zaehlt morgen wieder", "Free play counts again tomorrow"));
+      push("block", { xp: g.got, touches: b.touches });
+      log.info(`free play: ${b.minutes} min, ${b.touches} touches, ${g.got} XP${g.capped ? " (daily limit)" : ""}`);
+    }
+    checkGoals(state, d);
+    save();
+  }
+
+  /** the line in the game: shown in free play while a career is loaded; sent again when it changed */
+  function hud(state, show) {
+    const s = state && on(state) ? store.get(state) : null;
+    const day = s ? M.dayOf(s.day, state.currentDate) : null;
+    const cap = Math.round(M.RULES.dayCap * scale());
+    const body = {
+      on: !!(show && s && setting("hud") !== false && setting("freeplay") !== false),
+      lang: lang(),
+      blockMs: M.RULES.blockMs,
+      baseActiveMs: fp ? fp.base.activeMs : 0,
+      baseTouches: fp ? fp.base.touches : 0,
+      today: day ? day.xp : 0,
+      cap,
+      full: !!(day && day.xp >= cap),
+    };
+    const text = JSON.stringify(body);
+    // again every 30 s while the plugin runs: it forgets everything when Rocket League starts again
+    if (text === sentHud && Date.now() - sentAt < 30000) return;
+    if (!bmStatus() && text === sentHud) return;
+    if (toGame("training", body)) {
+      sentHud = text;
+      sentAt = Date.now();
+    }
+  }
+
+  const fpTimer = setInterval(() => safe("free play", freeplayTick), 5000);
+  if (fpTimer && typeof fpTimer.unref === "function") fpTimer.unref();
+
+  // ------------------------------------------------------------------ Heatseeker
+
+  const heat = { child: null, level: null, live: null, startedState: null, files: null, error: null, startedAt: 0 };
+
+  function resources() {
+    const res = typeof process.resourcesPath === "string" && process.resourcesPath ? process.resourcesPath : null;
+    const machine = mainGet("machine");
+    const py = machine && machine.python && machine.python.exe && fs.existsSync(machine.python.exe) ? machine.python.exe : res ? path.join(res, "python", "python.exe") : null;
+    const rlbot = res ? path.join(res, "rlbot") : null;
+    return {
+      python: py && fs.existsSync(py) ? py : null,
+      rlbotDir: rlbot && fs.existsSync(path.join(rlbot, "start_match.py")) ? rlbot : null,
+      server: rlbot && fs.existsSync(path.join(rlbot, "core", "RLBotServer.exe")) ? path.join(rlbot, "core", "RLBotServer.exe") : null,
+      launcher: machine && machine.rl && machine.rl.platform === "epic" ? "Epic" : "Steam",
+    };
+  }
+
+  function running(exe) {
+    return new Promise((resolve) => {
+      if (process.platform !== "win32") return resolve(false);
+      execFile("tasklist", ["/FI", `IMAGENAME eq ${exe}`, "/FO", "CSV", "/NH"], { windowsHide: true, timeout: 5000 }, (err, out) =>
+        resolve(err ? null : String(out || "").toLowerCase().includes(`"${exe.toLowerCase()}"`))
+      );
+    });
+  }
+
+  /** the bot of a level: a Psyonix bot, or the hub's Nexto (its own generated bot file; Psyonix All-Star without it) */
+  function botFor(level) {
+    const l = M.HEAT_LEVELS[level] || M.HEAT_LEVELS.easy;
+    if (l.bot === "nexto") {
+      const fn = mainGet("nextoTomlFor");
+      const toml = typeof fn === "function" ? safe("nexto bot", () => fn(0.6), null) : null;
+      if (toml && fs.existsSync(toml)) return { type: "rlbot", botToml: String(toml).replace(/\\/g, "/"), name: "Nexto" };
+      return { type: "psyonix", skill: "AllStar", name: "Nexto" };
+    }
+    return { type: "psyonix", skill: l.skill };
+  }
+
+  async function heatStart(level) {
+    const state = ctx.game.state();
+    if (!on(state)) return { ok: false, error: "career" };
+    if (testRun()) return { ok: false, error: "test" };
+    if (heat.child) return { ok: false, error: "running" };
+    const d = store.get(state);
+    if (!M.HEAT_LEVELS[level] || !M.heatOpen(d.heat)[level]) return { ok: false, error: "locked" };
+    if (state.pendingMatch != null || drillBusy()) return { ok: false, error: "busy" };
+    const r = resources();
+    if (!r.python || !r.rlbotDir || !r.server) return { ok: false, error: "rlbot" };
+    const rl = await running("RocketLeague.exe");
+    if (rl) {
+      const server = await running("RLBotServer.exe");
+      if (server === false) return { ok: false, error: "normal" }; // started by hand: RLBot cannot use it
+    }
+    const dir = path.join(os.tmpdir(), "boosthub-training");
+    fs.mkdirSync(dir, { recursive: true });
+    const id = `heat-${Date.now()}`;
+    const files = { spec: path.join(dir, `${id}.json`), out: path.join(dir, `${id}-result.json`), live: path.join(dir, `${id}-live.json`) };
+    const spec = { rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), launcher: r.launcher, map: "Stadium_P", matchLength: "FiveMinutes", bot: botFor(level), out: files.out, live: files.live };
+    fs.writeFileSync(files.spec, JSON.stringify(spec, null, 1), "utf8");
+    const script = path.join(__dirname, "heatseeker", "heatseeker.py");
+    const child = spawn(r.python, [script, files.spec], { cwd: path.dirname(r.python), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    Object.assign(heat, { child, level, live: { stage: "starting" }, startedState: state, files, error: null, startedAt: Date.now() });
+    const out = (buf) => String(buf).split(/\r?\n/).filter(Boolean).forEach((line) => log.info(`heatseeker: ${line}`));
+    child.stdout.on("data", out);
+    child.stderr.on("data", out);
+    child.on("error", (e) => {
+      log.warn("heatseeker could not start:", e && e.message);
+      heat.error = "start";
+    });
+    child.on("exit", (code) => safe("heatseeker result", () => heatOver(code)));
+    log.info(`heatseeker: ${level} against ${spec.bot.type === "rlbot" ? spec.bot.name : `Psyonix ${spec.bot.skill}`}`);
+    push("heat", { stage: "starting", level });
+    return { ok: true };
+  }
+
+  const liveTimer = setInterval(() => {
+    if (!heat.child || !heat.files) return;
+    try {
+      const v = JSON.parse(fs.readFileSync(heat.files.live, "utf8"));
+      if (v && JSON.stringify(v) !== JSON.stringify(heat.live)) {
+        heat.live = v;
+        push("heat", { ...v, level: heat.level });
+      }
+    } catch (e) {
+      // not written yet
+    }
+  }, 1000);
+  if (liveTimer && typeof liveTimer.unref === "function") liveTimer.unref();
+
+  function heatOver(code) {
+    const files = heat.files;
+    const level = heat.level;
+    const started = heat.startedState;
+    heat.child = null;
+    let res = null;
+    try {
+      res = files ? JSON.parse(fs.readFileSync(files.out, "utf8")) : null;
+    } catch (e) {
+      res = null;
+    }
+    if (files) for (const f of Object.values(files)) fs.rm(f, { force: true }, () => {});
+    const state = ctx.game.state();
+    if (!res || !state || state !== started || !on(state)) {
+      log.warn(`heatseeker ended (code ${code}) without a result for this career`);
+      heat.live = { stage: "failed" };
+      push("heat", { stage: "failed", level, error: res && res.error });
+      return;
+    }
+    applyHeat(state, level, res);
+  }
+
+  /** a Heatseeker match's result into the career (also the tests' way in) */
+  function applyHeat(state, level, res) {
+    const d = store.get(state);
+    const u = userOf(state);
+    const gf = Number(res.for) || 0;
+    const ga = Number(res.against) || 0;
+    if (!res.completed) {
+      note(d, { date: state.currentDate, kind: "heat", level, for: gf, against: ga, xp: 0, left: true });
+      d.last = { kind: "heat", level, for: gf, against: ga, left: true, date: state.currentDate };
+      heat.live = { stage: "left" };
+      push("heat", { stage: "left", level, error: res.error || null });
+      save();
+      return d.last;
+    }
+    const grade = M.heatGrade(gf, ga);
+    const was = M.heatOpen(d.heat);
+    const r = M.heatRecord(d.heat[level], gf, ga, state.currentDate);
+    d.heat[level] = r.record;
+    const now = M.heatOpen(d.heat);
+    const opened = M.HEAT_ORDER.find((l) => now[l] && !was[l]) || null;
+    dayOf(state, d).heat++;
+    d.totals.heatPlayed = (Number(d.totals.heatPlayed) || 0) + 1;
+    if (gf > ga) weekOf(state, d).heatWins++;
+    const g = grant(state, d, M.heatXp(grade, level, scale()), "training: Heatseeker");
+    if (u) ctx.career.nudge(u, { fatigue: M.RULES.heatFatigue }, "training: Heatseeker");
+    d.last = { kind: "heat", level, for: gf, against: ga, grade, xp: g.got, capped: g.capped, pb: r.pb, opened, overtime: !!res.overtime, date: state.currentDate };
+    note(d, { date: state.currentDate, kind: "heat", level, for: gf, against: ga, grade, xp: g.got, pb: r.pb });
+    if (u && gf > ga && r.record.wins === 1) ctx.career.remember({ type: "training.heat-first-win", text: `${u.name} beat the ${level} bot at Heatseeker ${gf}-${ga}`, players: [u.id], data: { level, for: gf, against: ga } });
+    const l = lang();
+    const bot = level === "hard" ? "Nexto" : level === "medium" ? "All-Star" : "Pro";
+    ctx.career.mail(
+      {
+        title: l === "de" ? `Training: Heatseeker gegen ${bot}, ${gf}:${ga} (Note ${grade})` : `Training: Heatseeker against ${bot}, ${gf}-${ga} (grade ${grade})`,
+        body:
+          (l === "de" ? `+${g.got} XP` : `+${g.got} XP`) +
+          (g.capped ? (l === "de" ? " (Tageslimit erreicht)" : " (daily limit reached)") : "") +
+          (r.pb ? (l === "de" ? "\nNeuer Bestwert auf dieser Stufe." : "\nA new best on this level.") : "") +
+          (opened ? (l === "de" ? `\nNeue Stufe offen: ${opened === "hard" ? "Nexto" : "All-Star"}.` : `\nNew level open: ${opened === "hard" ? "Nexto" : "All-Star"}.`) : ""),
+      },
+      state
+    );
+    checkGoals(state, d);
+    heat.live = { stage: "done" };
+    push("heat", { stage: "done", level, result: d.last });
+    save();
+    log.info(`heatseeker ${level}: ${gf}-${ga}, grade ${grade}, ${g.got} XP`);
+    return d.last;
+  }
+
+  // ------------------------------------------------------------------ the club's weekly drill
+
+  let drillBonus = null; // the factor while the game's applyDrillSession runs for a result of ours
+
+  ctx.career.modify(
+    "training",
+    (player, gain) => {
+      if (drillBonus == null || !(Number(gain) > 0)) return gain;
+      const state = ctx.game.state();
+      if (!state || !player || player.id !== state.userPlayerId) return gain;
+      return gain * drillBonus;
+    },
+    "training: personal best"
+  );
+
+  function drillOrder(state) {
+    const order = league("DRILL_ORDER");
+    const open = league("drillOpen");
+    const list = Array.isArray(order) ? order.slice() : [];
+    return typeof open === "function" ? list.filter((k) => safe("drillOpen", () => !!open(k), true)) : list;
+  }
+  function owned(state) {
+    const fn = league("drillsOwned");
+    const r = typeof fn === "function" ? safe("drillsOwned", () => fn(state), null) : null;
+    return Array.isArray(r) ? r : Array.isArray(state.drillsOwned) ? state.drillsOwned.concat(["rings"]) : ["rings"];
+  }
+  function drillName(kind) {
+    const names = league("DRILL_NAMES");
+    try {
+      return (names && names[kind]) || kind;
+    } catch (e) {
+      return kind;
+    }
+  }
+  function mapOf(state, session) {
+    const byId = league("drillMap");
+    const of = league("drillMapOf");
+    const m = session && session.map && typeof byId === "function" ? safe("drillMap", () => byId(session.map), null) : null;
+    if (m && m.kind === session.kind) return m;
+    return typeof of === "function" ? safe("drillMapOf", () => of(state, session && session.kind), null) : null;
+  }
+
+  if (ctx.hooks.has("league:applyDrillSession")) {
+    ctx.hooks.around("league:applyDrillSession", (next, state, session, ...rest) => {
+      if (!on(state) || !session || typeof session !== "object") return next(state, session, ...rest);
+      const d = store.get(state);
+      const map = mapOf(state, session);
+      const pre = M.drillEntry(session, map ? { map: map.id } : null, state.currentDate);
+      const verdict = M.drillVerdict(d.book, pre);
+      drillBonus = M.drillBonus(verdict);
+      let result;
+      try {
+        result = next(state, session, ...rest);
+      } finally {
+        drillBonus = null;
+      }
+      if (result && typeof result === "object") safe("drill record", () => afterDrill(state, d, session, result, verdict, map));
+      return result;
+    });
+  } else log.warn("the game has no applyDrillSession: drill records are off");
+
+  function afterDrill(state, d, session, result, verdict, map) {
+    const e = M.drillEntry(session, { map: result.map || (map && map.id), grade: result.grade }, state.currentDate);
+    d.book = M.recordDrill(d.book, e);
+    const w = weekOf(state, d);
+    if (!w.drillGrade || "ABCDF".indexOf(e.grade) < "ABCDF".indexOf(w.drillGrade)) w.drillGrade = e.grade;
+    d.streak = M.trainedOn(d.streak, state.currentDate);
+    let opened = null;
+    if (setting("unlock") !== false) {
+      const u = M.unlockStep(d.unlock.points, e.grade, drillOrder(state), owned(state));
+      d.unlock.points = u.points;
+      if (u.open) {
+        opened = u.open;
+        const list = Array.isArray(state.drillsOwned) ? state.drillsOwned : (state.drillsOwned = []);
+        if (!list.includes(u.open)) list.push(u.open);
+        const l = lang();
+        const name = drillName(u.open);
+        ctx.career.mail(
+          {
+            title: l === "de" ? `Neuer Drill freigeschaltet: ${name}` : `New drill unlocked: ${name}`,
+            body: l === "de" ? "Durch deine Leistung im Training freigeschaltet, ganz ohne Kauf. Ab nächster Woche kannst du ihn als Drill der Woche wählen." : "Unlocked by how you trained, without buying it. Pick it as your drill of the week from next week on.",
+          },
+          state
+        );
+        const u2 = userOf(state);
+        ctx.career.remember({ type: "training.drill-unlocked", text: `${u2 ? u2.name : "The user"} unlocked the ${u.open} drill by training`, players: u2 ? [u2.id] : [], data: { kind: u.open } });
+      }
+    }
+    const old = verdict.old;
+    d.last = {
+      kind: "drill",
+      drill: e.kind,
+      drillName: drillName(e.kind),
+      map: e.map,
+      mapName: map && map.name,
+      grade: e.grade,
+      seconds: e.seconds,
+      score: e.score,
+      total: e.total,
+      pb: verdict.pb,
+      first: verdict.first,
+      oldSeconds: old ? old.seconds : null,
+      oldScore: old ? old.score : null,
+      xp: Number(result.xp) || 0,
+      opened,
+      openedName: opened ? drillName(opened) : null,
+      date: state.currentDate,
+    };
+    note(d, { date: state.currentDate, kind: "drill", drill: e.kind, map: e.map, grade: e.grade, seconds: e.seconds, score: e.score, pb: verdict.pb, xp: Number(result.xp) || 0 });
+    checkGoals(state, d);
+    push("drill", d.last);
+  }
+
+  // buying a drill stays the shortcut, at a price a young player can pay (the setting "Drill prices")
+  const PRICE = { game: 1, half: 0.5, low: 0.25 };
+  if (ctx.hooks.has("league:drillPrice")) {
+    ctx.hooks.around("league:drillPrice", (next, state, kind, ...rest) => {
+      const price = next(state, kind, ...rest);
+      const f = PRICE[setting("prices")] != null ? PRICE[setting("prices")] : PRICE.low;
+      if (!on(state) || !(Number(price) > 0) || f === 1) return price;
+      return Math.max(500, Math.round((price * f) / 500) * 500);
+    });
+  }
+
+  // ------------------------------------------------------------------ the window
+
+  const HEAT_WHY = {
+    career: ["Nur in einer Spielerkarriere.", "Only in a player career."],
+    running: ["Ein Heatseeker-Match läuft schon.", "A Heatseeker match is already running."],
+    locked: ["Diese Stufe ist noch zu: gewinne zuerst gegen den leichteren Bot.", "This level is still locked: beat the easier bot first."],
+    busy: ["Gerade läuft ein Match oder ein Drill.", "A match or a drill is running right now."],
+    rlbot: ["RLBot des Hubs wurde nicht gefunden. Öffne Setup und installiere die Bots.", "The hub's RLBot was not found. Open Setup and install the bots."],
+    normal: ["Rocket League ist normal geöffnet. Schliesse es: der Hub muss es für Bot-Matches selbst starten.", "Rocket League is open in normal mode. Close it: the hub has to start it for bot matches."],
+    test: ["Nicht in einem Testlauf.", "Not in a test run."],
+  };
+
+  function view(state) {
+    const d = store.get(state);
+    const day = M.dayOf(d.day, state.currentDate);
+    const w = weekOf(state, d);
+    const st = bmStatus();
+    const maps = Object.entries(d.book || {}).map(([id, m]) => {
+      const dm = league("drillMap");
+      const info = typeof dm === "function" ? safe("drillMap", () => dm(id), null) : null;
+      return { id, name: (info && info.name) || id, kind: (m.best && m.best.kind) || (info && info.kind) || "", kindName: drillName((m.best && m.best.kind) || (info && info.kind) || ""), difficulty: info && info.difficulty, best: m.best, last: m.last, runs: m.runs };
+    });
+    const order = drillOrder(state);
+    const own = owned(state);
+    const next = order.find((k) => !own.includes(k)) || null;
+    const level = Object.fromEntries(M.HEAT_ORDER.map((l) => [l, { ...(d.heat[l] || { played: 0, wins: 0, draws: 0, losses: 0, goals: 0, against: 0 }), open: M.heatOpen(d.heat)[l] }]));
+    return {
+      lang: lang(),
+      today: state.currentDate,
+      day: { xp: day.xp, cap: Math.round(M.RULES.dayCap * scale()), blocks: day.blocks, heat: day.heat },
+      streak: { days: M.streak(d.streak, state.currentDate), best: (d.streak && d.streak.best) || 0, bonus: M.streakBonus(M.streak(d.streak, state.currentDate)) },
+      freeplay: { ...fpView, blockMs: M.RULES.blockMs, blockTouches: M.RULES.blockTouches, plugin: !!st, where: st ? st.where : null, setting: setting("freeplay") !== false },
+      goals: goalsOf(state, d).map((g) => ({ ...g, ...M.goalProgress(g, w), claimed: w.done.includes(g.id), xp: Math.round(M.GOAL_XP * scale()) })),
+      week: w,
+      heat: { levels: level, running: !!heat.child, live: heat.live, level: heat.level },
+      maps,
+      unlock: { on: setting("unlock") !== false, points: d.unlock.points, of: M.RULES.unlockAt, next, nextName: next ? drillName(next) : null },
+      totals: d.totals,
+      log: d.log.slice(0, 15),
+      last: d.last,
+    };
+  }
+
+  const current = () => {
+    const s = ctx.game.state();
+    if (!on(s)) throw new Error("player-only");
+    return s;
+  };
+
+  ctx.actions.register("view", () => view(current()));
+  ctx.actions.register("heat-start", async (q) => {
+    const r = await heatStart(q && q.level);
+    if (r.ok === false && HEAT_WHY[r.error]) r.text = HEAT_WHY[r.error][lang() === "de" ? 0 : 1];
+    return r;
+  });
+  ctx.actions.register("seen", () => {
+    const state = current();
+    store.get(state).last = null;
+    return true;
+  });
+
+  ctx.ui.snapshot((state) => {
+    if (!on(state)) return null;
+    const d = store.get(state);
+    const day = M.dayOf(d.day, state.currentDate);
+    const w = d.week && d.week.key === M.weekKey(state.currentDate) ? d.week : { freeplayMin: 0, heatWins: 0, drillGrade: null, done: [] };
+    const u = userOf(state);
+    const goals = M.weekGoals(M.weekKey(state.currentDate), u ? Number(u.id) || 0 : 0);
+    return {
+      xp: day.xp,
+      cap: Math.round(M.RULES.dayCap * scale()),
+      streak: M.streak(d.streak, state.currentDate),
+      counting: fpView.counting,
+      heat: !!heat.child,
+      goalsDone: goals.filter((g) => M.goalProgress(g, w).done).length,
+      goals: goals.length,
+      unseen: !!d.last,
+    };
+  });
+
+  // tests and other features: a Heatseeker result without a match (the tests), free play now (tests)
+  ctx.services.provide("training", {
+    version: 1,
+    /** the day's training XP and its limit */
+    today: (state) => safe("today", () => {
+      const s = state || ctx.game.state();
+      if (!on(s)) return null;
+      const day = M.dayOf(store.get(s).day, s.currentDate);
+      return { xp: day.xp, cap: Math.round(M.RULES.dayCap * scale()) };
+    }, null),
+    /** test hooks: never used by the app */
+    _applyHeat: (state, level, res) => applyHeat(state, level, res),
+    _freeplayTick: () => freeplayTick(),
+  });
+
+  log.info("ready");
+  return {
+    deactivate() {
+      clearInterval(fpTimer);
+      clearInterval(liveTimer);
+      // our own Heatseeker launcher (not the game): it ends by itself when the match ends; nothing is killed here
+    },
+  };
+};

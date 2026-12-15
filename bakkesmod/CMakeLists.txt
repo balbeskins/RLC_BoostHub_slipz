@@ -75,6 +75,7 @@ if(RLCC_PLUGIN)
     src/matchlen_game.cpp
     src/botchat_game.cpp
     src/teamnames_game.cpp
+    src/training_game.cpp
     src/editor_state.cpp
     src/editor.cpp
     ${IMGUI_DIR}/imgui.cpp

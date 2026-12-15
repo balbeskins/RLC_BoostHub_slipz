@@ -288,6 +288,23 @@ private:
 	int64_t tnSince_ = 0;                     // the command or the last tick with a match (game thread)
 	uintptr_t tnSaid_ = 0;                    // the match (server) the log line was written for (game thread)
 
+	// ------------------------------------------------------------ training_game.cpp: training in free play (core plugin "training")
+	void trainingLoad();                                          // the touch hook (onLoad)
+	void trainingTick(int64_t now, bool hasCar, bool editorOpen);  // active time in free play (game thread)
+	void trainingStatus(Json& st);                                // "freeplay": { touches, activeMs } in status.json
+	void handleTraining(const Json& c);                           // the core's "training" command
+	void handleTrainingToast(const Json& c);                      // the core's "training-toast" command
+	void drawTrainingCanvas(CanvasWrapper canvas);                // the line on the screen (render thread)
+	std::atomic<int64_t> fpTouches_{0}, fpActiveMs_{0}, fpLastTouch_{0};  // running totals since the plugin loaded
+	int64_t fpLastTick_ = 0;
+	struct TrainingHud {          // under mx_
+		bool on = false, de = true, full = false;
+		int64_t blockMs = 300000, baseActive = 0, baseTouches = 0;
+		int today = 0, cap = 0;
+		std::string toastTitle, toastLine;
+		int64_t toastAt = 0;
+	} tr_;
+
 	// ------------------------------------------------------------ botchat_game.cpp: bots' lines in the game's own chat
 	void handleBotChat(const Json& c);        // the relay's "bot-chat" command (game thread)
 	std::set<std::string> botChatMissed_;     // names not found in the match, said once (game thread)

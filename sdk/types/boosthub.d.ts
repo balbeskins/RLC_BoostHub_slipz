@@ -330,6 +330,8 @@ export interface Career {
   condition(player: any): Condition;
   peekCondition(player: any): Condition;
   nudge(player: any, change: Partial<Condition>, why: string): Condition | null;
+  /** training XP for the user (player career): through every training modifier, then the game's grantXp; the XP that arrived */
+  train(xp: number, why: string, state?: any): number;
   relation(a: any, b: any): Relation;
   score(a: any, b: any): number;
   relate(a: any, b: any, delta: number, why: string): Relation | null;

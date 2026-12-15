@@ -102,6 +102,24 @@ test("career: morale and training modifiers chain", () => {
   kernel.stop();
 });
 
+test("career: train() gives XP through every training modifier, in a player career only", () => {
+  const league = fakeLeague();
+  const kernel = boot(league, {
+    coach: { careers: ["player"], code: "(ctx) => { ctx.career.modify('training', (p, g) => g * 1.5); globalThis.__trainApi = ctx.career; }" },
+  });
+  const api = globalThis.__trainApi;
+  assert.equal(api.train(100, "free play"), 150);
+  assert.equal(league.sandbox.state.players[0].xp, 150, "the game's grantXp got the changed amount");
+  league.run("grantXp(state, 10)");
+  assert.equal(league.sandbox.state.players[0].xp, 160, "the game's own XP outside training: untouched");
+  assert.equal(api.train(0, "nothing"), 0);
+  assert.equal(api.train(-5, "nothing"), 0);
+  league.run("state.mode = 'manager'");
+  assert.equal(kernel.career.train(100, "free play"), 0, "a manager career has no XP bar");
+  delete globalThis.__trainApi;
+  kernel.stop();
+});
+
 test("career: mail follows the career type, money goes to the wallet or the club", () => {
   const league = fakeLeague("player");
   const kernel = boot(league);

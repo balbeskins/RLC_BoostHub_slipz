@@ -134,7 +134,11 @@ void RLCareerCore::onLoad() {
 		                                                   youKey(params);
 	                                                   });
 	// the showroom's platform: projected here (game thread), drawn by the editor (render thread)
-	gameWrapper->RegisterDrawable([this](CanvasWrapper canvas) { drawStageCanvas(canvas); });
+	gameWrapper->RegisterDrawable([this](CanvasWrapper canvas) {
+		drawStageCanvas(canvas);
+		drawTrainingCanvas(canvas);
+	});
+	trainingLoad();
 	// the item database is ready a moment after the game starts
 	gameWrapper->SetTimeout([this](GameWrapper*) {
 		if (unloading_) return;
@@ -245,6 +249,8 @@ void RLCareerCore::tick() {
 		p.set("saved", false);
 		box_.sendEvent("closed", p);
 	}
+	// training in free play: the active time (the touches come from their hook)
+	trainingTick(now, hasCar, editorOpen);
 	// the car takes no driving input while the editor is open in freeplay
 	blockInputNow_ = editorOpen && blockInput_ && where_ == Where::Freeplay;
 	updateInputHook();
@@ -358,6 +364,10 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBotLoad(c, cmd == "bot-ready");
 	} else if (cmd == "team-names") {
 		handleTeamNames(c);
+	} else if (cmd == "training") {
+		handleTraining(c);
+	} else if (cmd == "training-toast") {
+		handleTrainingToast(c);
 	} else if (cmd == "showroom") {
 		setShowroomWanted(c["on"].asBool(!showroom_));
 	} else {
@@ -372,6 +382,7 @@ void RLCareerCore::writeStatus(bool force) {
 	st.set("loaded", true);
 	st.set("pid", static_cast<double>(GetCurrentProcessId()));
 	st.set("where", whereName(where_));
+	trainingStatus(st);
 	Json live = Json::object();
 	{
 		Lock lk(mx_);

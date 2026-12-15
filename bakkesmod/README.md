@@ -26,6 +26,9 @@ inside Rocket League:
 - **LIVE while streaming**: while the user streams in the hub's Social Hub, a red LIVE badge, the viewers and
   the stream's chat show in the game, and the score of the hub's match goes back so the chat reacts to every goal
   (see [LIVE while streaming](#live-while-streaming)).
+- **Training in free play**: counts the time really played in free play and the ball touches for the core's
+  Training plugin, and shows a small training line with "+30 XP" after every 5-minute block (see
+  [Training in free play](#training-in-free-play)).
 - **Bots in the game's chat**: the quick chat lines of the hub's bots ("I got it!", "Nice shot!") show in
   Rocket League's own chat feed under the bot's name, like a real player's message (see
   [Bots in the game's chat](#bots-in-the-games-chat)).
@@ -220,8 +223,10 @@ No RCON is needed. The plugin reads its inbox every 200 ms; `rlcc_poll` (for exa
   "editor": { "open": false, "target": -1, "career": "" },
   "items": { "count": 0, "at": 0 }, "showroom": false, "lang": "de",
   "matchBinds": { "mode": "hub", "active": false, "hubHolds": false }, "notices": "top-center", "stream": false,
-  "botChat": true, "error": "" }
+  "botChat": true, "freeplay": { "touches": 0, "activeMs": 0 }, "error": "" }
 ```
+
+`freeplay` holds running totals since the plugin loaded (see [Training in free play](#training-in-free-play)).
 
 The core treats the plugin as running when `at` is less than 5 s old and `loaded` is not false. On unload the
 plugin writes `loaded: false`.
@@ -269,6 +274,8 @@ A preset has the core's shape:
 | `stream` | `on` (required), `title`, `viewers`, `lines: [{ id, name, text, kind }]` (the last ones, at most 30; `name` `""` for the stream's own lines), `overlay: { position (as for notices; default top-left), size (small, medium, large), where (all, matches), viewers, title, chat (booleans), lines (2..10), seconds (5..60) }` | the stream overlay (core plugin `creator-hub`): sent every few seconds while the user streams and Rocket League runs, `on: false` once when it ends. Without a `stream` command for 20 s it hides (see [LIVE while streaming](#live-while-streaming)); `status.json` says `stream` |
 | `bot-chat` | `name`, `text` (required), `team` (0 blue, 1 orange), `teamOnly`, `at` (ms, when it was said) | one quick chat line of a bot in the game's own chat; written straight into `to-game\` by the Bots plugin's relay, not by the core. Dropped when older than 4 s, outside an offline match, or when no player has that name (said once in the log). `status.json` says `botChat: true` when the plugin takes it (see [Bots in the game's chat](#bots-in-the-games-chat)) |
 | `team-names` | `blue`, `orange` (names, at most 32 bytes), `match` | the team names on Rocket League's own scoreboard (Tab): put on both teams of the hub's offline match and put back whenever the game changes them; never online. The core (car-presets `board.js` `teamNames`) sends the two clubs for a club fixture and "Blue" / "Orange" for ranked and showmatches, as Rocket League does. Forgotten 5 minutes after the last offline match (`teamnames_game.cpp`) |
+| `training` | `on`, `lang`, `blockMs`, `baseActiveMs`, `baseTouches` (where the current block began in the plugin's totals), `today`, `cap` (the day's XP), `full` | the training line in free play (see [Training in free play](#training-in-free-play)); `on: false` hides it. Sent again by the core every 30 s while the plugin runs |
+| `training-toast` | `title`, `line` | "+30 XP" and a line under it, over the training line for 4.5 s |
 | `notices` | `position`: `top-left`, `top-center`, `top-right`, `middle-left`, `middle-right`, `bottom-left`, `bottom-center`, `bottom-right` (missing or unknown: `top-center`) | where the match notices show, at once (see [Notices in the match](#notices-in-the-match)); `status.json` says it as `notices` |
 
 ### Events (plugin → core)
@@ -391,6 +398,22 @@ with that PRI as the sender: the line shows in the game's chat feed like a real 
 do. Team-mates' calls ("I got it!", "Defending...", "Centering!") go on the team channel (`[TEAM]`); praise
 ("Nice shot!", "What a save!") and opponents' lines on the match channel. The channel values come from the game's
 own `EChatChannel` enum. Only in an offline match, never online. Where the chat feed sits is the game's own.
+
+## Training in free play
+
+The core's plugin **Training** turns free play into training: every 5 minutes of real play with the ball give a
+little XP (`core/plugins/training`). The plugin only counts and shows; the core decides (`training_game.cpp`):
+
+- **Counted** (every 0.2 s, only in free play, with a car, the editor and the showroom closed): the time the user
+  really plays (the car faster than 500 uu/s, or a touch of the ball in the last 4 s) and the user's touches of
+  the ball (`TAGame.Car_TA.OnHitBall` of the local car, two reports within 60 ms are one). Both are running totals
+  since the plugin loaded, written to `status.json` as `freeplay`. A smaller total than before means the plugin
+  started again; the core starts the block again from there.
+- **Shown**: a small line on the left of the screen, drawn on the game's canvas (no window, so nothing takes the
+  keyboard or the controller): TRAINING, the block's bar, its time and touches, the day's XP. "+30 XP" for a few
+  seconds when a block is done (`training-toast`). Hidden while the editor is open and outside free play.
+- Never online, never in a match. A hub drill runs in free play too: the core does not count it (it knows when
+  a drill runs) and hides the line.
 
 ## The scoreboard
 

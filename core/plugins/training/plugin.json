@@ -1,0 +1,103 @@
+{
+  "id": "training",
+  "name": "Training",
+  "version": "0.1.0",
+  "description": {
+    "de": "Training, das sich lohnt: Freeplay zählt, Heatseeker gegen einen Bot, Bestwerte für jeden Drill, Wochenziele und Drills, die du dir durch Leistung freischaltest.",
+    "en": "Training that pays off: free play counts, Heatseeker against a bot, personal bests for every drill, weekly goals and drills you unlock by playing."
+  },
+  "features": [
+    { "de": "Freeplay zählt: alle 5 Minuten mit dem Ball etwas XP, bis zu 30 Minuten am Tag", "en": "Free play counts: a little XP every 5 minutes with the ball, up to 30 minutes a day" },
+    { "de": "Heatseeker gegen einen Bot (Pro, All-Star, Nexto): jeder Sieg öffnet den nächsten", "en": "Heatseeker against a bot (Pro, All-Star, Nexto): every win opens the next one" },
+    { "de": "Rekordbuch für den Drill der Woche: Bestzeit, letzte Läufe, ein Bestwert bringt mehr", "en": "A record book for the drill of the week: best time, last runs, a personal best gives more" },
+    { "de": "Drills durch Leistung freischalten, Kaufen nur noch als günstige Abkürzung", "en": "Unlock drills by playing; buying is only a cheap shortcut" },
+    { "de": "Drei Wochenziele, eine Trainingsserie und eine Anzeige im Spiel", "en": "Three weekly goals, a training streak and a line in the game" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["training"],
+  "careers": ["player"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Training", "en": "Training" },
+      "label": { "de": "Training", "en": "Training" },
+      "description": {
+        "de": "Aus: kein Freeplay-Training, kein Heatseeker, keine Rekorde. Deine Rekorde bleiben im Spielstand.",
+        "en": "Off: no free play training, no Heatseeker, no records. Your records stay in the save."
+      }
+    },
+    {
+      "key": "freeplay",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Training", "en": "Training" },
+      "label": { "de": "Freeplay zählt", "en": "Free play counts" },
+      "description": {
+        "de": "Alle 5 Minuten echtes Spiel im Freeplay (mit mindestens 12 Ballkontakten) geben etwas XP. Braucht BoostHubs BakkesMod-Plugin, also Rocket League über den Hub gestartet.",
+        "en": "Every 5 minutes of real play in free play (with at least 12 touches) give a little XP. Needs BoostHub's BakkesMod plugin, so Rocket League started through the hub."
+      }
+    },
+    {
+      "key": "xp",
+      "type": "select",
+      "default": "normal",
+      "section": { "de": "Training", "en": "Training" },
+      "label": { "de": "XP aus Training", "en": "XP from training" },
+      "description": {
+        "de": "Wie viel Freeplay, Heatseeker und Wochenziele bringen, und das Tageslimit dazu. Normal: 30 Minuten am Tag lohnen sich, mehr bringt nichts.",
+        "en": "How much free play, Heatseeker and weekly goals give, and the daily limit with them. Normal: 30 minutes a day are worth it, more gives nothing."
+      },
+      "options": [
+        { "value": "low", "label": { "de": "Wenig", "en": "Low" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "high", "label": { "de": "Viel", "en": "High" } }
+      ]
+    },
+    {
+      "key": "unlock",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Training", "en": "Training" },
+      "label": { "de": "Drills durch Leistung", "en": "Drills by playing" },
+      "description": {
+        "de": "Gute Noten im Drill der Woche öffnen den nächsten Drill: A sofort, B und C sammeln Punkte (3 Punkte = ein Drill).",
+        "en": "Good grades in the drill of the week open the next drill: an A at once, B and C collect points (3 points = a drill)."
+      }
+    },
+    {
+      "key": "prices",
+      "type": "select",
+      "default": "low",
+      "section": { "de": "Training", "en": "Training" },
+      "label": { "de": "Drill-Preise", "en": "Drill prices" },
+      "description": {
+        "de": "Was ein Drill im Laden kostet, wenn du ihn nicht erspielen willst.",
+        "en": "What a drill costs in the shop if you would rather not earn it."
+      },
+      "options": [
+        { "value": "low", "label": { "de": "Ein Viertel", "en": "A quarter" } },
+        { "value": "half", "label": { "de": "Die Hälfte", "en": "Half" } },
+        { "value": "game", "label": { "de": "Wie im Spiel", "en": "As in the game" } }
+      ]
+    },
+    {
+      "key": "hud",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Training", "en": "Training" },
+      "label": { "de": "Anzeige im Spiel", "en": "Line in the game" },
+      "description": {
+        "de": "Im Freeplay links eine kleine Zeile: der laufende 5-Minuten-Block, Ballkontakte, XP heute, und kurz \"+30 XP\" nach jedem Block.",
+        "en": "A small line on the left in free play: the current 5-minute block, touches, XP today, and a short \"+30 XP\" after every block."
+      }
+    }
+  ]
+}

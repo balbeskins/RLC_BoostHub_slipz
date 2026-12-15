@@ -43,6 +43,8 @@ class Career {
     this.installed = new Map();
     /** @type {Roster|null} the creators of the scene (core/data/creators.json), read on first use */
     this.roster = null;
+    /** > 0 while a training runs: the game's own (runTraining, a drill) or one through train() */
+    this.trainDepth = 0;
   }
 
   /** the creators of the scene: one roster for every feature (see creators.js) */
@@ -402,7 +404,6 @@ class Career {
     const k = this.kernel;
     const self = this;
     const list = () => this.mods.get("training") || [];
-    let depth = 0;
     const scale = (/** @type {any} */ player, /** @type {number} */ gain, /** @type {any} */ state) => {
       let v = gain;
       for (const e of list()) {
@@ -416,12 +417,12 @@ class Career {
       if (!k.ensureHook(id)) return;
       removers.push(
         k.hooks.around(k.canonicalHook(id), "core", function (/** @type {any} */ next, /** @type {any[]} */ ...args) {
-          depth++;
+          self.trainDepth++;
           try {
             // @ts-ignore
             return next.apply(this, args);
           } finally {
-            depth--;
+            self.trainDepth--;
           }
         })
       );
@@ -431,7 +432,7 @@ class Career {
       removers.push(
         k.hooks.around("league:nudgeRating", "core", function (/** @type {any} */ next, /** @type {any} */ player, /** @type {any} */ delta, /** @type {any[]} */ ...rest) {
           // @ts-ignore
-          if (!depth || !num(delta) || delta <= 0 || !list().length) return next.call(this, player, delta, ...rest);
+          if (!self.trainDepth || !num(delta) || delta <= 0 || !list().length) return next.call(this, player, delta, ...rest);
           // @ts-ignore
           return next.call(this, player, scale(player, delta, self.state()), ...rest);
         })
@@ -441,7 +442,7 @@ class Career {
       removers.push(
         k.hooks.around("league:grantXp", "core", function (/** @type {any} */ next, /** @type {any} */ state, /** @type {any} */ xp, /** @type {any[]} */ ...rest) {
           // @ts-ignore
-          if (!depth || !num(xp) || xp <= 0 || !list().length) return next.call(this, state, xp, ...rest);
+          if (!self.trainDepth || !num(xp) || xp <= 0 || !list().length) return next.call(this, state, xp, ...rest);
           // @ts-ignore
           return next.call(this, state, scale(self.player(state), xp, state), ...rest);
         })
@@ -452,6 +453,31 @@ class Career {
       return;
     }
     this.installed.set("training", () => removers.forEach((r) => r()));
+  }
+
+  /**
+   * Training XP from a feature of its own (freeplay, a BoostHub drill): the user's rating progress through the
+   * game's grantXp, through every training modifier (coach, condition, burnout, ...), the same way as the game's
+   * own drills. Player careers only; returns the XP that arrived (after the modifiers).
+   */
+  train(/** @type {any} */ xp, /** @type {string} */ why, /** @type {string} */ owner, /** @type {any} */ s) {
+    const state = this.state(s);
+    if (!state || !this.isPlayer(state) || !num(xp) || xp <= 0) return 0;
+    const grant = this.fn("grantXp");
+    if (typeof grant !== "function") {
+      this.kernel.log.warn("train: the game has no grantXp");
+      return 0;
+    }
+    // the modifiers here, then the game's grantXp outside a training depth, so nothing scales twice
+    const user = this.player(state);
+    let got = xp;
+    for (const e of this.mods.get("training") || []) {
+      const r = this.safe(e, () => e.fn(user, got, state));
+      if (num(r)) got = Math.max(0, r);
+    }
+    if (got > 0) grant(state, got);
+    this.kernel.log.debug(`train: ${xp} XP for ${why || "training"} (${owner || "core"}): ${Math.round(got)} after the modifiers`);
+    return got;
   }
 
   /** a player's condition, read only (the start values when nothing is stored; creates nothing) */
@@ -491,6 +517,7 @@ class Career {
       remember: (/** @type {any} */ e) => c.remember(e, owner),
       memory: (/** @type {any} */ q) => c.memory(q),
       nudge: (/** @type {any} */ p, /** @type {Record<string, number>} */ ch, /** @type {string} */ why) => c.nudge(p, ch, why, owner),
+      train: (/** @type {number} */ xp, /** @type {string} */ why, /** @type {any} */ s) => c.train(xp, why, owner, s),
       explainRating: (/** @type {any} */ p, /** @type {any} */ s) => c.explainRating(p, s),
       modify: (/** @type {"rating"|"morale"|"training"} */ kind, /** @type {Function} */ fn, /** @type {string} */ label) => c.modify(owner, kind, gate(fn), label),
       /** the creators of the scene, read only: list(q), get(x), key(x), isKey(k), pick(rand, q), size */

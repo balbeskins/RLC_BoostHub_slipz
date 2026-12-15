@@ -9,6 +9,16 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Training that pays off** *(built, not released; unit tests and the plugin's self test pass, the page checked in the UI preview; not played in Rocket League yet)*
+- New plugin **Training** (training 0.1.0, player careers), page **Career → Training** and a home card.
+- **Free play counts**: our BakkesMod plugin counts the time really played in free play and the touches of the ball. Every 5 minutes with at least 12 touches give 30 XP (36 with 12+ touches a minute), a little load, and "+30 XP" in the game. Free play and Heatseeker share a daily limit of 180 XP: 30 minutes a day are worth it, more is not. A small training line on the left in free play shows the block, the touches and the day's XP (setting Line in the game).
+- **Heatseeker against a bot**: Rocket League's own Heatseeker mode, 5 minutes, you against the Psyonix Pro bot, then All-Star, then the hub's Nexto; each win opens the next. Started through the hub's RLBot (`heatseeker/heatseeker.py`), graded A–F by the score, records per bot, a mail with the result.
+- **The drill of the week**: every result goes into a **record book** (best time or score per map, the last runs); a **personal best gives +20 %** XP, the first run on a map +10 %. A result card shows the time against your old best.
+- **Drills by playing**: grade A opens the next drill at once, B and C collect points (3 points = a drill), no purchase needed. Buying stays as a shortcut at **a quarter of the price** (setting Drill prices: a quarter, half, as in the game).
+- **Three weekly goals** (free play minutes, Heatseeker wins, the drill's grade), 40 XP each, and a **streak** of days with training (+5 % a day from the second, at most +20 %).
+- Through the shared career: XP goes through `ctx.career.train` (new in the core), so the personal coach, condition and burnout count for free play and Heatseeker like for the game's drills; load through the condition; first wins and unlocked drills go into the career memory.
+- BakkesMod plugin: free play totals in `status.json`, commands `training` and `training-toast`.
+
 **Your own staff in a player career** *(released in v0.2.0-beta.29; the page checked in a UI preview with a copy of a real save; not played in the hub yet)*
 - New plugin **Staff (Spieler)** (player-staff 0.1.0), page **Career → Staff**: hire a **personal coach**, a **mental coach**, a **physio** and an **analyst**, each in three tiers. Three candidates per role, new every 28 days; wages a share of your own wage (setting Wages), one week's wage to sign and to let go, paid every 7 days from your wallet.
 - What they do, through the shared career so every feature sees it: the coach adds to your drills' XP (training), the mental coach lifts your head a little every day and takes part of every morale loss away, the physio lowers your load and builds your body every day and shortens your injuries and illness, the analyst mails a report before every series of your club (strength, their best player, your form) and makes you a little sharper on match days (not in ranked). Setting Effect: low, normal, high; all small next to your own play.

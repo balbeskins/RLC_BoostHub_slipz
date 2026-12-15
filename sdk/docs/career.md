@@ -12,6 +12,7 @@ use it; if your feature changes it, change it here, so every other feature sees 
 | pay or earn money | `ctx.career.money(amount, note)` |
 | tell the player something | `ctx.career.mail(...)`, `news(...)`, `post(...)`, or a window notification |
 | a player's fitness, mental health, load | `ctx.career.condition(p)` / `nudge(p, change, why)` |
+| training XP from a feature of your own (player career) | `ctx.career.train(xp, why)`: through every training modifier, then the game's `grantXp` |
 | what someone thinks of someone | `ctx.career.relation(a, b)` / `relate(a, b, delta, why)` |
 | remember something for later stories | `ctx.career.remember(...)` / `memory(...)` |
 | make players stronger or weaker | `ctx.career.modify("rating", ...)` |
