@@ -15,7 +15,7 @@ const tls = require("tls");
 const crypto = require("crypto");
 const { EventEmitter } = require("events");
 
-const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC11B65";
+const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const MAX_MESSAGE = 4 * 1024 * 1024;
 
 /** one frame: { fin, op, payload } -> bytes (mask: 4 bytes for a client, null for a server) */

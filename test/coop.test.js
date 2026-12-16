@@ -162,6 +162,11 @@ function fakeRelay() {
   );
 }
 
+test("WebSocket: the handshake constant gives RFC 6455's own example answer", () => {
+  const accept = crypto.createHash("sha1").update("dGhlIHNhbXBsZSBub25jZQ==" + WS.GUID).digest("base64");
+  assert.equal(accept, "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+});
+
 test("WebSocket client: open, a long text both ways, close", async () => {
   const relay = await fakeRelay();
   const s = WS.connect(relay.url);

@@ -16,7 +16,7 @@ const C = require("./crypto");
 const ws = require("./ws");
 
 /** public relays with a good record; settings can replace the list */
-const DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.nostr.band"];
+const DEFAULT_RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom", "wss://relay.snort.social", "wss://offchain.pub"];
 
 function serialize(e) {
   return JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content]);
