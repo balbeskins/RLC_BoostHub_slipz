@@ -307,9 +307,7 @@ module.exports = function activate(ctx) {
     if (v.career !== "player") return h("div", { class: "rk-page" }, seasonBar(v), h("p", { class: "rk-note" }, t(L("Als Manager hast du keinen eigenen Ranked-Account. Die Ranglisten und das Scouting stehen dir offen.", "As a manager you have no ranked account of your own. The leaderboards and scouting are open to you."))));
     if (!v.started) return startPage(v);
     if (v.pending) return h("div", { class: "rk-page" }, matchPanel(v));
-    // minimal, one screen: the season line, a notice only when something waits (party, invites, tiredness),
-    // the three modes. The numbers and the history are one click away (Verlauf)
-    return h("div", { class: "rk-page rk-play" }, topLine(v), notices(v), h("div", { class: "rk-modes" }, MODES.map((m) => modeCard(v, m))));
+    return rankedHome(v);
   }
 
   function startPage(v) {
@@ -412,43 +410,230 @@ module.exports = function activate(ctx) {
       : t(s.left === 1 ? L("endet morgen", "ends tomorrow") : L("endet in {n} Tagen", "ends in {n} days"), { n: s.left });
   const REWARD_HOW = L("Wie in Rocket League: 10 Siege in einem Rang (nach den Platzierungsspielen) bringen seine Belohnungsstufe. Am Saisonende bekommst du die erreichte Stufe.", "Like Rocket League: 10 wins at a rank (after the placement matches) earn its reward level. At the season end you get the level you reached.");
 
-  /** the season line: season and its end on the left; the season reward, the history and "invite a mate" right */
-  function topLine(v) {
-    const s = v.ranked;
-    const r = s && s.reward;
+  // ------------------------------------------------------------------ the ranked home (Play)
+  //
+  // One screen, like the menu of the real game: the head (Competitive · Ranked) with the mode switch, in the middle
+  // the chosen mode's emblem, rank, MMR and "Matchmaking starten" on a golden arc, left the season card, right the
+  // streak bonus and the season reward, at the bottom the bar for queueing with friends. The rest is in History.
+
+  let selMode = null; // the mode on show (1, 2, 3); null: the last one played, in a party 2v2
+  const pickMode = (v) => {
+    if (MODES.includes(selMode)) return selMode;
+    if (v.party) return 2;
+    const last = v.log && v.log[0] && Number(v.log[0].mode);
+    return MODES.includes(last) ? last : 2;
+  };
+  const nf = (n) => (n == null || !Number.isFinite(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString(t(L("de-DE", "en-US"))));
+  const initials = (name) =>
+    String(name || "?")
+      .replace(/[^\p{L}\p{N} ]/gu, " ")
+      .trim()
+      .split(/\s+/)
+      .map((w) => w[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "?";
+
+  function rankedHome(v) {
+    const mode = pickMode(v);
     return h(
       "div",
-      { class: "rk-top" },
-      s ? h("div", { class: "rk-top-s", title: s.end ? dateLabel(s.end) : undefined }, h("b", null, `${t(L("Saison", "Season"))} ${s.n}`), h("span", null, seasonEnds(s))) : h("div"),
-      h(
-        "div",
-        { class: "rk-top-r" },
-        r
-          ? h(
-              "span",
-              { class: "rk-top-reward", title: `${t(REWARD_HOW)}${r.next != null ? ` ${t(L("{w}/{of} Siege bis {next}.", "{w}/{of} wins to {next}."), { w: r.wins, of: r.of, next: levelName(r.next) })}` : ""}` },
-              emblem(r.tier != null ? r.tier : -1, 26),
-              h("span", null, r.tier != null ? levelName(r.tier) : t(L("Saison-Belohnung", "Season reward"))),
-              r.next != null ? h("span", { class: "rk-top-bar" }, h("i", { style: `width:${Math.round((100 * r.wins) / r.of)}%` })) : null,
-              r.next != null ? h("small", null, `${r.wins}/${r.of}`) : null
-            )
-          : null,
-        h("button", { class: "rlc-btn small", "data-focus-key": "ranked/history", onclick: () => showHistory(v) }, t(L("Verlauf", "History"))),
-        v.parties !== false && !v.party
-          ? h("button", { class: "rlc-btn small", "data-focus-key": "ranked/party/open", title: t(L("Teamkollegen, Profis, die dir auf Y folgen, und Ranked-Freunde. Zusammen spielen baut Chemie auf. {n} Einladungen übrig heute.", "Team-mates, pros who follow you on Y and ranked friends. Playing together builds chemistry. {n} invites left today."), { n: v.asks ? v.asks.left : 0 }), disabled: !(v.asks && v.asks.left > 0), onclick: () => openInvite(2) }, ctx.icon ? ctx.icon("users", 15) : null, t(L("Mate einladen", "Invite a mate")))
-          : null
-      )
+      { class: "rk-page rk-home" },
+      homeHead(v, mode),
+      h("div", { class: "rk-stage" }, seasonCard(v, mode), stageCenter(v, mode), bonusCard(v, mode)),
+      friendsBar(v),
+      v.scrims && v.scrims.on && (v.scrims.offers.length || v.scrims.next) ? scrimPanel(v) : null
     );
   }
 
-  /** only when something waits: the party, friends asking to play, tiredness, scrims */
-  function notices(v) {
-    const list = [];
-    if (v.warn) list.push(h("div", { class: ["rk-notice", "warn"] }, t(v.warn === "burnout" ? L("Burnout droht: mach eine Pause.", "Burnout ahead: take a break.") : L("Du bist müde: jedes weitere Spiel kostet mehr.", "You are tired: every further game costs more."))));
-    if (v.parties !== false && v.party) list.push(partyPanel(v));
-    else if (v.invites.length) list.push(invitesPanel(v));
-    if (v.scrims && v.scrims.on && (v.scrims.offers.length || v.scrims.next)) list.push(scrimPanel(v));
-    return list.length ? h("div", { class: "rk-notices" }, list) : null;
+  function homeHead(v, mode) {
+    return h(
+      "div",
+      { class: "rk-head" },
+      h(
+        "div",
+        { class: "rk-head-t" },
+        h("div", { class: "rk-head-k" }, "Competitive"),
+        h("h1", null, "Ranked"),
+        h("p", null, t(L("Tritt in kompetitiven Matches an und steigere deinen Rang.", "Compete in competitive matches and climb the ranks.")))
+      ),
+      h(
+        "div",
+        { class: "rk-switch", role: "tablist" },
+        MODES.map((m) =>
+          h(
+            "button",
+            {
+              class: ["rk-switch-b", m === mode ? "on" : ""],
+              role: "tab",
+              "aria-selected": String(m === mode),
+              "data-focus-key": `ranked/mode/${m}`,
+              title: t(MODE_NAME[m]),
+              onclick: () => {
+                selMode = m;
+                drawPlay();
+              },
+            },
+            MODE[m]
+          )
+        )
+      ),
+      h("div", { class: "rk-head-r" }, h("button", { class: "rk-ghost", "data-focus-key": "ranked/history", onclick: () => showHistory(v) }, ctx.icon ? ctx.icon("chart", 15) : null, t(L("Verlauf", "History"))))
+    );
+  }
+
+  /** a row of a side card: label left, value right */
+  const kv = (label, value, cls) => h("div", { class: "rk-kv" }, h("span", null, label), h("b", { class: cls || "" }, value));
+
+  function seasonCard(v, mode) {
+    const s = v.ranked;
+    const m = v.modes[mode] || {};
+    const placed = m.placement && m.placement.done;
+    const rows = [];
+    if (m.mmr == null) rows.push(kv(t(L("Bilanz", "Record")), "–"), kv(t(L("Platzierung", "Placement")), `0 / ${(m.placement && m.placement.of) || v.placements || 10}`));
+    else {
+      rows.push(kv(t(L("Bilanz", "Record")), `${m.w} – ${m.l}`));
+      if (!placed) rows.push(kv(t(L("Platzierung", "Placement")), `${m.placement.played} / ${m.placement.of}`));
+      rows.push(
+        m.streak < 0
+          ? kv(t(L("Niederlagen in Folge", "Losses in a row")), String(-m.streak), "down")
+          : kv(t(L("Siege in Folge", "Wins in a row")), String(m.streak > 0 ? m.streak : 0), m.streak > 0 ? "up" : "")
+      );
+      if (placed) rows.push(kv(t(L("Bestwert", "Peak")), nf(m.peak)));
+      if (placed && m.pos) rows.push(kv(t(L("Weltweit", "Worldwide")), `#${nf(m.pos)}${m.regionPos ? ` · #${nf(m.regionPos)} ${REGION[m.region] || ""}` : ""}`));
+    }
+    return h(
+      "div",
+      { class: "rk-side" },
+      h(
+        "div",
+        { class: "rk-side-h" },
+        ctx.icon ? ctx.icon("chart", 18) : null,
+        h("b", null, s ? `${t(L("Saison", "Season"))} ${s.n}` : t(L("Saison", "Season"))),
+        s ? h("small", { title: s.end ? dateLabel(s.end) : undefined }, seasonEnds(s)) : null
+      ),
+      rows
+    );
+  }
+
+  function bonusCard(v, mode) {
+    const m = v.modes[mode] || {};
+    const r = v.ranked && v.ranked.reward;
+    const pct = r && r.next != null ? Math.round((100 * r.wins) / r.of) : 100;
+    return h(
+      "div",
+      { class: "rk-side", title: t(BONUS_HOW) },
+      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("star", 18) : null, h("b", null, t(L("Serien-Bonus", "Streak bonus")))),
+      m.bonus ? kv(t(L("Nächster Sieg", "Next win")), `+${m.bonus} MMR`, "gold") : kv(t(L("Nächster Sieg", "Next win")), t(L("ab 3 Siegen in Folge", "from 3 wins in a row")), "faint"),
+      r
+        ? h(
+            "div",
+            { class: "rk-side-reward", title: t(REWARD_HOW) },
+            h("div", { class: "rk-prog" }, h("i", { style: `width:${pct}%` })),
+            kv(
+              r.tier != null ? t(L("Saison-Belohnung · {lvl}", "Season reward · {lvl}"), { lvl: levelName(r.tier) }) : t(L("Saison-Belohnung", "Season reward")),
+              r.next != null ? `${r.wins} / ${r.of}` : t(L("Max", "Max"))
+            ),
+            r.next != null ? h("small", null, t(L("Siege bis {next}", "Wins to {next}"), { next: levelName(r.next) })) : null
+          )
+        : null
+    );
+  }
+
+  function stageCenter(v, mode) {
+    const m = v.modes[mode] || {};
+    const placed = m.placement && m.placement.done;
+    const tier = placed ? m.tier : -1;
+    const rl = (v.rl && v.rl[mode]) || { ok: false, why: "game" };
+    const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
+    // in a party 1v1 is closed (like the game: a party queues the team modes)
+    const solo = !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
+    const why = solo ? errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : !rl.ok ? errText(rl.why) : null;
+    return h(
+      "div",
+      { class: "rk-center" },
+      h("div", { class: "rk-arc", "aria-hidden": "true" }),
+      h("div", { class: "rk-center-e" }, emblem(tier, 190)),
+      h("div", { class: "rk-center-r" }, placed ? rankLabel(m.tier, m.div) : m.mmr == null ? t(L("Noch nicht gespielt", "Not played yet")) : t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: m.placement.played, b: m.placement.of })),
+      placed
+        ? h("div", { class: "rk-center-m" }, h("b", null, nf(m.mmr)), " MMR")
+        : m.mmr != null
+        ? h("div", { class: "rk-pips" }, [...Array(m.placement.of).keys()].map((i) => h("i", { class: i < m.placement.played ? "on" : "" })))
+        : h("div", { class: "rk-center-m" }, t(L("10 Platzierungsspiele bis zu deinem Rang", "10 placement matches to your rank"))),
+      // how you play is chosen here, before the search (like the game: the button starts the search): in Rocket
+      // League; the quick sim is the quiet link under it, with its daily cap
+      h(
+        "button",
+        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: !rl.ok || solo, onclick: () => queue(mode, null, "rl") },
+        ctx.icon ? ctx.icon(v.party && !solo ? "users" : "play", 18) : null,
+        v.party && !solo ? t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name }) : t(L("Matchmaking starten", "Start matchmaking"))
+      ),
+      h("button", { class: "rk-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
+      why ? h("small", { class: "rk-why" }, why) : null,
+      v.warn ? h("small", { class: "rk-why warn" }, t(v.warn === "burnout" ? L("Burnout droht: mach eine Pause.", "Burnout ahead: take a break.") : L("Du bist müde: jedes weitere Spiel kostet mehr.", "You are tired: every further game costs more."))) : null
+    );
+  }
+
+  /** the bar at the bottom: queue with friends (the party, friends asking to play, invite, leave) */
+  function friendsBar(v) {
+    const p = v.parties !== false ? v.party : null;
+    const canAsk = !!(v.asks && v.asks.left > 0);
+    const avatar = (name, extra) => h("span", { class: ["rk-av", extra && extra.cls], title: extra && extra.title }, initials(name));
+    const invite = v.invites.length && !(p && p.size >= 3) ? v.invites[0] : null;
+    let sub;
+    if (p) sub = [p.g ? t(L("heute {w}-{l}", "today {w}-{l}"), { w: p.w, l: p.l }) : t(L("noch kein Spiel", "no game yet")), ...p.mates.map((m) => t(L("{name}: Chemie {n}", "{name}: chemistry {n}"), { name: m.name, n: `${m.chem > 0 ? "+" : ""}${Math.round(m.chem || 0)}` })), t(L("Die Party endet mit dem Tag.", "The party ends with the day."))].join(" · ");
+    else if (invite) sub = t(invite.why === "again" ? L("{name} fragt auf Y: heute wieder {m}?", "{name} asks on Y: {m} again today?") : L("{name} fragt auf Y, ob du {m} spielst.", "{name} asks on Y if you want to play {m}."), { name: invite.name, m: MODE[invite.mode || 2] });
+    else sub = `${t(L("Lade deine Freunde ein oder erstelle eine Gruppe.", "Invite your friends or create a group."))}${v.asks ? ` ${t(L("{n} Einladungen übrig heute.", "{n} invites left today."), { n: v.asks.left })}` : ""}`;
+    return h(
+      "div",
+      { class: ["rk-friends", p ? "on" : ""] },
+      h("span", { class: "rk-friends-i" }, ctx.icon ? ctx.icon("users", 26) : null),
+      h("div", { class: "rk-friends-t" }, h("b", null, p ? (p.size >= 3 ? t(L("Party zu dritt", "Party of three")) : t(L("Party mit {name}", "Party with {name}"), { name: p.name })) : t(L("Mit Freunden queuen", "Queue with friends"))), h("small", null, sub)),
+      h(
+        "div",
+        { class: "rk-friends-r" },
+        v.parties === false
+          ? null
+          : !p || p.size < 3
+          ? h("button", { class: "rk-round", "data-focus-key": p ? "ranked/party/third" : "ranked/party/add", title: t(p ? L("Dritten einladen", "Invite a third") : L("Mate einladen", "Invite a mate")), disabled: !canAsk, onclick: () => openInvite(p ? 3 : 2) }, "+")
+          : null,
+        p ? p.mates.map((m) => avatar(m.name, { cls: "in", title: `${m.name} · ${chemLabel(m.chem)}` })) : null,
+        invite
+          ? h(
+              "button",
+              {
+                class: "rk-av ask",
+                "data-focus-key": `ranked/invite/${invite.pid}`,
+                title: t(L("{name}: zusammen spielen", "{name}: play together"), { name: invite.name }),
+                onclick: async () => {
+                  const a = await call("partyInvite", { pid: invite.pid, mode: invite.mode || 2 });
+                  if (a && a.yes) ctx.ui.toast(t(L("Du bist mit {name} in einer Party.", "You are in a party with {name}."), { name: a.name }));
+                  refresh();
+                },
+              },
+              initials(invite.name)
+            )
+          : null,
+        v.parties === false ? null : h("span", { class: "rk-friends-sep" }),
+        v.parties === false
+          ? null
+          : p
+          ? h(
+              "button",
+              {
+                class: "rk-ghost big",
+                "data-focus-key": "ranked/party/leave",
+                onclick: async () => {
+                  const r = await call("partyLeave");
+                  if (r) refresh();
+                },
+              },
+              ctx.icon ? ctx.icon("exit", 17) : null,
+              t(L("Party verlassen", "Leave the party"))
+            )
+          : h("button", { class: "rk-ghost big", "data-focus-key": "ranked/party/open", disabled: !canAsk, onclick: () => openInvite(2) }, ctx.icon ? ctx.icon("users", 17) : null, t(L("Gruppe erstellen", "Create a group")))
+      )
+    );
   }
 
   /** everything that is not needed to play: the day, every mode's numbers, the recent games, the seasons */
@@ -492,33 +677,6 @@ module.exports = function activate(ctx) {
     });
   }
 
-  function invitesPanel(v, inline) {
-    return h(
-      inline ? "span" : "div",
-      { class: inline ? "rk-invites inline" : "rlc-card rk-invites" },
-      v.invites.map((x) =>
-        h(
-          "div",
-          { class: "rk-inv" },
-          h("span", null, ctx.icon ? ctx.icon("users", 16) : null, t(x.why === "again" ? L("{name} fragt auf Y: heute wieder {m}?", "{name} asks on Y: {m} again today?") : L("{name} fragt auf Y, ob du {m} spielst.", "{name} asks on Y if you want to play {m}."), { name: x.name, m: MODE[x.mode || 2] })),
-          h(
-            "button",
-            {
-              class: "rlc-btn small gold",
-              "data-focus-key": `ranked/invite/${x.pid}`,
-              onclick: async () => {
-                const a = await call("partyInvite", { pid: x.pid, mode: x.mode || 2 });
-                if (a && a.yes) ctx.ui.toast(t(L("Du bist mit {name} in einer Party.", "You are in a party with {name}."), { name: a.name }));
-                refresh();
-              },
-            },
-            t(L("Zusammen spielen", "Play together"))
-          )
-        )
-      )
-    );
-  }
-
   // ------------------------------------------------------------------ party: queue with a mate
 
   const PARTY_WHY = {
@@ -551,77 +709,6 @@ module.exports = function activate(ctx) {
     const x = Math.round(Number(c) || 0);
     return h("span", { class: ["rlc-chip", "rk-chem", x >= 20 ? "good" : x <= -20 ? "bad" : ""] }, t(L("Chemie {n} · {w}", "Chemistry {n} · {w}"), { n: x > 0 ? `+${x}` : String(x), w: chemLabel(x) }));
   };
-
-  function partyPanel(v) {
-    const p = v.party;
-    if (!p) {
-      return h(
-        "div",
-        { class: "rlc-card rk-party" },
-        h("div", { class: "rk-party-t" }, h("b", null, ctx.icon ? ctx.icon("users", 16) : null, t(L("Mit einem Mate queuen", "Queue with a mate"))), h("small", { class: "rk-faint" }, t(L("Teamkollegen, Profis, die dir auf Y folgen, und Ranked-Freunde. Zusammen spielen baut Chemie auf.", "Team-mates, pros who follow you on Y and ranked friends. Playing together builds chemistry.")))),
-        h("button", { class: "rlc-btn small gold", "data-focus-key": "ranked/party/open", disabled: !(v.asks && v.asks.left > 0), onclick: () => openInvite(2) }, t(L("Mate einladen", "Invite a mate"))),
-        v.asks ? h("small", { class: "rk-faint" }, t(L("{n} Einladungen übrig heute", "{n} invites left today"), { n: v.asks.left })) : null
-      );
-    }
-    // one slim row: who is in the party, chemistry, today's record, the search MMR; the explanations are tooltips
-    const mate = (m) => {
-      const d = Math.round((m.chem || 0) - (m.chem0 || 0));
-      return h(
-        "span",
-        { class: "rk-party-m", title: [m.org || t(L("Free Agent", "Free agent")), m.club ? t(L("dein Teamkollege", "your team-mate")) : null, m.g ? `${m.w}-${m.l}` : null].filter(Boolean).join(" · ") },
-        p.mates.length > 1 ? h("b", null, m.name) : null,
-        chemChip(m.chem),
-        d ? h("span", { class: d > 0 ? "up" : "down" }, `${d > 0 ? "▲" : "▼"} ${Math.abs(d)}`) : null,
-        m.tilt ? h("span", { class: "rlc-chip warn" }, t(L("tilted", "tilted"))) : null,
-        p.mates.length > 1
-          ? h(
-              "button",
-              {
-                class: "rlc-btn small rk-party-x",
-                "data-focus-key": `ranked/party/off/${m.id}`,
-                title: t(L("Rausnehmen", "Send off")),
-                onclick: async () => {
-                  const r = await call("partyLeave", { pid: m.id });
-                  if (r) refresh();
-                },
-              },
-              "✕"
-            )
-          : null
-      );
-    };
-    const searchAt = Object.entries(p.mmr || {}).map(([m, x]) => t(L("{m}: ihr sucht mit {n} MMR (du {me})", "{m}: you search at {n} MMR (you {me})"), { m: MODE[m], n: fmt(x.party), me: fmt(x.me) }));
-    const how = [
-      p.size >= 3 ? t(L("Zu dritt spielt ihr 3v3. Die Party endet mit dem Tag.", "As a three you play 3v3. The party ends with the day.")) : t(L("2v2, oder 3v3 mit einem Dritten aus der Queue. Die Party endet mit dem Tag.", "2v2, or 3v3 with a third from the queue. The party ends with the day.")),
-      t(L("Wie in Rocket League sucht eine Party mit einem MMR, das zum stärksten Spieler hin gewichtet ist: Ihr trefft Teams auf seinem Niveau.", "As in Rocket League, a party searches with an MMR weighted towards its strongest player: you meet teams at his level.")),
-    ].join(" ");
-    return h(
-      "div",
-      { class: "rlc-card rk-party on", title: how },
-      h("span", { class: "rk-party-t" }, ctx.icon ? ctx.icon("users", 16) : null, h("b", null, p.size >= 3 ? t(L("Party zu dritt", "Party of three")) : t(L("Party mit {name}", "Party with {name}"), { name: p.name })), h("small", { class: "rk-faint" }, p.g ? t(L("heute {w}-{l}", "today {w}-{l}"), { w: p.w, l: p.l }) : t(L("noch kein Spiel", "no game yet")))),
-      h("span", { class: "rk-party-ms" }, p.mates.map(mate)),
-      searchAt.length ? h("small", { class: "rk-faint rk-party-mmr" }, searchAt.join(" · ")) : null,
-      // friends asking to play: in the same row (a party of three has no room for more)
-      p.size < 3 && v.invites.length ? invitesPanel(v, true) : null,
-      h(
-        "span",
-        { class: "rk-actions" },
-        p.size < 3 ? h("button", { class: "rlc-btn small gold", "data-focus-key": "ranked/party/third", disabled: !(v.asks && v.asks.left > 0), onclick: () => openInvite(3) }, t(L("Dritten einladen", "Invite a third"))) : null,
-        h(
-          "button",
-          {
-            class: "rlc-btn small",
-            "data-focus-key": "ranked/party/leave",
-            onclick: async () => {
-              const r = await call("partyLeave");
-              if (r) refresh();
-            },
-          },
-          t(L("Party verlassen", "Leave the party"))
-        )
-      )
-    );
-  }
 
   // ------------------------------------------------------------------ scrims
 
@@ -781,41 +868,6 @@ module.exports = function activate(ctx) {
         h("small", { class: "rk-faint" }, t(L("{n} Einladungen übrig heute. Wer absagt, fragst du morgen wieder.", "{n} invites left today. Who says no, you ask again tomorrow."), { n: r.asks ? r.asks.left : 0 }))
       ),
       parts.length ? parts : h("p", { class: "rk-note" }, t(L("Noch niemand. Spiel mit Profis im Ranked, bau dir Follower auf Y auf oder spiel mit deinem Team: dann kannst du sie einladen.", "Nobody yet. Play ranked with pros, grow your followers on Y or play with your team: then you can invite them.")))
-    );
-  }
-
-  function modeCard(v, mode) {
-    const m = v.modes[mode] || {};
-    const placed = m.placement && m.placement.done;
-    const tier = placed ? m.tier : -1;
-    const toNext = placed && m.next != null && m.lo != null ? Math.max(0, Math.min(1, (m.mmr - m.lo) / Math.max(1, m.next - m.lo))) : 0;
-    const rl = (v.rl && v.rl[mode]) || { ok: false, why: "game" };
-    const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
-    // in a party 1v1 is closed (like the game: a party queues the team modes)
-    const solo = !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
-    // the mode's picture (subject in the middle and right) under a dark veil: the emblem and the text stay readable
-    const bg = artBg(`ranked/mode-${MODE[mode]}.jpg`, "radial-gradient(ellipse 70% 60% at 50% 32%, rgba(10,12,16,.35), rgba(10,12,16,.7) 70%), linear-gradient(180deg, rgba(10,12,16,.25) 0%, rgba(10,12,16,.72) 48%, rgba(10,12,16,.94) 100%)");
-    return h(
-      "div",
-      { class: ["rlc-card", "rk-mode", bg ? "art" : ""], style: bg || undefined },
-      h("div", { class: "rk-mode-h" }, h("b", null, MODE[mode]), h("small", null, t(MODE_NAME[mode]))),
-      h("div", { class: "rk-mode-e" }, emblem(tier, 150)),
-      h("div", { class: "rk-mode-r" }, placed ? rankLabel(m.tier, m.div) : m.mmr == null ? t(L("Noch nicht gespielt", "Not played yet")) : t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: m.placement.played, b: m.placement.of })),
-      placed
-        ? h("div", { class: "rk-mode-mmr" }, `${fmt(m.mmr)} MMR`, m.streak >= 2 ? h("span", { class: "up" }, ` · ${many(m.streak, L("{n} Sieg in Folge", "{n} win in a row"), L("{n} Siege in Folge", "{n} wins in a row"))}`) : null)
-        : m.mmr != null
-        ? h("div", { class: "rk-pips" }, [...Array(m.placement.of).keys()].map((i) => h("i", { class: i < m.placement.played ? "on" : "" })))
-        : h("div", { class: "rk-mode-mmr" }, "\u00a0"),
-      m.bonus ? h("div", { class: "rk-mode-bonus" }, bonusChip(m.bonus, L("Nächster Sieg: +{n} MMR Serien-Bonus", "Next win: +{n} MMR streak bonus"))) : null,
-      // how you play is chosen here, before the search (like the game: the queue button starts the search):
-      // "Suchen" plays it in Rocket League; the quick sim is the quiet choice below, with its daily cap
-      h(
-        "div",
-        { class: "rk-mode-go" },
-        h("button", { class: "rlc-btn gold", "data-focus-key": `ranked/queue/${mode}`, disabled: !rl.ok || solo, onclick: () => queue(mode, null, "rl") }, ctx.icon ? ctx.icon(v.party && !solo ? "users" : "play", 16) : null, v.party && !solo ? t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name }) : t(L("Suchen", "Queue"))),
-        h("button", { class: "rk-mode-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
-        solo ? h("small", { class: "rk-mode-why", title: errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") }, errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2")) : !rl.ok ? h("small", { class: "rk-mode-why", title: errText(rl.why) }, errText(rl.why)) : null
-      )
     );
   }
 
@@ -2098,6 +2150,8 @@ module.exports = function activate(ctx) {
     visible: () => isPlayer(),
     render(el) {
       playHost = el;
+      // the play page draws its own head (Competitive · Ranked and the mode switch): the shell's title steps aside
+      if (el.parentElement && el.parentElement.classList) el.parentElement.classList.add("rk-own-head");
       drawPlay();
       loadPlay();
       return () => {
@@ -2300,48 +2354,76 @@ module.exports = function activate(ctx) {
 const CSS = `
 /* full width and left-aligned, like every page of the shell */
 .rk-page { display: grid; gap: 22px; padding: 18px 0 32px; width: 100%; margin: 0; box-sizing: border-box; }
-/* the play page: minimal, one screen */
-.rk-page.rk-play { gap: 18px; padding: 0 0 8px; }
-.rk-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.rk-top-s { display: flex; align-items: baseline; gap: 12px; }
-.rk-top-s b { font-size: 18px; font-weight: 750; }
-.rk-top-s span { color: var(--rlc-text-faint); font-size: 14px; }
-.rk-top-r { display: flex; align-items: center; gap: 10px; }
-.rk-top-reward { display: inline-flex; align-items: center; gap: 8px; margin-right: 8px; color: var(--rlc-text-dim); font-size: 13.5px; }
-.rk-top-reward small { color: var(--rlc-text-faint); font-family: var(--rlc-font-num); }
-.rk-top-bar { display: inline-block; width: 64px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
-.rk-top-bar i { display: block; height: 100%; background: var(--rlc-gold, #f3cf6b); }
-.rk-top-r .rlc-btn { display: inline-flex; gap: 6px; align-items: center; }
-.rk-notices { display: grid; gap: 8px; }
-.rk-notice { padding: 9px 16px; border-radius: 12px; font-size: 13.5px; background: rgba(255,255,255,.03); border: 1px solid var(--rlc-line); }
-.rk-notice.warn { color: var(--rlc-warn, #e6a23c); border-color: rgba(230,162,60,.35); }
-.rk-play .rk-modes { gap: 18px; }
-.rk-play .rk-mode { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px 22px 24px; min-height: clamp(340px, 46vh, 520px); border-radius: 20px; }
-.rk-play .rk-mode-h { gap: 8px; }
-.rk-play .rk-mode-h b { font-size: 24px; }
-.rk-play .rk-mode-h small { font-size: 13px; }
-.rk-play .rk-mode-e { margin: auto 0 4px; }
-.rk-play .rk-mode-e .rk-emb-img { width: clamp(96px, 15vh, 150px); height: clamp(96px, 15vh, 150px); }
-.rk-play .rk-mode-r { font-size: 20px; }
-.rk-mode-mmr { color: var(--rlc-text-dim); font-size: 14px; font-family: var(--rlc-font-num); min-height: 18px; }
-.rk-play .rk-pips { min-height: 18px; align-items: center; }
-.rk-play .rk-mode-go { margin-top: auto; padding-top: 10px; display: grid; gap: 6px; justify-items: center; width: 100%; }
-.rk-play .rk-mode-go .rlc-btn.gold { min-height: 46px; min-width: 190px; justify-content: center; font-size: 16px; display: inline-flex; gap: 8px; align-items: center; }
-.rk-play .rk-mode-sim { background: none; border: 0; color: var(--rlc-text-faint); font: inherit; font-size: 12.5px; cursor: pointer; padding: 4px 8px; border-radius: 8px; }
-.rk-play .rk-mode-sim:hover:not(:disabled), .rk-play .rk-mode-sim:focus-visible { color: var(--rlc-text); background: rgba(255,255,255,.05); }
-.rk-play .rk-mode-sim:disabled { opacity: .45; cursor: default; }
-.rk-play .rk-mode-why { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rk-play .rk-party { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 9px 16px; border-radius: 12px; }
-.rk-play .rk-party-t { display: inline-flex; gap: 8px; align-items: center; flex: 0 0 auto; }
-.rk-play .rk-party-t b { font-size: 14.5px; }
-.rk-play .rk-party-ms { display: inline-flex; flex-wrap: wrap; gap: 6px 18px; flex: 0 1 auto; }
-.rk-play .rk-party-m { display: inline-flex; gap: 8px; align-items: center; }
-.rk-play .rk-party-x { padding: 2px 8px; min-height: 0; }
-.rk-play .rk-party-mmr { display: none; }
-.rk-play .rk-party .rk-actions { margin-left: auto; }
-.rk-play .rk-invites { padding: 9px 16px; display: grid; gap: 6px; border-radius: 12px; }
-.rk-play .rk-invites.inline { padding: 0 0 0 18px; border-left: 1px solid var(--rlc-line); display: inline-flex; flex-wrap: wrap; gap: 6px 14px; }
-.rk-play .rk-invites.inline .rk-inv { gap: 10px; font-size: 13px; }
+/* the ranked home (Play): the shell's title steps aside, ours is drawn instead */
+.rk-own-head > .rlc-page-title, .rk-own-head > .rlc-page-sub { display: none; }
+.rk-page.rk-home { gap: clamp(14px, 2.6vh, 30px); padding: clamp(4px, 1.2vh, 16px) 0 8px; }
+.rk-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; }
+.rk-head-k { color: var(--rlc-gold, #e5b453); font-size: 13px; font-weight: 650; letter-spacing: .28em; text-transform: uppercase; }
+.rk-head h1 { margin: 4px 0 6px; font-size: clamp(40px, 5.4vh, 58px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
+.rk-head p { margin: 0; color: var(--rlc-text-dim); font-size: 15px; text-shadow: 0 1px 10px rgba(0,0,0,.7); }
+.rk-head-r { justify-self: end; align-self: start; }
+.rk-switch { display: inline-flex; gap: 4px; padding: 5px; border-radius: 999px; background: rgba(12,14,20,.72); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(6px); }
+.rk-switch-b { min-width: 124px; height: 52px; border: 0; border-radius: 999px; background: transparent; color: var(--rlc-text); font: inherit; font-size: 20px; font-weight: 650; cursor: pointer; transition: background .15s, color .15s; }
+.rk-switch-b:hover, .rk-switch-b:focus-visible { background: rgba(255,255,255,.06); }
+.rk-switch-b.on { background: linear-gradient(180deg, #f0c768, #d9a943); color: #17130a; box-shadow: 0 6px 22px rgba(229,180,83,.28); }
+.rk-ghost { display: inline-flex; gap: 8px; align-items: center; padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(12,14,20,.55); color: var(--rlc-text); font: inherit; font-size: 14px; cursor: pointer; }
+.rk-ghost:hover:not(:disabled), .rk-ghost:focus-visible { border-color: rgba(255,255,255,.3); background: rgba(255,255,255,.06); }
+.rk-ghost:disabled { opacity: .45; cursor: default; }
+.rk-ghost.big { padding: 14px 30px; font-size: 16px; }
+.rk-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 1.15fr) minmax(0, 1fr); align-items: center; gap: 28px; position: relative; }
+.rk-side { display: grid; gap: 0; padding: 22px 30px 16px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); max-width: 430px; width: 100%; box-sizing: border-box; }
+.rk-stage > .rk-side:first-child { justify-self: start; }
+.rk-stage > .rk-side:last-child { justify-self: end; }
+.rk-side-h { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.rk-side-h b { font-size: 19px; }
+.rk-side-h small { margin-left: auto; color: var(--rlc-text-faint); font-size: 13px; }
+.rk-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 16px; color: var(--rlc-text-dim); }
+.rk-side > .rk-kv:last-child, .rk-side-reward .rk-kv { border-bottom: 0; }
+.rk-kv b { color: var(--rlc-text); font-size: 18px; font-family: var(--rlc-font-num); font-weight: 700; white-space: nowrap; }
+.rk-kv b.up { color: var(--rlc-ok, #59c27a); }
+.rk-kv b.down { color: var(--rlc-bad, #e8665f); }
+.rk-kv b.gold { color: var(--rlc-gold, #e5b453); }
+.rk-kv b.faint { color: var(--rlc-text-faint); font-size: 13.5px; font-family: inherit; font-weight: 500; }
+.rk-side-reward { display: grid; gap: 0; padding-top: 14px; }
+.rk-side-reward small { color: var(--rlc-text-faint); font-size: 12.5px; margin-top: -6px; }
+.rk-prog { height: 10px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+.rk-prog i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #d9a943, #f3cf6b); }
+.rk-center { position: relative; display: grid; justify-items: center; gap: 10px; text-align: center; padding-top: 6px; }
+.rk-arc { position: absolute; left: 50%; top: -14px; width: min(1180px, 66vw); height: 300px; transform: translateX(-50%); border-radius: 50%; border-top: 2px solid rgba(240,199,104,.75); box-shadow: 0 -10px 30px -12px rgba(240,199,104,.55); -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent); pointer-events: none; z-index: -1; }
+.rk-center::before { content: ""; position: absolute; left: 50%; top: 40px; width: 420px; height: 220px; transform: translateX(-50%); background: radial-gradient(ellipse at center, rgba(240,199,104,.16), transparent 65%); pointer-events: none; z-index: -1; }
+.rk-center-e { line-height: 0; filter: drop-shadow(0 14px 30px rgba(0,0,0,.5)); }
+.rk-center-e .rk-emb-img { width: clamp(130px, 17vh, 190px); height: clamp(130px, 17vh, 190px); }
+.rk-center-r { font-size: clamp(28px, 3.6vh, 38px); font-weight: 800; letter-spacing: -.01em; }
+.rk-center-m { color: var(--rlc-text-dim); font-size: 22px; }
+.rk-center-m b { color: var(--rlc-text); font-size: 26px; font-family: var(--rlc-font-num); }
+.rk-center .rk-pips { margin: 8px 0 6px; }
+.rk-center .rk-pips i { width: 12px; height: 12px; }
+.rk-center > .rk-go { margin-top: 14px; display: inline-flex; flex-direction: row; gap: 12px; align-items: center; justify-content: center; min-width: 420px; height: 66px; border: 0; border-radius: 16px; background: linear-gradient(180deg, #f3cd72, #d9a943); color: #17130a; font: inherit; font-size: 21px; font-weight: 750; cursor: pointer; box-shadow: 0 10px 34px rgba(229,180,83,.3), inset 0 1px 0 rgba(255,255,255,.4); transition: transform .12s, box-shadow .12s; }
+.rk-go:hover:not(:disabled), .rk-go:focus-visible { transform: translateY(-1px); box-shadow: 0 14px 40px rgba(229,180,83,.42), inset 0 1px 0 rgba(255,255,255,.4); }
+.rk-go:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.rk-sim { background: none; border: 0; color: var(--rlc-text-faint); font: inherit; font-size: 13.5px; cursor: pointer; padding: 4px 10px; border-radius: 8px; }
+.rk-sim:hover:not(:disabled), .rk-sim:focus-visible { color: var(--rlc-text); background: rgba(255,255,255,.05); }
+.rk-sim:disabled { opacity: .45; cursor: default; }
+.rk-why { color: var(--rlc-text-faint); font-size: 13px; max-width: 460px; }
+.rk-why.warn { color: var(--rlc-warn, #e6a23c); }
+.rk-friends { display: flex; align-items: center; gap: 22px; padding: 18px 30px; border-radius: 24px; background: linear-gradient(180deg, rgba(22,25,33,.82), rgba(14,16,22,.82)); border: 1px solid rgba(255,255,255,.08); }
+.rk-friends.on { border-color: rgba(240,199,104,.35); }
+.rk-friends-i { line-height: 0; color: var(--rlc-text); opacity: .9; }
+.rk-friends-t { display: grid; gap: 3px; min-width: 0; }
+.rk-friends-t b { font-size: 18px; }
+.rk-friends-t small { color: var(--rlc-text-dim); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-friends-r { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: 0 0 auto; }
+.rk-round, .rk-av { display: inline-grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; box-sizing: border-box; font: inherit; }
+.rk-round { border: 1px solid rgba(255,255,255,.2); background: transparent; color: var(--rlc-text); font-size: 26px; font-weight: 300; cursor: pointer; }
+.rk-round:hover:not(:disabled), .rk-round:focus-visible { border-color: rgba(255,255,255,.4); background: rgba(255,255,255,.06); }
+.rk-round:disabled { opacity: .4; cursor: default; }
+.rk-av { background: linear-gradient(160deg, #2b3242, #171b24); border: 2px solid rgba(255,255,255,.12); color: var(--rlc-text); font-size: 16px; font-weight: 750; letter-spacing: .02em; }
+.rk-av.in { border-color: rgba(89,194,122,.75); }
+button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gold, #e5b453); cursor: pointer; animation: rk-ask 1.8s ease-in-out infinite; }
+@keyframes rk-ask { 50% { box-shadow: 0 0 0 6px rgba(240,199,104,.12); } }
+.rk-friends-sep { width: 1px; height: 46px; background: rgba(255,255,255,.12); margin: 0 6px; }
+@media (max-width: 1300px) { .rk-stage { grid-template-columns: 1fr 1fr; } .rk-center { grid-column: 1 / -1; order: -1; } .rk-go { min-width: 320px; } .rk-head { grid-template-columns: 1fr auto; } .rk-head-r { display: none; } }
+@media (prefers-reduced-motion: reduce) { button.rk-av.ask { animation: none; } }
 /* the history panel */
 .rk-hy { display: grid; gap: 16px; min-width: 0; }
 .rk-hy-day { color: var(--rlc-text-dim); font-size: 13.5px; }

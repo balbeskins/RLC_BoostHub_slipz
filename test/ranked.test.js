@@ -1062,16 +1062,19 @@ test("ranked: the window is like real ranked: how before the search, out only wh
     require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
     await wait(1300); // the window's first look (resume): nothing queued, nothing opens
     assert.equal(win.overlays.length, 0);
-    // the play page: every mode card has "Suchen" (Rocket League) and the smaller "Simulieren", nothing else
+    // the play page: the mode switch, and for the chosen mode "Matchmaking starten" (Rocket League) and the quiet "Simulieren"
     const host = win.mk("div");
     win.tabs.find((d) => d.id === "ranked.play").render(host);
     await wait(60);
-    const page = win.buttons(host).map((b) => b.attrs["data-focus-key"]);
-    for (const m of [1, 2, 3]) assert.ok(page.includes(`ranked/queue/${m}`) && page.includes(`ranked/sim/${m}`), page.join());
+    for (const m of [1, 2, 3]) {
+      await win.click(host, `ranked/mode/${m}`);
+      const page = win.buttons(host).map((b) => b.attrs["data-focus-key"]);
+      assert.ok(page.includes(`ranked/queue/${m}`) && page.includes(`ranked/sim/${m}`), page.join());
+    }
+    assert.match(win.textOf(host), /Start matchmaking/);
     assert.match(win.textOf(host), /Simulate \(5 left\)/);
-    // our pictures: the mode cards on their backgrounds, the emblems are Rocket League's own (ranks/rl/; unplaced: unranked)
+    // the emblems are Rocket League's own (ranks/rl/; unplaced: unranked)
     const pics = win.pics(host);
-    for (const m of ["1v1", "2v2", "3v3"]) assert.ok(pics.includes(`ranked/mode-${m}.jpg`), pics);
     assert.ok(pics.includes("ranks/rl/unranked.png"), "the unplaced emblem, Rocket League's own by default");
     assert.ok(!/<svg[^>]*viewBox="0 0 64 64"/.test(win.find(host, (n) => n.innerHTML).map((n) => n.innerHTML).join("")), "no drawn crest when the pictures are there");
     // searching: the clock and "cancel search" only; back (Esc, Circle) leaves the queue
@@ -1918,7 +1921,7 @@ test("ranked: the window: invite a mate from the list, the party card, the queue
     const host = win.mk("div");
     win.tabs.find((d) => d.id === "ranked.play").render(host);
     await wait(80);
-    assert.match(win.textOf(host), /Invite a mate/);
+    assert.match(win.textOf(host), /Create a group/);
     await win.click(host, "ranked/party/open");
     await wait(20);
     const text = win.text();
@@ -1940,6 +1943,7 @@ test("ranked: the window: invite a mate from the list, the party card, the queue
     assert.match(page, /Party with /);
     assert.match(page, /Leave the party/);
     assert.match(page, /Queue with /);
+    await win.click(host, "ranked/mode/1");
     const b1 = win.buttons(host).find((b) => b.attrs["data-focus-key"] === "ranked/queue/1");
     assert.ok(b1.attrs.disabled, "1v1 is closed in a party");
     // the profile shows him in the party
@@ -2341,8 +2345,8 @@ test("ranked: the window shows the streak bonus on the mode card", async () => {
     const host = win.mk("div");
     win.tabs.find((x) => x.id === "ranked.play").render(host);
     await wait(80);
-    assert.match(win.textOf(host), /Next win: \+4 MMR streak bonus/);
-    assert.match(win.textOf(host), /5 wins in a row/);
+    assert.match(win.textOf(host), /Streak bonusNext win\+4 MMR/);
+    assert.match(win.textOf(host), /Wins in a row5/);
   } finally {
     win.dead = true;
     kernel.stop();
@@ -2643,7 +2647,7 @@ test("ranked seasons: the Ranked screen shows the season, its end and the season
     await wait(60);
     const text = win.textOf(host);
     assert.match(text, /Season 1ends in 81 days/);
-    assert.match(text, /Season reward0\/10/);
+    assert.match(text, /Season reward0 \/ 10/);
     // off: no end
     kernel.settings.set("ranked", "seasonCycle", "off");
     const host2 = win.mk("div");
