@@ -14,8 +14,11 @@ const path = require("path");
  * Ranked (main process): our own ranked mode with its own ladders, for every career.
  *
  *  - The ranked world (world.js): every pro of the career and a pool of unknown players have an MMR per mode;
- *    the world plays its own games every day (game:day-advanced), randoms rise and fall, a soft reset at each
- *    career season start (state.season changes).
+ *    the world plays its own games every day (game:day-advanced), randoms rise and fall.
+ *  - Ranked seasons like Rocket League's, on the career's in-game calendar (setting seasonCycle: 1-12 a year on
+ *    fixed dates, every n days, with the career's season, or off): at a season end the final ranks go into the
+ *    history, the season reward level (10 wins at a rank, like RL) becomes a reward, everyone gets a soft reset
+ *    towards the middle and plays placements again. d.season: { n, start, career }.
  *  - Player careers: the user picks a start rank, queues 1v1, 2v2 or 3v3, gets mates and opponents from the world
  *    near his MMR and plays the match in Rocket League against bots of their strength, or simulates it (capped per
  *    day). The real match is a fixture of the game's own kind for 1v1/2v2/3v3 ("kickoff" fixtures carry a team
@@ -52,6 +55,7 @@ module.exports = function activate(ctx) {
       ffOpen: null, // the fixture whose forfeit profile went to our BakkesMod plugin and is not cleared yet
       holdOpen: null, // the fixture whose first kickoff our BakkesMod plugin holds for the user (not released yet)
       creatorSeen: {}, // creator id -> the day the user last met them in ranked (they do not come again right away)
+      season: null, // the ranked season: { n, start (date), career (the career's season at its start) }
     }),
   });
 
@@ -214,7 +218,7 @@ module.exports = function activate(ctx) {
     if (d.world) w = W.unpack(d.world);
     if (!w || !w.seed) {
       const seed = `${state.userPlayerId == null ? "m" : state.userPlayerId}:${state.startDate || state.currentDate}:${(state.players || []).length}`;
-      w = W.seedWorld({ seed, size: worldSize(state), today: state.currentDate, season: state.season == null ? 1 : state.season, pros: prosOf(state), top: worldTop(state) });
+      w = W.seedWorld({ seed, size: worldSize(state), today: state.currentDate, season: d.season && d.season.n ? d.season.n : 1, pros: prosOf(state), top: worldTop(state) });
       d.world = W.pack(w);
       ctx.log.info(`ranked world seeded: ${Object.keys(w.pros).length} pros, ${w.rnd.length} unknown players`);
     }
@@ -452,9 +456,8 @@ module.exports = function activate(ctx) {
       if (d.pending && !d.pending.started && d.pending.created !== today) d.pending = null; // a queue from yesterday is gone
       resize(state, d, w);
       W.syncPros(w, prosOf(state));
-      // the season first: a new career season resets the ladders
-      if (state.season != null && w.season != null && state.season !== w.season) seasonChange(state, d, w);
-      else if (w.season == null) w.season = state.season;
+      // the season first: at its end the ladders get their soft reset
+      if (seasonDue(state, seasonOf(state, d, w))) seasonChange(state, d, w);
       // the days since the last look (capped: a long jump plays the last two weeks)
       const behind = w.day && W.isDate(w.day) ? W.daysBetween(w.day, today) : 1;
       const days = R.clamp(behind, 0, 14);
@@ -475,8 +478,55 @@ module.exports = function activate(ctx) {
     }
   }
 
+  // ------------------------------------------------------------------ ranked seasons
+
+  /** the season cycle of the settings (world.js seasonCycle) */
+  const cycleOf = (state) => W.seasonCycle(setting("seasonCycle", state), setting("seasonDays", state));
+  /**
+   * The ranked season: { n, start, career }. Saves from before ranked had seasons of their own ran with the career's
+   * season (the world's season was the career's): that number goes on, the new calendar counts from today.
+   */
+  function seasonOf(state, d, w) {
+    let s = d.season;
+    if (!s || typeof s !== "object" || !(Number(s.n) >= 1) || !W.isDate(s.start)) {
+      const old = Number(w.season);
+      s = d.season = { n: Number.isFinite(old) && old >= 1 ? Math.round(old) : 1, start: state.currentDate, career: state.season == null ? null : state.season };
+    }
+    w.season = s.n;
+    // while the cycle does not follow the career's season, its number only marks where it stands
+    if (cycleOf(state) !== "career") s.career = state.season == null ? null : state.season;
+    return s;
+  }
+  /** the day the current season ends (the next one starts that day), or null */
+  const seasonEnd = (state, s) => W.seasonEndAfter(s.start, cycleOf(state));
+  function seasonDue(state, s) {
+    const c = cycleOf(state);
+    if (c === "off") return false;
+    if (c === "career") return state.season != null && s.career != null && state.season !== s.career;
+    const end = seasonEnd(state, s);
+    return !!end && state.currentDate >= end;
+  }
+  /** the season for the window: number, dates, the cycle and the user's season reward level */
+  function seasonView(state, d, w) {
+    const s = seasonOf(state, d, w);
+    const end = seasonEnd(state, s);
+    const c = cycleOf(state);
+    const r = W.rewardOf(d.me);
+    return {
+      n: s.n,
+      start: s.start,
+      end,
+      left: end ? Math.max(0, W.daysBetween(state.currentDate, end)) : null,
+      cycle: typeof c === "object" ? "days" : c,
+      reward: { level: r.level, wins: r.wins, of: W.REWARD.wins, tier: r.level >= 0 ? W.rewardTier(r.level) : null, next: r.level < W.REWARD.groups.length - 1 ? W.rewardTier(r.level + 1) : null },
+    };
+  }
+
+  /** the season ends (its end date, the career's season, or the settings button "start a new season now") */
   function seasonChange(state, d, w) {
-    const old = w.season;
+    const cur = seasonOf(state, d, w);
+    const old = cur.n;
+    const next = old + 1;
     const positions = {};
     const extra = {};
     if (isPlayer(state)) {
@@ -486,17 +536,22 @@ module.exports = function activate(ctx) {
       }
     }
     const reset = setting("seasonReset", state) !== "none";
-    W.seasonReset(w, state.season, extra, { reset });
-    if (!isPlayer(state)) return;
+    W.seasonReset(w, next, extra, { reset });
+    d.season = { n: next, start: state.currentDate, career: state.season == null ? null : state.season };
+    if (!isPlayer(state)) {
+      ctx.log.info(`ranked season ${old} over, ${reset ? "soft reset" : "no reset"} for season ${next}`);
+      return;
+    }
     const entry = W.userSeasonEnd(d.me, old, positions, placements(state), w.top, reset);
     const lines = Object.entries(entry.m).map(([mode, v]) => `${R.MODE_KEYS[mode]}: ${v[2] >= 0 ? R.rankName(R.TIERS[v[2]], lang()) : tx(X.T.unplaced)}${v[3] ? ` (#${v[3].toLocaleString("en-US")})` : ""}`);
     if (lines.length) {
-      ctx.career.mail({ title: tx(X.T.seasonMailTitle, { s: old }), body: tx(X.T.seasonMailBody, { s: old, lines: lines.join("\n"), n: entry.rewards.length }) }, state);
+      const level = entry.level >= 0 ? tx(X.T.rewardLevelLine, { rank: R.rankName({ t: W.REWARD.groups[entry.level], n: 0 }, lang()) }) : tx(X.T.rewardLevelNone);
+      ctx.career.mail({ title: tx(X.T.seasonMailTitle, { s: old }), body: tx(reset ? X.T.seasonMailBody : X.T.seasonMailBodyKeep, { s: old, next, lines: lines.join("\n"), level, n: entry.rewards.length }) }, state);
       const u = userOf(state);
       ctx.career.remember({ type: "ranked:season", text: `${u ? u.name : "?"}: ranked season ${old} over`, players: u ? [u.id] : [], data: { season: old, modes: entry.m, rewards: entry.rewards } });
-      note(state, d, "season", { s: old, rewards: entry.rewards.length });
+      note(state, d, "season", { s: old, next, rewards: entry.rewards.length, level: entry.level });
     }
-    ctx.log.info(`ranked season ${old} over, soft reset for season ${state.season}`);
+    ctx.log.info(`ranked season ${old} over, ${reset ? "soft reset" : "no reset"} for season ${next}`);
   }
 
   /**
@@ -837,7 +892,7 @@ module.exports = function activate(ctx) {
       userMmr,
       rand: ctx.career.rand(`ranked:creator:${state.currentDate}:${seq}`),
       chance,
-      season: state.season,
+      season: d.season && d.season.n ? d.season.n : 1,
       today: state.currentDate,
       seen: d.creatorSeen,
       mmrOfTier: R.mmrOfTier,
@@ -1195,6 +1250,10 @@ module.exports = function activate(ctx) {
     // a creator in the match: their reaction first (it is the better story), the usual rare post after it
     safe("ranked creator", () => creatorAfter(state, d, p, res, u));
     safe("ranked post", () => rankedPost(state, d, p, res, out, placed && !placedNow, u));
+    if (out.rewardLevel != null) {
+      ctx.career.remember({ type: "ranked:reward", text: `${u.name}: season reward level ${W.REWARD.groups[out.rewardLevel]}`, players: [u.id], data: { level: out.rewardLevel, season: seasonOf(state, d, w).n } });
+      note(state, d, "reward", { level: out.rewardLevel, tier: W.rewardTier(out.rewardLevel), s: seasonOf(state, d, w).n });
+    }
     W.pruneUser(m);
     d.pending = null;
     const rb = R.rankOf(out.before, mode);
@@ -1217,6 +1276,8 @@ module.exports = function activate(ctx) {
       nextBonus: W.nextStreakBonus(m, mode, placements(state), streakLevel(state)),
       effects: fx,
       milestones,
+      // the season reward level: the wins towards the next one, and the level this win reached (else null)
+      reward: { ...W.rewardOf(m), of: W.REWARD.wins, reached: out.rewardLevel == null ? null : out.rewardLevel },
       party,
       today: m.today.games,
       limit: grindLimit(state),
@@ -2060,7 +2121,7 @@ module.exports = function activate(ctx) {
     const u = userOf(state);
     const m = d.me;
     const got = [];
-    const season = state.season;
+    const season = seasonOf(state, d, w).n; // the ranked season
     const flag = (k) => {
       if (m.flags[k]) return false;
       m.flags[k] = state.currentDate;
@@ -2963,6 +3024,7 @@ module.exports = function activate(ctx) {
     return {
       today: state.currentDate,
       season: state.season,
+      ranked: seasonView(state, d, w),
       career: player ? "player" : "manager",
       started: !!d.me.start,
       starts: player ? R.MODES.reduce((o, mode) => ((o[mode] = suggestedStart(state, mode)), o), {}) : null,
@@ -3391,6 +3453,25 @@ module.exports = function activate(ctx) {
     return r && r.started ? r : saved(r);
   });
   ctx.actions.register("realList", (q) => saved(realList(current(), q)));
+  /**
+   * The settings page's button: the season ends now (the page asked first). Everything a season end does:
+   * history, rewards, the soft reset (as the setting seasonReset says) and new placements for everyone.
+   */
+  ctx.actions.register("seasonNow", () => {
+    const state = ctx.game.state();
+    if (!on(state)) return { ok: false, toast: { de: "Erst eine Karriere laden (mit Ranked an).", en: "Load a career first (with ranked on)." } };
+    if (ctx.game.matchRunning()) return { ok: false, toast: { de: "Nicht während eines Spiels.", en: "Not during a match." } };
+    const d = data(state);
+    if (d.pending && d.pending.started) return { ok: false, toast: { de: "Erst das laufende Ranked-Spiel beenden.", en: "Finish the ranked match that is running first." } };
+    const w = world(state, d);
+    d.pending = null;
+    const old = seasonOf(state, d, w).n;
+    seasonChange(state, d, w);
+    commit(d, w);
+    saved({ ok: true });
+    const n = seasonOf(state, d, w).n;
+    return { ok: true, season: n, toast: { de: `Saison ${old} beendet: Saison ${n} beginnt mit neuen Platzierungsspielen.`, en: `Season ${old} ended: season ${n} starts with new placement matches.` } };
+  });
   /**
    * Is Rocket League still running? The match screen's way out after a crash: a match in Rocket League can be
    * stopped by hand only once the game is gone (so a lost match is never simply started over).

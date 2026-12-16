@@ -1,7 +1,7 @@
 {
   "id": "ranked",
   "name": "Ranked",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": {
     "de": "Eine lebendige Ranked-Welt neben deiner Karriere: Jeder Profi und tausend unbekannte Grinder haben ein MMR in 1v1, 2v2 und 3v3, spielen jeden Tag weiter, steigen auf und fallen ab. Du spielst Ranked in Rocket League gegen Bots in der Stärke deiner Gegner, kletterst die Ranglisten hoch, und das wirkt auf Fans, Coach, Freundschaften und Angebote.",
     "en": "A living ranked world next to your career: every pro and a thousand unknown grinders have an MMR in 1v1, 2v2 and 3v3, keep playing every day, rise and fall. You play ranked in Rocket League against bots at your opponents' strength, climb the leaderboards, and it reaches your fans, your coach, your friendships and your offers."
@@ -16,8 +16,8 @@
       "en": "Real players: paste a leaderboard from your browser, and its players take over the places of unknown players; pros of your career are recognised by name"
     },
     {
-      "de": "MMR pro Modus mit Unsicherheit, echte Ränge von Bronze I bis Supersonic Legend mit Divisionen, Platzierungsspiele, Serien, Soft Reset jede Saison",
-      "en": "MMR per mode with uncertainty, real ranks from Bronze I to Supersonic Legend with divisions, placement matches, streaks, a soft reset every season"
+      "de": "MMR pro Modus mit Unsicherheit, echte Ränge von Bronze I bis Supersonic Legend mit Divisionen, Platzierungsspiele, Serien, Ranked-Saisons nach dem Spielkalender mit Soft Reset und neuen Platzierungsspielen",
+      "en": "MMR per mode with uncertainty, real ranks from Bronze I to Supersonic Legend with divisions, placement matches, streaks, ranked seasons on the in-game calendar with a soft reset and new placements"
     },
     {
       "de": "Eine lebendige Welt: Profis mit Ranked-Eifer und Tagesform, unbekannte Talente, die aufsteigen und wieder verschwinden, jeden Tag neue Spiele",
@@ -48,8 +48,8 @@
       "en": "Orgs sign free agents and unknown grinders off the ladder; as a manager you invite them to a trial"
     },
     {
-      "de": "Eigene Rang-Embleme, Saison-Belohnungen und Saison-Verlauf, Startseiten-Karte mit deinen Rängen",
-      "en": "Own rank emblems, season rewards and season history, a home card with your ranks"
+      "de": "Eigene Rang-Embleme, Saison-Belohnungsstufen wie in Rocket League (10 Siege pro Rang) und Saison-Verlauf, Startseiten-Karte mit deinen Rängen",
+      "en": "Own rank emblems, season reward levels like Rocket League (10 wins per rank) and season history, a home card with your ranks"
     }
   ],
   "author": "BoostHub",
@@ -197,6 +197,67 @@
         { "value": "real", "label": { "de": "Wie in Rocket League", "en": "Like Rocket League" } },
         { "value": "compact", "label": { "de": "Kompakt (bisher)", "en": "Compact (previous)" } }
       ]
+    },
+    {
+      "key": "seasonCycle",
+      "type": "select",
+      "default": "4",
+      "scope": "save",
+      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
+      "label": { "de": "Ranked-Saisons", "en": "Ranked seasons" },
+      "description": {
+        "de": "Wie oft eine Ranked-Saison endet, nach dem Spielkalender der Karriere. Wie in Rocket League: Am Saisonende gibt es die Saison-Belohnung, alle bekommen einen Soft Reset und spielen die Platzierungsspiele neu. Bei 4× pro Jahr beginnen die Saisons am 1. Januar, 1. April, 1. Juli und 1. Oktober. «Aus»: keine Resets mehr.",
+        "en": "How often a ranked season ends, on the career's in-game calendar. Like Rocket League: at the season end you get the season reward, everyone gets a soft reset and plays the placement matches again. With 4 a year the seasons start on 1 January, 1 April, 1 July and 1 October. \"Off\": no more resets."
+      },
+      "options": [
+        {"value": "off", "label": {"de": "Aus (eine Saison ohne Ende)", "en": "Off (one season without end)"}},
+        {"value": "1", "label": {"de": "1× pro Jahr", "en": "Once a year"}},
+        {"value": "2", "label": {"de": "2× pro Jahr", "en": "2 times a year"}},
+        {"value": "3", "label": {"de": "3× pro Jahr", "en": "3 times a year"}},
+        {"value": "4", "label": {"de": "4× pro Jahr (wie Rocket League)", "en": "4 times a year (like Rocket League)"}},
+        {"value": "5", "label": {"de": "5× pro Jahr", "en": "5 times a year"}},
+        {"value": "6", "label": {"de": "6× pro Jahr", "en": "6 times a year"}},
+        {"value": "7", "label": {"de": "7× pro Jahr", "en": "7 times a year"}},
+        {"value": "8", "label": {"de": "8× pro Jahr", "en": "8 times a year"}},
+        {"value": "9", "label": {"de": "9× pro Jahr", "en": "9 times a year"}},
+        {"value": "10", "label": {"de": "10× pro Jahr", "en": "10 times a year"}},
+        {"value": "11", "label": {"de": "11× pro Jahr", "en": "11 times a year"}},
+        {"value": "12", "label": {"de": "12× pro Jahr", "en": "12 times a year"}},
+        {"value": "days", "label": {"de": "Alle X Tage", "en": "Every X days"}},
+        {"value": "career", "label": {"de": "Mit der Karriere-Saison", "en": "With the career season"}}
+      ]
+    },
+    {
+      "key": "seasonDays",
+      "type": "number",
+      "min": 7,
+      "max": 365,
+      "step": 1,
+      "default": 90,
+      "scope": "save",
+      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
+      "label": { "de": "Saisonlänge in Tagen", "en": "Season length in days" },
+      "description": {
+        "de": "Nur bei «Alle X Tage»: so viele Spieltage dauert eine Ranked-Saison.",
+        "en": "Only with \"Every X days\": a ranked season lasts this many in-game days."
+      }
+    },
+    {
+      "key": "seasonNow",
+      "type": "action",
+      "action": "seasonNow",
+      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
+      "label": { "de": "Alle Ränge jetzt zurücksetzen", "en": "Reset all ranks now" },
+      "description": {
+        "de": "Beendet die laufende Ranked-Saison sofort: Endränge und Belohnungen kommen in den Verlauf, alle bekommen den Reset von «Beim Saisonwechsel», und eine neue Saison mit neuen Platzierungsspielen beginnt.",
+        "en": "Ends the running ranked season right away: final ranks and rewards go into the history, everyone gets the reset of \"At a new season\", and a new season with new placement matches starts."
+      },
+      "button": { "de": "Zurücksetzen", "en": "Reset" },
+      "confirm": {
+        "title": { "de": "Alle Ränge zurücksetzen?", "en": "Reset all ranks?" },
+        "text": { "de": "Die Saison endet jetzt für alle Ranglisten. Dein MMR rückt zur Mitte und du spielst in jedem Modus die Platzierungsspiele neu. Das lässt sich nicht rückgängig machen.", "en": "The season ends now for every ladder. Your MMR moves towards the middle and you play the placement matches again in every mode. This cannot be undone." },
+        "yes": { "de": "Zurücksetzen", "en": "Reset" }
+      }
     },
     {
       "key": "seasonReset",

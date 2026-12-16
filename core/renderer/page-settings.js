@@ -117,6 +117,8 @@ function settingRow(RLC, owner, s) {
         class: "rlc-btn small",
         onclick: async (e) => {
           const b = e.currentTarget;
+          // a button with "confirm" asks first, in the menu's own dialog
+          if (s.confirm && !(await RLC.ui.kit.confirm({ title: s.confirm.title || s.label, text: s.confirm.text, yes: s.confirm.yes, danger: true }))) return;
           b.disabled = true;
           try {
             const r = await RLC.invoke(owner, s.action || s.key);

@@ -9,6 +9,14 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Ranked seasons like Rocket League** *(released in v0.2.0-beta.30; unit tests pass, the settings and the reset button checked in the UI preview, the Ranked screen's season bar checked in the tests' window; not seen in the hub yet)*
+- Ranked has **seasons of its own on the career's in-game calendar** (ranked 0.5.7), no longer tied to the career's season. Setting **Ranked seasons**: 1 to 12 a year on fixed dates (default **4 a year, like Rocket League**: 1 January, 1 April, 1 July, 1 October), **every X days** (7–365, setting Season length in days), **with the career season** (as before), or **off** (one season without end).
+- At a season end, like in Rocket League: the final ranks go into the season history, everyone (the user and the whole ranked world) gets the **soft reset** of "At a new season" (MMR above Grand Champion I moves towards the middle; or no reset) and plays **placement matches** again; a mail sums the season up.
+- **Season reward levels like Rocket League**: once placed, 10 wins at a rank earn its level, Bronze up to Supersonic Legend, wins in every mode together, never higher than the rank the wins came at; placement wins do not count. At the season end the level reached becomes the season's reward (one per season, instead of a reward per mode for the final rank); a final top 100 place stays a reward of its own. A note and the career memory when a level is reached.
+- **On the Ranked screen**: a season bar with the season number, when it ends (days and the in-game date) and the season reward with the wins to the next level; the match result shows the progress or the level reached.
+- **Reset all ranks now** (button in the settings, asks first): ends the running season at once, with everything a season end does.
+- Saves from before keep everything: the ranked world's season number goes on, the new calendar counts from the day the save is loaded.
+- Core: a settings button (`"type": "action"`) can ask first with `"confirm": { title, text, yes }`.
 **Training that pays off** *(built, not released; unit tests and the plugin's self test pass, the screen checked with the game's own stylesheet; not played in Rocket League yet)*
 - New plugin **Training** (training 0.2.0, player careers): the game's own Training screen becomes the **Training Center** (the user's layout), no page of its own. Head, **Weekly progress** (training week, club drill, today's XP against the daily limit, days to the new week), the **coach's recommendation** (your own coach from Staff, else the club coach; worked out from your real results: club drill open, a weak last grade, a drill never played, free play left today), four areas with the game's own drill pictures (**Mechanics**: aerial rings, dribbling, parkour, free play; **Shooting**: shooting, Heatseeker; **Defense**: saving; **Teamplay**: kickoff strats), and on the right **weekly goals**, **personal records** and **recent results**. Start training opens an area with the game's own buttons (start through its map choice, pick a map, simulate, buy) and ours (free play, Heatseeker).
 - **Free play counts**: our BakkesMod plugin counts the time really played in free play and the touches of the ball. Every 5 minutes with at least 12 touches give 30 XP (36 with 12+ touches a minute), a little load, and "+30 XP" in the game. Free play and Heatseeker share a daily limit of 180 XP: 30 minutes a day are worth it, more is not. A small training line on the left in free play shows the block, the touches and the day's XP (setting Line in the game).
@@ -278,6 +286,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.30] – Ranked seasons like Rocket League (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Ranked seasons on the in-game calendar** (ranked 0.5.7): 4 a year by default like Rocket League (1 January, 1 April, 1 July, 1 October); setting **Ranked seasons**: 1 to 12 a year, every X days, with the career season, or off. Each new season: final ranks into the history, a summary mail, a soft reset towards the middle for everyone and new placement matches.
+- **Season reward levels like Rocket League**: once placed, 10 wins at a rank earn its level (Bronze to Supersonic Legend); the level reached is the season's reward.
+- **On the Ranked screen** a season bar: season number, when it ends, your season reward and the wins to the next level.
+- **Reset all ranks now**: a button in the settings (asks first) ends the season at once.
+- Your ranked save stays as it is: the season number goes on, the new calendar starts the day you load it.
 
 ---
 
