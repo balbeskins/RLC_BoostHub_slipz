@@ -9,10 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Three more testers** *(built, not released)*
+**Three more testers** *(released in v0.2.0-beta.45)*
 - **CN | Tester**, **mafe | Tester** and **mintrivis | Tester** join the crew (crew 0.3.5): real players in every career, with the tester icon in the hub and their role in the name in Rocket League. Thanks for testing!
 
-**Titles: trackers only in colour** *(built, not released; tests pass)*
+**Titles: trackers only in colour** *(released in v0.2.0-beta.45; tests pass)*
 - The plain white tracker titles are gone: a tracker becomes a title once it has a colour, from its own milestones (e.g. 100 goals) or a ranked season reward (titles 0.3.3). A pick of a white one goes back to automatic.
 
 **Titles: tracker colours as rewards, a reward card on Ranked** *(released in v0.2.0-beta.43; tests pass)*
@@ -381,6 +381,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.45] – Three more testers, tracker titles only in colour (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **CN | Tester**, **mafe | Tester** and **mintrivis | Tester** join the crew (crew 0.3.5): real players in every career, with the tester icon in the hub and their role in the name in Rocket League. Thanks for testing!
+- **Tracker titles only in colour** (titles 0.3.3): a tracker becomes a title once it has a colour, from its own milestones (e.g. 100 goals) or a ranked season reward. A pick of a white one goes back to automatic.
 
 ---
 
