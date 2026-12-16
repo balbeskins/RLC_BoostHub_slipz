@@ -901,34 +901,35 @@ module.exports = function activate(ctx) {
       ["shots", L("Schüsse", "Shots")],
       ["mvps", "MVPs"],
     ];
-    const statGrid = (o) =>
-      h(
-        "div",
-        { class: "cu-statgrid" },
-        LABELS.map(([k, label]) => h("div", { class: "cu-stat" }, h("b", { class: "num" }, formatNumber(o[k] || 0)), h("span", null, t(label)))),
-        h("div", { class: "cu-stat" }, h("b", { class: "num" }, pct(o.wins, (o.wins || 0) + (o.losses || 0))), h("span", null, t(L("Siegquote (Serien)", "Series win rate")))),
-        h("div", { class: "cu-stat" }, h("b", { class: "num" }, ratio(o.goals, o.shots)), h("span", null, t(L("Trefferquote", "Shot accuracy"))))
-      );
-    el.append(
-      h("div", { class: "rlc-section-title" }, t(L("Diese Saison", "This season")) + ` · ${t(L("Saison", "Season"))} ${c.season}`),
-      statGrid(ss),
-      h("div", { class: "rlc-section-title" }, t(L("Gesamte Karriere", "Whole career"))),
-      statGrid(total)
+    // one table instead of the same ten numbers twice: the stat, this season, the whole career
+    const ROWS = [
+      ...LABELS.map(([k, label]) => [label, (o) => formatNumber(o[k] || 0)]),
+      [L("Siegquote (Serien)", "Series win rate"), (o) => pct(o.wins, (o.wins || 0) + (o.losses || 0))],
+      [L("Trefferquote", "Shot accuracy"), (o) => ratio(o.goals, o.shots)],
+    ];
+    const table = h(
+      "div",
+      { class: "cu-me-card" },
+      h("div", { class: "cu-me-row head" }, h("span", null, ""), h("span", null, `${t(L("Saison", "Season"))} ${c.season}`), h("span", null, t(L("Karriere", "Career")))),
+      ROWS.map(([label, val]) => h("div", { class: "cu-me-row" }, h("span", null, t(label)), h("b", { class: "num" }, val(ss)), h("b", { class: "num" }, val(total))))
     );
     // the game's own wording ("RLCS 2026 Regionalmeister"), the same as on the Titles page
     const titles = (p.titles || []).map((x) => (x.y ? t({ en: "RLCS {year} " + humanize(x.k) }, { year: x.y }) : t({ en: humanize(x.k) })));
     const awards = (p.awards || []).map((a) => `${a.kind === "mvp" ? "MVP" : humanize(a.kind)} · ${a.event || ""}`);
-    if (titles.length || awards.length) {
-      el.append(
-        h("div", { class: "rlc-section-title" }, t(L("Titel und Auszeichnungen", "Titles and awards"))),
-        h(
-          "div",
-          { class: "rlc-card" },
-          titles.map((x) => h("div", { class: "rlc-row" }, icon("trophy", 20), h("div", { class: "label" }, h("b", null, x)))),
-          awards.map((x) => h("div", { class: "rlc-row" }, icon("medal", 20), h("div", { class: "label" }, h("b", null, x))))
-        )
-      );
-    }
+    const honours = h(
+      "div",
+      { class: "cu-me-card" },
+      h("div", { class: "cu-me-h" }, icon("trophy", 18), h("b", null, t(L("Titel und Auszeichnungen", "Titles and awards"))), h("small", null, String(titles.length + awards.length))),
+      titles.length || awards.length
+        ? h(
+            "div",
+            { class: "cu-me-list" },
+            titles.map((x) => h("div", { class: "cu-me-item" }, icon("trophy", 18), h("span", null, x))),
+            awards.map((x) => h("div", { class: "cu-me-item" }, icon("medal", 18), h("span", null, x)))
+          )
+        : h("p", { class: "cu-me-empty" }, t(L("Noch keine Titel. Sie stehen hier, sobald du einen gewinnst.", "No titles yet. They show here once you win one.")))
+    );
+    el.append(h("div", { class: "cu-me" }, table, honours));
   }
 
   // ------------------------------------------------------------------ focus inside the game
@@ -1703,6 +1704,23 @@ const CSS = `
 .cu-qbtn:hover .cu-qtip, .cu-qbtn.gp-focus .cu-qtip, .cu-qbtn:focus-visible .cu-qtip { display: flex; }
 .cu-qcard { display: flex; flex-direction: column; gap: 12px; min-width: 460px; max-width: 620px; }
 .cu-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }
+/* Stats → My career: one table (season · career) and the honours beside it, one screen */
+.cu-me { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.cu-me-card { display: grid; padding: 12px 30px 14px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); min-width: 0; }
+.cu-me-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px 140px; align-items: baseline; gap: 14px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 16px; color: var(--rlc-text-dim); }
+.cu-me-row:last-child { border-bottom: 0; }
+.cu-me-row b { text-align: right; color: var(--rlc-text); font-size: 18px; font-family: var(--rlc-font-num); font-weight: 700; }
+.cu-me-row.head { padding: 12px 0; font-size: 12.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--rlc-text-faint); }
+.cu-me-row.head span { text-align: right; }
+.cu-me-h { display: flex; align-items: center; gap: 12px; padding: 12px 0 10px; }
+.cu-me-h b { font-size: 19px; }
+.cu-me-h .rlc-icon { color: var(--rlc-gold); }
+.cu-me-h small { margin-left: auto; color: var(--rlc-text-faint); font-size: 13px; }
+.cu-me-list { display: grid; max-height: calc(100vh - 420px); overflow-y: auto; scrollbar-width: thin; }
+.cu-me-item { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; font-weight: 650; }
+.cu-me-item .rlc-icon { color: var(--rlc-gold); }
+.cu-me-empty { margin: 4px 0 10px; color: var(--rlc-text-dim); font-size: 14px; }
+@media (max-width: 1200px) { .cu-me { grid-template-columns: 1fr; } }
 .cu-tile { position: relative; display: flex; align-items: flex-end; height: 156px; padding: 0; overflow: hidden; border-radius: 16px; text-align: left;
   border: 1px solid rgba(255,255,255,.07); background: linear-gradient(180deg, #1a1d24, #13151a); color: var(--rlc-text); font: inherit; }
 .cu-tile:hover { border-color: rgba(255,255,255,.16); }

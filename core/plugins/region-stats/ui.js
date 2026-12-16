@@ -334,7 +334,9 @@ module.exports = function activate(ctx) {
       h("div", { class: "xr-board-title" }, h("span", { class: "xr-eyebrow" }, t(R.period === "season" ? L("Saison {s}", "Season {s}") : L("Karriere", "Career"), { s: d.seasonLabel })), h("h3", null, t(STAT_LABEL[R.stat]), perGame && R.stat !== "games" ? h("small", null, R.stat === "wins" ? t(L("Siegquote (Serien)", "Win rate (series)")) : t(L("pro Spiel", "per game"))) : null)),
       h("span", { class: "xr-count" }, R.query.trim() ? t(L("{n} Treffer", "{n} found"), { n: fmt(rows.length) }) : t(L("{n} Spieler", "{n} players"), { n: fmt(b.total) }))
     );
+    // the head stays, only the rows scroll (inside the card, not the page)
     const table = h("div", { class: "xr-table", role: "list" });
+    const rowsBox = h("div", { class: "xr-rows" });
     table.append(
       h(
         "div",
@@ -348,7 +350,7 @@ module.exports = function activate(ctx) {
       )
     );
     if (!shown.length) {
-      table.append(
+      rowsBox.append(
         kit.empty({
           size: "inline",
           text: R.query.trim()
@@ -359,7 +361,8 @@ module.exports = function activate(ctx) {
         })
       );
     }
-    for (const r of shown) table.append(rowEl(r, d, perGame, nav));
+    for (const r of shown) rowsBox.append(rowEl(r, d, perGame, nav));
+    table.append(rowsBox);
     boardHost.append(h("div", { class: "xr-board" }, head, table));
     const foot = [];
     if (rows.length > shown.length) {
@@ -375,7 +378,8 @@ module.exports = function activate(ctx) {
       );
     }
     const notes = [];
-    if (b.minGames) notes.push(t(L("Pro Spiel zählt ab {n} Spielen (ein Drittel der meisten Spiele).", "Per game counts from {n} games (a third of the most games)."), { n: b.minGames }));
+    // per game: the threshold matters for reading the table, so it stays in sight (one short line in the head)
+    if (b.minGames) head.append(h("span", { class: "xr-min" }, t(L("Pro Spiel zählt ab {n} Spielen (ein Drittel der meisten Spiele).", "Per game counts from {n} games (a third of the most games)."), { n: b.minGames })));
     if (d.estimate && d.regions.some((x) => x.estimated))
       notes.push(
         t(
@@ -387,7 +391,27 @@ module.exports = function activate(ctx) {
       );
     if (!d.estimate) notes.push(t(L("Schätzungen sind aus: andere Regionen zählen nur internationale Turniere.", "Estimates are off: other regions count the international events only.")));
     if (d.unknownRegion && R.region === "all") notes.push(t(L("{n} Spieler ohne bekannte Region erscheinen nur unter «Alle Regionen».", "{n} players without a known region show only under \"All regions\"."), { n: d.unknownRegion }));
-    boardHost.append(h("div", { class: "xr-foot" }, foot.length ? h("div", { class: "xr-more" }, foot) : null, notes.map((n) => h("p", { class: "xr-note" }, n))));
+    // "show more" at the end of the rows; the notes behind one quiet link (the page does not grow)
+    if (foot.length) rowsBox.append(h("div", { class: "xr-more" }, foot));
+    if (notes.length) {
+      head.append(
+        h(
+          "button",
+          {
+            class: "xr-info",
+            "data-focus-key": "xr/info",
+            onclick: () =>
+              ctx.ui.overlay({
+                kicker: L("Weltstatistik", "World stats"),
+                title: L("Woher die Zahlen kommen", "Where the numbers come from"),
+                dismiss: true,
+                render: (body) => body.append(...notes.map((n) => h("p", { class: "xr-note" }, n))),
+              }),
+          },
+          d.estimate ? t(L("≈ Was ist geschätzt?", "≈ What is estimated?")) : t(L("Hinweise", "Notes"))
+        )
+      );
+    }
   }
 
   function rowEl(r, d, perGame, nav) {
@@ -709,7 +733,11 @@ const CSS = `
 .xr-summary-est { display: inline-flex; align-items: center; gap: 6px; color: var(--rlc-text-faint); }
 .xr-est { display: inline-block; margin-right: 4px; color: var(--rlc-gold-2); opacity: .8; font-weight: 700; }
 
-.xr-board { border-radius: var(--rlc-radius); background: rgba(16,18,23,.72); border: 1px solid var(--rlc-line); overflow: hidden; }
+.xr-board { border-radius: 20px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.07); overflow: hidden; }
+.xr-min { color: var(--rlc-text-faint); font-size: 12.5px; }
+.xr-rows { display: flex; flex-direction: column; max-height: calc(100vh - 560px); min-height: 200px; overflow-y: auto; scrollbar-width: thin; }
+.xr-info { margin-left: 16px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(12,14,20,.55); color: var(--rlc-text-dim); font: inherit; font-size: 13px; cursor: pointer; }
+.xr-info:hover, .xr-info:focus-visible, .xr-info.gp-focus { color: var(--rlc-text); border-color: rgba(255,255,255,.3); }
 .xr-board-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 18px 22px 14px; border-bottom: 1px solid var(--rlc-line); }
 .xr-eyebrow { font-size: 11.5px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--rlc-gold); }
 .xr-board-title h3 { margin: 4px 0 0; font-size: 22px; font-weight: 780; letter-spacing: -.01em; display: flex; align-items: baseline; gap: 10px; }
