@@ -378,6 +378,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.44] – The Rewards button, easier to find (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Ranked → Play**: the Rewards button is bigger and sits at the top right of the season card (ranked 0.5.17).
+
+---
+
 ## [0.2.0-beta.43] – Tracker colours as rewards, a reward card on Ranked (2026-12-16)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
