@@ -395,20 +395,36 @@ module.exports = function activate(ctx) {
       )
     );
 
-    const focusPanel = h(
+    // the head: what matters now in one sentence, the history behind one button (like Ranked's History)
+    const head = h(
       "div",
-      { class: "wb-panel" },
-      h("div", { class: "wb-panel-h" }, t(L("Was jetzt zählt", "What matters now"))),
-      h("p", { class: "wb-focus" }, t(FOCUS[me.focus] || FOCUS.fine)),
+      { class: "wb-head" },
+      h(
+        "div",
+        { class: "wb-head-t" },
+        h("p", { class: "wb-focus" }, t(FOCUS[me.focus] || FOCUS.fine)),
       me.burnout
         ? burnLine(h("span", null, h("span", { class: "rlc-chip bad" }, "Burnout"), " ", t(L("seit {date}, vorbei, sobald die Belastung unter 40 ist.", "since {date}, over once the load is below 40."), { date: day(me.since) })))
         : me.high > 0
         ? burnLine(t(L("{n} Tag(e) am Anschlag. Nach 7 Tagen folgt ein Burnout.", "{n} day(s) maxed out. After 7 days comes a burnout."), { n: me.high }))
         : null,
       me.rest ? h("p", { class: "wb-note" }, t(me.rest === "holiday" ? L("Du bist im Kurzurlaub.", "You are on a short holiday.") : L("Heute ist Ruhetag.", "Today is a rest day."))) : null,
-      !v.effects ? h("p", { class: "wb-note" }, t(L("Die Auswirkungen sind in den Einstellungen ausgeschaltet.", "The effects are switched off in the settings."))) : null,
-      h("div", { class: "wb-sub" }, t(L("Gründe", "Reasons"))),
-      me.log.length
+        !v.effects ? h("p", { class: "wb-note" }, t(L("Die Auswirkungen sind in den Einstellungen ausgeschaltet.", "The effects are switched off in the settings."))) : null
+      ),
+      h("button", { class: "wb-hist-b", "data-focus-key": "wellbeing/history", onclick: () => showHistory(v) }, ctx.icon ? ctx.icon("chart", 18) : null, t(L("Verlauf", "History")))
+    );
+    return h(
+      "div",
+      { class: "wb-root" },
+      head,
+      meters,
+      h("div", { class: "wb-cols" }, explainPanel(v), helpPanel(v))
+    );
+  }
+
+  /** what changed your condition, day by day (the dialog's left column) */
+  function logList(me) {
+    return me.log.length
         ? h(
             "div",
             { class: "wb-log" },
@@ -432,9 +448,30 @@ module.exports = function activate(ctx) {
               )
             )
           )
-        : h("p", { class: "wb-note" }, t(L("Noch nichts passiert.", "Nothing has happened yet.")))
-    );
+        : h("p", { class: "wb-note" }, t(L("Noch nichts passiert.", "Nothing has happened yet.")));
+  }
 
+  /** the history: the reasons (left) and the team (right), in one dialog */
+  function showHistory(v) {
+    ctx.ui.overlay({
+      kind: "wide",
+      kicker: L("Zustand", "Condition"),
+      title: L("Verlauf", "History"),
+      dismiss: true,
+      render: (body) =>
+        body.append(
+          h(
+            "div",
+            { class: "wb-hy" },
+            h("div", { class: "wb-hy-col" }, h("h3", null, t(L("Gründe", "Reasons"))), logList(v.me)),
+            h("div", { class: "wb-hy-col" }, h("h3", null, t(L("Dein Team", "Your team"))), teamList(v, true, true))
+          )
+        ),
+    });
+  }
+
+  function explainPanel(v) {
+    const me = v.me;
     const ex = me.explain;
     const lines = [];
     if (ex.base != null) lines.push(h("div", { class: "wb-ex-row" }, h("span", null, t(L("Grundwert", "Base"))), h("b", { class: "num" }, String(Math.round(ex.base)))));
@@ -443,10 +480,10 @@ module.exports = function activate(ctx) {
       const label = m.mine && MOD[m.label] ? t(MOD[m.label]) : m.label + (m.mine ? "" : ` · ${m.owner}`);
       lines.push(h("div", { class: "wb-ex-row" }, h("span", null, label), h("b", { class: `num ${m.delta > 0 ? "wb-up" : "wb-down"}` }, signed(m.delta))));
     }
-    const explainPanel = h(
+    return h(
       "div",
       { class: "wb-panel" },
-      h("div", { class: "wb-panel-h" }, t(L("Warum ist mein Rating so?", "Why is my rating like this?"))),
+      h("div", { class: "wb-panel-h" }, t(L("Dein Rating im Spiel", "Your rating in a match"))),
       h("div", { class: "wb-ex" }, lines),
       !ex.mods.length ? h("p", { class: "wb-note" }, t(L("Gerade drückt und hebt nichts dein Rating.", "Nothing pushes your rating up or down right now."))) : null,
       ex.final != null
@@ -462,20 +499,14 @@ module.exports = function activate(ctx) {
           )
         : null
     );
+  }
 
-    const helpPanel = h(
+  function helpPanel(v) {
+    return h(
       "div",
       { class: "wb-panel" },
       h("div", { class: "wb-panel-h" }, t(L("Hilfe", "Help")), v.wallet ? h("span", { class: "wb-wallet num" }, v.wallet) : null),
       h("div", { class: "wb-help" }, v.help.map((x) => helpButton(x)))
-    );
-
-    return h(
-      "div",
-      { class: "wb-root" },
-      meters,
-      h("div", { class: "wb-cols" }, focusPanel, explainPanel, helpPanel),
-      teamPanel(v, true)
     );
   }
 
@@ -545,6 +576,14 @@ module.exports = function activate(ctx) {
   }
 
   function teamPanel(v, player) {
+    return h(
+      "div",
+      { class: "wb-panel wb-team" },
+      h("div", { class: "wb-panel-h" }, player ? t(L("Dein Team", "Your team")) : t(L("Kader", "Squad"))),
+      teamList(v, player, false)
+    );
+  }
+  function teamList(v, player, compact) {
     const rows = v.team.map((p) =>
       h(
         "div",
@@ -573,12 +612,7 @@ module.exports = function activate(ctx) {
           : null
       )
     );
-    return h(
-      "div",
-      { class: "wb-panel wb-team" },
-      h("div", { class: "wb-panel-h" }, player ? t(L("Dein Team", "Your team")) : t(L("Kader", "Squad"))),
-      rows.length ? h("div", { class: `wb-mates ${player ? "" : "nochem"}` }, rows) : h("p", { class: "wb-note" }, t(L("Keine Mitspieler.", "No teammates.")))
-    );
+    return rows.length ? h("div", { class: `wb-mates ${player ? "" : "nochem"} ${compact ? "compact" : ""}` }, rows) : h("p", { class: "wb-note" }, t(L("Keine Mitspieler.", "No teammates.")));
   }
 
   function managerPage(v) {
@@ -665,19 +699,34 @@ const CSS = `
 .wb-trend.down { color: var(--rlc-text-dim); }
 
 /* ---- page ---- */
-.wb-root { display: flex; flex-direction: column; gap: 18px; padding-bottom: 8px; }
+.wb-root { display: flex; flex-direction: column; gap: clamp(14px, 2.2vh, 24px); padding-bottom: 8px; }
+/* the head: what matters now, the history button (DESIGN.md: secondary button) */
+.wb-head { display: flex; align-items: center; gap: 24px; }
+.wb-head-t { flex: 1; min-width: 0; }
+.wb-head .wb-focus { margin: 0; font-size: 18px; }
+.wb-head .wb-burn, .wb-head .wb-note { margin: 6px 0 0; }
+.wb-hist-b { flex: none; display: inline-flex; gap: 10px; align-items: center; height: 52px; padding: 0 26px; border-radius: 999px; border: 1px solid rgba(240,199,104,.55); background: rgba(12,14,20,.88); color: var(--rlc-text); font: inherit; font-size: 17px; font-weight: 650; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.wb-hist-b .rlc-icon { color: var(--rlc-gold); }
+.wb-hist-b:hover, .wb-hist-b:focus-visible, .wb-hist-b.gp-focus { border-color: var(--rlc-gold); background: rgba(30,26,16,.92); }
+/* the history dialog */
+.wb-hy { display: grid; grid-template-columns: 3fr 2fr; gap: 24px; min-width: 0; }
+.wb-hy-col { min-width: 0; }
+.wb-hy h3 { margin: 0 0 6px; font-size: 12.5px; color: var(--rlc-text-dim); text-transform: uppercase; letter-spacing: .06em; }
+.wb-hy .wb-log { max-height: 56vh; }
+.wb-mates.compact .wb-mate { grid-template-columns: minmax(0, 1fr) repeat(3, 70px); gap: 12px; min-height: 0; padding: 8px 0; }
+.wb-mates.compact .wb-mate-chem { grid-column: 1 / -1; }
 .wb-wait, .wb-intro { color: var(--rlc-text-dim); font-size: 14.5px; margin: 0; }
 .wb-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.wb-meter { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px 20px 12px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
+.wb-meter { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 18px 26px 14px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .wb-meter.crit { border-color: rgba(232,102,95,.45); }
 .wb-meter-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .wb-eyebrow { font-size: 12px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--rlc-text-dim); }
 .wb-meter-v { display: flex; align-items: baseline; gap: 8px; }
-.wb-meter-v b { font-size: 40px; line-height: 1; font-weight: 700; color: var(--rlc-text); }
+.wb-meter-v b { font-size: 42px; line-height: 1; font-weight: 800; font-family: var(--rlc-font-num); color: var(--rlc-text); }
 .wb-meter-v small { color: var(--rlc-text-faint); font-size: 13px; }
 .wb-meter-v .wb-trend { margin-left: auto; font-size: 13px; }
 .wb-chart { position: relative; }
-.wb-chart svg { display: block; width: 100%; height: 80px; overflow: visible; }
+.wb-chart svg { display: block; width: 100%; height: clamp(44px, 6vh, 70px); overflow: visible; }
 .wb-chart .g { stroke: rgba(255,255,255,.06); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .wb-chart .o { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
 .wb-chart .a { fill: rgba(229,180,83,.09); stroke: none; }
@@ -687,10 +736,11 @@ const CSS = `
 .wb-chart-x { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11.5px; color: var(--rlc-text-faint); }
 .wb-chart-empty { height: 80px; }
 
-.wb-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .9fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-.wb-panel { min-width: 0; padding: 16px 20px 18px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.wb-panel-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--rlc-text-faint); }
-.wb-wallet { margin-left: auto; letter-spacing: 0; font-size: 13px; color: var(--rlc-gold-2); text-transform: none; }
+.wb-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 22px; align-items: start; }
+.wb-panel { min-width: 0; padding: 20px 28px 18px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.wb-team.wb-panel { padding: 16px 22px; }
+.wb-panel-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 19px; font-weight: 700; color: var(--rlc-text); }
+.wb-wallet { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--rlc-text-faint); }
 .wb-focus { margin: 0 0 8px; font-size: 16px; line-height: 1.45; font-weight: 600; color: var(--rlc-text); }
 .wb-burn { margin: 0 0 8px; color: var(--rlc-text-dim); font-size: 13.5px; }
 .wb-burn.has-pic { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 12px; background: rgba(232,102,95,.07); border: 1px solid rgba(232,102,95,.22); }
@@ -710,24 +760,26 @@ const CSS = `
 .wb-delta.up { background: var(--rlc-gold-soft); color: var(--rlc-gold-2); }
 
 .wb-ex { display: flex; flex-direction: column; }
-.wb-ex-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; border-top: 1px solid var(--rlc-line); font-size: 14px; color: var(--rlc-text-dim); }
+.wb-ex-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; color: var(--rlc-text-dim); }
 .wb-ex .wb-ex-row:first-child { border-top: 0; }
-.wb-ex-row b { font-size: 15px; color: var(--rlc-text); }
+.wb-ex-row b { font-size: 18px; font-family: var(--rlc-font-num); color: var(--rlc-text); }
 .wb-ex-row.total { margin-top: 6px; border-top: 1px solid var(--rlc-line-2); color: var(--rlc-text); font-weight: 650; }
-.wb-ex-row.total b { font-size: 22px; color: var(--rlc-gold); }
-.wb-root .wb-up { color: var(--rlc-gold-2); }
-.wb-root .wb-down { color: var(--rlc-text-dim); }
+.wb-ex-row.total b { font-size: 26px; color: var(--rlc-gold); }
+.wb-root .wb-up, .wb-hy .wb-up { color: var(--rlc-ok); }
+.wb-root .wb-down, .wb-hy .wb-down { color: var(--rlc-bad); }
 
 .wb-help { display: flex; flex-direction: column; gap: 8px; }
-.wb-help-btn { display: flex; align-items: center; gap: 14px; width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--rlc-line-2); background: rgba(255,255,255,.035); color: var(--rlc-text); text-align: left; }
-.wb-help-btn:hover { background: rgba(255,255,255,.07); border-color: rgba(229,180,83,.5); }
+.wb-help { gap: 0; }
+.wb-help-btn { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 6px; border: 0; border-top: 1px solid rgba(255,255,255,.07); border-radius: 10px; background: none; color: var(--rlc-text); text-align: left; font: inherit; cursor: pointer; }
+.wb-help .wb-help-btn:first-child { border-top: 0; }
+.wb-help-btn:hover { background: var(--rlc-gold-soft); }
 .wb-help-btn.off { opacity: .62; }
-.wb-help-btn.gp-focus { box-shadow: 0 0 0 2px var(--rlc-gold) !important; }
+.wb-help-btn.gp-focus { background: var(--rlc-gold-soft); box-shadow: none !important; }
 .wb-help-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .wb-help-main b { font-size: 14.5px; font-weight: 650; }
 .wb-help-main small { color: var(--rlc-text-dim); font-size: 12.5px; line-height: 1.4; }
 .wb-help-st { flex: none; max-width: 42%; text-align: right; font-size: 12.5px; font-weight: 650; color: var(--rlc-text-faint); }
-.wb-help-st.go { padding: 5px 10px; border-radius: 9px; background: var(--rlc-gold); color: var(--rlc-gold-ink); }
+.wb-help-st.go { padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(240,199,104,.55); color: var(--rlc-gold); }
 
 .wb-mates { display: flex; flex-direction: column; }
 .wb-mate { display: grid; grid-template-columns: minmax(130px, 1.1fr) repeat(3, minmax(110px, 1fr)) minmax(150px, 1.1fr); align-items: center; gap: 18px; min-height: 58px; padding: 6px 0; border-top: 1px solid var(--rlc-line); }
@@ -744,8 +796,7 @@ const CSS = `
 .wb-mate-chem small { grid-column: 1 / -1; color: var(--rlc-text-dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 1350px) {
-  .wb-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .wb-cols > :first-child { grid-column: 1 / -1; }
+  .wb-hy { grid-template-columns: 1fr; }
   .wb-mate { grid-template-columns: minmax(120px, 1fr) repeat(3, minmax(90px, 1fr)); }
   .wb-mate-chem { grid-column: 1 / -1; grid-template-columns: auto auto 1fr; }
   .wb-mate-chem small { grid-column: auto; }

@@ -530,7 +530,7 @@ module.exports = function activate(ctx) {
         )
       );
     }
-    buttons.push(h("button", { class: "cu-ghost", "data-focus-key": "home/season", onclick: () => ui.select("hub.season") }, icon("chart", 18), t(L("Saisonübersicht", "Season overview"))));
+    // no "Season overview" button: the Season card below opens it, the bar has Competitions
 
     const hero = h(
       "section",
@@ -691,20 +691,8 @@ module.exports = function activate(ctx) {
           h("div", { class: "cu-adv-date" }, h("b", null, today ? today.dow + " " + today.num + "." : topDate()), h("span", null, a.meta)),
           h("div", { class: "cu-adv-state" }, state)
         ),
-        weekStrip(a),
-        h(
-          "div",
-          { class: "cu-adv-btn" },
-          h("span", { class: "rlc-chip gold" }, icon(a.running || advPending ? "pause" : "forward", 16), " ", advanceLabel(a)),
-          // its own button inside the card: a press here is not a press on the card (pressNext stops it going further)
-          h(
-            "button",
-            { class: ["rlc-chip cu-adv-next", nextRun && "running"], type: "button", "data-focus-key": "home/next-event-card", onclick: pressNext },
-            icon(nextRun ? "pause" : "target", 16),
-            " ",
-            nextLabel()
-          )
-        )
+        // the week; Advance and To next event are the hero's buttons (not twice on one screen)
+        weekStrip(a)
       );
     }
     const vs = m.sub.split(/\s+vs\.?\s+/i);
@@ -845,16 +833,8 @@ module.exports = function activate(ctx) {
 
   function quickTiles(data) {
     const t = ctx.t;
+    // only what waits for you (training, mail, news): Competitions and Team are in the bar already
     const tiles = [
-      {
-        key: "comp",
-        icon: "trophy",
-        title: L("Wettbewerbe", "Competitions"),
-        desc: data.choices[0] && data.choices[0].comp ? data.choices[0].comp : L("Turniere & Ligen", "Events & leagues"),
-        art: "art/modes/door-load.webp",
-        run: () => ui.select("hub.season"),
-      },
-      { key: "team", icon: "users", title: L("Mein Team", "My team"), desc: L("Kader & Aufstellung", "Squad & line-up"), art: "art/modes/coach-car.webp", run: () => ui.selectSection("team") },
       data.training && {
         key: "training",
         icon: "dumbbell",
@@ -1658,10 +1638,7 @@ const CSS = `
 .cu-when .dim::before { content: "·"; margin-right: 8px; }
 .cu-empty { flex: 1; }
 .cu-cta.running { background: linear-gradient(180deg, #f3c862, #d9a63a); }
-.cu-adv .cu-adv-btn { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
-.cu-adv .cu-adv-btn .cu-adv-next { border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.05); color: var(--rlc-text); letter-spacing: .08em; text-transform: uppercase; font-size: 12px; cursor: pointer; font-family: inherit; }
-.cu-adv .cu-adv-btn .cu-adv-next:hover { background: rgba(255,255,255,.10); }
-.cu-adv .cu-adv-btn .cu-adv-next.running, .cu-ghost.running { border-color: rgba(229,180,83,.7); color: var(--rlc-gold-2); }
+.cu-ghost.running { border-color: rgba(229,180,83,.7); color: var(--rlc-gold-2); }
 .cu-ghost.running .rlc-icon { color: var(--rlc-gold-2); }
 .cu-adv { gap: 12px; }
 .cu-adv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
@@ -1679,7 +1656,6 @@ const CSS = `
 .cu-wday.today { border-color: var(--rlc-gold, #f3c862); background: rgba(243,200,98,.10); }
 .cu-wday.match .tag, .cu-wday.match b { color: var(--rlc-gold, #f3c862); }
 .cu-wday.event .tag { color: #8fb8ff; }
-.cu-adv .cu-adv-btn .rlc-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 8px 16px; }
 
 .cu-season { display: flex; align-items: center; gap: 18px; }
 .cu-emblem { width: 74px; height: 74px; display: grid; place-items: center; border-radius: 18px; color: var(--rlc-gold); background: radial-gradient(circle at 50% 35%, rgba(229,180,83,.22), rgba(229,180,83,.04) 70%); border: 1px solid rgba(229,180,83,.25); }
@@ -1726,7 +1702,7 @@ const CSS = `
 .cu-qtip small { font-size: 12px; color: var(--rlc-text-dim); }
 .cu-qbtn:hover .cu-qtip, .cu-qbtn.gp-focus .cu-qtip, .cu-qbtn:focus-visible .cu-qtip { display: flex; }
 .cu-qcard { display: flex; flex-direction: column; gap: 12px; min-width: 460px; max-width: 620px; }
-.cu-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }
+.cu-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }
 .cu-tile { position: relative; display: flex; align-items: flex-end; height: 156px; padding: 0; overflow: hidden; border-radius: 16px; text-align: left;
   border: 1px solid rgba(255,255,255,.07); background: linear-gradient(180deg, #1a1d24, #13151a); color: var(--rlc-text); font: inherit; }
 .cu-tile:hover { border-color: rgba(255,255,255,.16); }

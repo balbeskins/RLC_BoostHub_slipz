@@ -78,7 +78,7 @@ test("next event: the buttons are wired in ui.js, the module loads before it", (
   const r = manifest.renderer;
   assert.ok(r.indexOf("next-event.js") >= 0 && r.indexOf("next-event.js") < r.indexOf("ui.js"), "next-event.js before ui.js");
   assert.match(ui, /"data-focus-key": "home\/next-event", onclick: pressNext/, "hero button next to Advance");
-  assert.match(ui, /"data-focus-key": "home\/next-event-card", onclick: pressNext/, "button on the Today card");
+  assert.doesNotMatch(ui, /home\/next-event-card/, "not twice: the Today card shows the week, the hero has the buttons");
   assert.match(ui, /ctx\.game\.get\("advanceStep"\)/, "the game's own day step");
   assert.match(ui, /Bis zum nächsten Termin", "To next event"/);
   // pressNext stops the click from reaching the card (and the game's window listener)
