@@ -24,8 +24,16 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Existing careers are corrected when loaded**: a pro without a rank in a mode gets one, seeded like a new pro's; nobody loses MMR they already have, the user's own MMR is never touched, and co-op friends still play no made-up games.
 - The made-up ladder players keep their own modes (some of them still skip 1v1).
 
-**Fix: stuck on "Match found" after closing the hub** *(ranked 0.5.13; not released yet)*
-- A co-op match that was found when the hub closed (Alt+F4) came back on "Match found" with no way out but starting it, which needs the friend again. Now it comes back on the error screen: **Start again** together, or **Give up** (counts for nobody). A solo match found before closing still waits to be played, like in Rocket League.
+**Co-op: a match you can leave, and a friend who goes is noticed** *(ranked 0.5.13, coop 0.2.2; not released yet)*
+- A found co-op match had no way out but starting it, which needs the friend. After Alt+F4 it came back on "Match found" for good, and "Give up" on the error screen only said "No game in the queue".
+- **Leave before it is on**: "Match found" with a co-op friend has **Leave the match (does not count)**. Solo matches stay locked once found, like in Rocket League.
+- **Noticed by itself**, like Rocket League when a party member leaves: when the friend leaves the party or goes offline (their hub closed) before the match is on, it is called off at once, counts for nobody, and a message says who and why. Pressing start without them does the same instead of an error.
+- **After a restart** of the hub a co-op match that was only found is gone (nothing counts); a match that was already being started still offers start again or give up.
+
+**Ranked: a match that ends without a result is noticed; opponents from your region** *(ranked 0.5.13; not released yet; reported by a tester)*
+- **Forfeited, back in the menu, the hub stood still**: after giving up in Rocket League the game sometimes recorded no result, and the match screen waited for good with only "Rocket League crashed?", which does nothing while Rocket League runs. Now the hub watches where Rocket League is (our BakkesMod plugin's status): once the match was running, back in the menu for 6 seconds means it is over. A forfeit counts from the plugin's report (a loss with the score when you gave up, a win when the opponents did, the result screen comes); without one nothing counts and the error screen offers start again or simulate. Rocket League gone (closed, crashed) is noticed the same way.
+- The button is now **Match stuck?**: it does the same check at once.
+- **Matchmaking by region**, like Rocket League's region servers: mates and opponents come from your region (your club's, else your home); players of other regions only fill what your region cannot, before any nameless player.
 
 **Fix: stuck at the end of a season** *(released in v0.2.0-beta.35; tests pass; not seen in the hub yet)*
 - At the end of a season the career home's Advance did nothing and said *"Your training is still running: close Rocket League"*, though no training ran: the game stops every advance once the season is over and waits for its own **Start next season**, which our home did not have (career-ui 0.1.13).

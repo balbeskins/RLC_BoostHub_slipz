@@ -979,7 +979,7 @@ function promoteRandom(world, rid, pid) {
  * enough are found), as [{ key, kind, id, mmr, skill? }] sorted by distance. `skip`: keys to leave out.
  */
 function nearby(world, mode, mmr, need, opts = {}) {
-  const all = ladder(world, mode).filter((e) => !(opts.skip && opts.skip.has(e.key)));
+  const all = ladder(world, mode).filter((e) => !(opts.skip && opts.skip.has(e.key)) && (!opts.filter || opts.filter(e)));
   let range = opts.range || 60;
   let found = [];
   while (range <= 400) {
@@ -1005,6 +1005,10 @@ function anonymous(seed, mode, mmr, k, region) {
  * widens until it has enough of them (up to 450 MMR away). Near the top few are searching at all, so the others
  * come mostly from below: the user's team is the favourite, and the MMR change says so (a win gives little, a loss
  * costs more), like in the real game. Without it: the closest players of the whole ladder (the balanced queue).
+ *
+ * opts.region (the user's region) with opts.regionOf(entry) (a pro's region; an unknown player has his own): like
+ * Rocket League's region servers, the players come from the user's region; players of other regions only fill
+ * what the region cannot (near the very top few are searching at once). Without opts.region: the whole world.
  */
 function makeMatch(world, mode, userMmr, rand, opts = {}) {
   const need = mode * 2 - 1;
@@ -1016,27 +1020,51 @@ function makeMatch(world, mode, userMmr, rand, opts = {}) {
   for (const m of fixedOpps) skip.add(m.key);
   const share = Number(opts.searching) > 0 && Number(opts.searching) < 1 ? Number(opts.searching) : 0;
   const want = need - fixedMates.length - fixedOpps.length;
+  const regionOfEntry = (e) => (e && e.region) || (typeof opts.regionOf === "function" ? opts.regionOf(e) : null) || null;
+  const local = (e) => {
+    if (!opts.region) return true;
+    const r = regionOfEntry(e);
+    return !r || r === opts.region;
+  };
+  const byGap = (a, b) => Math.abs(a.mmr - userMmr) - Math.abs(b.mmr - userMmr);
   let cands;
+  let others = [];
   let limit = 220;
   if (share) {
     // who is searching now: a share of the ladder; the search widens step by step until it has enough
     const all = ladder(world, mode).filter((e) => !skip.has(e.key) && rand() < share);
-    let range = opts.range || 60;
-    cands = [];
-    while (range <= 450) {
-      cands = all.filter((e) => Math.abs(e.mmr - userMmr) <= range);
-      if (cands.length >= want * 2) break;
-      range += 60;
+    const widen = (pool) => {
+      let range = opts.range || 60;
+      let out = [];
+      while (range <= 450) {
+        out = pool.filter((e) => Math.abs(e.mmr - userMmr) <= range);
+        if (out.length >= want * 2) break;
+        range += 60;
+      }
+      return { out: out.sort(byGap).slice(0, Math.max(want * 2, 6)), range };
+    };
+    const mine = widen(all.filter(local));
+    cands = mine.out;
+    limit = Math.max(220, mine.range);
+    if (cands.length < want) {
+      // the region alone cannot fill it: the searching players of other regions too
+      const wide = widen(all.filter((e) => !local(e)));
+      others = wide.out;
+      limit = Math.max(limit, wide.range);
     }
-    limit = Math.max(220, range);
-    cands = cands.sort((a, b) => Math.abs(a.mmr - userMmr) - Math.abs(b.mmr - userMmr)).slice(0, Math.max(want * 2, 6));
   } else {
-    cands = nearby(world, mode, userMmr, need, { skip, range: opts.range }).slice(0, 24);
+    cands = nearby(world, mode, userMmr, need, { skip, range: opts.range, filter: local }).slice(0, 24);
+    if (opts.region && cands.length < need) others = nearby(world, mode, userMmr, need, { skip, range: opts.range, filter: (e) => !local(e) }).slice(0, 24);
   }
-  for (let k = cands.length - 1; k > 0; k--) {
-    const j = Math.floor(rand() * (k + 1));
-    [cands[k], cands[j]] = [cands[j], cands[k]];
-  }
+  const shuffle = (list) => {
+    for (let k = list.length - 1; k > 0; k--) {
+      const j = Math.floor(rand() * (k + 1));
+      [list[k], list[j]] = [list[j], list[k]];
+    }
+    return list;
+  };
+  // the region's players first, the others only after them
+  cands = [...shuffle(cands), ...shuffle(others)];
   const people = [];
   for (const c of cands) {
     if (people.length >= want) break;

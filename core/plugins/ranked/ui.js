@@ -226,6 +226,7 @@ module.exports = function activate(ctx) {
     coopOff: L("Co-op ist aus oder nicht installiert.", "Co-op is off or not installed."),
     coopOffline: L("Dein Freund ist gerade nicht online.", "Your friend is not online right now."),
     coopAway: L("Dein Co-op-Freund ist nicht mehr in der Party. Lade nochmals ein.", "Your co-op friend is not in the party any more. Invite again."),
+    coopGone: L("Dein Co-op-Freund ist nicht mehr da: Das Match ist aufgelöst und zählt für niemanden.", "Your co-op friend is not there any more: the match is called off and counts for nobody."),
     coopGame: L("Warte, bis Rocket League bei deinem Freund bereit ist.", "Wait until Rocket League is ready on your friend's PC."),
     coopSim: L("Mit einem Co-op-Freund spielt ihr in Rocket League, nicht in der Simulation.", "With a co-op friend you play in Rocket League, not in the sim."),
   };
@@ -1144,12 +1145,72 @@ module.exports = function activate(ctx) {
       openMatch("live");
       return;
     }
+    watchWhere();
     if (ms.stage === "loading") {
       if (r.fill && x.pct != null) r.fill.style.width = `${x.pct.toFixed(1)}%`;
       if (r.pct && x.pct != null) r.pct.textContent = `${Math.floor(x.pct)}%`;
       if (r.step) r.step.textContent = x.label || t(L("Wird vorbereitet", "Getting ready"));
       if (r.msg) r.msg.textContent = x.msg || "";
     }
+  }
+  /**
+   * While a ranked match is on: where Rocket League is (our BakkesMod plugin's status, every 2 s). Once the match
+   * was seen running, back in the menu (or free play, training, online) for 6 s means it is over and the game
+   * recorded no result (left after a forfeit, left the match): the screen ends by itself. The plugin gone for
+   * 6 s (Rocket League closed or crashed) does what "Rocket League crashed?" does. Never in a co-op match.
+   */
+  const WHERE_EVERY = 2000;
+  const WHERE_OUT = 3;
+  const OUT_OF_MATCH = new Set(["menu", "freeplay", "training", "online"]);
+  async function watchWhere() {
+    const self = ms;
+    if (!self || self.busy || self.cancelling || self.whereBusy) return;
+    if (Date.now() - (self.whereAt || 0) < WHERE_EVERY) return;
+    self.whereAt = Date.now();
+    self.whereBusy = true;
+    let r = null;
+    try {
+      r = await ctx.invoke("liveWhere");
+    } catch (e) {
+      r = null;
+    }
+    self.whereBusy = false;
+    if (ms !== self || !r || r.coop || !r.started || (self.stage !== "loading" && self.stage !== "live")) return;
+    if (r.plugin && r.where === "offline-match") {
+      self.seenIn = true;
+      self.outN = 0;
+      self.goneN = 0;
+      return;
+    }
+    if (!self.seenIn) return;
+    if (r.plugin && OUT_OF_MATCH.has(r.where)) self.outN = (self.outN || 0) + 1;
+    else if (!r.plugin) self.goneN = (self.goneN || 0) + 1;
+    if ((self.outN || 0) >= WHERE_OUT) {
+      self.outN = 0;
+      endedWithoutResult();
+    } else if ((self.goneN || 0) >= WHERE_OUT) {
+      self.goneN = 0;
+      crashed(true);
+    }
+  }
+  /**
+   * The match is over in Rocket League but the game recorded no result: our screen stops it the game's own way.
+   * A forfeit counts from the plugin's report (the result screen comes); otherwise nothing counts so far and the
+   * error screen offers to start it again or simulate it.
+   */
+  async function endedWithoutResult() {
+    if (!ms || ms.busy || ms.cancelling) return;
+    ms.cancelling = true;
+    let ok = false;
+    try {
+      ok = await stopLive();
+    } finally {
+      if (ms) ms.cancelling = false;
+    }
+    const v = await freshView();
+    if (!ms) return;
+    if (!v || !v.pending) closeMatch();
+    else if (ok && !v.pending.started) openMatch("error", v, t(L("Das Match ist in Rocket League ohne Ergebnis zu Ende gegangen. Bisher zählt nichts.", "The match ended in Rocket League without a result. Nothing counts so far.")));
   }
   const clock = (ms0) => {
     const s = Math.max(0, Math.floor(ms0 / 1000));
@@ -1316,10 +1377,12 @@ module.exports = function activate(ctx) {
                 ? t(cdOn ? L("Das Spiel wird gleich simuliert.", "The game is simulated in a moment.") : L("Das Spiel wird simuliert, sobald du startest.", "The game is simulated when you start."))
                 : t(cdOn ? L("Rocket League startet von selbst. Der erste Anstoss wartet, bis du im Spiel bist.", "Rocket League starts by itself. The first kickoff waits until you are in the game.") : L("Der erste Anstoss wartet, bis du im Spiel bist.", "The first kickoff waits until you are in the game."))
             ),
-            h("small", { class: "rk-ms-lock" }, t(ERR.locked))
+            p.coop ? null : h("small", { class: "rk-ms-lock" }, t(ERR.locked))
           )
         ),
       ];
+      // together: the party can still leave before it is on (nothing counts); a friend who goes is noticed by itself
+      if (p.coop) acts.push(h("button", { class: "rlc-btn", "data-focus-key": "ranked/ms/drop", disabled: !!ms.busy, onclick: () => coopDrop() }, t(L("Match verlassen (zählt nicht)", "Leave the match (does not count)"))));
     } else if (stage === "loading" || stage === "live" || stage === "restart" || stage === "simulating") {
       // no buttons at all: nothing to hit by accident while Rocket League starts or runs
       if (stage === "loading" && p.coop) {
@@ -1353,7 +1416,7 @@ module.exports = function activate(ctx) {
         // a start that hangs (a friend who does not come): it can be stopped, nothing counts
         acts = [h("button", { class: "rlc-btn small rk-ms-crash", "data-focus-key": "ranked/ms/stop", onclick: () => coopStop() }, t(L("Start abbrechen", "Stop the start")))];
       } else if (stage === "loading" || stage === "live") {
-        acts = [h("button", { class: "rlc-btn small rk-ms-crash", "data-focus-key": "ranked/ms/crash", onclick: () => crashed() }, t(L("Rocket League abgestürzt?", "Rocket League crashed?")))];
+        acts = [h("button", { class: "rlc-btn small rk-ms-crash", "data-focus-key": "ranked/ms/crash", onclick: () => crashed() }, t(L("Hängt das Match?", "Match stuck?")))];
       }
       dropFocus();
     } else if (stage === "error" && p.coop) {
@@ -1446,8 +1509,14 @@ module.exports = function activate(ctx) {
     if (!ms || ms.cancelling) return;
     ms.busy = false;
     if (!r) {
-      // it did not start: the match stays found, the error screen offers "start again" or the sim
       const v = await freshView();
+      // called off (a co-op friend is not there any more): no match left, the "cancelled" push says why
+      if (v && !v.pending) {
+        closeMatch();
+        loadPlay();
+        return;
+      }
+      // it did not start: the match stays found, the error screen offers "start again" or the sim
       if (ms) openMatch("error", v || undefined, errText(error));
       return;
     }
@@ -1522,7 +1591,7 @@ module.exports = function activate(ctx) {
    * offers to start it again or simulate it. While Rocket League still runs it says to finish or close it first, so a
    * lost match is never simply started over (in the real game a crash lets you rejoin; leaving is a loss).
    */
-  async function crashed() {
+  async function crashed(auto) {
     if (!ms || ms.busy || ms.cancelling) return;
     let alive = true;
     try {
@@ -1532,6 +1601,15 @@ module.exports = function activate(ctx) {
       alive = true;
     }
     if (alive) {
+      if (auto) return;
+      // Rocket League runs, but not our match any more (back in the menu): over without a result
+      let where = null;
+      try {
+        where = await ctx.invoke("liveWhere");
+      } catch (e) {
+        where = null;
+      }
+      if (where && where.plugin && OUT_OF_MATCH.has(where.where)) return endedWithoutResult();
       ctx.ui.toast(t(L("Rocket League läuft noch: Spiel das Match zu Ende. Hängt es, schliesse Rocket League und drücke dann nochmals hier.", "Rocket League is still running: finish the match. If it hangs, close Rocket League, then press here again.")));
       return;
     }
@@ -1565,7 +1643,16 @@ module.exports = function activate(ctx) {
     ms.busy = true;
     const r = await call("coopDrop", null);
     if (ms) ms.busy = false;
-    if (!r) return;
+    if (!r) {
+      // refused: show what the match really is now
+      const v = await freshView();
+      const st = stageOf(v);
+      if (!st) {
+        closeMatch();
+        loadPlay();
+      } else if (ms) openMatch(st, v);
+      return;
+    }
     closeMatch();
     loadPlay();
   }
@@ -2501,10 +2588,16 @@ module.exports = function activate(ctx) {
     if (isCard()) return;
     refresh();
   });
-  ctx.on("cancelled", () => {
+  ctx.on("cancelled", (m) => {
     if (isCard()) return;
     if (ms && !ms.cancelling) closeMatch();
     loadPlay();
+    // a co-op match called off by itself (the friend left the party or went offline): say who and why, once
+    if (m && m.coop && m.why) {
+      const who = m.name || t(L("Dein Co-op-Freund", "Your co-op friend"));
+      const why = m.why === "offline" ? L("{name} ist offline gegangen.", "{name} went offline.") : L("{name} hat die Party verlassen.", "{name} left the party.");
+      ctx.ui.toast(`${t(why, { name: who })} ${t(L("Das Match ist aufgelöst und zählt für niemanden.", "The match is called off and counts for nobody."))}`, "error");
+    }
   });
 
   // the game's full-time screen is not for our fixtures (the main part hides them from the window too)

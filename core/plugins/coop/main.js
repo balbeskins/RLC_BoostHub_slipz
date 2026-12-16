@@ -164,7 +164,11 @@ module.exports = function activate(ctx) {
       save();
     });
     ch.on("state", (st) => onState(l, st));
-    ch.on("online", () => pushView());
+    ch.on("online", (on) => {
+      pushView();
+      // host: a friend of the ranked party went offline or came back (ranked calls off a match that is not on yet)
+      if (role === "host" && host.members.has(entry.id)) ctx.events.emit("coop:party", { kind: "online", id: entry.id, playerId: entry.friend ? entry.friend.playerId ?? null : null, online: !!on });
+    });
     ch.on("message", (type, body) => onMessage(l, type, body));
     publish(l);
   }

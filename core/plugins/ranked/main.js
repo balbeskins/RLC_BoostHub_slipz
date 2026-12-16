@@ -1015,7 +1015,13 @@ module.exports = function activate(ctx) {
     // a party searches with its party MMR, weighted towards its strongest player (as in Rocket League)
     const searchMmr = pids.length ? W.partyMmr([mm.mmr, ...fixed.map((e) => e.mmr)], champOf(mode)) : mm.mmr;
     const group = safe("known group", () => knownGroup(state, d, w, mode, searchMmr, fixed, ctx.career.rand(`ranked:group:${state.currentDate}:${seq}`)), null);
-    const m = W.makeMatch(w, mode, searchMmr, rand, { mates: fixed, opps: group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), searching: searchingShare(state), skip: CO().skipKeys(state, d) });
+    const proRegion = new Map();
+    const entryRegion = (e) => {
+      if (!e || e.kind !== "p") return null;
+      if (!proRegion.has(e.id)) proRegion.set(e.id, regionOf(state, playerOf(state, e.id)));
+      return proRegion.get(e.id);
+    };
+    const m = W.makeMatch(w, mode, searchMmr, rand, { mates: fixed, opps: group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), regionOf: entryRegion, searching: searchingShare(state), skip: CO().skipKeys(state, d) });
     // now and then a creator of the scene whose level fits the user's MMR (the shared roster, ctx.career.creators)
     // (not in a match with a known group: the creator would take one of their places)
     if (!group) safe("ranked creator", () => addCreator(state, d, mode, searchMmr, m, seq));
@@ -2544,8 +2550,51 @@ module.exports = function activate(ctx) {
     return { mmr: at ? at.mmr : W.toWorld(w, mode, R.skillOfRating(92, mode)), rating: best.length ? Math.round(R.avg(best) * 10) / 10 : 90 };
   }
 
+  /** a queued match with a co-op friend in it (queued together, whether or not they are still there) */
+  const isCoopMatch = (state, p) => !!p && (!!p.coop || (p.party || []).some((id) => isCoop(playerOf(state, id))));
+  /**
+   * The co-op friends of the queued match who are not there any more: left the party, offline, gone from the
+   * career. [{ pid, name, why: "left" | "offline" }]
+   */
+  function coopGone(state, d) {
+    const p = d.pending;
+    if (!isCoopMatch(state, p)) return [];
+    const s = CO().svc();
+    const out = [];
+    for (const pid of (p.party || []).filter((id) => isCoop(playerOf(state, id)))) {
+      const f = s ? safe("coop friend", () => s.friendOfPlayer(pid), null) : null;
+      const name = (f && f.name) || (playerOf(state, pid) || {}).name || "?";
+      if (!mateOf(d, pid) || !f || !f.inParty) out.push({ pid, name, why: "left" });
+      else if (!f.online) out.push({ pid, name, why: "offline" });
+    }
+    return out;
+  }
+  /**
+   * Like Rocket League when a party member leaves: a co-op match that is not on yet is called off. Nothing counts
+   * for anybody; the window closes the match screen and says why. Returns true when it was called off.
+   */
+  function voidCoop(state, d, why, name) {
+    const p = d.pending;
+    if (!p || p.started || !isCoopMatch(state, p)) return false;
+    ctx.log.info(`ranked co-op: ${p.id} called off (${why}${name ? ": " + name : ""}): no MMR change`);
+    d.pending = null;
+    CO().phase("idle");
+    ctx.ui.push("cancelled", { coop: true, why, name: name || "" });
+    return true;
+  }
+  /** a co-op match whose friend is gone is called off at once (the party changed, the friend went offline, play) */
+  function checkCoop(state, d) {
+    const gone = coopGone(state, d);
+    return gone.length ? voidCoop(state, d, gone[0].why, gone[0].name) : false;
+  }
+
   function playReal(state, d) {
     const p = d.pending;
+    // a co-op match whose friend is not there any more is not played without them: it is called off
+    if (isCoopMatch(state, p) && checkCoop(state, d)) {
+      saveQuietly();
+      return X.ERR("coopGone");
+    }
     // with co-op friends: the host's game hosts the match, the friends join, the bots come from RLBot (coop.js)
     if (CO().coopMates(state, d).length) {
       if (setting("playInRL", state) === false) return X.ERR("off");
@@ -2806,11 +2855,17 @@ module.exports = function activate(ctx) {
     }
     const g = (fx.games || [])[0] || {};
     // ffOnly: the plugin ended the match by a forfeit and the game recorded no result: the report's score counts
-    const won = ffOnly ? true : (Number(fx.homeWins) || 0) > (Number(fx.awayWins) || 0);
+    // (orange gave up: a win; blue, the user's side, gave up: a loss)
+    const mineFf = !!ffOnly && ffOnly.team === "blue";
+    const won = ffOnly ? !mineFf : (Number(fx.homeWins) || 0) > (Number(fx.awayWins) || 0);
     const score = ffOnly ? [ffOnly.score[0], ffOnly.score[1]] : [Number(g.homeGoals) || 0, Number(g.awayGoals) || 0];
     const line = (g.homeLines || []).find((l) => l && l.id === state.userPlayerId) || null;
     const lines = { mine: linesOf(state, fx, g.homeLines), theirs: linesOf(state, fx, g.awayLines) };
-    const forfeit = ffOnly ? { team: "orange", names: p.opps.map((e) => e.name), votes: p.opps.length, elapsed: ffOnly.elapsed, score: ffOnly.score } : forfeitOf(fx, p, won);
+    const forfeit = ffOnly
+      ? mineFf
+        ? { team: "blue", mine: true, names: [], votes: 1, elapsed: ffOnly.elapsed, score: ffOnly.score }
+        : { team: "orange", names: p.opps.map((e) => e.name), votes: p.opps.length, elapsed: ffOnly.elapsed, score: ffOnly.score }
+      : forfeitOf(fx, p, won);
     const r = resolve(state, d, { won, score, ot: !ffOnly && !!g.overtime, how: "rl", line: line ? { goals: line.goals | 0, assists: line.assists | 0, saves: line.saves | 0, shots: line.shots | 0, mvp: fx.mvpId === state.userPlayerId } : null, lines, forfeit });
     clearForfeit(d, "match over");
     ffReports.delete(fx.id);
@@ -2902,7 +2957,10 @@ module.exports = function activate(ctx) {
       if (!on(state) || !isPlayer(state)) return;
       const d = data(state);
       if (d.me.party && d.me.party.since !== state.currentDate) endParty(state, d, "day");
-      if (CO().onParty(state, d, ev) && ev.kind !== "game") saveQuietly();
+      const changed = CO().onParty(state, d, ev);
+      // a friend of the queued match left or went offline: the match is called off (like Rocket League)
+      const voided = checkCoop(state, d);
+      if ((changed && ev.kind !== "game") || voided) saveQuietly();
       ctx.ui.push("party", { kind: ev.kind });
     })
   );
@@ -2940,13 +2998,17 @@ module.exports = function activate(ctx) {
       // left over from a session that ended before the save (an old save): cleaned up, and saved so
       const cleaned = purge(state, d);
       if (d.ffOpen != null || d.holdOpen != null) clearForfeit(d, "left over");
-      // a co-op match the hub had found, was starting or playing when it closed: it did not happen. It waits on
-      // the error screen (start it again together, or give it up: nothing counts), never on "match found" without
-      // a way out (the friend may not be there any more)
-      if (d.pending && d.pending.coop && (d.pending.started || (d.pending.found && !d.pending.failed))) {
-        d.pending.coop.why = d.pending.started ? "closed" : "closedFound";
+      // a co-op match the hub was starting or playing when it closed: it did not happen (start it again)
+      if (d.pending && d.pending.coop && d.pending.started) {
         d.pending.started = false;
         d.pending.failed = true;
+        d.pending.coop.why = "closed";
+      }
+      // one that was only queued or found: the hub closed, the party is not together any more, it is gone
+      // (nothing counts), like a Rocket League match you never got into after a restart
+      if (d.pending && !d.pending.started && isCoopMatch(state, d.pending)) {
+        ctx.log.info(`ranked co-op: ${d.pending.id} was not on when the hub closed: gone, no MMR change`);
+        d.pending = null;
       }
       if (cleaned) {
         ctx.log.info(`ranked: ${cleaned} left-over ranked fixture(s) removed from the loaded career`);
@@ -3017,6 +3079,21 @@ module.exports = function activate(ctx) {
     ctx.log.info(`ranked: fixture ${ffDone.fid} was won by forfeit (${votes}/${votes}), the report came after the result`);
     ctx.ui.push("forfeit", { fixtureId: ffDone.fid, forfeit });
   }
+  /**
+   * A match that ended by a forfeit while the game recorded no result (or the user went back to the menu before
+   * it did): it counts with the plugin's report, a win when the opponents gave up, a loss when the user did.
+   * Returns true when it was counted.
+   */
+  function countReport(state, d, fx) {
+    const rep = fx ? ffReports.get(fx.id) : null;
+    if (!rep || !rep.score || (rep.team !== "orange" && rep.team !== "blue")) return false;
+    if (!d.pending || d.pending.abort || d.pending.fixtureId !== fx.id || fx.played) return false;
+    ctx.log.info(`ranked: ${rep.team === "blue" ? "you forfeited" : "the opponents forfeited"} and the game recorded no result: counted from the plugin's report (fixture ${fx.id})`);
+    fx.played = true;
+    finishLive(state, fx, rep);
+    safe("save", () => ctx.game.save());
+    return true;
+  }
   /** a ranked match ended without a result of the game: a forfeit (counts from the report), a cancel or a failure */
   function settleOpen(state, ok) {
     if (!isCareer(state) || state.pendingMatch != null) return;
@@ -3031,16 +3108,7 @@ module.exports = function activate(ctx) {
       return;
     }
     // the plugin ended the match by a forfeit and the game recorded nothing: it counts with the report's score
-    if (open.length && d.pending && !d.pending.abort && d.pending.fixtureId === open[0].id) {
-      const rep = ffReports.get(open[0].id);
-      if (rep && rep.team === "orange" && rep.score) {
-        ctx.log.info(`ranked: the opponents forfeited and the game recorded no result: counted from the plugin's report (fixture ${open[0].id})`);
-        open[0].played = true;
-        finishLive(state, open[0], rep);
-        safe("save", () => ctx.game.save());
-        return;
-      }
-    }
+    if (open.length && countReport(state, d, open[0])) return;
     if (open.length) {
       const cancelled = !!(d.pending && d.pending.abort);
       purge(state, d);
@@ -3512,6 +3580,8 @@ module.exports = function activate(ctx) {
         return { ok: true, live: true };
       }
       if (p.started) {
+        // the window stopped a match that already ended by a forfeit (the game had no result): it counts
+        if (keep && countReport(state, d, rankedFixtures(state).find((f) => !f.played && f.id === p.fixtureId))) return saved({ ok: true, counted: true });
         if (!keep) p.abort = true;
         purge(state, d);
       }
@@ -3544,6 +3614,11 @@ module.exports = function activate(ctx) {
     const state = current();
     const d = data(state);
     if (!d.pending) return X.ERR("none");
+    // a co-op friend who went while the queue searched: no match (the "cancelled" push says why)
+    if (checkCoop(state, d)) {
+      saveQuietly();
+      return X.ERR("coopGone");
+    }
     d.pending.found = true;
     if (CO().coopMates(state, d).length) CO().phase("found");
     return saved({ ok: true, match: pendingView(state, d) });
@@ -3583,15 +3658,17 @@ module.exports = function activate(ctx) {
   );
   ctx.actions.register("partyInvite", (q) => saved(invite(current(), q)));
   /**
-   * A co-op match that could not be started (a friend could not join, the game failed): given up, nothing counts.
-   * Only after a failure, never for a match that is on.
+   * Leave a co-op match before it is on (found, or after a start that failed): nothing counts for anybody. Never
+   * for a match that is on. Solo matches stay locked once found, like in Rocket League.
    */
   ctx.actions.register("coopDrop", () => {
     const state = current();
     const d = data(state);
     const p = d.pending;
-    if (!p || !p.coop || p.started) return X.ERR("none");
-    ctx.log.info(`ranked co-op: ${p.id} given up after a failed start: no MMR change`);
+    // already gone (called off a moment ago): nothing left to give up
+    if (!p) return saved({ ok: true, gone: true });
+    if (!isCoopMatch(state, p) || p.started) return X.ERR("locked");
+    ctx.log.info(`ranked co-op: ${p.id} left before it was on: no MMR change`);
     d.pending = null;
     CO().phase("idle");
     return saved({ ok: true });
@@ -3628,6 +3705,23 @@ module.exports = function activate(ctx) {
    * Is Rocket League still running? The match screen's way out after a crash: a match in Rocket League can be
    * stopped by hand only once the game is gone (so a lost match is never simply started over).
    */
+  /**
+   * Where Rocket League is, from our BakkesMod plugin's status (cheap, read often while a ranked match is on):
+   * { plugin: the plugin answers, where: "menu" | "offline-match" | ..., live: our match is on in the game }.
+   * The window notices with it that a match is over without a result (back in the menu, Rocket League gone).
+   */
+  ctx.actions.register(
+    "liveWhere",
+    () => {
+      const state = ctx.game.state();
+      const d = isCareer(state) ? data(state) : null;
+      const p = d && d.pending;
+      const bm = safe("bm status", () => ctx.services.get("bm-plugin"), null);
+      const st = bm && typeof bm.status === "function" ? safe("bm status", () => bm.status(), null) : null;
+      return { ok: true, plugin: !!(st && st.alive), where: st && st.alive ? String(st.where || "unknown") : null, started: !!(p && p.started), coop: !!(p && p.coop) };
+    },
+    READ
+  );
   ctx.actions.register(
     "alive",
     () => {

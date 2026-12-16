@@ -1636,33 +1636,74 @@ test("ranked: loading an older career seeds the missing modes; the user and co-o
   again.kernel.stop();
 });
 
-test("ranked: a co-op match found when the hub closed waits on the error screen (start again or give up), a solo one stays found", async () => {
+test("ranked: a co-op match can be left before it is on; a friend who goes calls it off; after a restart it is gone", async () => {
   const career = playerCareer();
-  const friend = career.players.find((p) => p.name === "Pro 5");
-  friend.rlcCoop = { friend: "x" };
+  const fr = career.players.find((p) => p.name === "Pro 5");
+  fr.rlcCoop = { friend: "x" };
   const game = fakeGame(career);
-  const first = boot(game, { placements: 1 });
-  assert.ok((await first.inv("start", { tier: R.CHAMP1 })).ok);
-  first.kernel.stop();
+  const { kernel, inv, pushed } = boot(game, { placements: 1 });
+  const friend = { id: "pair1", playerId: fr.id, name: "raaijinn", online: true, inParty: true, game: "off", why: "" };
+  kernel.services.provide("coop", "coop", { version: 2, friends: () => [friend], friendOfPlayer: (pid) => (pid === fr.id ? friend : null), sendResult: () => {}, phase: () => {}, remove: () => true, invite: () => ({ ok: true }) });
+  assert.ok((await inv("start", { tier: R.CHAMP1 })).ok);
   const d = () => game.state().rlcCore.plugins.ranked.data;
-  // the save as the hub left it (Alt+F4 on "match found": found, not started)
-  d().pending = { id: "rk9", mode: 2, created: career.currentDate, how: "rl", found: true, started: false, mates: [], opps: [], coop: { friends: [friend.id], stage: "found" } };
-  const again = boot(game, { placements: 1 });
-  let p = d().pending;
-  assert.equal(p.failed, true, "it did not happen");
-  assert.equal(p.started, false);
-  assert.equal(p.coop.why, "closedFound");
-  // the way out: give it up, nothing counts
+  const join = () => {
+    friend.online = true;
+    friend.inParty = true;
+    kernel.events.emit("coop:party", { kind: "join", id: "pair1", playerId: fr.id, mode: 2 });
+  };
+  const found = () => {
+    d().pending = { id: "rk" + Math.random(), mode: 2, created: game.state().currentDate, how: "rl", found: true, started: false, party: [fr.id], mates: [], opps: [] };
+  };
   const mmr = JSON.stringify(d().me.modes);
-  assert.ok((await again.inv("coopDrop")).ok);
+  join();
+  assert.ok(d().me.party && d().me.party.mates.some((m) => m.pid === fr.id), "the friend is in the party");
+  // 1) left on "match found" by the button: nothing counts
+  found();
+  assert.ok((await inv("view")).pending.coop, "the window knows it is a co-op match");
+  assert.ok((await inv("coopDrop")).ok);
   assert.equal(d().pending, null);
-  assert.equal(JSON.stringify(d().me.modes), mmr, "no MMR change");
+  assert.ok((await inv("coopDrop")).ok, "pressed again: already gone, no error");
+  // a solo match stays locked once found, like in Rocket League
+  d().pending = { id: "solo", mode: 2, created: game.state().currentDate, how: "rl", found: true, started: false, mates: [], opps: [] };
+  assert.equal((await inv("coopDrop")).error, "locked");
+  assert.equal((await inv("cancel")).error, "locked");
+  d().pending = null;
+  // 2) the friend leaves the party: called off at once, the window is told who and why
+  found();
+  friend.inParty = false;
+  kernel.events.emit("coop:party", { kind: "leave", id: "pair1", playerId: fr.id });
+  assert.equal(d().pending, null, "called off");
+  let msg = pushed.filter((m) => m.name === "ranked:cancelled").pop();
+  assert.ok(msg && msg.data.coop && msg.data.why === "left" && msg.data.name === "raaijinn", "the window hears who left");
+  // 3) the friend goes offline (their hub closed): called off too
+  join();
+  found();
+  friend.online = false;
+  kernel.events.emit("coop:party", { kind: "online", id: "pair1", playerId: fr.id, online: false });
+  assert.equal(d().pending, null, "called off when offline");
+  // 4) start pressed while the friend is not there: no start without them, called off
+  join();
+  found();
+  friend.inParty = false;
+  assert.equal((await inv("play", { how: "rl" })).error, "coopGone");
+  assert.equal(d().pending, null);
+  // 5) the match screen's lock: a friend gone while the queue searched
+  join();
+  found();
+  d().pending.found = false;
+  friend.online = false;
+  assert.equal((await inv("found")).error, "coopGone");
+  assert.equal(d().pending, null);
+  assert.equal(JSON.stringify(d().me.modes), mmr, "nothing counted for the user");
+  kernel.stop();
+  // 6) the hub closed on "match found" (Alt+F4): after the restart the co-op match is gone, a solo one stays
+  d().pending = { id: "rk9", mode: 2, created: career.currentDate, how: "rl", found: true, started: false, party: [fr.id], mates: [], opps: [] };
+  const again = boot(game, { placements: 1 });
+  assert.equal(d().pending, null, "the co-op match is gone");
   again.kernel.stop();
-  // a solo match found before the hub closed stays found, like in Rocket League (it is played)
   d().pending = { id: "rk10", mode: 2, created: career.currentDate, how: "rl", found: true, started: false, mates: [], opps: [] };
   const third = boot(game, { placements: 1 });
-  p = d().pending;
-  assert.ok(p && p.found && !p.failed);
+  assert.ok(d().pending && d().pending.found && !d().pending.failed, "a solo one waits to be played");
   third.kernel.stop();
 });
 
@@ -1808,6 +1849,79 @@ test("ranked: forfeits in Rocket League: the profile goes to our BakkesMod plugi
   await inv("play", { how: "rl" });
   assert.equal(commands().length, n, "nothing sent with the settings off");
   kernel.stop();
+});
+
+test("ranked: you forfeit and the game records no result: the stopped match counts as a loss with the report's score", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, pushed } = boot(game, { placements: 1 });
+  await inv("start", { tier: "skill" });
+  // the window asks where Rocket League is while the match is on (our BakkesMod plugin's status)
+  let where = "offline-match";
+  kernel.services.provide("bm-plugin", "test", { status: () => ({ alive: true, where }) });
+  await inv("queue", { mode: 2 });
+  const r = await inv("play", { how: "rl" });
+  assert.ok(r.ok);
+  const mmr0 = (await inv("view")).modes[2].mmr;
+  assert.deepEqual(await inv("liveWhere"), { ok: true, plugin: true, where: "offline-match", started: true, coop: false });
+  // the user gave up in the pause menu; the match ended, but the game recorded nothing and the user went to the menu
+  kernel.events.emit("bm:forfeit", { match: r.fixtureId, team: "blue", score: [0, 3], elapsed: 180 });
+  where = "menu";
+  assert.equal((await inv("liveWhere")).where, "menu", "the window sees: back in the menu");
+  // the window stops it the game's own way: first the game still holds it, then it is through
+  assert.deepEqual(await inv("cancel", { keep: true }), { ok: true, live: true });
+  game.run("state.pendingMatch = null");
+  const c = await inv("cancel", { keep: true });
+  assert.ok(c.ok && c.counted, "counted from the report");
+  const v = await inv("view");
+  assert.equal(v.pending, null);
+  assert.ok(v.modes[2].mmr < mmr0, "a loss");
+  assert.deepEqual(v.log[0].score, [0, 3]);
+  assert.ok(v.log[0].ffMine, "marked as your forfeit");
+  const res = pushed.filter((m) => m.name === "ranked:result").pop();
+  assert.ok(res && res.data.won === false && res.data.forfeit && res.data.forfeit.mine, "the result screen comes");
+  // the same when the game itself says the match ended without a result
+  await inv("queue", { mode: 2 });
+  const r2 = await inv("play", { how: "rl" });
+  kernel.events.emit("bm:forfeit", { match: r2.fixtureId, team: "blue", score: [1, 4], elapsed: 200 });
+  game.run("state.pendingMatch = null");
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  const v2 = await inv("view");
+  assert.equal(v2.pending, null);
+  assert.deepEqual(v2.log[0].score, [1, 4]);
+  // no report: stopping it keeps the match (nothing counts, start again or simulate)
+  await inv("queue", { mode: 2 });
+  const r3 = await inv("play", { how: "rl" });
+  assert.deepEqual(await inv("cancel", { keep: true }), { ok: true, live: true });
+  game.run("state.pendingMatch = null");
+  const c3 = await inv("cancel", { keep: true });
+  assert.ok(c3.ok && !c3.counted && c3.kept);
+  const v3 = await inv("view");
+  assert.ok(v3.pending && !v3.pending.started, "kept, not on any more");
+  assert.equal(r3.fixtureId != null, true);
+  kernel.stop();
+});
+
+test("ranked: matchmaking comes from the user's region; other regions only fill what it cannot", () => {
+  const w = W.seedWorld({ seed: "reg", size: "normal", today: "2026-01-10", season: 1, pros: prosFor(200) });
+  const proRegion = (e) => (e.kind === "p" ? W.REGIONS[e.id % W.REGIONS.length] : null);
+  const regionOf = (e) => e.region || proRegion(e);
+  for (const mode of R.MODES) {
+    for (let k = 0; k < 20; k++) {
+      const rand = W.rng(`reg:${mode}:${k}`);
+      const at = mode === 1 ? 1300 : 1500;
+      const m = W.makeMatch(w, mode, at, rand, { region: "eu", regionOf: proRegion });
+      for (const e of [...m.mates, ...m.opps]) assert.equal(regionOf(e), "eu", `${mode}: ${e.key} from ${regionOf(e)}`);
+      const q = W.makeMatch(w, mode, at, rand, { region: "na", regionOf: proRegion, searching: 0.3 });
+      for (const e of [...q.mates, ...q.opps]) assert.equal(regionOf(e), "na", "the real queue too");
+    }
+  }
+  // a region nobody plays in: the others fill it (better than nobody)
+  const m = W.makeMatch(w, 2, 1500, W.rng("none"), { region: "xx", regionOf: proRegion });
+  assert.equal(m.opps.length, 2);
+  assert.ok([...m.mates, ...m.opps].every((e) => e.kind !== "a"), "players of other regions, not nameless ones");
+  // without a region: the whole world, as before
+  const all = W.makeMatch(w, 2, 1500, W.rng("all"), {});
+  assert.equal(all.opps.length, 2);
 });
 
 test("ranked: creators of the scene turn up as opponents now and then; the game is remembered and they react on Y", async () => {
