@@ -12,6 +12,7 @@ const ROLE = {
   mental: L("Mentalcoach", "Mental coach"),
   physio: L("Physio", "Physio"),
   analyst: L("Analyst", "Analyst"),
+  social: L("Social-Media-Manager", "Social media manager"),
 };
 const MANNER = {
   calm: L("ruhig", "calm"),
@@ -38,6 +39,9 @@ const LINES = {
   "mental.fine": L("Du wirkst klar im Kopf. Behalte deine Routine bei.", "You seem clear-headed. Keep your routine."),
   "analyst.next": L("In {days} Tagen kommt die nächste Serie. Den Bericht hast du vorher im Postfach.", "The next series is in {days} days. You'll have the report in your inbox before it."),
   "analyst.form": L("Deine Form steht bei {form}. Ich schau mir deine letzten Spiele genauer an.", "Your form is at {form}. I'll take a closer look at your last games."),
+  "social.match": L("In {days} Tagen spielst du. Ich bereite die Posts vor, du konzentrierst dich aufs Spiel.", "You play in {days} days. I'll get the posts ready, you focus on the game."),
+  "social.low": L("Gerade läuft es nicht. Ich halte die Kanäle ruhig, keine Kommentare zu Ergebnissen von dir.", "Things aren't going well right now. I'll keep the channels calm, no comments on results from you."),
+  "social.fine": L("Die Kanäle laufen gut. Ein Video oder ein Stream diese Woche würde helfen.", "The channels are doing well. A video or a stream this week would help."),
   "coach.tired": L("Du bist müde. Heute nur Freeplay und Kickoffs, kurz und sauber.", "You're tired. Only freeplay and kickoffs today, short and clean."),
   "coach.form": L("Die Form ist nicht da. Zurück zu den Basics: Touches, Recoveries, Kickoffs.", "The form isn't there. Back to the basics: touches, recoveries, kickoffs."),
   "coach.drill": L("Gutes Niveau. Diese Woche Aerial-Kontrolle und Wall Reads.", "Good level. This week aerial control and wall reads."),
@@ -81,6 +85,10 @@ const LINES = {
   "physio.bigwin": L("Starkes Spiel. Denk trotzdem an die Erholung.", "Strong game. Still, think about recovery."),
   "physio.loss": L("Kopf hoch. Heute Abend Erholung, morgen locker.", "Chin up. Recovery tonight, easy tomorrow."),
   "physio.bigloss": L("Lange Serie. Morgen machen wir nur Mobility.", "Long series. Tomorrow only mobility."),
+  "social.win": L("Der Sieg ist gepostet. Die Leute feiern mit.", "The win is posted. People are celebrating with you."),
+  "social.bigwin": L("Starker Abend. Die Posts gehen gerade richtig gut.", "Strong night. The posts are doing really well."),
+  "social.loss": L("Ergebnis ist draussen. Ich halte die Kommentare im Blick.", "The result is out. I'm keeping an eye on the comments."),
+  "social.bigloss": L("Die Fans sind sauer. Ich kümmere mich drum, lies heute besser nichts.", "The fans are angry. I'll handle it, better not read anything today."),
   "analyst.win": L("Die Zahlen passen: mehr Schüsse, weniger Ballverluste.", "The numbers add up: more shots, fewer lost balls."),
   "analyst.bigwin": L("Klar besser in fast jeder Statistik. Weiter so.", "Clearly better in almost every stat. Keep it up."),
   "analyst.loss": L("Knapp verloren, die Zahlen waren aber okay. Bericht folgt.", "Lost narrowly, but the numbers were okay. Report to follow."),

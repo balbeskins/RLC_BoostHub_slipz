@@ -9,6 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Everything connected: the social media manager is staff, one wallet book** *(Staff (player) 0.3.0, Social Hub 0.6.0, Money & life 0.1.2, Staff 0.2.1; the audit: [docs/plans/connect-audit.md](docs/plans/connect-audit.md))*
+- **The social media manager is one of your staff** in a player career: hired, paid, talked to and let go under Team → Staff like your coach, mental coach, physio and analyst (tiers I–III, weekly wage, his opinion of you, the staff chat, back on the list after leaving). Career → Socials no longer hires its own; it shows who works for you, links to the staff and keeps the switches for what he posts. His page in the staff shows his last posts.
+- How well he works counts like the others: the staff's effect setting and his opinion of you change how much faster your channels grow.
+- A social media manager hired under Socials before moves to the staff by himself (same name, tier and start); from then on he is paid weekly like the others instead of his old monthly fee.
+- **All your money in one list**: Wealth → Overview → Transactions now shows every payment of a player career, not only homes, investments, bets and luxury: staff wages and signing fees, YouTube and Twitch payouts, physio and mental sessions, tournament money. The core keeps one wallet book for every plugin (`ctx.career.walletBook`).
+- Manager careers: hiring, promoting and letting go of club staff go into the career memory, like the player's own staff.
+
 **Co-op: the first match together** *(released in v0.2.0-beta.39; from the live test of 16 Dec 2026: lobby, joining and bots worked, then the host was put to spectate and the clock stood at 5:00)*
 - RLBot no longer puts the host to spectate: the host is listed as the human on blue when the bots come in; a human who ends up watching anyway is put back on blue.
 - The kickoff waits until every bot has loaded (at most a minute), so nobody starts against bots that stand still.

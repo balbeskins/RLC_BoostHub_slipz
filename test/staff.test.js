@@ -330,6 +330,26 @@ test("staff: hiring checks HQ, wage room and budget; upgrades charge the fee", a
   assert.equal(g.state.staff.find((m) => m.id === 1).tier, 2, "the game's scout was upgraded");
 });
 
+test("staff: hires, promotions and departures go into the career memory, like the player's own staff", async () => {
+  const g = boot();
+  g.state.facility = { tier: 4 };
+  let r = await g.call("staff", "hire", { role: "social_media", tier: 1 });
+  assert.equal(r.ok, true, r.error);
+  r = await g.call("staff", "hire", { role: "social_media", tier: 2 });
+  assert.equal(r.ok, true, r.error);
+  const hired = g.kernel.career.memory({ type: "staff.hired" });
+  assert.equal(hired.length, 2);
+  assert.equal(hired[0].data.promoted, true, "the newest: moved up");
+  assert.equal(hired[1].data.role, "social_media");
+  assert.deepEqual(hired[1].teams, [g.state.userTeamId]);
+  const m = g.state.staff.find((x) => x.role === "social_media");
+  assert.equal((await g.call("staff", "fire", { id: m.id })).ok, true);
+  const gone = g.kernel.career.memory({ type: "staff.fired" });
+  assert.equal(gone.length, 1);
+  assert.equal(gone[0].data.role, "social_media");
+  assert.match(gone[0].text, new RegExp(m.name));
+});
+
 test("staff: firing, busy scouts and the game's scout seeding", async () => {
   const g = boot();
   g.engine.startScouting(g.state, 11);

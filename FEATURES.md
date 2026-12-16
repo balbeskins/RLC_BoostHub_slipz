@@ -117,7 +117,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - Coach: more from training; mental coach: a calmer head, defeats hurt morale less; physio: less load, a fitter body, shorter injuries, free physio bookings; analyst: an opponent report before every series and a little sharper on match days. All small next to your own play.
   - Talk to them: ask for advice, praise, a hard word (focus for a few weeks, if they like you), a pay rise, or send them to work with a team-mate (who remembers that you helped).
   - On their own they look after tired or low team-mates, and your coach can clash with the club coach: you pick a side, both remember it.
-  - Everyone has an opinion of you: paid on time and treated well they work a little better; unpaid twice or treated badly they leave. Your social media manager from the Social Hub shows on the same page.
+  - Everyone has an opinion of you: paid on time and treated well they work a little better; unpaid twice or treated badly they leave. 🛠️ The social media manager is one of them: hired, paid and talked to here; what he posts is set under Socials.
 - 📋 **Health in detail.** Sleep, wrist and back, travel fatigue at LANs (jet lag), illnesses and injuries.
   - Affects form and training.
   - Serious cases mean a break or a substitute.
@@ -250,7 +250,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - a red count on Y, YouTube and Twitch (and on the Socials tab) shows where something new is, until you look.
 - 🛠️ **YouTube videos.** Upload a video from presets that need something that really happened (latest games, champion run, MVP highlights, tutorial, rival, ranked, event vlog, settings, Q&A) or with your own title; a thumbnail with your face; views, likes, comments and new subscribers day by day; a monthly payout. Club videos in a manager career.
 - 🛠️ **Twitch streams.** Go live for your next matches: a streamer view with a chat that reacts to what happens (a 0:10 brings "L" and "push yourself"); viewers, follows, subs and raids; a LIVE badge in the hub and a red LIVE ring on your avatar on every screen; monthly sub and ad payouts.
-- 🛠️ **Social media manager.** Hired in the Social Hub (player career) or the staff (manager career); posts results, titles, MVPs and milestones for you or the club, announces videos and streams, grows the channels, calms the fans; every kind can be switched off.
+- 🛠️ **Social media manager.** A member of your staff (Team → Staff, in both careers); posts results, titles, MVPs and milestones for you or the club, announces videos and streams, grows the channels, calms the fans; every kind can be switched off.
 - 🛠️ **LIVE in Rocket League.** A red LIVE badge with viewers and the stream's chat in the game, through our BakkesMod plugin; the chat reacts to every goal of a career match as it happens; spot, size, when, lines and more can be set.
 - ✅ **New Y: posts without repetition.** Tweets are put together from building blocks, matching the situation:
   - who is writing (every player has a fixed character: humble, cheeky, funny, salty, serious);

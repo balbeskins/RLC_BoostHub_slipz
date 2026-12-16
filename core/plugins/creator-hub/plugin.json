@@ -1,7 +1,7 @@
 {
   "id": "creator-hub",
   "name": "Social Hub",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": {
     "de": "Alle Kanäle an einem Ort: Y, YouTube und Twitch mit eigenen Zahlen, deine Profilkarte und eine Rangliste der Spieler, Clubs und Creator mit der grössten Reichweite. Auf YouTube lädst du Videos zu dem hoch, was in deiner Karriere passiert. Ersetzt die Socials-Seite des Spiels.",
     "en": "All channels in one place: Y, YouTube and Twitch with their own numbers, your profile card and a ranking of the players, clubs and creators with the biggest reach. On YouTube you upload videos about what happens in your career. Replaces the game's Socials page."
@@ -48,8 +48,8 @@
       "en": "A LIVE badge at the top of the hub while you stream; subs and ads pay out every month"
     },
     {
-      "de": "Social-Media-Manager: postet Ergebnisse, Titel, MVPs und Meilensteine für dich oder den Club, kündigt Videos und Streams an und lässt die Kanäle schneller wachsen; im Spieler-Modus im Social Hub angestellt, im Manager-Modus im Staff",
-      "en": "Social media manager: posts results, titles, MVPs and milestones for you or the club, announces videos and streams and grows the channels faster; hired in the Social Hub in a player career, in the staff in a manager career"
+      "de": "Social-Media-Manager: postet Ergebnisse, Titel, MVPs und Meilensteine für dich oder den Club, kündigt Videos und Streams an und lässt die Kanäle schneller wachsen; angestellt im Staff (Team → Staff), was er postet stellst du hier ein",
+      "en": "Social media manager: posts results, titles, MVPs and milestones for you or the club, announces videos and streams and grows the channels faster; hired in the staff (Team → Staff), what he posts is set here"
     },
     {
       "de": "LIVE in Rocket League: rotes LIVE, Zuschauer und Chat im Spiel, der Chat reagiert in Karriere-Spielen sofort auf jedes Tor; Stelle, Grösse, Zeilen und mehr einstellbar",

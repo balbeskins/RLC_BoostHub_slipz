@@ -535,7 +535,7 @@ module.exports = function activate(ctx) {
         h("div", { class: "shb-pr-head" }, h("h3", null, t("Social-Media-Manager", "Social media manager")), who ? h("span", { class: "shb-pr-tier" }, TIER_NAMES[who.tier - 1]) : null),
         who
           ? h("div", { class: "shb-pr-who" }, h("b", null, who.name), h("span", { class: "shb-dim" }, pr.log[0] ? t("Zuletzt: {x}", "Last: {x}", { x: pr.log[0].text }) : t("Postet für dich, sobald etwas passiert.", "Posts for you once something happens.")))
-          : h("span", { class: "shb-dim" }, v.career === "manager" ? t("Keiner im Staff. Er postet für den Club und lässt die Kanäle wachsen.", "None on the staff. He posts for the club and grows the channels.") : t("Keiner angestellt. Er postet für dich und lässt deine Kanäle wachsen.", "Nobody hired. He posts for you and grows your channels.")),
+          : h("span", { class: "shb-dim" }, v.career === "manager" ? t("Keiner im Staff. Er postet für den Club und lässt die Kanäle wachsen.", "None on the staff. He posts for the club and grows the channels.") : t("Keiner in deinem Staff. Er postet für dich und lässt deine Kanäle wachsen.", "None on your staff. He posts for you and grows your channels.")),
       ],
     });
   }
@@ -547,22 +547,6 @@ module.exports = function activate(ctx) {
     const who = pr.who;
     const box = h("div", { class: "shb-big shb-prpage" });
     body.append(box);
-    async function act(name, payload, ok) {
-      const r = await ctx.invoke(name, payload);
-      if (!r || !r.ok) {
-        ctx.ui.toast((r && r.error) || t("Das hat nicht geklappt.", "That did not work."), "error");
-        return;
-      }
-      if (ok) ctx.ui.toast(ok);
-      reloadGame();
-      const fresh = await load();
-      if (fresh) setCache(fresh);
-      ctx.ui.update();
-      ctx.dom.keepFocus(body, () => {
-        body.textContent = "";
-        bigPr(body);
-      });
-    }
     const tierText = (e) =>
       [
         t("Postet Ergebnisse, Titel, MVPs und Meilensteine", "Posts results, titles, MVPs and milestones"),
@@ -570,6 +554,12 @@ module.exports = function activate(ctx) {
         e.announce ? t("kündigt Videos und Streams an (mehr Aufrufe und Zuschauer)", "announces videos and streams (more views and viewers)") : null,
         e.calm ? t("beruhigt die Fans nach Niederlagen", "calms the fans after defeats") : null,
       ].filter(Boolean);
+    // one system: he is hired, paid and let go in the staff (the club's or your own), only his posts are set here
+    const toStaff = () => (v.career === "manager" ? ctx.ui.select("staff.overview") : ctx.events.emit("player-staff:open", { role: "social" }));
+    const staffButton = (label, gold) =>
+      pr.staff
+        ? kit.button(label, { kind: gold ? "gold" : undefined, small: !gold, key: `${TAB}/to-staff`, onClick: toStaff })
+        : h("p", { class: "shb-dim" }, v.career === "manager" ? t("Dafür muss das Plugin Staff eingeschaltet sein.", "The Staff plugin needs to be on for that.") : t("Dafür muss das Plugin Staff (Spieler) eingeschaltet sein.", "The Staff (player) plugin needs to be on for that."));
 
     if (who) {
       box.append(
@@ -577,39 +567,21 @@ module.exports = function activate(ctx) {
           title: `${who.name} · ${t("Stufe", "Tier")} ${TIER_NAMES[who.tier - 1]}`,
           body: [
             h("ul", { class: "shb-pr-list" }, tierText({ reach: who.reach, announce: who.tier >= 2, calm: who.tier >= 3 }).map((x) => h("li", null, x))),
-            who.kind === "own" ? h("p", { class: "shb-dim" }, t("Kostet {n} pro Monat, vom Konto am Monatsanfang.", "Costs {n} a month, from your wallet at the start of a month.", { n: dollars(who.fee) })) : h("p", { class: "shb-dim" }, t("Ein Mitglied deines Staffs; Lohn und Stufe verwaltest du im Staff.", "A member of your staff; wage and tier are managed in the staff.")),
-            who.kind === "own" ? kit.button(L("Entlassen", "Let go"), { small: true, key: `${TAB}/pr-fire`, onClick: () => void act("pr.fire", {}, t("{n} postet nicht mehr für dich.", "{n} no longer posts for you.", { n: who.name })) }) : null,
-          ],
-        })
-      );
-    } else if (v.career === "manager") {
-      box.append(
-        kit.card({
-          title: L("Kein Social-Media-Manager", "No social media manager"),
-          body: [
-            h("p", { class: "shb-dim" }, t("Stell im Staff einen Social-Media-Manager an. Er postet für den Club auf Y und lässt YouTube und Twitch des Clubs wachsen.", "Hire a social media manager in the staff. He posts for the club on Y and grows the club's YouTube and Twitch.")),
-            pr.staff ? kit.button(L("Zum Staff", "To the staff"), { kind: "gold", key: `${TAB}/to-staff`, onClick: () => ctx.ui.select("staff.overview") }) : h("p", { class: "shb-dim" }, t("Dafür muss das Plugin Staff eingeschaltet sein.", "The Staff plugin needs to be on for that.")),
+            h("p", { class: "shb-dim" }, v.career === "manager" ? t("Ein Mitglied deines Staffs; Lohn und Stufe verwaltest du im Staff.", "A member of your staff; wage and tier are managed in the staff.") : t("Ein Mitglied deines Staffs: Lohn ({w} pro Woche), Gespräche und Entlassen unter Team → Staff.", "A member of your staff: wage ({w} a week), talks and letting go under Team → Staff.", { w: dollars(who.wage || 0) })),
+            staffButton(L("Im Staff ansehen", "View in the staff"), false),
           ],
         })
       );
     } else {
       box.append(
-        h("h3", { class: "shb-sub" }, t("Kandidaten diesen Monat", "Candidates this month")),
-        h(
-          "div",
-          { class: "shb-pr-cands" },
-          pr.candidates.map((c) =>
-            kit.card({
-              className: "shb-pr-cand",
-              body: [
-                h("div", { class: "shb-pr-head" }, h("b", null, c.name), h("span", { class: "shb-pr-tier" }, TIER_NAMES[c.tier - 1])),
-                h("ul", { class: "shb-pr-list" }, tierText(c.effect).map((x) => h("li", null, x))),
-                h("p", { class: "shb-dim" }, t("{f} pro Monat", "{f} a month", { f: dollars(c.fee) }), c.sign ? t(" · Handgeld {s}", " · signing fee {s}", { s: dollars(c.sign) }) : ""),
-                kit.button(L("Anstellen", "Hire"), { kind: "gold", key: `${TAB}/pr-hire/${c.tier}`, onClick: () => void act("pr.hire", { tier: c.tier }, t("{n} postet jetzt für dich.", "{n} posts for you now.", { n: c.name })) }),
-              ],
-            })
-          )
-        )
+        kit.card({
+          title: L("Kein Social-Media-Manager", "No social media manager"),
+          body: [
+            h("p", { class: "shb-dim" }, v.career === "manager" ? t("Stell im Staff einen Social-Media-Manager an. Er postet für den Club auf Y und lässt YouTube und Twitch des Clubs wachsen.", "Hire a social media manager in the staff. He posts for the club on Y and grows the club's YouTube and Twitch.") : t("Stell unter Team → Staff einen Social-Media-Manager an, wie deinen Coach oder Physio. Er postet für dich auf Y und lässt deine Kanäle wachsen.", "Hire a social media manager under Team → Staff, like your coach or physio. He posts for you on Y and grows your channels.")),
+            (pr.tiers || []).length ? h("ul", { class: "shb-pr-list" }, pr.tiers.map((e, i) => h("li", null, `${t("Stufe", "Tier")} ${TIER_NAMES[i]}: ${tierText(e).slice(1).join(", ")}`))) : null,
+            staffButton(L("Zum Staff", "To the staff"), true),
+          ],
+        })
       );
     }
 
@@ -1161,6 +1133,16 @@ module.exports = function activate(ctx) {
       stream: { title: L("Dein Stream", "Your stream"), render: (body) => bigStream(body) },
       video: { title: L("Video", "Video"), render: (body, params) => void bigVideo(body, params) },
     },
+  });
+
+  // other plugins open a page here (the staff: the social media manager's posts): { page: "pr" }
+  ctx.events.on("creator-hub:open", (e) => {
+    const page = e && e.page === "pr" ? "pr" : null;
+    void load().then((f) => {
+      if (f) setCache(f);
+      if (page && cache) nav.open(page, {});
+      else ctx.ui.select(TAB);
+    });
   });
 
   // ------------------------------------------------------------------ buttons

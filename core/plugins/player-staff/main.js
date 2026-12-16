@@ -4,7 +4,8 @@ const M = require("./model");
 const X = require("./texts");
 
 /**
- * Personal staff (main process, player careers): the user's own coach, mental coach, physio and analyst.
+ * Personal staff (main process, player careers): the user's own coach, mental coach, physio, analyst and social media
+ * manager.
  *
  * Everything goes through the shared career (ctx.career), so the other features see it:
  *   - wages: ctx.career.money from the wallet, every 7 days from the day he signed; two missed paydays and he leaves;
@@ -18,6 +19,10 @@ const X = require("./texts");
  *     and results move it; it makes his work a little better or worse, and at the bottom he quits;
  *   - on their own they look after the user's team-mates (relations both ways: the chemistry wellbeing, squad cards
  *     and the bots read), and the personal coach and the club coach can clash (the user decides, both remember);
+ *   - social media manager: hired, paid and talked to here like the others; creator-hub reads him (service
+ *     "player-staff": member("social"), effect("social", "reach")) and does the posting on Y, YouTube and Twitch;
+ *     what he posts is switched in Career → Socials. A manager hired in the Social Hub before 0.3.0 moves here once
+ *     (adopt);
  *   - hires, departures and clashes go into the career memory (ctx.career.remember).
  * Messages keep keys (texts.js), so they show in the language the game has now.
  */
@@ -395,12 +400,16 @@ module.exports = function activate(ctx) {
       talks: Object.fromEntries(Object.keys(M.TALKS).map((k) => [k, M.talkReady((d.talks[p.id] || {})[k], k, state.currentDate)])),
       effects: Object.fromEntries(Object.keys(M.EFFECT[p.role]).map((k) => [k, M.effect(p, k, { strength: strength(), opinion: opinion(state, p), focused: focused(state, d, p) })])),
     });
-    let smm = null;
-    try {
-      const hub = ctx.services.get("creator-hub");
-      smm = hub && typeof hub.socialManager === "function" ? hub.socialManager(state) : null;
-    } catch (e) {
-      smm = null;
+    // the social media manager's last post (creator-hub posts for him)
+    let posts = null;
+    if (d.staff.social) {
+      try {
+        const hub = ctx.services.get("creator-hub");
+        const sm = hub && typeof hub.socialManager === "function" ? hub.socialManager(state) : null;
+        posts = sm && Array.isArray(sm.log) ? sm.log.slice(0, 3) : null;
+      } catch (e) {
+        posts = null;
+      }
     }
     const staff = {};
     for (const r of M.ROLES) staff[r] = d.staff[r] ? person(d.staff[r]) : null;
@@ -425,7 +434,8 @@ module.exports = function activate(ctx) {
       feed: d.feed.map((x) => ({ ...x, text: X.line(x.key, l, { ...x.vars, role: roleName(x.role) }) })),
       pending: d.pending.map((x) => ({ ...x, name: (team(state).find((p) => p.id === x.staffId) || {}).name || "" })),
       mates: mates(state).map((m) => ({ id: m.id, name: m.name })),
-      smm,
+      posts,
+      socials: !!safe("creator-hub", () => ctx.services.get("creator-hub"), null),
     };
   }
 
@@ -508,6 +518,7 @@ module.exports = function activate(ctx) {
       p.wage = Math.round((p.wage * (1 + t.raise)) / 50) * 50;
       reply = { key: "raise", vars: {} };
     } else if (talk === "work") {
+      if (!M.workWith(p.role, p.tier)) return { ok: false, error: "role" };
       const mate = playerOf(state, Number(q.mate));
       if (!mate || !mates(state).some((m) => m.id === mate.id)) return { ok: false, error: "mate" };
       const cost = Math.round(p.wage * t.cost);
@@ -592,7 +603,7 @@ module.exports = function activate(ctx) {
       presets.push({ key: k, label: pick(TALK_LABEL[k]), text: X.line(`me.${k}`, l, {}), hint, disabled: !r.ok, kind: "", ...(k === "raise" && r.ok ? { wage: raised } : {}) });
     }
     const w = M.talkReady(rec.work, "work", state.currentDate);
-    for (const m of mates(state).slice(0, 4)) {
+    for (const m of M.workWith(p.role, p.tier) ? mates(state).slice(0, 4) : []) {
       presets.push({ key: "work", mate: m.id, label: X.fill(TALK_LABEL.work, l, { mate: m.name }), text: X.line("me.work", l, { mate: m.name }), hint: w.ok ? "" : days(w.left), cost: w.ok ? Math.round(p.wage * M.TALKS.work.cost) : null, disabled: !w.ok, kind: "" });
     }
     return {
@@ -643,16 +654,50 @@ module.exports = function activate(ctx) {
     };
   });
 
+  function adopt(state, q) {
+    if (!on(state) || !M.ROLES.includes(q.role) || !q.name) return false;
+    const d = store.get(state);
+    const u = userOf(state);
+    if (!u || d.staff[q.role]) return false;
+    const tier = M.clamp(Math.floor(Number(q.tier) || 1), 1, 3);
+    const rand = M.rng(`adopt:${q.role}:${q.name}`);
+    const p = {
+      id: `${q.role}-own-${q.name}`.replace(/[^a-z0-9-]/gi, ""),
+      role: q.role,
+      name: String(q.name),
+      tier,
+      manner: M.MANNERS[Math.floor(rand() * M.MANNERS.length) % M.MANNERS.length],
+      wage: M.wageFor(tier, u.wage, wageScale()),
+      since: M.isDate(q.since) ? q.since : state.currentDate,
+      paid: state.currentDate,
+      unpaid: 0,
+    };
+    d.staff[q.role] = p;
+    ctx.career.relate(staffKey(p), u.id, 10, "player-staff: joined the staff");
+    ctx.career.remember({ type: "player-staff.hired", text: `${u.name} hired ${p.name} as ${p.role}`, players: [u.id], data: { role: p.role, tier, wage: p.wage, moved: true } });
+    log.info(`${p.role} ${p.name} moved to the staff (tier ${tier}, ${p.wage} a week)`);
+    return true;
+  }
+
   // other features: does the user's own staff cover this (the wellbeing plugin's bookings)
   ctx.services.provide("player-staff", {
     version: 1,
-    /** the user's staff member of a role ({ name, tier, role }) or null */
+    /** the user's staff member of a role ({ name, tier, role, wage, since }) or null */
     member: (role, state) => safe("member", () => {
       const s = state || ctx.game.state();
       if (!on(s)) return null;
       const p = store.get(s).staff[role];
-      return p ? { name: p.name, tier: p.tier, role: p.role } : null;
+      return p ? { name: p.name, tier: p.tier, role: p.role, wage: p.wage, since: p.since } : null;
     }, null),
+    /** one effect of the user's staff member of a role, with the strength setting and his opinion (0 when none):
+     *  effect("social", "reach") is the share the channels grow faster */
+    effect: (role, which, state) => safe("effect", () => eff(state || ctx.game.state(), role, which), 0),
+    /**
+     * Take over someone who already works for the user under another plugin (the social media manager of the Social
+     * Hub before 0.3.0): { role, name, tier, since }. He keeps his name, tier and start; the wage is this plugin's.
+     * false when the plugin is off, the role is taken or unknown.
+     */
+    adopt: (q, state) => safe("adopt", () => adopt(state || ctx.game.state(), q || {}), false),
     /** the chat with one of them for the △ panel: { ok, person, messages, unread, presets } */
     chat: (role, state) => safe("chat", () => (on(state || ctx.game.state()) ? chat(state || ctx.game.state(), role) : { ok: false, error: "off" }), { ok: false, error: "error" }),
     /** the user writes a preset ({ role, key, mate?, id? }): { ok, chat } or { ok: false, error, left?, cost? } */

@@ -136,6 +136,27 @@ test("career: mail follows the career type, money goes to the wallet or the club
   kernel.stop();
 });
 
+test("career: a player's money goes into one wallet book, with the plugin that moved it", () => {
+  const league = fakeLeague("player");
+  const kernel = boot(league);
+  const s = league.sandbox.state;
+  s.currentDate = "2026-03-02";
+  const a = kernel.career.forPlugin("player-staff", () => true);
+  const b = kernel.career.forPlugin("creator-hub", () => true);
+  assert.equal(a.money(-150, "Staff: Finn Kovac"), false, "not paid: not in the book");
+  assert.equal(a.money(-40, "Staff: Finn Kovac"), true);
+  assert.equal(b.money(500, "YouTube"), true);
+  const book = kernel.career.walletBook();
+  assert.deepEqual(book.map((e) => [e.d, e.a, e.note, e.by]), [["2026-03-02", 500, "YouTube", "creator-hub"], ["2026-03-02", -40, "Staff: Finn Kovac", "player-staff"]]);
+  assert.deepEqual(a.walletBook({ not: "creator-hub" }).map((e) => e.by), ["player-staff"]);
+  assert.deepEqual(a.walletBook({ by: "creator-hub", limit: 1 }).map((e) => e.a), [500]);
+  // a manager career: the game's ledger, not the wallet book
+  league.run("state.mode = 'manager'");
+  a.money(-200, "staff");
+  assert.equal(kernel.career.walletBook().length, 2);
+  kernel.stop();
+});
+
 test("career: the shared condition is clamped and announced", () => {
   const league = fakeLeague();
   const kernel = boot(league);

@@ -175,7 +175,7 @@ test("player staff: hire from the market, paid every 7 days, effects through the
   advance(kernel, game, "2026-02-25");
   let v = await inv(kernel, "view");
   assert.equal(v.market.coach.length, 3);
-  assert.deepEqual(v.staff, { coach: null, mental: null, physio: null, analyst: null });
+  assert.deepEqual(v.staff, { coach: null, mental: null, physio: null, analyst: null, social: null });
 
   // hire one of each (tier II)
   const before = game.state().wallet.balance;
@@ -452,5 +452,57 @@ test("player staff in the social panel: a chat like everyone else's, the talks a
   kernel.events.emit("game:snapshot", { state: game.state(), core });
   assert.equal(core.plugins["player-staff"].people[0].unread, 0);
   assert.equal((await so("staffChat", { role: "coach" })).ok, false, "nobody in that role");
+  kernel.stop();
+});
+
+test("player staff: the social media manager is one of the staff; the Social Hub reads him, a hire from there moves in once", async () => {
+  const game = fakeGame(playerCareer(100000));
+  const kernel = boot(game, ["career-ui", "creator-hub"]);
+  assert.equal(kernel.plugins.get("creator-hub").status, "active", kernel.plugins.get("creator-hub").problems.join("; "));
+  advance(kernel, game, "2026-02-25");
+  const hub = (name, q) => kernel.invoke("creator-hub", name, q).then(plain);
+  const svc = kernel.services.get("player-staff");
+
+  // a save from before: the Social Hub had its own manager; he joins the staff, wage and all
+  let h = await hub("view", {});
+  assert.equal(h.pr.who, null);
+  assert.equal(h.pr.staff, true, "hired in the staff");
+  assert.equal(svc.adopt({ role: "social", name: "Finn Kovac", tier: 3, since: "2026-01-04" }, game.state()), true);
+  assert.equal(svc.adopt({ role: "social", name: "Someone Else", tier: 1 }, game.state()), false, "the role is taken");
+  let v = await inv(kernel, "view");
+  assert.equal(v.staff.social.name, "Finn Kovac");
+  assert.equal(v.staff.social.since, "2026-01-04");
+  assert.equal(v.staff.social.wage, M.wageFor(3, 1700), "the staff's wage, not the old monthly fee");
+  assert.ok(v.staff.social.effects.reach > 0.15, "tier III reach");
+  h = await hub("view", {});
+  assert.equal(h.pr.who.name, "Finn Kovac", "the Social Hub reads the staff");
+  assert.equal(h.pr.who.reach, svc.effect("social", "reach", game.state()), "his mood and the strength setting count");
+
+  // paid with the others every 7 days
+  const w0 = game.state().wallet.balance;
+  advance(kernel, game, "2026-03-04");
+  assert.equal(game.state().wallet.balance, w0 - v.staff.social.wage);
+
+  // a chat like the others, but he doesn't work with team-mates
+  const c = svc.chat("social", game.state());
+  assert.equal(c.ok, true);
+  assert.match(c.person.roleName, /Social media manager|Social-Media-Manager/);
+  assert.ok(!c.presets.some((p) => p.key === "work"), "no work with a team-mate");
+  assert.equal((await inv(kernel, "talk", { role: "social", talk: "work", mate: 2 })).error, "role");
+  assert.equal((await inv(kernel, "talk", { role: "social", talk: "advice" })).ok, true);
+
+  // let go in the staff: the Social Hub has nobody, he is on the list again
+  const fire = await inv(kernel, "fire", { role: "social" });
+  assert.equal(fire.ok, true);
+  h = await hub("view", {});
+  assert.equal(h.pr.who, null);
+  v = await inv(kernel, "view");
+  assert.ok(v.market.social.some((x) => x.former && x.name === "Finn Kovac"));
+  // hire from the market: posts start
+  const cand = v.market.social.find((x) => !x.former);
+  assert.equal((await inv(kernel, "hire", { role: "social", id: cand.id })).ok, true);
+  h = await hub("view", {});
+  assert.equal(h.pr.who.name, cand.name);
+  assert.ok(kernel.career.memory({ type: "player-staff.hired" }).some((e) => e.data && e.data.role === "social"), "in the career memory");
   kernel.stop();
 });

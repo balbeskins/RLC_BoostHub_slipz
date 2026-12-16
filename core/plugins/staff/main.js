@@ -25,6 +25,8 @@ const REP = require("./reports");
  *   loan manager     used by the youth academy (service "staff")
  *
  * The daily work runs after the game's own day (league:processDailyEvents), with game:day-advanced as a fallback.
+ * Hires, promotions and departures go into the career memory (ctx.career.remember, "staff.hired" / "staff.fired"),
+ * like the player's own staff ("player-staff.*").
  */
 module.exports = function activate(ctx) {
   const log = ctx.log;
@@ -57,6 +59,14 @@ module.exports = function activate(ctx) {
   }
   const lang_ = () => lang();
   const say = (text) => (text && typeof text === "object" ? text[lang()] || text.en : String(text || ""));
+  const safe = (what, run) => {
+    try {
+      return run();
+    } catch (e) {
+      log.warn(`${what} failed: ${e && e.message}`);
+      return null;
+    }
+  };
 
   function teamOf(state) {
     const f = fn("teamById");
@@ -310,6 +320,14 @@ module.exports = function activate(ctx) {
     const data = store.get(state);
     data.managed = true;
     if (role.key === "assistant_coach" && !target) data.autoTrain = true;
+    safe("remember", () =>
+      ctx.career.remember({
+        type: "staff.hired",
+        text: target ? `${member.name} (${role.key}) moved up to tier ${R.TIER_NAMES[tier - 1]} at ${team.name}` : `${team.name} hired ${member.name} as ${role.key}`,
+        teams: [team.id],
+        data: { role: role.key, tier, wage, fee, promoted: !!target },
+      })
+    );
     return { ok: true, id: member.id, name: member.name, wage, fee };
   }
 
@@ -326,6 +344,10 @@ module.exports = function activate(ctx) {
     }
     list.splice(i, 1);
     store.get(state).managed = true;
+    const team = teamOf(state);
+    safe("remember", () =>
+      ctx.career.remember({ type: "staff.fired", text: `${m.name} (${m.role}) was let go${team ? ` by ${team.name}` : ""}`, teams: team ? [team.id] : [], data: { role: m.role, tier: R.tierOf(m) } })
+    );
     return { ok: true };
   }
 
