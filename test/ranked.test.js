@@ -176,7 +176,7 @@ function prosFor(n) {
   return out;
 }
 
-test("ranked: seeding: every pro per mode from his rating, some unranked, unknown players on top", () => {
+test("ranked: seeding: every pro in every mode from his rating, unknown players on top", () => {
   const pros = prosFor(400);
   const w = W.seedWorld({ seed: "s1", size: "small", today: "2026-01-10", season: 1, pros });
   assert.equal(w.rnd.length, W.SIZES.small);
@@ -184,8 +184,7 @@ test("ranked: seeding: every pro per mode from his rating, some unranked, unknow
   const again = W.seedWorld({ seed: "s1", size: "small", today: "2026-01-10", season: 1, pros });
   assert.deepEqual(W.pack(again), W.pack(w), "deterministic per career");
   for (const mode of R.MODES) {
-    const unranked = pros.filter((p) => !W.modeOf(w.pros[p.id], 0, mode)).length / pros.length;
-    assert.ok(unranked > 0.04 && unranked < 0.35, `some pros are unranked in ${mode} (${unranked})`);
+    assert.equal(pros.filter((p) => !W.modeOf(w.pros[p.id], 0, mode)).length, 0, `every pro is ranked in ${mode}`);
     const lad = W.ladder(w, mode);
     const top = lad.slice(0, 50);
     assert.ok(top.some((e) => e.kind === "r") && top.some((e) => e.kind === "p"), "pros and unknowns at the top");
@@ -264,11 +263,13 @@ test("ranked: matchmaking: near the user's MMR, balanced teams, gaps filled with
   const w = W.seedWorld({ seed: "mm", size: "small", today: "2026-01-10", season: 1, pros: prosFor(200) });
   const rand = W.rng("mm");
   for (const mode of R.MODES) {
-    const m = W.makeMatch(w, mode, 1900, rand);
+    // inside the world's ladder (1v1 sits lower: no pro gets a made-up 1v1 bonus any more)
+    const at = mode === 1 ? 1650 : 1900;
+    const m = W.makeMatch(w, mode, at, rand);
     assert.equal(m.mates.length, mode - 1);
     assert.equal(m.opps.length, mode);
-    for (const e of [...m.mates, ...m.opps]) assert.ok(Math.abs(e.mmr - 1900) <= 230, `${e.mmr}`);
-    const mine = avg([1900, ...m.mates.map((e) => e.mmr)]);
+    for (const e of [...m.mates, ...m.opps]) assert.ok(Math.abs(e.mmr - at) <= 230, `${e.mmr}`);
+    const mine = avg([at, ...m.mates.map((e) => e.mmr)]);
     assert.ok(Math.abs(mine - avg(m.opps.map((e) => e.mmr))) < 120, "balanced");
   }
   // low down (young unknown players are there too), and far below everyone: anonymous players near the user
@@ -1484,6 +1485,155 @@ test("ranked: real players take over unknown players near their MMR, pros by nam
   const c = W.seedWorld({ seed: "real", size: "small", today: "2026-01-10", season: 1, pros });
   W.applyReal(c, { 2: [{ name: "Kilo", mmr: 2650 }] }, pros);
   assert.equal(W.statsOf(c, "r" + c.rnd.find((x) => x[1] === "Kilo")[0], 2).mmr, R.unstretch(2650, 2));
+});
+
+// ------------------------------------------------------------------ the pros and their modes
+
+test("ranked: every pro plays all three modes: how much varies, never nothing", () => {
+  const acts = { 1: [], 2: [], 3: [] };
+  for (let id = 1; id <= 2000; id++) for (const mode of R.MODES) acts[mode].push(W.proActivity("act-seed", id, mode));
+  for (const mode of R.MODES) {
+    const a = acts[mode];
+    assert.ok(Math.min(...a) >= 0.05 && Math.max(...a) <= 1, `activity 0.05..1 in ${mode}`);
+    const light = a.filter((x) => x < 0.2).length / a.length;
+    assert.ok(light > 0.05 && light < 0.4, `some pros hardly queue ${mode} (${light})`);
+    assert.ok(a.filter((x) => x > 0.6).length / a.length > 0.25, `many grind ${mode}`);
+  }
+  // the old roll is kept above its bottom: a pro who played a mode plays it as much as before
+  assert.equal(W.proActivity("act-seed", 7, 2), W.proActivity("act-seed", 7, 2));
+  // and every pro has a rank in every mode, so every pro is on every ladder
+  const pros = prosFor(300);
+  const w = W.seedWorld({ seed: "all-modes", size: "small", today: "2026-01-10", season: 1, pros });
+  for (const mode of R.MODES) {
+    const keys = new Set(W.ladder(w, mode).filter((e) => e.kind === "p").map((e) => e.id));
+    for (const p of pros) assert.ok(W.modeOf(w.pros[p.id], 0, mode), `pro ${p.id} ranked in ${mode}`);
+    assert.ok(keys.size > 0);
+  }
+  // the made-up ladder players keep their own modes (some do not play 1v1)
+  assert.ok(w.rnd.some((r) => !W.modeOf(r, W.RND_HEAD, 1)), "unknown players may still skip a mode");
+});
+
+test("ranked: a pro's strength in a mode is his rating; 1v1 only moves with real data", () => {
+  const w = W.seedWorld({ seed: "solo", size: "small", today: "2026-01-10", season: 1, pros: [] });
+  for (const mode of R.MODES) for (let id = 1; id < 200; id++) assert.equal(W.proModeOffset(w, id, mode), 0, "nothing made up");
+  const info = { rating: 80, form: 0, cond: {} };
+  assert.equal(W.proSkill(w, 1, 1, info), W.proSkill(w, 2, 1, info), "two pros of one rating: the same 1v1 strength");
+  W.setSolo(w, { 5: 40, 6: -500 });
+  assert.equal(W.proModeOffset(w, 5, 1), 40);
+  assert.equal(W.proModeOffset(w, 6, 1), -W.SOLO_MAX, "the career's record moves him at most so far");
+  assert.equal(W.proModeOffset(w, 5, 2), 0, "the team modes: his rating");
+  assert.equal(W.proModeOffset(w, 5, 3), 0);
+  // kept in the save
+  assert.equal(W.proModeOffset(W.unpack(W.pack(w)), 5, 1), 40);
+  // a pasted real 1v1 leaderboard comes first and keeps the pro at his real 1v1 MMR
+  const pros = [{ id: 5, name: "Mawkzy", rating: 80 }, { id: 6, name: "Other", rating: 80 }];
+  W.syncPros(w, pros);
+  W.applyReal(w, { 1: [{ name: "mawkzy", mmr: 1900 }] }, pros);
+  const mmr = W.statsOf(w, "p5", 1).mmr;
+  assert.equal(mmr, 1900);
+  assert.ok(Math.abs(W.proSkill(w, 5, 1, info) - mmr) <= 1, "his 1v1 skill is his real 1v1 MMR (the daily pull keeps him there)");
+  assert.equal(W.proModeOffset(W.unpack(W.pack(w)), 5, 1), W.proModeOffset(w, 5, 1), "kept in the save");
+  W.clearReal(w);
+  assert.equal(W.proModeOffset(w, 5, 1), 40, "without the list: the career's record again");
+});
+
+test("ranked: the career's 1v1 record: real 1v1 titles, its own 1v1 titles and 1v1 series, never the user", () => {
+  const players = [
+    { id: 1, name: "Me", rating: 80, isUser: true, titles: [{ k: "solo_champion", y: 2026, id: "RLCS_2026_1v1_World_Champion" }] },
+    { id: 2, name: "nass", rating: 80, titles: [{ k: "solo_champion", y: 2026, id: "RLCS_2026_1v1_World_Champion" }, { k: "worlds_champion", y: 2025 }] },
+    { id: 3, name: "Atow", rating: 80, titles: [{ k: "solo_champion", y: 2026, id: "RLCS_2026_2v2_World_Champion" }] },
+    { id: 4, name: "Duelist", rating: 80, duels: { titles: [{ season: 1, mode: 1, kind: "finals" }, { season: 1, mode: 2, kind: "finals" }, { season: 2, mode: 1, kind: "open" }] } },
+    { id: 5, name: "Grinder", rating: 80 },
+    { id: 6, name: "Loser", rating: 80 },
+    { id: 7, name: "Nobody", rating: 80 },
+  ];
+  const state = {
+    season: 2,
+    userPlayerId: 1,
+    players,
+    duels: { season: 2, sides: [{ id: 95000, duelSide: true, playerIds: [5] }, { id: 95001, duelSide: true, playerIds: [6] }, { id: 95002, duelSide: true, playerIds: [5, 6] }] },
+    fixtures: [
+      { id: 1, duelId: 1, mode: 1, homeId: 95000, awayId: 95001, played: true, homeWins: 3, awayWins: 0 },
+      { id: 2, duelId: 1, mode: 1, homeId: 95001, awayId: 95000, played: true, homeWins: 1, awayWins: 3 },
+      // not counted: a 2v2 series, one not played yet, a league series
+      { id: 3, duelId: 2, mode: 2, homeId: 95002, awayId: 95002, played: true, homeWins: 3, awayWins: 0 },
+      { id: 4, duelId: 1, mode: 1, homeId: 95001, awayId: 95000, played: false, homeWins: 0, awayWins: 0 },
+      { id: 5, homeId: 10, awayId: 20, played: true, homeWins: 3, awayWins: 0 },
+    ],
+    // a finished season: its sides and series count too
+    seasonHistory: [{ season: 1, teams: [{ id: 94000, duelSide: true, playerIds: [5] }, { id: 94001, duelSide: true, playerIds: [6] }], players: [{ id: 5, rating: 80 }, { id: 6, rating: 80 }], fixtures: [{ id: 9, duelId: 7, mode: 1, homeId: 94000, awayId: 94001, played: true, homeWins: 4, awayWins: 2 }] }],
+  };
+  const solo = W.soloFromCareer(state);
+  assert.equal(solo[1], undefined, "the user's own MMR is never touched");
+  assert.ok(solo[2] > 0, "a real 1v1 World Champion");
+  assert.equal(solo[3], undefined, "a 2v2 title says nothing about 1v1");
+  assert.ok(solo[4] > 0, "the career's own 1v1 titles");
+  assert.ok(solo[2] > solo[4] - 10 || solo[4] > 0);
+  assert.ok(solo[5] > 0 && solo[6] < 0, "won and lost 1v1 series against what the ratings expected");
+  assert.ok(solo[5] < W.SOLO_MAX, "a few games move him a little");
+  assert.equal(solo[7], undefined, "no data: his rating");
+  for (const v of Object.values(solo)) assert.ok(Math.abs(v) <= W.SOLO_MAX);
+  assert.deepEqual(W.soloFromCareer({ players: [] }), {});
+  assert.deepEqual(W.soloFromCareer(null), {});
+});
+
+test("ranked: an older world: a pro without a mode gets one, nobody loses MMR", () => {
+  const pros = prosFor(60);
+  const w = W.seedWorld({ seed: "old", size: "small", today: "2026-01-10", season: 1, pros });
+  // as an older world had it: some pros without a rank in a mode
+  const gone = [[pros[0].id, 1], [pros[1].id, 2], [pros[2].id, 3], [pros[2].id, 1]];
+  for (const [id, mode] of gone) W.setMode(w.pros[id], 0, mode, null);
+  const back = W.unpack(W.pack(w));
+  const before = JSON.parse(JSON.stringify(back.pros));
+  const r = W.syncPros(back, pros);
+  assert.deepEqual(r, { added: 0, removed: 0, filled: 4 });
+  for (const p of pros) {
+    for (const mode of R.MODES) {
+      const m = W.modeOf(back.pros[p.id], 0, mode);
+      assert.ok(m && m.mmr > 0, `pro ${p.id} has ${mode}`);
+      const was = W.modeOf(before[p.id], 0, mode);
+      if (was) assert.deepEqual(m, was, "a mode he had keeps its MMR");
+      else assert.equal(m.games, 0, "a new mode starts without games");
+    }
+  }
+  assert.equal(W.syncPros(back, pros).filled, 0, "once");
+});
+
+test("ranked: loading an older career seeds the missing modes; the user and co-op friends stay as they are", async () => {
+  const career = playerCareer();
+  const coopId = career.players.find((p) => p.name === "Pro 5").id;
+  const champId = career.players.find((p) => p.name === "Pro 6").id;
+  career.players.find((p) => p.id === coopId).rlcCoop = { friend: "x" };
+  career.players.find((p) => p.id === champId).titles = [{ k: "solo_champion", y: 2026, id: "RLCS_2026_1v1_World_Champion" }];
+  const game = fakeGame(career);
+  const first = boot(game, { placements: 1 });
+  assert.ok((await first.inv("start", { tier: R.CHAMP1 })).ok);
+  first.kernel.stop();
+  const d = game.state().rlcCore.plugins.ranked.data;
+  // the save as an older version left it: pros without a mode, no 1v1 record
+  const w = W.unpack(d.world);
+  const someId = career.players.find((p) => p.name === "Pro 9").id;
+  W.setMode(w.pros[someId], 0, 1, null);
+  W.setMode(w.pros[coopId], 0, 2, null);
+  w.solo = {};
+  d.world = W.pack(w);
+  const kept = JSON.parse(JSON.stringify(W.unpack(d.world).pros));
+  const me = JSON.stringify(d.me.modes);
+  const again = boot(game, { placements: 1 });
+  let now = W.unpack(game.state().rlcCore.plugins.ranked.data.world);
+  assert.ok(W.modeOf(now.pros[someId], 0, 1), "his 1v1 is back");
+  assert.ok(W.modeOf(now.pros[coopId], 0, 2), "the co-op friend has every mode too");
+  for (const [id, row] of Object.entries(kept)) for (const mode of R.MODES) if (W.modeOf(row, 0, mode)) assert.deepEqual(W.modeOf(now.pros[id], 0, mode), W.modeOf(row, 0, mode), "nobody loses MMR");
+  assert.equal(JSON.stringify(game.state().rlcCore.plugins.ranked.data.me.modes), me, "the user's MMR is untouched");
+  assert.ok(W.proModeOffset(now, champId, 1) > 0, "a real 1v1 World Champion is stronger in 1v1");
+  // a day of the world: the co-op friend plays no made-up games
+  const coopBefore = R.MODES.map((m) => W.modeOf(now.pros[coopId], 0, m));
+  game.run("state.currentDate = '2026-01-11'");
+  again.kernel.events.emit("game:day-advanced", { state: game.state() });
+  now = W.unpack(game.state().rlcCore.plugins.ranked.data.world);
+  assert.deepEqual(R.MODES.map((m) => W.modeOf(now.pros[coopId], 0, m)), coopBefore, "the co-op friend is never moved by the AI");
+  assert.ok(R.MODES.some((m) => W.modeOf(now.pros[someId], 0, m).games > 0 || W.modeOf(now.pros[champId], 0, m).games > 0), "the other pros play");
+  again.kernel.stop();
 });
 
 test("ranked: forfeit profiles: weak players give up early, pros rarely, at 10:0 everybody; a team votes", () => {

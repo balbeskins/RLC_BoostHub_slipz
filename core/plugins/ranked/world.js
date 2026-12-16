@@ -4,8 +4,9 @@
  * Ranked: the living ranked world, without any game access (tested in test/ranked.test.js).
  *
  * Who is in it:
- *  - every pro of the career (the game's players): an MMR per mode, seeded from his rating with noise, and a
- *    ranked-activity trait per mode from a hash of his id (some grind, some hardly queue, some are unranked);
+ *  - every pro of the career (the game's players): an MMR in all three modes, seeded from his rating with noise,
+ *    and a ranked-activity trait per mode from a hash of his id (some grind, some hardly queue, none skip a mode).
+ *    His 1v1 strength next to his rating comes from real data only (soloFromCareer, a pasted 1v1 leaderboard);
  *  - a generated pool of unknown players ("randoms"): gamer tag, region, birthday, the age of their prime, a
  *    ceiling (their skill at their best), consistency, activity and the modes they play. Most of them are
  *    sampled from the very top of the population curve, so the top of every ladder is full of unknown names
@@ -127,17 +128,125 @@ function tagFor(rand, taken) {
 
 // ------------------------------------------------------------------ traits
 
-/** how much a pro plays a mode: 0 = unranked there, else 0.05..1 (deterministic per career and player) */
+/**
+ * How much a pro plays a mode, 0.05..1 (deterministic per career and player). Every pro plays all three modes,
+ * like the real pros: the bottom of the roll (where a pro once had no rank in the mode at all) hardly queues.
+ */
 function proActivity(seed, pid, mode) {
   const x = h01(`${seed}:act:${pid}:${mode}`);
-  const unranked = mode === 1 ? 0.25 : mode === 3 ? 0.12 : 0.1;
-  if (x < unranked) return 0;
-  return Math.round((0.05 + 0.95 * Math.pow((x - unranked) / (1 - unranked), 0.8)) * 100) / 100;
+  const low = mode === 1 ? 0.25 : mode === 3 ? 0.12 : 0.1;
+  if (x < low) return Math.round((0.05 + 0.15 * (x / low)) * 100) / 100;
+  return Math.round((0.05 + 0.95 * Math.pow((x - low) / (1 - low), 0.8)) * 100) / 100;
 }
-/** a pro's strength in one mode next to his rating (1s specialists, 3s players …), MMR points */
-function proModeOffset(seed, pid, mode) {
-  const x = h01(`${seed}:off:${pid}:${mode}`) * 2 - 1;
-  return Math.round(x * (mode === 1 ? 70 : 35));
+
+/**
+ * A pro's strength in one mode next to his rating, in skill points. 2v2 and 3v3: none (his rating is what the
+ * game knows of him in a team). 1v1: what real data says (nothing made up): a pasted real 1v1 leaderboard
+ * first (world.soloList), else the career's own 1v1 record (world.solo, from soloFromCareer), else 0.
+ */
+const SOLO_MAX = 120; // the most the career's record moves a pro's 1v1 strength
+const SOLO_LIST_MAX = 600; // a real 1v1 leaderboard may move him further: it is his real 1v1 MMR
+function proModeOffset(world, pid, mode) {
+  if (Number(mode) !== 1 || !world) return 0;
+  const list = world.soloList && world.soloList[pid];
+  if (Number.isFinite(list)) return list;
+  const own = world.solo && world.solo[pid];
+  return Number.isFinite(own) ? own : 0;
+}
+
+/**
+ * The 1v1 strength the career's real data gives its players: { [playerId]: skill points }. Only what the game
+ * keeps counts:
+ *  - real 1v1 World Champion titles (the game's real-titles: { k: "solo_champion", id: "RLCS_2026_1v1_World_Champion" });
+ *  - the career's own 1v1 titles (player.duels.titles, mode 1: World Championship or regional open);
+ *  - the career's 1v1 series (fixtures with a duelId and mode 1, this season and the finished ones): games won
+ *    against what the ratings expected, shrunk towards nothing while there are few.
+ * A player with none of it is not in the map (his 1v1 strength is his rating).
+ */
+const SOLO_TITLE = { real: 45, worlds: 30, open: 10 };
+const SOLO_SHRINK = 12; // games of "nothing special" every record starts with
+function soloFromCareer(state) {
+  const out = {};
+  if (!state || !Array.isArray(state.players)) return out;
+  const players = new Map();
+  for (const p of state.players) if (p && p.id != null) players.set(Number(p.id), p);
+  const userId = state.userPlayerId == null ? null : Number(state.userPlayerId);
+  const pts = new Map();
+  const add = (pid, v) => pts.set(pid, (pts.get(pid) || 0) + v);
+  // titles
+  for (const p of players.values()) {
+    if (Number(p.id) === userId || p.isUser) continue;
+    let real = 0;
+    for (const t of Array.isArray(p.titles) ? p.titles : []) if (t && t.k === "solo_champion" && /_1v1_/i.test(String(t.id || ""))) real++;
+    let worlds = 0;
+    let open = 0;
+    const wins = p.duels && Array.isArray(p.duels.titles) ? p.duels.titles : [];
+    for (const w of wins) {
+      if (!w || Number(w.mode) !== 1) continue;
+      if (w.kind === "finals") worlds++;
+      else if (w.kind === "open") open++;
+    }
+    const v = Math.min(real, 2) * SOLO_TITLE.real + Math.min(worlds, 3) * SOLO_TITLE.worlds + Math.min(open, 4) * SOLO_TITLE.open;
+    if (v) add(Number(p.id), v);
+  }
+  // 1v1 series: the sides of this season and the finished ones, their fixtures
+  const seasons = [{ sides: state.duels && Array.isArray(state.duels.sides) ? state.duels.sides : [], fixtures: state.fixtures, players: null }];
+  for (const h of Array.isArray(state.seasonHistory) ? state.seasonHistory : []) {
+    if (!h || typeof h !== "object") continue;
+    seasons.push({ sides: (Array.isArray(h.teams) ? h.teams : []).filter((t) => t && t.duelSide), fixtures: h.fixtures, players: h.players });
+  }
+  const rec = new Map(); // pid -> { n, over }
+  for (const s of seasons) {
+    const side = new Map();
+    for (const t of s.sides) if (t && t.id != null && Array.isArray(t.playerIds) && t.playerIds.length === 1) side.set(t.id, Number(t.playerIds[0]));
+    if (!side.size) continue;
+    const then = new Map();
+    for (const p of Array.isArray(s.players) ? s.players : []) if (p && p.id != null && Number.isFinite(Number(p.rating))) then.set(Number(p.id), Number(p.rating));
+    const ratingOf = (pid) => (then.has(pid) ? then.get(pid) : players.has(pid) && Number.isFinite(Number(players.get(pid).rating)) ? Number(players.get(pid).rating) : null);
+    for (const f of Array.isArray(s.fixtures) ? s.fixtures : []) {
+      if (!f || f.duelId == null || Number(f.mode) !== 1 || !f.played) continue;
+      const a = side.get(f.homeId);
+      const b = side.get(f.awayId);
+      if (a == null || b == null) continue;
+      const ra = ratingOf(a);
+      const rb = ratingOf(b);
+      if (ra == null || rb == null) continue;
+      const wa = Math.max(0, Number(f.homeWins) || 0);
+      const wb = Math.max(0, Number(f.awayWins) || 0);
+      if (!wa && !wb) continue;
+      const e = R.expected(R.skillOfRating(ra, 1), R.skillOfRating(rb, 1), 1);
+      for (const [pid, won, lost, exp] of [[a, wa, wb, e], [b, wb, wa, 1 - e]]) {
+        const r = rec.get(pid) || { n: 0, over: 0 };
+        r.n += won + lost;
+        r.over += won - (won + lost) * exp;
+        rec.set(pid, r);
+      }
+    }
+  }
+  for (const [pid, r] of rec) {
+    if (pid === userId) continue;
+    const p = R.clamp(0.5 + r.over / (r.n + SOLO_SHRINK), 0.05, 0.95);
+    add(pid, 320 * Math.log10(p / (1 - p)));
+  }
+  for (const [pid, v] of pts) {
+    const o = Math.round(R.clamp(v, -SOLO_MAX, SOLO_MAX));
+    if (o) out[pid] = o;
+  }
+  return out;
+}
+
+/** the career's 1v1 strengths into the world (soloFromCareer). Returns how many pros' strength changed. */
+function setSolo(world, map) {
+  const next = {};
+  for (const [id, v] of Object.entries(map || {})) {
+    const o = Math.round(R.clamp(Number(v), -SOLO_MAX, SOLO_MAX));
+    if (Number.isFinite(o) && o) next[id] = o;
+  }
+  const was = world.solo || {};
+  let changed = 0;
+  for (const id of new Set([...Object.keys(was), ...Object.keys(next)])) if ((was[id] || 0) !== (next[id] || 0)) changed++;
+  world.solo = next;
+  return changed;
 }
 
 /** the skill of a random at an age (team scale): rising to the prime, falling after it */
@@ -263,14 +372,14 @@ function pack(world) {
       enc(r[9], 1) +
       packModes(r, RND_HEAD)
   );
-  return { v: world.v, seed: world.seed, size: world.size, top: world.top === "real" ? "real" : "compact", real: world.real || {}, realSig: world.realSig || "", day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [] };
+  return { v: world.v, seed: world.seed, size: world.size, top: world.top === "real" ? "real" : "compact", real: world.real || {}, realSig: world.realSig || "", solo: world.solo || {}, soloList: world.soloList || {}, day: world.day, season: world.season, next: world.next, week: world.week, P, R: Rn, hall: world.hall || {}, signed: world.signed || [] };
 }
 
 /** the stored world back into rows */
 function unpack(stored) {
   if (!stored || typeof stored !== "object") return null;
   const world = emptyWorld(stored.seed, stored.size);
-  Object.assign(world, { v: stored.v || STORE_VERSION, top: stored.top === "real" ? "real" : "compact", real: stored.real && typeof stored.real === "object" ? stored.real : {}, realSig: typeof stored.realSig === "string" ? stored.realSig : "", day: stored.day || null, season: stored.season == null ? null : stored.season, next: Number(stored.next) || 1000000, week: stored.week == null ? null : stored.week, hall: stored.hall && typeof stored.hall === "object" ? stored.hall : {}, signed: Array.isArray(stored.signed) ? stored.signed : [] });
+  Object.assign(world, { v: stored.v || STORE_VERSION, top: stored.top === "real" ? "real" : "compact", real: stored.real && typeof stored.real === "object" ? stored.real : {}, realSig: typeof stored.realSig === "string" ? stored.realSig : "", solo: stored.solo && typeof stored.solo === "object" ? stored.solo : {}, soloList: stored.soloList && typeof stored.soloList === "object" ? stored.soloList : {}, day: stored.day || null, season: stored.season == null ? null : stored.season, next: Number(stored.next) || 1000000, week: stored.week == null ? null : stored.week, hall: stored.hall && typeof stored.hall === "object" ? stored.hall : {}, signed: Array.isArray(stored.signed) ? stored.signed : [] });
   for (const [id, s] of Object.entries(stored.P || {})) if (typeof s === "string") world.pros[id] = unpackModes(s, []);
   for (const s of stored.R || []) {
     if (typeof s !== "string") continue;
@@ -295,25 +404,40 @@ const ageOf = (born, today) => (dayNo(today) - born) / 365.25;
 // ------------------------------------------------------------------ seeding
 
 function emptyWorld(seed, size) {
-  return { v: STORE_VERSION, seed: String(seed), size: SIZES[size] ? size : "normal", top: "compact", real: {}, realSig: "", day: null, season: null, next: 1000000, week: null, pros: {}, rnd: [], hall: {}, signed: [] };
+  return { v: STORE_VERSION, seed: String(seed), size: SIZES[size] ? size : "normal", top: "compact", real: {}, realSig: "", solo: {}, soloList: {}, day: null, season: null, next: 1000000, week: null, pros: {}, rnd: [], hall: {}, signed: [] };
 }
 
-/** seed one pro (pro = { id, rating, skill?: { 1: x, 2: y, 3: z } }) */
+/** one mode of a pro, seeded from his rating and his strength in the mode */
+function seedProMode(world, pro, row, mode, rand) {
+  const act = proActivity(world.seed, pro.id, mode);
+  const skill = pro.skill && Number.isFinite(pro.skill[mode]) ? pro.skill[mode] : R.skillOfRating(pro.rating, mode) + proModeOffset(world, pro.id, mode);
+  const mmr = toWorld(world, mode, skill + gauss(rand) * 60 - (1 - act) * 40);
+  setMode(row, 0, mode, { mmr, u: 0.15 + (1 - act) * 0.3, peak: mmr + Math.abs(gauss(rand)) * 35, prev: mmr, games: 0 });
+}
+
+/** seed one pro (pro = { id, rating, skill?: { 1: x, 2: y, 3: z } }): all three modes */
 function seedPro(world, pro) {
   const rand = rng(`${world.seed}:pro:${pro.id}`);
   const row = new Array(MODE_W * 3).fill(0);
-  for (const mode of R.MODES) {
-    const act = proActivity(world.seed, pro.id, mode);
-    if (!act) {
-      setMode(row, 0, mode, null);
-      continue;
-    }
-    const skill = pro.skill && Number.isFinite(pro.skill[mode]) ? pro.skill[mode] : R.skillOfRating(pro.rating, mode) + proModeOffset(world.seed, pro.id, mode);
-    const mmr = toWorld(world, mode, skill + gauss(rand) * 60 - (1 - act) * 40);
-    setMode(row, 0, mode, { mmr, u: 0.15 + (1 - act) * 0.3, peak: mmr + Math.abs(gauss(rand)) * 35, prev: mmr, games: 0 });
-  }
+  for (const mode of R.MODES) seedProMode(world, pro, row, mode, rand);
   world.pros[pro.id] = row;
   return row;
+}
+
+/**
+ * A pro of an older world without a rank in a mode (worlds before every pro played all three) gets one, seeded
+ * like a new pro's. The modes he has keep their MMR. Returns how many modes were seeded.
+ */
+function fillProModes(world, pro) {
+  const row = world.pros[pro.id];
+  if (!row) return 0;
+  let filled = 0;
+  for (const mode of R.MODES) {
+    if (modeOf(row, 0, mode)) continue;
+    seedProMode(world, pro, row, mode, rng(`${world.seed}:pro:${pro.id}:fill:${mode}`));
+    filled++;
+  }
+  return filled;
 }
 
 /** sample a ceiling from the top of the population curve (team scale) */
@@ -388,9 +512,10 @@ function makeRandom(world, today, rand, taken, young) {
  * Seed the world for a career. pros: [{ id, rating, name }]; today: the career date.
  * Returns a new world object (the caller keeps it in its store).
  */
-function seedWorld({ seed, size, today, season, pros, top }) {
+function seedWorld({ seed, size, today, season, pros, top, solo }) {
   const world = emptyWorld(seed, size);
   world.top = top === "real" ? "real" : "compact";
+  if (solo) setSolo(world, solo);
   world.day = today;
   world.season = season;
   world.week = dayNo(today);
@@ -402,16 +527,20 @@ function seedWorld({ seed, size, today, season, pros, top }) {
   return world;
 }
 
-/** add pros the world does not know yet, drop the ones that are gone (retired, not in the career) */
+/**
+ * Add pros the world does not know yet, give a pro without a rank in a mode one (older worlds), drop the ones
+ * that are gone (retired, not in the career). Returns { added, removed, filled } (filled: modes seeded).
+ */
 function syncPros(world, pros) {
   const ids = new Set();
   let added = 0;
+  let filled = 0;
   for (const p of pros) {
     ids.add(String(p.id));
     if (!world.pros[p.id]) {
       seedPro(world, p);
       added++;
-    }
+    } else filled += fillProModes(world, p);
   }
   let removed = 0;
   for (const id of Object.keys(world.pros)) {
@@ -420,7 +549,7 @@ function syncPros(world, pros) {
       removed++;
     }
   }
-  return { added, removed };
+  return { added, removed, filled };
 }
 
 // ------------------------------------------------------------------ one day
@@ -462,7 +591,7 @@ const spreadOf = (cons) => Math.round((0.6 + (1 - R.clamp(cons, 0, 1)) * 1.0) * 
 function proSkill(world, pid, mode, info) {
   const c = info.cond || {};
   const cond = ((Number(c.mind) || 70) - 70) * 0.6 - Math.max(0, (Number(c.fatigue) || 20) - 60) * 0.8 + ((Number(c.fitness) || 85) - 85) * 0.3;
-  return toWorld(world, mode, R.skillOfRating(info.rating, mode) + proModeOffset(world.seed, pid, mode) + (Number(info.form) || 0) * 8 + cond);
+  return toWorld(world, mode, R.skillOfRating(info.rating, mode) + proModeOffset(world, pid, mode) + (Number(info.form) || 0) * 8 + cond);
 }
 
 /**
@@ -730,6 +859,7 @@ function clearReal(world) {
     if (row && typeof tag === "string" && tag) row[1] = tag;
   }
   world.real = {};
+  world.soloList = {};
 }
 
 /**
@@ -741,9 +871,11 @@ function clearReal(world) {
 function applyReal(world, lists, pros) {
   clearReal(world);
   const proBy = new Map();
+  const ratingOf = new Map();
   for (const p of pros || []) {
     const k = RP.nameKey(p.name);
     if (k && !proBy.has(k)) proBy.set(k, p.id);
+    if (Number.isFinite(Number(p.rating))) ratingOf.set(p.id, Number(p.rating));
   }
   const byName = new Map();
   const fitted = new Set();
@@ -777,7 +909,10 @@ function applyReal(world, lists, pros) {
       // the list is the real game's MMR: on a compact world the same rank is lower
       const mmr = Math.round(R.clamp(world.top === "real" ? Number(e.mmr) : R.unstretch(Number(e.mmr), mode, "real"), R.RULES.minMmr, R.RULES.maxMmr));
       if (proBy.has(k) && world.pros[proBy.get(k)]) {
-        place(world.pros[proBy.get(k)], 0, mode, mmr);
+        const pid = proBy.get(k);
+        place(world.pros[pid], 0, mode, mmr);
+        // his real 1v1 MMR is his 1v1 strength: the daily pull keeps him there, not at his rating
+        if (mode === 1 && ratingOf.has(pid)) world.soloList[pid] = Math.round(R.clamp(fromWorld(world, 1, mmr) - R.skillOfRating(ratingOf.get(pid), 1), -SOLO_LIST_MAX, SOLO_LIST_MAX));
         proCount++;
         continue;
       }
@@ -1444,6 +1579,10 @@ module.exports = {
   tagFor,
   proActivity,
   proModeOffset,
+  soloFromCareer,
+  setSolo,
+  fillProModes,
+  SOLO_MAX,
   randomSkill,
   soloOf,
   modeOf,

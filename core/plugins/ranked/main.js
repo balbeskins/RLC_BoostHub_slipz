@@ -225,7 +225,7 @@ module.exports = function activate(ctx) {
     if (d.world) w = W.unpack(d.world);
     if (!w || !w.seed) {
       const seed = `${state.userPlayerId == null ? "m" : state.userPlayerId}:${state.startDate || state.currentDate}:${(state.players || []).length}`;
-      w = W.seedWorld({ seed, size: worldSize(state), today: state.currentDate, season: d.season && d.season.n ? d.season.n : 1, pros: prosOf(state), top: worldTop(state) });
+      w = W.seedWorld({ seed, size: worldSize(state), today: state.currentDate, season: d.season && d.season.n ? d.season.n : 1, pros: prosOf(state), top: worldTop(state), solo: W.soloFromCareer(state) });
       d.world = W.pack(w);
       ctx.log.info(`ranked world seeded: ${Object.keys(w.pros).length} pros, ${w.rnd.length} unknown players`);
     }
@@ -233,6 +233,17 @@ module.exports = function activate(ctx) {
     syncTop(state, d, w);
     syncReal(state, d, w);
     return w;
+  }
+  /**
+   * The career's pros in the world: new ones seeded, gone ones out, every pro ranked in all three modes (an older
+   * world's pro without a mode gets one; nobody's MMR moves), and the 1v1 strength from the career's real data.
+   */
+  function syncWorldPros(state, w) {
+    const solo = W.setSolo(w, W.soloFromCareer(state));
+    const r = W.syncPros(w, prosOf(state));
+    if (r.filled) ctx.log.info(`ranked: ${r.filled} missing mode(s) of pros seeded (every pro plays 1v1, 2v2 and 3v3)`);
+    if (solo) ctx.log.info(`ranked: the 1v1 strength of ${solo} pro(s) follows the career's 1v1 record`);
+    return r;
   }
   /**
    * The real players of the user's pasted lists (d.real: { 1|2|3: [{ name, mmr }], seq, at }) in the world, while
@@ -463,7 +474,7 @@ module.exports = function activate(ctx) {
       d.lastDay = today;
       if (d.pending && !d.pending.started && d.pending.created !== today) d.pending = null; // a queue from yesterday is gone
       resize(state, d, w);
-      W.syncPros(w, prosOf(state));
+      syncWorldPros(state, w);
       // the season first: at its end the ladders get their soft reset
       if (seasonDue(state, seasonOf(state, d, w))) seasonChange(state, d, w);
       // the days since the last look (capped: a long jump plays the last two weeks)
@@ -2943,7 +2954,7 @@ module.exports = function activate(ctx) {
       }
       if (on(state)) {
         const w = world(state, d);
-        W.syncPros(w, prosOf(state));
+        syncWorldPros(state, w);
         commit(d, w);
       }
     })
