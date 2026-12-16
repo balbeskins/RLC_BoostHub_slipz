@@ -27,7 +27,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - Saves from before keep everything: the ranked world's season number goes on, the new calendar counts from the day the save is loaded.
 - Core: a settings button (`"type": "action"`) can ask first with `"confirm": { title, text, yes }`.
 
-**Training that pays off** *(built, not released; unit tests and the plugin's self test pass, the screen checked with the game's own stylesheet; not played in Rocket League yet)*
+**Training that pays off** *(released in v0.2.0-beta.33; unit tests and the plugin's self test pass, the screen checked with the game's own stylesheet; not played in Rocket League yet)*
 - New plugin **Training** (training 0.2.0, player careers): the game's own Training screen becomes the **Training Center** (the user's layout), no page of its own. Head, **Weekly progress** (training week, club drill, today's XP against the daily limit, days to the new week), the **coach's recommendation** (your own coach from Staff, else the club coach; worked out from your real results: club drill open, a weak last grade, a drill never played, free play left today), four areas with the game's own drill pictures (**Mechanics**: aerial rings, dribbling, parkour, free play; **Shooting**: shooting, Heatseeker; **Defense**: saving; **Teamplay**: kickoff strats), and on the right **weekly goals**, **personal records** and **recent results**. Start training opens an area with the game's own buttons (start through its map choice, pick a map, simulate, buy) and ours (free play, Heatseeker).
 - **Free play counts**: our BakkesMod plugin counts the time really played in free play and the touches of the ball. Every 5 minutes with at least 12 touches give 30 XP (36 with 12+ touches a minute), a little load, and "+30 XP" in the game. Free play and Heatseeker share a daily limit of 180 XP: 30 minutes a day are worth it, more is not. A small training line on the left in free play shows the block, the touches and the day's XP (setting Line in the game).
 - **Heatseeker against a bot**: Rocket League's own Heatseeker mode, 5 minutes, you against **BoostHub's own Heatseeker bot** (`rlbot/heatseeker_bot.py`, an RLBot v5 bot made for the mode: it keeps goal where the homing ball will cross its line and meets it in the air with a jump or double jump, challenges low balls further out, takes kickoffs with a flip, collects big boosts on the way home), at three levels (reaction time, jump timing, positioning, boost); each win opens the next. Rocket League's Psyonix bots stood about in RLBot's Heatseeker and the hub's Nexto, trained on normal soccar, got lost in it. Started through the hub's RLBot (`rlbot/training_match.py`, which also starts free play and BakkesMod with it), graded A–F by the score, records per bot, a mail with the result.
@@ -296,6 +296,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.33] – Training that pays off (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Training Center** (new plugin Training 0.2.0, player careers): the game's Training screen redrawn with weekly progress, a coach's recommendation from your real results (your own coach from Staff if you have one), four areas (Mechanics, Shooting, Defense, Teamplay) with the game's drill pictures, weekly goals, personal records and recent results.
+- **Free play counts**: every 5 minutes of real free play with enough touches give XP, up to a daily limit of 180 XP shared with Heatseeker.
+- **Heatseeker against a bot**: 5 minutes against BoostHub's own Heatseeker bot at three levels; each win opens the next.
+- **Drills by playing**: an A opens the next drill, B and C collect points (3 points = a drill); buying stays as a shortcut at a quarter of the price. Drills any day: after the club's weekly drill, more drills count as your own training.
+- **Record book**: best times and scores per map, a personal best gives +20 % XP; three weekly goals and a training streak.
 
 ---
 
