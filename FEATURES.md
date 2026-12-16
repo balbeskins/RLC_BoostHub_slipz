@@ -168,12 +168,14 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - 🛠️ **Your rank in Rocket League:** the scoreboard of a ranked match shows your rank with its division, your emblem and the opponents' average emblem; "Placement 3/10" during placements.
   - Season reward levels like Rocket League (10 wins at a rank), season history, a home card with your ranks; the Ranked screen shows the season, its end and your reward progress.
   - Played in Rocket League against bots at your rank's strength.
+  - Mates and opponents from your region, like Rocket League's region servers; other regions only fill in.
   - Bot strength is based on the top of the leaderboard and your difficulty level; every bot has its form of the day. Top 100–200 is very hard (thin air).
   - Match found with a countdown; the first kickoff waits until you're ready.
-  - Opponents can forfeit, in teams by vote.
+  - Opponents can forfeit, in teams by vote; so can you (pause menu, when behind). A match that ends without a result is noticed once you are back in the menu.
   - Or a quick sim instead of playing.
 - 🛠️ **Co-op: ranked with a real friend.** Send a code once (Social panel → Co-op); your friend becomes a player of your team and you see each other online. Invite them in Ranked → Play, they join with one click, you search together, your game hosts the match, your friend joins it directly, your PC brings the bots, and the MMR counts for both. No server: the hubs find each other through public relays (sealed data only), the game runs from PC to PC.
 - ✅ **A living ranked world.** Every player in the database has their own 1v1, 2v2 and 3v3 MMR. You run into the same players again, and they keep their MMR.
+  - Every pro plays all three modes; their 1v1 strength comes from real data (a pasted 1v1 leaderboard, 1v1 titles and series), otherwise their rating.
   - Everyone keeps playing without you too: skill, luck, form and mental state decide.
   - In the high ranks you run into pros you know.
   - Players climb, reach their peak or fall off; unknown talents rise and fade.

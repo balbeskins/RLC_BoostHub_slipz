@@ -25,19 +25,19 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - The friend is never moved by ranked's AI: no made-up games of their own, never a random mate or opponent, never asks you to play, never leaves after a game by a dice roll.
 - The plan: [docs/plans/coop.md](docs/plans/coop.md).
 
-**Ranked: the pros fit the real ones** *(ranked 0.5.13; not released yet)*
+**Ranked: the pros fit the real ones** *(released in v0.2.0-beta.40, ranked 0.5.13)*
 - **Every pro plays 1v1, 2v2 and 3v3**, like the real pros: how much each one queues still varies, but no pro skips a mode any more. Before, a roll per career left about a quarter of the pros without a 1v1 rank (Mawkzy, one of the most consistent real 1v1 players, was missing from the 1v1 leaderboard; nass showed "Does not play this mode" in 2v2).
 - **1v1 strength from real data only**: a pasted real 1v1 leaderboard (Leaderboards → paste real players) puts a pro at his real 1v1 MMR and keeps him there; without one, what the career knows counts: real 1v1 World Champion titles (nass, Nwpo), the career's own 1v1 titles and its 1v1 series against what the ratings expected. Without any of it a pro's 1v1 is his rating. The random ±70 MMR 1v1 strength and ±35 in 2v2/3v3 per career are gone.
 - **Existing careers are corrected when loaded**: a pro without a rank in a mode gets one, seeded like a new pro's; nobody loses MMR they already have, the user's own MMR is never touched, and co-op friends still play no made-up games.
 - The made-up ladder players keep their own modes (some of them still skip 1v1).
 
-**Co-op: a match you can leave, and a friend who goes is noticed** *(ranked 0.5.13, coop 0.2.2; not released yet)*
+**Co-op: a match you can leave, and a friend who goes is noticed** *(released in v0.2.0-beta.40, ranked 0.5.13, Co-op 0.2.3)*
 - A found co-op match had no way out but starting it, which needs the friend. After Alt+F4 it came back on "Match found" for good, and "Give up" on the error screen only said "No game in the queue".
 - **Leave before it is on**: "Match found" with a co-op friend has **Leave the match (does not count)**. Solo matches stay locked once found, like in Rocket League.
 - **Noticed by itself**, like Rocket League when a party member leaves: when the friend leaves the party or goes offline (their hub closed) before the match is on, it is called off at once, counts for nobody, and a message says who and why. Pressing start without them does the same instead of an error.
 - **After a restart** of the hub a co-op match that was only found is gone (nothing counts); a match that was already being started still offers start again or give up.
 
-**Ranked: a match that ends without a result is noticed; opponents from your region** *(ranked 0.5.13; not released yet; reported by a tester)*
+**Ranked: a match that ends without a result is noticed; opponents from your region** *(released in v0.2.0-beta.40, ranked 0.5.13; reported by a tester)*
 - **Forfeited, back in the menu, the hub stood still**: after giving up in Rocket League the game sometimes recorded no result, and the match screen waited for good with only "Rocket League crashed?", which does nothing while Rocket League runs. Now the hub watches where Rocket League is (our BakkesMod plugin's status): once the match was running, back in the menu for 6 seconds means it is over. A forfeit counts from the plugin's report (a loss with the score when you gave up, a win when the opponents did, the result screen comes); without one nothing counts and the error screen offers start again or simulate. Rocket League gone (closed, crashed) is noticed the same way.
 - The button is now **Match stuck?**: it does the same check at once.
 - **Matchmaking by region**, like Rocket League's region servers: mates and opponents come from your region (your club's, else your home); players of other regions only fill what your region cannot, before any nameless player.
@@ -358,6 +358,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.40] – Ranked: real pros in every mode, no more stuck match screens (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Every pro plays 1v1, 2v2 and 3v3**, like the real pros (Mawkzy is back on the 1v1 leaderboard, nass plays 2v2). Existing careers are fixed when loaded; nobody loses MMR, yours is never touched (ranked 0.5.13).
+- **1v1 strength from real data only**: a pasted real 1v1 leaderboard, real 1v1 World Champion titles, the career's own 1v1 titles and series; otherwise the rating. No more random per-career bonus.
+- **A match that ends without a result is noticed**: after a forfeit (or leaving the match) back in the menu, the hub ends the match screen by itself. Your forfeit counts as a loss with the score; without one nothing counts and you can start again or simulate. The button is now **Match stuck?**.
+- **Opponents and mates from your region**, like Rocket League's region servers; other regions only fill what yours cannot.
+- **Co-op**: a found match can be left (**Leave the match**, counts for nobody); a friend who leaves the party or goes offline calls it off by itself, with a message; after closing the hub a found co-op match no longer locks the screen (Co-op 0.2.3).
 
 ---
 
