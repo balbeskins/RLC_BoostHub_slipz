@@ -38,7 +38,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - Through the shared career: XP goes through `ctx.career.train` (new in the core), so the personal coach, condition and burnout count for free play and Heatseeker like for the game's drills; load through the condition; first wins and unlocked drills go into the career memory.
 - BakkesMod plugin: free play totals in `status.json`, commands `training` and `training-toast`.
 
-**More real players** *(built; the data checked against RL Career Hub's 2027 data in a merge and in the tests; not played in the hub yet)*
+**More real players** *(released in v0.2.0-beta.34; the data checked against RL Career Hub's 2027 data in a merge and in the tests; not played in the hub yet)*
 - Everyone on **Liquipedia** with a nation who is missing from RL Career Hub's data (2026 and 2027 rosters, free agents, comebacks, national pool) and from BoostHub, as of 2026-12-15. The full list with nation, region, category, rating and a link to each Liquipedia page is in [docs/MORE-REAL-PLAYERS.md](docs/MORE-REAL-PLAYERS.md).
 - New built-in **World plus pack** `rl-more-players` (world-plus 0.2.0): **935 players** as free agents of a new career. **445 legends** of the early RLCS years (retired or inactive: among them the world champions Markydooda, gReazymeister, Deevo and torment, plus Gibbs, Shogun, Cole, Kamii and Chicago), **225 former players** since 2020, **263 active players** (the world champions 0ver Zer0, Season 1, and Alpha54, 2022-23, and challenger and semi-pro players; the game already has nearly every young talent, so only 2 were new) and 2 content creators. Legends come only with the switch **RL pros (inactive/legends)**, creators only with **Content creators**; the default cap of 400 free agents takes the best.
 - **Ratings are estimates** by the world-plus formula, from a level: world champions tier 1, players of the game's teams or with many RLCS appearances tier 2, and so on, then status and age. A world title gives no extra bonus, so a 2016 champion comes back near the game's own comeback level (Turbopolsa 75).
@@ -303,6 +303,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.34] – More real players and small nations (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **935 more real players** (World plus pack `rl-more-players`, world-plus 0.2.0): everyone on Liquipedia with a nation the game does not have, as free agents of a new career. 445 legends of the early RLCS years (Markydooda, gReazymeister, Deevo, torment, Gibbs, Shogun, Kamii ...) come with the switch **RL pros (inactive/legends)**, plus former players since 2020, active players such as 0ver Zer0 and Alpha54, and 2 content creators. Ratings are estimates from their level, status and age.
+- **Small nations get their players** (nations 0.2.0): Wales, Russia, Croatia, Egypt, Algeria, Jordan, Bangladesh, Afghanistan, Brunei, Kazakhstan, Serbia, Slovenia, Slovakia, South Korea, Uruguay, United Arab Emirates and the United Kingdom get their real players (up to 8) in every career; five of them now have enough for the World Cup ranking.
+- The full list with nations and Liquipedia links: [docs/MORE-REAL-PLAYERS.md](https://github.com/imikwy/RLC_BoostHub/blob/main/docs/MORE-REAL-PLAYERS.md).
 
 ---
 
