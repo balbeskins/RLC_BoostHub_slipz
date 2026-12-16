@@ -1,0 +1,282 @@
+"use strict";
+
+/**
+ * Co-op (core/plugins/coop): the crypto (BIP-340 test vectors), the code, the WebSocket client, the relay pool and a
+ * pairing's channel, against a fake relay on 127.0.0.1. Nothing here reaches a real relay or the internet.
+ */
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("http");
+const crypto = require("crypto");
+
+const C = require("../core/plugins/coop/crypto");
+const CODE = require("../core/plugins/coop/code");
+const WS = require("../core/plugins/coop/ws");
+const R = require("../core/plugins/coop/relays");
+const { Channel } = require("../core/plugins/coop/channel");
+
+const hexb = (s) => Buffer.from(s, "hex");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms = 3000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const v = fn();
+    if (v) return v;
+    await wait(15);
+  }
+  return fn();
+}
+
+// ------------------------------------------------------------------ crypto
+
+test("BIP-340: the official test vectors (signing and verifying)", () => {
+  const V = [
+    ["0000000000000000000000000000000000000000000000000000000000000003", "F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9", "0000000000000000000000000000000000000000000000000000000000000000", "0000000000000000000000000000000000000000000000000000000000000000", "E907831F80848D1069A5371B402410364BDF1C5F8307B0084C55F1CE2DCA821525F66A4A85EA8B71E482A74F382D2CE5EBEEE8FDB2172F477DF4900D310536C0"],
+    ["B7E151628AED2A6ABF7158809CF4F3C762E7160F38B4DA56A784D9045190CFEF", "DFF1D77F2A671C5F36183726DB2341BE58FEAE1DA2DECED843240F7B502BA659", "0000000000000000000000000000000000000000000000000000000000000001", "243F6A8885A308D313198A2E03707344A4093822299F31D0082EFA98EC4E6C89", "6896BD60EEAE296DB48A229FF71DFE071BDE413E6D43F917DC8DCF8C78DE33418906D11AC976ABCCB20B091292BFF4EA897EFCB639EA871CFA95F6DE339E4B0A"],
+  ];
+  for (const [sk, pk, aux, msg, sig] of V) {
+    assert.equal(C.hex(C.publicKey(hexb(sk))).toUpperCase(), pk);
+    assert.equal(C.hex(C.sign(hexb(msg), hexb(sk), hexb(aux))).toUpperCase(), sig);
+    assert.equal(C.verify(hexb(msg), hexb(pk), hexb(sig)), true);
+  }
+  // a changed message, key or signature fails
+  const [sk, pk, aux, msg, sig] = V[1];
+  const bad = Buffer.from(hexb(sig));
+  bad[40] ^= 1;
+  assert.equal(C.verify(hexb(msg), hexb(pk), bad), false);
+  assert.equal(C.verify(Buffer.alloc(32, 1), hexb(pk), hexb(sig)), false);
+  assert.equal(C.verify(hexb(msg), hexb(V[0][1]), hexb(sig)), false);
+  // fresh keys sign and verify
+  const s = C.newSecret();
+  const m = crypto.randomBytes(32);
+  assert.equal(C.verify(m, C.publicKey(s), C.sign(m, s)), true);
+  void sk;
+  void aux;
+});
+
+test("sealing: AES-256-GCM, a changed byte, another key or other bound data are refused", () => {
+  const k = C.deriveKey(Buffer.alloc(16, 7), "relay");
+  const box = C.seal(k, "hallo", "topic:1");
+  assert.equal(C.open(k, box, "topic:1").toString(), "hallo");
+  assert.equal(C.open(k, box, "topic:2"), null);
+  assert.equal(C.open(C.deriveKey(Buffer.alloc(16, 8), "relay"), box, "topic:1"), null);
+  const b = Buffer.from(box);
+  b[b.length - 1] ^= 1;
+  assert.equal(C.open(k, b, "topic:1"), null);
+  assert.notDeepEqual(C.deriveKey(Buffer.alloc(16, 7), "relay"), C.deriveKey(Buffer.alloc(16, 7), "link"), "one key per purpose");
+});
+
+// ------------------------------------------------------------------ code
+
+test("the code: short, round trip, forgiving typing, typos caught", () => {
+  const { code, secret } = CODE.create();
+  assert.match(code, /^BH-([A-Z2-7]{4}-){7}[A-Z2-7]$/);
+  assert.deepEqual(CODE.decode(code).secret, secret);
+  assert.deepEqual(CODE.decode(code.toLowerCase().replace(/-/g, " ")).secret, secret, "case and spaces");
+  assert.deepEqual(CODE.decode(code.slice(3)).secret, secret, "without the BH- prefix");
+  const look = code.slice(3).replace(/O/g, "0").replace(/I/g, "1").replace(/B/g, "8");
+  assert.deepEqual(CODE.decode(look).secret, secret, "0/O, 1/I, 8/B");
+  // one wrong letter
+  const chars = code.split("");
+  const at = code.lastIndexOf("-") - 2;
+  chars[at] = chars[at] === "A" ? "C" : "A";
+  assert.ok(CODE.decode(chars.join("")).error);
+  assert.equal(CODE.decode("").error, "empty");
+  assert.equal(CODE.decode("BH-ABCD").error, "length");
+  const d = CODE.derive(secret);
+  assert.equal(d.topic.length, 32);
+  assert.notEqual(d.topic, CODE.derive(crypto.randomBytes(16)).topic);
+});
+
+// ------------------------------------------------------------------ a fake relay
+
+/** NIP-01 on 127.0.0.1: REQ (with kinds, #d, since, authors), EVENT (checked, replaceable kept, ephemeral passed on), CLOSE */
+function fakeRelay() {
+  const clients = new Set();
+  const stored = new Map(); // pubkey:kind:d -> event
+  const server = http.createServer();
+  const match = (f, e) =>
+    (!f.kinds || f.kinds.includes(e.kind)) &&
+    (!f.authors || f.authors.includes(e.pubkey)) &&
+    (!f.since || e.created_at >= f.since) &&
+    (!f["#d"] || e.tags.some((t) => t[0] === "d" && f["#d"].includes(t[1])));
+  server.on("upgrade", (req, sock) => {
+    const accept = crypto.createHash("sha1").update(req.headers["sec-websocket-key"] + WS.GUID).digest("base64");
+    sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    const c = { sock, subs: new Map(), buf: Buffer.alloc(0) };
+    clients.add(c);
+    const send = (arr) => sock.write(WS.encodeFrame(1, Buffer.from(JSON.stringify(arr)), null));
+    sock.on("data", (chunk) => {
+      c.buf = Buffer.concat([c.buf, chunk]);
+      const out = WS.decodeFrames(c.buf);
+      c.buf = Buffer.from(out.rest);
+      for (const f of out.frames) {
+        if (f.op === 8) return sock.end();
+        if (f.op === 9) {
+          sock.write(WS.encodeFrame(10, f.payload, null));
+          continue;
+        }
+        if (f.op !== 1) continue;
+        const m = JSON.parse(f.payload.toString());
+        if (m[0] === "REQ") {
+          c.subs.set(m[1], m.slice(2));
+          for (const e of stored.values()) if (m.slice(2).some((flt) => match(flt, e))) send(["EVENT", m[1], e]);
+          send(["EOSE", m[1]]);
+        } else if (m[0] === "CLOSE") c.subs.delete(m[1]);
+        else if (m[0] === "EVENT") {
+          const e = m[1];
+          if (!R.valid(e)) {
+            send(["OK", e && e.id, false, "invalid: bad signature"]);
+            continue;
+          }
+          send(["OK", e.id, true, ""]);
+          if (e.kind >= 30000 && e.kind < 40000) {
+            const d = (e.tags.find((t) => t[0] === "d") || [])[1] || "";
+            const key = `${e.pubkey}:${e.kind}:${d}`;
+            const old = stored.get(key);
+            if (!old || old.created_at <= e.created_at) stored.set(key, e);
+          }
+          for (const o of clients) for (const [sid, fl] of o.subs) if (fl.some((flt) => match(flt, e))) o.sock.write(WS.encodeFrame(1, Buffer.from(JSON.stringify(["EVENT", sid, e])), null));
+        }
+      }
+    });
+    sock.on("close", () => clients.delete(c));
+    sock.on("error", () => clients.delete(c));
+  });
+  return new Promise((res) =>
+    server.listen(0, "127.0.0.1", () =>
+      res({
+        url: `ws://127.0.0.1:${server.address().port}`,
+        stored,
+        clients,
+        dropAll: () => {
+          for (const c of clients) c.sock.destroy();
+        },
+        close: () => new Promise((r) => {
+          for (const c of clients) c.sock.destroy();
+          server.close(() => r());
+        }),
+      })
+    )
+  );
+}
+
+test("WebSocket client: open, a long text both ways, close", async () => {
+  const relay = await fakeRelay();
+  const s = WS.connect(relay.url);
+  await new Promise((r) => s.on("open", r));
+  const sid = "x1";
+  const got = [];
+  s.on("message", (t) => got.push(JSON.parse(t)));
+  s.send(JSON.stringify(["REQ", sid, { kinds: [1] }]));
+  const key = C.newSecret();
+  const e = R.event(key, 1, [], "x".repeat(70000));
+  s.send(JSON.stringify(["EVENT", e]));
+  await until(() => got.some((m) => m[0] === "EVENT"));
+  const back = got.find((m) => m[0] === "EVENT");
+  assert.equal(back[2].content.length, 70000, "a 64-bit length frame");
+  assert.ok(got.some((m) => m[0] === "OK" && m[2] === true), "the relay accepted our signature");
+  const closed = new Promise((r) => s.on("close", r));
+  s.close();
+  await closed;
+  await relay.close();
+});
+
+test("relay pool: events to every relay, each delivered once, a relay that drops comes back", async () => {
+  const a = await fakeRelay();
+  const b = await fakeRelay();
+  const p1 = new R.Pool({ relays: [a.url, b.url], retryMs: 50 }).start();
+  const p2 = new R.Pool({ relays: [a.url, b.url], retryMs: 50 }).start();
+  await until(() => p1.connected === 2 && p2.connected === 2);
+  const got = [];
+  p2.on("event", (e) => got.push(e));
+  p2.subscribe([{ kinds: [20078], "#d": ["t1"] }]);
+  await wait(50);
+  const e = R.event(C.newSecret(), 20078, [["d", "t1"]], "hi");
+  assert.equal(p1.publish(e), 2);
+  await until(() => got.length);
+  await wait(100);
+  assert.equal(got.length, 1, "two relays, one event");
+  // relay a drops everyone: the pools dial again and the subscription comes back
+  a.dropAll();
+  await until(() => p1.connected === 1 && p2.connected === 1);
+  await until(() => p1.connected === 2 && p2.connected === 2, 4000);
+  b.dropAll();
+  await until(() => p2.connected === 1 && p1.connected === 1);
+  p1.publish(R.event(C.newSecret(), 20078, [["d", "t1"]], "again"));
+  await until(() => got.length === 2);
+  assert.equal(got[1].content, "again", "through the relay that came back");
+  // a forged event is never handed on
+  const f = R.event(C.newSecret(), 20078, [["d", "t1"]], "forged");
+  f.content = "changed";
+  p2.onMessage(a.url, JSON.stringify(["EVENT", [...p2.subs.keys()][0], f]));
+  assert.equal(got.length, 2);
+  p1.stop();
+  p2.stop();
+  await a.close();
+  await b.close();
+});
+
+test("channel: one code binds host and friend, states and messages sealed, offline detected, a stranger ignored", async () => {
+  const relay = await fakeRelay();
+  const { secret } = CODE.create();
+  let clock = 1_800_000_000_000;
+  const now = () => clock;
+  const mk = (role, peer) => {
+    const pool = new R.Pool({ relays: [relay.url], retryMs: 50 }).start();
+    return { pool, ch: new Channel({ pool, secret, key: C.newSecret(), role, peer, now, resendMs: 100 }).start() };
+  };
+  const host = mk("host");
+  const friend = mk("friend");
+  await until(() => host.pool.connected && friend.pool.connected);
+  await wait(50);
+
+  // the friend enters the code while the host is "offline": its state waits on the relay
+  friend.ch.setState({ online: true, name: "quindub" });
+  await wait(100);
+  const hostSaw = new Promise((r) => host.ch.once("state", r));
+  host.ch.setState({ online: true, name: "ikwy", career: "Team Vitality" });
+  const fs = await hostSaw;
+  assert.equal(fs.name, "quindub");
+  await until(() => friend.ch.theirs);
+  assert.equal(friend.ch.theirs.name, "ikwy");
+  assert.equal(host.ch.peer, friend.ch.me, "the host bound the friend's key");
+  assert.equal(friend.ch.peer, host.ch.me, "and the friend the host's");
+  assert.equal(friend.ch.online, true);
+
+  // a message, acked
+  const got = new Promise((r) => friend.ch.once("message", (type, body) => r({ type, body })));
+  const delivered = await host.ch.send("party.invite", { mode: 2 });
+  assert.equal(delivered, true);
+  assert.deepEqual(await got, { type: "party.invite", body: { mode: 2 } });
+
+  // the relay saw only ciphertext
+  for (const e of relay.stored.values()) {
+    assert.doesNotMatch(e.content, /quindub|ikwy|Vitality/);
+    assert.equal(e.kind, 30078);
+  }
+
+  // a stranger with another code: its events cannot be opened and are dropped
+  const other = new Channel({ pool: host.pool, secret: CODE.create().secret, key: C.newSecret(), role: "friend", now }).start();
+  other.d.topic = host.ch.d.topic; // even on the same topic
+  let strange = 0;
+  host.ch.on("state", () => strange++);
+  other.setState({ online: true, name: "stranger" });
+  await wait(150);
+  assert.equal(strange, 0);
+  other.stop(false);
+
+  // offline: no heartbeat for longer than OFFLINE_MS
+  const off = new Promise((r) => friend.ch.on("online", (on) => !on && r()));
+  host.ch.stop(false);
+  clock += 5 * 60 * 1000;
+  friend.ch.checkOnline();
+  await off;
+  assert.equal(friend.ch.online, false);
+
+  friend.ch.stop(false);
+  host.pool.stop();
+  friend.pool.stop();
+  await relay.close();
+});
