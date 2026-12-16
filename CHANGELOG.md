@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Ranked: leaderboards redrawn, season end clearer** *(built, tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
+**Ranked: leaderboards redrawn, season end clearer** *(released in v0.2.0-beta.32; tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
 - **Ranglisten** redrawn after the user's design (ranked 0.5.10): Competitive · Leaderboards head with a 1v1 / 2v2 / 3v3 switch, region pills (World, EU, NA, SAM, MENA, OCE, APAC, SSA) and a filter menu (all, free agents, pros, unknown, paste real players); a **Your position** banner (emblem, place, rank, MMR); the table with rank emblems, a crown for #1 and silver/bronze marks for 2 and 3, a verified mark for real players, "unknown" for made-up ones, org, region and trend. The page does not scroll; the table scrolls inside its card.
 - **Play**: the season moved into the right card with a big countdown (days left, end date, how much of the season is over) above the streak bonus and the season reward; the left card shows the chosen mode's stats; **History** is a clearly visible button.
 
@@ -285,6 +285,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.32] – New leaderboards, a clearer season end (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Leaderboards redrawn** (ranked 0.5.10): a 1v1 / 2v2 / 3v3 switch, region pills and a filter menu, a **Your position** banner, and a table with rank emblems, a crown for #1, silver and bronze for 2 and 3, real players marked as verified, org, region and trend. The table scrolls inside its card; the page stays still.
+- **Ranked → Play**: the season with a big countdown (days left, end date, how much is over) in the right card; the left card shows the chosen mode's stats; **History** is now a clearly visible button.
 
 ---
 
