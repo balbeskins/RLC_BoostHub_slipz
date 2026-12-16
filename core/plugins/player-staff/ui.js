@@ -48,6 +48,9 @@ module.exports = function activate(ctx) {
     .ps-roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
     .ps-role, .ps-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 22px 26px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); color: var(--rlc-text); text-align: left; font: inherit; }
     .ps-role { cursor: pointer; min-height: 250px; transition: border-color var(--rlc-speed), background var(--rlc-speed); }
+    .ps-role { align-items: stretch; justify-content: flex-start; }
+    .ps-role > *, .ps-card > * { align-self: stretch; width: auto; }
+    .ps-role .ps-bar { width: 100%; }
     .ps-role:hover, .ps-role:focus-visible, .ps-role.gp-focus { border-color: rgba(240,199,104,.55); }
     .ps-role.free { background: rgba(255,255,255,.02); border-style: dashed; box-shadow: none; }
     .ps-role-h, .ps-card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; color: var(--rlc-text-dim); font-size: 14px; font-weight: 650; }
