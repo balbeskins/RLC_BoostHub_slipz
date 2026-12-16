@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**A new Ranked page** *(built, tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
+**A new Ranked page** *(released in v0.2.0-beta.31; tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
 - **Ranked → Play** is redrawn after the user's design and fits one screen (ranked 0.5.9): the head (Competitive · Ranked) with a **1v1 / 2v2 / 3v3 switch**, in the middle the chosen mode's emblem on a golden arc, its rank, MMR and **Matchmaking starten** (Simulate as a quiet link under it), on the left the **Season** card (season and its end, record, streak, peak, worldwide and region place), on the right the **Streak bonus** card (the next win's bonus and the season reward progress).
 - At the bottom **Queue with friends**: invite a mate (+), the party's mates and a friend asking to play as round avatars (click to accept), **Create a group** or **Leave the party**.
 - **History** (top right): today's games, sims and fatigue, every mode's numbers, the recent games and the seasons.
@@ -281,6 +281,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.31] – A new Ranked page (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Ranked → Play redrawn** (ranked 0.5.9), one screen, no scrolling: a **1v1 / 2v2 / 3v3 switch**, your rank's emblem on a golden arc with rank, MMR and **Matchmaking starten**; the **Season** card (season end, record, streak, peak, place) and the **Streak bonus** card (next win's bonus, season reward progress) beside it.
+- **Queue with friends** at the bottom: invite a mate, your party and friends asking to play as avatars, create a group or leave the party.
+- Everything else (today's games, every mode's numbers, recent games, seasons) under **History**.
 
 ---
 
