@@ -478,7 +478,7 @@ module.exports = function activate(ctx) {
           )
         )
       ),
-      h("div", { class: "rk-head-r" }, h("button", { class: "rk-ghost", "data-focus-key": "ranked/history", onclick: () => showHistory(v) }, ctx.icon ? ctx.icon("chart", 15) : null, t(L("Verlauf", "History"))))
+      h("div", { class: "rk-head-r" }, h("button", { class: "rk-hist-b", "data-focus-key": "ranked/history", onclick: () => showHistory(v) }, ctx.icon ? ctx.icon("chart", 18) : null, t(L("Verlauf", "History"))))
     );
   }
 
@@ -486,7 +486,6 @@ module.exports = function activate(ctx) {
   const kv = (label, value, cls) => h("div", { class: "rk-kv" }, h("span", null, label), h("b", { class: cls || "" }, value));
 
   function seasonCard(v, mode) {
-    const s = v.ranked;
     const m = v.modes[mode] || {};
     const placed = m.placement && m.placement.done;
     const rows = [];
@@ -505,35 +504,60 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "rk-side" },
-      h(
-        "div",
-        { class: "rk-side-h" },
-        ctx.icon ? ctx.icon("chart", 18) : null,
-        h("b", null, s ? `${t(L("Saison", "Season"))} ${s.n}` : t(L("Saison", "Season"))),
-        s ? h("small", { title: s.end ? dateLabel(s.end) : undefined }, seasonEnds(s)) : null
-      ),
+      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("chart", 18) : null, h("b", null, t(L("{m} · Statistik", "{m} · Stats"), { m: MODE[mode] }))),
       rows
     );
   }
 
+  const dayOf = (iso) => {
+    const x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    return x ? Math.round(Date.UTC(Number(x[1]), Number(x[2]) - 1, Number(x[3])) / 86400000) : null;
+  };
+  /** the right card: the season with a countdown to its end (and how much of it has passed), the streak bonus, the season reward */
   function bonusCard(v, mode) {
     const m = v.modes[mode] || {};
-    const r = v.ranked && v.ranked.reward;
+    const s = v.ranked;
+    const r = s && s.reward;
     const pct = r && r.next != null ? Math.round((100 * r.wins) / r.of) : 100;
+    let count = null;
+    if (s) {
+      const a = dayOf(s.start);
+      const b = dayOf(s.end);
+      const now = dayOf(v.today);
+      const done = a != null && b != null && now != null && b > a ? Math.max(0, Math.min(1, (now - a) / (b - a))) : null;
+      count = h(
+        "div",
+        { class: "rk-count" },
+        s.end == null
+          ? h("div", { class: "rk-count-n" }, h("b", { class: "small" }, t(s.cycle === "career" ? L("Endet mit der Karriere-Saison", "Ends with the career season") : L("Ohne Ende", "No end"))))
+          : h(
+              "div",
+              { class: "rk-count-n" },
+              s.left === 0 ? h("b", null, t(L("Heute", "Today"))) : [h("b", null, String(s.left)), h("span", null, t(s.left === 1 ? L("Tag übrig", "day left") : L("Tage übrig", "days left")))],
+              h("small", null, t(L("bis {date}", "until {date}"), { date: dateLabel(s.end) }))
+            ),
+        done != null ? h("div", { class: "rk-prog season", title: t(L("{n} % der Saison vorbei", "{n} % of the season over"), { n: Math.round(done * 100) }) }, h("i", { style: `width:${Math.round(done * 100)}%` })) : null
+      );
+    }
     return h(
       "div",
-      { class: "rk-side", title: t(BONUS_HOW) },
-      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("star", 18) : null, h("b", null, t(L("Serien-Bonus", "Streak bonus")))),
-      m.bonus ? kv(t(L("Nächster Sieg", "Next win")), `+${m.bonus} MMR`, "gold") : kv(t(L("Nächster Sieg", "Next win")), t(L("ab 3 Siegen in Folge", "from 3 wins in a row")), "faint"),
+      { class: "rk-side" },
+      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("calendar", 18) : null, h("b", null, s ? `${t(L("Saison", "Season"))} ${s.n}` : t(L("Saison", "Season"))), s && s.end ? h("small", { class: "rk-side-tag" }, t(L("Soft Reset danach", "Soft reset after"))) : null),
+      count,
+      h(
+        "div",
+        { title: t(BONUS_HOW) },
+        m.bonus ? kv(t(L("Serien-Bonus", "Streak bonus")), `+${m.bonus} MMR`, "gold") : kv(t(L("Serien-Bonus", "Streak bonus")), t(L("ab 3 Siegen in Folge", "from 3 wins in a row")), "faint")
+      ),
       r
         ? h(
             "div",
             { class: "rk-side-reward", title: t(REWARD_HOW) },
-            h("div", { class: "rk-prog" }, h("i", { style: `width:${pct}%` })),
             kv(
               r.tier != null ? t(L("Saison-Belohnung · {lvl}", "Season reward · {lvl}"), { lvl: levelName(r.tier) }) : t(L("Saison-Belohnung", "Season reward")),
               r.next != null ? `${r.wins} / ${r.of}` : t(L("Max", "Max"))
             ),
+            h("div", { class: "rk-prog" }, h("i", { style: `width:${pct}%` })),
             r.next != null ? h("small", null, t(L("Siege bis {next}", "Wins to {next}"), { next: levelName(r.next) })) : null
           )
         : null
@@ -1875,68 +1899,125 @@ module.exports = function activate(ctx) {
   function chip(label, on, key, run) {
     return h("button", { class: ["rk-tab", on ? "on" : ""], "data-focus-key": key, onclick: run }, label);
   }
-  function boardsPage(v) {
-    const bar = h(
+  /** who the list shows: everyone, free agents, pros, unknown players; "real" opens the panel for a pasted list */
+  const LB_FILTERS = [
+    ["all", L("Alle", "All")],
+    ["fa", L("Free Agents", "Free agents")],
+    ["pros", L("Profis", "Pros")],
+    ["unknown", L("Unbekannte", "Unknown")],
+  ];
+  function lbFilter(v) {
+    const opts = LB_FILTERS.filter(([k]) => k !== "unknown" || !v || v.showRandoms !== false);
+    const realLabel = v && v.real && v.real.count ? t(L("Echte Spieler ({n}) …", "Real players ({n}) …"), { n: v.real.count }) : t(L("Echte Spieler einfügen …", "Paste real players …"));
+    return h(
+      "label",
+      { class: "rk-dd" },
+      h(
+        "select",
+        {
+          "data-focus-key": "ranked/lb/filter",
+          "aria-label": t(L("Filter", "Filter")),
+          onchange: (e) => {
+            const val = e.currentTarget.value;
+            if (val === "real") {
+              realOpen = !realOpen;
+              drawBoards();
+              return;
+            }
+            setQ("filter", val);
+          },
+        },
+        opts.map(([k, label]) => h("option", { value: k, selected: q.filter === k }, t(label))),
+        h("option", { value: "real" }, realLabel)
+      ),
+      ctx.icon ? ctx.icon("chevron", 16) : null
+    );
+  }
+  function boardsHead(v) {
+    return h(
       "div",
-      { class: "rk-filters" },
-      h("div", { class: "rk-tabs" }, MODES.map((m) => chip(MODE[m], q.mode === m, `ranked/lb/mode/${m}`, () => setQ("mode", m)))),
-      h("div", { class: "rk-tabs" }, [chip(t(L("Welt", "World")), !q.region, "ranked/lb/r/all", () => setQ("region", null)), ...Object.keys(REGION).map((r) => chip(REGION[r], q.region === r, `ranked/lb/r/${r}`, () => setQ("region", r)))]),
+      { class: "rk-lb-head" },
+      h("div", { class: "rk-head-t" }, h("div", { class: "rk-head-k" }, "Competitive"), h("h1", null, t(L("Ranglisten", "Leaderboards")))),
       h(
         "div",
-        { class: "rk-tabs" },
-        chip(t(L("Alle", "All")), q.filter === "all", "ranked/lb/f/all", () => setQ("filter", "all")),
-        chip(t(L("Free Agents", "Free agents")), q.filter === "fa", "ranked/lb/f/fa", () => setQ("filter", "fa")),
-        chip(t(L("Profis", "Pros")), q.filter === "pros", "ranked/lb/f/pros", () => setQ("filter", "pros")),
-        v && v.showRandoms !== false ? chip(t(L("Unbekannte", "Unknown")), q.filter === "unknown", "ranked/lb/f/unknown", () => setQ("filter", "unknown")) : null,
-        chip(
-          v && v.real && v.real.count ? t(L("Echte Spieler ({n})", "Real players ({n})"), { n: v.real.count }) : t(L("Echte Spieler", "Real players")),
-          realOpen,
-          "ranked/lb/real",
-          () => {
-            realOpen = !realOpen;
-            drawBoards();
-          }
+        { class: "rk-lb-ctl" },
+        h("div", { class: "rk-switch small", role: "tablist" }, MODES.map((m) => h("button", { class: ["rk-switch-b", q.mode === m ? "on" : ""], role: "tab", "aria-selected": String(q.mode === m), "data-focus-key": `ranked/lb/mode/${m}`, onclick: () => setQ("mode", m) }, MODE[m]))),
+        h("span", { class: "rk-lb-sep" }),
+        h(
+          "div",
+          { class: "rk-switch small regions", role: "tablist" },
+          h("button", { class: ["rk-switch-b", !q.region ? "on" : ""], "data-focus-key": "ranked/lb/r/all", onclick: () => setQ("region", null) }, ctx.icon ? ctx.icon("globe", 16) : null, t(L("Welt", "World"))),
+          Object.keys(REGION).map((r) => h("button", { class: ["rk-switch-b", q.region === r ? "on" : ""], "data-focus-key": `ranked/lb/r/${r}`, onclick: () => setQ("region", r) }, REGION[r]))
         )
-      )
+      ),
+      lbFilter(v)
     );
-    if (!v) return h("div", { class: "rk-page" }, bar, h("p", { class: "rk-note" }, t(L("Lädt …", "Loading …"))));
-    if (v.error) return h("div", { class: "rk-page" }, bar, h("p", { class: "rk-note" }, errText(v.error)));
+  }
+  function boardsPage(v) {
+    const head = boardsHead(v);
+    if (!v) return h("div", { class: "rk-page rk-lb" }, head, h("p", { class: "rk-note" }, t(L("Lädt …", "Loading …"))));
+    if (v.error) return h("div", { class: "rk-page rk-lb" }, head, h("p", { class: "rk-note" }, errText(v.error)));
     const me = v.me;
     return h(
       "div",
-      { class: "rk-page" },
-      bar,
+      { class: "rk-page rk-lb" },
+      head,
       realOpen ? realPanel(v) : null,
       me
         ? h(
             "div",
-            { class: "rlc-card rk-me" },
-            me.pos ? emblem(me.tier, 34) : emblem(-1, 34),
+            { class: "rk-lb-me" },
+            h("span", { class: "rk-lb-me-e" }, emblem(me.pos ? me.tier : -1, 64)),
+            h("div", { class: "rk-lb-me-p" }, h("small", null, t(L("Deine Position", "Your position"))), h("b", null, me.pos ? pos(me.pos) : "–")),
+            h("span", { class: "rk-lb-me-sep" }),
             me.pos
-              ? h("span", null, t(L("Deine Position: {p} · {r} · {m} MMR", "Your position: {p} · {r} · {m} MMR"), { p: pos(me.pos), r: rankLabel(me.tier, me.div), m: fmt(me.mmr) }))
-              : h("span", null, me.placement ? t(L("Nach den Platzierungsspielen ({a}/{b}) erscheinst du hier.", "You appear here after your placements ({a}/{b})."), { a: me.placement.played, b: me.placement.of }) : t(L("Noch nicht platziert.", "Not placed yet.")))
+              ? h("div", { class: "rk-lb-me-r" }, h("b", null, rankLabel(me.tier, me.div)), h("span", null, `${nf(me.mmr)} MMR`))
+              : h("div", { class: "rk-lb-me-r" }, h("b", null, t(L("Noch nicht platziert", "Not placed yet"))), h("span", null, me.placement ? t(L("Nach den Platzierungsspielen ({a}/{b}) erscheinst du hier.", "You appear here after your placements ({a}/{b})."), { a: me.placement.played, b: me.placement.of }) : "")),
+            h("span", { class: "rk-lb-streak", "aria-hidden": "true" })
           )
         : null,
       h(
         "div",
-        { class: "rlc-card rk-board" },
-        h("div", { class: "rk-row head" }, h("span", null, "#"), h("span", null, ""), h("span", null, "MMR"), h("span", null, t(L("Spieler", "Player"))), h("span", null, t(L("Org", "Org"))), h("span", null, t(L("Region", "Region"))), h("span", null, t(L("Trend", "Trend")))),
-        v.rows.map((r) => boardRow(r)),
-        me && me.around && !me.inList ? [h("div", { class: "rk-gap" }, "···"), me.around.map((r) => boardRow(r))] : null
+        { class: "rk-lb-table" },
+        h("div", { class: "rk-row head" }, h("span", null, "#"), h("span", null, t(L("Rang", "Rank"))), h("span", null, "MMR"), h("span", null, t(L("Spieler", "Player"))), h("span", null, t(L("Org", "Org"))), h("span", null, t(L("Region", "Region"))), h("span", null, t(L("Trend", "Trend")))),
+        h("div", { class: "rk-lb-rows" }, v.rows.map((r) => boardRow(r)), me && me.around && !me.inList ? [h("div", { class: "rk-gap" }, "···"), me.around.map((r) => boardRow(r))] : null)
       )
     );
+  }
+  /** the place: a crown for #1, silver 2 and bronze 3, the number for the rest */
+  function placeMark(p) {
+    if (p === 1) return h("span", { class: ["rk-place", "p1"], title: "#1" }, crownSvg());
+    if (p === 2 || p === 3) return h("span", { class: ["rk-place", `p${p}`] }, String(p));
+    return h("span", { class: "rk-pos" }, p ? nf(p) : "–");
+  }
+  function crownSvg() {
+    const el = h("span", { class: "rk-crown" });
+    el.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 8l4.5 3.5L12 5l4.5 6.5L21 8l-2 10H5z"/></svg>';
+    return el;
+  }
+  function verifiedSvg(title) {
+    const el = h("span", { class: "rk-verified", title });
+    el.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#3b82f6"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return el;
   }
   function boardRow(r) {
     return h(
       "button",
       { class: ["rk-row", r.kind === "u" ? "me" : "", r.kind === "p" && r.known ? "known" : ""], "data-focus-key": `ranked/lb/${r.key}`, onclick: () => openProfile(r.key) },
-      h("span", { class: "rk-pos" }, r.pos ? fmt(r.pos) : "–"),
-      h("span", null, emblem(r.tier, 24)),
-      h("span", { class: "rk-mmr" }, fmt(r.mmr)),
-      h("span", { class: "rk-name" }, r.name || "?", crewBadge(r.crew), r.kind === "r" ? h("small", { class: r.real ? "rk-real-tag" : "" }, r.real ? t(L(" echt", " real")) : t(L(" unbekannt", " unknown"))) : null),
-      h("span", { class: r.fa ? "rk-fa" : "" }, r.org || (r.fa ? t(L("Free Agent", "Free agent")) : "")),
-      h("span", null, REGION[r.region] || ""),
-      h("span", { class: r.trend > 0 ? "up" : r.trend < 0 ? "down" : "" }, r.trend ? `${r.trend > 0 ? "▲" : "▼"} ${Math.abs(r.trend)}` : "–")
+      placeMark(r.pos),
+      h("span", { class: "rk-row-e" }, emblem(r.tier, 30)),
+      h("span", { class: "rk-mmr" }, nf(r.mmr)),
+      h(
+        "span",
+        { class: "rk-name" },
+        h("b", null, r.name || "?"),
+        crewBadge(r.crew),
+        r.kind === "r" && r.real ? verifiedSvg(t(L("Echter Spieler aus deiner Liste", "A real player from your list"))) : null,
+        r.kind === "r" && !r.real ? h("small", null, t(L("unbekannt", "unknown"))) : null
+      ),
+      h("span", { class: ["rk-org", r.fa ? "rk-fa" : ""] }, r.org || (r.fa ? t(L("Free Agent", "Free agent")) : "")),
+      h("span", { class: "rk-reg" }, REGION[r.region] || ""),
+      h("span", { class: ["rk-trend", r.trend > 0 ? "up" : r.trend < 0 ? "down" : ""] }, r.trend ? [h("i", null, r.trend > 0 ? "▲" : "▼"), ` ${Math.abs(r.trend)}`] : "–")
     );
   }
 
@@ -2167,6 +2248,7 @@ module.exports = function activate(ctx) {
     visible: () => !!compact(),
     render(el) {
       boardsHost = el;
+      if (el.parentElement && el.parentElement.classList) el.parentElement.classList.add("rk-own-head");
       drawBoards();
       loadBoards();
       return () => {
@@ -2361,7 +2443,10 @@ const CSS = `
 .rk-head-k { color: var(--rlc-gold, #e5b453); font-size: 13px; font-weight: 650; letter-spacing: .28em; text-transform: uppercase; }
 .rk-head h1 { margin: 4px 0 6px; font-size: clamp(40px, 5.4vh, 58px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
 .rk-head p { margin: 0; color: var(--rlc-text-dim); font-size: 15px; text-shadow: 0 1px 10px rgba(0,0,0,.7); }
-.rk-head-r { justify-self: end; align-self: start; }
+.rk-head-r { justify-self: end; }
+.rk-hist-b { display: inline-flex; gap: 10px; align-items: center; height: 52px; padding: 0 26px; border-radius: 999px; border: 1px solid rgba(240,199,104,.55); background: rgba(12,14,20,.88); color: var(--rlc-text); font: inherit; font-size: 17px; font-weight: 650; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); backdrop-filter: blur(6px); }
+.rk-hist-b .rlc-icon { color: var(--rlc-gold, #e5b453); }
+.rk-hist-b:hover, .rk-hist-b:focus-visible { border-color: var(--rlc-gold, #e5b453); background: rgba(30,26,16,.92); }
 .rk-switch { display: inline-flex; gap: 4px; padding: 5px; border-radius: 999px; background: rgba(12,14,20,.72); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(6px); }
 .rk-switch-b { min-width: 124px; height: 52px; border: 0; border-radius: 999px; background: transparent; color: var(--rlc-text); font: inherit; font-size: 20px; font-weight: 650; cursor: pointer; transition: background .15s, color .15s; }
 .rk-switch-b:hover, .rk-switch-b:focus-visible { background: rgba(255,255,255,.06); }
@@ -2384,7 +2469,16 @@ const CSS = `
 .rk-kv b.down { color: var(--rlc-bad, #e8665f); }
 .rk-kv b.gold { color: var(--rlc-gold, #e5b453); }
 .rk-kv b.faint { color: var(--rlc-text-faint); font-size: 13.5px; font-family: inherit; font-weight: 500; }
-.rk-side-reward { display: grid; gap: 0; padding-top: 14px; }
+.rk-side-reward { display: grid; gap: 0; padding-top: 2px; }
+.rk-side-reward .rk-prog { height: 6px; margin: 2px 0 6px; }
+.rk-side-tag { padding: 3px 9px; border-radius: 999px; background: rgba(240,199,104,.12); color: var(--rlc-gold, #e5b453) !important; font-size: 11.5px !important; font-weight: 650; }
+.rk-count { display: grid; gap: 10px; padding: 4px 0 14px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.rk-count-n { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.rk-count-n b { font-size: 42px; line-height: 1; font-weight: 800; font-family: var(--rlc-font-num); color: var(--rlc-text); }
+.rk-count-n b.small { font-size: 20px; font-family: inherit; }
+.rk-count-n span { font-size: 17px; color: var(--rlc-text-dim); font-weight: 600; }
+.rk-count-n small { margin-left: auto; color: var(--rlc-text-faint); font-size: 13.5px; }
+.rk-prog.season { height: 6px; }
 .rk-side-reward small { color: var(--rlc-text-faint); font-size: 12.5px; margin-top: -6px; }
 .rk-prog { height: 10px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
 .rk-prog i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #d9a943, #f3cf6b); }
@@ -2424,6 +2518,58 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-friends-sep { width: 1px; height: 46px; background: rgba(255,255,255,.12); margin: 0 6px; }
 @media (max-width: 1300px) { .rk-stage { grid-template-columns: 1fr 1fr; } .rk-center { grid-column: 1 / -1; order: -1; } .rk-go { min-width: 320px; } .rk-head { grid-template-columns: 1fr auto; } .rk-head-r { display: none; } }
 @media (prefers-reduced-motion: reduce) { button.rk-av.ask { animation: none; } }
+/* the leaderboards */
+.rk-page.rk-lb { gap: 18px; padding: clamp(4px, 1.2vh, 16px) 0 8px; }
+.rk-lb-head { display: flex; align-items: center; gap: 24px 36px; flex-wrap: wrap; }
+.rk-lb-head .rk-head-t { flex: 0 0 auto; margin-right: 24px; }
+.rk-lb-head h1 { margin: 2px 0 0; font-size: clamp(36px, 4.6vh, 50px); font-weight: 800; letter-spacing: -.02em; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
+.rk-lb-head .rk-head-k { font-size: 12.5px; letter-spacing: .12em; }
+.rk-lb-ctl { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+.rk-lb-sep { width: 1px; height: 34px; background: rgba(255,255,255,.14); }
+.rk-switch.small { padding: 4px; }
+.rk-switch.small .rk-switch-b { min-width: 84px; height: 42px; font-size: 16px; display: inline-flex; gap: 8px; align-items: center; justify-content: center; }
+.rk-switch.small.regions .rk-switch-b { min-width: 0; padding: 0 16px; font-size: 15px; }
+.rk-dd { position: relative; margin-left: auto; display: inline-flex; align-items: center; }
+.rk-dd select { appearance: none; -webkit-appearance: none; min-width: 190px; height: 50px; padding: 0 46px 0 22px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(12,14,20,.72); color: var(--rlc-text); font: inherit; font-size: 16px; cursor: pointer; }
+.rk-dd select:focus-visible, .rk-dd select:hover { border-color: rgba(255,255,255,.3); }
+.rk-dd .rlc-icon { position: absolute; right: 18px; pointer-events: none; transform: rotate(90deg); color: var(--rlc-text-dim); }
+.rk-dd option { background: #12151c; color: var(--rlc-text); }
+.rk-lb-me { position: relative; overflow: hidden; display: flex; align-items: center; gap: 26px; padding: 14px 36px; border-radius: 20px; background: linear-gradient(180deg, rgba(22,25,33,.9), rgba(14,16,22,.9)); border: 1px solid rgba(255,255,255,.08); }
+.rk-lb-me-e { line-height: 0; filter: drop-shadow(0 8px 18px rgba(0,0,0,.5)); }
+.rk-lb-me-p { display: grid; gap: 2px; }
+.rk-lb-me-p small { color: var(--rlc-text-dim); font-size: 14px; }
+.rk-lb-me-p b { font-size: 30px; font-weight: 800; font-family: var(--rlc-font-num); }
+.rk-lb-me-sep { width: 1px; height: 44px; background: rgba(255,255,255,.12); }
+.rk-lb-me-r { display: grid; gap: 3px; }
+.rk-lb-me-r b { font-size: 19px; }
+.rk-lb-me-r span { color: var(--rlc-text-dim); font-size: 15px; }
+.rk-lb-streak { position: absolute; right: 2%; top: -10%; width: 42%; height: 130%; pointer-events: none; background: radial-gradient(ellipse 60% 6% at 60% 55%, rgba(255,214,120,.95), rgba(240,170,60,.5) 40%, transparent 70%); transform: rotate(-17deg); filter: blur(1px); opacity: .9; }
+.rk-lb-streak::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 70% 25% at 70% 55%, rgba(240,170,60,.22), transparent 70%); }
+.rk-lb-table { display: grid; padding: 8px 22px 10px; border-radius: 20px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.07); }
+.rk-lb-rows { display: grid; max-height: calc(100vh - 620px); min-height: 180px; overflow-y: auto; scrollbar-width: thin; }
+.rk-lb .rk-row { grid-template-columns: 70px 90px 90px minmax(0, 1fr) 140px 110px 90px; gap: 10px; padding: 7px 8px; border-top: 1px solid rgba(255,255,255,.05); font-size: 16px; }
+.rk-lb .rk-row.head { padding: 12px 8px; font-size: 13px; letter-spacing: .08em; border-top: 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.rk-lb .rk-row > span:nth-child(-n+3), .rk-lb .rk-row > span:nth-child(n+6) { text-align: center; justify-self: center; }
+.rk-lb .rk-row > span:nth-child(5) { justify-self: center; }
+.rk-lb .rk-row-e { line-height: 0; }
+.rk-lb .rk-mmr { font-weight: 650; }
+.rk-lb .rk-name { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
+.rk-lb .rk-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.rk-lb .rk-name small { color: var(--rlc-text-faint); font-size: 13.5px; }
+.rk-verified { line-height: 0; display: inline-flex; }
+.rk-lb .rk-org { color: var(--rlc-text); }
+.rk-lb .rk-org.rk-fa { color: var(--rlc-text-dim); }
+.rk-lb .rk-reg { font-weight: 600; }
+.rk-trend { font-weight: 700; }
+.rk-trend i { font-style: normal; font-size: 13px; }
+.rk-trend.up { color: var(--rlc-ok, #59c27a); }
+.rk-trend.down { color: var(--rlc-bad, #e8665f); }
+.rk-place { display: inline-grid; place-items: center; min-width: 32px; height: 22px; padding: 0 6px; border-radius: 7px; font-size: 13px; font-weight: 800; font-family: var(--rlc-font-num); }
+.rk-place.p1 { background: linear-gradient(180deg, #f3cd72, #c9962f); color: #3a2a07; }
+.rk-place.p2 { background: linear-gradient(180deg, #d6dbe2, #8e98a5); color: #1c2026; }
+.rk-place.p3 { background: linear-gradient(180deg, #d9a273, #9a6238); color: #2a1709; }
+.rk-crown { line-height: 0; }
+@media (max-width: 1300px) { .rk-lb .rk-row { grid-template-columns: 56px 60px 80px minmax(0, 1fr) 110px 70px 70px; } .rk-dd { margin-left: 0; } }
 /* the history panel */
 .rk-hy { display: grid; gap: 16px; min-width: 0; }
 .rk-hy-day { color: var(--rlc-text-dim); font-size: 13.5px; }

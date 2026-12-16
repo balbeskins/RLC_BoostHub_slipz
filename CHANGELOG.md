@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Ranked: leaderboards redrawn, season end clearer** *(built, tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
+- **Ranglisten** redrawn after the user's design (ranked 0.5.10): Competitive · Leaderboards head with a 1v1 / 2v2 / 3v3 switch, region pills (World, EU, NA, SAM, MENA, OCE, APAC, SSA) and a filter menu (all, free agents, pros, unknown, paste real players); a **Your position** banner (emblem, place, rank, MMR); the table with rank emblems, a crown for #1 and silver/bronze marks for 2 and 3, a verified mark for real players, "unknown" for made-up ones, org, region and trend. The page does not scroll; the table scrolls inside its card.
+- **Play**: the season moved into the right card with a big countdown (days left, end date, how much of the season is over) above the streak bonus and the season reward; the left card shows the chosen mode's stats; **History** is a clearly visible button.
+
 **A new Ranked page** *(released in v0.2.0-beta.31; tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
 - **Ranked → Play** is redrawn after the user's design and fits one screen (ranked 0.5.9): the head (Competitive · Ranked) with a **1v1 / 2v2 / 3v3 switch**, in the middle the chosen mode's emblem on a golden arc, its rank, MMR and **Matchmaking starten** (Simulate as a quiet link under it), on the left the **Season** card (season and its end, record, streak, peak, worldwide and region place), on the right the **Streak bonus** card (the next win's bonus and the season reward progress).
 - At the bottom **Queue with friends**: invite a mate (+), the party's mates and a friend asking to play as round avatars (click to accept), **Create a group** or **Leave the party**.

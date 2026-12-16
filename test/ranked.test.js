@@ -2345,7 +2345,7 @@ test("ranked: the window shows the streak bonus on the mode card", async () => {
     const host = win.mk("div");
     win.tabs.find((x) => x.id === "ranked.play").render(host);
     await wait(80);
-    assert.match(win.textOf(host), /Streak bonusNext win\+4 MMR/);
+    assert.match(win.textOf(host), /Streak bonus\+4 MMR/);
     assert.match(win.textOf(host), /Wins in a row5/);
   } finally {
     win.dead = true;
@@ -2646,18 +2646,47 @@ test("ranked seasons: the Ranked screen shows the season, its end and the season
     win.tabs.find((d) => d.id === "ranked.play").render(host);
     await wait(60);
     const text = win.textOf(host);
-    assert.match(text, /Season 1ends in 81 days/);
+    assert.match(text, /Season 1Soft reset after81days leftuntil April 1, 2026/);
     assert.match(text, /Season reward0 \/ 10/);
     // off: no end
     kernel.settings.set("ranked", "seasonCycle", "off");
     const host2 = win.mk("div");
     win.tabs.find((d) => d.id === "ranked.play").render(host2);
     await wait(60);
-    assert.match(win.textOf(host2), /Season 1no end/);
+    assert.match(win.textOf(host2), /Season 1No end/);
     win.dead = true;
   } finally {
     global.setInterval = realSI;
     for (const id of timers) clearInterval(id);
+    kernel.stop();
+  }
+});
+
+test("ranked: the leaderboards page: mode and region switch, filter, your position, the top three marked", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 1, quickSims: 30 });
+  await inv("start", { tier: R.GC1 });
+  await inv("queue", { mode: 2 });
+  await inv("play", { how: "sim" });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const win = fakeWindow(kernel, true);
+  try {
+    require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
+    const host = win.mk("div");
+    win.tabs.find((d) => d.id === "ranked.boards").render(host);
+    await wait(80);
+    const text = win.textOf(host);
+    assert.match(text, /CompetitiveLeaderboards/);
+    assert.match(text, /Your position#/);
+    assert.match(text, /#RankMMRPlayerOrgRegionTrend/);
+    const keys = win.buttons(host).map((b) => b.attrs["data-focus-key"]);
+    for (const k of ["ranked/lb/mode/1", "ranked/lb/mode/3", "ranked/lb/r/all", "ranked/lb/r/eu", "ranked/lb/r/ssa"]) assert.ok(keys.includes(k), k);
+    assert.equal(win.find(host, (n) => [].concat(n.attrs.class || []).includes("rk-place")).length, 3, "crown, 2 and 3");
+    await win.click(host, "ranked/lb/r/eu");
+    await wait(80);
+    assert.ok(win.find(host, (n) => n.tag === "select").length === 1, "the filter");
+    win.dead = true;
+  } finally {
     kernel.stop();
   }
 });
