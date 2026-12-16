@@ -71,6 +71,7 @@ module.exports = function activate(ctx) {
     port: L("Der Port 7777 auf deinem PC ist belegt.", "Port 7777 on your PC is taken."),
     plugin: L("Das BoostHub-Plugin antwortet nicht.", "The BoostHub plugin does not answer."),
     join: L("Keine Antwort vom Spiel des Hosts.", "No answer from the host's game."),
+    closed: L("Dein Rocket League wurde geschlossen oder ist abgestürzt.", "Your Rocket League was closed or crashed."),
   };
 
   let v = null;

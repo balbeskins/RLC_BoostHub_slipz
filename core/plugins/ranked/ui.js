@@ -739,6 +739,7 @@ module.exports = function activate(ctx) {
   const coopWhy = (why) => {
     const w = String(why || "");
     if (w.startsWith("friend:")) return t(L("Dein Freund konnte nicht beitreten ({why}).", "Your friend could not join ({why})."), { why: w.slice(7).trim() || "?" });
+    if (w === "game: closed") return t(L("Rocket League wurde geschlossen oder ist abgestürzt. Bisher zählt nichts.", "Rocket League was closed or crashed. Nothing counts so far."));
     if (w.startsWith("game:")) return t(L("Rocket League hat das Spiel beendet ({why}).", "Rocket League ended the game ({why})."), { why: w.slice(5).trim() || "?" });
     return t(COOP_WHY[w] || L("Der gemeinsame Start hat nicht geklappt.", "Starting together did not work."));
   };

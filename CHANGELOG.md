@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op: ranked together with a real friend** *(released in v0.2.0-beta.36, switched on; tests pass (two hubs over a local relay, the start step by step against a stand-in game, the plugin's self test); not played between two PCs in Rocket League yet)*
+**Co-op: ranked together with a real friend** *(released in v0.2.0-beta.36, switched on; the start's crash fixed in v0.2.0-beta.37; tests pass (two hubs over a local relay, the start step by step against a stand-in game, the plugin's self test); not played between two PCs in Rocket League yet)*
 - **Once**: Social panel (△) → Co-op → "Mitspieler einladen" gives a code; the friend enters it in their hub. The friend becomes a real player of your career, on your team, with their own ranked MMR (kept by you). From then on you see each other online. No server of ours: public Nostr relays carry only sealed data, the game runs directly from PC to PC.
 - **Party**: Ranked → Play → invite → **Co-op friends** are on top of the list (online dot, no daily invite count, no dice). Your friend gets a notice and joins with one click; their hub opens Rocket League the right way by itself (without anti-cheat, BakkesMod and our plugin on). Your party bar shows their game: starting, ready, offline. Matchmaking waits until their game is ready; with a friend there is no quick sim.
 - **The match**: your game opens a LAN lobby, your friend's game joins it through the hub's tunnel, your PC brings the bots (the same bots and cars as every ranked match, at their strength), then everyone gets a fresh kickoff at 0:0 with the full clock. The match screen shows the steps (Rocket League, lobby, friend joins, bots, kickoff); a start that hangs can be stopped, and after a failed start you can start again or give it up (nothing counts).
@@ -334,6 +334,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.37] – Co-op: Rocket League no longer closes at the start (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Fix: Rocket League closed right after "Matchmaking starten" with a co-op friend.** BoostHub's BakkesMod plugin read your player name in the main menu, where the game has no valid player for it, and the game crashed. It now reads the name only in a match, through your own car (car presets 0.4.10, Co-op 0.2.1).
+- If Rocket League closes or crashes while a co-op match starts, the match screen says so within about 10 seconds (nothing counts) instead of waiting for the step to time out (ranked 0.5.12).
+- Every step of a co-op start goes into `logs\core.log`, on both PCs.
 
 ---
 

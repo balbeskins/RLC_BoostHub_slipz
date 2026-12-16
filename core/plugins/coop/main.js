@@ -369,6 +369,7 @@ module.exports = function activate(ctx) {
   gameWatch.unref && gameWatch.unref();
 
   async function joinNow(l, b) {
+    log.info(`co-op: the host's lobby for ${b.match} is open: joining`);
     const m = { id: b.match, num: M.numOf(b.match), stage: "joining", cancelled: false, why: "" };
     friend.match = m;
     pushView();
@@ -380,6 +381,7 @@ module.exports = function activate(ctx) {
       cancelled: () => m.cancelled || friend.match !== m,
     });
     if (friend.match !== m) return;
+    log.info(`co-op: join ${b.match}: ${r.ok ? `in the host's match as ${r.name || "?"}` : `failed (${r.why})`}`);
     if (r.ok) {
       m.stage = "joined";
       tell(l.entry.id, "match:joined", { match: b.match, name: r.name || "" });
@@ -447,8 +449,15 @@ module.exports = function activate(ctx) {
     host.match = run;
     host.phase = "starting";
     partyToAll();
+    log.info(`co-op: start of ${run.id} (${run.mode}v${run.mode}, with ${run.friends.map((f) => f.name).join(", ")}, ${run.cars.length} bots, plugin match ${run.num})`);
     const stage = (st, info) => {
-      if (st !== run.stage) {
+      if (info && info.msg && info.msg !== run.lastMsg) {
+        run.lastMsg = info.msg;
+        log.info(`co-op: ${run.id} ${st}: ${info.msg}`);
+      }
+      if (st !== run.stage || !run.logged) {
+        run.logged = true;
+        log.info(`co-op: ${run.id} -> ${st}`);
         run.stage = st;
         for (const f of run.friends) tell(f.id, "match:stage", { match: run.id, stage: st });
       }

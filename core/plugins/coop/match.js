@@ -28,6 +28,8 @@ const T = {
   join: 4 * 60 * 1000,
 };
 const POLL_MS = 500;
+/** Rocket League (our plugin) silent this long during a start: it was closed or crashed */
+const GONE_MS = 10 * 1000;
 
 class Stop extends Error {
   constructor(why) {
@@ -64,12 +66,16 @@ async function hostMatch(m, io) {
     const c = s.coop && s.coop.role === "host" && Number(s.coop.match) === m.num ? s.coop : null;
     return { alive: !!s.alive, c };
   };
-  /** wait until test() is true; a failed plugin phase or a cancel stops it */
+  /** wait until test() is true; a failed plugin phase, a closed game or a cancel stops it */
+  let silentSince = 0;
   const until = async (ms, test, why) => {
     const end = now() + ms;
     for (;;) {
       if (io.cancelled()) throw new Stop("cancelled");
-      const { c } = coop();
+      const { alive, c } = coop();
+      if (alive) silentSince = 0;
+      else if (!silentSince) silentSince = now();
+      else if (now() - silentSince > GONE_MS) throw new Stop("game: closed");
       if (c && (c.phase === "failed" || c.phase === "left")) throw new Stop(c.why ? `game: ${c.why}` : "game");
       const r = test();
       if (r) return r;
@@ -143,12 +149,16 @@ async function joinMatch(m, io) {
   if (!(await io.openJoin())) return { ok: false, why: "port" };
   if (!io.bmSend({ cmd: "coop", action: "join", match: io.num, port: 7777, timeout: Math.round(times.join / 1000) })) return { ok: false, why: "plugin" };
   const end = now() + times.join;
+  let silentSince = 0;
   for (;;) {
     if (io.cancelled()) {
       io.bmSend({ cmd: "coop", action: "stop", match: io.num });
       return { ok: false, why: "cancelled" };
     }
     const s = io.status() || {};
+    if (s.alive) silentSince = 0;
+    else if (!silentSince) silentSince = now();
+    else if (now() - silentSince > GONE_MS) return { ok: false, why: "closed" };
     const c = s.coop && s.coop.role === "join" && Number(s.coop.match) === io.num ? s.coop : null;
     if (c && c.phase === "joined") return { ok: true, name: String(c.me || "") };
     if (c && c.phase === "failed") return { ok: false, why: c.why || "join" };

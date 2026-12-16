@@ -310,6 +310,7 @@ private:
 	int coopSeconds_ = 0;
 	bool coopOvertime_ = false;
 	std::vector<std::string> coopNames_;                 // the humans in the hosted match
+	std::string coopMe_;                                 // our own player name, read in a match through our car
 
 	// ------------------------------------------------------------ training_game.cpp: training in free play (core plugin "training")
 	void trainingLoad();                                          // the touch hook (onLoad)

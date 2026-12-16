@@ -283,3 +283,19 @@ test("ranked: the plugin's scoreboard becomes ranked's result (lines in the matc
   assert.deepEqual(r.lines.mine.map((l) => [l.id, l.name, l.goals]), [[1, "ikwy", 1], [2, "quindub", 2]]);
   assert.deepEqual(r.lines.theirs.map((l) => [l.id, l.goals, l.score]), [[3, 0, 200], [9, 1, 300]]);
 });
+
+test("host start and friend join: Rocket League closed (or crashed) is noticed within seconds, not after the step's time", async () => {
+  const f = fakeHost();
+  const send = f.io.bmSend;
+  f.io.bmSend = (b) => {
+    send(b);
+    if (b.action === "host") f.set({ alive: false, where: "none", coop: null }); // the game went away
+    return true;
+  };
+  const r = await M.hostMatch(MATCH, f.io);
+  assert.deepEqual([r.ok, r.why], [false, "game: closed"]);
+  let clock = 0;
+  const j = await M.joinMatch({ id: "rk7", mode: 2 }, { num: 1, openJoin: async () => true, bmSend: () => true, status: () => ({ alive: false }), cancelled: () => false, sleep: async (ms) => { clock += ms; }, now: () => clock });
+  assert.deepEqual(j, { ok: false, why: "closed" });
+  assert.ok(clock < 20000, "noticed after about 10 s");
+});

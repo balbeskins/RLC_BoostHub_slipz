@@ -152,6 +152,16 @@ void RLCareerCore::coopTick() {
 	if (coopRole_.empty()) return;
 	const int64_t now = nowMs();
 	const std::string where = whereName(where_);
+	// our own name, only in a match and only through our own car: in the menu the player controller's PRI is no valid
+	// object, and reading its name there closed Rocket League (beta.36)
+	if (where_ == Where::Online || where_ == Where::Offline) {
+		CarWrapper car = gameWrapper->GetLocalCar();
+		PriWrapper pri = car.IsNull() ? PriWrapper(0) : car.GetPRI();
+		if (!pri.IsNull()) {
+			UnrealStringWrapper n = pri.GetPlayerName();
+			if (!n.IsNull()) coopMe_ = toUtf8(n.ToWideString());
+		}
+	}
 
 	if (coopRole_ == "join") {
 		if (coopPhase_ == "wait") {
@@ -270,11 +280,8 @@ void RLCareerCore::coopStatus(Json& st) {
 	c.set("phase", coopPhase_);
 	c.set("why", coopWhy_);
 	c.set("since", static_cast<double>(coopSince_));
-	// this game's own player name in Rocket League (the hub matches the scoreboard's humans by it)
-	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
-	PriWrapper me = pc.IsNull() ? PriWrapper(0) : pc.GetPRI();
-	UnrealStringWrapper meName = me.IsNull() ? UnrealStringWrapper(0) : me.GetPlayerName();
-	c.set("me", meName.IsNull() ? std::string() : toUtf8(meName.ToWideString()));
+	// this game's own player name in Rocket League (the hub matches the scoreboard's humans by it), read in coopTick
+	c.set("me", coopMe_);
 	if (coopRole_ == "host") {
 		c.set("humans", coopCount_.humans);
 		c.set("bots", coopCount_.bots);
