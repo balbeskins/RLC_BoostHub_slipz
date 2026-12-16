@@ -358,6 +358,7 @@ module.exports = function activate(ctx) {
     const date = topDate();
     switch (reason) {
       case "match": return t(L("Angehalten: dein nächstes Spiel.", "Stopped: your next match."));
+      case "sim-failed": return t(L("Angehalten: dein Spiel liess sich nicht simulieren.", "Stopped: your match could not be simulated."));
       case "training": return t(L("Angehalten: Training steht an.", "Stopped: training is due.")) + (date ? " · " + date : "");
       case "decision": return t(L("Angehalten: das Spiel wartet auf eine Entscheidung.", "Stopped: the game is waiting for a decision."));
       case "limit": return t(L("Nach {n} Tagen angehalten: kein Termin gefunden.", "Stopped after {n} days: no event found.")).replace("{n}", String(days));
@@ -394,7 +395,8 @@ module.exports = function activate(ctx) {
     };
     const start = NE.marks(snap());
     const from = topDate();
-    const run = (nextRun = { days: 0, stop: false });
+    const run = (nextRun = { days: 0, sims: 0, stop: false });
+    const mode = NE.modeOf ? NE.modeOf(ctx.settings.get("nextStop")) : "both";
     advNote = "";
     ui.refresh();
     let reason = null;
@@ -420,7 +422,16 @@ module.exports = function activate(ctx) {
           stopped: S.advance && S.advance.stopped,
           decision: ids().some((id) => !known.has(id)),
           days: run.days,
+          mode,
         });
+        // the setting says: simulate the match (the game's own series sim) and go on
+        if (reason === "match" && NE.simsMatches && NE.simsMatches(mode) && !run.stop) {
+          const ok = await simMyMatch(run);
+          if (ok) {
+            run.sims++;
+            reason = null;
+          } else reason = run.stop ? "stopped" : "sim-failed";
+        }
         if (!reason) {
           ui.refresh();
           await new Promise((r) => setTimeout(r, NEXT_STEP_MS));
@@ -431,9 +442,47 @@ module.exports = function activate(ctx) {
       reason = "error";
     }
     nextRun = null;
-    advNote = nextNote(reason, run.days);
-    ctx.log.info(`next event: ${from} -> ${topDate()}, ${run.days} day(s), stopped: ${reason}`);
+    advNote = nextNote(reason, run.days) + (run.sims ? " · " + ctx.t(L("{n} Spiel(e) simuliert", "{n} match(es) simulated")).replace("{n}", String(run.sims)) : "");
+    ctx.log.info(`next event (${mode}): ${from} -> ${topDate()}, ${run.days} day(s), ${run.sims} simulated, stopped: ${reason}`);
     ui.refresh();
+  }
+  /**
+   * Simulate the user's match through the game's own buttons, as a player would: "Sim match" on the home screen,
+   * then "Sim game" until the series is over, "Full time", and close the full-time screen. False when a step is
+   * not there in time (nothing is forced).
+   */
+  async function simMyMatch(run) {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const q = (sel) => document.querySelector(sel);
+    const until = async (fn, ms) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if (run.stop) return null;
+        const v = fn();
+        if (v) return v;
+        await wait(120);
+      }
+      return null;
+    };
+    const ready = (el) => (el && !el.disabled && !el.classList.contains("disabled") ? el : null);
+    const sim = await until(() => ready(q("#app [data-action='sim-my']")), 4000);
+    if (!sim) {
+      ctx.log.warn("next event: no 'Sim match' button on the match day");
+      return false;
+    }
+    sim.click();
+    for (let i = 0; i < 12; i++) {
+      const b = await until(() => ready(q("[data-action='ss-fulltime']")) || ready(q("[data-action='ss-skip']")) || ready(q("[data-action='ss-sim']")), 20000);
+      if (!b) return false;
+      const action = b.dataset.action;
+      b.click();
+      if (action === "ss-fulltime") break;
+      await wait(250);
+    }
+    const close = await until(() => ready(q("[data-action='ft-close']")), 6000);
+    if (close) close.click();
+    await wait(400);
+    return true;
   }
   function nextLabel() {
     return nextRun ? ctx.t(L("Stoppen", "Stop")) : ctx.t(L("Bis zum nächsten Termin", "To next event"));
@@ -691,8 +740,20 @@ module.exports = function activate(ctx) {
           h("div", { class: "cu-adv-date" }, h("b", null, today ? today.dow + " " + today.num + "." : topDate()), h("span", null, a.meta)),
           h("div", { class: "cu-adv-state" }, state)
         ),
-        // the week; Advance and To next event are the hero's buttons (not twice on one screen)
-        weekStrip(a)
+        weekStrip(a),
+        h(
+          "div",
+          { class: "cu-adv-btn" },
+          h("span", { class: "rlc-chip gold" }, icon(a.running || advPending ? "pause" : "forward", 16), " ", advanceLabel(a)),
+          // its own button inside the card: a press here is not a press on the card (pressNext stops it going further)
+          h(
+            "button",
+            { class: ["rlc-chip cu-adv-next", nextRun && "running"], type: "button", "data-focus-key": "home/next-event-card", onclick: pressNext },
+            icon(nextRun ? "pause" : "target", 16),
+            " ",
+            nextLabel()
+          )
+        )
       );
     }
     const vs = m.sub.split(/\s+vs\.?\s+/i);
@@ -1639,7 +1700,11 @@ const CSS = `
 .cu-when .dim::before { content: "·"; margin-right: 8px; }
 .cu-empty { flex: 1; }
 .cu-cta.running { background: linear-gradient(180deg, #f3c862, #d9a63a); }
-.cu-ghost.running { border-color: rgba(229,180,83,.7); color: var(--rlc-gold-2); }
+.cu-adv .cu-adv-btn { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.cu-adv .cu-adv-btn .cu-adv-next { border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.05); color: var(--rlc-text); letter-spacing: .08em; text-transform: uppercase; font-size: 12px; cursor: pointer; font-family: inherit; }
+.cu-adv .cu-adv-btn .cu-adv-next:hover { background: rgba(255,255,255,.10); }
+.cu-adv .cu-adv-btn .rlc-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 8px 16px; }
+.cu-adv .cu-adv-btn .cu-adv-next.running, .cu-ghost.running { border-color: rgba(229,180,83,.7); color: var(--rlc-gold-2); }
 .cu-ghost.running .rlc-icon { color: var(--rlc-gold-2); }
 .cu-adv { gap: 12px; }
 .cu-adv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }

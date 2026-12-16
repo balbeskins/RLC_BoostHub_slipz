@@ -10,7 +10,19 @@
  *   - a new message that needs an answer (the game opens it by itself)
  *   - a training that has just become due: a new week's drill (player career), the training ready again (manager)
  *   - MAX_DAYS days without any of these
+ *
+ * The setting "Bis zum nächsten Termin hält an bei" (nextStop) picks what counts:
+ *   both     training and matches (default)
+ *   match    matches only: a due training is passed
+ *   training training only: matches are simulated on the way (the game's own series sim)
+ *   sim      nothing: matches are simulated, trainings passed; only decisions, the season end and the limit stop
  */
+const MODES = ["both", "match", "training", "sim"];
+const modeOf = (m) => (MODES.includes(m) ? m : "both");
+/** does this mode stop when a training becomes due */
+const stopsAtTraining = (m) => modeOf(m) === "both" || modeOf(m) === "training";
+/** does this mode simulate the user's match and go on */
+const simsMatches = (m) => modeOf(m) === "training" || modeOf(m) === "sim";
 
 const MAX_DAYS = 60;
 
@@ -43,7 +55,7 @@ function trainingBecameDue(start, now) {
 
 /**
  * Why the run stops after a day, or null to go on.
- * @param {{ start: ReturnType<typeof marks>, now: ReturnType<typeof marks>, prevDate?: string|null, stopped?: string|null, decision?: boolean, days: number, max?: number }} o
+ * @param {{ start: ReturnType<typeof marks>, now: ReturnType<typeof marks>, prevDate?: string|null, stopped?: string|null, decision?: boolean, days: number, max?: number, mode?: string }} o
  *   prevDate: the date before this day's step; stopped: the game's answer to the step (S.advance.stopped)
  * @returns {null | "match" | "decision" | "training" | "limit" | "stuck" | string} a game stop other than a match keeps its own name
  */
@@ -52,13 +64,13 @@ function stopReason(o) {
   if (stopped === "matchday" || stopped === "match") return "match";
   if (stopped !== "day") return stopped;
   if (o.decision) return "decision";
-  if (trainingBecameDue(o.start, o.now)) return "training";
+  if (stopsAtTraining(o.mode) && trainingBecameDue(o.start, o.now)) return "training";
   // the day did not move: nothing more will happen by stepping again
   if (o.days > 0 && o.now.date && o.prevDate === o.now.date) return "stuck";
   if (o.days >= (o.max || MAX_DAYS)) return "limit";
   return null;
 }
 
-module.exports = { MAX_DAYS, marks, trainingBecameDue, stopReason };
+module.exports = { MAX_DAYS, MODES, modeOf, stopsAtTraining, simsMatches, marks, trainingBecameDue, stopReason };
 // in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
 if (typeof ctx === "object" && ctx) ctx.careerNextEvent = module.exports;

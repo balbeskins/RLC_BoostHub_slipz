@@ -1,7 +1,7 @@
 {
   "id": "career-ui",
   "name": "Karriere-Ansicht",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": {
     "de": "Das Karriere-Menü im Look von BoostHub: Spieler-Badge, Bereiche, neue Startseite und Controller-Steuerung für jeden Bildschirm.",
     "en": "The career menu in the BoostHub look: player badge, sections, home dashboard, controller support for every screen."
@@ -65,6 +65,50 @@
         "de": "Aus: die Startseite des Spiels im neuen Look.",
         "en": "Off: the game's own home screen in the new look."
       }
+    },
+    {
+      "key": "nextStop",
+      "type": "select",
+      "default": "both",
+      "scope": "save",
+      "label": {
+        "de": "«Bis zum nächsten Termin» hält an bei",
+        "en": "\"To next event\" stops at"
+      },
+      "description": {
+        "de": "Training und Match: hält an beidem. Nur Match: ein fälliges Training wird übersprungen. Nur Training: Matches werden unterwegs simuliert. Alles simulieren: Matches simuliert, Training übersprungen; es hält nur bei Entscheidungen und am Saisonende.",
+        "en": "Training and match: stops at both. Match only: a due training is passed. Training only: matches are simulated on the way. Simulate everything: matches simulated, training passed; it stops only for decisions and at the season end."
+      },
+      "options": [
+        {
+          "value": "both",
+          "label": {
+            "de": "Training und Match",
+            "en": "Training and match"
+          }
+        },
+        {
+          "value": "match",
+          "label": {
+            "de": "Nur Match",
+            "en": "Match only"
+          }
+        },
+        {
+          "value": "training",
+          "label": {
+            "de": "Nur Training (Matches simulieren)",
+            "en": "Training only (simulate matches)"
+          }
+        },
+        {
+          "value": "sim",
+          "label": {
+            "de": "Alles simulieren",
+            "en": "Simulate everything"
+          }
+        }
+      ]
     }
   ]
 }

@@ -78,7 +78,7 @@ test("next event: the buttons are wired in ui.js, the module loads before it", (
   const r = manifest.renderer;
   assert.ok(r.indexOf("next-event.js") >= 0 && r.indexOf("next-event.js") < r.indexOf("ui.js"), "next-event.js before ui.js");
   assert.match(ui, /"data-focus-key": "home\/next-event", onclick: pressNext/, "hero button next to Advance");
-  assert.doesNotMatch(ui, /home\/next-event-card/, "not twice: the Today card shows the week, the hero has the buttons");
+  assert.match(ui, /"data-focus-key": "home\/next-event-card", onclick: pressNext/, "button on the Today card");
   assert.match(ui, /ctx\.game\.get\("advanceStep"\)/, "the game's own day step");
   assert.match(ui, /Bis zum nächsten Termin", "To next event"/);
   // pressNext stops the click from reaching the card (and the game's window listener)
@@ -92,4 +92,24 @@ test("next event: German texts write ss, never the sharp s", () => {
   const part = ui.slice(ui.indexOf('// "To next event"'), ui.indexOf("function nextLabel"));
   assert.ok(part.length > 0);
   assert.doesNotMatch(part + files[1], /ß/);
+});
+
+test("next event: the setting decides what stops it", () => {
+  const start = { date: "2026-03-01", due: false, week: "2026-02-23" };
+  const due = { date: "2026-03-02", due: true, week: "2026-03-02" };
+  const o = (mode, extra) => NE.stopReason({ start, now: due, prevDate: "2026-03-01", days: 1, mode, ...extra });
+  assert.equal(o("both"), "training");
+  assert.equal(o(undefined), "training", "default: both");
+  assert.equal(o("training"), "training");
+  assert.equal(o("match"), null, "match only: training passed");
+  assert.equal(o("sim"), null, "simulate everything: training passed");
+  assert.equal(o("sim", { stopped: "matchday" }), "match", "the caller simulates it");
+  assert.equal(NE.simsMatches("sim"), true);
+  assert.equal(NE.simsMatches("training"), true);
+  assert.equal(NE.simsMatches("both"), false);
+  assert.equal(NE.simsMatches("match"), false);
+  const ui = fs.readFileSync(path.join(DIR, "ui.js"), "utf8");
+  for (const a of ["sim-my", "ss-sim", "ss-fulltime", "ft-close"]) assert.ok(ui.includes(a), "the game's own sim button " + a);
+  const m = JSON.parse(fs.readFileSync(path.join(DIR, "plugin.json"), "utf8")).settings.find((s) => s.key === "nextStop");
+  assert.deepEqual(m.options.map((x) => x.value), ["both", "match", "training", "sim"]);
 });
