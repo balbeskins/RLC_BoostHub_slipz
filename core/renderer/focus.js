@@ -160,18 +160,25 @@ class FocusNav {
     const chrome = this.shell.chromeEl;
     const inChrome = chrome.contains(cur);
     const sideways = direction === "left" || direction === "right";
-    let best = null;
-    let bestScore = Infinity;
-    for (const el of all) {
-      if (el === cur || el.contains(cur) || cur.contains(el)) continue;
-      if (sideways && chrome.contains(el) !== inChrome) continue;
-      const r = el.getBoundingClientRect();
-      const score = distance(a, r, direction);
-      if (score < bestScore) {
-        bestScore = score;
-        best = el;
+    // the screen first: up from a card goes to what is above it on the screen (the hero's buttons, a small icon)
+    // and reaches the header only when nothing on the screen is above any more (left/right never change area)
+    const pick = (sameArea) => {
+      let best = null;
+      let bestScore = Infinity;
+      for (const el of all) {
+        if (el === cur || el.contains(cur) || cur.contains(el)) continue;
+        if (sameArea && chrome.contains(el) !== inChrome) continue;
+        const r = el.getBoundingClientRect();
+        const score = distance(a, r, direction);
+        if (score < bestScore) {
+          bestScore = score;
+          best = el;
+        }
       }
-    }
+      return best;
+    };
+    let best = pick(true);
+    if (!best && !sideways) best = pick(false);
     if (!best) {
       // nothing further down (or up): scroll what is around, so long texts can be read
       if (!sideways) return scrollStep(scrollerOf(cur), direction === "down" ? 1 : -1);
@@ -422,12 +429,13 @@ function distance(a, b, dir) {
   else if (dir === "left") along = a.left - b.right;
   else if (dir === "down") along = b.top - a.bottom;
   else along = a.top - b.bottom;
-  // allow a little overlap (cards that touch)
-  if (along < -Math.min(a.width, a.height) * 0.5) return Infinity;
+  // only what really lies that way: a few pixels of overlap (cards that touch), never something beside or behind
+  // (a small icon above the right edge of a card is not "to the right" of it)
+  if (along < -4) return Infinity;
   along = Math.max(0, along);
   const gap = horizontal ? Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)) : Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right));
   const centre = horizontal ? Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) : Math.abs(a.left + a.width / 2 - (b.left + b.width / 2));
   return along + gap * 3 + centre * 0.15;
 }
 
-module.exports = { FocusNav, SEL, tabGroups, mainScroller, scrollerOf };
+module.exports = { FocusNav, SEL, tabGroups, mainScroller, scrollerOf, distance };
