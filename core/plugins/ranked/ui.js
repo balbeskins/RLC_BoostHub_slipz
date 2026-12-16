@@ -548,7 +548,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "rk-side" },
-      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("calendar", 18) : null, h("b", null, s ? `${t(L("Saison", "Season"))} ${s.n}` : t(L("Saison", "Season"))), s && s.rewards ? h("button", { type: "button", class: "rk-side-tag rk-rw-btn", "data-focus-key": "ranked/rewards", onclick: () => openRewards(s) }, ctx.icon ? ctx.icon("medal", 13) : null, t(L("Belohnungen", "Rewards"))) : s && s.end ? h("small", { class: "rk-side-tag" }, t(L("Soft Reset danach", "Soft reset after"))) : null),
+      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("calendar", 18) : null, h("b", null, s ? `${t(L("Saison", "Season"))} ${s.n}` : t(L("Saison", "Season"))), s && s.rewards ? h("button", { type: "button", class: "rk-side-tag rk-rw-btn", "data-focus-key": "ranked/rewards", onclick: () => openRewards(s) }, ctx.icon ? ctx.icon("medal", 16) : null, t(L("Belohnungen", "Rewards"))) : s && s.end ? h("small", { class: "rk-side-tag" }, t(L("Soft Reset danach", "Soft reset after"))) : null),
       count,
       h(
         "div",
@@ -2943,7 +2943,7 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-pinv-h { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 .rk-chips { display: inline-flex; gap: 8px; }
 .rk-pi-g { display: grid; gap: 8px; }
-.rk-rw-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid rgba(240,199,104,.35); cursor: pointer; font-family: inherit; }
+.rk-side-h .rk-rw-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px !important; border: 1px solid rgba(240,199,104,.45); cursor: pointer; font-family: inherit; font-size: 13.5px !important; font-weight: 700; }
 .rk-rw-btn:hover, .rk-rw-btn:focus-visible { background: rgba(240,199,104,.22); outline: none; }
 .rk-rw { display: flex; flex-direction: column; gap: 14px; }
 .rk-rw-list { display: flex; flex-direction: column; gap: 8px; }
