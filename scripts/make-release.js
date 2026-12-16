@@ -127,6 +127,9 @@ function releaseFiles(/** @type {string} */ folder) {
     if (!fs.existsSync(path.join(ROOT, rel))) throw new Error(`${rel} is missing`);
     add(rel);
   }
+  // the update logs in the main menu (plugin changelog) read these from core\: a copy there, so the updater (which
+  // brings core\ and installer\) brings them along too
+  for (const doc of ["CHANGELOG.md", "FEATURES.md"]) out.push([path.join(ROOT, doc), `${folder}/core/${doc}`]);
   return out;
 }
 

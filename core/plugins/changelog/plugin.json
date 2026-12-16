@@ -1,0 +1,36 @@
+{
+  "id": "changelog",
+  "name": "Update-Logs",
+  "version": "0.1.0",
+  "description": {
+    "de": "Ein Knopf im Hauptmenü neben «Setup & Community-Bots»: alle Versionen von BoostHub, was gerade in Arbeit ist, was geplant ist und alle Features mit ihrem Stand.",
+    "en": "A button in the main menu next to \"Setup & community bots\": every BoostHub version, what is in the works, what is planned and every feature with its state."
+  },
+  "features": [
+    {
+      "de": "Alle Versionen, die neueste zuerst, mit allem, was neu war",
+      "en": "Every version, newest first, with everything that was new"
+    },
+    {
+      "de": "In Arbeit und geplant",
+      "en": "In the works and planned"
+    },
+    {
+      "de": "Alle Features nach Bereich: ✅ fertig, 🛠️ wird noch getestet, 📋 geplant",
+      "en": "Every feature by area: ✅ done, 🛠️ still being tested, 📋 planned"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true
+}

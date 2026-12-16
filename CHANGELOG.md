@@ -14,6 +14,9 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Posting in a manager career** (y-social 0.1.8): Y keeps the game's own Post button there (Y's own composer runs in player careers only, so its button said "Posting is not possible right now"); "Create post" on the Socials page opens the game's own.
 - **Home: no scrollbars when a small icon is selected** (career-ui): the tip under the icons opens to the left instead of past the window's edge.
 
+**Update logs in the main menu** *(built, not released; tests pass)*
+- New plugin **Update-Logs** (changelog 0.1.0): a button next to **Setup & community bots** opens every BoostHub version (newest first: the list left, the chosen one right), what is in the works, what is planned, and **all features** by area with their marks (✅ done, 🛠️ built and still being tested, 📋 planned, 👤 / 🧠 the career). The release now puts CHANGELOG.md and FEATURES.md into core\, so updates bring them along.
+
 **Three more testers** *(released in v0.2.0-beta.45)*
 - **CN | Tester**, **mafe | Tester** and **mintrivis | Tester** join the crew (crew 0.3.5): real players in every career, with the tester icon in the hub and their role in the name in Rocket League. Thanks for testing!
 
