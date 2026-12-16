@@ -114,6 +114,9 @@ void RLCareerCore::handleCoop(const Json& c) {
 	coopRole_ = o.action == "host" ? "host" : "join";
 	coopServer_ = 0;
 	coopBase_.clear();
+	coopBotsReady_.clear();
+	coopStartedAt_ = 0;
+	coopNudges_ = 0;
 	coopTries_ = 0;
 	coopResultSent_ = false;
 	coopDeadline_ = now + kTravelWaitMs;
@@ -145,7 +148,41 @@ void RLCareerCore::coopStart(const coop::Order& o) {
 	} else {
 		sw.StartCountDown();
 	}
+	coopStartedAt_ = nowMs();
+	coopNudges_ = 0;
+	coopStartSecs_ = o.seconds;
 	coopPhase("playing", how);
+}
+
+// after the start: the clock has to run within a few seconds (kickoff countdown, then play). If it stands, say how
+// the game stands and push it on: unpause, then the countdown, then a new round (each once, each in the log)
+void RLCareerCore::coopStartWatch(ServerWrapper sw, int64_t now) {
+	if (!coopStartedAt_ || coopNudges_ >= 3) return;
+	const int secs = sw.GetSecondsRemaining();
+	const bool runs = secs < coopStartSecs_ || sw.GetbBallHasBeenHit() != 0 || sw.GetbOverTime() != 0;
+	if (runs) {
+		if (coopNudges_ < 3) logLine("coop: the match runs (" + std::to_string(secs) + " s left)");
+		coopNudges_ = 3;
+		return;
+	}
+	const int64_t at[] = {12000, 22000, 32000};
+	if (now - coopStartedAt_ < at[coopNudges_]) return;
+	const bool paused = gamePausedNow();
+	logLine("coop: the clock stands at " + std::to_string(secs) + " s (paused " + (paused ? "yes" : "no") + ", countdown " +
+	        std::to_string(sw.GetSecondsRemainingCountdown()) + ", humans " + std::to_string(coopCount_.humans) + ", bots " +
+	        std::to_string(coopCount_.bots) + ")");
+	if (coopNudges_ == 0 && paused) {
+		setGamePaused(false, false);
+		setGamePaused(false, true);
+		logLine("coop: unpaused");
+	} else if (coopNudges_ <= 1) {
+		sw.StartCountDown();
+		logLine("coop: countdown started");
+	} else {
+		sw.StartNewRound();
+		logLine("coop: new round started");
+	}
+	coopNudges_++;
 }
 
 void RLCareerCore::coopTick() {
@@ -239,6 +276,24 @@ void RLCareerCore::coopTick() {
 	coopNames_.clear();
 	for (const coop::Line& l : lines)
 		if (!l.bot) coopNames_.push_back(l.name);
+	// a human watching (RLBot or the team menu put them there) plays: to blue while it has room
+	{
+		int blueHumans = 0;
+		for (const coop::Line& l : lines)
+			if (!l.bot && l.team == 0) blueHumans++;
+		ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
+		for (int i = 0; i < pris.Count() && blueHumans < coop_.teamSize; i++) {
+			PriWrapper p = pris.Get(i);
+			if (p.IsNull() || p.GetbBot() || !p.IsSpectator()) continue;
+			if (now - coopSpecAt_ < 3000) break;  // once every 3 s: the change takes a moment
+			coopSpecAt_ = now;
+			UnrealStringWrapper n = p.GetPlayerName();
+			logLine("coop: " + (n.IsNull() ? std::string("?") : toUtf8(n.ToWideString())) + " was watching: to blue");
+			p.ServerChangeTeam(0);
+			blueHumans++;
+		}
+	}
+	if (coopPhase_ == "playing") coopStartWatch(sw, now);
 	// the humans play together on blue (the game puts a joining player on the team with room)
 	for (int i : coop::humansToBlue(lines, coop_.teamSize)) {
 		PriWrapper p = priAt(sw, lines, i);
@@ -285,6 +340,7 @@ void RLCareerCore::coopStatus(Json& st) {
 	if (coopRole_ == "host") {
 		c.set("humans", coopCount_.humans);
 		c.set("bots", coopCount_.bots);
+		c.set("botsReady", static_cast<int>(coopBotsReady_.size()));
 		c.set("blue", coopScore_[0]);
 		c.set("orange", coopScore_[1]);
 		c.set("seconds", coopSeconds_);

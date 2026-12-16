@@ -48,6 +48,7 @@ function fakeHost(o = {}) {
     spawnBots: async (cars) => {
       if (o.bots === false) return { ok: false, why: "bots" };
       st.coop.bots = cars.length;
+      if (o.botsLoad !== false) st.coop.botsReady = cars.length;
       return { ok: true };
     },
     bmSend: (b) => {
@@ -298,4 +299,11 @@ test("host start and friend join: Rocket League closed (or crashed) is noticed w
   const j = await M.joinMatch({ id: "rk7", mode: 2 }, { num: 1, openJoin: async () => true, bmSend: () => true, status: () => ({ alive: false }), cancelled: () => false, sleep: async (ms) => { clock += ms; }, now: () => clock });
   assert.deepEqual(j, { ok: false, why: "closed" });
   assert.ok(clock < 20000, "noticed after about 10 s");
+});
+
+test("host start: the kickoff waits for the bots to have loaded, at most a minute", async () => {
+  const f = fakeHost({ botsLoad: false });
+  const r = await M.hostMatch(MATCH, f.io);
+  assert.equal(r.ok, true, "it goes on after the wait");
+  assert.deepEqual(f.sent.map((b) => b.action), ["host", "start"]);
 });

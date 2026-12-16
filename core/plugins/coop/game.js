@@ -43,6 +43,22 @@ function makeGame({ ctx, log, bm }) {
     });
   }
 
+  /**
+   * Was the running Rocket League started for RLBot (the hub's own way: "-rlbot" on its command line)? Then a hub
+   * that was restarted keeps using it: no new start of the game. null when it cannot be told.
+   */
+  function startedForRlbot() {
+    return new Promise((resolve) => {
+      if (process.platform !== "win32" || testRun()) return resolve(null);
+      execFile(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_Process -Filter \"name='RocketLeague.exe'\" | Select-Object -First 1).CommandLine"],
+        { windowsHide: true, timeout: 8000 },
+        (err, out) => resolve(err ? null : /(^|\s)-rlbot(\s|$)/i.test(String(out || "")))
+      );
+    });
+  }
+
   function resources() {
     const res = typeof process.resourcesPath === "string" && process.resourcesPath ? process.resourcesPath : null;
     const machine = mainGet("machine");
@@ -91,7 +107,9 @@ function makeGame({ ctx, log, bm }) {
     if (rl) {
       // open already: fine when our plugin answers in it, and for the host when RLBot can reach it
       if (!pluginStatus().alive) return { ok: false, why: "normal" };
-      if (role === "host" && !openedByUs && (await running("RLBotServer.exe")) === false) return { ok: false, why: "normal" };
+      // the host's bots need RLBot's link in the game: opened by this hub, or started with "-rlbot" (the hub's way,
+      // also before a hub restart), or RLBot's server running with it; never a new start of a game that is fine
+      if (role === "host" && !openedByUs && (await running("RLBotServer.exe")) === false && !(await startedForRlbot())) return { ok: false, why: "normal" };
       return { ok: true };
     }
     // closed: the hub opens it the right way

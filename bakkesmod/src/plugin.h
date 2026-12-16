@@ -311,6 +311,10 @@ private:
 	bool coopOvertime_ = false;
 	std::vector<std::string> coopNames_;                 // the humans in the hosted match
 	std::string coopMe_;                                 // our own player name, read in a match through our car
+	std::set<int> coopBotsReady_;                        // the bots' relays that said "loaded" (bot-ready), by relay pid
+	int64_t coopStartedAt_ = 0, coopSpecAt_ = 0;         // the start; the last spectator moved to blue
+	int coopNudges_ = 0, coopStartSecs_ = 300;           // pushes after a start whose clock stood (at most 3)
+	void coopStartWatch(ServerWrapper sw, int64_t now);  // after the start: does the clock run?
 
 	// ------------------------------------------------------------ training_game.cpp: training in free play (core plugin "training")
 	void trainingLoad();                                          // the touch hook (onLoad)
