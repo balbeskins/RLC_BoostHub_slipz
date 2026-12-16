@@ -97,7 +97,7 @@ module.exports = function activate(ctx) {
             h(
               "div",
               { class: "sx-btns" },
-              h("button", { class: "sx-btn gold", "data-focus-key": "coop/copy", "data-focus-default": "", onclick: () => copy(shownCode.code) }, icon("copy"), t("Kopieren", "Copy")),
+              h("button", { class: "sx-btn gold", "data-focus-key": "coop/copy", "data-focus-default": "", onclick: () => copy(shownCode.code) }, icon("check"), t("Kopieren", "Copy")),
               h("button", { class: "sx-btn", "data-focus-key": "coop/done", onclick: () => ((shownCode = null), api.refresh()) }, t("Fertig", "Done"))
             ),
             h("span", { class: "sx-tip" }, t("Er gibt den Code einmal in seinem Hub ein (Social → Co-op). Ab dann seht ihr euch, wenn ihr online seid. Der Code gilt nur für ihn.", "They enter it once in their hub (Social → Co-op). From then on you see each other when you are online. The code is for them only."))
@@ -123,7 +123,7 @@ module.exports = function activate(ctx) {
                 load(api);
               },
             },
-            icon("users"),
+            icon("globe"),
             t("Mitspieler einladen", "Invite a player")
           )
         );
@@ -168,7 +168,7 @@ module.exports = function activate(ctx) {
                         load(api);
                       },
                     },
-                    icon("close")
+                    icon("exit")
                   )
                 )
               )
@@ -248,8 +248,8 @@ module.exports = function activate(ctx) {
         },
         t("Code eingeben", "Enter the code")
       ),
-      error ? h("span", { class: "cp-err" }, error) : null
     );
+    if (error) box.append(h("span", { class: "cp-err" }, error));
     // what goes where, said before anything goes (the network starts only with the first invite or code)
     if (!v.hosting.length && !v.joined.length)
       box.append(
@@ -269,7 +269,7 @@ module.exports = function activate(ctx) {
   ui.addSideTab({
     id: TAB,
     order: 5,
-    icon: "users",
+    icon: "globe",
     title: L("Co-op", "Co-op"),
     subtitle: L("Deine Karriere mit Freunden spielen", "Play your career with friends"),
     visible: () => true,
