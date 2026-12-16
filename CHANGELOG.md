@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Titles you earn** *(built, not released; tests pass; not seen in the hub or in Rocket League yet)*
+**Titles you earn** *(released in v0.2.0-beta.41; tests pass; not seen in the hub or in Rocket League yet)*
 - **Only earned titles by default** (titles 0.3.0): "Every Rocket League title" and "Your own titles" are off unless switched on, as in real Rocket League. A pick of a title you did not earn goes back to automatic.
 - **Ranked season rewards**: at a season's end the reward level reached gives **S{n} Champion**, **S{n} Grand Champion** and **S{n} Supersonic Legend** (the last two in Rocket League's own season-title colours); a final **top 100** or **#1** place in a mode gives **S{n} TOP 100 2V2** / **S{n} #1 1V1**, glowing gold and pink. Pros and co-op friends earn them by their final ranks too, and show them over their cars.
 - **Tracker titles** like Rocket League's: GOALS, ASSISTS, SAVES, SHOTS ON TARGET, MVPS, WINS, RANKED WINS, TIME PLAYED. Unlocked at a first step, brighter with every step (white, lime, ice blue, gold, pink); the number is current before every match ("GOALS: 1,234"). The title page shows how far each is from its next step.
@@ -365,6 +365,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.41] – Titles you earn (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Only earned titles by default**, as in real Rocket League: "Every Rocket League title" and "Your own titles" can still be switched on in the settings (titles 0.3.0).
+- **Ranked season rewards**: S{n} Champion, S{n} Grand Champion and S{n} Supersonic Legend by the season reward level reached, S{n} TOP 100 and S{n} #1 by the final place in a mode. Pros and co-op friends earn them too (ranked 0.5.14).
+- **Tracker titles**: GOALS, ASSISTS, SAVES, SHOTS ON TARGET, MVPS, WINS, RANKED WINS, TIME PLAYED, brighter with every step, the number current before every match.
+- **Event wins**: the winners of your own tournaments and of the EWC get "<event> Champion".
+- **Ranked → Play** shows this season's titles and what each takes; a notice when you earn one.
 
 ---
 
