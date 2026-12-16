@@ -1,7 +1,7 @@
 {
   "id": "titles",
   "name": "Titel",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": {
     "de": "Titel über dem Auto in Rocket League: selbst wählen, jeder echte Rocket-League-Titel, eigene Titel mit Text und Farbe, 1v1- und 2v2-Titel für die Sieger, \"Nx RLCS World Champion\" für mehrfache Weltmeister.",
     "en": "Titles above your car in Rocket League: pick your own, every real Rocket League title, your own titles with text and colour, 1v1 and 2v2 titles for the winners, \"Nx RLCS World Champion\" for multiple world champions."
@@ -85,8 +85,8 @@
         "en": "Tracker titles"
       },
       "description": {
-        "de": "Titel, die mitzählen, wie die Tracker in Rocket League: TORE, VORLAGEN, PARADEN, SCHÜSSE AUFS TOR, MVPS, SIEGE, SPIELE, RANKED-SIEGE. Sofort wählbar; die Zahl ist vor jedem Match aktuell (Karriere- und Ranked-Spiele).",
-        "en": "Titles that count, like Rocket League's trackers: GOALS, ASSISTS, SAVES, SHOTS ON TARGET, MVPS, WINS, MATCHES, RANKED WINS. Pickable from the start; the number is current before every match (career and ranked games)."
+        "de": "Titel, die mitzählen, wie die Tracker in Rocket League: TORE, VORLAGEN, PARADEN, SCHÜSSE AUFS TOR, MVPS, SIEGE, SPIELE, RANKED-SIEGE. Ein Zähler wird zum Titel, sobald er eine Farbe hat: durch seine Meilensteine oder eine Ranked-Saison. Die Zahl ist vor jedem Match aktuell (Karriere- und Ranked-Spiele).",
+        "en": "Titles that count, like Rocket League's trackers: GOALS, ASSISTS, SAVES, SHOTS ON TARGET, MVPS, WINS, MATCHES, RANKED WINS. A tracker becomes a title once it has a colour: from its milestones or a ranked season. The number is current before every match (career and ranked games)."
       },
       "section": "New titles"
     },

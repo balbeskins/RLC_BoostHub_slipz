@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Titles: trackers only in colour** *(built, not released; tests pass)*
+- The plain white tracker titles are gone: a tracker becomes a title once it has a colour, from its own milestones (e.g. 100 goals) or a ranked season reward (titles 0.3.3). A pick of a white one goes back to automatic.
+
 **Titles: tracker colours as rewards, a reward card on Ranked** *(released in v0.2.0-beta.43; tests pass)*
 - **Tracker titles in colour**: "TORE: 1'234" starts in Rocket League's tracker white and gets colours as rewards: its own milestones (e.g. 100, 500, 1,000, 2,500 goals: lime, ice blue, gold, pink) and the ranked season rewards, which colour every tracker (Gold lime, Diamond ice blue, Champion purple, Grand Champion red, Supersonic Legend glowing white, top 100 gold, #1 pink). Each tracker shows the brightest colour it has (titles 0.3.2).
 - **A reward card on Ranked → Play**: the season card's "Soft reset after" tag is now a **Rewards** button; its card shows every reward level with its emblem, what it takes, the season title and the tracker colour it gives (on one of your own trackers), top 100 and #1, and what is reached. The line under the season reward is gone (ranked 0.5.16).

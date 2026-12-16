@@ -374,10 +374,12 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   assert.equal(earnedRow.color, "FF2800", "Rocket League's Grand Champion red");
   assert.equal((await kernel.invoke("titles", "pick", { playerId: mate.id, key: earnedRow.key })).ok, true);
   assert.equal(engine.matchTitleLines({ ...st, locker: null }, [mate.id])[0], `${T.keyOf(mate.name)}\tSeason15GrandChampion\tS2 GRAND CHAMPION`);
-  // a tracker: there from the start, its number the player's own (the career's numbers)
-  const tr = v2.players.find((p) => p.id === mate.id).choices.find((c) => c.key === "earn:tr:goals");
-  assert.ok(tr, "the goals tracker can be picked");
+  // trackers: a title only in colour; the Grand Champion season gave its red to every tracker
+  assert.equal(svc.award(st, mate.id, { code: "tc:red", color: "red", src: { de: "x", en: "x" } }), true);
+  const tr = (await kernel.invoke("titles", "view")).players.find((p) => p.id === mate.id).choices.find((c) => c.key === "earn:tr:goals");
+  assert.ok(tr, "the goals tracker can be picked once it has a colour");
   assert.match(tr.display, /^(GOALS|TORE): /);
+  assert.equal(tr.color, "FF2800");
   assert.equal(svc.seasonPreview(2, 6, {}).length, 5);
   kernel.settings.set("titles", "earned", false);
   assert.deepEqual(svc.seasonPreview(2, 6, {}), []);

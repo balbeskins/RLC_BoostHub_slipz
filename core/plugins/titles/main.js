@@ -330,7 +330,7 @@ module.exports = function activate(ctx) {
       if (!on("earned")) return null;
       const state = ctx.game.state();
       const u = state && state.userPlayerId != null ? playerById(state, state.userPlayerId) : null;
-      const sample = on("trackers") && u ? R.trackerTitles(statsOf(u), lang(), [])[0].text : null;
+      const sample = on("trackers") && u ? R.trackerSample(statsOf(u), lang()) : null;
       const paint = (look) => {
         const e = entryOf({ code: "x", text: "", look });
         return { color: e.color, glow: e.glow };

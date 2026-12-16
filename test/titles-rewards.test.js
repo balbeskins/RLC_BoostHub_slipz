@@ -36,27 +36,25 @@ test("the reward card: every reward with what it gives and whether it is reached
   assert.ok(rows.every((r) => r.need && r.need.de && r.need.en && R.BRIGHT.includes(r.color)));
 });
 
-test("trackers: every one pickable from the start, the number of the player's own, in the hub's language", () => {
-  const zero = R.trackerTitles({}, "en");
-  assert.equal(zero.length, 8);
-  assert.equal(zero.find((x) => x.code === "tr:goals").text, "GOALS: 0", "there from the start");
-  const t = R.trackerTitles({ goals: 124123, mvps: 1234, shots: 250, games: 120, rankedWins: 30 }, "en");
+test("trackers: a title only in colour (a milestone or a ranked season), the number the player's own", () => {
+  assert.deepEqual(R.trackerTitles({ goals: 72 }, "en"), [], "no colour yet: no title");
+  assert.equal(R.trackerSample({ goals: 72 }, "de"), "TORE: 72", "the reward card's sample");
+  const t = R.trackerTitles({ goals: 124123, mvps: 30, shots: 250, games: 120, rankedWins: 30 }, "en");
   const by = Object.fromEntries(t.map((x) => [x.code, x]));
   assert.equal(by["tr:goals"].text, "GOALS: 124,123");
-  assert.equal(by["tr:mvps"].text, "MVPS: 1,234");
-  assert.equal(by["tr:shots"].text, "SHOTS ON TARGET: 250");
+  assert.equal(by["tr:goals"].look, "pink", "past every milestone");
+  assert.equal(by["tr:mvps"].text, "MVPS: 30");
+  assert.equal(by["tr:shots"].look, "lime", "250 shots: the first milestone");
   assert.equal(by["tr:matches"].text, "MATCHES: 120");
   assert.equal(by["tr:ranked"].text, "RANKED WINS: 30");
-  assert.ok(t.every((x) => x.live), "they keep counting");
-  assert.equal(by["tr:goals"].look, "pink", "124,123 goals: past every milestone");
-  assert.equal(by["tr:saves"].look, "tracker", "no milestone, no season colour: Rocket League's tracker look");
-  assert.equal(by["tr:shots"].look, "lime", "250 shots: the first milestone");
-  assert.equal(by["tr:goals"].next, null);
-  // a season colour colours every tracker; a brighter milestone of its own still wins
+  assert.equal(by["tr:saves"], undefined, "no saves milestone, no season colour");
+  assert.ok(t.every((x) => x.live && x.look !== "tracker"));
+  // a season colour makes every tracker a title; a brighter milestone of its own still wins
   const c = Object.fromEntries(R.trackerTitles({ goals: 124123, saves: 5 }, "en", ["red"]).map((x) => [x.code, x.look]));
   assert.equal(c["tr:saves"], "red");
   assert.equal(c["tr:goals"], "pink");
-  const de = Object.fromEntries(R.trackerTitles({ goals: 124123, saves: 5 }, "de").map((x) => [x.code, x.text]));
+  assert.equal(Object.keys(c).length, 8);
+  const de = Object.fromEntries(R.trackerTitles({ goals: 124123, saves: 5 }, "de", ["ice"]).map((x) => [x.code, x.text]));
   assert.equal(de["tr:goals"], "TORE: 124'123");
   assert.equal(de["tr:saves"], "PARADEN: 5");
 });

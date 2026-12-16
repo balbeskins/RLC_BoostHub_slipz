@@ -110,9 +110,8 @@ function seasonPreview(season, level, positions) {
 
 /**
  * Trackers, as Rocket League has them ("MVPs: 1,234"): a title that shows a count of the player's own and keeps
- * counting. Every tracker can be picked from the start, in Rocket League's tracker look; colours are rewards:
- * its own milestones (each tracker's steps) and the ranked season rewards (a colour for every tracker). It shows
- * the brightest it has. The count: the career's matches (player.career) and, for the user, ranked matches.
+ * counting. A tracker becomes a title with a colour, its reward: its own milestones (each tracker's steps) or a
+ * ranked season reward (a colour for every tracker). It shows the brightest it has; without one it is no title. The count: the career's matches (player.career) and, for the user, ranked matches.
  * The words follow the hub's language, as Rocket League's own trackers follow the game's.
  */
 const MILESTONE_LOOKS = ["lime", "ice", "gold", "pink"];
@@ -146,6 +145,14 @@ function trackerTitles(stats, lang, colors) {
   const s = stats || {};
   const de = lang === "de";
   const won = (colors || []).reduce((a, c) => (BRIGHT.includes(c) ? brighter(a, c) : a), "tracker");
+  // only trackers in colour: a colour is the reward that makes a tracker a title (a milestone or a ranked season)
+  return trackerAll(s, de, won).filter((x) => x.look !== "tracker");
+}
+/** one tracker's words with the player's number, colour or not (the reward card's sample: "TORE: 72") */
+function trackerSample(stats, lang) {
+  return trackerAll(stats || {}, lang === "de", "tracker")[0].text;
+}
+function trackerAll(s, de, won) {
   return TRACKERS.map((t) => {
     const v = Number(t.of(s)) || 0;
     const mine = milestoneLook(t, v);
@@ -153,7 +160,7 @@ function trackerTitles(stats, lang, colors) {
     const next = t.steps.find((x) => v < x) || null;
     return {
       code: `tr:${t.id}`,
-      text: `${de ? t.de : t.en}: ${num(v, lang)}`,
+      text: `${de ? t.de : t.en}: ${num(v, de ? "de" : "en")}`,
       look,
       rank: 1,
       live: true,
@@ -181,4 +188,4 @@ function addTo(list, t, at) {
   return out.slice(-200);
 }
 
-module.exports = { LOOK, BRIGHT, LEVELS, TOP, TRACKERS, MILESTONE_LOOKS, seasonTitles, seasonRewards, seasonPreview, trackerTitles, eventTitle, addTo, MODE };
+module.exports = { LOOK, BRIGHT, LEVELS, TOP, TRACKERS, MILESTONE_LOOKS, seasonTitles, seasonRewards, seasonPreview, trackerTitles, trackerSample, eventTitle, addTo, MODE };
