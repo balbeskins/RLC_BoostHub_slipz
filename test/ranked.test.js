@@ -1918,7 +1918,7 @@ test("ranked: the window: invite a mate from the list, the party card, the queue
     const host = win.mk("div");
     win.tabs.find((d) => d.id === "ranked.play").render(host);
     await wait(80);
-    assert.match(win.textOf(host), /Queue with a mate/);
+    assert.match(win.textOf(host), /Invite a mate/);
     await win.click(host, "ranked/party/open");
     await wait(20);
     const text = win.text();
@@ -2642,15 +2642,14 @@ test("ranked seasons: the Ranked screen shows the season, its end and the season
     win.tabs.find((d) => d.id === "ranked.play").render(host);
     await wait(60);
     const text = win.textOf(host);
-    assert.match(text, /Ranked seasonSeason 1/);
-    assert.match(text, /Ends in 81 days · April 1, 2026/);
-    assert.match(text, /Season rewardNone yet0\/10 wins to Bronze/);
+    assert.match(text, /Season 1ends in 81 days/);
+    assert.match(text, /Season reward0\/10/);
     // off: no end
     kernel.settings.set("ranked", "seasonCycle", "off");
     const host2 = win.mk("div");
     win.tabs.find((d) => d.id === "ranked.play").render(host2);
     await wait(60);
-    assert.match(win.textOf(host2), /No end \(seasons off\)/);
+    assert.match(win.textOf(host2), /Season 1no end/);
     win.dead = true;
   } finally {
     global.setInterval = realSI;
