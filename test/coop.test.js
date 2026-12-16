@@ -379,3 +379,123 @@ test("link: hole punching on 127.0.0.1, then the game tunnel both ways (a fake L
   host.stop();
   friend.stop();
 });
+
+// ------------------------------------------------------------------ two hubs, end to end
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vm = require("vm");
+const { Kernel } = require("../core/kernel/kernel");
+const { Logger } = require("../core/kernel/logger");
+const { GameAdapter } = require("../core/game/adapter");
+const { validateManifest } = require("../core/kernel/manifest");
+
+function fakeGame(state) {
+  const sandbox = vm.createContext({});
+  vm.runInContext(
+    `var state = null;
+     function isPlayerCareer(s) { return s.mode === "player"; }
+     function saveState() { return true; }
+     function usedNamesSet(s) { return new Set(s.players.map(function (p) { return p.name; })); }
+     function makePlayer(rand, used, o) { return { id: o.id, name: "Made Up", teamId: o.teamId, rating: o.rating, age: o.age, nation: o.nation, season: {}, career: {} }; }`,
+    sandbox
+  );
+  const run = (code, v) => {
+    sandbox.__v = v;
+    return vm.runInContext(code, sandbox);
+  };
+  run("state = JSON.parse(__v)", JSON.stringify(state));
+  return { run, state: () => sandbox.state };
+}
+function career(name, rating) {
+  return { mode: "player", currentDate: "2026-02-25", userTeamId: 10, userPlayerId: 1, leagueName: "RLCS", teams: [{ id: 10, name: name + " Team" }], players: [{ id: 1, name, teamId: 10, rating, age: 22 }], inbox: [], news: [] };
+}
+function hub(game, relayUrl) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-coop-"));
+  const builtin = path.join(base, "builtin", "coop");
+  fs.mkdirSync(builtin, { recursive: true });
+  const dir = path.join(__dirname, "..", "core", "plugins", "coop");
+  for (const f of fs.readdirSync(dir)) fs.copyFileSync(path.join(dir, f), path.join(builtin, f));
+  const logger = new Logger({ console: false });
+  const kernel = new Kernel({ coreVersion: "0.2.0-beta.99", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: path.join(base, "builtin"), source: "builtin" }] });
+  new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
+  kernel.start();
+  const p = kernel.plugins.get("coop");
+  assert.equal(p.status, "active", p.problems.join("; "));
+  kernel.settings.set("coop", "relays", relayUrl);
+  kernel.settings.set("coop", "stun", false);
+  kernel.settings.set("coop", "upnp", false);
+  kernel.settings.set("coop", "localhost", true);
+  kernel.settings.set("coop", "port", 0);
+  kernel.events.emit("game:career-loaded", { state: game.state(), type: "player" });
+  return kernel;
+}
+const inv = (k, name, q) => k.invoke("coop", name, q).then((r) => JSON.parse(JSON.stringify(r)));
+
+test("co-op manifest: valid, German with ss", () => {
+  const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "coop", "plugin.json"), "utf8"));
+  const { errors } = validateManifest(raw);
+  assert.deepEqual(errors, []);
+  for (const f of ["plugin.json", "ui.js", "main.js"]) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "coop", f), "utf8"), /ß/, f);
+});
+
+test("co-op end to end: invite, the friend enters the code, both online, the friend joins the host's team, the link comes up, the host ends it", async () => {
+  const relay = await fakeRelay();
+  const hostGame = fakeGame(career("ikwy", 74));
+  const friendGame = fakeGame(career("quindub", 71));
+  const host = hub(hostGame, relay.url);
+  const friend = hub(friendGame, relay.url);
+  try {
+    const bad = await inv(friend, "redeem", { code: "BH-AAAA" });
+    assert.equal(bad.ok, false);
+    const r = await inv(host, "invite");
+    assert.equal(r.ok, true);
+    assert.match(r.code, /^BH-/);
+    let hv = await inv(host, "view");
+    assert.equal(hv.hosting.length, 1);
+    assert.equal(hv.hosting[0].code, r.code, "shown again until the friend used it");
+    assert.equal((await inv(host, "redeem", { code: r.code })).error, "own");
+
+    const j = await inv(friend, "redeem", { code: r.code.toLowerCase() });
+    assert.equal(j.ok, true);
+    // both see each other
+    let fv;
+    const end = Date.now() + 8000;
+    while (Date.now() < end) {
+      hv = await inv(host, "view");
+      fv = await inv(friend, "view");
+      if (hv.hosting[0].online && fv.joined[0].online && fv.joined[0].host && fv.joined[0].host.you && hv.hosting[0].linked && fv.joined[0].linked) break;
+      await wait(50);
+    }
+    assert.equal(hv.hosting[0].friend.name, "quindub");
+    assert.equal(hv.hosting[0].code, null, "the code is used: not shown any more");
+    assert.equal(hv.hosting[0].online, true);
+    assert.equal(fv.joined[0].online, true);
+    assert.equal(fv.joined[0].host.name, "ikwy");
+    assert.equal(fv.joined[0].host.career, "ikwy Team");
+    assert.equal(fv.joined[0].host.careerOpen, true);
+    assert.equal(fv.joined[0].host.you.name, "quindub", "the friend plays as their own name");
+    assert.equal(hv.hosting[0].linked, true, "the direct link is up");
+    assert.equal(fv.joined[0].linked, true);
+    // the friend is a real player of the host's career, on the host's team, with their own name and rating
+    const mate = hostGame.state().players.find((p) => p.rlcCoop);
+    assert.ok(mate);
+    assert.equal(mate.name, "quindub");
+    assert.equal(mate.teamId, 10);
+    assert.equal(mate.rating, 71);
+    assert.equal(friendGame.state().players.length, 1, "the friend's own career is not touched");
+
+    // the host ends it: the friend's hub forgets the pairing, the player stays as an ordinary one
+    assert.equal((await inv(host, "revoke", { id: r.id })).ok, true);
+    const e2 = Date.now() + 8000;
+    while (Date.now() < e2 && (await inv(friend, "view")).joined.length) await wait(50);
+    assert.equal((await inv(friend, "view")).joined.length, 0);
+    assert.equal(hostGame.state().players.find((p) => p.id === mate.id).rlcCoop, undefined);
+  } finally {
+    host.stop();
+    friend.stop();
+    await wait(400);
+    await relay.close();
+  }
+});

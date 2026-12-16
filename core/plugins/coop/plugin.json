@@ -1,0 +1,135 @@
+{
+  "id": "coop",
+  "name": "Co-op",
+  "version": "0.1.0",
+  "description": {
+    "de": "Mit Freunden in deiner Karriere spielen: einmal einen Code schicken, ab dann seht ihr euch online und spielt Ranked zusammen. Du bist der Host: deine Karriere ist die eine Wahrheit, dein PC startet die Bots.",
+    "en": "Play your career with friends: send a code once, from then on you see each other online and play ranked together. You are the host: your career is the one truth, your PC runs the bots."
+  },
+  "features": [
+    {
+      "de": "Einmal einrichten: ein Code, für immer",
+      "en": "Set up once: one code, for good"
+    },
+    {
+      "de": "Bis zu 20 Freunde pro Karriere, jeder als echter Spieler in deinem Team",
+      "en": "Up to 20 friends per career, each a real player on your team"
+    },
+    {
+      "de": "Online-Anzeige im Social-Panel, ohne eigenen Server",
+      "en": "Online status in the Social panel, without a server of ours"
+    },
+    {
+      "de": "Direkte Verbindung von PC zu PC, verschlüsselt",
+      "en": "A direct, encrypted link from PC to PC"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.2.0-beta.20",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "provides": [
+    "coop"
+  ],
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Co-op",
+        "en": "Co-op"
+      },
+      "label": {
+        "de": "Co-op",
+        "en": "Co-op"
+      },
+      "description": {
+        "de": "Aus: der Hub geht nicht online, auch wenn du Freunde eingeladen hast.",
+        "en": "Off: the hub does not go online, even with friends invited."
+      }
+    },
+    {
+      "key": "upnp",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Co-op",
+        "en": "Co-op"
+      },
+      "label": {
+        "de": "Router fragen (UPnP)",
+        "en": "Ask the router (UPnP)"
+      },
+      "description": {
+        "de": "Der Hub bittet den Router, einen Port für die Verbindung zu öffnen. Klappt die Verbindung auch ohne, kann es aus.",
+        "en": "The hub asks the router to open a port for the link. Can be off if the link works without it."
+      }
+    },
+    {
+      "key": "relays",
+      "type": "text",
+      "default": "",
+      "hidden": true,
+      "label": {
+        "de": "Relays",
+        "en": "Relays"
+      },
+      "description": {
+        "de": "Eigene Nostr-Relays (wss://…), durch Komma getrennt. Leer: die eingebauten.",
+        "en": "Own Nostr relays (wss://…), comma separated. Empty: the built-in ones."
+      }
+    },
+    {
+      "key": "port",
+      "type": "number",
+      "default": 7790,
+      "hidden": true,
+      "label": {
+        "de": "Port",
+        "en": "Port"
+      },
+      "description": {
+        "de": "UDP-Port der direkten Verbindung.",
+        "en": "UDP port of the direct link."
+      }
+    },
+    {
+      "key": "stun",
+      "type": "boolean",
+      "default": true,
+      "hidden": true,
+      "label": {
+        "de": "STUN",
+        "en": "STUN"
+      },
+      "description": {
+        "de": "Die öffentliche Adresse über STUN ermitteln.",
+        "en": "Learn the public address over STUN."
+      }
+    },
+    {
+      "key": "localhost",
+      "type": "boolean",
+      "default": false,
+      "hidden": true,
+      "label": {
+        "de": "Nur dieser PC (Tests)",
+        "en": "This PC only (tests)"
+      },
+      "description": {
+        "de": "Für Tests: beide Hubs auf einem PC.",
+        "en": "For tests: both hubs on one PC."
+      }
+    }
+  ]
+}

@@ -56,6 +56,7 @@ class Pool extends EventEmitter {
     /** @type {Map<string, any[]>} subscription id -> filters */
     this.subs = new Map();
     this.seen = new Map(); // event id -> time (dedupe)
+    this.keep = new Map(); // kind:d -> our latest replaceable event, sent again to every relay that (re)connects
     this.stopped = false;
     this.ping = null;
   }
@@ -101,6 +102,7 @@ class Pool extends EventEmitter {
       c.tries = 0;
       this.log.debug(`relay ${url}: connected`);
       for (const [sid, filters] of this.subs) s.send(JSON.stringify(["REQ", sid, ...filters]));
+      for (const e of this.keep.values()) s.send(JSON.stringify(["EVENT", e]));
       this.emit("status", this.connected);
     });
     s.on("message", (text) => this.onMessage(url, text));
@@ -150,6 +152,8 @@ class Pool extends EventEmitter {
   /** send an event to every connected relay; the number it went to */
   publish(e) {
     this.seen.set(e.id, Date.now()); // our own: never handed back to us
+    // our state (replaceable): also for relays that are not connected yet, or come back later
+    if (e.kind >= 30000 && e.kind < 40000) this.keep.set(`${e.kind}:${(e.tags.find((t) => t[0] === "d") || [])[1] || ""}`, e);
     const msg = JSON.stringify(["EVENT", e]);
     let n = 0;
     for (const c of this.conns.values()) if (c.ok && c.sock.send(msg)) n++;
