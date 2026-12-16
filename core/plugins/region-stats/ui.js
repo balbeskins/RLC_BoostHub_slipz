@@ -735,7 +735,8 @@ const CSS = `
 
 .xr-board { border-radius: 20px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.07); overflow: hidden; }
 .xr-min { color: var(--rlc-text-faint); font-size: 12.5px; }
-.xr-rows { display: flex; flex-direction: column; max-height: calc(100vh - 560px); min-height: 200px; overflow-y: auto; scrollbar-width: thin; }
+.xr-board-head > .xr-count { margin-left: auto; }
+.xr-rows { display: flex; flex-direction: column; max-height: calc(100vh - 610px); min-height: 200px; overflow-y: auto; scrollbar-width: thin; }
 .xr-info { margin-left: 16px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(12,14,20,.55); color: var(--rlc-text-dim); font: inherit; font-size: 13px; cursor: pointer; }
 .xr-info:hover, .xr-info:focus-visible, .xr-info.gp-focus { color: var(--rlc-text); border-color: rgba(255,255,255,.3); }
 .xr-board-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 18px 22px 14px; border-bottom: 1px solid var(--rlc-line); }

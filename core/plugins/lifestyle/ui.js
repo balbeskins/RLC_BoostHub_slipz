@@ -189,6 +189,7 @@ module.exports = function activate(ctx) {
   let busy = false;
   /** the page on screen: { el, id } */
   let host = null;
+  let luxCat = "car"; // Luxury: the category on screen
 
   function load() {
     if (loading) return;
@@ -389,28 +390,13 @@ module.exports = function activate(ctx) {
       const n = v.bets.open.length;
       next.push(kv(n === 1 ? t(L("Möglicher Gewinn aus 1 offenen Wette", "Possible return from 1 open bet")) : t(L("Möglicher Gewinn aus {n} offenen Wetten", "Possible return from {n} open bets"), { n }), money(pot)));
     }
-    const nav = [
-      ["lifestyle.home", L("Zuhause", "Home"), "home", `home-${v.home ? v.home.id : "house"}`],
-      ["lifestyle.invest", L("Investitionen", "Investments"), "chart", "invest-index"],
-      v.bets.on ? ["lifestyle.bets", L("Wetten", "Betting"), "target", "bets"] : null,
-      ["lifestyle.lux", L("Luxus", "Luxury"), "star", `car-${(v.lux && v.lux.car) || "coupe"}`],
-    ].filter(Boolean);
     const cols = h(
       "div",
       { class: "ls-cols" },
       panel(
         t(L("Als Nächstes", "Coming up")),
-        next.length ? h("div", { class: "ls-kvs" }, next) : h("p", { class: "ls-note" }, t(L("Keine Zahlungen geplant.", "No payments planned."))),
-        h(
-          "div",
-          { class: "ls-go" },
-          nav.map(([id, label, icon, art]) => {
-            const thumb = pic(art, "thumb");
-            return thumb
-              ? h("button", { class: "ls-go-tile", "data-focus-key": "ls/go/" + id, onclick: () => ctx.ui.select(id) }, thumb, h("span", null, t(label)))
-              : h("button", { class: "rlc-btn small", "data-focus-key": "ls/go/" + id, onclick: () => ctx.ui.select(id) }, ctx.icon ? ctx.icon(icon, 16) : null, t(label));
-          })
-        )
+        // Home, Investments, Betting and Luxury are the tabs above: no tiles that repeat them
+        next.length ? h("div", { class: "ls-kvs" }, next) : h("p", { class: "ls-note" }, t(L("Keine Zahlungen geplant.", "No payments planned.")))
       ),
       panel(
         t(L("Bewegungen", "Transactions")),
@@ -460,6 +446,18 @@ module.exports = function activate(ctx) {
       const takeOwn = v.homes.find((x) => x.id === home.id);
       if (home.mode === "rent") buttons.push(btn("ls/home/buy-current", t(L("Kaufen für {money}", "Buy for {money}"), { money: money(takeOwn.price) }), () => askTake(v, takeOwn, "own"), "gold"));
       buttons.push(btn("ls/home/leave", home.mode === "own" ? t(L("Verkaufen", "Sell")) : t(L("Ausziehen", "Move out")), () => askLeave(home)));
+      // moving: the other homes in a dialog, not under the rooms (the page stays one screen)
+      buttons.push(
+        btn("ls/home/move", t(L("Umziehen", "Move")), () =>
+          ctx.ui.overlay({
+            kind: "wide",
+            kicker: L("Zuhause", "Home"),
+            title: L("Umziehen", "Move"),
+            dismiss: true,
+            render: (body) => body.append(h("div", { class: "ls-homes" }, v.homes.filter((x) => x.id !== home.id).map((x) => homeCard(v, x)))),
+          })
+        )
+      );
       out.push(
         h(
           "div",
@@ -480,17 +478,10 @@ module.exports = function activate(ctx) {
       );
       out.push(h("div", { class: "rlc-section-title" }, t(L("Räume", "Rooms"))));
       out.push(h("div", { class: "ls-rooms" }, Object.keys(ROOMS).map((key) => roomCard(v, home, key))));
-    } else {
-      out.push(
-        h(
-          "div",
-          { class: "ls-empty" },
-          homeArt("house", 0),
-          h("div", null, h("h2", null, t(L("Noch kein eigenes Zuhause", "No home of your own yet"))), h("p", { class: "ls-note" }, t(L("Miete eine Wohnung für den Anfang oder spare auf ein eigenes Haus.", "Rent a flat to start with, or save up for a house of your own."))))
-        )
-      );
+      return h("div", { class: "ls-root" }, out);
     }
-    out.push(h("div", { class: "rlc-section-title" }, home ? t(L("Umziehen", "Move")) : t(L("Zuhause wählen", "Choose a home"))));
+    // no home yet: one line, then the homes to choose from
+    out.push(h("div", { class: "rlc-section-title" }, t(L("Noch kein eigenes Zuhause: miete für den Anfang oder spare auf ein Haus", "No home of your own yet: rent to start with, or save up for a house"))));
     out.push(h("div", { class: "ls-homes" }, v.homes.map((x) => homeCard(v, x))));
     return h("div", { class: "ls-root" }, out);
   }
@@ -657,7 +648,7 @@ module.exports = function activate(ctx) {
       { class: "ls-product" },
       h("div", { class: "ls-product-h" }, pic(`invest-${p.key}`, "thumb"), h("b", null, t(info.name)), risk(p.risk)),
       h("p", { class: "ls-note" }, t(info.text)),
-      lineChart(p.hist, 90),
+      lineChart(p.hist, 56),
       h("div", { class: "ls-kvs" }, lines),
       mine,
       h("div", { class: "ls-actions" }, buttons)
@@ -921,18 +912,30 @@ module.exports = function activate(ctx) {
       h("div", { class: "ls-kvs" }, kv(t(L("Bisher gespendet", "Donated so far")), money(x.donated)), x.giftLeft ? kv(t(L("Nächste Wirkung in", "Next effect in")), t(L("{n} Tag(en)", "{n} day(s)"), { n: x.giftLeft })) : null)
     );
     if (giftPic) gifts.classList.add("ls-gifts");
+    // one category at a time behind a switch (DESIGN.md), not four blocks under each other
+    const CATS = [
+      ["car", L("Auto", "Car"), () => thing("car", x.cars, CARS, x.car)],
+      ["watch", L("Uhr", "Watch"), () => thing("watch", x.watches, WATCHES, x.watch)],
+      ["trips", L("Reisen", "Trips"), () => trips],
+      ["gifts", L("Gutes tun", "Do some good"), () => gifts],
+    ];
+    if (!CATS.some(([k]) => k === luxCat)) luxCat = "car";
     return h(
       "div",
       { class: "ls-root" },
-      h("p", { class: "ls-intro" }, t(L("Schöne Dinge, ein kleines Extra. Kaufen macht dich nicht besser, aber es fängt dich auf, wenn es mal nicht läuft.", "Nice things, a small extra. Buying does not make you better, but it cushions you when things go wrong."))),
-      h("div", { class: "rlc-section-title" }, t(L("Auto", "Car"))),
-      thing("car", x.cars, CARS, x.car),
-      h("div", { class: "rlc-section-title" }, t(L("Uhr", "Watch"))),
-      thing("watch", x.watches, WATCHES, x.watch),
-      h("div", { class: "rlc-section-title" }, t(L("Reisen", "Trips"))),
-      trips,
-      h("div", { class: "rlc-section-title" }, t(L("Gutes tun", "Do some good"))),
-      gifts
+      h(
+        "div",
+        { class: "ls-luxhead" },
+        h("p", { class: "ls-intro" }, t(L("Schöne Dinge, ein kleines Extra. Kaufen macht dich nicht besser, aber es fängt dich auf, wenn es mal nicht läuft.", "Nice things, a small extra. Buying does not make you better, but it cushions you when things go wrong."))),
+        h(
+          "div",
+          { class: "ls-switch", role: "tablist" },
+          CATS.map(([k, label]) =>
+            h("button", { class: ["ls-switch-b", k === luxCat ? "on" : ""], role: "tab", "aria-selected": String(k === luxCat), "data-focus-key": `ls/lux/cat/${k}`, onclick: () => { luxCat = k; draw(); } }, t(label))
+          )
+        )
+      ),
+      CATS.find(([k]) => k === luxCat)[2]()
     );
   }
 
@@ -1084,11 +1087,18 @@ const CSS = `
 .ls-note.strong { color: var(--rlc-text-dim); }
 .ls-warn { margin: 8px 0 0; color: var(--rlc-bad); font-size: 13.5px; }
 .ls-eyebrow { font-size: 12px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--rlc-text-faint); }
-.ls-root .ls-up { color: var(--rlc-gold-2); }
-.ls-root .ls-down, .ls-hc .ls-down { color: var(--rlc-text-dim); }
+.ls-root .ls-up { color: var(--rlc-ok); }
+.ls-root .ls-down, .ls-hc .ls-down { color: var(--rlc-bad); }
 .ls-hc .ls-up { color: var(--rlc-gold-2); }
-.ls-panel { min-width: 0; padding: 16px 20px 18px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.ls-panel-h { margin-bottom: 10px; font-size: 12px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--rlc-text-faint); }
+.ls-panel { min-width: 0; padding: 20px 28px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.ls-panel-h { margin-bottom: 8px; font-size: 19px; font-weight: 700; color: var(--rlc-text); }
+/* Luxury: the category switch (DESIGN.md switch, small) */
+.ls-luxhead { display: flex; align-items: center; gap: 24px; }
+.ls-luxhead .ls-intro { flex: 1; }
+.ls-switch { flex: none; display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(12,14,20,.72); border: 1px solid rgba(255,255,255,.08); }
+.ls-switch-b { min-width: 96px; height: 42px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--rlc-text); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
+.ls-switch-b:hover, .ls-switch-b.gp-focus, .ls-switch-b:focus-visible { background: rgba(255,255,255,.06); }
+.ls-switch-b.on { background: linear-gradient(180deg, #f0c768, #d9a943); color: #17130a; box-shadow: 0 6px 22px rgba(229,180,83,.28); }
 .ls-kvs { display: flex; flex-direction: column; }
 .ls-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 30px; padding: 4px 0; border-top: 1px solid var(--rlc-line); font-size: 13.5px; color: var(--rlc-text-dim); }
 .ls-kvs .ls-kv:first-child { border-top: 0; }
@@ -1111,8 +1121,8 @@ const CSS = `
 
 /* overview */
 .ls-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; }
-.ls-hero { display: flex; flex-direction: column; gap: 6px; padding: 20px 24px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.ls-big { font-size: 44px; line-height: 1.05; font-weight: 750; color: var(--rlc-text); }
+.ls-hero { display: flex; flex-direction: column; gap: 6px; padding: 22px 30px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.ls-big { font-size: 46px; line-height: 1.05; font-weight: 800; font-family: var(--rlc-font-num); color: var(--rlc-text); }
 .ls-change { font-size: 14px; color: var(--rlc-text-dim); }
 .ls-split { display: flex; height: 10px; margin-top: 12px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.06); }
 .ls-split i, .ls-legend i { display: block; }
@@ -1142,9 +1152,9 @@ const CSS = `
 .ls-art .w.on { fill: rgba(242,207,131,.85); stroke: var(--rlc-gold); }
 .ls-art .ground { stroke: rgba(255,255,255,.18); stroke-width: 1.4; }
 .ls-art .wave { fill: none; stroke: rgba(229,180,83,.5); stroke-width: 1.4; }
-.ls-house > .ls-art-pic, .ls-empty > .ls-art-pic { --rlc-pic-h: 250px; margin: -10px 0; }
-.ls-hcard > .ls-art-pic { --rlc-pic-h: 190px; margin: -6px 0 0; }
-.ls-thing > .rlc-pic-stage { --rlc-pic-h: 160px; margin: -6px 0 2px; }
+.ls-house > .ls-art-pic, .ls-empty > .ls-art-pic { --rlc-pic-h: clamp(140px, 20vh, 220px); margin: -10px 0; }
+.ls-hcard > .ls-art-pic { --rlc-pic-h: clamp(110px, 15vh, 170px); margin: -6px 0 0; }
+.ls-thing > .rlc-pic-stage { --rlc-pic-h: clamp(110px, 16vh, 170px); margin: -6px 0 2px; }
 .ls-room-h .rlc-pic.thumb { width: 40px; height: 40px; }
 .ls-product-h .rlc-pic.thumb { width: 44px; height: 44px; }
 .ls-gifts { display: grid; grid-template-columns: 132px minmax(0, 1fr); column-gap: 22px; align-items: start; }
@@ -1159,12 +1169,12 @@ const CSS = `
 .ls-go-tile:hover { border-color: rgba(229,180,83,.5); background: rgba(229,180,83,.06); }
 .ls-go-tile.gp-focus, .ls-go-tile:focus-visible { box-shadow: 0 0 0 2px var(--rlc-gold) !important; border-color: transparent; }
 .ls-hc-pic.thumb { width: 54px; height: 54px; margin: -8px 0 -8px auto; align-self: center; }
-.ls-house, .ls-empty { display: grid; grid-template-columns: minmax(240px, 380px) minmax(0, 1fr); gap: 28px; align-items: center; padding: 20px 24px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
+.ls-house, .ls-empty { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 28px; align-items: center; padding: 20px 28px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .ls-house h2, .ls-empty h2 { margin: 4px 0 2px; font-size: 26px; font-weight: 750; }
 .ls-house-info .ls-kvs { margin-top: 12px; max-width: 520px; }
 .ls-lift { margin: 10px 0 0; color: var(--rlc-gold-2); font-size: 13.5px; }
 .ls-rooms { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
-.ls-room { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
+.ls-room { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 18px; border-radius: 18px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07); }
 .ls-room.off { opacity: .55; }
 .ls-room-h { display: flex; align-items: center; gap: 8px; }
 .ls-room-h b { font-size: 14.5px; }
@@ -1172,7 +1182,7 @@ const CSS = `
 .ls-room-x { margin: 0; flex: 1; color: var(--rlc-text-dim); font-size: 13px; line-height: 1.45; }
 .ls-room .rlc-btn, .ls-room .rlc-chip { align-self: flex-start; }
 .ls-homes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.ls-hcard { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 20px 18px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
+.ls-hcard { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 18px 24px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .ls-hcard.cur { border-color: rgba(229,180,83,.45); }
 .ls-hcard .ls-art { max-width: 260px; margin: 0 auto 4px; }
 .ls-hcard-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1182,11 +1192,12 @@ const CSS = `
 .ls-goal small { color: var(--rlc-text-faint); font-size: 12.5px; }
 
 /* investments */
-.ls-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
-.ls-tile { display: flex; flex-direction: column; gap: 6px; padding: 16px 20px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.ls-tile b { font-size: 26px; font-weight: 700; }
-.ls-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.ls-product { display: flex; flex-direction: column; min-width: 0; padding: 16px 20px 18px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
+/* the totals: one row of numbers, no boxes */
+.ls-tiles { display: flex; flex-wrap: wrap; gap: 10px 44px; padding: 2px 4px; }
+.ls-tile { display: flex; flex-direction: column; gap: 2px; }
+.ls-tile b { font-size: 26px; font-weight: 800; font-family: var(--rlc-font-num); }
+.ls-products { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.ls-product { display: flex; flex-direction: column; min-width: 0; padding: 18px 22px 18px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .ls-product-h { display: flex; align-items: center; gap: 10px; }
 .ls-product-h b { font-size: 17px; }
 .ls-held { display: flex; align-items: baseline; gap: 12px; margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: var(--rlc-gold-soft); font-size: 13.5px; color: var(--rlc-text-dim); }
@@ -1231,7 +1242,7 @@ const CSS = `
 
 /* luxury */
 .ls-things { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.ls-thing { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 16px 20px 18px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
+.ls-thing { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 18px 24px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .ls-thing.cur { border-color: rgba(229,180,83,.45); }
 .ls-thing-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ls-thing-h b { font-size: 15.5px; }
