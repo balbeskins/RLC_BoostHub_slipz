@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Three more testers** *(built, not released)*
+- **CN | Tester**, **mafe | Tester** and **mintrivis | Tester** join the crew (crew 0.3.5): real players in every career, with the tester icon in the hub and their role in the name in Rocket League. Thanks for testing!
+
 **Titles: trackers only in colour** *(built, not released; tests pass)*
 - The plain white tracker titles are gone: a tracker becomes a title once it has a colour, from its own milestones (e.g. 100 goals) or a ranked season reward (titles 0.3.3). A pick of a white one goes back to automatic.
 

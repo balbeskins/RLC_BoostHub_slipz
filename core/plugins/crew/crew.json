@@ -160,6 +160,30 @@
       "home": "eu"
     },
     {
+      "name": "CN",
+      "role": "vanguard",
+      "rating": 82,
+      "age": 21,
+      "followers": 11000,
+      "home": "eu"
+    },
+    {
+      "name": "mafe",
+      "role": "vanguard",
+      "rating": 82,
+      "age": 20,
+      "followers": 11000,
+      "home": "eu"
+    },
+    {
+      "name": "mintrivis",
+      "role": "vanguard",
+      "rating": 81,
+      "age": 21,
+      "followers": 10000,
+      "home": "eu"
+    },
+    {
       "name": "Milan",
       "role": "modsmith",
       "rating": 85,
