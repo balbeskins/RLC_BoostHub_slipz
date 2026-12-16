@@ -180,8 +180,13 @@ class FocusNav {
     let best = pick(true);
     if (!sideways) {
       // up/down: something straight above in the header beats something far off to the side on the screen
+      // (and when nothing is straight above on the screen, the nearest wins, the header included)
       const other = pick(false);
-      if (!best || (other && other !== best && crossGap(a, best.getBoundingClientRect(), direction) > 0 && crossGap(a, other.getBoundingClientRect(), direction) === 0)) best = other;
+      if (!best) best = other;
+      else if (other && other !== best && crossGap(a, best.getBoundingClientRect(), direction) > 0) {
+        const ro = other.getBoundingClientRect();
+        if (crossGap(a, ro, direction) === 0 || distance(a, ro, direction) < distance(a, best.getBoundingClientRect(), direction)) best = other;
+      }
     }
     if (!best) {
       // nothing further down (or up): scroll what is around, so long texts can be read
