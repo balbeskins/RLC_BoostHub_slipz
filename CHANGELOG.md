@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Messages: everyone in the chat list** *(Social 0.1.4, Karriere-Ansicht 0.1.14; reported by the user: Inbox → Chats showed only the club's coach and the agent)*
+- Inbox → **Chats** now lists everyone the career has, below the coach and the agent: **your own staff** (personal coach, mental coach, physio, analyst), the **creators** you deal with on Y, **every player you write with** (newest first) and your **party and friends** you have not written to yet.
+- Nothing new behind it: the same people and the same chats as in the Social panel (△ → Messages). A row opens that chat in the panel, with mouse, keys or controller.
+- Each row has its label next to the name (Personal coach, Mental coach, Friend, Team-mate, Rival, Player, Creator).
+
 **Co-op: the first match together** *(released in v0.2.0-beta.39; from the live test of 16 Dec 2026: lobby, joining and bots worked, then the host was put to spectate and the clock stood at 5:00)*
 - RLBot no longer puts the host to spectate: the host is listed as the human on blue when the bots come in; a human who ends up watching anyway is put back on blue.
 - The kickoff waits until every bot has loaded (at most a minute), so nobody starts against bots that stand still.

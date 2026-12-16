@@ -384,3 +384,60 @@ test("social: off in the settings: no panel data; no messages from players when 
   await assert.rejects(() => kernel.invoke("social", "view"), /social:career/);
   kernel.stop();
 });
+
+test("social: the game's chat list gets everyone else: own staff, creators, conversations, then friends without one", () => {
+  const C = require("../core/plugins/social/contacts");
+  const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
+  assert.deepEqual(raw.renderer, ["contacts.js", "ui.js"], "contacts.js loads before ui.js in the game window");
+  const list = C.chatContacts({
+    staff: [
+      { role: "coach", name: "Kim Coach", unread: 2, last: "Train tomorrow" },
+      { role: "mental", name: "Mia Mind" },
+      { role: "physio" }, // no name: left out
+    ],
+    creators: [{ cid: 7, name: "Lethamyr", unread: 1, last: "Deal: offer" }],
+    threads: [
+      { pid: 11, name: "Zen", unread: 1, preview: { by: "them", text: "gg" }, day: "Today", open: true },
+      { pid: 12, name: "Rival Rob", preview: { by: "me", text: "rematch?" } },
+      { pid: 13, name: "Stranger" },
+      { pid: 11, name: "Zen again" }, // twice: once
+    ],
+    people: {
+      party: [{ id: 20, name: "Party Pal", status: "In your party" }],
+      friends: [{ id: 11, name: "Zen" }, { id: 21, name: "Fiona", status: "Free agent" }],
+      team: [{ id: 22, name: "Mate" }],
+      rivals: [{ id: 12, name: "Rival Rob" }],
+      known: [{ id: 13, name: "Stranger" }],
+    },
+  });
+  assert.deepEqual(
+    list.map((c) => [c.kind, c.key, c.role]),
+    [
+      ["staff", "staff/coach", "personal_coach"],
+      ["staff", "staff/mental", "mental_coach"],
+      ["creator", "creator/7", "creator"],
+      ["player", "p/11", "friend"],
+      ["player", "p/12", "rival"],
+      ["player", "p/13", "player"],
+      ["player", "p/20", "friend"],
+      ["player", "p/21", "friend"],
+    ]
+  );
+  assert.equal(list[0].unread, 2);
+  assert.equal(list[0].staff, "coach", "opens the player-staff chat by its role");
+  assert.equal(list[3].last, "gg");
+  assert.equal(list[4].mine, true, "the user's own last message says so");
+  assert.equal(list[7].status, "Free agent");
+  assert.ok(!list.some((c) => c.pid === 22), "team-mates without a conversation are in Friends, not in the chat list");
+  assert.deepEqual(C.chatContacts({}), []);
+  assert.deepEqual(C.chatContacts(/** @type {any} */ (undefined)), []);
+});
+
+test("social: every role the chat list uses has a label in career-ui", () => {
+  const C = require("../core/plugins/social/contacts");
+  const { ROLES } = require("../core/plugins/career-ui/chat.js");
+  for (const r of [...Object.values(C.STAFF_ROLE), ...Object.values(C.GROUP_ROLE), "creator"]) assert.ok(ROLES[r] && ROLES[r].de && ROLES[r].en, r);
+  const ui = fs.readFileSync(path.join(PLUGIN_DIR, "ui.js"), "utf8");
+  assert.match(ui, /#office-root \.cc-pane > \.pc-list/, "the rows go into the game's chat list");
+  assert.match(ui, /data-role/, "the rows name their role for career-ui's label");
+});
