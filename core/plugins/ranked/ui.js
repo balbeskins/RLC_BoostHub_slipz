@@ -548,7 +548,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "rk-side" },
-      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("calendar", 18) : null, h("b", null, s ? `${t(L("Saison", "Season"))} ${s.n}` : t(L("Saison", "Season"))), s && s.end ? h("small", { class: "rk-side-tag" }, t(L("Soft Reset danach", "Soft reset after"))) : null),
+      h("div", { class: "rk-side-h" }, ctx.icon ? ctx.icon("calendar", 18) : null, h("b", null, s ? `${t(L("Saison", "Season"))} ${s.n}` : t(L("Saison", "Season"))), s && s.rewards ? h("button", { type: "button", class: "rk-side-tag rk-rw-btn", "data-focus-key": "ranked/rewards", onclick: () => openRewards(s) }, ctx.icon ? ctx.icon("medal", 13) : null, t(L("Belohnungen", "Rewards"))) : s && s.end ? h("small", { class: "rk-side-tag" }, t(L("Soft Reset danach", "Soft reset after"))) : null),
       count,
       h(
         "div",
@@ -564,23 +564,66 @@ module.exports = function activate(ctx) {
               r.next != null ? `${r.wins} / ${r.of}` : t(L("Max", "Max"))
             ),
             h("div", { class: "rk-prog" }, h("i", { style: `width:${pct}%` })),
-            r.next != null ? h("small", null, t(L("Siege bis {next}", "Wins to {next}"), { next: levelName(r.next) })) : null,
-            nextTitleLine(s)
+            r.next != null ? h("small", null, t(L("Siege bis {next}", "Wins to {next}"), { next: levelName(r.next) })) : null
           )
         : null
     );
   }
 
   /**
-   * The next season title (titles plugin) as one quiet line under the season reward: "Title at Champion: S1 CHAMPION",
-   * the title's words in its Rocket League colour. Nothing else changes on the card.
+   * The season's rewards in a card (the button on the season card): every reward level with its emblem, what it
+   * takes, the season title it gives and the colour it gives the tracker titles, shown on one of the user's own
+   * trackers ("TORE: 72"); top 100 and #1 below. What is reached is marked.
    */
-  function nextTitleLine(s) {
-    const list = (s && Array.isArray(s.titles) && s.titles) || [];
-    const x = list.find((e) => !e.got && (e.id === "champion" || e.id === "gc" || e.id === "ssl"));
-    if (!x) return null;
-    const at = { champion: 15, gc: 18, ssl: 21 }[x.id];
-    return h("small", { class: "rk-next-title" }, t(L("Titel ab {rank}: ", "Title at {rank}: "), { rank: levelName(at) }), h("b", { style: /^[0-9A-Fa-f]{6}$/.test(x.color || "") ? { color: "#" + x.color } : null }, x.text));
+  function openRewards(s) {
+    const rw = s && s.rewards;
+    if (!rw) return;
+    const TIER_OF = { gold: 6, diamond: 12, champion: 15, gc: 18, ssl: 21 };
+    const paint = (x) => {
+      const st = {};
+      if (/^[0-9A-Fa-f]{6}$/.test(x.color || "")) st.color = "#" + x.color;
+      if (/^[0-9A-Fa-f]{6}$/.test(x.glow || "") && x.glow !== "000000") st["--rw-glow"] = "#" + x.glow;
+      return st;
+    };
+    const plate = (text, x, kind) => h("span", { class: ["rk-rw-plate", kind, x.glow && x.glow !== "000000" ? "glow" : ""], style: paint(x) }, text);
+    const row = (r) =>
+      h(
+        "div",
+        { class: ["rk-rw-row", r.got ? "got" : ""] },
+        r.level != null ? emblem(TIER_OF[r.id], 44) : h("span", { class: "rk-rw-top" }, r.id === "top1" ? "#1" : "100"),
+        h(
+          "div",
+          { class: "rk-rw-what" },
+          h("b", null, r.level != null ? levelName(TIER_OF[r.id]) : t(r.id === "top1" ? L("Nummer 1", "Number 1") : L("Top 100", "Top 100"))),
+          h("small", { class: "rk-faint" }, t(r.need))
+        ),
+        h(
+          "div",
+          { class: "rk-rw-gets" },
+          r.title ? plate(r.title.text, r.title, "title") : null,
+          r.tracker && rw.sample ? plate(rw.sample, r.tracker, "tracker") : null
+        ),
+        h("span", { class: "rk-rw-state" }, r.got ? t(L("Erreicht", "Reached")) : "")
+      );
+    ctx.ui.overlay({
+      kind: "wide",
+      kicker: L("Ranked", "Ranked"),
+      title: { de: `Saison ${s.n} · Belohnungen`, en: `Season ${s.n} · Rewards` },
+      dismiss: true,
+      render: (body) =>
+        body.append(
+          h(
+            "div",
+            { class: "rk-rw" },
+            h(
+              "p",
+              { class: "rk-note" },
+              t(L("Wie in Rocket League: 10 Siege in einem Rang bringen seine Stufe. Am Saisonende gibt es die Belohnungen der erreichten Stufe und deines Platzes: einen Titel und eine Farbe für alle deine Zähler-Titel. Danach Soft Reset.", "Like Rocket League: 10 wins at a rank earn its level. At the season's end you get the rewards of the level you reached and of your place: a title and a colour for all your tracker titles. Then a soft reset."))
+            ),
+            h("div", { class: "rk-rw-list" }, rw.rows.map(row))
+          )
+        ),
+    });
   }
 
   function stageCenter(v, mode) {
@@ -2900,8 +2943,21 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-pinv-h { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 .rk-chips { display: inline-flex; gap: 8px; }
 .rk-pi-g { display: grid; gap: 8px; }
-.rk-next-title { display: block; color: var(--rlc-text-faint); }
-.rk-next-title b { font-weight: 800; letter-spacing: .04em; }
+.rk-rw-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid rgba(240,199,104,.35); cursor: pointer; font-family: inherit; }
+.rk-rw-btn:hover, .rk-rw-btn:focus-visible { background: rgba(240,199,104,.22); outline: none; }
+.rk-rw { display: flex; flex-direction: column; gap: 14px; }
+.rk-rw-list { display: flex; flex-direction: column; gap: 8px; }
+.rk-rw-row { display: grid; grid-template-columns: 52px minmax(180px, 1fr) auto 80px; gap: 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--rlc-line); border-radius: 14px; background: rgba(255,255,255,.02); }
+.rk-rw-row.got { border-color: rgba(79,200,131,.35); background: rgba(79,200,131,.05); }
+.rk-rw-top { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(229,180,83,.12); color: var(--rlc-gold); font: 800 14px var(--rlc-font-num); }
+.rk-rw-what { display: flex; flex-direction: column; gap: 2px; }
+.rk-rw-what b { font-size: 15px; }
+.rk-rw-gets { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.rk-rw-plate { padding: 5px 11px; border-radius: 8px; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.06); color: #e8e8eb; font: 800 12.5px var(--rlc-font-num); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.rk-rw-plate.glow { text-shadow: 0 0 8px var(--rw-glow), 0 0 2px var(--rw-glow); animation: rk-rw-glow 2.6s ease-in-out infinite; }
+@keyframes rk-rw-glow { 50% { text-shadow: 0 0 14px var(--rw-glow), 0 0 4px var(--rw-glow); } }
+@media (prefers-reduced-motion: reduce) { .rk-rw-plate.glow { animation: none; } }
+.rk-rw-state { text-align: right; color: var(--rlc-ok); font-size: 12.5px; font-weight: 700; }
 .rk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: middle; background: rgba(255,255,255,.2); }
 .rk-dot.on { background: var(--rlc-ok); box-shadow: 0 0 6px rgba(79,200,131,.55); }
 .rk-av.coop { position: relative; }

@@ -148,8 +148,11 @@ module.exports = function activate(ctx) {
   /** a player's earned titles, best first: stored (seasons, events) and the trackers that are unlocked */
   function earnedOf(state, p) {
     if (!p || !on("earned")) return [];
-    const list = (earnedStore(state)[p.id] || []).slice();
-    if (on("trackers")) list.push(...R.trackerTitles(statsOf(p), lang()));
+    const stored = earnedStore(state)[p.id] || [];
+    // colour records (a ranked season's tracker colour) colour the trackers; they are no titles of their own
+    const list = stored.filter((x) => x && !x.color);
+    const colors = stored.filter((x) => x && x.color).map((x) => x.color);
+    if (on("trackers")) list.push(...R.trackerTitles(statsOf(p), lang(), colors));
     return list.map(entryOf).sort((a, b) => b.rank - a.rank);
   }
   /** the best stored title (a season, an event) for a player without a pick and without a game title; never a tracker */
@@ -162,8 +165,9 @@ module.exports = function activate(ctx) {
     if (had) return false;
     all[pid] = R.addTo(all[pid], t, state.currentDate || null);
     if (pid === state.userPlayerId) {
-      ctx.log.info(`title earned: ${t.text}`);
-      ctx.ui.push("earned", { text: t.text, src: t.src, look: entryOf(t) });
+      const look = entryOf(t.color ? { code: t.code, text: "", look: t.color } : t);
+      ctx.log.info(`title earned: ${t.text || "tracker colour " + t.color}`);
+      ctx.ui.push("earned", { text: t.text || null, color: t.color || null, src: t.src, look });
     }
     return true;
   }
@@ -318,6 +322,24 @@ module.exports = function activate(ctx) {
     seasonTitles: (season, level, positions) => R.seasonTitles(season, level, positions),
     /** a won event's title (rewards.js eventTitle) */
     eventTitle: (source, id, name) => R.eventTitle(source, id, name),
+    /**
+     * The reward card of a ranked season: every reward with its title and its tracker colour as they look, a
+     * tracker of the user's as the sample ("TORE: 72" in that colour), and whether it is reached.
+     */
+    seasonRewards: (season, level, positions) => {
+      if (!on("earned")) return null;
+      const state = ctx.game.state();
+      const u = state && state.userPlayerId != null ? playerById(state, state.userPlayerId) : null;
+      const sample = on("trackers") && u ? R.trackerTitles(statsOf(u), lang(), [])[0].text : null;
+      const paint = (look) => {
+        const e = entryOf({ code: "x", text: "", look });
+        return { color: e.color, glow: e.glow };
+      };
+      return {
+        sample,
+        rows: R.seasonRewards(season, level, positions).map((r) => ({ id: r.id, level: r.level, title: r.title ? { text: r.title, ...paint(r.color) } : null, tracker: on("trackers") ? paint(r.color) : null, need: r.need, got: r.got })),
+      };
+    },
     /** what a ranked season gives, in the titles' colours, for the ranked screen */
     seasonPreview: (season, level, positions) =>
       on("earned")

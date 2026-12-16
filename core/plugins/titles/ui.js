@@ -21,10 +21,10 @@ module.exports = function activate(ctx) {
 
   // a title earned (a ranked season, an event): a notice that leads to the title page
   ctx.on("earned", (m) => {
-    if (!m || !m.text) return;
+    if (!m || (!m.text && !m.color)) return;
     ctx.ui.notify({
-      kicker: L("Neuer Titel", "New title"),
-      title: m.text,
+      kicker: m.text ? L("Neuer Titel", "New title") : L("Neue Farbe", "New colour"),
+      title: m.text || t(L("Deine Zähler-Titel leuchten jetzt in einer neuen Farbe", "Your tracker titles now shine in a new colour")),
       text: m.src ? t(m.src) : "",
       action: { label: L("Titel wählen", "Pick title"), run: () => ctx.ui.select("titles.pick") },
       timeout: 12000,
@@ -475,11 +475,17 @@ module.exports = function activate(ctx) {
   /** how the title looks over the car in Rocket League: gold and glowing (champion titles) or white */
   function toneTag(c) {
     const k = tone(c);
+    if (k === "own") {
+      const st = look(c) || {};
+      return h("span", { class: ["titles-tone", k] }, h("i", { class: "titles-dot", style: { background: st.color || "#e8e8eb", boxShadow: st.textShadow ? `0 0 6px ${st.color}` : "none" } }), t(st.textShadow ? L("Farbig, leuchtend", "Colour, glowing") : L("Farbig", "Colour")));
+    }
     return h("span", { class: ["titles-tone", k] }, h("i", { class: ["titles-dot", k] }), t(k === "gold" ? L("Goldene Schrift", "Gold lettering") : L("Weisse Schrift", "White lettering")));
   }
+  /** white (or none): the plain look; anything else is a colour */
+  const plainWhite = (title) => !title.color || /^f{6}$/i.test(title.color);
   function tone(title) {
     if (!title) return "none";
-    if (title.kind === "rl" || title.kind === "custom" || title.kind === "earned") return look(title) ? "own" : "light";
+    if (title.kind === "rl" || title.kind === "custom" || title.kind === "earned") return look(title) && !plainWhite(title) ? "own" : "light";
     return /^(worlds|major|season|solo)_champion$|^multi_worlds$|_worlds$/.test(title.kind || "") ? "gold" : "light";
   }
 

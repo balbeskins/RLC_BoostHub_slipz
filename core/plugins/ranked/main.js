@@ -578,6 +578,18 @@ module.exports = function activate(ctx) {
         },
         []
       ),
+      // the reward card (titles plugin): every reward of the season with its title and tracker colour
+      rewards: safe(
+        "reward card",
+        () => {
+          const ts = titlesSvc();
+          if (!ts || typeof ts.seasonRewards !== "function") return null;
+          const pos = {};
+          if (isPlayer(state)) for (const mode of R.MODES) pos[mode] = R.placement((d.me.modes[mode] || {}).placed, placements(state)).done ? userPosition(state, d, w, mode, null) : null;
+          return ts.seasonRewards(s.n, r.level, pos);
+        },
+        null
+      ),
     };
   }
 
