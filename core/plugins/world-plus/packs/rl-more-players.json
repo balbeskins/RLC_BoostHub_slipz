@@ -1,0 +1,8102 @@
+{
+ "format": "rlc-world-pack",
+ "formatVersion": 1,
+ "manifest": {
+  "id": "rl-more-players",
+  "name": {
+   "de": "Mehr echte Spieler",
+   "en": "More real players"
+  },
+  "category": "rl-active",
+  "version": "0.1.0",
+  "date": "2026-12-15",
+  "priority": 0,
+  "description": {
+   "de": "Echte Spieler von Liquipedia, die das Spiel nicht hat: Legenden aus den frühen RLCS-Jahren (zurückgetreten oder inaktiv, mit dem Schalter für Legenden), aktive Spieler und Talente ohne Platz im Spiel, als Vereinslose. Mit Nation; Wertung aus dem Niveau (Weltmeister, Teams des Spiels, RLCS-Teilnahmen), ohne Bilder.",
+   "en": "Real players on Liquipedia the game does not have: legends of the early RLCS years (retired or inactive, with the legends switch), active players and talents without a place in the game, as free agents. With their nation; ratings from their level (world champions, the game's teams, RLCS appearances), no pictures."
+  },
+  "source": {
+   "name": "Liquipedia Rocket League Wiki",
+   "url": "https://liquipedia.net/rocketleague/",
+   "licence": "CC-BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+   "attribution": "Player data from Liquipedia (liquipedia.net/rocketleague), CC-BY-SA 3.0, as of 2026-12-15. The list: docs/MORE-REAL-PLAYERS.md."
+  }
+ },
+ "orgs": [],
+ "players": [
+  {
+   "handle": "Gambit",
+   "name": "Cody Dover",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 1
+  },
+  {
+   "handle": "MaRc_By_8.",
+   "name": "Marc Domingo Ruiz",
+   "nation": "Spain",
+   "born": "2001-03-27",
+   "role": "player",
+   "status": "inactive",
+   "tier": 1
+  },
+  {
+   "handle": "Deevo",
+   "name": "David Morrow",
+   "nation": "England",
+   "born": "2000-07-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 1
+  },
+  {
+   "handle": "Reepex",
+   "name": "Nicolas Ammann",
+   "nation": "Switzerland",
+   "born": "1997-04-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 1
+  },
+  {
+   "handle": "Dogu",
+   "name": "Dogukan Yilmaz",
+   "nation": "Netherlands",
+   "born": "2000-08-08",
+   "role": "player",
+   "status": "retired",
+   "tier": 1
+  },
+  {
+   "handle": "gReazymeister",
+   "name": "Marius Ranheim",
+   "nation": "Norway",
+   "born": "1996-04-05",
+   "role": "player",
+   "status": "inactive",
+   "tier": 1
+  },
+  {
+   "handle": "torment",
+   "name": "Kyle Storer",
+   "nation": "United States",
+   "born": "2000-06-06",
+   "role": "player",
+   "status": "retired",
+   "tier": 1
+  },
+  {
+   "handle": "Maestro",
+   "name": "Nicolai Bang",
+   "nation": "Denmark",
+   "born": "1997-06-04",
+   "role": "player",
+   "status": "retired",
+   "tier": 1
+  },
+  {
+   "handle": "Neqzo",
+   "name": "Florian Esnault",
+   "nation": "France",
+   "born": "1998-08-31",
+   "role": "player",
+   "status": "retired",
+   "tier": 1
+  },
+  {
+   "handle": "Jazer",
+   "name": "Joni Humaloja",
+   "nation": "Finland",
+   "born": "1995-08-18",
+   "role": "player",
+   "status": "retired",
+   "tier": 1
+  },
+  {
+   "handle": "Markydooda",
+   "name": "Mark Exton",
+   "nation": "Scotland",
+   "born": "1996-02-10",
+   "role": "player",
+   "status": "retired",
+   "tier": 1
+  },
+  {
+   "handle": "Moses",
+   "name": "Caleb Nichols",
+   "nation": "United States",
+   "born": "1996-02-10",
+   "role": "player",
+   "status": "retired",
+   "tier": 1
+  },
+  {
+   "handle": "alluvis",
+   "name": "Emre Kas",
+   "nation": "Austria",
+   "born": "2001-07-07",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "ams",
+   "name": "Abdullah Alsubaie",
+   "nation": "Saudi Arabia",
+   "born": "2001-07-01",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "Lim",
+   "name": "Liam Collum",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "math",
+   "name": "Matheus Gonçalves",
+   "nation": "Brazil",
+   "born": "2002-10-05",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "mist",
+   "name": "Nick Costello",
+   "nation": "United States",
+   "born": "2003-08-22",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "oKhaliD",
+   "name": "Khalid Qasim",
+   "nation": "Saudi Arabia",
+   "born": "2002-12-19",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "Smw",
+   "name": "Osama Ahmed Al-Humaidan",
+   "nation": "Saudi Arabia",
+   "born": "2004-08-31",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "CJM",
+   "name": "Cameron McGrouther",
+   "nation": "New Zealand",
+   "born": "2000-08-14",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "impressive",
+   "name": "Bandar Turki Al-Shaikh",
+   "nation": "Saudi Arabia",
+   "born": "1999-09-30",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "Kryptos",
+   "name": "Özay Alp Köseoglu",
+   "nation": "Germany",
+   "born": "2000-05-27",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "Yukiss",
+   "name": "Clément Pardonche",
+   "nation": "France",
+   "born": "2000-07-26",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "Ahmad",
+   "name": "Ahmad Abdullah Al-Rubaish",
+   "nation": "Saudi Arabia",
+   "born": "2002-11-18",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Chicago",
+   "name": "Reed Wilen",
+   "nation": "United States",
+   "born": "2001-06-12",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Deathxplotion",
+   "name": "Bryan Bacchi",
+   "nation": "Chile",
+   "born": "2001-08-31",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "DmentZa",
+   "name": "Raúl Palazuelos Villarraga",
+   "nation": "Spain",
+   "born": "2001-10-19",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Halcyon",
+   "name": "Eric Rios",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Lemonpuppy",
+   "name": "Joshua Wright",
+   "nation": "United States",
+   "born": "2001-03-16",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "tango",
+   "name": "Mustafa Alshaik",
+   "nation": "Australia",
+   "born": "2004-05-05",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Espumita",
+   "name": "Andrés Enrique Sánchez García",
+   "nation": "Spain",
+   "born": "1999-09-12",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Julz",
+   "name": "Tom Jullienne",
+   "nation": "Australia",
+   "born": "2000-02-03",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Kamii",
+   "name": "Cameron Ingram",
+   "nation": "New Zealand",
+   "born": "2000-09-21",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Siki",
+   "name": "Christopher Magee",
+   "nation": "Australia",
+   "born": "1999-09-17",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Express",
+   "name": "Jonathan Slade",
+   "nation": "Australia",
+   "born": "1998-08-22",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Jacob",
+   "name": "Jacob McDowell",
+   "nation": "United States",
+   "born": "1997-01-01",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "X3MW",
+   "name": "Mihaly Szeregnyi",
+   "nation": "Hungary",
+   "born": "1998-07-25",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Yemen",
+   "name": "Cameron Carrington",
+   "nation": "England",
+   "born": "1998-01-09",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Cole",
+   "name": "Emile Cole",
+   "nation": "England",
+   "born": "1993-08-06",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Continuum",
+   "name": "Oliver Meier",
+   "nation": "Switzerland",
+   "born": "1996-11-26",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Dadooh",
+   "name": "David Leduby",
+   "nation": "France",
+   "born": "1995-06-28",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Espeon",
+   "name": "Adam Barth",
+   "nation": "United States",
+   "born": "1996-06-28",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Gibbs",
+   "name": "Randy Gibbons",
+   "nation": "United States",
+   "born": "1987-04-20",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Shogun",
+   "name": "Callum Keir",
+   "nation": "England",
+   "born": "1995-11-16",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": ".limbo",
+   "name": "Florian B.",
+   "nation": "Germany",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Al Dente",
+   "name": "Casper Vissing",
+   "nation": "Denmark",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "alerl",
+   "name": "Alex Tardino",
+   "nation": "Italy",
+   "born": "2002-05-17",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Ali.",
+   "name": "Ali Abdullah Aldhohayan",
+   "nation": "Saudi Arabia",
+   "born": "2002-11-17",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "aoe_emp",
+   "name": "Matthew Milligan",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Ayell",
+   "name": "Amine Belhadj-Chaidi",
+   "nation": "France",
+   "born": "2003-09-03",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ayjacks",
+   "name": "Jackson Carter",
+   "nation": "United States",
+   "born": "2001-05-13",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Beatnik",
+   "name": "Jarred Hauschild",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Bell",
+   "name": "Caleb Vandenbroek",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Blip",
+   "name": "Ryan B.",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Blur",
+   "name": "Corban Mccoll",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Blurry",
+   "nation": "England",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Brabes",
+   "name": "Matthew Braby",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Brownie",
+   "name": "Faisal Al-Otaibi",
+   "nation": "Saudi Arabia",
+   "born": "2001-10-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Bruno",
+   "name": "Bruno Lopes",
+   "nation": "Portugal",
+   "born": "2003-02-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Calstar",
+   "name": "Calvin Moylan",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Carloskista",
+   "name": "Carlos Pesquera",
+   "nation": "Spain",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Cheerio",
+   "name": "Daniel Björklund",
+   "nation": "Sweden",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Chris",
+   "name": "Christopher D'Silva",
+   "nation": "Australia",
+   "born": "2002-07-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Civex",
+   "name": "Tom G.",
+   "nation": "Belgium",
+   "born": "2002-08-03",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ckss.",
+   "name": "Ckristian Cifarelli",
+   "nation": "Italy",
+   "born": "2002-01-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Cloud",
+   "name": "Callum Nicholls Harris",
+   "nation": "England",
+   "born": "2002-04-04",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "CrisiZ",
+   "name": "Casey Hudson",
+   "nation": "England",
+   "born": "2003-03-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Cyrix",
+   "name": "Nathan Baxter",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Dahma",
+   "name": "Donovan Martinez",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Data",
+   "name": "Oscar Rotander",
+   "nation": "Sweden",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Daze",
+   "name": "Michael Ignat",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Demo",
+   "name": "Dakota Watts",
+   "nation": "United States",
+   "born": "2001-01-19",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "desi",
+   "name": "Noah",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Dexter",
+   "name": "Jack",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Dicky",
+   "name": "Hayden M.",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Donnie",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "dyln",
+   "name": "Dylan Cronin",
+   "nation": "Ireland",
+   "born": "2001-09-26",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Falacer",
+   "name": "Michael Griffiths",
+   "nation": "South Africa",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Finex",
+   "name": "Felix Naumann",
+   "nation": "Germany",
+   "born": "2001-12-31",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Finnerdt",
+   "name": "Finn Groothengel",
+   "nation": "Netherlands",
+   "born": "2001-10-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Fl0w",
+   "name": "Chase Nies",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Flown Ciesta",
+   "name": "Christopher Furøy",
+   "nation": "Norway",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Flwles",
+   "name": "Bjorn Frank",
+   "nation": "Netherlands",
+   "born": "2003-03-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Frenzyy",
+   "name": "Finlay Rockach",
+   "nation": "Australia",
+   "born": "2002-07-16",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Fusure",
+   "nation": "Ireland",
+   "born": "2002-03-05",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "GaTox",
+   "name": "Jesús Gomez",
+   "nation": "Chile",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "GMSexay",
+   "name": "Julian Novacek",
+   "nation": "Austria",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Golde",
+   "name": "Adam Osborne",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "hec",
+   "name": "Hector Velazco",
+   "nation": "United States",
+   "born": "2004-01-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "HecticCrunt",
+   "name": "Ben",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Helio",
+   "name": "Matthew Gough",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Huskih",
+   "name": "Hunter Farren",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ImpacT",
+   "name": "İbrahim Karaca",
+   "nation": "Belgium",
+   "born": "2001-01-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Infinite",
+   "name": "Nick Groetsch",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Jackson",
+   "name": "Jackson Woolley",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "jruss",
+   "name": "Jacob Clarkson",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Kai99jr",
+   "name": "Kai Jochems",
+   "nation": "Canada",
+   "born": "2001-12-11",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Kaotik",
+   "nation": "France",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Kenny Salmon",
+   "name": "Tyler Williams",
+   "nation": "New Zealand",
+   "born": "2002-02-05",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Kerwin",
+   "name": "Tang Wui Lim",
+   "nation": "Hong Kong",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Kevin07",
+   "name": "Luke Hehir",
+   "nation": "Australia",
+   "born": "2001-01-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "King Wizard",
+   "name": "Jay Kidston",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Krazack",
+   "name": "Jack Cunliffe",
+   "nation": "England",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Lancelot",
+   "name": "Lance B.",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "LEGEND.",
+   "name": "Ayman Abdullah",
+   "nation": "Saudi Arabia",
+   "born": "2002-06-08",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "LiFox",
+   "name": "Lino Maximilian Herde",
+   "nation": "Germany",
+   "born": "2003-11-07",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Lindow",
+   "name": "Mattias Stella",
+   "nation": "Italy",
+   "born": "2001-11-01",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Macca",
+   "nation": "New Zealand",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "mala",
+   "name": "Tyler S.",
+   "nation": "United States",
+   "born": "2002-02-28",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Mazzo",
+   "name": "Christian Marino",
+   "nation": "Italy",
+   "born": "2001-02-26",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Melody",
+   "name": "Parker Henley",
+   "nation": "United States",
+   "born": "2004-06-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "meqza",
+   "name": "Kieran Durell",
+   "nation": "England",
+   "born": "2002-01-14",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "mikey12",
+   "name": "Michael Freidel",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "MummiSnow",
+   "name": "Mohammed Joseph Salameh",
+   "nation": "Denmark",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "myotis",
+   "name": "Simon P.",
+   "nation": "Germany",
+   "born": "2003-08-11",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Nef",
+   "name": "Nicholas M.",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Nomad",
+   "name": "Sean Mulvihill",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Obe",
+   "name": "Lukas Formato",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "OLPiX",
+   "name": "Kenyo Ito",
+   "nation": "Japan",
+   "born": "2001-12-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "OnlyFruit",
+   "name": "Simone Carrieri",
+   "nation": "Italy",
+   "born": "2002-03-02",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "pants",
+   "name": "Darus Fletcher",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Pepiope",
+   "name": "Peter Montanez",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "peseta",
+   "nation": "Japan",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Phoenix",
+   "name": "Ryan Jordan Gardner",
+   "nation": "England",
+   "born": "2002-06-20",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Plitz",
+   "name": "Cameron Pleissnitzer",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "pupi",
+   "name": "Diego Marco Culebras",
+   "nation": "Spain",
+   "born": "2002-12-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "radoko.",
+   "name": "Josh Ruiz Radtke",
+   "nation": "Canada",
+   "born": "2003-05-08",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Sabed",
+   "name": "Daniel Ringheim",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Sammy",
+   "name": "Sam Geraghty",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Seeks",
+   "name": "Kenneth Dujardin",
+   "nation": "Belgium",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Sempa",
+   "name": "Kevin Nahuel Sanchez",
+   "nation": "Argentina",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Shamzi",
+   "name": "Dale Bond",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "shinon",
+   "name": "Faris Ali Alajlan",
+   "nation": "Saudi Arabia",
+   "born": "2002-09-01",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Shotts",
+   "name": "Ethan McDermott",
+   "nation": "Scotland",
+   "born": "2002-01-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "SirVile",
+   "name": "Nino Jürgens",
+   "nation": "Germany",
+   "born": "2001-01-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Smiths",
+   "name": "Lachlan Smith",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Soulflarz",
+   "name": "Chris",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Spirit",
+   "name": "Jeremy Smith",
+   "nation": "Canada",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Sword",
+   "name": "Vitor Miura Nakano",
+   "nation": "Brazil",
+   "born": "2002-05-14",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "synk",
+   "name": "Nathan Nguyen",
+   "nation": "Australia",
+   "born": "2002-02-28",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Teo",
+   "name": "Teoman Mustafa Tavasli",
+   "nation": "Germany",
+   "born": "2002-12-13",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Texo",
+   "name": "Amir Mamedov",
+   "nation": "Switzerland",
+   "born": "2003-10-31",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "TheMagnet39",
+   "name": "Luke Laurance",
+   "nation": "Australia",
+   "born": "2002-08-19",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Timii",
+   "name": "Timothy Bond",
+   "nation": "Australia",
+   "born": "2005-02-08",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "TiWakeZ",
+   "name": "Fawaz Mohsen",
+   "nation": "Saudi Arabia",
+   "born": "2003-04-13",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Trellski",
+   "name": "Latrell Darr",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Trex",
+   "name": "Theo Gagnat",
+   "nation": "Norway",
+   "born": "2004-12-27",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "tyro",
+   "name": "Evan Marchesani",
+   "nation": "United States",
+   "born": "2001-05-30",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Unknow",
+   "name": "Jocelyn R.",
+   "nation": "France",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Viiexn",
+   "name": "Manvir Singh",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Waffle",
+   "name": "Oliver Winther Simonsen",
+   "nation": "Denmark",
+   "born": "2001-03-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "WEAGLE",
+   "nation": "Japan",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Whiss",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "YuiX",
+   "name": "Kevin Steckel",
+   "nation": "Germany",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ZPS",
+   "name": "Anthony Marcello Perez",
+   "nation": "Mexico",
+   "born": "2004-03-22",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "zsi.",
+   "name": "Finn Przesang",
+   "nation": "Germany",
+   "born": "2003-10-04",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Zukoe",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Andruzo",
+   "name": "Andreas Mellin",
+   "nation": "Sweden",
+   "born": "2000-12-05",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Arab",
+   "name": "Michał Mamcarczyk",
+   "nation": "Poland",
+   "born": "1999-08-28",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Astroh",
+   "name": "Cole Bowen",
+   "nation": "United States",
+   "born": "2000-09-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "blu3y",
+   "name": "Hamish Watt",
+   "nation": "New Zealand",
+   "born": "2000-03-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ByMateos",
+   "name": "Adrián Mateos",
+   "nation": "Spain",
+   "born": "1999-03-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "cavemanben",
+   "name": "Benjamin Bliss",
+   "nation": "Australia",
+   "born": "2000-05-05",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "CristianMV.",
+   "name": "Cristian Marín",
+   "nation": "Spain",
+   "born": "2000-02-29",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "eli",
+   "name": "Eli C.",
+   "nation": "Australia",
+   "born": "1999-06-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "EmsJ",
+   "name": "Emilia Pulkkinen",
+   "nation": "Finland",
+   "born": "2000-05-07",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ErdemPie_",
+   "name": "Erdem Berk Şahan",
+   "nation": "Turkey",
+   "born": "2000-06-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "fire",
+   "name": "Ali Taherkhan",
+   "nation": "United States",
+   "born": "1999-07-28",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Flakes",
+   "name": "Hrant Yakoub",
+   "nation": "Netherlands",
+   "born": "2000-04-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "immo",
+   "name": "Paul Garber",
+   "nation": "Austria",
+   "born": "2000-04-13",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "JWismont",
+   "name": "Jake Wismont",
+   "nation": "United States",
+   "born": "1998-12-22",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Kraw",
+   "name": "Mathieu Hauss",
+   "nation": "France",
+   "born": "2000-04-27",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Lumi",
+   "name": "Toh Yuan Heng",
+   "nation": "Singapore",
+   "born": "1999-02-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Magu",
+   "name": "Chris Magu",
+   "nation": "England",
+   "born": "1998-12-24",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Mijo.",
+   "name": "Jesus Gutierrez",
+   "nation": "United States",
+   "born": "1999-01-26",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Mognus",
+   "name": "Joonas Salo",
+   "nation": "Finland",
+   "born": "1999-12-07",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "MoneyTalk",
+   "name": "Roberto Muceli",
+   "nation": "Italy",
+   "born": "1999-05-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "niix",
+   "name": "Hampus Andreasson",
+   "nation": "Sweden",
+   "born": "1999-12-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "petrick",
+   "name": "Patryk Krzywda",
+   "nation": "Poland",
+   "born": "1999-12-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Ralph014",
+   "name": "Raphael Morin",
+   "nation": "Canada",
+   "born": "2000-03-26",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Sack",
+   "name": "João Paixão",
+   "nation": "Portugal",
+   "born": "2000-04-30",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "sadstich",
+   "name": "Bryan Vallejo Macias",
+   "nation": "Spain",
+   "born": "1999-07-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "SAKSEN",
+   "name": "Mads Rønning",
+   "nation": "Denmark",
+   "born": "2000-09-23",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Savvy",
+   "name": "Andrew Adkins",
+   "nation": "United States",
+   "born": "1999-01-23",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Scarth",
+   "name": "Dean Bagrie",
+   "nation": "New Zealand",
+   "born": "1999-12-20",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Skyy",
+   "name": "David Galego",
+   "nation": "Portugal",
+   "born": "2000-12-08",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "swoopin",
+   "name": "Nael Porlan",
+   "nation": "France",
+   "born": "1999-07-02",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Tempus Fugit",
+   "name": "Dominik Eder",
+   "nation": "Austria",
+   "born": "1999-08-03",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Tenhow",
+   "name": "Tenhou Igushi",
+   "nation": "Japan",
+   "born": "2000-09-20",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Travys",
+   "name": "Travys Latournald",
+   "nation": "France",
+   "born": "2000-05-08",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Wolfsonthemoon",
+   "name": "Marc Ciurana Garcia",
+   "nation": "Spain",
+   "born": "2000-06-14",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Alex161",
+   "name": "Alex Ernst",
+   "nation": "Germany",
+   "born": "1998-10-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Ben-Nzth",
+   "nation": "Belgium",
+   "born": "1998-07-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "BePeak",
+   "name": "Casper Nørgaard",
+   "nation": "Denmark",
+   "born": "1998-03-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "BoyScHool Q",
+   "name": "Aaron Wallman-Daniels",
+   "nation": "England",
+   "born": "1998-06-11",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "chromyum",
+   "name": "Nicola Sberlati",
+   "nation": "Italy",
+   "born": "1998-02-04",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ellusive",
+   "name": "Callum E.",
+   "nation": "Australia",
+   "born": "1998-07-19",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ErAle001",
+   "name": "Alejandro Jiménez",
+   "nation": "Spain",
+   "born": "1998-06-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Frag",
+   "name": "Denis Kara",
+   "nation": "Germany",
+   "born": "1998-01-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Friis",
+   "name": "Rasmus Juel Friis",
+   "nation": "Denmark",
+   "born": "1997-01-24",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "GCR710",
+   "name": "Guillermo Cofrades",
+   "nation": "Spain",
+   "born": "1997-07-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "HotWheelsSid",
+   "name": "Chandler Higdon",
+   "nation": "Canada",
+   "born": "1998-09-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Kanra",
+   "name": "Yukito Nishikawa",
+   "nation": "Japan",
+   "born": "1997-12-16",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Lausiie",
+   "name": "Dylan Laus",
+   "nation": "Australia",
+   "born": "1998-07-23",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Lethalforlife",
+   "name": "Nathan Lee",
+   "nation": "Australia",
+   "born": "1998-07-07",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Montyconnor",
+   "name": "Connor Montgomery",
+   "nation": "New Zealand",
+   "born": "1997-08-16",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Negsy",
+   "name": "Richárd Zsolt Nagy",
+   "nation": "Hungary",
+   "born": "1998-07-21",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Pwndx",
+   "name": "Kasper Nielsen",
+   "nation": "Denmark",
+   "born": "1998-03-03",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Sage",
+   "name": "Sage Hansen",
+   "nation": "Australia",
+   "born": "1997-07-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "shawneeboy",
+   "name": "Shawn Roberts",
+   "nation": "United States",
+   "born": "1997-03-29",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "stocki",
+   "name": "Nico Stockenberger",
+   "nation": "Switzerland",
+   "born": "1997-05-07",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ToetheGreat",
+   "name": "Thomas Martineau",
+   "nation": "Canada",
+   "born": "1998-04-03",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Zee9",
+   "name": "Conor Scannell",
+   "nation": "England",
+   "born": "1997-02-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Zest",
+   "name": "Liam K.",
+   "nation": "Australia",
+   "born": "1998-02-19",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Abeogand",
+   "name": "Jeppe Skou Nielsen",
+   "nation": "Denmark",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Acrox88",
+   "name": "Anthony Christian Digneng Uy",
+   "nation": "Philippines",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Air",
+   "name": "Marcus Rodriguez",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "alpe",
+   "name": "Arthur Almeida Pereira",
+   "nation": "Brazil",
+   "born": "2003-01-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Amoney_tv",
+   "name": "Anthony Neve",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "AmongStar",
+   "name": "Aaron Perez",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Andom",
+   "name": "Antton Anttila",
+   "nation": "Finland",
+   "born": "2001-10-26",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Angel",
+   "name": "Jarret Birch",
+   "nation": "United States",
+   "born": "2002-07-08",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "boom",
+   "name": "Anthonny Alexandre Blas Rivadeneyra",
+   "nation": "Spain",
+   "born": "2001-07-13",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Buroskii",
+   "name": "Eu Jinn Chegne",
+   "nation": "Malaysia",
+   "born": "2003-02-18",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Camzyh",
+   "name": "Caner Tugran",
+   "nation": "Netherlands",
+   "born": "2002-07-17",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "ceeva",
+   "name": "Mark Altrendo",
+   "nation": "Australia",
+   "born": "2002-12-31",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Chausette45",
+   "name": "Thibault Grzesiak",
+   "nation": "France",
+   "born": "2001-03-16",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Chrisx888",
+   "name": "Christopher Charles",
+   "nation": "Australia",
+   "born": "2003-08-17",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Chuky",
+   "name": "Javier Muñante",
+   "nation": "Spain",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Claven",
+   "name": "Cole Laven",
+   "nation": "United States",
+   "born": "2001-10-14",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Corrosive",
+   "name": "Sahib Mann",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Courtney",
+   "name": "Courtney Johnson",
+   "nation": "United States",
+   "born": "2001-07-25",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Covari",
+   "name": "Felix Salomo",
+   "nation": "Germany",
+   "born": "2003-02-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Curto",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "DanzhizzLe",
+   "name": "Danny Smol",
+   "nation": "Netherlands",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "dbanq",
+   "name": "Dylan Windebank",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "DeitySpartan",
+   "name": "Jordan Booth",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Discreet",
+   "name": "Jonathan Sousa",
+   "nation": "United States",
+   "born": "2003-03-26",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Dooble",
+   "name": "Tanner Toupin",
+   "nation": "Canada",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Dynamo",
+   "name": "Joshua Muckert",
+   "nation": "Australia",
+   "born": "2002-02-19",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Elyy.",
+   "name": "Elian Mesele",
+   "nation": "Netherlands",
+   "born": "2002-03-03",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Fakyy",
+   "name": "Exauce Bukolo",
+   "nation": "Belgium",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Garenn",
+   "name": "Garen Havanjian",
+   "nation": "United States",
+   "born": "2002-08-19",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Gerry Goorlap",
+   "name": "Luc Kranenburg",
+   "nation": "Netherlands",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "HanseN",
+   "name": "Jesper Hansen",
+   "nation": "Denmark",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Hato",
+   "name": "Hayden Balsys",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "HAZA",
+   "name": "Harri Reid",
+   "nation": "New Zealand",
+   "born": "2003-11-05",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "HeavY",
+   "name": "Robin",
+   "nation": "Germany",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "hell0",
+   "nation": "France",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "hoodied",
+   "name": "Luka Horvat",
+   "nation": "Croatia",
+   "born": "2004-02-16",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Insolences",
+   "name": "Trevor Carmody",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "jauum",
+   "name": "João Victor Giraldelli",
+   "nation": "Brazil",
+   "born": "2002-07-04",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Jayless",
+   "nation": "Switzerland",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Jayyyrah",
+   "name": "Jaysent Urra",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Jet",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Joro",
+   "name": "George Kolev",
+   "nation": "United States",
+   "born": "2001-03-22",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Juan",
+   "name": "Juan Carlo Silva Faria",
+   "nation": "Brazil",
+   "born": "2001-11-23",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "JuanluESP",
+   "name": "Juan Luis Aranda",
+   "nation": "Spain",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Juxta",
+   "name": "Duncan Taylor",
+   "nation": "Hong Kong",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Kia",
+   "name": "Alex McDonald",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Killarnaud",
+   "name": "Arnaud Clermont",
+   "nation": "France",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Kyle Masc",
+   "name": "Kyle Mascitelli",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "LasKa",
+   "name": "Rafael Massip",
+   "nation": "Spain",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Loconate",
+   "name": "Natalia Farrant-Diaz",
+   "nation": "Canada",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Lukorice",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "M@",
+   "name": "Matthew Bilbruck",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Maillo",
+   "name": "Javier Maíllo",
+   "nation": "Spain",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Martintheboss",
+   "nation": "Netherlands",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "MisTaKe",
+   "nation": "Israel",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Noisy",
+   "name": "Lucas Vieira Garcia de Araujo",
+   "nation": "Brazil",
+   "born": "2001-09-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "OSM",
+   "name": "Gabríel Sindri Benediktsson",
+   "nation": "Iceland",
+   "born": "2003-09-19",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "OSP",
+   "name": "Dominic Edwards",
+   "nation": "England",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "PauliePaulNL",
+   "name": "Paul Brandsma",
+   "nation": "Netherlands",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Pepper",
+   "name": "Cole Tharpe",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "primethunder",
+   "name": "Ronin D'Auria",
+   "nation": "United States",
+   "born": "2001-08-28",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Pugsay",
+   "name": "Tom Fleming",
+   "nation": "England",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Pyre",
+   "name": "Kasl James",
+   "nation": "Canada",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Raze",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Scruff",
+   "name": "Damian Morales",
+   "nation": "United States",
+   "born": "2001-02-27",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Sec",
+   "name": "Abel González",
+   "nation": "Spain",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Shikuni",
+   "name": "Rafał Goncerzewicz",
+   "nation": "Poland",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Sikii",
+   "name": "Alexander Karelin",
+   "nation": "Germany",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Slushi",
+   "name": "Joshua Gadson",
+   "nation": "United States",
+   "born": "2001-12-25",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "smtx",
+   "name": "Sem Klinkenberg",
+   "nation": "Netherlands",
+   "born": "2002-03-04",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "SnarfSnarf",
+   "name": "Craig Thain",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Squirrel",
+   "name": "Jordy Loing",
+   "nation": "Indonesia",
+   "born": "2001-02-23",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Stoney",
+   "name": "Anthony",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Swazer",
+   "name": "Manuel Pérez",
+   "nation": "Spain",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "timi",
+   "name": "Timi Falodun",
+   "nation": "Canada",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Tuster",
+   "name": "Tyler Good",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "TxMpeR",
+   "name": "Tim Holland",
+   "nation": "Netherlands",
+   "born": "2004-08-29",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Ty",
+   "name": "Ty Helewa",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Vafele",
+   "name": "Shane Heard",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Wildscion",
+   "name": "Cole Williamson",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "xkoeckiiej",
+   "name": "Youri Sanders",
+   "nation": "Netherlands",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Yami",
+   "nation": "Brazil",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "yanD",
+   "name": "Yan Dias",
+   "nation": "Brazil",
+   "born": "2003-02-28",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Zapphire",
+   "name": "Matjaš Vake",
+   "nation": "Slovenia",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Zensuz",
+   "name": "Hampus Öberg",
+   "nation": "Sweden",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Addzey",
+   "name": "Adam Meechan",
+   "nation": "New Zealand",
+   "born": "1995-03-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Bob Skywalker",
+   "name": "Leroy Allen",
+   "nation": "Sweden",
+   "born": "1995-01-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Borito B",
+   "name": "Boris Pieper",
+   "nation": "Netherlands",
+   "born": "1999-03-17",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Bram.",
+   "name": "Bram Cieters",
+   "nation": "Belgium",
+   "born": "2000-10-30",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Cara.",
+   "name": "Gianluca Caratsch",
+   "nation": "Switzerland",
+   "born": "1993-11-08",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "ClayX",
+   "name": "Alejandro Carbonero",
+   "nation": "Spain",
+   "born": "2000-09-30",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Cruzza",
+   "name": "Marom Schell",
+   "nation": "Australia",
+   "born": "2000-04-06",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "dani_ana",
+   "name": "Daniel Galán",
+   "nation": "Spain",
+   "born": "1999-09-28",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Doomsee",
+   "name": "Ryan Graham",
+   "nation": "England",
+   "born": "1994-10-20",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Drippay",
+   "name": "Matthew Den-Kaat",
+   "nation": "Australia",
+   "born": "2000-03-09",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Faykow.",
+   "name": "Ludovic Soyez",
+   "nation": "Belgium",
+   "born": "2000-02-16",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Godsmilla",
+   "name": "Leon Mares",
+   "nation": "Germany",
+   "born": "2000-02-16",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "GroovyGrape",
+   "name": "Matthew Nicolopoulos",
+   "nation": "Australia",
+   "born": "1999-10-03",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "ItsPureLogic",
+   "name": "Declan Thomas",
+   "nation": "Ireland",
+   "born": "1996-08-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Klassux",
+   "name": "Jason Klass",
+   "nation": "United States",
+   "born": "1999-04-02",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Kontrol",
+   "name": "Manuel Fernández Navarro",
+   "nation": "Spain",
+   "born": "2000-07-31",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "KyRo",
+   "name": "Kyle Roeger",
+   "nation": "Australia",
+   "born": "2000-05-18",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Laz",
+   "name": "Daniel Garner",
+   "nation": "United States",
+   "born": "1996-11-17",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "LethalKale",
+   "name": "Kalle Lehto",
+   "nation": "Finland",
+   "born": "1992-12-08",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Luis",
+   "name": "Jonathan Robaina",
+   "nation": "Australia",
+   "born": "1993-05-16",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Lunation",
+   "name": "Jamie Fisher",
+   "nation": "England",
+   "born": "1996-08-01",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "M1k3Rules",
+   "name": "Michael Costello",
+   "nation": "Ireland",
+   "born": "1995-02-23",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "matt",
+   "name": "Matt Dixon",
+   "nation": "United States",
+   "born": "2000-03-06",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Mr.Low",
+   "name": "Lorenzo Fransman",
+   "nation": "South Africa",
+   "born": "1999-11-12",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Mx22",
+   "name": "Alessandro Diliberto",
+   "nation": "Italy",
+   "born": "1991-05-28",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Mye_bipod_4shor",
+   "name": "Rymel Hanson",
+   "nation": "England",
+   "born": "1992-10-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Nielskoek",
+   "name": "Niels Kok",
+   "nation": "Netherlands",
+   "born": "1996-12-07",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Poncho",
+   "name": "Alfonso Romero",
+   "nation": "Mexico",
+   "born": "2000-01-01",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Prem",
+   "name": "Davis Pease",
+   "nation": "United States",
+   "born": "2000-03-12",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Radioo",
+   "name": "Jonathan Ekelund",
+   "nation": "Sweden",
+   "born": "1999-05-05",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Rizual",
+   "name": "Samuel V.",
+   "nation": "France",
+   "born": "2000-11-06",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "RxzoR",
+   "name": "Kevin van Cuijlenburg",
+   "nation": "Netherlands",
+   "born": "1996-09-20",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Sebadam",
+   "name": "Sebastian Adamatzky",
+   "nation": "England",
+   "born": "2000-01-28",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Seigi",
+   "name": "Justin L.",
+   "nation": "Australia",
+   "born": "1994-09-22",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "shadey",
+   "name": "Nathan Logan",
+   "nation": "Australia",
+   "born": "1999-06-22",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Shakahron",
+   "name": "Mitchell Johnson",
+   "nation": "England",
+   "born": "1995-01-03",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Shock",
+   "name": "Nathan Frommelt",
+   "nation": "United States",
+   "born": "1999-12-17",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Silhouette",
+   "name": "Kevin Lawrenuk",
+   "nation": "Canada",
+   "born": "1995-05-31",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "tenon",
+   "nation": "Japan",
+   "born": "1994-11-22",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Terra",
+   "name": "Timo Coolen",
+   "nation": "Netherlands",
+   "born": "1999-05-27",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Thimoinho",
+   "name": "Thimo Müller",
+   "nation": "Switzerland",
+   "born": "1996-09-21",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "tizz",
+   "name": "Simone P.",
+   "nation": "Italy",
+   "born": "2000-09-06",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "vel",
+   "name": "Jonas Schaffrick",
+   "nation": "Germany",
+   "born": "1999-02-24",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Yujn",
+   "name": "Lawrence Haigh",
+   "nation": "South Africa",
+   "born": "1994-02-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Akira90",
+   "name": "Akira Kawadu",
+   "nation": "Japan",
+   "born": "1997-03-13",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Didris",
+   "name": "Håkon Paulsrud",
+   "nation": "Norway",
+   "born": "1998-05-10",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Distan",
+   "name": "Ryan Hamblett",
+   "nation": "England",
+   "born": "1998-09-07",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Gontho",
+   "name": "Stefan Jaspers",
+   "nation": "Netherlands",
+   "born": "1997-10-25",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Metsanauris",
+   "name": "Otto Kaipiainen",
+   "nation": "Finland",
+   "born": "1998-12-12",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Noizee",
+   "name": "Jordan Z.",
+   "nation": "Australia",
+   "born": "1998-10-08",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Rafro98",
+   "name": "Rafie Thompson",
+   "nation": "Scotland",
+   "born": "1998-09-09",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Riv",
+   "name": "Gabriel Riven",
+   "nation": "Australia",
+   "born": "1998-04-08",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Skyline",
+   "name": "Kevin Carvalho",
+   "nation": "Switzerland",
+   "born": "1997-11-13",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Slurpee",
+   "name": "Jake Mitchell",
+   "nation": "Australia",
+   "born": "1998-02-08",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "tehda",
+   "name": "Danny Squibb",
+   "nation": "England",
+   "born": "1998-06-05",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Versite",
+   "name": "Vojtěch Hlaváč",
+   "nation": "Czech Republic",
+   "born": "1998-07-29",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Bække",
+   "name": "Nicolaj Bække",
+   "nation": "Denmark",
+   "born": "1995-10-15",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Clairity",
+   "name": "Claire Reis",
+   "nation": "Portugal",
+   "born": "1995-06-12",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "de Boer",
+   "name": "Albert Vaquero",
+   "nation": "Spain",
+   "born": "1995-12-16",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "ELMP",
+   "name": "Thomas Prekel",
+   "nation": "Germany",
+   "born": "1995-11-18",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "EpicToastie",
+   "name": "Stuart Blair",
+   "nation": "Scotland",
+   "born": "1994-11-29",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "EyeIgnite",
+   "name": "Jordan Stellon",
+   "nation": "England",
+   "born": "1996-04-23",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "FaNaTiz",
+   "name": "Alexandre Bacci",
+   "nation": "France",
+   "born": "1995-01-13",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Flarke",
+   "name": "Jesper Johansson",
+   "nation": "Sweden",
+   "born": "1995-09-22",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Gschwind",
+   "name": "Sean Gschwind",
+   "nation": "United States",
+   "born": "1987-11-06",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Itsulen",
+   "name": "Ricard De Antonio",
+   "nation": "Spain",
+   "born": "1992-05-27",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "KhaelaN",
+   "name": "Alejandro Gil",
+   "nation": "Spain",
+   "born": "1994-11-08",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Killerno7",
+   "name": "Danilo Silletta",
+   "nation": "Italy",
+   "born": "1995-07-05",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Low5ive",
+   "name": "William Copeland",
+   "nation": "United States",
+   "born": "1992-10-03",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Oneill",
+   "name": "Christopher O'Neill",
+   "nation": "Scotland",
+   "born": "1994-06-29",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Paschy90",
+   "name": "Philip Paschmeyer",
+   "nation": "Germany",
+   "born": "1995-07-05",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Reganam",
+   "name": "Tormod Lien",
+   "nation": "Norway",
+   "born": "1994-06-26",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Rye",
+   "nation": "England",
+   "born": "1996-11-29",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Tampouri",
+   "name": "Yoeri Tomson",
+   "nation": "Netherlands",
+   "born": "1996-04-02",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Trinity",
+   "name": "Christopher R.",
+   "nation": "Germany",
+   "born": "1993-03-27",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Vogan",
+   "name": "Jasper van Riet",
+   "nation": "Netherlands",
+   "born": "1995-10-14",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Wonder",
+   "name": "Nicholas Blackerby",
+   "nation": "United States",
+   "born": "1996-08-02",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Zanejackey",
+   "name": "Christopher Jacobs",
+   "nation": "United States",
+   "born": "1995-04-25",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Zoor",
+   "name": "Héctor Llorca",
+   "nation": "Spain",
+   "born": "1993-08-27",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Adzer",
+   "name": "Adam Lawless",
+   "nation": "Ireland",
+   "born": "2002-07-05",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "alaindodger",
+   "name": "Alain Friedman",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "AlecStorm8",
+   "name": "Alec DeSantiago",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Blimp",
+   "name": "Peter Schmidt",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Church",
+   "name": "Nicholas Daley",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "ClassicOldMate",
+   "name": "Jackson Prime",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Critzay",
+   "name": "Elie Harfouche",
+   "nation": "Canada",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Ensy",
+   "name": "Haydon Downes",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Eren",
+   "name": "Aaron Prasser",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "fsool",
+   "name": "Faisal Bader",
+   "nation": "Saudi Arabia",
+   "born": "2001-01-17",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "gorocksgo",
+   "name": "Kevin Craig",
+   "nation": "Canada",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Joey",
+   "name": "Joseph Whaley",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "KAR0TTENP0WER",
+   "name": "Andreas Lenz",
+   "nation": "Germany",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Killerican",
+   "name": "Noah",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Mach",
+   "name": "Kyle Harrison",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Nickymac18",
+   "name": "Nick Macdonald",
+   "nation": "Canada",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Penor",
+   "name": "Ross Novak",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Pleb",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Red",
+   "name": "Dimitri Cappello",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Shawthing",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Sketch",
+   "name": "Josh Barker",
+   "nation": "England",
+   "born": "2002-05-01",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Tmon",
+   "name": "Julian Reyes",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Una",
+   "name": "Mateusz Sołtysiak",
+   "nation": "Poland",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Worst",
+   "name": "Ryan L.",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Cro",
+   "name": "Connor Crozier",
+   "nation": "England",
+   "born": "2000-05-24",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Devon",
+   "name": "Martin Jaroš",
+   "nation": "Czech Republic",
+   "born": "1999-08-11",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Dot",
+   "name": "Simon Cornelius",
+   "nation": "Germany",
+   "born": "2000-02-01",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Esper",
+   "name": "Robert Clements",
+   "nation": "England",
+   "born": "1999-09-28",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "TheCar",
+   "name": "Oscar Saldivar",
+   "nation": "United States",
+   "born": "1999-06-08",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "43",
+   "name": "Michael Menhennet",
+   "nation": "United States",
+   "born": "1998-02-24",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "ChArGiNgDiNgLe",
+   "name": "Andre Schwarte",
+   "nation": "Germany",
+   "born": "1997-01-22",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "D3sired",
+   "name": "Duane Englert",
+   "nation": "Germany",
+   "born": "1998-07-01",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Demoqz",
+   "name": "Alex T.",
+   "nation": "Ireland",
+   "born": "1998-05-01",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Makuhebi",
+   "name": "Maxime Gaschard",
+   "nation": "France",
+   "born": "1997-12-29",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "PlantingCargo85",
+   "name": "Trent W.",
+   "nation": "United States",
+   "born": "1998-03-11",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Akenro",
+   "nation": "Canada",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Andii",
+   "name": "Andreas Sørlie",
+   "nation": "Norway",
+   "born": "2001-06-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Baithoven",
+   "nation": "Germany",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "buzz",
+   "name": "Buzz Krager",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Cooper",
+   "name": "Alexandre Garsia",
+   "nation": "France",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "CS3",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "DaBeastXD",
+   "name": "Kevin Le",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Facha510",
+   "name": "Cesar Vuoto",
+   "nation": "Argentina",
+   "born": "2003-08-20",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "florus",
+   "name": "Russel Andrew",
+   "nation": "England",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "gray",
+   "name": "Grayson Labrador",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Juuksey",
+   "name": "David Smyth",
+   "nation": "Scotland",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "masterio",
+   "name": "Ben Cook",
+   "nation": "England",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "meepS",
+   "name": "David Lynch",
+   "nation": "Scotland",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "MrOmeGa23",
+   "name": "Alejandro Gallego",
+   "nation": "Spain",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "nerd",
+   "name": "Luke De Vuono",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Orbi7",
+   "nation": "Argentina",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Piksel",
+   "name": "Kenneth Kaiser",
+   "nation": "Denmark",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Reggles",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Sadie",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Sinatra",
+   "name": "Matt Leluc",
+   "nation": "United States",
+   "born": "2001-12-02",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Soar.",
+   "name": "Bradley George Shaw",
+   "nation": "England",
+   "born": "2002-10-31",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "sQuillis",
+   "name": "Will Collins",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Tagmata",
+   "name": "Michael Davis",
+   "nation": "England",
+   "born": "2001-02-08",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "xkorez",
+   "name": "Zachary Barnes",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Banjo",
+   "name": "Terje Bekkvang",
+   "nation": "Norway",
+   "born": "1985-03-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Dezu",
+   "name": "Paul Dubois",
+   "nation": "United States",
+   "born": "2000-09-15",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "FenoSiicK",
+   "name": "Rodrigo García",
+   "nation": "Argentina",
+   "born": "1999-12-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Mccluvin",
+   "name": "Martin Read",
+   "nation": "England",
+   "born": "1995-07-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Phocas",
+   "name": "Aleksander Jensen",
+   "nation": "Norway",
+   "born": "1995-08-02",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Painz",
+   "name": "James Paladino",
+   "nation": "Australia",
+   "born": "1997-03-06",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Fyshokid",
+   "name": "Jonathan Taylor",
+   "nation": "Denmark",
+   "born": "1994-01-21",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Seniaz",
+   "name": "Joshua Saines",
+   "nation": "Australia",
+   "born": "1991-07-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "KingRichard 2004",
+   "name": "Richard Hein",
+   "nation": "South Africa",
+   "born": "2004-01-03",
+   "role": "player",
+   "status": "inactive",
+   "tier": 2
+  },
+  {
+   "handle": "BKQSS",
+   "name": "Bader",
+   "nation": "Saudi Arabia",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Broc",
+   "name": "Brock H.",
+   "nation": "United States",
+   "born": "2003-01-10",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "ren",
+   "name": "Jacob Carr",
+   "nation": "United States",
+   "born": "2005-08-10",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "Sweeper",
+   "name": "Jesse Smith",
+   "nation": "Australia",
+   "born": "2003-10-30",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "triton.",
+   "name": "Zakariya Gavrilenko",
+   "nation": "England",
+   "born": "2005-03-29",
+   "role": "player",
+   "status": "retired",
+   "tier": 2
+  },
+  {
+   "handle": "AdreN",
+   "name": "Muhd Asyraaf",
+   "nation": "Singapore",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Ashllxyy",
+   "name": "Ashley Edwards",
+   "nation": "England",
+   "born": "2006-02-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Benniiz",
+   "name": "Ben Gray",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "boy974s",
+   "name": "Hassan Techer",
+   "nation": "Réunion",
+   "born": "2001-11-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Brisky",
+   "name": "Jaored Barreto",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Butters",
+   "name": "Sam Butters",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "cal",
+   "name": "Calum Jarvis",
+   "nation": "England",
+   "born": "2002-06-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Cheeky",
+   "name": "Marcel Dziurzik",
+   "nation": "Germany",
+   "born": "2002-08-19",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Cluney",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "CP",
+   "name": "Connor Molden",
+   "nation": "New Zealand",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Cre",
+   "name": "Jordan Dunn",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Curt",
+   "name": "Curtis Bouwman",
+   "nation": "Canada",
+   "born": "2001-07-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Dacks",
+   "name": "Lachlan D.",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Dequavis",
+   "name": "Aaron Redhead",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Dootsi",
+   "name": "Cody",
+   "nation": "Australia",
+   "born": "2002-02-16",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Duke William",
+   "name": "William Annett",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "eaze",
+   "name": "Nick Ronson",
+   "nation": "England",
+   "born": "2003-11-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Envoy",
+   "name": "Matthew Crowley",
+   "nation": "England",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Fahad",
+   "name": "Fahad Ali",
+   "nation": "Saudi Arabia",
+   "born": "2005-06-04",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Fant",
+   "name": "Dion C.",
+   "nation": "New Zealand",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Firas",
+   "name": "Firas Al-Shehri",
+   "nation": "Saudi Arabia",
+   "born": "2003-05-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Gyzow",
+   "name": "Gijs Verhulst",
+   "nation": "Netherlands",
+   "born": "2001-06-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Hazor",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Husky.",
+   "name": "Benjamin Windau",
+   "nation": "Germany",
+   "born": "2001-10-28",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Icy",
+   "name": "Omar Ali",
+   "nation": "Finland",
+   "born": "2005-05-16",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Jack",
+   "name": "Jack W.",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Jkow",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "JRodz",
+   "name": "Josh Ridout",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "JTW",
+   "name": "Jordyn Wareing",
+   "nation": "South Africa",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "kadenyy",
+   "name": "Kaden Young",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Kef",
+   "name": "Cade Chagollan",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Kluey",
+   "name": "Lucy Witters",
+   "nation": "Netherlands",
+   "born": "2003-01-24",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Korski",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Lahire18",
+   "nation": "Japan",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "M3L0DY",
+   "name": "Jakarit Thongsook",
+   "nation": "Thailand",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Mario.",
+   "name": "Mario Martin Garcia",
+   "nation": "Spain",
+   "born": "2003-02-19",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Naoinko",
+   "nation": "Japan",
+   "born": "2005-11-16",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Pablobar",
+   "name": "Dennis Bojesen",
+   "nation": "Norway",
+   "born": "2005-12-30",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "potechi",
+   "nation": "Japan",
+   "born": "2003-10-17",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "rey",
+   "nation": "Japan",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Rqxsia",
+   "nation": "Japan",
+   "born": "2004-02-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Ryzow",
+   "nation": "Japan",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "saucy",
+   "name": "Alexander N.",
+   "nation": "United States",
+   "born": "2003-08-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "SiAT",
+   "nation": "Saudi Arabia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Skux",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Slush!",
+   "name": "Valentin R.",
+   "nation": "France",
+   "born": "2004-04-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Sniperdufus",
+   "name": "Aryan Lal",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "SoundsGuud",
+   "name": "Aimane Jrada",
+   "nation": "Italy",
+   "born": "2002-09-14",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Suto",
+   "name": "Daniel Shen",
+   "nation": "New Zealand",
+   "born": "2003-07-11",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "taingerz",
+   "name": "Tyler Taing",
+   "nation": "Australia",
+   "born": "2001-02-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Teejway",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "tetu",
+   "name": "Tetsuro Otsu",
+   "nation": "Japan",
+   "born": "2001-09-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "TRG",
+   "name": "Torge Hoops",
+   "nation": "Germany",
+   "born": "2004-05-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "uneasy",
+   "name": "Francesco Ragazzini",
+   "nation": "Italy",
+   "born": "2006-09-22",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Widow",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "womped",
+   "name": "Joel Edwards",
+   "nation": "England",
+   "born": "2002-09-27",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Zéleo",
+   "name": "Léo Guazzaroni",
+   "nation": "France",
+   "born": "2002-02-21",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "zol.",
+   "name": "Andrew Scanlan",
+   "nation": "Ireland",
+   "born": "2002-11-16",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Alem",
+   "name": "Tatsuya Asaba",
+   "nation": "Japan",
+   "born": "2000-03-10",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Fluqz",
+   "name": "William E.",
+   "nation": "Australia",
+   "born": "1999-03-03",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Labyrinth",
+   "name": "Osman Ali",
+   "nation": "Finland",
+   "born": "2000-04-03",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "lecraM!",
+   "name": "Marcel Schilperoort",
+   "nation": "Netherlands",
+   "born": "2000-11-14",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "RainBxy",
+   "name": "Ben Rainford",
+   "nation": "Australia",
+   "born": "2000-02-24",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Haru",
+   "nation": "Japan",
+   "born": "1998-08-21",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "iRivelA",
+   "name": "Timon Stephan Kölbli",
+   "nation": "Switzerland",
+   "born": "1998-08-31",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Lenrid",
+   "name": "Gaëtan Nouaillac",
+   "nation": "France",
+   "born": "1998-01-20",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "pimay.",
+   "name": "Pim Hoomans",
+   "nation": "Netherlands",
+   "born": "1998-01-20",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "Arinko",
+   "nation": "Japan",
+   "born": "2005-01-25",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "aygius",
+   "nation": "United States",
+   "born": "2001-11-25",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "aZapatos",
+   "name": "Alexander Franco",
+   "nation": "Mexico",
+   "born": "2006-06-22",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Azara",
+   "nation": "Germany",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Beeyu",
+   "name": "Siddharth Ramanathan",
+   "nation": "United States",
+   "born": "2005-02-24",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Bread",
+   "name": "Scott Jeffery",
+   "nation": "South Africa",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Brinka",
+   "name": "Thom Brinkhof",
+   "nation": "Netherlands",
+   "born": "2002-03-14",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Broken",
+   "name": "William Dufour",
+   "nation": "Canada",
+   "born": "2003-09-25",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Bullet",
+   "name": "Jense Flies",
+   "nation": "Belgium",
+   "born": "2005-09-04",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Canom",
+   "name": "Victor Matheus de Assis",
+   "nation": "Brazil",
+   "born": "2005-12-03",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "cybcybcybcyb",
+   "name": "Andrew Van Dooren",
+   "nation": "Belgium",
+   "born": "2002-05-15",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "darklight",
+   "name": "Haidyn Milbee",
+   "nation": "United States",
+   "born": "2006-03-04",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "dreaz",
+   "name": "Andres Jordan",
+   "nation": "United States",
+   "born": "2006-03-09",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Dying",
+   "name": "Juan Manuel Valero Ferrera",
+   "nation": "Spain",
+   "born": "2006-04-20",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "esk.",
+   "nation": "Netherlands",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "FERGM.",
+   "name": "Fernando Gil",
+   "nation": "Spain",
+   "born": "2004-12-03",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Flux",
+   "name": "Alec Khouri",
+   "nation": "Australia",
+   "born": "2002-10-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Foxy",
+   "name": "Owain Lamb",
+   "nation": "Wales",
+   "born": "2003-11-20",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Friizy",
+   "name": "Angan Das",
+   "nation": "India",
+   "born": "2005-09-23",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Gekk",
+   "name": "Wouter Vrakking",
+   "nation": "Netherlands",
+   "born": "2003-02-17",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Godlayy",
+   "name": "Chris C.",
+   "nation": "Canada",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Gomb",
+   "name": "Karl Gamblin",
+   "nation": "England",
+   "born": "2005-04-30",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "hesi",
+   "name": "Elijah James",
+   "nation": "United States",
+   "born": "2002-12-24",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "hibbs",
+   "name": "Joseph Jamie Hibbert",
+   "nation": "England",
+   "born": "2003-07-01",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Jushu",
+   "name": "Mohamed Al Harmoodi",
+   "nation": "United Arab Emirates",
+   "born": "2004-07-13",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "kamal",
+   "name": "Kamal Alhariri",
+   "nation": "Canada",
+   "born": "2002-05-07",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Kirikou!",
+   "name": "Ruben D.",
+   "nation": "Portugal",
+   "born": "2004-02-14",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Kuma",
+   "name": "Xavier Tresidder",
+   "nation": "Australia",
+   "born": "2003-05-15",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Kunoku",
+   "name": "Andrew McHaty",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "LED",
+   "name": "Rasmus Lundell",
+   "nation": "Sweden",
+   "born": "2001-05-23",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Localbananah",
+   "name": "Sean van den Broek",
+   "nation": "Netherlands",
+   "born": "2002-11-12",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "nexuhty",
+   "name": "Zach McClintock",
+   "nation": "United States",
+   "born": "2003-03-28",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "peaky.",
+   "name": "Ilyas Janssens",
+   "nation": "Belgium",
+   "born": "2003-03-30",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "PwrShot",
+   "name": "Christian Bontjer",
+   "nation": "Germany",
+   "born": "2003-09-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Redi",
+   "name": "Eduardo",
+   "nation": "Brazil",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Reeyko",
+   "name": "Hugo D.",
+   "nation": "France",
+   "born": "2003-03-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Reina",
+   "name": "Erina Peperzak",
+   "nation": "Netherlands",
+   "born": "2003-06-07",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Rez",
+   "name": "Faisal Al-Baqami",
+   "nation": "Saudi Arabia",
+   "born": "2005-05-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "San",
+   "name": "Santiago Hernandez",
+   "nation": "Colombia",
+   "born": "2003-04-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Shaka",
+   "name": "Caden Jacobsen",
+   "nation": "United States",
+   "born": "2004-06-22",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Slumpii",
+   "name": "Evie Leonard",
+   "nation": "England",
+   "born": "2001-04-20",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Sonic",
+   "name": "Dylan Rittano",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "takara.",
+   "name": "Maisie Stanley",
+   "nation": "England",
+   "born": "2002-03-14",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Thugga",
+   "name": "Oliver Kihl Andersson",
+   "nation": "Sweden",
+   "born": "2001-12-16",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Titanium",
+   "name": "Zachary Saporito",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "totothdt",
+   "name": "Torben Hildebrandt",
+   "nation": "Germany",
+   "born": "2002-02-13",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "ZeNeDaR",
+   "name": "Bálint Balassa",
+   "nation": "Hungary",
+   "born": "2001-11-04",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Meta",
+   "name": "Philipp Lange",
+   "nation": "Germany",
+   "born": "2000-02-07",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "pryyme",
+   "name": "Pierre Binet",
+   "nation": "France",
+   "born": "2000-04-10",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Seebrify",
+   "name": "Karl Rydell",
+   "nation": "Sweden",
+   "born": "1996-05-05",
+   "role": "player",
+   "status": "inactive",
+   "tier": 3
+  },
+  {
+   "handle": "sunonrun2010",
+   "name": "Krish Gera",
+   "nation": "India",
+   "born": "2000-04-09",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "SYRIIX",
+   "name": "Benjamin Roger",
+   "nation": "Réunion",
+   "born": "2000-11-09",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Onko",
+   "name": "Rick Schunselaar",
+   "nation": "Netherlands",
+   "born": "1997-09-17",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "sigms",
+   "name": "Isaac Cooper",
+   "nation": "United States",
+   "born": "1998-09-11",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "Domi",
+   "name": "Dominik Tadic",
+   "nation": "Croatia",
+   "born": "2010-08-23",
+   "role": "player",
+   "status": "retired",
+   "tier": 3
+  },
+  {
+   "handle": "an_average_stem",
+   "nation": "New Zealand",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "AntiVenomm",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Apostyy",
+   "name": "Jordan",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "assault",
+   "nation": "Japan",
+   "born": "2001-06-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Aza",
+   "name": "Aaron Smith",
+   "nation": "Australia",
+   "born": "2003-04-08",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Azora",
+   "name": "Brock Peters",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "BC",
+   "name": "Bryce Rogers",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "big.",
+   "name": "Ollie Went",
+   "nation": "England",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "boomer",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Commutator",
+   "name": "Shantanu Modak",
+   "nation": "Singapore",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "ConfusioN",
+   "name": "Drew Boyd",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Cruzey",
+   "name": "Jaimy K.",
+   "nation": "Netherlands",
+   "born": "2003-03-21",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Devs",
+   "name": "Devin Altic",
+   "nation": "United States",
+   "born": "2005-03-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Dibble",
+   "name": "Marcus Dibble",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Dimo",
+   "name": "John D.",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Diz",
+   "name": "Blain Casey",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "DK",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "EclatMaccers",
+   "name": "Ethan Hodge",
+   "nation": "England",
+   "born": "2002-04-07",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "edurph",
+   "name": "Eetu Urpo",
+   "nation": "Finland",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Esperia",
+   "name": "Audrey Kent",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "ESS",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Force",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Fsan",
+   "nation": "Japan",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Gravyy",
+   "name": "Jai Anastasio",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Hungry",
+   "name": "Carlo Parada",
+   "nation": "United States",
+   "born": "2004-12-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Icekingbob",
+   "name": "Jack Walker",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Janmebows",
+   "name": "Andrew Martin",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Jato",
+   "name": "João Francisco",
+   "nation": "Brazil",
+   "born": "2001-08-30",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Johann",
+   "name": "Johann de Wet",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "jojocats",
+   "name": "Jonathan Rickel",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Joshoc",
+   "name": "Josh Wight",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "JW",
+   "name": "Josh Watson",
+   "nation": "South Africa",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Kiruso",
+   "name": "Luis Yanez",
+   "nation": "United States",
+   "born": "2003-06-19",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "klxn",
+   "name": "Kern Kline",
+   "nation": "United States",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Kozen",
+   "name": "Théo Giovacchini",
+   "nation": "France",
+   "born": "2002-02-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "li0n_za",
+   "name": "Leon Havenga",
+   "nation": "South Africa",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "maakaan",
+   "nation": "Japan",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Mabu",
+   "name": "Mish Abubakar",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Mattiic",
+   "name": "Matt Szawerna",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Mature",
+   "nation": "Brazil",
+   "born": "2005-05-05",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "mill",
+   "name": "Brian Y.",
+   "nation": "Canada",
+   "born": "2003-09-13",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Mistryl",
+   "name": "Lachlan Burndred",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Mtpromises",
+   "name": "Cameron Thomas",
+   "nation": "South Africa",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Neel",
+   "name": "Shivneel",
+   "nation": "Australia",
+   "born": "2002-02-06",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "NK",
+   "name": "Nikolas K.",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Octal",
+   "name": "Colin",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Plip",
+   "name": "Brandon Allen",
+   "nation": "Canada",
+   "born": "2002-08-19",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Plots",
+   "name": "Andrew Leroy",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "pnda.",
+   "name": "Lenny Techer",
+   "nation": "Réunion",
+   "born": "2004-12-30",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "PwnFlakes",
+   "name": "Dwayne Van Der Merwe",
+   "nation": "South Africa",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Queen Scotts II",
+   "name": "Harry Burns",
+   "nation": "England",
+   "born": "2001-06-18",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Ryan bby",
+   "name": "Ryan Winter",
+   "nation": "Scotland",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Silver",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Skorpio",
+   "name": "Tristan",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "SlenderMoss",
+   "name": "Liem Tran",
+   "nation": "Netherlands",
+   "born": "2003-12-07",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Star",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Synical",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Tiempo",
+   "nation": "Australia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Twty",
+   "nation": "Saudi Arabia",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Utsuho_Rin",
+   "name": "Rin Utsuho",
+   "nation": "Japan",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "WORRY",
+   "name": "Rakan Alotaibi",
+   "nation": "Saudi Arabia",
+   "born": "2003-08-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "yoyopanZ",
+   "nation": "Japan",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Blueze",
+   "name": "Colton Pointz",
+   "nation": "United States",
+   "born": "1999-10-31",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Duis",
+   "name": "Sam Duis",
+   "nation": "United States",
+   "born": "1999-09-14",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Hakeem",
+   "name": "Hakeem Vohra",
+   "nation": "England",
+   "born": "1999-12-25",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "JBrad",
+   "name": "Jake Bradley",
+   "nation": "Australia",
+   "born": "1999-05-21",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Retra",
+   "nation": "Japan",
+   "born": "2000-07-27",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Stolly",
+   "name": "Sander Stolwijk",
+   "nation": "Netherlands",
+   "born": "2000-11-15",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Aimz",
+   "name": "Aiman Nissan",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Astra",
+   "name": "Liam Beaudin",
+   "nation": "Canada",
+   "born": "2002-10-20",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Baked Potato",
+   "name": "Hamish Holden",
+   "nation": "Australia",
+   "born": "2001-03-07",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "chez",
+   "name": "Ben Nylund",
+   "nation": "United States",
+   "born": "2002-05-29",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Ertunc",
+   "nation": "England",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Fitz",
+   "name": "Evan Fitzgerald",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "GingerNinjaDT9",
+   "name": "Harry Cook",
+   "nation": "England",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Glocka",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "instinqt",
+   "name": "Kyle Ady",
+   "nation": "United States",
+   "born": "2001-08-27",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "K1d5",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Kearnsy",
+   "name": "Connor",
+   "nation": "Australia",
+   "born": "2002-03-05",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Krass",
+   "name": "Humberto Romero",
+   "nation": "Argentina",
+   "born": "2004-03-28",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Lemsky",
+   "name": "Jesse Sarrazin",
+   "nation": "Canada",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Migs",
+   "name": "Jack Migliano",
+   "nation": "United States",
+   "born": "2003-09-23",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "riddles",
+   "name": "Jake R.",
+   "nation": "England",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "ryful",
+   "name": "Kyle Nipsalla",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Samich",
+   "name": "Sam Smithwick",
+   "nation": "England",
+   "born": "2002-12-17",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Spooks",
+   "name": "Dylano Doek",
+   "nation": "Netherlands",
+   "born": "2001-08-22",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Sr.Foreverplays",
+   "nation": "Brazil",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Styles",
+   "name": "Tre Kirkpatrick",
+   "nation": "Australia",
+   "born": "2001-06-21",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Yim",
+   "name": "Jackson Collins",
+   "nation": "Australia",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Zector",
+   "nation": "United States",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Dodge",
+   "name": "Shawn M.",
+   "nation": "Australia",
+   "born": "1996-06-12",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "ma2ris",
+   "nation": "Japan",
+   "born": "1993-09-09",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "mikan",
+   "name": "Shun Yokota",
+   "nation": "Japan",
+   "born": "2000-12-04",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "shuka",
+   "nation": "Japan",
+   "born": "1996-08-27",
+   "role": "player",
+   "status": "inactive",
+   "tier": 4
+  },
+  {
+   "handle": "Smushball",
+   "name": "Rafael Styrmir Halldórsson",
+   "nation": "Iceland",
+   "born": "1999-01-06",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "EthanPlusPlus",
+   "nation": "United States",
+   "born": "1998-07-07",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "RamS",
+   "name": "Reece Mullins",
+   "nation": "England",
+   "born": "1996-09-29",
+   "role": "player",
+   "status": "retired",
+   "tier": 4
+  },
+  {
+   "handle": "Aarxn",
+   "name": "Aaron Burki",
+   "nation": "Netherlands",
+   "born": "2007-05-09",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "sponsobobas",
+   "name": "Marko Appelcryn",
+   "nation": "South Africa",
+   "born": "2006-11-15",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Alpha54",
+   "name": "Yanis Champenois",
+   "nation": "France",
+   "born": "2003-06-27",
+   "role": "player",
+   "status": "active",
+   "tier": 1
+  },
+  {
+   "handle": "0ver Zer0",
+   "name": "Ted Keil",
+   "nation": "United States",
+   "born": "1996-09-02",
+   "role": "player",
+   "status": "active",
+   "tier": 1
+  },
+  {
+   "handle": "Asphyx",
+   "name": "Anshul Atreya",
+   "nation": "India",
+   "born": "2003-06-20",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "caiotg1",
+   "name": "Caio Vinicius Testi da Silva",
+   "nation": "Brazil",
+   "born": "2001-05-20",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Claw-Z",
+   "name": "Nishant Modak",
+   "nation": "Singapore",
+   "born": "2003-07-15",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "D3Funct",
+   "name": "Ruben Luiz",
+   "nation": "South Africa",
+   "born": "2002-08-06",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Hargun",
+   "name": "Hargun Singh",
+   "nation": "India",
+   "born": "2003-02-20",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "JarelNaden",
+   "name": "Naden Jarel",
+   "nation": "Singapore",
+   "born": "2002-07-13",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Jordan",
+   "name": "Daniel Bholla",
+   "nation": "Canada",
+   "born": "2002-07-29",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Leoro",
+   "name": "Pablo León Briones",
+   "nation": "Spain",
+   "born": "2002-06-26",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Mazo",
+   "name": "Massimo Cestellos Pérez",
+   "nation": "Mexico",
+   "born": "2003-04-09",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Mile",
+   "name": "David Moreau",
+   "nation": "United States",
+   "born": "2001-11-21",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Msh",
+   "name": "Meshary Abdulaziz Alsharif",
+   "nation": "Saudi Arabia",
+   "born": "2002-10-27",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Nuke",
+   "name": "Luke Fowkes",
+   "nation": "South Africa",
+   "born": "2003-07-03",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Silas",
+   "name": "Alejandro Ojeda Tarín",
+   "nation": "Spain",
+   "born": "2001-05-07",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Trent",
+   "name": "Trenton Bradybaugh",
+   "nation": "United States",
+   "born": "2003-01-04",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "virtuoso",
+   "name": "Nelson Lasko",
+   "nation": "Ireland",
+   "born": "2003-08-21",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "VKSailen",
+   "name": "Diego Isla Serrano",
+   "nation": "Spain",
+   "born": "2003-06-07",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "eNtiTy",
+   "name": "Zander Langley",
+   "nation": "South Africa",
+   "born": "2000-08-21",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "FlamE",
+   "name": "Jack Pearton",
+   "nation": "England",
+   "born": "1999-09-27",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Gonk",
+   "name": "Alonso Rubio",
+   "nation": "Chile",
+   "born": "2000-07-26",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Noxes",
+   "name": "Aaron Cadiz",
+   "nation": "Puerto Rico",
+   "born": "2000-05-08",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "YoPeGo",
+   "name": "Joshua van der Merwe",
+   "nation": "South Africa",
+   "born": "1999-05-27",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "Yukeo",
+   "name": "Maurice Weihs",
+   "nation": "Austria",
+   "born": "2000-01-26",
+   "role": "player",
+   "status": "active",
+   "tier": 2
+  },
+  {
+   "handle": "~Danii",
+   "name": "Dani Bekker",
+   "nation": "Netherlands",
+   "born": "2003-02-28",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "acqua",
+   "name": "Luca Seigneur",
+   "nation": "France",
+   "born": "2003-08-21",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "arafar",
+   "name": "André Reis",
+   "nation": "Portugal",
+   "born": "2002-10-23",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Ayamii",
+   "name": "Manuel Mickisch",
+   "nation": "Germany",
+   "born": "2001-11-19",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "ayLucky",
+   "name": "Juan Pablo Pallares Rojo",
+   "nation": "Mexico",
+   "born": "2002-04-29",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Azorias",
+   "name": "Abdulaziz Abdullah Alanzi",
+   "nation": "Saudi Arabia",
+   "born": "2001-05-27",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Azza",
+   "name": "Arkadiusz Różyczka",
+   "nation": "Poland",
+   "born": "2002-09-23",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Bertoh",
+   "name": "Brett Stevens",
+   "nation": "United States",
+   "born": "2002-09-13",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "BJayB",
+   "name": "Brad Ball",
+   "nation": "England",
+   "born": "2003-05-22",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "bmendes",
+   "name": "Bernardo Mendes",
+   "nation": "Brazil",
+   "born": "2002-02-19",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Bonz",
+   "name": "Alex B.",
+   "nation": "United States",
+   "born": "2001-05-11",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Brandon",
+   "name": "Brandon Klehm",
+   "nation": "United States",
+   "born": "2003-02-11",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Brazy",
+   "name": "Brayden Jonason",
+   "nation": "United States",
+   "born": "2002-05-24",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Brendan",
+   "name": "Brendan Incardona",
+   "nation": "United States",
+   "born": "2003-04-08",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "breyyn",
+   "name": "Marco Bouvier",
+   "nation": "France",
+   "born": "2003-08-13",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Buddy",
+   "name": "Alexander Che",
+   "nation": "United States",
+   "born": "2002-05-26",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Bumpin",
+   "name": "Tanner Beistel",
+   "nation": "United States",
+   "born": "2001-01-19",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Cauli",
+   "name": "Luke S.",
+   "nation": "United States",
+   "born": "2001-08-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Chopper",
+   "name": "Franco Damiani Iturralde",
+   "nation": "Argentina",
+   "born": "2003-07-28",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Classic'",
+   "name": "Marco Dorantani",
+   "nation": "Switzerland",
+   "born": "2001-05-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "clean.",
+   "name": "Euan Chalmers",
+   "nation": "Scotland",
+   "born": "2001-12-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "daffy",
+   "name": "Matthew Van Epps",
+   "nation": "United States",
+   "born": "2002-03-12",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Darou",
+   "name": "Jonas Ayala",
+   "nation": "Mexico",
+   "born": "2002-05-23",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "DeluxeWiz",
+   "name": "Manesh Gandhi",
+   "nation": "India",
+   "born": "2003-07-31",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Dino",
+   "name": "Zachary Moffatt",
+   "nation": "United States",
+   "born": "2003-01-29",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Dripinho",
+   "name": "Trey Batson",
+   "nation": "United States",
+   "born": "2003-05-14",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Eckhard",
+   "name": "Florian Kunert",
+   "nation": "Germany",
+   "born": "2001-05-17",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Eclispe",
+   "name": "Romain Martinez",
+   "nation": "France",
+   "born": "2002-04-13",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "eizo",
+   "name": "Mohammed Naif",
+   "nation": "Saudi Arabia",
+   "born": "2001-10-13",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "electro",
+   "name": "Lucas Carricondo dos Santos",
+   "nation": "Brazil",
+   "born": "2002-03-25",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "ElOmarMaton",
+   "name": "Omar Alba",
+   "nation": "United States",
+   "born": "2002-09-15",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Enforcer",
+   "name": "Alexander Guard",
+   "nation": "United States",
+   "born": "2002-06-24",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Enlid",
+   "name": "Sondre Enlid",
+   "nation": "Norway",
+   "born": "2001-10-14",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Fefe",
+   "name": "Fernando Huizar",
+   "nation": "United States",
+   "born": "2002-08-15",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Flexxy.",
+   "name": "John Weiser",
+   "nation": "Germany",
+   "born": "2002-01-04",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Fortymula7",
+   "name": "Md Fardin Nahid",
+   "nation": "Singapore",
+   "born": "2003-06-10",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Freveo",
+   "name": "Elias Höng",
+   "nation": "Germany",
+   "born": "2002-11-05",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "fusion",
+   "name": "Tyler Bellavance",
+   "nation": "Canada",
+   "born": "2002-05-15",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Fusion77",
+   "name": "Pedro Alexandre Almeida Pinheiro",
+   "nation": "Portugal",
+   "born": "2003-06-19",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Gon",
+   "name": "Handy Setiawan",
+   "nation": "Indonesia",
+   "born": "2001-04-16",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "grills",
+   "name": "William Nadeau",
+   "nation": "Canada",
+   "born": "2002-09-19",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "hockE",
+   "name": "Stephen Hoelbinger",
+   "nation": "United States",
+   "born": "2003-07-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Homie",
+   "name": "Ethan Connors",
+   "nation": "Australia",
+   "born": "2002-08-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Inferno",
+   "name": "Jørgen Klaastad",
+   "nation": "Norway",
+   "born": "2003-08-05",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "iryzer",
+   "name": "Mehdi Kheloui",
+   "nation": "France",
+   "born": "2002-03-30",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Jbot",
+   "name": "Jason Stentz",
+   "nation": "United States",
+   "born": "2001-08-01",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Jerome in da bath",
+   "nation": "South Africa",
+   "born": "2002-05-27",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "JG",
+   "name": "João Guilherme",
+   "nation": "Brazil",
+   "born": "2003-06-24",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "JPow",
+   "name": "Jacob Powell",
+   "nation": "United States",
+   "born": "2002-05-17",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "jujuju",
+   "name": "Julien Bessard",
+   "nation": "Switzerland",
+   "born": "2002-09-16",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "JusTZoly",
+   "name": "Zoltán Tóth",
+   "nation": "Hungary",
+   "born": "2001-04-10",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "kayex",
+   "name": "Andrew Claudio",
+   "nation": "United States",
+   "born": "2002-03-18",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "kekkoz",
+   "name": "Francesco Romito",
+   "nation": "Italy",
+   "born": "2001-10-20",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Killero",
+   "name": "Lázaro Jesús Díaz Hernández",
+   "nation": "Spain",
+   "born": "2002-09-13",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "kirii",
+   "name": "Dillen Johnson",
+   "nation": "United States",
+   "born": "2002-07-30",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Knauff",
+   "name": "Evan B.",
+   "nation": "France",
+   "born": "2003-07-07",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Le Duck",
+   "name": "Maclean Rees",
+   "nation": "Australia",
+   "born": "2001-04-20",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Lerky",
+   "name": "Lukas Vlachoulis",
+   "nation": "Australia",
+   "born": "2003-07-15",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "LGGS.",
+   "name": "Ahmed Al-Zahrani",
+   "nation": "Saudi Arabia",
+   "born": "2001-09-15",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Lubby",
+   "name": "Julien Hardy",
+   "nation": "Canada",
+   "born": "2001-03-30",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Luxxor",
+   "name": "Mario Perea",
+   "nation": "Spain",
+   "born": "2001-07-16",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Madssssss.",
+   "name": "Mads Lindholm Sørensen",
+   "nation": "Denmark",
+   "born": "2003-01-30",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Magiiiks",
+   "name": "Joel López Felix",
+   "nation": "Spain",
+   "born": "2002-12-04",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Magma",
+   "name": "Axel Soulard",
+   "nation": "France",
+   "born": "2003-08-26",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Mercy",
+   "name": "Josh Norman",
+   "nation": "England",
+   "born": "2001-11-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Michi",
+   "name": "Nicolas Michikoviski",
+   "nation": "Brazil",
+   "born": "2002-11-14",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Mingo",
+   "name": "Óscar Mínguez Gil",
+   "nation": "Spain",
+   "born": "2002-07-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Mittaen",
+   "name": "Mitchell Driessen",
+   "nation": "Netherlands",
+   "born": "2001-08-19",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Nasser",
+   "name": "Nasser Khalid Alhajri",
+   "nation": "Saudi Arabia",
+   "born": "2003-03-17",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "NathanDPlays",
+   "name": "Nathan Dearden",
+   "nation": "Australia",
+   "born": "2002-03-01",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "niseron",
+   "name": "Patrick Gostkowski",
+   "nation": "Poland",
+   "born": "2002-10-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "NytroDryft",
+   "name": "Ben Christianson",
+   "nation": "United States",
+   "born": "2002-05-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Ozmo",
+   "name": "Obed Loeza",
+   "nation": "Mexico",
+   "born": "2002-10-08",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Pedrinho",
+   "name": "Pedro Henrique",
+   "nation": "Brazil",
+   "born": "2003-04-28",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Pirates",
+   "name": "Carter Tschumper",
+   "nation": "United States",
+   "born": "2002-05-18",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "rahmyn",
+   "name": "Raman Deol",
+   "nation": "Canada",
+   "born": "2001-01-12",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Razorbeast",
+   "name": "Felipe Victal",
+   "nation": "Brazil",
+   "born": "2003-06-10",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "rizle",
+   "name": "Ryan Kemp",
+   "nation": "England",
+   "born": "2002-04-09",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "rizon",
+   "name": "Dylan Young",
+   "nation": "England",
+   "born": "2002-08-15",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "S1kies",
+   "name": "Nawaf Alqahtani",
+   "nation": "Saudi Arabia",
+   "born": "2002-06-19",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Sajmoon",
+   "name": "Simon Linderoth",
+   "nation": "Sweden",
+   "born": "2002-02-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Santana",
+   "name": "Jorge Eduardo Santana Hernández",
+   "nation": "Mexico",
+   "born": "2002-09-27",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Sh1n",
+   "name": "Måns Pettersson",
+   "nation": "Sweden",
+   "born": "2001-12-12",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "skiboy183",
+   "name": "Nolin Szafranski",
+   "nation": "United States",
+   "born": "2003-08-18",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "SKR",
+   "name": "Saketh Raj",
+   "nation": "India",
+   "born": "2001-08-06",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "SleWeyy",
+   "name": "Dylan Comtesse",
+   "nation": "France",
+   "born": "2003-01-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Smoog",
+   "nation": "United States",
+   "born": "2003-07-26",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "SnoaF",
+   "name": "Yosvani Macia Drolet",
+   "nation": "Canada",
+   "born": "2001-07-14",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Sonicxito",
+   "name": "Daniel Martin",
+   "nation": "Spain",
+   "born": "2003-04-09",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "spoods",
+   "name": "Benjamin Talbot",
+   "nation": "Canada",
+   "born": "2001-04-30",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Spyder",
+   "name": "Dylan Jerome",
+   "nation": "United States",
+   "born": "2003-02-25",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Sqy",
+   "name": "Khalid Alsaadi",
+   "nation": "Saudi Arabia",
+   "born": "2003-09-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Sting",
+   "name": "Josh Fox",
+   "nation": "England",
+   "born": "2002-06-24",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Stokelyy",
+   "name": "Paulie Santoro",
+   "nation": "United States",
+   "born": "2002-11-14",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Sway",
+   "name": "Luke Buffington",
+   "nation": "United States",
+   "born": "2001-09-14",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Swift",
+   "name": "Alfie Burton",
+   "nation": "England",
+   "born": "2003-06-12",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "SyCho",
+   "name": "Kevin Marvello Bachtiar",
+   "nation": "Indonesia",
+   "born": "2002-03-13",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Syfohn",
+   "name": "Ross McGrory",
+   "nation": "South Africa",
+   "born": "2002-12-04",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Taroco",
+   "name": "Alexandre Reis Pedrogam",
+   "nation": "Canada",
+   "born": "2003-02-22",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "temma",
+   "name": "Tatsuro Noda",
+   "nation": "Japan",
+   "born": "2001-10-01",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Titoh",
+   "name": "Calder Pagee",
+   "nation": "Canada",
+   "born": "2001-03-01",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Tobee",
+   "name": "Toby Aitken",
+   "nation": "Australia",
+   "born": "2003-06-07",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "tone",
+   "name": "Antonio Riozzi",
+   "nation": "United States",
+   "born": "2001-05-11",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Turinturo",
+   "name": "Leonardo Wilson",
+   "nation": "United States",
+   "born": "2003-04-08",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "ulrik",
+   "name": "Nelson Ferreira",
+   "nation": "France",
+   "born": "2001-11-21",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Venso63",
+   "name": "Michael Lider",
+   "nation": "Germany",
+   "born": "2003-07-15",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Vivid",
+   "name": "Alex Kosdrosky",
+   "nation": "United States",
+   "born": "2001-06-26",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "VorTex",
+   "name": "Samer Mazen",
+   "nation": "Saudi Arabia",
+   "born": "2002-02-17",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "xanykami",
+   "name": "Victor G.",
+   "nation": "France",
+   "born": "2001-04-04",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "xDangerousPlayer",
+   "name": "Ayoub",
+   "nation": "Saudi Arabia",
+   "born": "2002-09-11",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "antzu",
+   "name": "Anthony Roth-Giacinto",
+   "nation": "United States",
+   "born": "2000-01-18",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Arcko",
+   "name": "Jonas Baggiolini",
+   "nation": "Switzerland",
+   "born": "2000-11-15",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Avenger",
+   "name": "Ghini Sy",
+   "nation": "Canada",
+   "born": "1999-10-06",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Awdaz",
+   "name": "Arthur Willian D. Augusto",
+   "nation": "Brazil",
+   "born": "1999-12-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Bilbo",
+   "name": "Bram Vanoverbeke",
+   "nation": "Belgium",
+   "born": "1999-07-19",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Calzafy",
+   "name": "Calum Mathieson",
+   "nation": "Scotland",
+   "born": "2000-09-26",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Cyrexal",
+   "nation": "Australia",
+   "born": "2000-02-17",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "DisLike",
+   "name": "Ezequiel Leyes",
+   "nation": "Argentina",
+   "born": "2000-09-18",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "extendo",
+   "name": "Aurel Jashari",
+   "nation": "Finland",
+   "born": "2000-11-07",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "furane",
+   "name": "Spencer Taub",
+   "nation": "United States",
+   "born": "1999-06-04",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Groke",
+   "name": "Josiah Harris",
+   "nation": "Australia",
+   "born": "2000-06-30",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Kaiju",
+   "name": "Jaylen Robinson",
+   "nation": "United States",
+   "born": "2000-07-09",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Morse",
+   "nation": "Australia",
+   "born": "1999-11-15",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "niko2",
+   "name": "Kanta Nakajima",
+   "nation": "Japan",
+   "born": "2000-02-09",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "PadS",
+   "name": "Laura de Sombre",
+   "nation": "Germany",
+   "born": "2000-03-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Panzer",
+   "name": "James La Fontaine",
+   "nation": "Australia",
+   "born": "2000-11-08",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "pulga",
+   "name": "Santiago Acosta",
+   "nation": "Argentina",
+   "born": "2000-03-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "sami",
+   "name": "Sami Parkkonen",
+   "nation": "Finland",
+   "born": "2000-08-12",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Sion",
+   "name": "Ignacio Vergara",
+   "nation": "Argentina",
+   "born": "1999-03-07",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Spoodah",
+   "name": "Logan Pitman",
+   "nation": "United States",
+   "born": "1999-09-20",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Spratt",
+   "name": "Jack Woodacre",
+   "nation": "New Zealand",
+   "born": "1999-12-13",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Stvn",
+   "name": "Sophie Stevenson",
+   "nation": "Scotland",
+   "born": "1999-07-20",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Szaro",
+   "name": "Lautaro Facundo Araya Arcángelo",
+   "nation": "Argentina",
+   "born": "2000-09-04",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Tahz",
+   "name": "Ronald Oosting",
+   "nation": "Netherlands",
+   "born": "1999-08-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Talliebird",
+   "name": "Talynn Brandon",
+   "nation": "United States",
+   "born": "1999-02-10",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "TrickShot",
+   "name": "Steven Ahlers",
+   "nation": "Germany",
+   "born": "2000-11-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Twotakeoff",
+   "name": "Israel Batista",
+   "nation": "Brazil",
+   "born": "2000-07-03",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Wais",
+   "name": "Matías Waisman",
+   "nation": "Argentina",
+   "born": "2000-07-27",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "XI",
+   "name": "Ethan Sudall",
+   "nation": "United States",
+   "born": "2000-11-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Zaphare",
+   "name": "Lukas Jakober",
+   "nation": "Switzerland",
+   "born": "2000-04-07",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Zez0nix",
+   "name": "Fahad Ahmed Albulayhid",
+   "nation": "Saudi Arabia",
+   "born": "1999-07-01",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "ZiNX",
+   "name": "Muhammad Syazwan",
+   "nation": "Singapore",
+   "born": "1998-12-29",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "angie",
+   "name": "Angie V.",
+   "nation": "United States",
+   "born": "1998-01-20",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "AuntJemima",
+   "name": "Franco Lugo",
+   "nation": "Puerto Rico",
+   "born": "1997-01-21",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Daisu",
+   "name": "Douglas Smith",
+   "nation": "Australia",
+   "born": "1998-04-25",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Gib",
+   "name": "Matt Gibson",
+   "nation": "Canada",
+   "born": "1998-04-18",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "k2",
+   "name": "Benjamin Beedle",
+   "nation": "United States",
+   "born": "1998-09-22",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Meaty",
+   "name": "Niki Söderlund Jansson",
+   "nation": "Sweden",
+   "born": "1998-04-09",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Nexus",
+   "name": "Alexander Junghans",
+   "nation": "Germany",
+   "born": "1997-10-01",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "RnZ",
+   "name": "Joos Jacobsen",
+   "nation": "Germany",
+   "born": "1998-03-23",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Sniper",
+   "name": "Sandra Eilertsen",
+   "nation": "Norway",
+   "born": "1997-09-30",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "TestGravity",
+   "name": "Armando Ramos",
+   "nation": "United States",
+   "born": "1998-09-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Zamas",
+   "name": "Remigiusz Romanowski",
+   "nation": "Poland",
+   "born": "1998-10-28",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Amore",
+   "nation": "Japan",
+   "born": "1995-11-12",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Auriginal",
+   "name": "Aurian Van Der Meer",
+   "nation": "South Africa",
+   "born": "1995-06-02",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "EclaiL",
+   "nation": "Japan",
+   "born": "1996-09-25",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "FabiDerKrosse",
+   "name": "Fabian Draxl",
+   "nation": "Austria",
+   "born": "1996-03-10",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Nick",
+   "nation": "Japan",
+   "born": "1995-01-23",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Rivalo Nero",
+   "name": "André Lundberg",
+   "nation": "Sweden",
+   "born": "1996-05-25",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "Snowy",
+   "name": "Jack Parrotta",
+   "nation": "Australia",
+   "born": "1995-06-13",
+   "role": "player",
+   "status": "active",
+   "tier": 3
+  },
+  {
+   "handle": "( april )",
+   "name": "April A.",
+   "nation": "England",
+   "born": "2002-12-18",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "1zen",
+   "name": "Jack Grigsby",
+   "nation": "United States",
+   "born": "2003-06-12",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Alka",
+   "nation": "Saudi Arabia",
+   "born": "2002-04-21",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Alter",
+   "name": "Kellan Clegg",
+   "nation": "United States",
+   "born": "2003-06-11",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Bee",
+   "name": "Beverly H.",
+   "nation": "United States",
+   "born": "2002-07-25",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Blue",
+   "name": "Kel Joe Ang",
+   "nation": "Malaysia",
+   "born": "2002-02-10",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Chik'n",
+   "name": "Ethan Hayden",
+   "nation": "United States",
+   "born": "2003-07-22",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Cloudy.",
+   "name": "Hannah Neumann",
+   "nation": "Germany",
+   "born": "2003-07-22",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Cobbo",
+   "name": "Jacob Blacker",
+   "nation": "Australia",
+   "born": "2001-06-01",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "creepy",
+   "nation": "Saudi Arabia",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Crimson",
+   "name": "Bella Selwood",
+   "nation": "England",
+   "born": "2001-06-29",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "draacxh",
+   "name": "Andrea Petralia",
+   "nation": "Italy",
+   "born": "2002-10-28",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "dreevo",
+   "name": "Carlos Mesquita Neto",
+   "nation": "Brazil",
+   "born": "2001-12-05",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "elkun",
+   "name": "Gabriel Dufour",
+   "nation": "Canada",
+   "born": "2002-11-17",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "FireRaptor",
+   "name": "Zach Ellis",
+   "nation": "United States",
+   "born": "2001-07-28",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "flamo",
+   "name": "Jordy Siersack",
+   "nation": "Belgium",
+   "born": "2003-05-08",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "GabrielCRF",
+   "name": "Gabriel Góes",
+   "nation": "Brazil",
+   "born": "2003-08-29",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Gino",
+   "nation": "United States",
+   "born": "2001-03-20",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "grape",
+   "name": "Alex Daneels",
+   "nation": "South Africa",
+   "born": "2002-01-14",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "iRicky01",
+   "name": "Ricardo Obregon",
+   "nation": "United States",
+   "born": "2001-10-11",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "izzikan",
+   "name": "Izzan",
+   "nation": "Singapore",
+   "born": "2003-05-02",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "JSW",
+   "name": "Jacob Southwood",
+   "nation": "England",
+   "born": "2003-07-16",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Jyenr",
+   "name": "Djerney Luiten",
+   "nation": "Netherlands",
+   "born": "2003-07-02",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "K.z",
+   "nation": "Japan",
+   "born": "2003-03-06",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "kalle",
+   "name": "Kalle Vaahtera",
+   "nation": "Finland",
+   "born": "2001-03-23",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "kuzy",
+   "name": "Daniel Golubs",
+   "nation": "United States",
+   "born": "2003-03-15",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Luciuhh",
+   "name": "Diego Aleman",
+   "nation": "United States",
+   "born": "2002-07-12",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Lyons",
+   "name": "Payton Lyons",
+   "nation": "United States",
+   "born": "2002-11-08",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Mizu",
+   "name": "Lyle Taylor",
+   "nation": "Canada",
+   "born": "2001-04-03",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Morgz174",
+   "name": "Morgan Pautrel",
+   "nation": "France",
+   "born": "2003-06-01",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "nudging",
+   "name": "Matthew D'Amico",
+   "nation": "United States",
+   "born": "2002-02-28",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "PaLeRider",
+   "name": "Matthew Stewart",
+   "nation": "United States",
+   "born": "2002-07-20",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Pedrinn",
+   "name": "Pedro Melero",
+   "nation": "Brazil",
+   "born": "2003-08-28",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Perma",
+   "name": "Noah Wright",
+   "nation": "United States",
+   "born": "2001-01-15",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Ryker",
+   "name": "Ryker Busch",
+   "nation": "United States",
+   "born": "2002-01-18",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Sean",
+   "name": "Sean Boyd",
+   "nation": "United States",
+   "born": "2002-03-15",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Septer",
+   "name": "Jordan Thomson",
+   "nation": "South Africa",
+   "born": "2002-07-01",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Sha",
+   "name": "Tavon Griffith",
+   "nation": "United States",
+   "born": "2001-01-25",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Shannon",
+   "name": "Shannon Strawson",
+   "nation": "Poland",
+   "born": "2003-07-25",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Shotzyy",
+   "name": "Hamza Ebrahim",
+   "nation": "South Africa",
+   "born": "2002-04-24",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Skream",
+   "name": "Isaac E.",
+   "nation": "Spain",
+   "born": "2003-08-18",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Skynti",
+   "name": "Rian Paganim Fonseca",
+   "nation": "Brazil",
+   "born": "2003-03-17",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Subzan",
+   "name": "Jack Kent",
+   "nation": "England",
+   "born": "2003-01-09",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "taysech",
+   "name": "Marcos Perdomo",
+   "nation": "United States",
+   "born": "2002-06-11",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Tricky",
+   "name": "Michael Massa",
+   "nation": "United States",
+   "born": "2001-02-23",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "tuv",
+   "name": "Brian Wiese",
+   "nation": "United States",
+   "born": "2002-09-20",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Ubertec",
+   "name": "Sébastien Blain",
+   "nation": "Réunion",
+   "born": "2002-06-10",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Zanetti",
+   "name": "Gabriel Zanetti de Lima",
+   "nation": "Brazil",
+   "born": "2001-12-21",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Buddha",
+   "name": "Ryan Foley",
+   "nation": "United States",
+   "born": "1999-10-22",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Deluxe",
+   "name": "Jonah Durkee",
+   "nation": "United States",
+   "born": "1999-09-21",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Dreameh",
+   "name": "Matt Noetzel",
+   "nation": "Australia",
+   "born": "2000-06-26",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Envious",
+   "name": "Luca W.",
+   "nation": "Germany",
+   "born": "2000-04-18",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Lacroix",
+   "name": "Samuel Lacroix",
+   "nation": "Canada",
+   "born": "1999-11-16",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "leland",
+   "name": "Jake Elwell",
+   "nation": "United States",
+   "born": "1999-06-30",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "LT",
+   "name": "Joniel Lance Tan",
+   "nation": "Philippines",
+   "born": "2000-05-19",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "maggie",
+   "name": "Maggie Stewart",
+   "nation": "United States",
+   "born": "2000-01-14",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Maseter",
+   "name": "Justin Raiff",
+   "nation": "United States",
+   "born": "2000-09-27",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Moxify",
+   "name": "Morten Moxify",
+   "nation": "Norway",
+   "born": "1999-05-05",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Nacho",
+   "name": "Violet Hart",
+   "nation": "United States",
+   "born": "1999-09-20",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "rahz",
+   "name": "Edward Nabeel Azzam",
+   "nation": "United States",
+   "born": "2000-10-15",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Shiro",
+   "name": "Luke Rickey",
+   "nation": "United States",
+   "born": "2000-06-23",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Skye",
+   "name": "Devin Harmison",
+   "nation": "United States",
+   "born": "2000-10-06",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Slepy",
+   "name": "Kevin Higgins",
+   "nation": "United States",
+   "born": "1999-11-02",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "SparkyCFW",
+   "nation": "United States",
+   "born": "1999-06-05",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "therm",
+   "name": "Jack Merhar",
+   "nation": "United States",
+   "born": "2000-02-07",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Tyme",
+   "name": "Nathan Kamp",
+   "nation": "United States",
+   "born": "1999-07-30",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Akwack",
+   "name": "Aakash Chowdhury",
+   "nation": "India",
+   "born": "1998-07-22",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Drewski",
+   "name": "Andrew Bunas",
+   "nation": "United States",
+   "born": "1998-10-26",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "JordyUnKnown",
+   "name": "Jordan Winslow",
+   "nation": "England",
+   "born": "1997-09-19",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Mrkikkan",
+   "name": "Kristian Baklid Røste",
+   "nation": "Norway",
+   "born": "1997-10-25",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Nava",
+   "name": "Jacob Nava",
+   "nation": "United States",
+   "born": "1998-06-30",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Rex",
+   "name": "Gabriel Mantini",
+   "nation": "United States",
+   "born": "1998-03-23",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "TimmyJS",
+   "name": "Timothy James Santos",
+   "nation": "South Africa",
+   "born": "1997-10-11",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Wildcherry",
+   "name": "Tyler Wray",
+   "nation": "United States",
+   "born": "1998-09-23",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "zgocBrayt",
+   "name": "Mustafa Can Sarı",
+   "nation": "Turkey",
+   "born": "1997-05-19",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Gil.2",
+   "name": "Charley Bevilacqua",
+   "nation": "France",
+   "born": "1992-12-26",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "nokoko",
+   "nation": "Japan",
+   "born": "1996-05-01",
+   "role": "player",
+   "status": "active",
+   "tier": 4
+  },
+  {
+   "handle": "Azfura",
+   "name": "Alex Hernandez",
+   "nation": "United States",
+   "born": "2001-10-09",
+   "role": "creator",
+   "status": "creator",
+   "tier": 3
+  },
+  {
+   "handle": "AbsorbentKarma",
+   "name": "Roberto Castro Juárez",
+   "nation": "Mexico",
+   "born": "2000-07-26",
+   "role": "creator",
+   "status": "creator",
+   "tier": 3
+  }
+ ]
+}
