@@ -433,19 +433,20 @@ module.exports = function activate(ctx) {
     const s = S();
     const cc = s.careerChat;
     const out = [];
-    // the people you pay first: a click opens their page (Team → Staff), where you talk to them
+    // the people you pay first: their chat opens right here, like everyone else's
     const own = plugin("player-staff");
     for (const p of (own && Array.isArray(own.people) ? own.people : [])) {
       const r = OWN_ROLE[p.role] || [p.role, p.role];
       out.push({
         key: "own-" + p.role,
+        own: true,
         name: p.name,
         role: t(r[0], r[1]),
         unread: Number(p.unread) || 0,
-        last: t("Dein Staff: Gespräch öffnen", "Your staff: open the talk"),
-        run: () => {
-          leave();
-          ctx.ui.select("player-staff.staff");
+        last: p.last || null,
+        run: (api) => {
+          view.messages.staff = p.role;
+          if (api) api.refresh();
         },
       });
     }
@@ -489,6 +490,7 @@ module.exports = function activate(ctx) {
   const staffUnread = () => staffRows().reduce((n, r) => n + (r.unread || 0), 0);
 
   function drawMessages(el, api) {
+    if (view.messages.staff) return drawStaffChat(el, api, view.messages.staff);
     if (view.messages.pick) return drawPick(el, api);
     if (view.messages.pid != null) return drawThread(el, api, view.messages.pid);
     withData(api, (v) => {
@@ -511,6 +513,10 @@ module.exports = function activate(ctx) {
         )
       );
       const staff = staffRows();
+      const ownStaff = plugin("player-staff");
+      if (ownStaff && !(Array.isArray(ownStaff.people) && ownStaff.people.length)) {
+        staff.unshift({ key: "own-hire", name: t("Eigener Staff", "Your own staff"), role: t("Coach, Mentalcoach, Physio, Analyst", "Coach, mental coach, physio, analyst"), unread: 0, last: t("Noch niemand eingestellt: Team → Staff", "Nobody hired yet: Team → Staff"), run: () => { leave(); ctx.ui.select("player-staff.staff"); } });
+      }
       if (staff.length) {
         box.append(h("div", { class: "sx-sec" }, t("Staff & Partner", "Staff & partners")));
         box.append(
@@ -520,7 +526,7 @@ module.exports = function activate(ctx) {
             staff.map((r) =>
               h(
                 "button",
-                { class: ["sx-row", r.unread && "unread"], "data-focus-key": `msg/staff/${r.key}`, onclick: r.run },
+                { class: ["sx-row", r.unread && "unread"], "data-focus-key": `msg/staff/${r.key}`, onclick: () => r.run(api) },
                 h("span", { class: "sx-face staff", style: { width: "40px", height: "40px", fontSize: "14px" } }, initials(r.name)),
                 h("span", { class: "sx-main" }, h("span", { class: "sx-line" }, h("span", { class: "sx-name" }, h("b", null, r.name), h("small", null, r.role))), h("span", { class: "sx-sub" }, r.last || t("Im Chat öffnen", "Open in the chat"))),
                 h("span", { class: "sx-right" }, r.unread ? h("span", { class: "sx-count" }, String(r.unread)) : icon("chevron", 16))
@@ -742,6 +748,103 @@ module.exports = function activate(ctx) {
     } finally {
       sending = false;
       view.messages.reveal = null;
+    }
+  }
+
+  // ------------------------------------------------------------------ a chat with your own staff (plugin player-staff)
+
+  const staffChats = new Map(); // role -> the last chat read
+  let staffSending = false;
+  function drawStaffChat(el, api, role) {
+    api.onBack(() => {
+      view.messages.staff = null;
+      api.refresh();
+      return true;
+    });
+    const c = staffChats.get(role);
+    if (!c) {
+      el.textContent = "";
+      el.append(loadingEl());
+      ctx
+        .invoke("staffChat", { role })
+        .then((r) => {
+          if (!r || !r.ok) {
+            view.messages.staff = null;
+            return api.refresh();
+          }
+          staffChats.set(role, r);
+          if (r.unread) ctx.invoke("staffRead", { role }).then(() => refreshGame(), () => {});
+          api.refresh();
+        })
+        .catch(() => {
+          view.messages.staff = null;
+          api.refresh();
+        });
+      return;
+    }
+    el.textContent = "";
+    const p = c.person;
+    const box = h("div", { class: "sx" });
+    const mood = p.opinion >= 40 ? t("mag dich sehr", "likes you a lot") : p.opinion >= 10 ? t("mag dich", "likes you") : p.opinion > -10 ? t("neutral", "neutral") : p.opinion > -30 ? t("angespannt", "strained") : t("kurz vor dem Absprung", "about to leave");
+    box.append(
+      h(
+        "div",
+        { class: "sx-head" },
+        h("span", { class: "sx-face staff", style: { width: "46px", height: "46px", fontSize: "15px" } }, initials(p.name)),
+        h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, p.name), h("small", null, p.roleName)), h("span", { class: "sx-sub" }, `${t("Dein Staff", "Your staff")} · ${ctx.ui.money(p.wage, { full: true })} ${t("pro Woche", "a week")} · ${mood}`)),
+        h("button", { class: "sx-btn", "data-focus-key": `staff/${role}/page`, onclick: () => { leave(); ctx.ui.select("player-staff.staff"); } }, t("Profil", "Profile"))
+      )
+    );
+    const msgs = h("div", { class: "sx-msgs" });
+    let lastDay = null;
+    for (const m of c.messages) {
+      if (m.day !== lastDay) {
+        msgs.append(h("div", { class: "sx-day" }, m.day));
+        lastDay = m.day;
+      }
+      msgs.append(h("div", { class: ["sx-msg", m.by] }, m.text));
+    }
+    if (!c.messages.length) msgs.append(h("div", { class: "sx-empty" }, t("Noch keine Nachrichten. Fang an:", "No messages yet. Start one:")));
+    if (staffSending) msgs.append(h("div", { class: "sx-msg them typing" }, h("i"), h("i"), h("i")));
+    box.append(msgs);
+    const says = h("div", { class: "sx-says" });
+    if (!staffSending) {
+      says.append(h("div", { class: "sx-sec" }, t("Schreiben", "Write")));
+      c.presets.forEach((s, i) => {
+        const hint = s.hint || (s.wage != null ? `${ctx.ui.money(s.wage, { full: true })} ${t("pro Woche", "a week")}` : s.cost != null ? `${t("Kostet", "Costs")} ${ctx.ui.money(s.cost, { full: true })}` : "");
+        says.append(
+          h(
+            "button",
+            { class: ["sx-say", s.kind === "gold" ? "play" : ""], "data-focus-key": `staffsay/${role}/${s.key}/${s.mate || s.id || ""}`, "data-focus-default": i === 0 ? "" : null, disabled: s.disabled || null, onclick: s.disabled ? null : () => staffSay(api, role, s) },
+            h("b", null, s.label),
+            h("span", null, s.text),
+            h("em", null, hint)
+          )
+        );
+      });
+    }
+    box.append(says);
+    el.append(box);
+    const scroller = el.closest(".rlc-side-body");
+    if (scroller) requestAnimationFrame(() => (scroller.scrollTop = scroller.scrollHeight));
+  }
+  async function staffSay(api, role, s) {
+    if (staffSending) return;
+    staffSending = true;
+    api.refresh();
+    try {
+      const [r] = await Promise.all([ctx.invoke("staffSay", { role, key: s.key, mate: s.mate, id: s.id }), new Promise((res) => setTimeout(res, 900))]);
+      if (!r || !r.ok) {
+        const msg = r && r.error === "money" ? t("Nicht genug Geld auf dem Konto", "Not enough money in your wallet") : r && r.error === "cooldown" ? t("Noch nicht wieder", "Not yet again") : errText(r && r.error);
+        toast(msg, "error");
+      } else if (r.chat && r.chat.ok) staffChats.set(role, r.chat);
+      else staffChats.delete(role);
+      refreshGame();
+    } catch (e) {
+      toast(errText("error"), "error");
+    } finally {
+      staffSending = false;
+      api.refresh();
     }
   }
 

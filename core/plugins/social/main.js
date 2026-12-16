@@ -707,6 +707,27 @@ module.exports = function activate(ctx) {
   ctx.actions.register("send", (q) => saved(send(current(), q)));
   ctx.actions.register("answer", (q) => saved(answer(current(), q)));
 
+  // your own staff (plugin player-staff): their chat lives in the same Messages as everyone else's
+  const staffSvc = () => (ctx.services.has("player-staff") ? ctx.services.get("player-staff") : null);
+  /** the day labels the panel shows over messages ("heute", "Mo 23.02.") */
+  const withDays = (state, c) => (c && c.ok && Array.isArray(c.messages) ? { ...c, messages: c.messages.map((m) => ({ ...m, day: dayName(state, m.date) })) } : c);
+  ctx.actions.register("staffChat", (q) => {
+    const svc = staffSvc();
+    const state = current();
+    return svc && typeof svc.chat === "function" ? withDays(state, svc.chat(q && q.role, state)) : { ok: false, error: "off" };
+  }, READ);
+  ctx.actions.register("staffRead", (q) => {
+    const svc = staffSvc();
+    return svc && typeof svc.read === "function" ? saved(svc.read(q && q.role, current())) : { ok: false };
+  });
+  ctx.actions.register("staffSay", (q) => {
+    const svc = staffSvc();
+    const state = current();
+    if (!svc || typeof svc.say !== "function") return { ok: false, error: "off" };
+    const r = saved(svc.say(q || {}, state));
+    return r && r.ok ? { ...r, chat: withDays(state, r.chat) } : r;
+  });
+
   ctx.log.info("Friends & messages ready");
 
   return { _internal: { knownIds, people, personOf, threadView, send, answer, daily, syncOffers, syncChallenges, openList, lastSeries, matchToday, data } };

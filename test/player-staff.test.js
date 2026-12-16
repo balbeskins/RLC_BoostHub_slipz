@@ -128,13 +128,16 @@ function fakeGame(state) {
   return { run, state: () => sandbox.state };
 }
 
-function boot(game) {
+function boot(game, extra = []) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-pstaff-"));
   const builtin = path.join(base, "builtin");
-  fs.mkdirSync(path.join(builtin, "player-staff"), { recursive: true });
-  for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "player-staff", f));
+  for (const id of ["player-staff", ...extra]) {
+    const dir = path.join(__dirname, "..", "core", "plugins", id);
+    fs.mkdirSync(path.join(builtin, id), { recursive: true });
+    for (const f of fs.readdirSync(dir)) if (fs.statSync(path.join(dir, f)).isFile()) fs.copyFileSync(path.join(dir, f), path.join(builtin, id, f));
+  }
   const logger = new Logger({ console: false });
-  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
+  const kernel = new Kernel({ coreVersion: "0.2.0-beta.99", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
   kernel.start();
   const p = kernel.plugins.get("player-staff");
@@ -407,5 +410,47 @@ test("player staff: a save from before 0.2.0 gets who was let go back from the c
   v = await inv(kernel, "view");
   assert.equal(v.staff.coach.name, c.name);
   assert.ok(!v.market.coach.some((x) => x.former), "not on the list twice");
+  kernel.stop();
+});
+
+test("player staff in the social panel: a chat like everyone else's, the talks as messages both ways", async () => {
+  const game = fakeGame(playerCareer());
+  const kernel = boot(game, ["social"]);
+  assert.equal(kernel.plugins.get("social").status, "active", kernel.plugins.get("social").problems.join("; "));
+  advance(kernel, game, "2026-02-25");
+  game.run("state.wallet.balance = 100000");
+  let v = await inv(kernel, "view");
+  await inv(kernel, "hire", { role: "mental", id: v.market.mental[0].id });
+  const so = (name, q) => kernel.invoke("social", name, q).then(plain);
+
+  // the panel's list: the snapshot names them with their last line
+  const core = { plugins: {} };
+  kernel.events.emit("game:snapshot", { state: game.state(), core });
+  const people = core.plugins["player-staff"].people;
+  assert.equal(people.length, 1);
+  assert.equal(people[0].role, "mental");
+  assert.ok(people[0].last && people[0].unread === 1, "the hello is unread");
+
+  let c = await so("staffChat", { role: "mental" });
+  assert.equal(c.ok, true);
+  assert.equal(c.person.name, v.market.mental[0].name);
+  assert.equal(c.messages.length, 1);
+  assert.equal(c.messages[0].by, "them");
+  assert.ok(c.messages[0].day, "a day label");
+  assert.deepEqual(c.presets.filter((p) => p.key !== "work").map((p) => p.key), ["advice", "praise", "push", "raise"]);
+  assert.ok(c.presets.some((p) => p.key === "work" && p.mate != null), "work with a team-mate, one preset per mate");
+
+  const r = await so("staffSay", { role: "mental", key: "praise" });
+  assert.equal(r.ok, true);
+  c = r.chat;
+  assert.deepEqual(c.messages.map((m) => m.by), ["them", "me", "them"], "the user's line, then the answer");
+  assert.match(c.messages[1].text, /Danke|Thank/);
+  assert.equal(c.presets.find((p) => p.key === "praise").disabled, true, "praise again only after 10 days");
+  assert.equal((await so("staffSay", { role: "mental", key: "praise" })).error, "cooldown");
+
+  await so("staffRead", { role: "mental" });
+  kernel.events.emit("game:snapshot", { state: game.state(), core });
+  assert.equal(core.plugins["player-staff"].people[0].unread, 0);
+  assert.equal((await so("staffChat", { role: "coach" })).ok, false, "nobody in that role");
   kernel.stop();
 });

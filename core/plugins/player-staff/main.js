@@ -98,11 +98,12 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ the feed
 
-  function say(state, p, key, vars = {}) {
+  function say(state, p, key, vars = {}, by = "them") {
     const d = store.get(state);
     d.seq = (Number(d.seq) || 0) + 1;
-    d.feed.unshift({ id: d.seq, date: state.currentDate, staffId: p.id, role: p.role, name: p.name, key, vars, read: false });
-    if (d.feed.length > 40) d.feed.length = 40;
+    d.feed.unshift({ id: d.seq, date: state.currentDate, staffId: p.id, role: p.role, name: p.name, key, vars, read: by === "me", by });
+    if (d.feed.length > 80) d.feed.length = 80;
+    if (by === "me") return;
     try {
       ctx.ui.push("feed", { name: p.name, role: p.role, key });
     } catch (e) {
@@ -481,8 +482,10 @@ module.exports = function activate(ctx) {
     return saved({ ok: true, cost });
   });
 
-  ctx.actions.register("talk", (q) => {
-    const state = current();
+  ctx.actions.register("talk", (q) => talk(current(), q));
+
+  /** a talk with one of them (the Staff page and the chat in the △ panel): the user's line, then their answer */
+  function talk(state, q) {
     const d = store.get(state);
     const u = userOf(state);
     const p = d.staff[q && q.role];
@@ -518,13 +521,16 @@ module.exports = function activate(ctx) {
     }
     rec[talk] = state.currentDate;
     ctx.career.relate(staffKey(p), u.id, t.rel, `player-staff: ${talk}`);
+    say(state, p, `me.${talk}`, varsFor(state, p, reply.vars), "me");
     say(state, p, reply.key, varsFor(state, p, reply.vars));
     for (const x of store.get(state).feed) if (x.staffId === p.id) x.read = true;
     return saved({ ok: true, text: X.line(reply.key, lang(), varsFor(state, p, reply.vars)) });
-  });
+  }
 
-  ctx.actions.register("decide", (q) => {
-    const state = current();
+  ctx.actions.register("decide", (q) => decide(current(), q));
+
+  /** the clash of the two coaches: the user sides with one */
+  function decide(state, q) {
     const d = store.get(state);
     const u = userOf(state);
     const c = d.pending.find((x) => x.id === Number(q && q.id));
@@ -536,11 +542,83 @@ module.exports = function activate(ctx) {
     if (u.teamId != null && u.teamId >= 0) ctx.career.relate(`coach:${u.teamId}`, u.id, r.club, `player-staff: the coach's plan ${side === "club" ? "first" : "passed over"}`);
     if (p) {
       ctx.career.relate(staffKey(p), u.id, r.own, `player-staff: ${side === "own" ? "backed" : "held back"}`);
+      say(state, p, side === "club" ? "me.club" : "me.own", varsFor(state, p), "me");
       say(state, p, side === "club" ? "clash.club" : "clash.own", varsFor(state, p));
     }
     ctx.career.remember({ type: "player-staff.clash", text: `${u.name} sided with ${side === "club" ? "the club coach" : "his personal coach"}`, players: [u.id], teams: [u.teamId], data: { side } });
     return saved({ ok: true });
-  });
+  }
+
+  // ------------------------------------------------------------------ the chat (the △ panel's Messages)
+
+  const TALK_LABEL = {
+    advice: { de: "Um Rat fragen", en: "Ask for advice" },
+    praise: { de: "Loben", en: "Praise" },
+    push: { de: "Klare Worte", en: "A hard word" },
+    raise: { de: "Gehaltserhöhung (+10 %)", en: "Pay rise (+10 %)" },
+    work: { de: "Mit {mate} arbeiten", en: "Work with {mate}" },
+    club: { de: "Clubplan zuerst", en: "The club's plan first" },
+    own: { de: "Bei deinem Plan bleiben", en: "Stick with your plan" },
+  };
+  /** one staff member's chat: who, every line of both sides (oldest first), what the user can write now */
+  function chat(state, role) {
+    const d = store.get(state);
+    const u = userOf(state);
+    const p = d.staff[role];
+    if (!p || !u) return { ok: false, error: "gone" };
+    const l = lang();
+    const pick = (o) => o[l === "de" ? "de" : "en"];
+    const messages = d.feed
+      .filter((x) => x.staffId === p.id)
+      .slice()
+      .reverse()
+      .map((x) => ({ id: x.id, date: x.date, by: x.by === "me" ? "me" : "them", text: X.line(x.key, l, { ...x.vars, role: roleName(x.role) }) }));
+    const unread = d.feed.filter((x) => x.staffId === p.id && !x.read).length;
+    const presets = [];
+    for (const c of d.pending.filter((x) => x.staffId === p.id)) {
+      presets.push({ key: "club", id: c.id, label: pick(TALK_LABEL.club), text: X.line("me.club", l, {}), hint: pick({ de: "Dein Clubtrainer mag das", en: "Your club coach likes it" }), kind: "" });
+      presets.push({ key: "own", id: c.id, label: pick(TALK_LABEL.own), text: X.line("me.own", l, {}), hint: pick({ de: "Dein Coach mag das", en: "Your coach likes it" }), kind: "gold" });
+    }
+    const rec = d.talks[p.id] || {};
+    const days = (n) => (l === "de" ? `wieder in ${n} Tag${n === 1 ? "" : "en"}` : `again in ${n} day${n === 1 ? "" : "s"}`);
+    for (const k of ["advice", "praise", "push", "raise"]) {
+      const r = M.talkReady(rec[k], k, state.currentDate);
+      const hint = !r.ok
+        ? days(r.left)
+        : k === "push"
+            ? pick(M.pushFocuses(opinion(state, p)) ? { de: "Mag dich genug: zieht an", en: "Likes you enough: steps up" } : { de: "Mag dich zu wenig: gekränkt", en: "Not fond enough of you: hurt" })
+            : "";
+      const raised = Math.round((p.wage * (1 + M.TALKS.raise.raise)) / 50) * 50;
+      presets.push({ key: k, label: pick(TALK_LABEL[k]), text: X.line(`me.${k}`, l, {}), hint, disabled: !r.ok, kind: "", ...(k === "raise" && r.ok ? { wage: raised } : {}) });
+    }
+    const w = M.talkReady(rec.work, "work", state.currentDate);
+    for (const m of mates(state).slice(0, 4)) {
+      presets.push({ key: "work", mate: m.id, label: X.fill(TALK_LABEL.work, l, { mate: m.name }), text: X.line("me.work", l, { mate: m.name }), hint: w.ok ? "" : days(w.left), cost: w.ok ? Math.round(p.wage * M.TALKS.work.cost) : null, disabled: !w.ok, kind: "" });
+    }
+    return {
+      ok: true,
+      person: { role, name: p.name, roleName: pick(roleName(role)), tier: p.tier, manner: p.manner, opinion: opinion(state, p), wage: p.wage, since: p.since },
+      messages,
+      unread,
+      presets,
+    };
+  }
+  /** the user writes one of the presets in the chat */
+  function chatSay(state, q) {
+    const key = q && q.key;
+    if (key === "club" || key === "own") {
+      const r = decide(state, { id: q.id, side: key });
+      return r && r.ok ? { ok: true, chat: chat(state, q.role) } : r;
+    }
+    const r = talk(state, { role: q && q.role, talk: key, mate: q && q.mate });
+    return r && r.ok ? { ok: true, chat: chat(state, q.role) } : r;
+  }
+  function chatRead(state, role) {
+    const d = store.get(state);
+    const p = d.staff[role];
+    if (p) for (const x of d.feed) if (x.staffId === p.id) x.read = true;
+    return { ok: true };
+  }
 
   ctx.actions.register("seen", () => {
     const state = current();
@@ -557,7 +635,11 @@ module.exports = function activate(ctx) {
       pending: d.pending.length,
       count: team(state).length,
       // who works for the user (the △ panel lists them under Messages)
-      people: team(state).map((p) => ({ role: p.role, name: p.name, unread: d.feed.filter((x) => !x.read && x.role === p.role).length })),
+      people: team(state).map((p) => {
+        const last = d.feed.find((x) => x.staffId === p.id);
+        const text = last ? X.line(last.key, lang(), { ...last.vars, role: roleName(last.role) }) : null;
+        return { role: p.role, name: p.name, unread: d.feed.filter((x) => !x.read && x.staffId === p.id).length, last: text ? (last.by === "me" ? (lang() === "de" ? "Du: " : "You: ") + text : text) : null };
+      }),
     };
   });
 
@@ -571,6 +653,12 @@ module.exports = function activate(ctx) {
       const p = store.get(s).staff[role];
       return p ? { name: p.name, tier: p.tier, role: p.role } : null;
     }, null),
+    /** the chat with one of them for the △ panel: { ok, person, messages, unread, presets } */
+    chat: (role, state) => safe("chat", () => (on(state || ctx.game.state()) ? chat(state || ctx.game.state(), role) : { ok: false, error: "off" }), { ok: false, error: "error" }),
+    /** the user writes a preset ({ role, key, mate?, id? }): { ok, chat } or { ok: false, error, left?, cost? } */
+    say: (q, state) => safe("say", () => (on(state || ctx.game.state()) ? chatSay(state || ctx.game.state(), q) : { ok: false, error: "off" }), { ok: false, error: "error" }),
+    /** the chat was seen */
+    read: (role, state) => safe("read", () => chatRead(state || ctx.game.state(), role), { ok: false }),
     /** wellbeing's booking keys his own staff does for free: "physio" (physio), "psych" (mental coach) */
     covers: (key, state) => safe("covers", () => {
       const s = state || ctx.game.state();

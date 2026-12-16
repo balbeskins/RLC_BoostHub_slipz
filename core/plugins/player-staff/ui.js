@@ -236,7 +236,7 @@ module.exports = function activate(ctx) {
       kit.card({
         title: L("Nachrichten", "Messages"),
         body: feed.length
-          ? feed.map((m) => h("div", { class: ["ps-msg", !m.read && "unread"] }, h("b", null, `${m.name} · ${t(ROLE[m.role] || m.role)}`), h("span", null, m.text), h("small", null, m.date)))
+          ? feed.map((m) => h("div", { class: ["ps-msg", !m.read && "unread"] }, h("b", null, m.by === "me" ? `${t(L("Du an", "You to"))} ${m.name}` : `${m.name} · ${t(ROLE[m.role] || m.role)}`), h("span", null, m.text), h("small", null, m.date)))
           : kit.empty({ size: "inline", text: L("Noch nichts. Stell jemanden ein, dann kommen hier Nachrichten.", "Nothing yet. Hire someone and messages will show here.") }),
       })
     );

@@ -42,6 +42,15 @@ const LINES = {
   "coach.form": L("Die Form ist nicht da. Zurück zu den Basics: Touches, Recoveries, Kickoffs.", "The form isn't there. Back to the basics: touches, recoveries, kickoffs."),
   "coach.drill": L("Gutes Niveau. Diese Woche Aerial-Kontrolle und Wall Reads.", "Good level. This week aerial control and wall reads."),
 
+  // what the user writes to them (the chat in the △ panel shows both sides)
+  "me.advice": L("Hast du einen Rat für mich?", "Got any advice for me?"),
+  "me.praise": L("Gute Arbeit in letzter Zeit. Danke dir.", "Good work lately. Thank you."),
+  "me.push": L("Ich erwarte mehr von dir.", "I expect more from you."),
+  "me.raise": L("Du bekommst ab jetzt 10 % mehr.", "You get 10 % more from now on."),
+  "me.work": L("Kannst du die nächsten Tage auch mit {mate} arbeiten?", "Can you work with {mate} too over the next few days?"),
+  "me.club": L("Wir halten uns an den Clubplan.", "We stick to the club's plan."),
+  "me.own": L("Ich bleibe bei deinem Plan.", "I'm sticking with your plan."),
+
   // talks
   praise: L("Danke, das bedeutet mir was.", "Thanks, that means a lot."),
   "push.focus": L("Verstanden. Ich ziehe die nächsten Wochen an.", "Understood. I'll step it up the next few weeks."),

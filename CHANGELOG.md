@@ -14,8 +14,8 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Settings leave the bar**: the avatar menu (and F10 / Start outside a career) opens them; their tabs are the same once you are in. L1/R1 and the quick list skip them.
 - **Staff moves to Team** (player careers), where the manager's club staff already is. Career keeps Objectives, Condition, Rivals, Socials and Agency.
 - **One "My career"**: the history (clubs, titles, RLCS ranking) is now **Stats → Career path**, next to the overview.
-- **△ Social → Messages** lists your own staff first; a click opens their page.
-- **Staff who leave are not gone** (player-staff 0.2.0): they stay on the candidates of their role, greyed with the day they are back (let go: 7 days, left on their own: 21 days), then hireable at their old tier and wage. Letting someone go costs opinion, so taking them back starts lower. New candidates never repeat their name.
+- **Your own staff in the chat** (△ Social → Messages, Staff & partners): coach, mental coach, physio and analyst are contacts like the club coach and the agent. Their chat shows everything they said and what you wrote; you write from there too (ask for advice, praise, a hard word, a pay rise, work with a team-mate, the clash with the club coach), with the waiting time and the cost on each line. Without staff a row leads to Team → Staff.
+- **Staff who leave are not gone** (player-staff 0.2.0): they stay on the candidates of their role, blocked with the days left (also those let go before this version: rebuilt from the career memory) (let go: 7 days, left on their own: 21 days), then hireable at their old tier and wage. Letting someone go costs opinion, so taking them back starts lower. New candidates never repeat their name.
 - The plan: [docs/plans/menu-overhaul.md](docs/plans/menu-overhaul.md).
 
 **Ranked: leaderboards redrawn, season end clearer** *(released in v0.2.0-beta.32; tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
