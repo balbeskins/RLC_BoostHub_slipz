@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Titles: tracker colours as rewards, a reward card on Ranked** *(built, not released; tests pass)*
+**Titles: tracker colours as rewards, a reward card on Ranked** *(released in v0.2.0-beta.43; tests pass)*
 - **Tracker titles in colour**: "TORE: 1'234" starts in Rocket League's tracker white and gets colours as rewards: its own milestones (e.g. 100, 500, 1,000, 2,500 goals: lime, ice blue, gold, pink) and the ranked season rewards, which colour every tracker (Gold lime, Diamond ice blue, Champion purple, Grand Champion red, Supersonic Legend glowing white, top 100 gold, #1 pink). Each tracker shows the brightest colour it has (titles 0.3.2).
 - **A reward card on Ranked → Play**: the season card's "Soft reset after" tag is now a **Rewards** button; its card shows every reward level with its emblem, what it takes, the season title and the tracker colour it gives (on one of your own trackers), top 100 and #1, and what is reached. The line under the season reward is gone (ranked 0.5.16).
 - In the title list, coloured titles say so ("Colour", "Colour, glowing") instead of "White lettering".
@@ -375,6 +375,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.43] – Tracker colours as rewards, a reward card on Ranked (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Tracker titles in colour as rewards**: "TORE: 1'234" starts in Rocket League's tracker white; its own milestones (lime, ice blue, gold, pink) and the ranked season rewards (Gold lime, Diamond ice blue, Champion purple, Grand Champion red, Supersonic Legend glowing white, top 100 gold, #1 pink) colour it. Each tracker shows the brightest colour it has (titles 0.3.2).
+- **A Rewards button on Ranked → Play**: a card with every reward level, what it takes, the season title and the tracker colour it gives, shown on one of your own trackers; top 100 and #1; what is reached (ranked 0.5.16).
+- Coloured titles are tagged as colour in the title list.
 
 ---
 
