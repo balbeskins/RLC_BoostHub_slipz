@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**A calmer Ranked page** *(built, tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
+- **Ranked → Play** fits one screen and shows only what you need to play (ranked 0.5.8): the season and when it ends, your season reward level, and the three modes with emblem, rank, MMR and **Queue** (Simulate as a quiet link under it).
+- The rest is behind **History**: today's games, sims and fatigue, every mode's numbers (positions, record, streak, peak), the recent games and the seasons.
+- A party, friends asking to play and tiredness show as one slim line, only when they are there.
+
 **Ranked seasons like Rocket League** *(released in v0.2.0-beta.30; unit tests pass, the settings and the reset button checked in the UI preview, the Ranked screen's season bar checked in the tests' window; not seen in the hub yet)*
 - Ranked has **seasons of its own on the career's in-game calendar** (ranked 0.5.7), no longer tied to the career's season. Setting **Ranked seasons**: 1 to 12 a year on fixed dates (default **4 a year, like Rocket League**: 1 January, 1 April, 1 July, 1 October), **every X days** (7–365, setting Season length in days), **with the career season** (as before), or **off** (one season without end).
 - At a season end, like in Rocket League: the final ranks go into the season history, everyone (the user and the whole ranked world) gets the **soft reset** of "At a new season" (MMR above Grand Champion I moves towards the middle; or no reset) and plays **placement matches** again; a mail sums the season up.
