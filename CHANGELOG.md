@@ -9,6 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: the first match together** *(released in v0.2.0-beta.39; from the live test of 16 Dec 2026: lobby, joining and bots worked, then the host was put to spectate and the clock stood at 5:00)*
+- RLBot no longer puts the host to spectate: the host is listed as the human on blue when the bots come in; a human who ends up watching anyway is put back on blue.
+- The kickoff waits until every bot has loaded (at most a minute), so nobody starts against bots that stand still.
+- After the start the plugin checks that the clock runs; if it stands, it unpauses the game, starts the countdown, then a new round, each step in BakkesMod's console.
+- Two relays that refused us (one banned bursts, one takes only known keys) are left out.
+- Rocket League stays open on both PCs between matches: the next lobby opens from the last match's end screen, the friend joins again from the menu. A hub restarted while Rocket League runs keeps using it when the game was started the hub's way (`-rlbot`), instead of asking to close it.
+
 **Co-op: ranked together with a real friend** *(released in v0.2.0-beta.36, switched on; the start's crash fixed in v0.2.0-beta.37; tests pass (two hubs over a local relay, the start step by step against a stand-in game, the plugin's self test); not played between two PCs in Rocket League yet)*
 - **Once**: Social panel (△) → Co-op → "Mitspieler einladen" gives a code; the friend enters it in their hub. The friend becomes a real player of your career, on your team, with their own ranked MMR (kept by you). From then on you see each other online. No server of ours: public Nostr relays carry only sealed data, the game runs directly from PC to PC.
 - **Party**: Ranked → Play → invite → **Co-op friends** are on top of the list (online dot, no daily invite count, no dice). Your friend gets a notice and joins with one click; their hub opens Rocket League the right way by itself (without anti-cheat, BakkesMod and our plugin on). Your party bar shows their game: starting, ready, offline. Matchmaking waits until their game is ready; with a friend there is no quick sim.
@@ -351,6 +358,26 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.39] – Co-op: the first match together (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). Close Rocket League once after the update: BoostHub's BakkesMod plugin is put in while the game is closed.
+
+- **The host stays in the match**: when the bots came in, the host was put to spectate. The host is now in play on blue; a player who ends up watching anyway is put back on blue (car presets 0.4.12).
+- **The kickoff waits for the bots** until every bot has loaded (at most a minute), so nobody starts against bots that stand still (Co-op 0.2.2).
+- **A clock that stands at 5:00 is pushed on**: after the start the game is checked; if the clock does not run, it is unpaused, the countdown started, then a new round.
+- **Rocket League stays open on both PCs** between matches; a hub restarted while the game runs keeps using it.
+- Two relays that refused co-op contact are left out.
+
+---
+
+## [0.2.0-beta.38] – Co-op: the lobby opens (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). The host needs it most: the fix is in BoostHub's BakkesMod plugin, which is put in while Rocket League is closed.
+
+- **Fix: a co-op start stood at "Lobby wird geöffnet" while Rocket League stayed in the menu.** The plugin gave the lobby and join commands to BakkesMod's console, which does not know them; they now go to the game's own console (car presets 0.4.11).
 
 ---
 

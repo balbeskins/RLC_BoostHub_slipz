@@ -109,6 +109,8 @@ void RLCareerCore::clearKickoffHold(const char* why) {
 }
 
 void RLCareerCore::handleBotLoad(const Json& c, bool ready) {
+	// a co-op match waits for its bots to have loaded before the kickoff (coop_game.cpp)
+	if (ready && coopRole_ == "host") coopBotsReady_.insert(c["pid"].asInt(0));
 	if (!kh_.on && !khHolding_) return;  // nothing held or armed: the bots start whenever they like
 	const int pid = c["pid"].asInt(0);
 	const int64_t at = static_cast<int64_t>(c["at"].asNumber(0));

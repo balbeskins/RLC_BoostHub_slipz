@@ -24,6 +24,7 @@ const T = {
   lobby: 90 * 1000,
   joining: 4 * 60 * 1000,
   bots: 90 * 1000,
+  botsLoad: 60 * 1000,
   kickoff: 20 * 1000,
   join: 4 * 60 * 1000,
 };
@@ -114,6 +115,20 @@ async function hostMatch(m, io) {
         const { c } = coop();
         return c && Number(c.bots) >= m.cars.length;
       }, "bots");
+      // the kickoff waits until every bot has loaded its brain (the bots' relay tells the plugin, "botsReady"),
+      // else they stand still at the start; at most botsLoad, then it goes on anyway
+      const loadEnd = now() + times.botsLoad;
+      for (;;) {
+        if (io.cancelled()) throw new Stop("cancelled");
+        const { c } = coop();
+        if (c && (c.phase === "failed" || c.phase === "left")) throw new Stop(c.why ? `game: ${c.why}` : "game");
+        if (c && Number(c.botsReady) >= m.cars.length) break;
+        if (now() > loadEnd) {
+          if (io.log) io.log.warn(`co-op: ${m.id}: ${c ? Number(c.botsReady) || 0 : 0}/${m.cars.length} bots said they loaded; the kickoff goes on`);
+          break;
+        }
+        await sleep(POLL_MS);
+      }
     }
 
     io.stage("kickoff");

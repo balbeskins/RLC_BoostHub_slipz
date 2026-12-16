@@ -7,7 +7,7 @@ start and the waiting are the hub's own (start_match.py), the cars are the game'
 game: the bot of each player at its strength, with its car), dressed like the game dresses them (pro_liveries.py).
 
 Only the bots go in; the humans are already there (the host's game is the LAN server, the friend joined it through
-the hub's tunnel). The game is opened by the hub, never by this script (launcher NoLaunch), and it never closes
+the hub's tunnel). The host is listed as the human on blue, so RLBot leaves the host in play. The game is opened by the hub, never by this script (launcher NoLaunch), and it never closes
 Rocket League or kills a process.
 
 Spec (written by game.js):
@@ -29,7 +29,7 @@ def main():
         sys.path.insert(0, rlbot_dir)
     import start_match as sm  # the hub's: server start, waiting for the match, liveries
     import rlbot.flat as flat
-    from rlbot.config import load_player_config, load_psyonix_config
+    from rlbot.config import get_human, load_player_config, load_psyonix_config
 
     # the pros in their own cars, as the game's own matches have them; never a reason to stop
     try:
@@ -38,7 +38,8 @@ def main():
     except Exception as exc:  # noqa: BLE001
         print(f"[co-op] pro liveries skipped: {exc!r}", flush=True)
 
-    players = []
+    # the host is a player of the match (blue): without a human in the list RLBot puts the local player to spectate
+    players = [get_human(0)]
     for car in spec.get("cars", []):
         team = int(car.get("team", 1))
         if str(car.get("type", "rlbot")).lower() == "psyonix":
@@ -48,7 +49,7 @@ def main():
         cfg = load_player_config(car["botToml"], team, car.get("name") or None)
         sm.apply_livery(cfg, car.get("livery"))
         players.append(cfg)
-    if not players:
+    if len(players) == 1:
         print("[co-op] no bots to bring", flush=True)
         return 0
 
@@ -69,7 +70,7 @@ def main():
         enable_rendering=flat.DebugRendering.OffByDefault,
     )
     names = ", ".join(f"{c.get('name')} ({'blue' if int(c.get('team', 1)) == 0 else 'orange'})" for c in spec.get("cars", []))
-    print(f"[co-op] bringing {len(players)} bot(s): {names}", flush=True)
+    print(f"[co-op] bringing {len(players) - 1} bot(s): {names}", flush=True)
     sm.start_managed_match(Path(spec["serverPath"]), config)
     print("[co-op] the bots are in", flush=True)
     return 0
