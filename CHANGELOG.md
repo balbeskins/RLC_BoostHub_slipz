@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fix: stuck at the end of a season** *(built, not released; tests pass; not seen in the hub yet)*
+- At the end of a season the career home's Advance did nothing and said *"Your training is still running: close Rocket League"*, though no training ran: the game stops every advance once the season is over and waits for its own **Start next season**, which our home did not have (career-ui 0.1.13).
+- Now the home shows **Season n complete** with the world champion and a **Start next season** button (the game's own call); **To next event** is greyed out until then.
+- The note under Advance names the real reason: the season end, a decision waiting, or a training only when the game reports a drill running.
+
 **A clearer menu** *(built, not released; tests pass, the settings checked in the UI preview; the career menu not seen in the hub yet)*
 - **Garage** (new section, car icon), like Rocket League's Garage: **Car** (the car presets, before the 9th tab under Career) and **Title** (before under Team). The game's Locker goes there too.
 - **Settings leave the bar**: the avatar menu (and F10 / Start outside a career) opens them; their tabs are the same once you are in. L1/R1 and the quick list skip them.

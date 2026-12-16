@@ -71,6 +71,29 @@ function stopReason(o) {
   return null;
 }
 
-module.exports = { MAX_DAYS, MODES, modeOf, stopsAtTraining, simsMatches, marks, trainingBecameDue, stopReason };
+/**
+ * Is the season over? The game's own flag (S.seasonComplete, what its home turns into "Start next season"),
+ * or its last advance said so.
+ * @param {any} S the game window's state
+ */
+function seasonOver(S) {
+  return !!(S && (S.seasonComplete === true || (S.advance && S.advance.stopped === "season-end")));
+}
+
+/**
+ * Why a press on Advance did not move the date, for the note under it.
+ * Training is only named when the game said a drill is running; the end of the season comes first.
+ * @param {{ S?: any, popup?: boolean }} o S: the game window's state after the press; popup: a dialog is open
+ * @returns {"season-end" | "decision" | "drill" | "none"}
+ */
+function stuckReason(o) {
+  const S = (o && o.S) || {};
+  if (seasonOver(S)) return "season-end";
+  if (o && o.popup) return "decision";
+  if (S.advance && S.advance.stopped === "drill") return "drill";
+  return "none";
+}
+
+module.exports = { MAX_DAYS, MODES, modeOf, stopsAtTraining, simsMatches, marks, trainingBecameDue, stopReason, seasonOver, stuckReason };
 // in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
 if (typeof ctx === "object" && ctx) ctx.careerNextEvent = module.exports;

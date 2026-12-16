@@ -23,6 +23,15 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ the game's screen
 
   const snap = () => ctx.game.snapshot() || {};
+  /** the game window's live state (S), the snapshot when it cannot be read */
+  const gameState = () => {
+    try {
+      const S = ctx.game.has("S") ? ctx.game.get("S") : null;
+      return S && typeof S === "object" ? S : snap();
+    } catch (e) {
+      return snap();
+    }
+  };
   const career = () => {
     const s = snap();
     return s.career && s.career.teams ? s.career : null;
@@ -268,6 +277,8 @@ module.exports = function activate(ctx) {
   }
   function advSig() {
     const a = readAdvance();
+    // the season end (and its start button) redraws the home too
+    if (isSeasonOver()) return "season|" + (seasonPending ? "p" : "") + topDate();
     return a ? (a.running ? "run" : "stop") + "|" + a.meta + "|" + topDate() + "|" + (advPending ? "p" : "") + (nextRun ? "n" : "") : "none";
   }
   // a click: the game waits about 2 s before the first day, so the button says "starting" meanwhile;
@@ -323,18 +334,65 @@ module.exports = function activate(ctx) {
       });
       ctx.log.info(`advance: click (${before.running ? "stop" : "start"}) ${before.date} -> ${after.date}, running ${after.running}, popup ${modal}`);
       if (!before.running && !after.running && after.date === before.date) {
-        advNote = modal
-          ? ctx.t(L("Angehalten: das Spiel wartet auf eine Entscheidung.", "Stopped: the game is waiting for a decision."))
-          : (career() || {}).mode === "player"
-            ? ctx.t(L("Dein Training läuft noch: schliess Rocket League, dann spult der Hub weiter.", "Your training is still running: close Rocket League, then the hub advances."))
-            : ctx.t(L("Das Spiel hat nicht weitergespult. Nochmal versuchen.", "The game did not advance. Try again."));
-        if ((career() || {}).mode === "player" && !modal && ui.toast) ui.toast(advNote, "error");
+        // the reason the game gave, not a guess: the season end first, training only when a drill really runs
+        const why = NE && NE.stuckReason ? NE.stuckReason({ S: gameState(), popup: modal }) : modal ? "decision" : "none";
+        advNote =
+          why === "season-end"
+            ? ctx.t(L("Die Saison ist vorbei.", "The season is over."))
+            : why === "decision"
+              ? ctx.t(L("Angehalten: das Spiel wartet auf eine Entscheidung.", "Stopped: the game is waiting for a decision."))
+              : why === "drill"
+                ? ctx.t(L("Dein Training läuft noch: schliess Rocket League, dann spult der Hub weiter.", "Your training is still running: close Rocket League, then the hub advances."))
+                : ctx.t(L("Das Spiel hat nicht weitergespult. Nochmal versuchen.", "The game did not advance. Try again."));
+        if (why === "drill" && ui.toast) ui.toast(advNote, "error");
       } else if (!before.running && !after.running) {
         advNote = ctx.t(L("Angehalten am ", "Stopped on ")) + after.date;
       }
       advPending = 0;
       ui.refresh();
     }, 3200);
+  }
+  // The season is over: the game's engine stops every advance ("season-end") and its own home shows
+  // "Start next season" instead. Ours does the same, with the game's own call.
+  const isSeasonOver = () => !!(NE && NE.seasonOver ? NE.seasonOver(gameState()) : gameState().seasonComplete);
+  /** "Season 2 complete" and who won Worlds, if the game has it */
+  function seasonEndInfo() {
+    const c = career() || {};
+    const evs = Array.isArray(c.events) ? c.events : [];
+    const worlds = evs.filter((ev) => ev && (ev.kind === "worlds" || ev.kind === "finals") && ev.stage === "done" && ev.champion != null).pop();
+    const champ = worlds ? find(c.teams, worlds.champion) : null;
+    return { season: c.season || "", champion: champ && champ.name ? champ.name : null };
+  }
+  let seasonPending = false;
+  async function pressNextSeason(ev) {
+    if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+    if (seasonPending) return;
+    const hub = typeof window !== "undefined" ? window.hub : null;
+    if (!hub || typeof hub.startNextSeason !== "function") {
+      ctx.log.warn("next season: window.hub.startNextSeason is not there");
+      if (ui.toast) ui.toast(ctx.t(L("Das geht mit dieser Spielversion nicht.", "This does not work with this game version.")), "error");
+      return;
+    }
+    seasonPending = true;
+    ui.refresh();
+    try {
+      const s = await hub.startNextSeason();
+      if (s && typeof s === "object") ctx.game.set("S", s);
+      // what the game's own button resets as well (calendar page, round, objectives group), where it can be reached
+      for (const [k, v] of [["calOffset", 0], ["viewRound", 0], ["objGroup", null]]) if (ctx.game.has(k)) ctx.game.set(k, v);
+      ctx.game.render();
+      advNote = "";
+      ctx.log.info("next season: started, now season " + ((career() || {}).season || "?"));
+    } catch (e) {
+      ctx.log.warn("next season: failed:", e);
+      if (ui.toast) ui.toast(ctx.t(L("Die neue Saison liess sich nicht starten.", "The next season could not be started.")), "error");
+    } finally {
+      seasonPending = false;
+      ui.refresh();
+    }
+  }
+  function nextSeasonLabel() {
+    return seasonPending ? ctx.t(L("Startet …", "Starting …")) : ctx.t(L("Neue Saison starten", "Start next season"));
   }
   function advanceLabel(a) {
     if (advPending) return ctx.t(L("Startet …", "Starting …"));
@@ -543,6 +601,7 @@ module.exports = function activate(ctx) {
 
     const play = data && data.choices[0];
     const rest = data ? data.choices.slice(1) : [];
+    const seasonOver = isSeasonOver();
     const buttons = [];
     if (play) {
       buttons.push(
@@ -560,7 +619,25 @@ module.exports = function activate(ctx) {
         h("button", { class: "cu-ghost", "data-focus-key": "home/c" + r.index, onclick: () => press(".grid-home .match-choice [data-action]", r.index) }, icon("forward", 18), r.title)
       );
     }
-    if (!play && data && data.advance) {
+    if (!play && seasonOver) {
+      buttons.push(
+        h(
+          "button",
+          { class: ["cu-cta", seasonPending && "running"], "data-focus-key": "home/next-season", onclick: pressNextSeason },
+          icon("trophy", 18),
+          h("span", null, nextSeasonLabel()),
+          icon("chevron", 18)
+        )
+      );
+      buttons.push(
+        h(
+          "button",
+          { class: "cu-ghost", disabled: true, title: t(L("Die Saison ist vorbei.", "The season is over.")), "data-focus-key": "home/next-event" },
+          icon("target", 18),
+          nextLabel()
+        )
+      );
+    } else if (!play && data && data.advance) {
       buttons.push(
         h(
           "button",
@@ -609,7 +686,7 @@ module.exports = function activate(ctx) {
       return;
     }
 
-    const cards = h("div", { class: "cu-cards" }, matchCard(data, id), seasonCard(), standCard(data.stand));
+    const cards = h("div", { class: "cu-cards" }, (seasonOver && !(data.choices || []).length ? seasonEndCard() : matchCard(data, id)), seasonCard(), standCard(data.stand));
     const tiles = h("div", { class: "cu-tiles" }, quickTiles(data));
     el.append(h("div", { class: "cu-home" }, hero, quickRow(), cards, tiles));
     watchQuick(el);
@@ -714,6 +791,29 @@ module.exports = function activate(ctx) {
 
   function cardHead(iconName, title, chip) {
     return h("div", { class: "cu-card-h" }, icon(iconName, 20), h("b", null, title), chip ? h("span", { class: "cu-pill" }, chip) : null);
+  }
+
+  /** the season is over: what the game's own home shows, "Season n complete", who won Worlds, Start next season */
+  function seasonEndCard() {
+    const t = ctx.t;
+    const info = seasonEndInfo();
+    return h(
+      "div",
+      { class: ["cu-card featured clickable cu-adv", seasonPending && "running"], role: "button", tabindex: "0", "data-focus-key": "home/next-season-card", onclick: pressNextSeason },
+      cardHead("trophy", t(L("Saison {n} beendet", "Season {n} complete")).replace("{n}", String(info.season)), topDate() || null),
+      h(
+        "div",
+        { class: "cu-adv-top" },
+        h(
+          "div",
+          { class: "cu-adv-state" },
+          info.champion
+            ? t(L("Weltmeister: {c}", "World champion: {c}")).replace("{c}", info.champion)
+            : t(L("Die Saison ist vorbei.", "The season is over."))
+        )
+      ),
+      h("div", { class: "cu-adv-btn" }, h("span", { class: "rlc-chip gold" }, icon("trophy", 16), " ", nextSeasonLabel()))
+    );
   }
 
   function matchCard(data, id) {
@@ -1675,6 +1775,7 @@ const CSS = `
 .cu-cta:hover { background: #fff; }
 .cu-ghost { display: inline-flex; align-items: center; gap: 12px; height: 54px; padding: 0 22px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(16,18,23,.72); color: var(--rlc-text); font-size: 15px; font-weight: 600; backdrop-filter: blur(8px); }
 .cu-ghost:hover { background: rgba(30,33,40,.85); }
+.cu-ghost:disabled { opacity: .45; cursor: default; background: rgba(16,18,23,.72); }
 .cu-ghost .rlc-icon { color: var(--rlc-text-dim); }
 
 .cu-cards { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 4px; }
