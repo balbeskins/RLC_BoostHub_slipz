@@ -48,10 +48,20 @@ module.exports = function activate(ctx) {
     }
   }
 
-  /** a game function of the window, wrapped; quietly skipped when this game version lacks it */
+  /** a player career is open: only there this plugin runs (plugin.json "careers"), so only there it changes Y */
+  const ours = () => {
+    const s = ctx.game.snapshot();
+    return !!(s && s.career && s.career.mode === "player");
+  };
+
+  /**
+   * a game function of the window, wrapped; quietly skipped when this game version lacks it. In a manager career
+   * the game's own Y stays as it is (its own Post button too): our composer and replies need this plugin's main
+   * part, which runs in player careers only.
+   */
   function wrap(name, fn) {
     try {
-      ctx.hooks.around(`hub:${name}`, fn);
+      ctx.hooks.around(`hub:${name}`, (next, ...args) => (ours() ? fn(next, ...args) : next(...args)));
       return true;
     } catch (e) {
       ctx.log.warn(`game window part not found: ${name}`);

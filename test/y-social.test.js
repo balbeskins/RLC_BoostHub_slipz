@@ -1028,6 +1028,7 @@ test("y-social window: Translate post for our posts, the reply list shows chips 
     linkifyPost: (s) => s,
     xReply: { id: 7, options: [{ tone: "Nett", text: "gg", chips: [{ t: "+Fans", s: "+" }, { t: "−Coach", s: "-" }] }, { tone: "Ignorieren", text: "Ignorieren", chips: [] }] },
   };
+  let snap = { career: { mode: "player" } };
   const oldDoc = global.document;
   const oldWin = global.window;
   global.document = { addEventListener() {}, querySelector: () => null };
@@ -1035,7 +1036,7 @@ test("y-social window: Translate post for our posts, the reply list shows chips 
   const ctx = {
     id: "y-social",
     t: (x) => x.de,
-    game: { get: (n) => game[n], snapshot: () => ({}), render() {}, refresh: async () => {} },
+    game: { get: (n) => game[n], snapshot: () => snap, render() {}, refresh: async () => {} },
     hooks: { around: (id, fn) => (hooks[id] = fn) },
     ui: { setContextHints() {}, toast() {} },
     i18n: { language: () => "de" },
@@ -1046,6 +1047,12 @@ test("y-social window: Translate post for our posts, the reply list shows chips 
     require(path.join(DIR, "ywin.js"))(ctx);
     const post = { id: 7, text: "gg @ikwy", ylang: "en", textEn: "gg @ikwy", textDe: "gg @ikwy, verdient" };
     const gameText = (p) => `<div class="x-text">${p.text}</div>`;
+    // a manager career: the game's own Y as it is (this plugin runs in player careers only; its Post button needs it)
+    snap = { career: { mode: "manager" } };
+    const rail = '<nav class="xs-rail"><button class="xs-post" data-action="x-tweet-open">Post</button></nav>';
+    assert.equal(hooks["hub:xRailHtml"](() => rail), rail, "the game's own Post button stays");
+    assert.equal(hooks["hub:postTextHtml"](gameText, post), '<div class="x-text">gg @ikwy</div>');
+    snap = { career: { mode: "player" } };
     let html = hooks["hub:postTextHtml"](gameText, post);
     assert.match(html, /<button data-action="x-translate" data-id="7">Post übersetzen<\/button>/);
     set.add(7); // the game's own toggle (its click handler)

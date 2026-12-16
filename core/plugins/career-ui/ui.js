@@ -1864,9 +1864,10 @@ const CSS = `
 .cu-qglyph { font-size: 22px; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
 .cu-qbadge { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--rlc-gold); color: var(--rlc-gold-ink); font: 800 12px/20px var(--rlc-font-num); font-style: normal; text-align: center; box-shadow: 0 0 0 3px var(--rlc-bg); }
 .cu-qbadge.dot { min-width: 12px; width: 12px; height: 12px; padding: 0; top: 0; right: 0; }
-.cu-qtip { position: absolute; top: calc(100% + 10px); right: 50%; transform: translateX(50%); display: none; flex-direction: column; align-items: center; gap: 2px; padding: 7px 12px; border-radius: 10px; background: var(--rlc-surface-solid); border: 1px solid var(--rlc-line); white-space: nowrap; pointer-events: none; z-index: 5; }
+/* the icons sit at the right edge of the screen: the tip opens to the left, never past the window (no scrollbars) */
+.cu-qtip { position: absolute; top: calc(100% + 10px); right: 0; display: none; flex-direction: column; align-items: flex-end; max-width: 520px; gap: 2px; padding: 7px 12px; border-radius: 10px; background: var(--rlc-surface-solid); border: 1px solid var(--rlc-line); white-space: nowrap; pointer-events: none; z-index: 5; }
 .cu-qtip b { font-size: 13px; font-weight: 650; color: var(--rlc-text); }
-.cu-qtip small { font-size: 12px; color: var(--rlc-text-dim); }
+.cu-qtip small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--rlc-text-dim); }
 .cu-qbtn:hover .cu-qtip, .cu-qbtn.gp-focus .cu-qtip, .cu-qbtn:focus-visible .cu-qtip { display: flex; }
 .cu-qcard { display: flex; flex-direction: column; gap: 12px; min-width: 460px; max-width: 620px; }
 .cu-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 26px; }

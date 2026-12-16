@@ -111,7 +111,8 @@ module.exports = function activate(ctx) {
       return;
     }
     if (!o.compose) return;
-    waitFor(() => document.querySelector('#office-root [data-ys="compose"], [data-ys="compose"]'), 900).then((b) => {
+    // our composer in a player career; in a manager career the game's own Post button ("x-tweet-open")
+    waitFor(() => document.querySelector('[data-ys="compose"]') || document.querySelector('[data-action="x-tweet-open"]'), 900).then((b) => {
       if (b) /** @type {HTMLElement} */ (b).click();
     });
   });

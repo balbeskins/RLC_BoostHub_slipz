@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fixes from the testers** *(built, not released; tests pass, the controller checked in a copy of the hub)*
+- **Controller and arrow keys in the menu** (core): a press goes only to what really lies that way. Left and right stay in the row (no more jumps from the last card up to the small icons on the home screen); up takes what is straight above, the top bar too, and the nearest when nothing is.
+- **Posting in a manager career** (y-social 0.1.8): Y keeps the game's own Post button there (Y's own composer runs in player careers only, so its button said "Posting is not possible right now"); "Create post" on the Socials page opens the game's own.
+- **Home: no scrollbars when a small icon is selected** (career-ui): the tip under the icons opens to the left instead of past the window's edge.
+
 **Three more testers** *(released in v0.2.0-beta.45)*
 - **CN | Tester**, **mafe | Tester** and **mintrivis | Tester** join the crew (crew 0.3.5): real players in every career, with the tester icon in the hub and their role in the name in Rocket League. Thanks for testing!
 
