@@ -46,6 +46,9 @@ test("focus: left and right stay in the row, nothing beside or behind counts", (
   assert.equal(go("training", "right"), "inbox");
   assert.equal(go("inbox", "left"), "training");
   assert.equal(go("q/wellbeing", "right"), "q/ranked");
+  assert.equal(go("next-event", "right"), null, "the hero's last button: no jump down to a card");
+  assert.equal(go("q/wellbeing", "left"), null, "the small icons: no jump down to a card");
+  assert.equal(go("today-next", "left"), null, "the button in the Today card: no jump up to the hero");
 });
 
 test("focus: up and down go to what lies above and below", () => {

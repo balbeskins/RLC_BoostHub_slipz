@@ -178,7 +178,11 @@ class FocusNav {
       return best;
     };
     let best = pick(true);
-    if (!best && !sideways) best = pick(false);
+    if (!sideways) {
+      // up/down: something straight above in the header beats something far off to the side on the screen
+      const other = pick(false);
+      if (!best || (other && other !== best && crossGap(a, best.getBoundingClientRect(), direction) > 0 && crossGap(a, other.getBoundingClientRect(), direction) === 0)) best = other;
+    }
     if (!best) {
       // nothing further down (or up): scroll what is around, so long texts can be read
       if (!sideways) return scrollStep(scrollerOf(cur), direction === "down" ? 1 : -1);
@@ -421,6 +425,11 @@ function tabGroups(root) {
   return out.sort((a, b) => a.top - b.top || a.left - b.left);
 }
 
+/** how far apart two boxes are across the direction (0 when they overlap: in one row or one column) */
+function crossGap(a, b, dir) {
+  return dir === "left" || dir === "right" ? Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)) : Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right));
+}
+
 /** distance in a direction; things that line up with the current one win */
 function distance(a, b, dir) {
   const horizontal = dir === "left" || dir === "right";
@@ -433,7 +442,9 @@ function distance(a, b, dir) {
   // (a small icon above the right edge of a card is not "to the right" of it)
   if (along < -4) return Infinity;
   along = Math.max(0, along);
-  const gap = horizontal ? Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)) : Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right));
+  const gap = crossGap(a, b, dir);
+  // left/right only within the row: a box that shares no height with this one is not beside it
+  if (horizontal && gap > 0) return Infinity;
   const centre = horizontal ? Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) : Math.abs(a.left + a.width / 2 - (b.left + b.width / 2));
   return along + gap * 3 + centre * 0.15;
 }
