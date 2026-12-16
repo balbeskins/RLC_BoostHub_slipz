@@ -598,6 +598,64 @@ function lifeOfRandoms(world, today, rand) {
 
 // ------------------------------------------------------------------ seasons
 
+/**
+ * The season calendar, like Rocket League's: a ranked season runs a fixed stretch of the in-game calendar, then the
+ * next one starts with a soft reset and new placements. cycle: "off" (one endless season), "career" (with the
+ * career's own season), a number 1-12 (seasons per in-game year, on fixed dates: with 4 a year they start on
+ * 1 January, 1 April, 1 July and 1 October) or { days: n } (every n in-game days from the season's start).
+ */
+const SEASON_DAYS = { min: 7, max: 365 };
+function seasonCycle(value, days) {
+  if (value === "off" || value === "career") return value;
+  if (value === "days") return { days: Math.round(R.clamp(Number(days) || 90, SEASON_DAYS.min, SEASON_DAYS.max)) };
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n >= 1 && n <= 12 ? n : 4;
+}
+/** the first day of season `k` (0-based) of `year` when a year has `n` seasons */
+function seasonStartOf(year, n, k) {
+  const y = String(year).padStart(4, "0");
+  if (12 % n === 0) return `${y}-${String(1 + (k * 12) / n).padStart(2, "0")}-01`;
+  const len = daysBetween(`${y}-01-01`, `${String(year + 1).padStart(4, "0")}-01-01`);
+  return addDays(`${y}-01-01`, Math.floor((k * len) / n));
+}
+/** the day the season that started on `start` ends (the next one starts that day), or null (no end by date) */
+function seasonEndAfter(start, cycle) {
+  if (!isDate(start) || cycle === "off" || cycle === "career" || cycle == null) return null;
+  if (typeof cycle === "object") return addDays(start, Math.max(1, cycle.days));
+  const year = Number(start.slice(0, 4));
+  for (let y = year; y <= year + 1; y++) for (let k = 0; k < cycle; k++) {
+    const d = seasonStartOf(y, cycle, k);
+    if (d > start) return d;
+  }
+  return null;
+}
+
+/**
+ * Season reward levels, like Rocket League's: once placed, every win at a rank counts towards that rank's reward
+ * level, 10 wins per level, from Bronze up to Supersonic Legend; a level is never higher than the rank the wins
+ * came at. Wins in every mode count together. level: -1 (none yet) to 7 (Supersonic Legend).
+ */
+const REWARD = { wins: 10, groups: ["bronze", "silver", "gold", "platinum", "diamond", "champion", "gc", "ssl"] };
+const rewardGroup = (tier) => Math.min(REWARD.groups.length - 1, Math.floor(Math.max(0, Number(tier) || 0) / 3));
+/** the first rank of a reward level (for its emblem) */
+const rewardTier = (level) => (level >= REWARD.groups.length - 1 ? R.SSL : Math.max(0, level) * 3);
+function rewardOf(u) {
+  const r = u && u.reward && typeof u.reward === "object" ? u.reward : null;
+  const level = r && Number.isFinite(Number(r.level)) ? R.clamp(Math.round(Number(r.level)), -1, REWARD.groups.length - 1) : -1;
+  const wins = r && Number.isFinite(Number(r.wins)) ? R.clamp(Math.round(Number(r.wins)), 0, REWARD.wins - 1) : 0;
+  return { level, wins };
+}
+/** a placed win at rank `tier`: one step on the reward level (returns the new level when one was reached, else null) */
+function rewardWin(u, tier) {
+  const r = (u.reward = rewardOf(u));
+  if (rewardGroup(tier) <= r.level) return null;
+  r.wins++;
+  if (r.wins < REWARD.wins) return null;
+  r.level++;
+  r.wins = 0;
+  return r.level;
+}
+
 /** the soft reset for every world player; `keepHall` (top 100 per mode) is written first */
 function seasonReset(world, season, names, opts = {}) {
   writeHall(world, world.season, names);
@@ -1225,7 +1283,8 @@ function newUser() {
     duo: {}, // key -> [wins, losses] (2s and 3s mates)
     flags: {}, // milestones reached: "top100:2" -> date, "tier:gc" -> date ...
     seasons: [], // [{ s, m: { mode: [mmr, peak, tier, pos] }, rewards: [..] }]
-    rewards: [], // badges: { s, kind, mode, label }
+    rewards: [], // badges: { s, kind, mode, label } (kind "level": the season reward level, tier = its first rank)
+    reward: { level: -1, wins: 0 }, // this season's reward level (-1: none yet) and the wins towards the next
     invites: [], // friends asking for 2s: { pid, until }
     passed: {}, // pros the user climbed past (per mode and season): "2:pid" -> date
     party: null, // the party of today: { pid, since, g, w, l, run, chem0, club, why } (one mate, 2v2 and 3v3)
@@ -1314,8 +1373,10 @@ function applyUserGame(u, mode, { won, teamMmr, oppMmr, placements, air, streak 
     m.peak = Math.max(m.peak == null ? m.mmr : m.peak, m.mmr);
     m.seasonPeak = Math.max(m.seasonPeak == null ? m.mmr : m.seasonPeak, m.mmr);
   }
+  // a win once placed counts for the season reward level at the rank it came at (placement wins do not: unranked)
+  const rewardLevel = won && wasPlaced ? rewardWin(u, R.rankOf(before, mode).i) : null;
   pruneUser(u);
-  return { delta: m.mmr - before, bonus, before, after: m.mmr, placedNow, rankBefore: R.rankOf(before, mode), rankAfter: R.rankOf(m.mmr, mode) };
+  return { delta: m.mmr - before, bonus, rewardLevel, before, after: m.mmr, placedNow, rankBefore: R.rankOf(before, mode), rankAfter: R.rankOf(m.mmr, mode) };
 }
 
 /** the user's entry for a ladder (only once placed) */
@@ -1325,9 +1386,15 @@ function userEntry(u, mode, placements) {
   return { key: "u", kind: "u", id: null, mmr: m.mmr, peak: m.peak, trend: 0, u: m.u, games: m.w + m.l };
 }
 
-/** the season end for the user: history entry, rewards, soft reset with new placements */
+/**
+ * The season end for the user: history entry, rewards, soft reset with new placements. Like Rocket League the
+ * season reward is the reward level reached (one for all modes); the final ranks go into the history, a final
+ * place in the top 100 of a mode is a reward of its own.
+ */
 function userSeasonEnd(u, season, positions, placements, top, reset = true) {
   const entry = { s: season, m: {}, rewards: [] };
+  const lvl = rewardOf(u);
+  if (lvl.level >= 0) entry.rewards.push({ s: season, kind: "level", level: lvl.level, tier: rewardTier(lvl.level) });
   for (const mode of R.MODES) {
     const m = u.modes[mode];
     if (!m || m.mmr == null) continue;
@@ -1335,10 +1402,7 @@ function userSeasonEnd(u, season, positions, placements, top, reset = true) {
     const r = R.rankOf(m.mmr, mode);
     const pos = positions && positions[mode] ? positions[mode] : null;
     entry.m[mode] = [m.mmr, m.seasonPeak == null ? m.mmr : m.seasonPeak, placed ? r.i : -1, placed ? pos : null, m.w, m.l];
-    if (placed) {
-      entry.rewards.push({ s: season, kind: "rank", mode, tier: r.i });
-      if (pos && pos <= 100) entry.rewards.push({ s: season, kind: pos === 1 ? "no1" : pos <= 10 ? "top10" : "top100", mode, pos });
-    }
+    if (placed && pos && pos <= 100) entry.rewards.push({ s: season, kind: pos === 1 ? "no1" : pos <= 10 ? "top10" : "top100", mode, pos });
     if (reset !== false) m.mmr = R.softReset(m.mmr, mode, top);
     m.u = Math.max(m.u, R.RULES.uSeason);
     m.placed = 0;
@@ -1347,6 +1411,8 @@ function userSeasonEnd(u, season, positions, placements, top, reset = true) {
     m.streak = 0;
     m.seasonPeak = null;
   }
+  entry.level = lvl.level;
+  u.reward = { level: -1, wins: 0 };
   u.seasons.unshift(entry);
   u.rewards.unshift(...entry.rewards);
   u.passed = {};
@@ -1399,6 +1465,14 @@ module.exports = {
   simulateDay,
   snapshotTrend,
   seasonReset,
+  seasonCycle,
+  seasonEndAfter,
+  SEASON_DAYS,
+  REWARD,
+  rewardGroup,
+  rewardTier,
+  rewardOf,
+  rewardWin,
   writeHall,
   ladder,
   findRandom,

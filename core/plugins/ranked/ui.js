@@ -304,13 +304,14 @@ module.exports = function activate(ctx) {
   function playPage(v) {
     if (!v) return h("div", { class: "rk-page" }, h("p", { class: "rk-note" }, t(L("Lädt …", "Loading …"))));
     if (v.error) return h("div", { class: "rk-page" }, h("p", { class: "rk-note" }, errText(v.error)));
-    if (v.career !== "player") return h("div", { class: "rk-page" }, h("p", { class: "rk-note" }, t(L("Als Manager hast du keinen eigenen Ranked-Account. Die Ranglisten und das Scouting stehen dir offen.", "As a manager you have no ranked account of your own. The leaderboards and scouting are open to you."))));
+    if (v.career !== "player") return h("div", { class: "rk-page" }, seasonBar(v), h("p", { class: "rk-note" }, t(L("Als Manager hast du keinen eigenen Ranked-Account. Die Ranglisten und das Scouting stehen dir offen.", "As a manager you have no ranked account of your own. The leaderboards and scouting are open to you."))));
     if (!v.started) return startPage(v);
     if (v.pending) return h("div", { class: "rk-page" }, matchPanel(v));
     return h(
       "div",
       { class: "rk-page" },
       dayBar(v),
+      seasonBar(v),
       v.invites.length && !(v.party && v.party.size >= 3) ? invitesPanel(v) : null,
       v.parties !== false ? partyPanel(v) : null,
       v.scrims && v.scrims.on && (v.scrims.offers.length || v.scrims.next || v.scrims.log.length) ? scrimPanel(v) : null,
@@ -370,6 +371,60 @@ module.exports = function activate(ctx) {
         : v.warn === "tired"
         ? h("span", { class: "rlc-chip warn" }, t(L("Du bist müde: jedes Spiel kostet mehr", "You are tired: every game costs more")))
         : null
+    );
+  }
+
+  const MONTH = [L("Januar", "January"), L("Februar", "February"), L("März", "March"), L("April", "April"), L("Mai", "May"), L("Juni", "June"), L("Juli", "July"), L("August", "August"), L("September", "September"), L("Oktober", "October"), L("November", "November"), L("Dezember", "December")];
+  /** an in-game date: "1. April 2026" / "April 1, 2026" */
+  const dateLabel = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return "";
+    return t(L("{d}. {m} {y}", "{m} {d}, {y}"), { d: Number(m[3]), m: t(MONTH[Number(m[2]) - 1]), y: m[1] });
+  };
+  /** the reward level's name: "Gold", "Supersonic Legend" */
+  const levelName = (tier) => t(FAMILY_NAME[FAMILY[tier]] || FAMILY_NAME.bronze);
+
+  /**
+   * The ranked season like in Rocket League: its number, when it ends (the in-game calendar) and the season reward
+   * level with the wins towards the next one (10 wins at a rank).
+   */
+  function seasonBar(v) {
+    const s = v.ranked;
+    if (!s) return null;
+    const ends =
+      s.end == null
+        ? t(s.cycle === "career" ? L("Endet mit der Karriere-Saison", "Ends with the career season") : L("Ohne Ende (Saisons aus)", "No end (seasons off)"))
+        : s.left === 0
+        ? t(L("Endet heute", "Ends today"))
+        : t(s.left === 1 ? L("Endet morgen · {date}", "Ends tomorrow · {date}") : L("Endet in {n} Tagen · {date}", "Ends in {n} days · {date}"), { n: s.left, date: dateLabel(s.end) });
+    const r = s.reward;
+    const reward =
+      v.career === "player" && r
+        ? h(
+            "div",
+            { class: "rk-sb-reward", title: t(L("Wie in Rocket League: 10 Siege in einem Rang (nach den Platzierungsspielen) bringen seine Belohnungsstufe. Am Saisonende bekommst du die erreichte Stufe.", "Like Rocket League: 10 wins at a rank (after the placement matches) earn its reward level. At the season end you get the level you reached.")) },
+            r.tier != null ? emblem(r.tier, 30) : emblem(-1, 30),
+            h(
+              "div",
+              { class: "rk-sb-lvl" },
+              h("small", null, t(L("Saison-Belohnung", "Season reward"))),
+              h("b", null, r.tier != null ? levelName(r.tier) : t(L("Noch keine", "None yet"))),
+              r.next != null
+                ? h(
+                    "span",
+                    { class: "rk-sb-prog" },
+                    h("span", { class: "rk-sb-bar" }, h("i", { style: `width:${Math.round((100 * r.wins) / r.of)}%` })),
+                    t(L("{w}/{of} Siege bis {next}", "{w}/{of} wins to {next}"), { w: r.wins, of: r.of, next: levelName(r.next) })
+                  )
+                : h("span", { class: "rk-sb-prog" }, t(L("Höchste Stufe erreicht", "Top level reached")))
+            )
+          )
+        : null;
+    return h(
+      "div",
+      { class: "rlc-card rk-season-bar" },
+      h("div", { class: "rk-sb-head" }, h("small", null, t(L("Ranked-Saison", "Ranked season"))), h("b", null, `${t(L("Saison", "Season"))} ${s.n}`), h("span", { class: "rk-faint" }, ends)),
+      reward
     );
   }
 
@@ -1358,9 +1413,9 @@ module.exports = function activate(ctx) {
               h(
                 "span",
                 { class: ["rk-badge", r.kind] },
-                r.kind === "rank" ? emblem(r.tier, 20) : ctx.icon ? ctx.icon("medal", 14) : null,
-                `S${r.s} ${MODE[r.mode]} `,
-                r.kind === "rank" ? rankLabel(r.tier, 0, false) : r.kind === "no1" ? "#1" : r.kind === "top10" ? "Top 10" : "Top 100"
+                r.kind === "rank" || r.kind === "level" ? emblem(r.tier, 20) : ctx.icon ? ctx.icon("medal", 14) : null,
+                r.kind === "level" ? `S${r.s} ` : `S${r.s} ${MODE[r.mode]} `,
+                r.kind === "level" ? levelName(r.tier) : r.kind === "rank" ? rankLabel(r.tier, 0, false) : r.kind === "no1" ? "#1" : r.kind === "top10" ? "Top 10" : "Top 100"
               )
             )
           )
@@ -1374,7 +1429,7 @@ module.exports = function activate(ctx) {
               Object.entries(s.m).map(([mode, x]) => h("span", null, emblem(x[2], 18), `${MODE[mode]} ${x[2] >= 0 ? rankLabel(x[2], 0, false) : "–"}${x[3] ? ` ${pos(x[3])}` : ""}`))
             )
           )
-        : h("p", { class: "rk-note" }, t(L("Die erste Saison läuft.", "The first season is running.")))
+        : h("p", { class: "rk-note" }, t(L("Die erste Saison läuft. An ihrem Ende kommen deine Endränge hierher.", "The first season is running. At its end your final ranks show here.")))
     );
   }
 
@@ -1529,6 +1584,11 @@ module.exports = function activate(ctx) {
       r.placed && r.pos ? h("div", { class: "rk-rs-fact" }, t(L("Weltweit {p}", "Worldwide {p}"), { p: pos(r.pos) }), r.posBefore && r.posBefore !== r.pos ? h("span", { class: r.pos < r.posBefore ? "up" : "down" }, ` ${r.pos < r.posBefore ? "▲" : "▼"} ${fmt(Math.abs(r.posBefore - r.pos))}`) : null) : null,
       r.streak && Math.abs(r.streak) >= 2 ? h("div", { class: "rk-rs-fact" }, r.streak > 0 ? many(r.streak, L("{n} Sieg in Folge", "{n} win in a row"), L("{n} Siege in Folge", "{n} wins in a row")) : many(-r.streak, L("{n} Niederlage in Folge", "{n} loss in a row"), L("{n} Niederlagen in Folge", "{n} losses in a row"))) : null,
       (r.milestones || []).length ? h("div", { class: "rk-res-miles" }, r.milestones.map((m) => h("span", { class: "rlc-chip gold" }, mileLabel(m)))) : null,
+      r.reward && r.reward.reached != null
+        ? h("div", { class: "rk-res-miles" }, h("span", { class: "rlc-chip gold" }, t(L("Saison-Belohnungsstufe {lvl} erreicht", "Season reward level {lvl} reached"), { lvl: levelName(r.reward.reached >= 7 ? 21 : r.reward.reached * 3) })))
+        : r.won && r.placed && r.reward && r.reward.wins
+        ? h("div", { class: "rk-rs-fact rk-faint" }, t(L("Saison-Belohnung: {w}/{of} Siege", "Season reward: {w}/{of} wins"), { w: r.reward.wins, of: r.reward.of }))
+        : null,
       r.party ? partyLine(r.party) : null,
       r.effects && r.effects.matchDay ? h("div", { class: "rk-rs-party" }, h("span", { class: ["rlc-chip", r.effects.matchDay === "warm" ? "gold" : "warn"] }, t(r.effects.matchDay === "warm" ? L("Aufgewärmt: Der Coach hat es gesehen", "Warmed up: the coach saw it") : L("Zu viel Ranked am Spieltag: Der Coach hat es gesehen", "Too much ranked on a match day: the coach saw it")))) : null,
       r.effects && (r.effects.fatigue || r.effects.followers)
@@ -2156,7 +2216,8 @@ module.exports = function activate(ctx) {
     passed: { title: L("Du hast {name} überholt", "You passed {name}"), text: L("Auf der {m}-Rangliste stehst du jetzt vor ihm.", "On the {m} ladder you are ahead of him now."), action: L("Ranglisten", "Leaderboards"), tab: TAB_BOARDS },
     scrim: { title: L("{name} fragt nach einem Scrim", "{name} asks for a scrim"), text: L("{club} gegen dein Team, {bo}. Antworte im Ranked-Bereich.", "{club} against your team, {bo}. Answer in Ranked."), action: L("Ansehen", "View"), tab: TAB_PLAY },
     partyEnd: { title: L("{name} verlässt die Party", "{name} leaves the party"), text: L("{why} Heute zusammen: {w}-{l}.", "{why} Together today: {w}-{l}."), action: L("Ansehen", "View"), tab: TAB_PLAY },
-    season: { title: L("Ranked-Saison {s} vorbei", "Ranked season {s} over"), text: L("Soft Reset: neue Platzierungsspiele. Deine Belohnungen sind im Verlauf.", "Soft reset: new placement matches. Your rewards are in the history."), action: L("Ansehen", "View"), tab: TAB_PLAY },
+    season: { title: L("Ranked-Saison {s} vorbei", "Ranked season {s} over"), text: L("Saison {next} beginnt mit neuen Platzierungsspielen. Endränge und Belohnungen sind im Verlauf.", "Season {next} starts with new placement matches. Final ranks and rewards are in the history."), action: L("Ansehen", "View"), tab: TAB_PLAY },
+    reward: { title: L("Saison-Belohnungsstufe {lvl}", "Season reward level {lvl}"), text: L("10 Siege in diesem Rang. Am Saisonende gehört die Stufe dir.", "10 wins at this rank. At the season end the level is yours."), action: L("Ansehen", "View"), tab: TAB_PLAY },
   };
   const shown = new Set();
   function notify(list) {
@@ -2167,7 +2228,7 @@ module.exports = function activate(ctx) {
     for (const n of fresh.slice(-2)) {
       const def = NOTE[n.kind];
       if (!def) continue;
-      const vars = { name: n.name || "?", club: n.club || "", m: MODE[n.mode] || MODE[2], s: n.s || "", w: n.w || 0, l: n.l || 0, why: n.why && n.kind === "partyEnd" ? t(PARTY_WHY[n.why] || PARTY_WHY.done) : "", bo: n.bestOf ? `Bo${n.bestOf}` : "" };
+      const vars = { name: n.name || "?", club: n.club || "", m: MODE[n.mode] || MODE[2], s: n.s || "", next: n.next || "", lvl: n.tier != null ? levelName(n.tier) : "", w: n.w || 0, l: n.l || 0, why: n.why && n.kind === "partyEnd" ? t(PARTY_WHY[n.why] || PARTY_WHY.done) : "", bo: n.bestOf ? `Bo${n.bestOf}` : "" };
       const text = n.kind === "milestone" ? (n.items || []).map(mileLabel).join(" · ") : t(def.text, vars);
       ctx.ui.notify({ kicker: L("Ranked", "Ranked"), icon: ctx.icon ? ctx.icon("medal", 16) : null, title: t(def.title, vars), text, action: { label: def.action, run: () => ctx.ui.select(def.tab) } });
     }
@@ -2194,6 +2255,15 @@ const CSS = `
 .rk-emb-img { display: block; object-fit: contain; image-rendering: auto; }
 .rk-emb-step { display: block; line-height: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.7)); }
 .rk-mode.art { position: relative; overflow: hidden; background-size: cover; background-position: 62% center; background-repeat: no-repeat; border-color: rgba(255,255,255,.1); }
+.rk-season-bar { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; justify-content: space-between; padding: 12px 18px; margin: 10px 0; }
+.rk-sb-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.rk-sb-head small, .rk-sb-lvl small { color: var(--rlc-text-dim); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.rk-sb-head b { font-size: 18px; }
+.rk-sb-reward { display: flex; gap: 10px; align-items: center; }
+.rk-sb-lvl { display: flex; flex-direction: column; gap: 2px; }
+.rk-sb-prog { display: inline-flex; gap: 8px; align-items: center; font-size: 12px; color: var(--rlc-text-dim); }
+.rk-sb-bar { display: inline-block; width: 90px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.rk-sb-bar i { display: block; height: 100%; background: var(--rlc-accent, #f3cf6b); }
 .rk-day { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: flex-start; }
 .rk-day > .rk-day-v { padding: 8px 16px; border-radius: 999px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.03); font-size: 15px; }
 .rk-day-v { display: inline-flex; gap: 6px; align-items: baseline; color: var(--rlc-text-dim); }

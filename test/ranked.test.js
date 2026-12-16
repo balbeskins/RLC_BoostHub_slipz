@@ -332,7 +332,7 @@ test("ranked: the user's games: placements, streaks, peak, season end with rewar
   const before = u.modes[2].mmr;
   const entry = W.userSeasonEnd(u, 1, { 2: 42 }, 5);
   assert.equal(entry.m[2][3], 42);
-  assert.deepEqual(entry.rewards.map((r) => r.kind), ["rank", "top100"]);
+  assert.deepEqual(entry.rewards.map((r) => r.kind), ["top100"], "placement wins earn no reward level");
   assert.equal(u.modes[2].placed, 0, "placements again");
   assert.ok(u.modes[2].mmr <= before);
   assert.equal(u.seasons[0].s, 1);
@@ -731,11 +731,12 @@ test("ranked: the effects reach the career: condition, relations, milestones, ti
   if (mates.size) assert.ok([...mates].some((id) => c.score(id, 1) !== 0), "duo mates remember");
   const mem = c.memory({ type: ["ranked:start", "ranked:gc", "ranked:top100", "ranked:top10", "ranked:no1", "ranked:ssl", "ranked:champion", "ranked:top1000"] });
   assert.ok(mem.some((m) => m.type === "ranked:start"));
-  // the season ends: soft reset, a mail, history
-  game.run("state.season = 2; state.currentDate = '2026-01-12'");
+  // the season ends on its date (4 a year: the next one starts on 1 April): soft reset, a mail, history
+  game.run("state.currentDate = '2026-04-01'");
   kernel.events.emit("game:day-advanced", { state: game.state() });
   const v = await inv("view");
   assert.equal(v.seasons[0].s, 1);
+  assert.equal(v.ranked.n, 2);
   assert.ok(v.modes[2].placement.played === 0, "placements again");
   assert.ok(game.state().inbox.length + (game.state().news || []).length >= 0);
   kernel.stop();
@@ -2488,6 +2489,172 @@ test("ranked: the crash way out asks whether Rocket League still runs (a lost ma
     assert.deepEqual(await inv("alive"), { ok: true, running: false });
   } finally {
     delete process.env.RLC_RANKED_RL_RUNNING;
+    kernel.stop();
+  }
+});
+
+test("ranked seasons: the calendar like Rocket League's (1-12 a year on fixed dates, every n days, off)", () => {
+  assert.equal(W.seasonCycle(undefined), 4, "4 a year by default");
+  assert.equal(W.seasonCycle("12"), 12);
+  assert.equal(W.seasonCycle("off"), "off");
+  assert.equal(W.seasonCycle("career"), "career");
+  assert.deepEqual(W.seasonCycle("days", 30), { days: 30 });
+  assert.deepEqual(W.seasonCycle("days", 2), { days: W.SEASON_DAYS.min });
+  assert.equal(W.seasonEndAfter("2026-01-10", 4), "2026-04-01");
+  assert.equal(W.seasonEndAfter("2026-04-01", 4), "2026-07-01");
+  assert.equal(W.seasonEndAfter("2026-11-20", 4), "2027-01-01", "over the new year");
+  assert.equal(W.seasonEndAfter("2026-03-05", 1), "2027-01-01");
+  assert.equal(W.seasonEndAfter("2026-03-05", 12), "2026-04-01");
+  assert.equal(W.seasonEndAfter("2026-01-10", 5), "2026-03-15", "5 a year: a fifth of the year each");
+  assert.equal(W.seasonEndAfter("2026-12-31", 7), "2027-01-01");
+  assert.equal(W.seasonEndAfter("2026-01-10", { days: 30 }), "2026-02-09");
+  assert.equal(W.seasonEndAfter("2026-01-10", "off"), null);
+  assert.equal(W.seasonEndAfter("2026-01-10", "career"), null);
+  // every n a year: exactly n season starts in a year
+  for (let n = 1; n <= 12; n++) {
+    let d = "2025-12-31";
+    let starts = 0;
+    for (;;) {
+      d = W.seasonEndAfter(d, n);
+      if (d >= "2027-01-01") break;
+      starts++;
+    }
+    assert.equal(starts, n, `${n} a year`);
+  }
+});
+
+test("ranked seasons: the season reward level, 10 wins at a rank like Rocket League", () => {
+  const u = W.newUser();
+  assert.deepEqual(W.rewardOf(u), { level: -1, wins: 0 });
+  const gold = R.mmrOfTier(7, 2); // Gold II
+  let reached = null;
+  for (let k = 0; k < 9; k++) assert.equal(W.rewardWin(u, R.rankOf(gold, 2).i), null);
+  reached = W.rewardWin(u, R.rankOf(gold, 2).i);
+  assert.equal(reached, 0, "the tenth win: Bronze");
+  for (let k = 0; k < 20; k++) reached = W.rewardWin(u, R.rankOf(gold, 2).i) ?? reached;
+  assert.equal(W.rewardOf(u).level, 2, "Silver, then Gold");
+  for (let k = 0; k < 30; k++) W.rewardWin(u, R.rankOf(gold, 2).i);
+  assert.equal(W.rewardOf(u).level, 2, "never above the rank the wins came at");
+  assert.equal(W.rewardOf(u).wins, 0);
+  assert.equal(W.rewardTier(2), 6, "its emblem: Gold I");
+  assert.equal(W.rewardTier(7), R.SSL);
+  // through applyUserGame: only wins once placed count; the season end makes the level a reward and starts over
+  const v = W.newUser();
+  W.userMode(v, 2).mmr = R.mmrOfTier(R.CHAMP1, 2);
+  for (let k = 0; k < 3; k++) W.applyUserGame(v, 2, { won: true, teamMmr: 1200, oppMmr: 1200, placements: 3 });
+  assert.equal(W.rewardOf(v).wins, 0, "placement wins do not count");
+  W.applyUserGame(v, 2, { won: true, teamMmr: 1200, oppMmr: 1200, placements: 3 });
+  assert.equal(W.rewardOf(v).wins, 1);
+  v.reward = { level: 4, wins: 3 };
+  const e = W.userSeasonEnd(v, 3, {}, 3);
+  assert.deepEqual(e.rewards[0], { s: 3, kind: "level", level: 4, tier: 12 });
+  assert.equal(e.level, 4);
+  assert.deepEqual(W.rewardOf(v), { level: -1, wins: 0 }, "a new season starts over");
+});
+
+test("ranked seasons: on the career's calendar, the settings, the reset button, saves from before", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 1 });
+  await inv("start", { tier: R.GC1 });
+  await inv("queue", { mode: 2 });
+  await inv("play", { how: "sim" });
+  let v = await inv("view");
+  assert.equal(v.ranked.n, 1);
+  assert.equal(v.ranked.end, "2026-04-01");
+  assert.equal(v.ranked.cycle, 4);
+  assert.equal(v.ranked.left, 81);
+  assert.equal(v.modes[2].placement.played, 1);
+  const day = (date) => {
+    game.run(`state.currentDate = '${date}'`);
+    kernel.events.emit("game:day-advanced", { state: game.state() });
+  };
+  // every 30 days
+  kernel.settings.set("ranked", "seasonCycle", "days");
+  kernel.settings.set("ranked", "seasonDays", 30);
+  v = await inv("view");
+  assert.equal(v.ranked.end, "2026-02-09");
+  day("2026-02-08");
+  assert.equal((await inv("view")).ranked.n, 1, "not yet");
+  const gcBefore = (await inv("view")).modes[2].mmr;
+  day("2026-02-09");
+  v = await inv("view");
+  assert.equal(v.ranked.n, 2, "the season ended on its day");
+  assert.equal(v.ranked.start, "2026-02-09");
+  assert.equal(v.modes[2].placement.played, 0, "placements again");
+  assert.equal(v.seasons[0].s, 1);
+  assert.ok(game.state().inbox.some((m) => /season 1|Saison 1/.test(m.title || m.subject || "")), "a mail with the summary");
+  assert.ok(gcBefore != null);
+  // off: no end
+  kernel.settings.set("ranked", "seasonCycle", "off");
+  assert.equal((await inv("view")).ranked.end, null);
+  day("2026-06-01");
+  assert.equal((await inv("view")).ranked.n, 2);
+  // with the career's season: only a change of it ends the ranked season
+  kernel.settings.set("ranked", "seasonCycle", "career");
+  day("2026-06-02");
+  assert.equal((await inv("view")).ranked.n, 2, "switching to it resets nothing");
+  game.run("state.season = 2");
+  day("2026-06-03");
+  assert.equal((await inv("view")).ranked.n, 3);
+  // the settings button: a new season now
+  const r = await inv("seasonNow");
+  assert.ok(r.ok);
+  assert.equal(r.season, 4);
+  assert.ok(r.toast && r.toast.en);
+  v = await inv("view");
+  assert.equal(v.ranked.n, 4);
+  assert.equal(v.ranked.start, "2026-06-03");
+  assert.equal(v.seasons[0].s, 3);
+  // the button asks first (the settings page reads "confirm")
+  const def = kernel.settings.describe(game.state()).find((o) => o.owner === "ranked").settings.find((x) => x.key === "seasonNow");
+  assert.equal(def.type, "action");
+  assert.ok(def.confirm && def.confirm.title && def.confirm.text);
+  kernel.stop();
+
+  // a save from before ranked had seasons of its own: the world's season number goes on, nothing is lost
+  game.run("delete state.rlcCore.plugins.ranked.data.season; state.rlcCore.plugins.ranked.data.world.season = 7");
+  const games = game.state().rlcCore.plugins.ranked.data.me.log.length;
+  const again = boot(game, { placements: 1 });
+  v = await again.inv("view");
+  assert.equal(v.ranked.n, 7, "the old season number goes on");
+  assert.equal(v.ranked.start, "2026-06-03", "the new calendar counts from today");
+  assert.equal(v.log.length, Math.min(12, games), "the games are still there");
+  assert.equal(v.seasons[0].s, 3, "the history too");
+  again.kernel.stop();
+});
+
+test("ranked seasons: the Ranked screen shows the season, its end and the season reward level", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 1 });
+  await inv("start", { tier: R.GC1 });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const timers = [];
+  const realSI = global.setInterval;
+  global.setInterval = (fn, ms) => {
+    const id = realSI(fn, ms);
+    timers.push(id);
+    return id;
+  };
+  try {
+    const win = fakeWindow(kernel, true);
+    require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
+    const host = win.mk("div");
+    win.tabs.find((d) => d.id === "ranked.play").render(host);
+    await wait(60);
+    const text = win.textOf(host);
+    assert.match(text, /Ranked seasonSeason 1/);
+    assert.match(text, /Ends in 81 days · April 1, 2026/);
+    assert.match(text, /Season rewardNone yet0\/10 wins to Bronze/);
+    // off: no end
+    kernel.settings.set("ranked", "seasonCycle", "off");
+    const host2 = win.mk("div");
+    win.tabs.find((d) => d.id === "ranked.play").render(host2);
+    await wait(60);
+    assert.match(win.textOf(host2), /No end \(seasons off\)/);
+    win.dead = true;
+  } finally {
+    global.setInterval = realSI;
+    for (const id of timers) clearInterval(id);
     kernel.stop();
   }
 });

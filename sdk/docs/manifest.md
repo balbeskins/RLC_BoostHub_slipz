@@ -107,6 +107,8 @@ cache"). The button calls one of your main part's actions; it stores nothing.
 (default "Run"). The action gets no payload; if it returns `{ toast: "..." }` (text or `{ de, en }`), the page
 shows it. To open something in your window part, push to it: `ctx.ui.push("open")` → `ctx.on("open", fn)`.
 A button needs a `main` file, is always `global` and has no value (`ctx.settings.set` refuses it).
+For a button that changes something for good, add `"confirm": { "title": { de, en }, "text": { de, en }, "yes": { de, en } }`:
+the page asks in the menu's own dialog first and calls the action only on "yes".
 
 Read them with `ctx.settings.get(key, state?)` (main) or `ctx.settings.get(key)` (window). Settings are for
 behaviour players could disagree about: give everything a good default.

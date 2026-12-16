@@ -15,9 +15,15 @@ const T = {
   freeAgent: { en: "no org", de: "ohne Org" },
   seasonMailTitle: { en: "Ranked season {s} is over", de: "Ranked-Saison {s} ist vorbei" },
   seasonMailBody: {
-    en: "Ranked season {s} is over. Your final ranks:\n{lines}\n\nRewards: {n}. The new season starts with a soft reset: your MMR moves a little towards the middle and you play your placement matches again.",
-    de: "Die Ranked-Saison {s} ist vorbei. Deine Endränge:\n{lines}\n\nBelohnungen: {n}. Die neue Saison beginnt mit einem Soft Reset: Dein MMR rückt etwas zur Mitte und du spielst die Platzierungsspiele neu.",
+    en: "Ranked season {s} is over. Your final ranks:\n{lines}\n\n{level}\nRewards: {n}.\n\nSeason {next} starts with a soft reset: your MMR moves a little towards the middle and you play your placement matches again.",
+    de: "Die Ranked-Saison {s} ist vorbei. Deine Endränge:\n{lines}\n\n{level}\nBelohnungen: {n}.\n\nSaison {next} beginnt mit einem Soft Reset: Dein MMR rückt etwas zur Mitte und du spielst die Platzierungsspiele neu.",
   },
+  seasonMailBodyKeep: {
+    en: "Ranked season {s} is over. Your final ranks:\n{lines}\n\n{level}\nRewards: {n}.\n\nSeason {next} starts: your MMR stays, you play your placement matches again.",
+    de: "Die Ranked-Saison {s} ist vorbei. Deine Endränge:\n{lines}\n\n{level}\nBelohnungen: {n}.\n\nSaison {next} beginnt: Dein MMR bleibt, du spielst die Platzierungsspiele neu.",
+  },
+  rewardLevelLine: { en: "Season reward level: {rank}.", de: "Saison-Belohnungsstufe: {rank}." },
+  rewardLevelNone: { en: "No season reward level (10 wins at a rank once placed earn its level).", de: "Keine Saison-Belohnungsstufe (10 Siege in einem Rang nach den Platzierungsspielen bringen seine Stufe)." },
   no1Pro: { en: "{name} is the new #1 in {mode} ranked", de: "{name} ist neue Nummer 1 im {mode}-Ranked" },
   no1Unknown: { en: "Unknown player {name} takes #1 in {mode} ranked", de: "Unbekannter Spieler {name} übernimmt Platz 1 im {mode}-Ranked" },
   no1Body: {
