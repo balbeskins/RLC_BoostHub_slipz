@@ -724,9 +724,10 @@ const CSS = `
 .rv-sum-v { display: inline-flex; align-items: baseline; gap: 7px; }
 .rv-sum-v b { font-size: 24px; font-weight: 700; color: var(--rlc-text); font-family: var(--rlc-font-num); }
 .rv-sum-v.gold b { color: var(--rlc-gold); }
-.rv-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .95fr); gap: 18px; min-height: 0; }
-.rv-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px 8px 8px 16px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.rv-panel-h { display: flex; align-items: center; gap: 10px; padding: 0 8px 10px 0; font-size: 12px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--rlc-text-faint); }
+.rv-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .95fr); gap: 22px; min-height: 0; }
+/* DESIGN.md cards; the lists scroll inside them, the page stays still */
+.rv-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 20px 14px 12px 26px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.rv-panel-h { display: flex; align-items: center; gap: 10px; padding: 0 12px 12px 0; font-size: 19px; font-weight: 700; color: var(--rlc-text); }
 .rv-count { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--rlc-text-dim); font-size: 12px; letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; }
 .rv-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 6px 0; display: flex; flex-direction: column; gap: 10px; }
 .rv-scroll::-webkit-scrollbar, .rv-hc::-webkit-scrollbar { width: 8px; }
