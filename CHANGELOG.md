@@ -337,6 +337,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.38] – Co-op: the lobby opens (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). The host needs it most: the fix is in BoostHub's BakkesMod plugin, which is put in while Rocket League is closed.
+
+- **Fix: a co-op start stood at "Lobby wird geöffnet" while Rocket League stayed in the menu.** The plugin gave the lobby and join commands to BakkesMod's console, which does not know them; they now go to the game's own console (car presets 0.4.11).
+
+---
+
 ## [0.2.0-beta.37] – Co-op: Rocket League no longer closes at the start (2026-12-16)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).

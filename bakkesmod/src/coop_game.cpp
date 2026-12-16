@@ -169,7 +169,7 @@ void RLCareerCore::coopTick() {
 				coopTries_++;
 				const std::string cmd = coop::joinCommand(coop_);
 				logLine("coop: join try " + std::to_string(coopTries_) + ": " + cmd);
-				cvarManager->executeCommand(cmd, false);
+				gameWrapper->ExecuteUnrealCommand(cmd);  // the game's own console: BakkesMod's does not know "start"
 				coopDeadline_ = now + kJoinMs;
 				coopPhase("joining", "");
 			} else if (now > coopDeadline_) {
@@ -202,7 +202,7 @@ void RLCareerCore::coopTick() {
 			coopPrev_ = before.IsNull() ? 0 : static_cast<uintptr_t>(before.memory_address);
 			const std::string cmd = coop::hostCommand(coop_);
 			logLine("coop: host: " + cmd);
-			cvarManager->executeCommand(cmd, false);
+			gameWrapper->ExecuteUnrealCommand(cmd);  // the game's own console: BakkesMod's does not know "open"
 			coopDeadline_ = now + kOpenMs;
 			coopPhase("opening", "");
 		} else if (now > coopDeadline_) {
