@@ -112,12 +112,12 @@ function synthetic() {
 
 // ---------------------------------------------------------------- manifest
 
-test("titles: plugin.json is valid and has its five switches", () => {
+test("titles: plugin.json is valid and has its switches", () => {
   const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
   const { manifest, errors } = validateManifest(raw);
   assert.deepEqual(errors, []);
   assert.equal(manifest.id, "titles");
-  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["all", "custom", "duels", "multi", "pick"]);
+  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["all", "custom", "duels", "earned", "multi", "pick", "trackers"]);
   for (const s of manifest.settings) assert.ok(s.label.de && s.label.en, `${s.key} has German and English labels`);
 });
 
@@ -362,6 +362,24 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   assert.equal(T.choices(mate)[0].kind, "multi_worlds");
   kernel.settings.set("titles", "multi", false);
   assert.equal(T.best(mate).kind, "worlds_champion");
+
+  // earned with us: the service gives a title, the page lists it, a pick of it reaches the match lines
+  const svc = kernel.services.get("titles");
+  const gc = svc.seasonTitles(2, 6, {}).find((x) => /GRAND/.test(x.text));
+  assert.equal(svc.award(st, mate.id, gc), true);
+  assert.equal(svc.award(st, mate.id, gc), false, "once");
+  const v2 = await kernel.invoke("titles", "view");
+  const earnedRow = v2.players.find((p) => p.id === mate.id).choices.find((c) => c.kind === "earned");
+  assert.equal(earnedRow.display, "S2 GRAND CHAMPION");
+  assert.equal(earnedRow.color, "FF2800", "Rocket League's Grand Champion red");
+  assert.equal((await kernel.invoke("titles", "pick", { playerId: mate.id, key: earnedRow.key })).ok, true);
+  assert.equal(engine.matchTitleLines({ ...st, locker: null }, [mate.id])[0], `${T.keyOf(mate.name)}\tSeason15GrandChampion\tS2 GRAND CHAMPION`);
+  assert.equal((await kernel.invoke("titles", "pick", { playerId: mate.id, key: "rl:RLCS_2026_World_Champion" })).ok, false, "every RL title is off by default");
+  assert.equal(svc.seasonPreview(2, 6, {}).length, 5);
+  kernel.settings.set("titles", "earned", false);
+  assert.deepEqual(svc.seasonPreview(2, 6, {}), []);
+  kernel.settings.set("titles", "earned", true);
+  await kernel.invoke("titles", "pick", { playerId: mate.id, key: null });
 
   // switched off: the duel kinds leave the game's tables
   kernel.settings.set("titles", "duels", false);

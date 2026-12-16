@@ -566,8 +566,41 @@ module.exports = function activate(ctx) {
             h("div", { class: "rk-prog" }, h("i", { style: `width:${pct}%` })),
             r.next != null ? h("small", null, t(L("Siege bis {next}", "Wins to {next}"), { next: levelName(r.next) })) : null
           )
-        : null
+        : null,
+      seasonTitles(s)
     );
+  }
+
+  /**
+   * The titles this season gives (titles plugin), in their Rocket League colours; the glowing ones shimmer. The next
+   * one to get is big, the others small; what is reached has a tick. Hover: what it takes.
+   */
+  function seasonTitles(s) {
+    const list = (s && Array.isArray(s.titles) && s.titles) || [];
+    if (!list.length) return null;
+    const next = list.find((x) => !x.got) || null;
+    const chip = (x, big) =>
+      h(
+        "span",
+        { class: ["rk-title", big ? "big" : "", x.got ? "got" : "", x.glow ? "glow" : ""], style: titleLook(x), title: `${x.text} · ${t(x.need)}${x.got ? ` · ${t(L("erreicht", "reached"))}` : ""}` },
+        x.got ? h("i", { class: "rk-title-tick" }, "✓") : null,
+        x.text
+      );
+    return h(
+      "div",
+      { class: "rk-titles" },
+      h("small", { class: "rk-titles-h" }, t(L("Titel dieser Saison", "This season's titles"))),
+      next ? h("div", { class: "rk-titles-next" }, chip(next, true), h("small", { class: "rk-faint" }, t(next.need))) : h("small", { class: "rk-faint" }, t(L("Alle Titel dieser Saison geholt.", "Every title of this season earned."))),
+      h("div", { class: "rk-titles-row" }, list.filter((x) => x !== next).map((x) => chip(x, false)))
+    );
+  }
+  const hex6 = (x) => /^[0-9A-Fa-f]{6}$/.test(x || "");
+  /** a title's colour and glow as Rocket League shows it (the glow also drives the shimmer) */
+  function titleLook(x) {
+    const st = {};
+    if (hex6(x.color)) st.color = "#" + x.color;
+    if (hex6(x.glow) && x.glow !== "000000") st["--rk-glow"] = "#" + x.glow;
+    return st;
   }
 
   function stageCenter(v, mode) {
@@ -2887,6 +2920,20 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-pinv-h { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 .rk-chips { display: inline-flex; gap: 8px; }
 .rk-pi-g { display: grid; gap: 8px; }
+.rk-titles { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--rlc-line); }
+.rk-titles-h { color: var(--rlc-text-faint); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.rk-titles-next { display: flex; flex-direction: column; gap: 2px; }
+.rk-titles-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.rk-title { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.06); color: #e8e8eb; font: 800 10.5px var(--rlc-font-num); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; opacity: .55; }
+.rk-title.big { font-size: 14px; padding: 5px 11px; opacity: 1; }
+.rk-title.got { opacity: 1; }
+.rk-title-tick { font-style: normal; color: var(--rlc-ok); }
+/* a glowing title shimmers, as Rocket League's glowing titles do */
+.rk-title.glow { text-shadow: 0 0 8px var(--rk-glow), 0 0 2px var(--rk-glow); animation: rk-title-glow 2.4s ease-in-out infinite; }
+.rk-title.glow::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.22) 50%, transparent 70%); background-size: 250% 100%; animation: rk-title-sheen 3.2s linear infinite; pointer-events: none; }
+@keyframes rk-title-glow { 50% { text-shadow: 0 0 14px var(--rk-glow), 0 0 4px var(--rk-glow); } }
+@keyframes rk-title-sheen { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .rk-title.glow, .rk-title.glow::after { animation: none; } }
 .rk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: middle; background: rgba(255,255,255,.2); }
 .rk-dot.on { background: var(--rlc-ok); box-shadow: 0 0 6px rgba(79,200,131,.55); }
 .rk-av.coop { position: relative; }

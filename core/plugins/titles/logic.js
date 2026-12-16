@@ -281,21 +281,24 @@ function lineKey(p, keyOf) {
  * @param {any[]} ids        the players of the match
  * @param {{ state: any, lookup: (id: any) => any, picks: Record<string, string>, chosen: Function, keyOf: Function }} deps
  */
-function applyPicks(lines, ids, { state, lookup, picks, chosen, keyOf, extra }) {
+function applyPicks(lines, ids, { state, lookup, picks, chosen, keyOf, extra, best }) {
   if (!Array.isArray(lines) || !picks) return lines;
   const out = lines.slice();
   const seen = new Set();
+  const lineAt = (who) => out.findIndex((l) => typeof l === "string" && l.split("\t")[0] === who);
   for (const id of ids || []) {
     const p = lookup(id);
-    if (!p || seen.has(p.id) || !isMine(state, p)) continue;
+    if (!p || seen.has(p.id)) continue;
     seen.add(p.id);
-    const key = picks[p.id];
-    if (!key) continue;
-    const t = (extra && extra(key)) || chosen(p, key);
     const who = lineKey(p, keyOf);
-    if (!t || !t.id || !who) continue;
+    if (!who) continue;
+    const key = isMine(state, p) ? picks[p.id] : null;
+    let t = key ? (extra && extra(key, p)) || chosen(p, key) : null;
+    // nothing picked and nothing from the game: the best title the player earned with us (a season, an event, a tracker)
+    if (!t && !key && best && lineAt(who) < 0) t = best(p);
+    if (!t || !t.id) continue;
     const line = `${who}\t${t.id}\t${t.text || ""}`;
-    const at = out.findIndex((l) => typeof l === "string" && l.split("\t")[0] === who);
+    const at = lineAt(who);
     if (at >= 0) out[at] = line;
     else out.push(line);
   }
@@ -320,9 +323,9 @@ function oldPicks(state) {
 }
 
 /** may `key` be picked for this player? (null/"" = automatic; extra: resolveExtra for any title and your own) */
-function validPick(key, list, extra) {
+function validPick(key, list, extra, p) {
   if (!key) return true;
-  if (extra && extra(key)) return true;
+  if (extra && extra(key, p)) return true;
   return (list || []).some((c) => c && c.key === key);
 }
 
@@ -331,10 +334,12 @@ function validPick(key, list, extra) {
  * @param {any} p
  * @param {{ choices: Function, chosen: Function, pick?: string|null }} deps
  */
-function playerView(p, { choices, chosen, pick, extra }) {
+function playerView(p, { choices, chosen, pick, extra, earned }) {
   const list = (choices(p) || []).map((c) => ({ key: c.key, display: c.display || c.text || c.id, id: c.id || "", kind: c.kind || "", year: c.year || null }));
+  // the titles earned with us (seasons, events, trackers), best first, after the game's own
+  for (const e of earned || []) list.push({ key: e.key, display: e.display, id: e.id, kind: e.kind, color: e.color, glow: e.glow, src: e.src || null, live: !!e.live, next: e.next || null });
   const auto = chosen(p, null);
-  const other = pick && extra ? extra(pick) : null;
+  const other = pick && extra ? extra(pick, p) : null;
   const valid = pick && (other || list.some((c) => c.key === pick)) ? pick : null;
   return {
     picked: other ? { key: other.key, display: other.display, id: other.id, kind: other.kind, color: other.color, glow: other.glow } : null,

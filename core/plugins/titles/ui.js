@@ -19,6 +19,18 @@ module.exports = function activate(ctx) {
     return !!(c && Array.isArray(c.teams));
   };
 
+  // a title earned (a ranked season, an event): a notice that leads to the title page
+  ctx.on("earned", (m) => {
+    if (!m || !m.text) return;
+    ctx.ui.notify({
+      kicker: L("Neuer Titel", "New title"),
+      title: m.text,
+      text: m.src ? t(m.src) : "",
+      action: { label: L("Titel wählen", "Pick title"), run: () => ctx.ui.select("titles.pick") },
+      timeout: 12000,
+    });
+  });
+
   ctx.ui.addTab({
     id: "titles.pick",
     section: "garage",
@@ -200,7 +212,27 @@ module.exports = function activate(ctx) {
           const trophy = ctx.ui.asset("misc") ? h("span", { class: "titles-trophy-slot" }, c.auto ? null : trophyOf(c)) : undefined;
           options.append(optRow(c, sub, { trophy, tail: c.auto ? null : toneTag(c) }));
         }
-        if (!p.choices.length) options.append(h("p", { class: "titles-note" }, t(L("Noch keine Titel verdient. Gewinne ein Open, ein Major oder die WM, oder wähle unter «Alle Titel».", "No titles earned yet. Win an Open, a Major or the Worlds, or pick one under \"All titles\"."))));
+        if (!p.choices.length) options.append(h("p", { class: "titles-note" }, t(L("Noch keine Titel verdient. Gewinne ein Open, ein Major oder die WM, hol dir eine Ranked-Saison-Belohnung oder schalte einen Zähler frei.", "No titles earned yet. Win an Open, a Major or the Worlds, earn a ranked season reward or unlock a tracker."))));
+        // your own player: what the trackers still give (the next step of each)
+        if (p.isUser && (view.trackers || []).length) {
+          options.append(h("div", { class: "rlc-section-title titles-head" }, t(L("Zähler: nächste Stufe", "Trackers: next step"))));
+          const grid = h("div", { class: "titles-track" });
+          for (const x of view.trackers) {
+            if (x.next == null && x.step >= 0) continue;
+            const goal = x.next != null ? x.next : 0;
+            const pct = goal ? Math.min(100, Math.round((x.value / goal) * 100)) : 100;
+            grid.append(
+              h(
+                "div",
+                { class: "titles-track-row" },
+                h("b", null, x.label),
+                h("span", { class: "num" }, `${x.value.toLocaleString("en-US")} / ${goal.toLocaleString("en-US")}`),
+                h("i", { class: "titles-track-bar" }, h("i", { style: { width: pct + "%" } }))
+              )
+            );
+          }
+          options.append(grid);
+        }
       }
 
       function allList() {
@@ -451,7 +483,11 @@ module.exports = function activate(ctx) {
     if (!title || (!hexOk(title.color) && !hexOk(title.glow))) return null;
     const st = {};
     if (hexOk(title.color)) st.color = "#" + title.color;
-    if (hexOk(title.glow)) st.textShadow = `0 0 8px #${title.glow}, 0 0 2px #${title.glow}`;
+    if (hexOk(title.glow) && title.glow !== "000000") {
+      st.textShadow = `0 0 8px #${title.glow}, 0 0 2px #${title.glow}`;
+      st["--t-glow"] = "#" + title.glow;
+      st.animation = "titles-glow 2.4s ease-in-out infinite";
+    }
     return st;
   }
   function colorDot(c) {
@@ -467,7 +503,7 @@ module.exports = function activate(ctx) {
   }
   function tone(title) {
     if (!title) return "none";
-    if (title.kind === "rl" || title.kind === "custom") return look(title) ? "own" : "light";
+    if (title.kind === "rl" || title.kind === "custom" || title.kind === "earned") return look(title) ? "own" : "light";
     return /^(worlds|major|season|solo)_champion$|^multi_worlds$|_worlds$/.test(title.kind || "") ? "gold" : "light";
   }
 
@@ -480,6 +516,11 @@ module.exports = function activate(ctx) {
 
   function kindLabel(c) {
     const k = c.kind || "";
+    if (k === "earned") {
+      const src = c.src ? t(c.src) : "";
+      if (!c.live) return src;
+      return [src, t(L("zählt mit", "keeps counting")), c.next ? t(L("nächste Stufe bei {n}", "next step at {n}"), { n: Number(c.next).toLocaleString("en-US") }) : null].filter(Boolean).join(" · ");
+    }
     if (k === "multi_worlds") return t(L("Mehrfacher Weltmeister", "Multiple world champion"));
     if (/champion$|_worlds$|_open$/.test(k)) return t(L("Sieg", "Win")) + (c.year ? " · " + c.year : "");
     if (/finalist$/.test(k)) return t(L("Finale", "Final")) + (c.year ? " · " + c.year : "");
@@ -570,6 +611,14 @@ module.exports = function activate(ctx) {
 .titles-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.35); }
 .titles-dot.gold { background: var(--rlc-gold); box-shadow: 0 0 8px rgba(229,180,83,.7); }
 .titles-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: none; margin: 0 0 10px; }
+@keyframes titles-glow { 50% { text-shadow: 0 0 14px var(--t-glow), 0 0 4px var(--t-glow); } }
+@media (prefers-reduced-motion: reduce) { .titles-opt-text b, .titles-plate-title { animation: none !important; } }
+.titles-track { display: grid; gap: 6px; }
+.titles-track-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; font-size: 12.5px; }
+.titles-track-row b { font-weight: 800; letter-spacing: .05em; }
+.titles-track-row .num { color: var(--rlc-text-dim); }
+.titles-track-bar { grid-column: 1 / -1; display: block; height: 4px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.titles-track-bar > i { display: block; height: 100%; background: var(--rlc-gold); }
 .titles-tab { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.03); color: var(--rlc-text-dim); font-weight: 650; }
 .titles-tab.on { color: var(--rlc-text); border-color: rgba(229,180,83,.55); background: rgba(229,180,83,.1); }
 .titles-search { width: 100%; box-sizing: border-box; flex: none; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--rlc-line-2); background: rgba(0,0,0,.25); color: var(--rlc-text); font: inherit; }

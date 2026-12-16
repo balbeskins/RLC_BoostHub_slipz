@@ -20,6 +20,9 @@
  *  - custom  your own titles: your text in one of Rocket League's title colours
  */
 const logic = require("./logic");
+const R = require("./rewards");
+
+const EARN_PREFIX = "earn:";
 
 let catalogCache = null;
 /** every Rocket League title (loaded once, the first time it is needed) */
@@ -35,7 +38,7 @@ function catalog() {
 }
 
 module.exports = function activate(ctx) {
-  const store = ctx.store.define({ version: 1, defaults: () => ({ picks: {}, imported: false, custom: [] }) });
+  const store = ctx.store.define({ version: 1, defaults: () => ({ picks: {}, imported: false, custom: [], earned: {} }) });
   const on = (key) => ctx.settings.get(key) !== false;
 
   const T = (name) => ctx.game.get("titles", name);
@@ -106,8 +109,68 @@ module.exports = function activate(ctx) {
     if (!Array.isArray(data.custom)) data.custom = [];
     return data.custom;
   }
-  /** a pick beyond the game's own titles ("rl:<id>", "my:<n>"), as the settings allow */
-  const extraFor = (state) => (key) => logic.resolveExtra(key, { cat: catalog(), custom: customOf(state), all: on("all"), mine: on("custom") });
+  // ---------------------------------------------------------------- titles earned with us
+
+  /** the stored earned titles of a career: { [playerId]: [{ code, text, look, rank, src, at }] } */
+  function earnedStore(state) {
+    if (!state || !ctx.game.runsFor(state)) return {};
+    const data = store.get(state);
+    if (!data.earned || typeof data.earned !== "object") data.earned = {};
+    return data.earned;
+  }
+  /** a player's numbers for the trackers: the career's (player.career) and ranked wins */
+  function statsOf(p) {
+    const c = (p && p.career) || {};
+    let rankedWins = 0;
+    try {
+      const rk = ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
+      if (rk && typeof rk.winsOf === "function") rankedWins = Number(rk.winsOf(p.id)) || 0;
+    } catch (e) {
+      rankedWins = 0;
+    }
+    return { games: c.games, goals: c.goals, assists: c.assists, saves: c.saves, shots: c.shots, mvps: c.mvps, wins: c.wins, rankedWins };
+  }
+  /** one earned title as the window and the match lines take it */
+  function entryOf(t) {
+    const id = R.LOOK[t.look] || R.LOOK.white;
+    const x = catalog().byId.get(id);
+    const col = x ? catalog().colors[x[2]] || {} : {};
+    return { key: EARN_PREFIX + t.code, id, text: t.text, display: t.text, kind: "earned", color: col.c || "", glow: col.g || "", src: t.src || null, rank: t.rank || 0, live: !!t.live, next: t.next || null, look: t.look };
+  }
+  /** a player's earned titles, best first: stored (seasons, events) and the trackers that are unlocked */
+  function earnedOf(state, p) {
+    if (!p || !on("earned")) return [];
+    const list = (earnedStore(state)[p.id] || []).slice();
+    if (on("trackers")) list.push(...R.trackerTitles(statsOf(p)));
+    return list.map(entryOf).sort((a, b) => b.rank - a.rank);
+  }
+  /** give a player a title (once per code); a notice for the user's own player */
+  function award(state, pid, t) {
+    if (!state || !t || !on("earned")) return false;
+    const all = earnedStore(state);
+    const had = (all[pid] || []).some((x) => x && x.code === t.code);
+    if (had) return false;
+    all[pid] = R.addTo(all[pid], t, state.currentDate || null);
+    if (pid === state.userPlayerId) {
+      ctx.log.info(`title earned: ${t.text}`);
+      ctx.ui.push("earned", { text: t.text, src: t.src, look: entryOf(t) });
+    }
+    return true;
+  }
+  /** give every player of a club a title (an event's winners) */
+  function awardTeam(state, teamId, t) {
+    const team = (state && state.teams ? state.teams : []).find((x) => x && x.id === teamId);
+    let n = 0;
+    for (const id of (team && team.playerIds) || []) if (award(state, id, t)) n++;
+    if (n) ctx.log.info(`${n} player(s) of ${team.name} earned "${t.text}"`);
+    return n;
+  }
+
+  /** a pick beyond the game's own titles ("rl:<id>", "my:<n>", "earn:<code>"), as the settings allow */
+  const extraFor = (state) => (key, p) => {
+    if (typeof key === "string" && key.startsWith(EARN_PREFIX)) return p ? earnedOf(state, p).find((e) => e.key === key) || null : null;
+    return logic.resolveExtra(key, { cat: catalog(), custom: customOf(state), all: on("all"), mine: on("custom") });
+  };
 
   /** the picks of a career, with the picks of an older title mod taken over once */
   function picksOf(state) {
@@ -136,6 +199,7 @@ module.exports = function activate(ctx) {
         chosen: game.chosen,
         keyOf: game.keyOf,
         extra: extraFor(state),
+        best: (p) => earnedOf(state, p)[0] || null,
       });
     });
   } else {
@@ -151,14 +215,16 @@ module.exports = function activate(ctx) {
     const players = [];
     for (const id of logic.myPlayerIds(state)) {
       const p = playerById(state, id);
-      if (p) players.push(logic.playerView(p, { choices: game.choices, chosen: game.chosen, pick: picks[p.id] || null, extra }));
+      if (p) players.push(logic.playerView(p, { choices: game.choices, chosen: game.chosen, pick: picks[p.id] || null, extra, earned: earnedOf(state, p) }));
     }
     const cat = catalog();
     return {
       ok: true,
       club: team ? team.name : null,
       players,
-      settings: { pick: on("pick"), duels: on("duels"), multi: on("multi"), all: on("all"), custom: on("custom") },
+      settings: { pick: on("pick"), duels: on("duels"), multi: on("multi"), all: on("all"), custom: on("custom"), earned: on("earned"), trackers: on("trackers") },
+      // the user's trackers: how far to the next step (the page shows what is still to earn)
+      trackers: state.userPlayerId != null && on("earned") && on("trackers") ? R.trackerProgress(statsOf(playerById(state, state.userPlayerId))) : [],
       total: cat.titles.length,
       groups: logic.GROUPS,
       colors: cat.colors.map((c, i) => ({ i, c: c.c, g: c.g, de: c.de, en: c.en })),
@@ -205,11 +271,11 @@ module.exports = function activate(ctx) {
     if (!p || !logic.isMine(state, p)) return { ok: false, error: "not your player" };
     const key = q.key ? String(q.key) : null;
     const extra = extraFor(state);
-    if (!logic.validPick(key, game.choices(p), extra)) return { ok: false, error: "unknown title" };
+    if (!logic.validPick(key, game.choices(p), extra, p)) return { ok: false, error: "unknown title" };
     const picks = picksOf(state);
     if (key) picks[p.id] = key;
     else delete picks[p.id];
-    return { ok: true, player: logic.playerView(p, { choices: game.choices, chosen: game.chosen, pick: key, extra }) };
+    return { ok: true, player: logic.playerView(p, { choices: game.choices, chosen: game.chosen, pick: key, extra, earned: earnedOf(state, p) }) };
   });
 
   // ---------------------------------------------------------------- careers and settings
@@ -220,6 +286,40 @@ module.exports = function activate(ctx) {
     // an older mod's picks are taken over as soon as the career is opened
     if (!store.has(state) && Object.keys(logic.oldPicks(state)).length) picksOf(state);
   });
+  // an event the game gives no title for, won: its winners get "<NAME> Champion" (hosted tournaments; the EWC
+  // and others call the service below)
+  ctx.events.on("career:remember", (item) => {
+    try {
+      if (!item || item.type !== "tournament:hosted" || !item.data) return;
+      const champ = Number(item.data.champion);
+      if (!Number.isFinite(champ) || champ >= 90000 || !item.data.name) return; // a national team has no roster here
+      const t = R.eventTitle("tournaments", item.data.id, item.data.name);
+      if (t) awardTeam(ctx.game.state(), champ, t);
+    } catch (e) {
+      ctx.log.warn("event title: " + e.message);
+    }
+  });
+
+  ctx.services.provide("titles", {
+    version: 1,
+    /** give a player a title: { code, text, look, rank, src } (rewards.js); false when they have it already */
+    award: (state, pid, t) => award(state, pid, t),
+    /** give every player of a club a title */
+    awardTeam: (state, teamId, t) => awardTeam(state, teamId, t),
+    /** the titles of a ranked season end (rewards.js seasonTitles) */
+    seasonTitles: (season, level, positions) => R.seasonTitles(season, level, positions),
+    /** a won event's title (rewards.js eventTitle) */
+    eventTitle: (source, id, name) => R.eventTitle(source, id, name),
+    /** what a ranked season gives, in the titles' colours, for the ranked screen */
+    seasonPreview: (season, level, positions) =>
+      on("earned")
+        ? R.seasonPreview(season, level, positions).map((x) => {
+            const e = entryOf({ code: x.id, text: x.text, look: x.look });
+            return { id: x.id, text: x.text, color: e.color, glow: e.glow, need: x.need, got: x.got };
+          })
+        : [],
+  });
+
   ctx.settings.onChange(({ key }) => {
     if (key !== "duels") return;
     syncKinds();

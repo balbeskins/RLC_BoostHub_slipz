@@ -9,6 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Titles you earn** *(built, not released; tests pass; not seen in the hub or in Rocket League yet)*
+- **Only earned titles by default** (titles 0.3.0): "Every Rocket League title" and "Your own titles" are off unless switched on, as in real Rocket League. A pick of a title you did not earn goes back to automatic.
+- **Ranked season rewards**: at a season's end the reward level reached gives **S{n} Champion**, **S{n} Grand Champion** and **S{n} Supersonic Legend** (the last two in Rocket League's own season-title colours); a final **top 100** or **#1** place in a mode gives **S{n} TOP 100 2V2** / **S{n} #1 1V1**, glowing gold and pink. Pros and co-op friends earn them by their final ranks too, and show them over their cars.
+- **Tracker titles** like Rocket League's: GOALS, ASSISTS, SAVES, SHOTS ON TARGET, MVPS, WINS, RANKED WINS, TIME PLAYED. Unlocked at a first step, brighter with every step (white, lime, ice blue, gold, pink); the number is current before every match ("GOALS: 1,234"). The title page shows how far each is from its next step.
+- **Event wins**: the winners of your own tournaments and of the EWC get "<event> Champion" (the game already gives its RLCS titles).
+- **Ranked → Play** shows this season's titles in their colours, the next one to earn big with what it takes; glowing titles shimmer in the hub (in Rocket League they glow as the game draws them). A notice when you earn one, with a button to pick it.
+
 **Co-op: the first match together** *(released in v0.2.0-beta.39; from the live test of 16 Dec 2026: lobby, joining and bots worked, then the host was put to spectate and the clock stood at 5:00)*
 - RLBot no longer puts the host to spectate: the host is listed as the human on blue when the bots come in; a human who ends up watching anyway is put back on blue.
 - The kickoff waits until every bot has loaded (at most a minute), so nobody starts against bots that stand still.

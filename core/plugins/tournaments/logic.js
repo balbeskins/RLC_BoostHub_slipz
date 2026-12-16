@@ -1923,7 +1923,7 @@ function finish(state, data, t, env) {
   if (champ != null) fx.news({ headline: fx.say(TEXT.newsDoneHead, vars), body: fx.say(TEXT.newsDoneBody, vars), teamId: champ < 90000 ? champ : own });
   if (flop) fx.news({ headline: fx.say(TEXT.newsFlopHead, vars), body: fx.say(TEXT.newsFlopBody, vars), teamId: own });
   if (champ != null) fx.post({ teamId: champ, runnerId: runner, text: TEXT.postChamp, vars });
-  fx.remember({ type: "tournament:hosted", text: `${t.host.name} hosted ${t.name}: won by ${info.name(champ)}`, teams: [own, champ].filter((x) => x != null), data: { id: t.id, size: n, prize: t.cfg.prize, net, champion: champ, own: mineP ? mineP.place : null, flop, funder: t.funder ? t.funder.id : null } });
+  fx.remember({ type: "tournament:hosted", text: `${t.host.name} hosted ${t.name}: won by ${info.name(champ)}`, teams: [own, champ].filter((x) => x != null), data: { id: t.id, name: t.name, size: n, prize: t.cfg.prize, net, champion: champ, own: mineP ? mineP.place : null, flop, funder: t.funder ? t.funder.id : null } });
   if (mineP && mineP.place === 1) {
     fx.remember({ type: "tournament:won-own", text: `${t.host.name} won its own ${t.name}`, teams: [own], data: { id: t.id, prize: mineP.prize } });
     fx.wonOwn(t);

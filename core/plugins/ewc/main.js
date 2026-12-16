@@ -173,7 +173,17 @@ module.exports = function activate(ctx) {
     busy = true;
     try {
       const done = EWC.progress(state, store.get(state), env(state));
-      for (const ev of done) ctx.log.info(`${ev.name} ${ev.season}: won by club ${ev.championId}`);
+      for (const ev of done) {
+        ctx.log.info(`${ev.name} ${ev.season}: won by club ${ev.championId}`);
+        // its winners earn "<event> Champion" (titles plugin; the game gives no title for it)
+        try {
+          const ts = ctx.services.has("titles") ? ctx.services.get("titles") : null;
+          const t = ts && ev.championId != null ? ts.eventTitle("ewc", `${ev.season}`, `${ev.name} ${ev.season}`) : null;
+          if (t) ts.awardTeam(state, ev.championId, t);
+        } catch (e) {
+          ctx.log.warn("EWC title: " + e.message);
+        }
+      }
     } catch (e) {
       ctx.log.error("EWC day failed:", e);
     } finally {

@@ -525,6 +525,33 @@ module.exports = function activate(ctx) {
     const end = seasonEnd(state, s);
     return !!end && state.currentDate >= end;
   }
+  const titlesSvc = () => (ctx.services.has("titles") ? safe("titles service", () => ctx.services.get("titles"), null) : null);
+  /** the pros' season titles: their best final rank (Champion and up) and a top 100 or #1 place per mode */
+  function proSeasonTitles(state, w, season) {
+    const ts = titlesSvc();
+    if (!ts) return;
+    const byPid = new Map();
+    for (const mode of R.MODES) {
+      const list = W.ladder(w, mode).sort((a, b) => b.mmr - a.mmr);
+      list.forEach((e, i) => {
+        if (e.kind !== "p" || !(Number(e.games) > 0)) return;
+        const x = byPid.get(e.id) || { level: -1, positions: {} };
+        const t = R.rankOf(e.mmr, mode).t;
+        const level = t === "ssl" ? 7 : t === "gc" ? 6 : t === "champion" ? 5 : -1;
+        x.level = Math.max(x.level, level);
+        if (i < 100) x.positions[mode] = i + 1;
+        byPid.set(e.id, x);
+      });
+    }
+    let n = 0;
+    for (const [pid, x] of byPid) {
+      const p = playerOf(state, pid);
+      if (!isPro(state, p)) continue;
+      for (const t of ts.seasonTitles(season, x.level, x.positions)) if (ts.award(state, pid, t)) n++;
+    }
+    if (n) ctx.log.info(`ranked season ${season}: ${n} title(s) for pros`);
+  }
+
   /** the season for the window: number, dates, the cycle and the user's season reward level */
   function seasonView(state, d, w) {
     const s = seasonOf(state, d, w);
@@ -538,6 +565,19 @@ module.exports = function activate(ctx) {
       left: end ? Math.max(0, W.daysBetween(state.currentDate, end)) : null,
       cycle: typeof c === "object" ? "days" : c,
       reward: { level: r.level, wins: r.wins, of: W.REWARD.wins, tier: r.level >= 0 ? W.rewardTier(r.level) : null, next: r.level < W.REWARD.groups.length - 1 ? W.rewardTier(r.level + 1) : null },
+      // the titles this season gives (titles plugin), what is reached already marked: the reward level and the
+      // places as they stand now
+      titles: safe(
+        "title preview",
+        () => {
+          const ts = titlesSvc();
+          if (!ts || typeof ts.seasonPreview !== "function") return [];
+          const pos = {};
+          if (isPlayer(state)) for (const mode of R.MODES) pos[mode] = R.placement((d.me.modes[mode] || {}).placed, placements(state)).done ? userPosition(state, d, w, mode, null) : null;
+          return ts.seasonPreview(s.n, r.level, pos);
+        },
+        []
+      ),
     };
   }
 
@@ -555,6 +595,8 @@ module.exports = function activate(ctx) {
       }
     }
     const reset = setting("seasonReset", state) !== "none";
+    // the season's titles for the pros (and co-op friends): from their final ranks and places, before the reset
+    safe("season titles", () => proSeasonTitles(state, w, old));
     W.seasonReset(w, next, extra, { reset });
     d.season = { n: next, start: state.currentDate, career: state.season == null ? null : state.season };
     if (!isPlayer(state)) {
@@ -562,6 +604,13 @@ module.exports = function activate(ctx) {
       return;
     }
     const entry = W.userSeasonEnd(d.me, old, positions, placements(state), w.top, reset);
+    // the user's titles: the season reward level reached and the final places (titles plugin)
+    safe("season titles", () => {
+      const ts = titlesSvc();
+      const u = userOf(state);
+      if (!ts || !u) return;
+      for (const t of ts.seasonTitles(old, entry.level, positions)) ts.award(state, u.id, t);
+    });
     const lines = Object.entries(entry.m).map(([mode, v]) => `${R.MODE_KEYS[mode]}: ${v[2] >= 0 ? R.rankName(R.TIERS[v[2]], lang()) : tx(X.T.unplaced)}${v[3] ? ` (#${v[3].toLocaleString("en-US")})` : ""}`);
     if (lines.length) {
       const level = entry.level >= 0 ? tx(X.T.rewardLevelLine, { rank: R.rankName({ t: W.REWARD.groups[entry.level], n: 0 }, lang()) }) : tx(X.T.rewardLevelNone);
@@ -3754,6 +3803,18 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("ranked", {
+    /** a player's ranked wins over all modes (the user's; pros keep no wins here): the titles' tracker */
+    winsOf: (pid) =>
+      safe(
+        "service winsOf",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || Number(pid) !== state.userPlayerId) return 0;
+          const d = data(state);
+          return R.MODES.reduce((n, m) => n + (Number((d.me.modes[m] || {}).w) || 0), 0);
+        },
+        0
+      ),
     /** the user's rank and position in a mode: { mmr, tier, div, pos, placed, streak, bonus (the next win's streak bonus) } or null */
     me: (mode) =>
       safe(
