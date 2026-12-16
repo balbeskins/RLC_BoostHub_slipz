@@ -2940,11 +2940,13 @@ module.exports = function activate(ctx) {
       // left over from a session that ended before the save (an old save): cleaned up, and saved so
       const cleaned = purge(state, d);
       if (d.ffOpen != null || d.holdOpen != null) clearForfeit(d, "left over");
-      // a co-op match the hub was starting or playing when it closed: it did not happen (start it again)
-      if (d.pending && d.pending.coop && d.pending.started) {
+      // a co-op match the hub had found, was starting or playing when it closed: it did not happen. It waits on
+      // the error screen (start it again together, or give it up: nothing counts), never on "match found" without
+      // a way out (the friend may not be there any more)
+      if (d.pending && d.pending.coop && (d.pending.started || (d.pending.found && !d.pending.failed))) {
+        d.pending.coop.why = d.pending.started ? "closed" : "closedFound";
         d.pending.started = false;
         d.pending.failed = true;
-        d.pending.coop.why = "closed";
       }
       if (cleaned) {
         ctx.log.info(`ranked: ${cleaned} left-over ranked fixture(s) removed from the loaded career`);

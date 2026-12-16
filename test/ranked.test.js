@@ -1636,6 +1636,36 @@ test("ranked: loading an older career seeds the missing modes; the user and co-o
   again.kernel.stop();
 });
 
+test("ranked: a co-op match found when the hub closed waits on the error screen (start again or give up), a solo one stays found", async () => {
+  const career = playerCareer();
+  const friend = career.players.find((p) => p.name === "Pro 5");
+  friend.rlcCoop = { friend: "x" };
+  const game = fakeGame(career);
+  const first = boot(game, { placements: 1 });
+  assert.ok((await first.inv("start", { tier: R.CHAMP1 })).ok);
+  first.kernel.stop();
+  const d = () => game.state().rlcCore.plugins.ranked.data;
+  // the save as the hub left it (Alt+F4 on "match found": found, not started)
+  d().pending = { id: "rk9", mode: 2, created: career.currentDate, how: "rl", found: true, started: false, mates: [], opps: [], coop: { friends: [friend.id], stage: "found" } };
+  const again = boot(game, { placements: 1 });
+  let p = d().pending;
+  assert.equal(p.failed, true, "it did not happen");
+  assert.equal(p.started, false);
+  assert.equal(p.coop.why, "closedFound");
+  // the way out: give it up, nothing counts
+  const mmr = JSON.stringify(d().me.modes);
+  assert.ok((await again.inv("coopDrop")).ok);
+  assert.equal(d().pending, null);
+  assert.equal(JSON.stringify(d().me.modes), mmr, "no MMR change");
+  again.kernel.stop();
+  // a solo match found before the hub closed stays found, like in Rocket League (it is played)
+  d().pending = { id: "rk10", mode: 2, created: career.currentDate, how: "rl", found: true, started: false, mates: [], opps: [] };
+  const third = boot(game, { placements: 1 });
+  p = d().pending;
+  assert.ok(p && p.found && !p.failed);
+  third.kernel.stop();
+});
+
 test("ranked: forfeit profiles: weak players give up early, pros rarely, at 10:0 everybody; a team votes", () => {
   const pro = F.teamProfile([{ name: "nory", rating: 93, pro: true, mind: 70, form: 0 }], { seed: "t1" });
   const weak = F.teamProfile([{ name: "rookie", rating: 62, form: -1 }], { seed: "t1" });

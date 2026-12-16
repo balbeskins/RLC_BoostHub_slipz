@@ -735,6 +735,7 @@ module.exports = function activate(ctx) {
     kickoff: L("Der Anstoss kam nicht.", "The kickoff did not come."),
     cancelled: L("Du hast den Start abgebrochen.", "You stopped the start."),
     closed: L("Der Hub wurde während des Spiels geschlossen.", "The hub was closed during the game."),
+    closedFound: L("Der Hub wurde geschlossen, bevor das Spiel begann.", "The hub was closed before the game began."),
   };
   const coopWhy = (why) => {
     const w = String(why || "");

@@ -24,6 +24,9 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Existing careers are corrected when loaded**: a pro without a rank in a mode gets one, seeded like a new pro's; nobody loses MMR they already have, the user's own MMR is never touched, and co-op friends still play no made-up games.
 - The made-up ladder players keep their own modes (some of them still skip 1v1).
 
+**Fix: stuck on "Match found" after closing the hub** *(ranked 0.5.13; not released yet)*
+- A co-op match that was found when the hub closed (Alt+F4) came back on "Match found" with no way out but starting it, which needs the friend again. Now it comes back on the error screen: **Start again** together, or **Give up** (counts for nobody). A solo match found before closing still waits to be played, like in Rocket League.
+
 **Fix: stuck at the end of a season** *(released in v0.2.0-beta.35; tests pass; not seen in the hub yet)*
 - At the end of a season the career home's Advance did nothing and said *"Your training is still running: close Rocket League"*, though no training ran: the game stops every advance once the season is over and waits for its own **Start next season**, which our home did not have (career-ui 0.1.13).
 - Now the home shows **Season n complete** with the world champion and a **Start next season** button (the game's own call); **To next event** is greyed out until then.
