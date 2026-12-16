@@ -6,7 +6,7 @@
  * the game window before ui.js (it finds this module as ctx.socialContacts) and tested in test/social.test.js.
  */
 /** the own staff's role (plugin player-staff) → the role key of the chat list (career-ui chat.js ROLES) */
-const STAFF_ROLE = { coach: "personal_coach", mental: "mental_coach", physio: "physio", analyst: "analyst" };
+const STAFF_ROLE = { coach: "personal_coach", mental: "mental_coach", physio: "physio", analyst: "analyst", social: "social_media" };
 /** a person's group → the role key of the chat list */
 const GROUP_ROLE = { party: "friend", friends: "friend", team: "teammate", rivals: "rival", known: "player" };
 

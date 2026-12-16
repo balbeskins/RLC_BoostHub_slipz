@@ -394,6 +394,7 @@ test("social: the game's chat list gets everyone else: own staff, creators, conv
       { role: "coach", name: "Kim Coach", unread: 2, last: "Train tomorrow" },
       { role: "mental", name: "Mia Mind" },
       { role: "physio" }, // no name: left out
+      { role: "social", name: "Sam Socials" },
     ],
     creators: [{ cid: 7, name: "Lethamyr", unread: 1, last: "Deal: offer" }],
     threads: [
@@ -415,6 +416,7 @@ test("social: the game's chat list gets everyone else: own staff, creators, conv
     [
       ["staff", "staff/coach", "personal_coach"],
       ["staff", "staff/mental", "mental_coach"],
+      ["staff", "staff/social", "social_media"],
       ["creator", "creator/7", "creator"],
       ["player", "p/11", "friend"],
       ["player", "p/12", "rival"],
@@ -425,9 +427,9 @@ test("social: the game's chat list gets everyone else: own staff, creators, conv
   );
   assert.equal(list[0].unread, 2);
   assert.equal(list[0].staff, "coach", "opens the player-staff chat by its role");
-  assert.equal(list[3].last, "gg");
-  assert.equal(list[4].mine, true, "the user's own last message says so");
-  assert.equal(list[7].status, "Free agent");
+  assert.equal(list[4].last, "gg");
+  assert.equal(list[5].mine, true, "the user's own last message says so");
+  assert.equal(list[8].status, "Free agent");
   assert.ok(!list.some((c) => c.pid === 22), "team-mates without a conversation are in Friends, not in the chat list");
   assert.deepEqual(C.chatContacts({}), []);
   assert.deepEqual(C.chatContacts(/** @type {any} */ (undefined)), []);

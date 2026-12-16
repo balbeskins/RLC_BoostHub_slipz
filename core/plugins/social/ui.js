@@ -428,7 +428,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ Messages
 
   /** your own staff (plugin player-staff), coach and agent (the game's chat), the creators' DMs (the game's Y) */
-  const OWN_ROLE = { coach: ["Persönlicher Coach", "Personal coach"], mental: ["Mentalcoach", "Mental coach"], physio: ["Physio", "Physio"], analyst: ["Analyst", "Analyst"] };
+  const OWN_ROLE = { coach: ["Persönlicher Coach", "Personal coach"], mental: ["Mentalcoach", "Mental coach"], physio: ["Physio", "Physio"], analyst: ["Analyst", "Analyst"], social: ["Social-Media-Manager", "Social media manager"] };
   function staffRows() {
     const s = S();
     const cc = s.careerChat;
@@ -515,7 +515,7 @@ module.exports = function activate(ctx) {
       const staff = staffRows();
       const ownStaff = plugin("player-staff");
       if (ownStaff && !(Array.isArray(ownStaff.people) && ownStaff.people.length)) {
-        staff.unshift({ key: "own-hire", name: t("Eigener Staff", "Your own staff"), role: t("Coach, Mentalcoach, Physio, Analyst", "Coach, mental coach, physio, analyst"), unread: 0, last: t("Noch niemand eingestellt: Team → Staff", "Nobody hired yet: Team → Staff"), run: () => { leave(); ctx.ui.select("player-staff.staff"); } });
+        staff.unshift({ key: "own-hire", name: t("Eigener Staff", "Your own staff"), role: t("Coach, Mentalcoach, Physio, Analyst, Social-Media-Manager", "Coach, mental coach, physio, analyst, social media manager"), unread: 0, last: t("Noch niemand eingestellt: Team → Staff", "Nobody hired yet: Team → Staff"), run: () => { leave(); ctx.ui.select("player-staff.staff"); } });
       }
       if (staff.length) {
         box.append(h("div", { class: "sx-sec" }, t("Staff & Partner", "Staff & partners")));
