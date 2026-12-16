@@ -9,12 +9,16 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Fix: stuck at the end of a season** *(built, not released; tests pass; not seen in the hub yet)*
+**Fix: stuck at the end of a season** *(released in v0.2.0-beta.35; tests pass; not seen in the hub yet)*
 - At the end of a season the career home's Advance did nothing and said *"Your training is still running: close Rocket League"*, though no training ran: the game stops every advance once the season is over and waits for its own **Start next season**, which our home did not have (career-ui 0.1.13).
 - Now the home shows **Season n complete** with the world champion and a **Start next season** button (the game's own call); **To next event** is greyed out until then.
 - The note under Advance names the real reason: the season end, a decision waiting, or a training only when the game reports a drill running.
 
-**A clearer menu** *(built, not released; tests pass, the settings checked in the UI preview; the career menu not seen in the hub yet)*
+**Co-op** *(shipped switched off in v0.2.0-beta.35; tested with two hubs on one PC, not between two PCs yet)*
+- Play your career with friends (plugin Co-op 0.1.0): send a code once, from then on you see each other online in the Social panel (tab **Co-op**) and your friend plays as a player of your team. No server of ours: public relays for the contact, then a direct link (STUN, UPnP, hole punching).
+- Off by default while it is tested: Settings → Plugins → **Co-op** turns it on.
+
+**A clearer menu** *(released in v0.2.0-beta.35; tests pass, the settings checked in the UI preview; the career menu not seen in the hub yet)*
 - **Garage** (new section, car icon), like Rocket League's Garage: **Car** (the car presets, before the 9th tab under Career) and **Title** (before under Team). The game's Locker goes there too.
 - **Settings leave the bar**: the avatar menu (and F10 / Start outside a career) opens them; their tabs are the same once you are in. L1/R1 and the quick list skip them.
 - **Staff moves to Team** (player careers), where the manager's club staff already is. Career keeps Objectives, Condition, Rivals, Socials and Agency.
@@ -325,6 +329,19 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.35] – A clearer menu, the season end fixed (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Fix: stuck at the end of a season.** Advance did nothing and said your training was still running. Now the home shows **Season n complete** with the world champion and a **Start next season** button; the note under Advance names the real reason (career view 0.1.13).
+- **A clearer menu**: a **Garage** section (car presets, title, the game's Locker), settings behind the avatar, staff under Team, one **My career** (Stats → Career path).
+- **Every page redrawn after one design**: the home with one Advance and one To next event (no Season overview button, shortcut tiles only for what waits), Condition, Staff, My career, World stats, Wealth and Rivals.
+- **To next event** gets a setting for what it stops at: training and match, match only, training only (matches simulated) or nothing (everything simulated).
+- **Your own staff in the chat** (Social → Messages): coach, mental coach, physio and analyst as contacts. **Staff who leave are not gone**: they come back as candidates after a few days.
+- **Co-op** (play your career with a friend) is in, but **switched off** while it is tested: Settings → Plugins → Co-op.
 
 ---
 

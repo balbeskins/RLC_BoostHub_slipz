@@ -422,6 +422,9 @@ function hub(game, relayUrl) {
   fs.mkdirSync(builtin, { recursive: true });
   const dir = path.join(__dirname, "..", "core", "plugins", "coop");
   for (const f of fs.readdirSync(dir)) fs.copyFileSync(path.join(dir, f), path.join(builtin, f));
+  // Co-op ships switched off; these hubs have it on, as a player who turned it on
+  const mf = path.join(builtin, "plugin.json");
+  fs.writeFileSync(mf, fs.readFileSync(mf, "utf8").replace('"defaultEnabled": false', '"defaultEnabled": true'));
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.2.0-beta.99", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: path.join(base, "builtin"), source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
