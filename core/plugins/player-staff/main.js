@@ -182,6 +182,44 @@ module.exports = function activate(ctx) {
   /** former staff, oldest save without the list included */
   const former = (d) => (Array.isArray(d.former) ? d.former : (d.former = []));
 
+  /**
+   * Saves from before 0.2.0 lost who left. The career memory still knows (hired / let go / left): rebuild the list
+   * once from it, so they are back on the candidates, greyed until their day.
+   */
+  function restoreFormer(state, d) {
+    if (d.formerRestored) return;
+    d.formerRestored = true;
+    const u = userOf(state);
+    const hired = ctx.career.memory({ type: "player-staff.hired" });
+    const gone = ctx.career.memory({ type: ["player-staff.fired", "player-staff.quit"] });
+    const list = former(d);
+    for (const e of gone) {
+      const name = String(e.text || "").split(" (")[0].trim();
+      const data = e.data || {};
+      const role = data.role;
+      if (!name || !M.ROLES.includes(role)) continue;
+      if (list.some((x) => x.name === name) || team(state).some((x) => x.name === name)) continue;
+      // hired again after leaving: not on the list
+      if (hired.some((h) => String(h.date) > String(e.date) && String(h.text || "").includes(` hired ${name} as `))) continue;
+      const h = hired.find((x) => String(x.text || "").includes(` hired ${name} as `));
+      const tier = Number(data.tier) || (h && h.data && Number(h.data.tier)) || 1;
+      const why = data.why === "unpaid" || data.why === "mood" ? data.why : "fired";
+      const left = M.isDate(e.date) ? e.date : state.currentDate;
+      list.push({
+        id: `back-${role}-${name}`.replace(/[^a-z0-9-]/gi, ""),
+        role,
+        name,
+        tier,
+        manner: M.MANNERS[0],
+        wage: (h && h.data && Number(h.data.wage)) || M.wageFor(tier, u ? u.wage : 0, wageScale()),
+        left,
+        why,
+        back: M.addDays(left, M.REHIRE_DAYS[why]),
+      });
+    }
+    d.former = list.slice(0, M.FORMER_MAX);
+  }
+
   function leave(state, d, p, why) {
     const u = userOf(state);
     delete d.staff[p.role];
@@ -346,6 +384,7 @@ module.exports = function activate(ctx) {
   function view(state) {
     const d = store.get(state);
     const u = userOf(state);
+    restoreFormer(state, d);
     refreshMarket(state, d, false);
     const l = lang();
     const person = (p) => ({
@@ -410,6 +449,7 @@ module.exports = function activate(ctx) {
     const d = store.get(state);
     const u = userOf(state);
     const role = q && q.role;
+    restoreFormer(state, d);
     const id = q && q.id;
     const back = former(d).find((c) => c && c.role === role && c.id === id);
     const cand = back || ((d.market.list || {})[role] || []).find((c) => c && c.id === id);

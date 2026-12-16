@@ -381,3 +381,31 @@ test("player staff: who quits comes back on the list after 21 days; the new mont
   assert.equal(v.market.coach.filter((x) => x.name === c.name).length, 1, "once, as former staff");
   kernel.stop();
 });
+
+test("player staff: a save from before 0.2.0 gets who was let go back from the career memory, blocked until their day", async () => {
+  const game = fakeGame(playerCareer());
+  const kernel = boot(game);
+  advance(kernel, game, "2026-02-25");
+  game.run("state.wallet.balance = 100000");
+  let v = await inv(kernel, "view");
+  const c = v.market.coach[1];
+  await inv(kernel, "hire", { role: "coach", id: c.id });
+  await inv(kernel, "fire", { role: "coach" });
+  // as an old save: no list of former staff
+  game.run("const b = state.rlcCore.plugins['player-staff'].data; delete b.former; delete b.formerRestored;");
+  v = await inv(kernel, "view");
+  const back = v.market.coach.find((x) => x.former);
+  assert.ok(back, "rebuilt from the memory");
+  assert.equal(back.name, c.name);
+  assert.equal(back.tier, c.tier);
+  assert.equal(back.wage, c.wage);
+  assert.equal(back.ready, false);
+  assert.equal(back.back, "2026-03-04");
+  assert.equal((await inv(kernel, "hire", { role: "coach", id: back.id })).error, "cooldown");
+  advance(kernel, game, "2026-03-04");
+  assert.equal((await inv(kernel, "hire", { role: "coach", id: back.id })).ok, true);
+  v = await inv(kernel, "view");
+  assert.equal(v.staff.coach.name, c.name);
+  assert.ok(!v.market.coach.some((x) => x.former), "not on the list twice");
+  kernel.stop();
+});

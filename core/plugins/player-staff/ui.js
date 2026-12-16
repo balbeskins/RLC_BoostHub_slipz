@@ -341,7 +341,7 @@ module.exports = function activate(ctx) {
           : `${t(MANNER[c.manner] || c.manner)} · ${money(c.wage)} ${t(L("pro Woche", "a week"))} · ${t(L("Einstand", "signing"))} ${money(c.wage)}`,
         key: `ps/hire/${c.id}`,
         disabled: !!c.former && !c.ready,
-        right: c.former && !c.ready ? kit.chip(t(L("{n} Tg.", "{n} d"), { n: c.left }), "") : kit.chip(TIER[c.tier] || "", c.tier === 3 ? "gold" : ""),
+        right: c.former && !c.ready ? kit.chip(t(L("Gesperrt · noch {n} Tg.", "Blocked · {n} d left"), { n: c.left }), "") : kit.chip(TIER[c.tier] || "", c.tier === 3 ? "gold" : ""),
         onClick: c.former && !c.ready ? undefined : async () => {
           const ok = await kit.confirm({
             title: t(L("{name} einstellen?", "Hire {name}?"), { name: c.name }),
