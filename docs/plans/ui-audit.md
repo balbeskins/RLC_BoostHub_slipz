@@ -49,6 +49,11 @@ Hub itself that BoostHub only skins.
 4. **Empty states are one line**, not a big card.
 5. Game screens keep their layout; BoostHub only skins them.
 
+## Done (16 Dec 2026)
+
+Home, Condition, Staff, My career, World stats, Wealth (overview, home, investments, luxury), Rivals: built and
+checked in the second hub. Open: Betting's empty half, the settings pages, the manager career.
+
 ## Order of work
 
 1. Home, Zustand, Staff, Meine Karriere, Weltstatistik (most used, most broken).

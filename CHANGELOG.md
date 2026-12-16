@@ -17,6 +17,14 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Your own staff in the chat** (△ Social → Messages, Staff & partners): coach, mental coach, physio and analyst are contacts like the club coach and the agent. Their chat shows everything they said and what you wrote; you write from there too (ask for advice, praise, a hard word, a pay rise, work with a team-mate, the clash with the club coach), with the waiting time and the cost on each line. Without staff a row leads to Team → Staff.
 - **Staff who leave are not gone** (player-staff 0.2.0): they stay on the candidates of their role, blocked with the days left (also those let go before this version: rebuilt from the career memory) (let go: 7 days, left on their own: 21 days), then hireable at their old tier and wage. Letting someone go costs opinion, so taking them back starts lower. New candidates never repeat their name.
 - The plan: [docs/plans/menu-overhaul.md](docs/plans/menu-overhaul.md).
+- **Every page after [DESIGN.md](DESIGN.md)**, one screen each (the audit: [docs/plans/ui-audit.md](docs/plans/ui-audit.md)):
+  - **Home**: one Advance and one To next event (no longer twice), no Season overview button, the shortcut tiles only for what waits (training, mail, news), not for what the bar has.
+  - **Condition**: what matters now in one sentence, the three values, your rating in a match, help as four rows; the reasons and the team in a **History** dialog; reasons from other features in plain words.
+  - **Staff**: one line of money, four even role cards, a Chat button; a role's page shows who they are and the candidates side by side.
+  - **My career**: one table (season · career) with the titles beside it instead of the same ten numbers twice.
+  - **World stats**: the table scrolls inside its card; the notes behind one link.
+  - **Wealth**: no tiles that repeat the tabs; Luxury behind a switch (car, watch, trips, donations); four compact investment cards in a row; moving house in a dialog.
+  - **Rivals** and the wealth cards in the same card style.
 
 **Ranked: leaderboards redrawn, season end clearer** *(released in v0.2.0-beta.32; tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
 - **Ranglisten** redrawn after the user's design (ranked 0.5.10): Competitive · Leaderboards head with a 1v1 / 2v2 / 3v3 switch, region pills (World, EU, NA, SAM, MENA, OCE, APAC, SSA) and a filter menu (all, free agents, pros, unknown, paste real players); a **Your position** banner (emblem, place, rank, MMR); the table with rank emblems, a crown for #1 and silver/bronze marks for 2 and 3, a verified mark for real players, "unknown" for made-up ones, org, region and trend. The page does not scroll; the table scrolls inside its card.
