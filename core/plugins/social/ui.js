@@ -1174,6 +1174,17 @@ module.exports = function activate(ctx) {
     else ui.openSide(TABS.messages);
   }
   ctx.events.on("social:open", (e) => {
+    // your own staff's chat (plugin player-staff): { staff: "coach" }
+    if (e && e.staff) {
+      if (!on()) return;
+      view.messages.staff = String(e.staff);
+      view.messages.pid = null;
+      view.messages.pick = false;
+      staffChats.delete(String(e.staff));
+      if (ui.sideOpen && ui.sideTab === TABS.messages) ui.refreshSide();
+      else ui.openSide(TABS.messages);
+      return;
+    }
     if (e && e.pid != null) openFor(e.pid);
     else if (e && e.tab && TABS[e.tab]) ui.openSide(TABS[e.tab]);
   });

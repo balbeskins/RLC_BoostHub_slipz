@@ -141,7 +141,19 @@ module.exports = function activate(ctx) {
     "praised by the user": L("Von dir gelobt", "Praised by you"),
   };
   /** where a reason comes from: the prefix other plugins put in front ("y: ...", "rivals: ...") */
-  const FROM = { y: "Y", rivals: L("Rivalen", "Rivals"), tournaments: L("Turniere", "Tournaments"), ranked: "Ranked" };
+  const FROM = { y: "Y", rivals: L("Rivalen", "Rivals"), tournaments: L("Turniere", "Tournaments"), ranked: "Ranked", training: L("Training", "Training"), "creator-hub": L("Socials", "Socials"), "player-staff": L("Staff", "Staff") };
+  /** what other plugins write after their prefix, in plain words */
+  const FROM_WHAT = {
+    "training: Heatseeker": L("Heatseeker", "Heatseeker"),
+    "training: free play": L("Freeplay", "Free play"),
+    "training: an own drill": L("eigene Übung", "own drill"),
+    "creator-hub: filmed a video": L("Video gedreht", "Filmed a video"),
+    "creator-hub: streamed": L("Gestreamt", "Streamed"),
+    "tournaments: hosting and playing at once": L("Gastgeber und Spieler zugleich", "Hosting and playing at once"),
+    "tournaments: won the own tournament": L("Eigenes Turnier gewonnen", "Won your own tournament"),
+    "ranked: tilted in a party": L("In der Party getiltet", "Tilted in a party"),
+    "player-staff: physio and mental coach": L("Physio und Mentalcoach", "Physio and mental coach"),
+  };
   const Y_TONE = { warm: L("freundlich", "friendly"), neutral: L("neutral", "neutral"), salty: L("spitz", "salty"), hostile: L("feindselig", "hostile") };
   function why(text, by, n) {
     const s = String(text || "");
@@ -150,6 +162,12 @@ module.exports = function activate(ctx) {
     if (WHY[s]) return t(WHY[s]);
     const home = /^home \((\d+) days\)$/.exec(s);
     if (home) return t(L("Zuhause ({n} Tage)", "Home ({n} days)"), { n: home[1] });
+    if (FROM_WHAT[s]) {
+      const p = s.split(": ")[0];
+      return `${t(typeof FROM[p] === "string" ? { de: FROM[p], en: FROM[p] } : FROM[p])}: ${t(FROM_WHAT[s])}`;
+    }
+    const staff = /^player-staff: (?:\w+ of .+|.+'s (\w+))$/.exec(s);
+    if (staff) return t(L("Staff: Arbeit mit dir", "Staff: working with you"));
     const pre = /^(y|rivals|tournaments|ranked): (.+)$/.exec(s);
     if (pre) {
       const from = FROM[pre[1]];
@@ -167,7 +185,10 @@ module.exports = function activate(ctx) {
       }
       if (what) return `${typeof from === "string" ? from : t(from)}: ${what}`;
     }
-    return by && by !== ctx.id ? `${s} · ${by}` : s;
+    // another plugin's text: its prefix in plain words, never the plugin id twice
+    const any = /^([a-z][a-z-]*): (.+)$/.exec(s);
+    if (any) return `${FROM[any[1]] ? t(typeof FROM[any[1]] === "string" ? { de: FROM[any[1]], en: FROM[any[1]] } : FROM[any[1]]) : any[1]}: ${any[2]}`;
+    return s;
   }
 
   const MOD = {

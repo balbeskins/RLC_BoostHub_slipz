@@ -2,11 +2,10 @@
 
 /**
  * Personal staff (game window): Team → Staff (where the manager's club staff is too).
- *  - Home: open decisions (the personal coach against the club coach), what the staff costs a week, one card per role
- *    (who, tier, manner, what they think of you, what they do), the social media manager from the Social Hub, and the
- *    latest messages.
- *  - One page per role: talk (advice, praise, a hard word, a raise, help a team-mate), let them go, and
- *    the candidates of this month.
+ *  - Home: open decisions (the personal coach against the club coach), what the staff costs a week in one line,
+ *    one even card per role (who, tier, manner, what they think of you, what they do), the social media manager.
+ *  - One page per role: who they are and letting them go (left), the candidates (right).
+ *  - Talking to them is a chat in the △ panel (plugin social, Messages), like with everyone else.
  */
 module.exports = function activate(ctx) {
   const kit = ctx.ui.kit;
@@ -31,32 +30,39 @@ module.exports = function activate(ctx) {
   const ICON = { coach: "dumbbell", mental: "pulse", physio: "check", analyst: "chart" };
   const MANNER = { calm: L("ruhig", "calm"), demanding: L("fordernd", "demanding"), easy: L("locker", "easy-going"), analytical: L("analytisch", "analytical") };
   const TIER = ["", "I", "II", "III"];
-  const TALK = {
-    advice: L("Um Rat fragen", "Ask for advice"),
-    praise: L("Loben", "Praise"),
-    push: L("Klare Worte", "A hard word"),
-    raise: L("Gehaltserhöhung (+10 %)", "Pay rise (+10 %)"),
-  };
-  const TALK_TEXT = {
-    advice: L("Was gerade an dir auffällt.", "What stands out about you right now."),
-    praise: L("Arbeitet dann lieber für dich.", "Makes working for you nicer."),
-    push: L("Bei guter Meinung von dir: ein paar Wochen mehr Einsatz. Sonst nur gekränkt.", "With a good opinion of you: more effort for a few weeks. Otherwise only hurt."),
-    raise: L("Kostet mehr, bringt deutlich mehr Wertschätzung.", "Costs more, earns a lot more goodwill."),
-  };
 
   ctx.ui.addStyle(`
     .ps-bar { position: relative; height: 6px; border-radius: 3px; background: var(--rlc-line); overflow: hidden; margin: 8px 0 4px; }
     .ps-bar i { position: absolute; top: 0; bottom: 0; background: var(--rlc-gold, #e5b453); }
     .ps-bar i.neg { background: #e0605a; }
     .ps-bar span { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--rlc-text-dim); opacity: .5; }
-    .ps-line { color: var(--rlc-text-dim); font-size: 13px; line-height: 1.45; margin: 2px 0; }
-    .ps-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .ps-msg { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--rlc-line); }
-    .ps-msg:first-child { border-top: 0; }
-    .ps-msg b { font-size: 13px; }
-    .ps-msg span { font-size: 14px; }
-    .ps-msg small { color: var(--rlc-text-dim); font-size: 12px; }
-    .ps-msg.unread b::after { content: " •"; color: var(--rlc-gold, #e5b453); }
+    .ps-line { display: block; color: var(--rlc-text-dim); font-size: 13.5px; line-height: 1.45; margin: 2px 0; }
+    .ps-line.big { font-size: 15px; }
+    .ps-head { display: flex; align-items: center; gap: 24px; margin: 4px 0 clamp(14px, 2.2vh, 24px); }
+    .ps-meta { flex: 1; margin: 0; color: var(--rlc-text-dim); font-size: 15px; }
+    .ps-meta b { color: var(--rlc-text); font-family: var(--rlc-font-num); }
+    .ps-bad { color: var(--rlc-bad); }
+    .ps-chat-b { flex: none; display: inline-flex; gap: 10px; align-items: center; height: 48px; padding: 0 24px; border-radius: 999px; border: 1px solid rgba(240,199,104,.55); background: rgba(12,14,20,.88); color: var(--rlc-text); font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+    .ps-chat-b .rlc-icon { color: var(--rlc-gold); }
+    .ps-chat-b:hover, .ps-chat-b:focus-visible, .ps-chat-b.gp-focus { border-color: var(--rlc-gold); background: rgba(30,26,16,.92); }
+    .ps-roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
+    .ps-role, .ps-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 22px 26px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); color: var(--rlc-text); text-align: left; font: inherit; }
+    .ps-role { cursor: pointer; min-height: 250px; transition: border-color var(--rlc-speed), background var(--rlc-speed); }
+    .ps-role:hover, .ps-role:focus-visible, .ps-role.gp-focus { border-color: rgba(240,199,104,.55); }
+    .ps-role.free { background: rgba(255,255,255,.02); border-style: dashed; box-shadow: none; }
+    .ps-role-h, .ps-card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; color: var(--rlc-text-dim); font-size: 14px; font-weight: 650; }
+    .ps-role-h .rlc-icon, .ps-card-h .rlc-icon { color: var(--rlc-gold); }
+    .ps-role-h em, .ps-card-h em { margin-left: auto; font-style: normal; padding: 3px 10px; border-radius: 999px; background: rgba(240,199,104,.12); color: var(--rlc-gold); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; }
+    .ps-role-h em.free, .ps-card-h em.free { background: rgba(255,255,255,.06); color: var(--rlc-text-faint); }
+    .ps-card-h b { color: var(--rlc-text); font-size: 19px; }
+    .ps-card-h small { margin-left: auto; color: var(--rlc-text-faint); font-size: 13px; font-weight: 500; }
+    .ps-role-n { font-size: 24px; font-weight: 800; }
+    .ps-effect { margin-top: auto; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.07); color: var(--rlc-text); font-size: 13.5px; }
+    .ps-go { margin-top: auto; color: var(--rlc-gold); font-size: 14px; font-weight: 650; }
+    .ps-foot { margin: 16px 0 0; color: var(--rlc-text-faint); font-size: 13px; }
+    .ps-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 22px; align-items: start; }
+    @media (max-width: 1300px) { .ps-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ps-cols { grid-template-columns: 1fr; } }
+    .ps-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
   `);
 
   let data = null;
@@ -155,18 +161,20 @@ module.exports = function activate(ctx) {
     visible: () => !!snap(),
     badge: () => {
       const s = snap();
-      return s ? (s.pending ? s.pending : s.unread ? "dot" : 0) : 0;
+      // a decision waits here; unread lines show on the △ panel's Messages
+      return s && s.pending ? s.pending : 0;
     },
     activate: () => {
       load(true).then(() => ctx.ui.refresh(), () => {});
     },
     render: (el, api) => {
-      const off = nav.render(el, api);
-      // the messages are read once the page was open
-      if (data && data.feed.some((x) => !x.read)) ctx.invoke("seen").catch(() => {});
-      return off;
+      // their messages are read in the chat (△ panel), not here
+      return nav.render(el, api);
     },
   });
+
+  /** the chat with them lives in the △ panel (Messages), like everyone else's */
+  const openChat = (role) => ctx.events.emit("social:open", { staff: role });
 
   function home(body) {
     for (const c of data.pending) {
@@ -180,147 +188,86 @@ module.exports = function activate(ctx) {
         })
       );
     }
+    // one line of money instead of four boxes; the chat as the one secondary button
+    const n = ROLES.filter((r) => data.staff[r]).length;
+    const tight = data.weekly && data.wallet < data.weekly * 2;
     body.append(
-      kit.stats([
-        { label: L("Staff", "Staff"), value: `${ROLES.filter((r) => data.staff[r]).length}/4` },
-        { label: L("Kosten pro Woche", "Cost a week"), value: money(data.weekly), tone: data.weekly > data.wage * 0.6 && data.weekly ? "bad" : "" },
-        { label: L("Dein Lohn pro Woche", "Your wage a week"), value: money(data.wage) },
-        { label: L("Konto", "Wallet"), value: money(data.wallet), tone: data.wallet < data.weekly * 2 ? "bad" : "ok" },
-      ])
+      h(
+        "div",
+        { class: "ps-head" },
+        h(
+          "p",
+          { class: "ps-meta" },
+          h("b", null, `${n}/4`),
+          ` ${t(L("im Staff", "on your staff"))} · `,
+          h("b", null, money(data.weekly)),
+          ` ${t(L("pro Woche", "a week"))} · ${t(L("dein Lohn", "your wage"))} `,
+          h("b", null, money(data.wage)),
+          " · ",
+          h("span", { class: tight ? "ps-bad" : "" }, `${t(L("Konto", "Wallet"))} ${money(data.wallet)}`)
+        ),
+        n ? h("button", { class: "ps-chat-b", "data-focus-key": "ps/chat", onclick: () => openChat(ROLES.find((r) => data.staff[r])) }, ctx.icon ? ctx.icon("chat", 18) : null, t(L("Chat", "Chat"))) : null
+      )
     );
-    const cards = ROLES.map((role) => {
-      const p = data.staff[role];
-      if (!p)
-        return kit.card({
-          title: ROLE[role],
-          icon: ICON[role],
-          chip: L("Frei", "Open"),
-          key: `ps/role/${role}`,
-          onClick: () => nav.open("role", { role }),
-          body: [h("p", { class: "ps-line" }, t(ROLE_TEXT[role])), h("p", { class: "ps-line" }, t(L("Kandidaten ansehen", "See the candidates")))],
-        });
-      return kit.card({
-        title: p.name,
-        kicker: ROLE[role],
-        icon: ICON[role],
-        chip: tierChip(p),
-        chipKind: "gold",
-        key: `ps/role/${role}`,
-        onClick: () => nav.open("role", { role }),
-        body: [
-          h("p", { class: "ps-line" }, `${t(MANNER[p.manner] || p.manner)} · ${money(p.wage)} ${t(L("pro Woche", "a week"))}${p.unpaid ? ` · ${t(L("Lohn offen", "wage owed"))}` : ""}`),
-          bar(p.opinion),
-          h("p", { class: "ps-line" }, `${t(L("Meinung von dir", "Opinion of you"))}: ${t(opinionWord(p.opinion))}${p.focused ? ` · ${t(L("hoch konzentriert", "fully focused"))}` : ""}`),
-          h("p", { class: "ps-line" }, effectText(p)),
-        ],
-      });
-    });
-    if (data.smm) {
-      cards.push(
-        kit.card({
-          title: data.smm.name,
-          kicker: L("Social-Media-Manager", "Social media manager"),
-          icon: "chat",
-          chip: tierChip(data.smm),
-          key: "ps/smm",
-          onClick: () => ctx.ui.select("creator-hub.hub"),
-          body: h("p", { class: "ps-line" }, t(L("Im Social Hub angestellt: postet für dich und lässt deine Kanäle wachsen.", "Hired in the Social Hub: posts for you and grows your channels."))),
-        })
-      );
-    }
-    body.append(kit.grid(cards, { min: 280 }));
-    if (!data.smm) body.append(h("p", { class: "ps-line" }, t(L("Einen Social-Media-Manager stellst du im Social Hub an.", "You hire a social media manager in the Social Hub."))));
-
-    const feed = data.feed.slice(0, 15);
     body.append(
-      kit.card({
-        title: L("Nachrichten", "Messages"),
-        body: feed.length
-          ? feed.map((m) => h("div", { class: ["ps-msg", !m.read && "unread"] }, h("b", null, m.by === "me" ? `${t(L("Du an", "You to"))} ${m.name}` : `${m.name} · ${t(ROLE[m.role] || m.role)}`), h("span", null, m.text), h("small", null, m.date)))
-          : kit.empty({ size: "inline", text: L("Noch nichts. Stell jemanden ein, dann kommen hier Nachrichten.", "Nothing yet. Hire someone and messages will show here.") }),
-      })
+      h(
+        "div",
+        { class: "ps-roles" },
+        ROLES.map((role) => {
+          const p = data.staff[role];
+          return h(
+            "button",
+            { class: ["ps-role", p ? "on" : "free"], "data-focus-key": `ps/role/${role}`, onclick: () => nav.open("role", { role }) },
+            h("div", { class: "ps-role-h" }, ctx.icon ? ctx.icon(ICON[role], 18) : null, h("span", null, t(ROLE[role])), p ? h("em", null, tierChip(p)) : h("em", { class: "free" }, t(L("Frei", "Open")))),
+            p
+              ? [
+                  h("b", { class: "ps-role-n" }, p.name),
+                  h("span", { class: "ps-line" }, `${t(MANNER[p.manner] || p.manner)} · ${money(p.wage)} ${t(L("pro Woche", "a week"))}${p.unpaid ? ` · ${t(L("Lohn offen", "wage owed"))}` : ""}`),
+                  bar(p.opinion),
+                  h("span", { class: "ps-line" }, `${t(L("Meinung von dir", "Opinion of you"))}: ${t(opinionWord(p.opinion))}${p.focused ? ` · ${t(L("hoch konzentriert", "fully focused"))}` : ""}`),
+                  h("span", { class: "ps-effect" }, effectText(p)),
+                ]
+              : [h("span", { class: "ps-line" }, t(ROLE_TEXT[role])), h("span", { class: "ps-go" }, t(L("Kandidaten ansehen", "See the candidates")))]
+          );
+        })
+      )
+    );
+    body.append(
+      h(
+        "p",
+        { class: "ps-foot" },
+        data.smm
+          ? t(L("Social-Media-Manager: {name} (Stufe {tier}), angestellt im Social Hub.", "Social media manager: {name} (tier {tier}), hired in the Social Hub."), { name: data.smm.name, tier: TIER[data.smm.tier] || data.smm.tier })
+          : t(L("Einen Social-Media-Manager stellst du im Social Hub an.", "You hire a social media manager in the Social Hub."))
+      )
     );
   }
 
   function rolePage(body, role) {
     const p = data.staff[role];
+    const left = h("div", { class: "ps-card" });
     if (p) {
-      body.append(
-        kit.card({
-          title: p.name,
-          kicker: ROLE[role],
-          icon: ICON[role],
-          chip: tierChip(p),
-          chipKind: "gold",
-          body: [
-            kit.kv([
-              [L("Art", "Manner"), t(MANNER[p.manner] || p.manner)],
-              [L("Lohn", "Wage"), `${money(p.wage)} ${t(L("pro Woche", "a week"))}`],
-              [L("Dabei seit", "With you since"), p.since],
-              [L("Wirkung", "Effect"), effectText(p)],
-            ]),
-            bar(p.opinion),
-            h("p", { class: "ps-line" }, `${t(L("Meinung von dir", "Opinion of you"))}: ${t(opinionWord(p.opinion))} (${p.opinion > 0 ? "+" : ""}${Math.round(p.opinion)})`),
-          ],
-        })
-      );
-      // talks
-      const rows = Object.keys(TALK).map((k) => {
-        const r = p.talks[k] || { ok: true, left: 0 };
-        return kit.row({
-          title: TALK[k],
-          text: r.ok ? TALK_TEXT[k] : t(ERR.cooldown, { n: r.left }),
-          key: `ps/talk/${role}/${k}`,
-          disabled: !r.ok,
-          onClick: r.ok ? () => act("talk", { role, talk: k }, (res) => res && res.text && ctx.ui.toast(`${p.name}: ${res.text}`)) : undefined,
-        });
-      });
-      body.append(kit.list(rows, { title: L("Gespräch", "Talk") }));
-      // work with a team-mate
-      const w = p.talks.work || { ok: true, left: 0 };
-      let mate = data.mates[0] ? data.mates[0].id : null;
-      body.append(
-        kit.card({
-          title: L("Mit einem Mitspieler arbeiten", "Work with a team-mate"),
-          body: [
-            h(
-              "p",
-              { class: "ps-line" },
-              t(
-                L(
-                  "Ein paar Tage Arbeit auch mit einem Mitspieler. Kostet einen Wochenlohn ({cost}); dein Mitspieler merkt sich, dass du geholfen hast.",
-                  "A few days of work with a team-mate too. Costs a week's wage ({cost}); your team-mate remembers that you helped."
-                ),
-                { cost: money(p.wage) }
-              )
-            ),
-            data.mates.length
-              ? h(
-                  "div",
-                  { class: "ps-actions" },
-                  kit.select({ value: mate, key: `ps/work/${role}/mate`, options: data.mates.map((m) => ({ value: m.id, label: m.name })), onChange: (v) => (mate = v) }),
-                  kit.button(w.ok ? L("Losschicken", "Send") : t(ERR.cooldown, { n: w.left }), {
-                    kind: "primary",
-                    key: `ps/work/${role}/go`,
-                    disabled: !w.ok,
-                    onClick: () => act("talk", { role, talk: "work", mate }, (res) => res && res.text && ctx.ui.toast(`${p.name}: ${res.text}`)),
-                  })
-                )
-              : h("p", { class: "ps-line" }, t(L("Du hast gerade keine Mitspieler.", "You have no team-mates right now."))),
-          ],
-        })
-      );
-      body.append(
+      left.append(
+        h("div", { class: "ps-card-h" }, ctx.icon ? ctx.icon(ICON[role], 18) : null, h("b", null, p.name), h("em", null, tierChip(p))),
+        kit.kv([
+          [L("Art", "Manner"), t(MANNER[p.manner] || p.manner)],
+          [L("Lohn", "Wage"), `${money(p.wage)} ${t(L("pro Woche", "a week"))}`],
+          [L("Dabei seit", "With you since"), p.since],
+          [L("Wirkung", "Effect"), effectText(p)],
+        ]),
+        bar(p.opinion),
+        h("p", { class: "ps-line" }, `${t(L("Meinung von dir", "Opinion of you"))}: ${t(opinionWord(p.opinion))} (${p.opinion > 0 ? "+" : ""}${Math.round(p.opinion)})`),
         h(
           "div",
           { class: "ps-actions" },
+          h("button", { class: "ps-chat-b", "data-focus-key": `ps/chat/${role}`, onclick: () => openChat(role) }, ctx.icon ? ctx.icon("chat", 18) : null, t(L("Im Chat schreiben", "Write in the chat"))),
           kit.button(t(L("Entlassen ({cost})", "Let go ({cost})"), { cost: money(p.wage) }), {
             icon: "exit",
             key: `ps/fire/${role}`,
             onClick: async () => {
               const ok = await kit.confirm({
                 title: t(L("{name} entlassen?", "Let {name} go?"), { name: p.name }),
-                text: t(L("Dafür ist noch ein Wochenlohn fällig ({cost}).", "One more week's wage is due for it ({cost})."), { cost: money(p.wage) }),
+                text: t(L("Dafür ist noch ein Wochenlohn fällig ({cost}). Wieder einstellen kannst du {name} erst nach 7 Tagen.", "One more week's wage is due for it ({cost}). You can hire {name} again only after 7 days."), { cost: money(p.wage), name: p.name }),
                 yes: L("Entlassen", "Let go"),
                 danger: true,
               });
@@ -330,7 +277,10 @@ module.exports = function activate(ctx) {
         )
       );
     } else {
-      body.append(h("p", { class: "ps-line" }, t(ROLE_TEXT[role])));
+      left.append(
+        h("div", { class: "ps-card-h" }, ctx.icon ? ctx.icon(ICON[role], 18) : null, h("b", null, t(ROLE[role])), h("em", { class: "free" }, t(L("Frei", "Open")))),
+        h("p", { class: "ps-line big" }, t(ROLE_TEXT[role]))
+      );
     }
     // candidates
     const list = (data.market[role] || []).map((c) =>
@@ -354,11 +304,13 @@ module.exports = function activate(ctx) {
         },
       })
     );
-    body.append(
-      kit.list(list.length ? list : [kit.empty({ size: "inline", text: L("Diesen Monat keine weiteren Kandidaten.", "No more candidates this month.") })], {
-        title: p ? t(L("Ersatz (neue Kandidaten ab {date})", "Replacements (new candidates from {date})"), { date: data.marketNext || "" }) : t(L("Kandidaten (neue ab {date})", "Candidates (new ones from {date})"), { date: data.marketNext || "" }),
-      })
+    const right = h(
+      "div",
+      { class: "ps-card" },
+      h("div", { class: "ps-card-h" }, h("b", null, p ? t(L("Ersatz", "Replacements")) : t(L("Kandidaten", "Candidates"))), h("small", null, t(L("neue ab {date}", "new ones from {date}"), { date: data.marketNext || "" }))),
+      list.length ? kit.list(list) : h("p", { class: "ps-line" }, t(L("Diesen Monat keine weiteren Kandidaten.", "No more candidates this month.")))
     );
+    body.append(h("div", { class: "ps-cols" }, left, right));
   }
 
   // ------------------------------------------------------------------ messages that need you
