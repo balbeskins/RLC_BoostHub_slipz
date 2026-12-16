@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Titles: trackers as real in-game titles, the menus as before** *(built, not released; tests pass)*
+**Titles: trackers as real in-game titles, the menus as before** *(released in v0.2.0-beta.42; tests pass)*
 - **Tracker titles like Rocket League's own**: TORE / GOALS, VORLAGEN / ASSISTS, PARADEN / SAVES, SCHÜSSE AUFS TOR / SHOTS ON TARGET, MVPS, SIEGE / WINS, SPIELE / MATCHES, RANKED-SIEGE / RANKED WINS, e.g. "TORE: 1'234" over the car. Every one can be picked from the start, in Rocket League's tracker look; the number counts career and ranked matches and is current before every match (titles 0.3.1, ranked 0.5.15 keeps the ranked numbers).
 - The title page and the ranked card look as they did: no tracker list under the titles, no title box on the ranked card; the next season title is one quiet line under the season reward.
 - "Every Rocket League title" and "Your own titles" are on again by default; switch them off if you want earned titles only.
@@ -370,6 +370,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.42] – Tracker titles in the game (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Tracker titles like Rocket League's own**: TORE / GOALS, VORLAGEN / ASSISTS, PARADEN / SAVES, SCHÜSSE AUFS TOR / SHOTS ON TARGET, MVPS, SIEGE / WINS, SPIELE / MATCHES, RANKED-SIEGE / RANKED WINS, e.g. "TORE: 1'234" over your car. Every one can be picked from the start under Garage → Title; the number counts your career and ranked matches and is current before every match (titles 0.3.1, ranked 0.5.15).
+- The title page and the ranked card look as before; the next season title is one quiet line under the season reward.
+- "Every Rocket League title" and "Your own titles" are on again by default.
 
 ---
 
