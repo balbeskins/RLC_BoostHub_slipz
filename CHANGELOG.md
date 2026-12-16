@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op: the first match together** *(built, not released; from the live test of 16 Dec 2026: lobby, joining and bots worked, then the host was put to spectate and the clock stood at 5:00)*
+**Co-op: the first match together** *(released in v0.2.0-beta.39; from the live test of 16 Dec 2026: lobby, joining and bots worked, then the host was put to spectate and the clock stood at 5:00)*
 - RLBot no longer puts the host to spectate: the host is listed as the human on blue when the bots come in; a human who ends up watching anyway is put back on blue.
 - The kickoff waits until every bot has loaded (at most a minute), so nobody starts against bots that stand still.
 - After the start the plugin checks that the clock runs; if it stands, it unpauses the game, starts the countdown, then a new round, each step in BakkesMod's console.
@@ -341,6 +341,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.39] – Co-op: the first match together (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). Close Rocket League once after the update: BoostHub's BakkesMod plugin is put in while the game is closed.
+
+- **The host stays in the match**: when the bots came in, the host was put to spectate. The host is now in play on blue; a player who ends up watching anyway is put back on blue (car presets 0.4.12).
+- **The kickoff waits for the bots** until every bot has loaded (at most a minute), so nobody starts against bots that stand still (Co-op 0.2.2).
+- **A clock that stands at 5:00 is pushed on**: after the start the game is checked; if the clock does not run, it is unpaused, the countdown started, then a new round.
+- **Rocket League stays open on both PCs** between matches; a hub restarted while the game runs keeps using it.
+- Two relays that refused co-op contact are left out.
 
 ---
 
