@@ -41,7 +41,8 @@ add_library(rlcc_core STATIC
   src/notices.cpp
   src/board.cpp
   src/stream.cpp
-  src/match_length.cpp)
+  src/match_length.cpp
+  src/coop.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
 add_executable(rlcc_selftest test/selftest.cpp)
@@ -75,6 +76,7 @@ if(RLCC_PLUGIN)
     src/matchlen_game.cpp
     src/botchat_game.cpp
     src/teamnames_game.cpp
+    src/coop_game.cpp
     src/training_game.cpp
     src/editor_state.cpp
     src/editor.cpp

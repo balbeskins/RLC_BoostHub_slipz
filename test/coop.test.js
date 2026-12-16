@@ -421,7 +421,7 @@ function hub(game, relayUrl) {
   const builtin = path.join(base, "builtin", "coop");
   fs.mkdirSync(builtin, { recursive: true });
   const dir = path.join(__dirname, "..", "core", "plugins", "coop");
-  for (const f of fs.readdirSync(dir)) fs.copyFileSync(path.join(dir, f), path.join(builtin, f));
+  fs.cpSync(dir, builtin, { recursive: true });
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.2.0-beta.99", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: path.join(base, "builtin"), source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
@@ -490,6 +490,48 @@ test("co-op end to end: invite, the friend enters the code, both online, the fri
     assert.equal(mate.teamId, 10);
     assert.equal(mate.rating, 71);
     assert.equal(friendGame.state().players.length, 1, "the friend's own career is not touched");
+
+    // ranked together: the host invites, the friend's hub shows it, the friend joins; their game state comes back
+    const svc = host.services.get("coop");
+    assert.ok(Number(svc.version) >= 2);
+    const partyNews = [];
+    host.events.on("coop:party", (ev) => partyNews.push(ev));
+    assert.equal(svc.friends().length, 1);
+    assert.equal(svc.friends()[0].playerId, mate.id);
+    assert.equal(svc.invite(999, 2).ok, false, "only a co-op friend");
+    const sent = svc.invite(mate.id, 2);
+    assert.equal(sent.ok, true);
+    assert.equal(sent.name, "quindub");
+    let e3 = Date.now() + 8000;
+    while (Date.now() < e3 && !(await inv(friend, "view")).invites.length) await wait(50);
+    fv = await inv(friend, "view");
+    assert.equal(fv.invites.length, 1);
+    assert.equal(fv.invites[0].host, "ikwy");
+    assert.equal(fv.invites[0].mode, 2);
+    assert.equal((await inv(friend, "answer", { id: fv.invites[0].id, yes: true })).ok, true);
+    e3 = Date.now() + 8000;
+    while (Date.now() < e3 && !partyNews.some((x) => x.kind === "join")) await wait(50);
+    const joinEv = partyNews.find((x) => x.kind === "join");
+    assert.ok(joinEv, "the host hears the yes");
+    assert.equal(joinEv.playerId, mate.id);
+    assert.equal(svc.friendOfPlayer(mate.id).inParty, true);
+    // under node --test the friend's hub never opens Rocket League: its game says "failed" (test), and the host sees it
+    e3 = Date.now() + 8000;
+    while (Date.now() < e3 && svc.friendOfPlayer(mate.id).game !== "failed") await wait(50);
+    assert.equal(svc.friendOfPlayer(mate.id).game, "failed");
+    fv = await inv(friend, "view");
+    assert.equal(fv.party.host, "ikwy");
+    assert.equal(fv.invites.length, 0);
+    e3 = Date.now() + 8000;
+    while (Date.now() < e3 && !((await inv(friend, "view")).party.mates || []).some((m) => m.host)) await wait(50);
+    fv = await inv(friend, "view");
+    assert.deepEqual(fv.party.mates.map((m) => [m.name, !!m.host, !!m.you]), [["ikwy", true, false], ["quindub", false, true]]);
+    // the friend leaves: the host hears it
+    assert.equal((await inv(friend, "partyLeave")).ok, true);
+    e3 = Date.now() + 8000;
+    while (Date.now() < e3 && !partyNews.some((x) => x.kind === "leave")) await wait(50);
+    assert.ok(partyNews.some((x) => x.kind === "leave" && x.playerId === mate.id));
+    assert.equal(svc.friendOfPlayer(mate.id).inParty, false);
 
     // the host ends it: the friend's hub forgets the pairing, the player stays as an ordinary one
     assert.equal((await inv(host, "revoke", { id: r.id })).ok, true);

@@ -223,6 +223,11 @@ module.exports = function activate(ctx) {
     fewGames: L("Spielt erst mehr zusammen (8 Spiele).", "Play more together first (8 games)."),
     lowChem: L("Eure Chemie reicht dafür noch nicht.", "Your chemistry is not there yet."),
     recDone: L("Diese Saison hast du ihn schon empfohlen.", "You recommended him this season already."),
+    coopOff: L("Co-op ist aus oder nicht installiert.", "Co-op is off or not installed."),
+    coopOffline: L("Dein Freund ist gerade nicht online.", "Your friend is not online right now."),
+    coopAway: L("Dein Co-op-Freund ist nicht mehr in der Party. Lade nochmals ein.", "Your co-op friend is not in the party any more. Invite again."),
+    coopGame: L("Warte, bis Rocket League bei deinem Freund bereit ist.", "Wait until Rocket League is ready on your friend's PC."),
+    coopSim: L("Mit einem Co-op-Freund spielt ihr in Rocket League, nicht in der Simulation.", "With a co-op friend you play in Rocket League, not in the sim."),
   };
   const errText = (code) => t(ERR[code] || L("Das ging nicht.", "That did not work.")) ;
   const REGION = { eu: "EU", na: "NA", sam: "SAM", mena: "MENA", oce: "OCE", apac: "APAC", ssa: "SSA" };
@@ -572,7 +577,11 @@ module.exports = function activate(ctx) {
     const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
     // in a party 1v1 is closed (like the game: a party queues the team modes)
     const solo = !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
-    const why = solo ? errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : !rl.ok ? errText(rl.why) : null;
+    // a co-op friend in the party: both play in Rocket League; the search waits until their game is ready
+    const coopMates = v.party ? v.party.mates.filter((m) => m.coop) : [];
+    const waitFor = coopMates.find((m) => !coopReady(m));
+    const coopWait = !solo && waitFor ? t(L("Warte auf {name}: {state}", "Waiting for {name}: {state}"), { name: waitFor.name, state: coopLine(waitFor) }) : null;
+    const why = solo ? errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : coopWait || (!rl.ok && !coopMates.length ? errText(rl.why) : null);
     return h(
       "div",
       { class: "rk-center" },
@@ -588,11 +597,13 @@ module.exports = function activate(ctx) {
       // League; the quick sim is the quiet link under it, with its daily cap
       h(
         "button",
-        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: !rl.ok || solo, onclick: () => queue(mode, null, "rl") },
+        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: (!rl.ok && !coopMates.length) || solo || !!waitFor, onclick: () => queue(mode, null, "rl") },
         ctx.icon ? ctx.icon(v.party && !solo ? "users" : "play", 18) : null,
         v.party && !solo ? t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name }) : t(L("Matchmaking starten", "Start matchmaking"))
       ),
-      h("button", { class: "rk-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
+      coopMates.length
+        ? h("small", { class: "rk-sim rk-faint" }, t(L("Mit {name} in Rocket League", "With {name} in Rocket League"), { name: coopMates.map((m) => m.name).join(" & ") }))
+        : h("button", { class: "rk-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
       why ? h("small", { class: "rk-why" }, why) : null,
       v.warn ? h("small", { class: "rk-why warn" }, t(v.warn === "burnout" ? L("Burnout droht: mach eine Pause.", "Burnout ahead: take a break.") : L("Du bist müde: jedes weitere Spiel kostet mehr.", "You are tired: every further game costs more."))) : null
     );
@@ -601,11 +612,12 @@ module.exports = function activate(ctx) {
   /** the bar at the bottom: queue with friends (the party, friends asking to play, invite, leave) */
   function friendsBar(v) {
     const p = v.parties !== false ? v.party : null;
-    const canAsk = !!(v.asks && v.asks.left > 0);
+    // co-op friends are invited without the daily count
+    const canAsk = !!(v.asks && v.asks.left > 0) || Number(v.coopFriends) > 0;
     const avatar = (name, extra) => h("span", { class: ["rk-av", extra && extra.cls], title: extra && extra.title }, initials(name));
     const invite = v.invites.length && !(p && p.size >= 3) ? v.invites[0] : null;
     let sub;
-    if (p) sub = [p.g ? t(L("heute {w}-{l}", "today {w}-{l}"), { w: p.w, l: p.l }) : t(L("noch kein Spiel", "no game yet")), ...p.mates.map((m) => t(L("{name}: Chemie {n}", "{name}: chemistry {n}"), { name: m.name, n: `${m.chem > 0 ? "+" : ""}${Math.round(m.chem || 0)}` })), t(L("Die Party endet mit dem Tag.", "The party ends with the day."))].join(" · ");
+    if (p) sub = [p.g ? t(L("heute {w}-{l}", "today {w}-{l}"), { w: p.w, l: p.l }) : t(L("noch kein Spiel", "no game yet")), ...p.mates.map((m) => (m.coop ? `${m.name}: ${coopLine(m)}` : t(L("{name}: Chemie {n}", "{name}: chemistry {n}"), { name: m.name, n: `${m.chem > 0 ? "+" : ""}${Math.round(m.chem || 0)}` }))), t(L("Die Party endet mit dem Tag.", "The party ends with the day."))].join(" · ");
     else if (invite) sub = t(invite.why === "again" ? L("{name} fragt auf Y: heute wieder {m}?", "{name} asks on Y: {m} again today?") : L("{name} fragt auf Y, ob du {m} spielst.", "{name} asks on Y if you want to play {m}."), { name: invite.name, m: MODE[invite.mode || 2] });
     else sub = `${t(L("Lade deine Freunde ein oder erstelle eine Gruppe.", "Invite your friends or create a group."))}${v.asks ? ` ${t(L("{n} Einladungen übrig heute.", "{n} invites left today."), { n: v.asks.left })}` : ""}`;
     return h(
@@ -621,7 +633,7 @@ module.exports = function activate(ctx) {
           : !p || p.size < 3
           ? h("button", { class: "rk-round", "data-focus-key": p ? "ranked/party/third" : "ranked/party/add", title: t(p ? L("Dritten einladen", "Invite a third") : L("Mate einladen", "Invite a mate")), disabled: !canAsk, onclick: () => openInvite(p ? 3 : 2) }, "+")
           : null,
-        p ? p.mates.map((m) => avatar(m.name, { cls: "in", title: `${m.name} · ${chemLabel(m.chem)}` })) : null,
+        p ? p.mates.map((m) => avatar(m.name, { cls: ["in", m.coop ? (coopReady(m) ? "coop ready" : "coop wait") : ""].join(" "), title: m.coop ? `${m.name} · Co-op · ${coopLine(m)}` : `${m.name} · ${chemLabel(m.chem)}` })) : null,
         invite
           ? h(
               "button",
@@ -703,7 +715,47 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ party: queue with a mate
 
+  /** a co-op match's start, step by step (coop plugin, match.js) */
+  const COOP_STEPS = [
+    ["game", L("Rocket League wird vorbereitet", "Getting Rocket League ready")],
+    ["lobby", L("Lobby wird geöffnet", "Opening the lobby")],
+    ["joining", L("Dein Freund tritt bei", "Your friend is joining")],
+    ["bots", L("Die Bots kommen", "The bots are coming")],
+    ["kickoff", L("Anstoss", "Kickoff")],
+  ];
+  const COOP_WHY = {
+    normal: L("Rocket League läuft im normalen Modus (mit Anti-Cheat). Schliess es: Der Hub startet es dann richtig.", "Rocket League runs in normal mode (with anti-cheat). Close it: the hub then starts it the right way."),
+    rlbot: L("RLBot fehlt in RL Career Hub (Setup).", "RLBot is missing in RL Career Hub (Setup)."),
+    plugin: L("Das BoostHub-Plugin in BakkesMod antwortet nicht. Ist BakkesMod installiert und «Editor in Rocket League» an?", "The BoostHub plugin in BakkesMod does not answer. Is BakkesMod installed and \"Editor in Rocket League\" on?"),
+    anticheat: L("Easy Anti-Cheat läuft noch. Schliess Rocket League ganz und versuch es nochmals.", "Easy Anti-Cheat is still running. Close Rocket League fully and try again."),
+    open: L("Rocket League liess sich nicht öffnen.", "Rocket League could not be opened."),
+    lobby: L("Die Lobby ging in Rocket League nicht auf.", "The lobby did not open in Rocket League."),
+    joining: L("Dein Freund kam nicht in die Lobby. Läuft sein Hub und ist er online?", "Your friend did not get into the lobby. Is their hub running and are they online?"),
+    bots: L("Die Bots kamen nicht ins Spiel.", "The bots did not get into the game."),
+    kickoff: L("Der Anstoss kam nicht.", "The kickoff did not come."),
+    cancelled: L("Du hast den Start abgebrochen.", "You stopped the start."),
+    closed: L("Der Hub wurde während des Spiels geschlossen.", "The hub was closed during the game."),
+  };
+  const coopWhy = (why) => {
+    const w = String(why || "");
+    if (w.startsWith("friend:")) return t(L("Dein Freund konnte nicht beitreten ({why}).", "Your friend could not join ({why})."), { why: w.slice(7).trim() || "?" });
+    if (w.startsWith("game:")) return t(L("Rocket League hat das Spiel beendet ({why}).", "Rocket League ended the game ({why})."), { why: w.slice(5).trim() || "?" });
+    return t(COOP_WHY[w] || L("Der gemeinsame Start hat nicht geklappt.", "Starting together did not work."));
+  };
+  /** a co-op mate's game, as a short line */
+  const COOP_GAME = {
+    ready: L("bereit", "ready"),
+    starting: L("startet Rocket League …", "starting Rocket League …"),
+    busy: L("ist noch in einem Spiel", "is still in a game"),
+    failed: L("Rocket League ging nicht auf", "Rocket League did not open"),
+    off: L("Rocket League ist zu", "Rocket League is closed"),
+  };
+  const coopLine = (m) => (!m.coop ? null : !m.coop.online || !m.coop.inParty ? t(L("offline", "offline")) : t(COOP_GAME[m.coop.game] || COOP_GAME.off));
+  const coopReady = (m) => !m.coop || (m.coop.online && m.coop.inParty && m.coop.game === "ready");
+
   const PARTY_WHY = {
+    offline: L("Offline.", "Offline."),
+    invited: L("Eingeladen: Antwort kommt aus dem Hub deines Freundes.", "Invited: the answer comes from your friend's hub."),
     mode: L("Er spielt diesen Modus nicht.", "He does not play this mode."),
     gap: L("Ihr liegt zu weit auseinander.", "You are too far apart."),
     tired: L("Er ist zu müde.", "He is too tired."),
@@ -826,6 +878,12 @@ module.exports = function activate(ctx) {
           body.append(invitePage(cur, async (pid) => {
             const a = await call("partyInvite", { pid, mode: cur.mode });
             if (!a) return;
+            if (a.pending) {
+              ctx.ui.toast(t(L("Einladung an {name} geschickt. Die Antwort kommt aus dem Hub deines Freundes.", "Invite sent to {name}. The answer comes from your friend's hub."), { name: a.name }));
+              o.close(null);
+              refresh();
+              return;
+            }
             if (a.yes) {
               ctx.ui.toast(t(L("{name} ist dabei. Ab in die Queue!", "{name} is in. Off to the queue!"), { name: a.name }));
               o.close(null);
@@ -852,11 +910,27 @@ module.exports = function activate(ctx) {
   }
   function invitePage(r, ask, switchMode) {
     const groups = [
-      [L("Dein Team", "Your team"), (x) => x.club],
-      [L("Folgen dir auf Y", "Follow you on Y"), (x) => !x.club && x.follows],
-      [L("Ranked-Freunde und Partner", "Ranked friends and partners"), (x) => !x.club && !x.follows],
+      [L("Co-op-Freunde", "Co-op friends"), (x) => x.coop],
+      [L("Dein Team", "Your team"), (x) => !x.coop && x.club],
+      [L("Folgen dir auf Y", "Follow you on Y"), (x) => !x.coop && !x.club && x.follows],
+      [L("Ranked-Freunde und Partner", "Ranked friends and partners"), (x) => !x.coop && !x.club && !x.follows],
     ];
+    // a co-op friend: a real person in their own hub (online, their game), no daily invite count
+    const coopRow = (x) => {
+      const ok = x.status === "ok";
+      return h(
+        "div",
+        { class: ["rk-pi", "coop", ok ? "" : "off"] },
+        emblem(x.tier, 40),
+        h("div", { class: "rk-pi-t" }, h("b", null, h("span", { class: ["rk-dot", x.online ? "on" : ""] }), x.name), h("small", { class: "rk-faint" }, [t(L("Co-op", "Co-op")), x.online ? t(L("online", "online")) : t(L("offline", "offline"))].join(" · "))),
+        h("div", { class: "rk-pi-s" }, x.mmr != null ? h("span", null, `${fmt(x.mmr)} MMR`) : null),
+        ok
+          ? h("button", { class: "rlc-btn small gold", "data-focus-key": `ranked/party/ask/${x.id}`, onclick: () => ask(x.id) }, t(L("Einladen", "Invite")))
+          : h("small", { class: "rk-pi-why" }, t(PARTY_WHY[x.status] || PARTY_WHY.busy))
+      );
+    };
     const row = (x) => {
+      if (x.coop) return coopRow(x);
       const why = [x.club ? t(L("Teamkollege", "Team-mate")) : null, x.follows ? t(L("folgt dir", "follows you")) : null, x.friend ? t(L("Freund", "friend")) : null, x.pal ? t(L("zusammen {w}-{l}", "together {w}-{l}"), { w: x.pal.w, l: x.pal.l }) : null].filter(Boolean);
       const gap = x.gap == null ? null : x.gap === 0 ? "±0" : x.gap > 0 ? `+${x.gap}` : `−${Math.abs(x.gap)}`;
       const ok = x.status === "ok";
@@ -946,6 +1020,7 @@ module.exports = function activate(ctx) {
   function stageOf(v) {
     const p = v && v.pending;
     if (!p) return null;
+    if (p.started && p.coop) return p.coop.stage === "playing" ? "live" : "loading";
     if (p.started) return hubLoad().phase === "inmatch" ? "live" : "loading";
     if (p.failed) return "error";
     return p.found ? "found" : "search";
@@ -1056,6 +1131,8 @@ module.exports = function activate(ctx) {
       return;
     }
     if (ms.stage !== "loading" && ms.stage !== "live") return;
+    // together: the steps come from the coop plugin (pushes), not from the game's own loading
+    if (ms.v && ms.v.pending && ms.v.pending.coop) return;
     const x = hubLoad();
     if (x.phase === "error" && !ms.busy) {
       openMatch("error", null, x.msg || t(L("Das Spiel konnte nicht starten.", "The game could not start.")));
@@ -1243,7 +1320,16 @@ module.exports = function activate(ctx) {
       ];
     } else if (stage === "loading" || stage === "live" || stage === "restart" || stage === "simulating") {
       // no buttons at all: nothing to hit by accident while Rocket League starts or runs
-      if (stage === "loading") {
+      if (stage === "loading" && p.coop) {
+        // together: the start's steps, the one running now lit, the game's own message under it
+        const at = Math.max(0, COOP_STEPS.findIndex(([k]) => k === p.coop.stage));
+        mid = h(
+          "div",
+          { class: "rk-ms-load rk-coop-steps" },
+          COOP_STEPS.map(([k, label], i) => h("div", { class: ["rk-coop-step", i < at ? "done" : i === at ? "now" : ""] }, h("i"), h("span", null, t(label)), k === "joining" && p.coop.friends.length ? h("small", { class: "rk-faint" }, p.coop.friends.join(" & ")) : null)),
+          p.coop.msg ? h("div", { class: "rk-faint rk-ms-msg" }, p.coop.msg) : null
+        );
+      } else if (stage === "loading") {
         const x = hubLoad();
         const fill = h("i", { style: { width: `${(x.pct || 0).toFixed(1)}%` } });
         const pct = h("b", null, `${Math.floor(x.pct || 0)}%`);
@@ -1252,15 +1338,35 @@ module.exports = function activate(ctx) {
         ms.refs = { fill, pct, step, msg };
         mid = h("div", { class: "rk-ms-load" }, h("div", { class: "rk-ms-track" }, fill), h("div", { class: "rk-ms-lrow" }, step, pct), msg);
       } else if (stage === "live") {
-        mid = h("div", { class: "rk-ms-load" }, h("p", { class: "rk-note" }, t(L("Das Spiel läuft in Rocket League. Das Ergebnis kommt hierher, sobald es vorbei ist.", "The game is on in Rocket League. The result comes here the moment it ends."))));
+        mid = h(
+          "div",
+          { class: "rk-ms-load" },
+          h("p", { class: "rk-note" }, p.coop ? t(L("Ihr spielt zusammen in Rocket League. Das Ergebnis kommt hierher, sobald es vorbei ist, und zählt für euch beide.", "You are playing together in Rocket League. The result comes here the moment it ends and counts for both of you.")) : t(L("Das Spiel läuft in Rocket League. Das Ergebnis kommt hierher, sobald es vorbei ist.", "The game is on in Rocket League. The result comes here the moment it ends.")))
+        );
       } else {
         mid = h("div", { class: "rk-ms-search" }, radar(true), h("p", { class: "rk-note" }, stage === "simulating" ? t(L("Das Spiel wird simuliert …", "Simulating the game …")) : t(L("Rocket League wird vorbereitet …", "Getting Rocket League ready …"))));
       }
       // Rocket League crashed (or hangs and was closed): the way out, only once the game is really gone
-      if (stage === "loading" || stage === "live") {
+      if (stage === "loading" && p.coop) {
+        // a start that hangs (a friend who does not come): it can be stopped, nothing counts
+        acts = [h("button", { class: "rlc-btn small rk-ms-crash", "data-focus-key": "ranked/ms/stop", onclick: () => coopStop() }, t(L("Start abbrechen", "Stop the start")))];
+      } else if (stage === "loading" || stage === "live") {
         acts = [h("button", { class: "rlc-btn small rk-ms-crash", "data-focus-key": "ranked/ms/crash", onclick: () => crashed() }, t(L("Rocket League abgestürzt?", "Rocket League crashed?")))];
       }
       dropFocus();
+    } else if (stage === "error" && p.coop) {
+      // together: start it again, or give it up (nothing counts: a friend who could not come is no loss)
+      const armed = () => ms && Date.now() - (ms.errAt || 0) >= ARM_MS;
+      mid = h(
+        "div",
+        { class: "rk-ms-load" },
+        h("p", { class: "rk-note rk-ms-err" }, ms.err || coopWhy(p.coop.why)),
+        h("p", { class: "rk-faint" }, t(L("Bisher zählt nichts. Startet es nochmals zusammen, oder gebt das Spiel auf: Dann zählt es für niemanden.", "Nothing counts so far. Start it again together, or give the game up: then it counts for nobody.")))
+      );
+      acts = [
+        h("button", { class: "rlc-btn gold", "data-focus-key": "ranked/ms/retry", disabled: !!ms.busy, onclick: () => armed() && recover("rl") }, ctx.icon ? ctx.icon("car", 16) : null, t(L("Nochmals starten", "Start again"))),
+        h("button", { class: "rlc-btn", "data-focus-key": "ranked/ms/drop", disabled: !!ms.busy, onclick: () => armed() && coopDrop() }, t(L("Aufgeben (zählt nicht)", "Give up (does not count)"))),
+      ];
     } else if (stage === "error") {
       // the only way out of a found match: start it again, or simulate it as a last resort (it counts)
       const armed = () => ms && Date.now() - (ms.errAt || 0) >= ARM_MS;
@@ -1439,6 +1545,27 @@ module.exports = function activate(ctx) {
     if (ms) ms.busy = false;
     if (ok && v && v.pending) openMatch("error", v, t(L("Rocket League ist abgestürzt. Bisher zählt nichts.", "Rocket League crashed. Nothing counts so far.")));
     else if (!v || !v.pending) closeMatch();
+  }
+  /** together: stop a start that hangs (nothing counts; the error screen offers to start again or give up) */
+  async function coopStop() {
+    if (!ms || ms.busy || ms.cancelling) return;
+    ms.cancelling = true;
+    const r = await call("cancel", { keep: true }, true);
+    if (ms) ms.cancelling = false;
+    const v = await freshView();
+    if (!ms) return;
+    if (r && v && v.pending) openMatch("error", v, coopWhy("cancelled"));
+    else if (!v || !v.pending) closeMatch();
+  }
+  /** together: give the found match up after a failed start (no MMR change for anyone) */
+  async function coopDrop() {
+    if (!ms || ms.busy) return;
+    ms.busy = true;
+    const r = await call("coopDrop", null);
+    if (ms) ms.busy = false;
+    if (!r) return;
+    closeMatch();
+    loadPlay();
   }
   /** the error screen: start it again in Rocket League, or simulate it (it counts) */
   async function recover(how) {
@@ -2341,7 +2468,7 @@ module.exports = function activate(ctx) {
       return;
     }
     if (ms) ms.busy = false;
-    openMatch("error", v, t(L("Rocket League hat kein Ergebnis gemeldet: Das Spiel wurde beendet, bevor es fertig war.", "Rocket League reported no result: the game ended before it was over.")));
+    openMatch("error", v, v.pending.coop ? coopWhy(v.pending.coop.why) : t(L("Rocket League hat kein Ergebnis gemeldet: Das Spiel wurde beendet, bevor es fertig war.", "Rocket League reported no result: the game ended before it was over.")));
   });
   // the forfeit report came after the result: the screen on show says it now
   ctx.on("forfeit", (m) => {
@@ -2357,6 +2484,19 @@ module.exports = function activate(ctx) {
   ctx.on("scrimFailed", () => {
     if (isCard()) return;
     ctx.ui.toast(t(L("Das Scrim kam nicht zustande. Du kannst es heute noch einmal starten oder simulieren.", "The scrim did not happen. You can start it again today or simulate it.")), "error");
+    refresh();
+  });
+  // together: the start's step (the loading screen follows it)
+  ctx.on("coopStage", (m) => {
+    if (isCard() || !ms || !ms.v || !ms.v.pending || ms.v.pending.id !== m.id || !ms.v.pending.coop) return;
+    ms.v.pending.coop.stage = m.stage;
+    if (m.msg != null) ms.v.pending.coop.msg = m.msg;
+    if (m.stage === "playing" && ms.stage === "loading") openMatch("live");
+    else drawMatch();
+  });
+  // a co-op friend joined or left the party, or their game changed
+  ctx.on("party", () => {
+    if (isCard()) return;
     refresh();
   });
   ctx.on("cancelled", () => {
@@ -2652,6 +2792,19 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-pinv-h { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 .rk-chips { display: inline-flex; gap: 8px; }
 .rk-pi-g { display: grid; gap: 8px; }
+.rk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: middle; background: rgba(255,255,255,.2); }
+.rk-dot.on { background: var(--rlc-ok); box-shadow: 0 0 6px rgba(79,200,131,.55); }
+.rk-av.coop { position: relative; }
+.rk-av.coop::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--rlc-bg, #0d0f14); background: var(--rlc-warn, #e5b453); }
+.rk-av.coop.ready::after { background: var(--rlc-ok); }
+.rk-coop-steps { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; margin: 0 auto; }
+.rk-coop-step { display: flex; align-items: center; gap: 12px; color: var(--rlc-text-faint); font-size: 15px; }
+.rk-coop-step i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; flex: none; }
+.rk-coop-step.done { color: var(--rlc-text-dim); }
+.rk-coop-step.done i { background: var(--rlc-ok); border-color: var(--rlc-ok); }
+.rk-coop-step.now { color: var(--rlc-text); font-weight: 600; }
+.rk-coop-step.now i { border-color: var(--rlc-gold); box-shadow: 0 0 0 4px rgba(229,180,83,.18); animation: rk-coop-pulse 1.2s ease-in-out infinite; }
+@keyframes rk-coop-pulse { 50% { box-shadow: 0 0 0 7px rgba(229,180,83,.06); } }
 .rk-pi { display: grid; grid-template-columns: 44px 1fr auto auto; gap: 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--rlc-line); border-radius: 12px; background: rgba(255,255,255,.02); }
 .rk-pi.off { opacity: .6; }
 .rk-pi-t { display: grid; gap: 2px; min-width: 0; }

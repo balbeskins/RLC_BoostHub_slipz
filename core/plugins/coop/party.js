@@ -1,0 +1,107 @@
+// @ts-check
+"use strict";
+
+/**
+ * Ranked together: the messages between the host's hub and a friend's hub (pure; sent sealed over channel.js).
+ *
+ *   host -> friend   party:invite   { mode, host, career }                 "come and play ranked with me"
+ *   friend -> host   party:answer   { yes }                               join the party (yes) or not
+ *   friend -> host   party:leave    {}                                    the friend leaves the party
+ *   host -> friend   party:state    { mode, phase, mates, kicked? }       the party as the host has it (on every change)
+ *   friend -> host   party:game     { state, why }                        the friend's Rocket League: off | starting |
+ *                                                                          ready | busy | failed (why)
+ *   host -> friend   match:join     { match, mode }                       the host's lobby is open: join it now
+ *   friend -> host   match:joined   { match, name }                       in the host's match (name: the friend's
+ *                                                                          name in Rocket League, for the scoreboard)
+ *   friend -> host   match:failed   { match, why }                        could not join
+ *   host -> friend   match:stage    { match, stage }                      how far the start is (for the friend's screen)
+ *   host -> friend   match:result   { match, won, score, ot, mmr, ... }  the counted result, the friend's MMR in it
+ *   host -> friend   match:over     { match, why }                        the start was given up (no MMR change)
+ *
+ * The peer is paired and authenticated, yet every body is read through clean(): fixed fields, bounded strings and
+ * numbers, nothing else. A message that does not fit is dropped.
+ */
+
+const MODES = [2, 3];
+/** the phases of the host's party, as the friend sees them */
+const PHASES = ["idle", "searching", "found", "starting", "playing", "result"];
+/** the friend's game, as the host sees it */
+const GAME = ["off", "starting", "ready", "busy", "failed"];
+/** the steps of a match start (host), as both screens show them */
+const STAGES = ["game", "lobby", "joining", "bots", "kickoff", "playing"];
+
+const str = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
+const int = (v, lo, hi, d) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d;
+};
+const pick = (v, list, d) => (list.includes(v) ? v : d);
+const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
+
+/** the body of a message as we take it; null when the type is unknown or the body does not fit */
+function clean(type, body) {
+  const b = obj(body) || {};
+  switch (type) {
+    case "party:invite": {
+      const mode = Number(b.mode);
+      if (!MODES.includes(mode)) return null;
+      return { mode, host: str(b.host, 32), career: str(b.career, 48) };
+    }
+    case "party:answer":
+      return { yes: b.yes === true };
+    case "party:leave":
+      return {};
+    case "party:state": {
+      const mode = Number(b.mode);
+      const mates = (Array.isArray(b.mates) ? b.mates : []).slice(0, 3).map((m) => {
+        const x = obj(m) || {};
+        return { name: str(x.name, 32), game: pick(x.game, GAME, "off"), you: x.you === true, host: x.host === true };
+      });
+      return { mode: MODES.includes(mode) ? mode : 2, phase: pick(b.phase, PHASES, "idle"), mates, kicked: b.kicked === true, closed: b.closed === true };
+    }
+    case "party:game":
+      return { state: pick(b.state, GAME, "off"), why: str(b.why, 40) };
+    case "match:join":
+      return MODES.includes(Number(b.mode)) ? { match: str(b.match, 24), mode: Number(b.mode) } : null;
+    case "match:joined":
+      return { match: str(b.match, 24), name: str(b.name, 40) };
+    case "match:failed":
+      return { match: str(b.match, 24), why: str(b.why, 40) };
+    case "match:stage":
+      return { match: str(b.match, 24), stage: pick(b.stage, STAGES, "game") };
+    case "match:over":
+      return { match: str(b.match, 24), why: str(b.why, 40) };
+    case "match:result": {
+      const score = Array.isArray(b.score) ? [int(b.score[0], 0, 99, 0), int(b.score[1], 0, 99, 0)] : [0, 0];
+      const mmr = obj(b.mmr);
+      const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 6).map((l) => {
+        const x = obj(l) || {};
+        return { name: str(x.name, 32), team: x.team === 1 ? 1 : 0, you: x.you === true, goals: int(x.goals, 0, 99, 0), assists: int(x.assists, 0, 99, 0), saves: int(x.saves, 0, 99, 0), shots: int(x.shots, 0, 99, 0), score: int(x.score, 0, 9999, 0) };
+      });
+      return {
+        match: str(b.match, 24),
+        mode: MODES.includes(Number(b.mode)) ? Number(b.mode) : 2,
+        won: b.won === true,
+        score,
+        ot: b.ot === true,
+        mmr: mmr ? { before: int(mmr.before, 0, 5000, 0), after: int(mmr.after, 0, 5000, 0), delta: int(mmr.delta, -500, 500, 0), tier: int(mmr.tier, -1, 30, -1), div: int(mmr.div, 0, 4, 0), placed: mmr.placed !== false } : null,
+        lines,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The friend's Rocket League from our BakkesMod plugin's status (bm-plugin's status()): ready only when the plugin
+ * answers in the menu or free play (where a join command can run); in a match it is busy.
+ */
+function gameState(status, starting) {
+  const s = status || {};
+  if (s.alive && (s.where === "menu" || s.where === "freeplay")) return "ready";
+  if (s.alive) return "busy";
+  return starting ? "starting" : "off";
+}
+
+module.exports = { clean, gameState, MODES, PHASES, GAME, STAGES };

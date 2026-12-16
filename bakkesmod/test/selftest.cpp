@@ -17,6 +17,7 @@
 #include "board.h"
 #include "stream.h"
 #include "match_length.h"
+#include "coop.h"
 #include "binds.h"
 #include "json.h"
 #include "loadout_code.h"
@@ -744,6 +745,41 @@ static void testBinds() {
 	CHECK(!p.ours.count("One") && p.ours.count("F5") && !p.notes.empty());
 }
 
+
+static void testCoop() {
+	using namespace coop;
+	Order o;
+	std::string why;
+	CHECK(parse(Json::parse(R"({"cmd":"coop","action":"host","match":7,"teamSize":2,"humans":2})"), &o, &why));
+	CHECK(o.action == "host" && o.match == 7 && o.teamSize == 2 && o.humans == 2 && o.map == "Stadium_P");
+	CHECK(hostCommand(o) == "open Stadium_P?Playtest?game=TAGame.GameInfo_Soccar_TA?GameTags=PlayerCount4?NumPublicConnections=4?NumOpenPublicConnections=4?Lan?Listen");
+	CHECK(hostCommand(o).find("BotsNone") == std::string::npos);  // that tag makes bots stand still
+	CHECK(parse(Json::parse(R"({"action":"host","teamSize":3,"humans":9,"tags":"BotsHard"})"), &o, &why) && o.humans == 3);
+	CHECK(hostCommand(o).find("GameTags=PlayerCount6,BotsHard?") != std::string::npos);
+	CHECK(!parse(Json::parse(R"({"action":"host","tags":"A?Listen"})"), &o, &why));  // no second option smuggled in
+	CHECK(!parse(Json::parse(R"({"action":"host","map":"Stadium_P?x"})"), &o, &why));
+	CHECK(!parse(Json::parse(R"({"action":"host","teamSize":4})"), &o, &why));
+	CHECK(!parse(Json::parse(R"({"action":"dance"})"), &o, &why) && why == "unknown action");
+	CHECK(parse(Json::parse(R"({"action":"join","port":7777})"), &o, &why) && joinCommand(o) == "start 127.0.0.1:7777/?Lan");
+	CHECK(!parse(Json::parse(R"({"action":"join","port":80})"), &o, &why));
+	CHECK(parse(Json::parse(R"({"action":"start","match":7,"how":"nonsense","seconds":10})"), &o, &why) && o.how == "reset" && o.seconds == 30);
+	CHECK(parse(Json::parse(R"({"action":"start","how":"round"})"), &o, &why) && o.how == "round" && o.seconds == 300);
+	CHECK(canTravel("menu") && canTravel("freeplay") && !canTravel("online") && !canTravel("offline-match"));
+	// the humans go to blue while it has room; bots stay where RLBot put them
+	std::vector<Line> ls = {{"ikwy", 0, false}, {"quin", 1, false}, {"Nexto", 1, true}};
+	auto mv = humansToBlue(ls, 2);
+	CHECK(mv.size() == 1 && mv[0] == 1);
+	ls[1].team = 0;
+	CHECK(humansToBlue(ls, 2).empty());
+	std::vector<Line> three = {{"a", 1, false}, {"b", 1, false}, {"c", 1, false}};
+	CHECK(humansToBlue(three, 2).size() == 2);
+	Count c = count(ls);
+	CHECK(c.humans == 2 && c.bots == 1);
+	Json r = result(7, 3, 2, true, ls);
+	CHECK(r["match"].asInt() == 7 && r["blue"].asInt() == 3 && r["orange"].asInt() == 2 && r["overtime"].asBool());
+	CHECK(r["players"].size() == 3 && r["players"][size_t(2)]["bot"].asBool() && r["players"][size_t(0)]["name"].str() == "ikwy");
+}
+
 int main(int argc, char** argv) {
 	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
@@ -762,6 +798,7 @@ int main(int argc, char** argv) {
 	testStream();
 	testMatchLength();
 	testBinds();
+	testCoop();
 	{
 		auto b = parseMenuBinds("bind F2 \"togglemenu settings\"\n  bind F6 \"togglemenu console2; \"\r\nbind W \"togglemenu x\"\nbind F3 \"say hi\"\nbind F13 \"togglemenu y\"\n");
 		CHECK(b.size() == 2 && b[0].vk == 0x71 && b[0].command == "togglemenu settings" && b[1].vk == 0x75 && b[1].command == "togglemenu console2");

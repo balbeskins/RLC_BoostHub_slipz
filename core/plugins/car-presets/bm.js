@@ -198,6 +198,11 @@ module.exports = function bakkes(ctx, api) {
         else link.send(f, cmd, p);
         return true;
       },
+      /** the plugin's status.json as read now ({ alive, where, coop, ... }; { alive: false } without the plugin) */
+      status() {
+        const f = files();
+        return f && enabled() && installed().dll ? link.readStatus(f) : { alive: false, where: "none" };
+      },
       /** the link's folder (data\rlcareercore) for a writer outside the core (the bots' relay writes "bot-chat"
        *  commands into its to-game\ itself, many a second); null when the plugin is off or not there */
       linkDir() {
@@ -286,6 +291,12 @@ module.exports = function bakkes(ctx, api) {
       // the score of the hub's match while the user streams (the Social Hub's chat reacts to it); the user's team first
       const n = (x) => Math.max(0, Math.min(99, Math.round(Number(x) || 0)));
       ctx.events.emit("bm:stream-score", { my: n(ev.my), their: n(ev.their), ot: !!ev.ot, ended: !!ev.ended, start: !!ev.start });
+    } else if (ev.event === "coop-result") {
+      // the co-op match this game hosted has ended (the coop plugin counts it): passed on as it came
+      const n = (x) => Math.max(0, Math.min(99, Math.round(Number(x) || 0)));
+      const players = (Array.isArray(ev.players) ? ev.players : []).slice(0, 8).map((p) => ({ name: String((p && p.name) || "").slice(0, 40), team: p && p.team === 1 ? 1 : 0, bot: !!(p && p.bot), score: Math.max(0, Math.min(9999, Math.round(Number(p && p.score) || 0))), goals: n(p && p.goals), assists: n(p && p.assists), saves: n(p && p.saves), shots: n(p && p.shots) }));
+      log.info(`Rocket League: co-op match ${ev.match} ended ${n(ev.blue)}:${n(ev.orange)}${ev.overtime ? " OT" : ""}`);
+      ctx.events.emit("bm:coop-result", { match: ev.match, blue: n(ev.blue), orange: n(ev.orange), overtime: !!ev.overtime, players });
     } else if (ev.event === "kickoff-released") {
       // the held first kickoff of the hub's match goes on: a key or button ("input"), the "timeout", or "failed"
       const how = typeof ev.how === "string" ? ev.how : "";

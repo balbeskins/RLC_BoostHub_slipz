@@ -116,6 +116,7 @@ void RLCareerCore::onLoad() {
 			boardLive_.show = false;  // the podium: no board
 		}
 		endMatchBinds("full time");
+		coopMatchEnded();  // a co-op match this game hosts: its result to the core
 		if (ffTeam_ < 0 && !ffTracking_) return;
 		logLine("forfeit: the game's EventMatchEnded fired (a normal match end)");
 		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
@@ -265,6 +266,7 @@ void RLCareerCore::tick() {
 	boardTick();
 	streamTick();
 	teamNamesTick();
+	coopTick();
 
 	// a look waiting (the editor waits until the pointer rests a moment, so moving across tiles stays smooth)
 	std::optional<LiveRequest> req;
@@ -368,6 +370,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleTraining(c);
 	} else if (cmd == "training-toast") {
 		handleTrainingToast(c);
+	} else if (cmd == "coop") {
+		handleCoop(c);
 	} else if (cmd == "showroom") {
 		setShowroomWanted(c["on"].asBool(!showroom_));
 	} else {
@@ -383,6 +387,7 @@ void RLCareerCore::writeStatus(bool force) {
 	st.set("pid", static_cast<double>(GetCurrentProcessId()));
 	st.set("where", whereName(where_));
 	trainingStatus(st);
+	coopStatus(st);
 	Json live = Json::object();
 	{
 		Lock lk(mx_);

@@ -55,6 +55,31 @@ the friend's Social panel: name, career, **online / offline**.
 - Only packets from a paired, authenticated peer reach the game port. The friend's hub never accepts world changes;
   the host never takes the friend's word for results (the host's game counts the match).
 
+## Status (16 Dec 2026)
+
+Built: 1–4 below. The start of a match, as built (`core/plugins/coop/match.js`, `game.js`, `rlbot/coop_bots.py`,
+`bakkesmod/src/coop*.{h,cpp}`, `core/plugins/ranked/coop.js`):
+
+1. Both hubs open Rocket League themselves when it is closed (the game's own `anticheatClear` and `openGameInMenu`, as
+   the training plugin): without anti-cheat, BakkesMod and our plugin answering, RLBot's link on. A game started by hand
+   (with anti-cheat) is never closed by us: the window says to close it.
+2. The friend's game is "ready" when our plugin answers in the menu or free play; the host's matchmaking waits for it.
+3. Host: plugin `coop host` (`open Stadium_P?Playtest?...?GameTags=PlayerCount4?...?Lan?Listen`, **no BotsNone**,
+   `bFillWithAI` off as soon as the lobby is there) -> "listening".
+4. The friends get `match:join`; their hub opens the tunnel's game port and the plugin runs `start 127.0.0.1:7777/?Lan`
+   -> "joined" (the friend's name in Rocket League goes back for the scoreboard). The host's plugin keeps humans on blue.
+5. RLBot brings the bots into the lobby (`ContinueAndSpawn`, the game's own `botCarFor` entries: each bot at its
+   ranked strength, in its car); the host waits for the plugin's bot count.
+6. Plugin `coop start`: `SetScoreAndTime(0, 0, 300 s, restart round)`: everyone at kickoff, 0:0, the full clock; the
+   numbers from before (the host drove alone while the others came) are taken off the result.
+7. The match end (`EventMatchEnded`): `coop-result` with every player's line -> ranked counts it for everyone.
+
+**The bots that stood still (RL Duo)**: most likely `GameTags=BotsNone` (it sets the game's bot skill to none). The
+lobby has no such tag now; the explicit kickoff (6) also rules out a lobby stuck before its first round. To check in
+the first live test; `coop start` takes `how: "round" | "countdown"` as fallbacks without a new DLL.
+
+Left: 5 (live tests with the user and a friend).
+
 ## Order of work
 
 1. **Offline-testable core**: crypto (BIP-340 with test vectors, AES-GCM), code, relay client against a local fake

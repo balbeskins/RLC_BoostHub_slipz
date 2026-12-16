@@ -40,6 +40,7 @@
 #include "match_length.h"
 #include "stage.h"
 #include "stream.h"
+#include "coop.h"
 
 class ImageWrapper;
 class CarWrapper;
@@ -287,6 +288,28 @@ private:
 	std::string tnName_[2];                   // 0 blue, 1 orange (game thread)
 	int64_t tnSince_ = 0;                     // the command or the last tick with a match (game thread)
 	uintptr_t tnSaid_ = 0;                    // the match (server) the log line was written for (game thread)
+
+	// ------------------------------------------------------------ coop_game.cpp: a friend in the user's match (core plugin "coop")
+	void handleCoop(const Json& c);                      // the core's "coop" command (game thread)
+	void coopTick();                                     // from tick(): host or join, step by step
+	void coopStart(const coop::Order& o);                // the core's "start": 0:0, the full clock, a fresh kickoff
+	void coopMatchEnded();                               // EventMatchEnded: the hosted match's result to the core
+	void coopStatus(Json& st);                           // "coop" in status.json
+	void coopPhase(const std::string& phase, const std::string& why);
+	coop::Order coop_;                                   // the order running (game thread, as all below)
+	std::string coopRole_;                               // "" none, "host", "join"
+	std::string coopPhase_ = "idle";
+	std::string coopWhy_;
+	int64_t coopSince_ = 0, coopDeadline_ = 0, coopGoneAt_ = 0;
+	int coopTries_ = 0;
+	uintptr_t coopServer_ = 0, coopPrev_ = 0;            // the hosted match's server; the one before the host command
+	bool coopResultSent_ = false;
+	std::map<std::string, coop::Line> coopBase_;         // every player's numbers at the start (taken off the result)
+	coop::Count coopCount_;
+	int coopScore_[2] = {0, 0};
+	int coopSeconds_ = 0;
+	bool coopOvertime_ = false;
+	std::vector<std::string> coopNames_;                 // the humans in the hosted match
 
 	// ------------------------------------------------------------ training_game.cpp: training in free play (core plugin "training")
 	void trainingLoad();                                          // the touch hook (onLoad)

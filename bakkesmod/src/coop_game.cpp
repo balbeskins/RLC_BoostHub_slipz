@@ -1,0 +1,292 @@
+// Co-op in the game (game thread, from tick() and the match-end hook): the host's game becomes the LAN server of the
+// match, the friend's game joins it through the hub's tunnel; the pure part is coop.h.
+//
+// Host:   wait (menu or free play) -> "opening" (the host command ran) -> "listening" (the server is there: the game's
+//         own bots never fill it, the humans are kept on blue) -> "playing" (the core's "start": 0:0, the full clock,
+//         a fresh kickoff) -> "ended" (the result went to the core as "coop-result"). "failed" with a why.
+// Friend: wait (menu or free play) -> "joining" (the join command ran) -> "joined" (in the host's match).
+//
+// Every step is one log line ("coop: ..."), so a live test can be read from BakkesMod's console.
+#include "plugin.h"
+#include "util.h"
+
+#include "bakkesmod/wrappers/includes.h"
+
+#include <algorithm>
+#include <map>
+
+namespace rlcc {
+
+namespace {
+constexpr int64_t kTravelWaitMs = 60 * 1000;   // the game reaches the menu or free play within this
+constexpr int64_t kOpenMs = 60 * 1000;         // the hosted map is there within this
+constexpr int64_t kJoinMs = 45 * 1000;         // one try to join
+constexpr int kJoinTries = 4;                  // then "failed"
+constexpr int64_t kGoneMs = 4000;              // the friend's game out of the match this long: left
+
+std::vector<coop::Line> linesOf(ServerWrapper sw) {
+	std::vector<coop::Line> out;
+	if (sw.IsNull()) return out;
+	ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
+	for (int i = 0; i < pris.Count(); i++) {
+		PriWrapper p = pris.Get(i);
+		if (p.IsNull() || p.IsSpectator()) continue;
+		const int team = p.GetTeamNum();
+		if (team != 0 && team != 1) continue;
+		coop::Line l;
+		UnrealStringWrapper n = p.GetPlayerName();
+		l.name = n.IsNull() ? std::string() : toUtf8(n.ToWideString());
+		l.team = team;
+		l.bot = p.GetbBot() != 0;
+		l.score = p.GetMatchScore();
+		l.goals = p.GetMatchGoals();
+		l.assists = p.GetMatchAssists();
+		l.saves = p.GetMatchSaves();
+		l.shots = p.GetMatchShots();
+		out.push_back(l);
+	}
+	return out;
+}
+
+PriWrapper priAt(ServerWrapper sw, const std::vector<coop::Line>& lines, int index) {
+	// the same walk as linesOf: the index-th PRI that made it into the lines
+	ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
+	int k = 0;
+	for (int i = 0; i < pris.Count(); i++) {
+		PriWrapper p = pris.Get(i);
+		if (p.IsNull() || p.IsSpectator()) continue;
+		const int team = p.GetTeamNum();
+		if (team != 0 && team != 1) continue;
+		if (k == index) return p;
+		k++;
+	}
+	(void)lines;
+	return PriWrapper(0);
+}
+
+int teamScore(ServerWrapper sw, int num) {
+	ArrayWrapper<TeamWrapper> teams = sw.GetTeams();
+	for (int i = 0; i < teams.Count(); i++) {
+		TeamWrapper t = teams.Get(i);
+		if (!t.IsNull() && t.GetTeamNum() == num) return t.GetScore();
+	}
+	return 0;
+}
+}  // namespace
+
+void RLCareerCore::coopPhase(const std::string& phase, const std::string& why) {
+	if (phase == coopPhase_ && why == coopWhy_) return;
+	coopPhase_ = phase;
+	coopWhy_ = why;
+	coopSince_ = nowMs();
+	logLine("coop: " + coopRole_ + " match " + std::to_string(coop_.match) + " -> " + phase + (why.empty() ? "" : " (" + why + ")"));
+	writeStatus(true);
+}
+
+void RLCareerCore::handleCoop(const Json& c) {
+	coop::Order o;
+	std::string why;
+	if (!coop::parse(c, &o, &why)) {
+		logLine("coop: command refused: " + why);
+		return;
+	}
+	const int64_t now = nowMs();
+	if (o.action == "stop") {
+		if (coopRole_.empty()) return;
+		logLine("coop: stop (match " + std::to_string(o.match) + ")");
+		coopRole_.clear();
+		coopPhase_ = "idle";
+		coopWhy_.clear();
+		coopServer_ = 0;
+		coopBase_.clear();
+		writeStatus(true);
+		return;
+	}
+	if (o.action == "start") {
+		if (coopRole_ != "host" || o.match != coop_.match) {
+			logLine("coop: start for a match we do not host (" + std::to_string(o.match) + ")");
+			return;
+		}
+		coopStart(o);
+		return;
+	}
+	coop_ = o;
+	coopRole_ = o.action == "host" ? "host" : "join";
+	coopServer_ = 0;
+	coopBase_.clear();
+	coopTries_ = 0;
+	coopResultSent_ = false;
+	coopDeadline_ = now + kTravelWaitMs;
+	coopPhase("wait", "");
+}
+
+void RLCareerCore::coopStart(const coop::Order& o) {
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull() || static_cast<uintptr_t>(sw.memory_address) != coopServer_) {
+		coopPhase("failed", "no server to start");
+		return;
+	}
+	// every player's numbers from before the start (the host drove alone while the others came) are not the match's
+	coopBase_.clear();
+	for (const coop::Line& l : linesOf(sw)) coopBase_[l.name] = l;
+	std::string how = o.how;
+	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
+	if (how == "reset" && pc.IsNull()) how = "round";
+	if (how == "reset") {
+		sw.SetScoreAndTime(pc, 0, 0, o.seconds, false, true);
+	} else if (how == "round") {
+		ArrayWrapper<TeamWrapper> teams = sw.GetTeams();
+		for (int i = 0; i < teams.Count(); i++) {
+			TeamWrapper t = teams.Get(i);
+			if (!t.IsNull()) t.ResetScore();
+		}
+		sw.SetGameTimeRemaining(static_cast<float>(o.seconds));
+		sw.StartNewRound();
+	} else {
+		sw.StartCountDown();
+	}
+	coopPhase("playing", how);
+}
+
+void RLCareerCore::coopTick() {
+	if (coopRole_.empty()) return;
+	const int64_t now = nowMs();
+	const std::string where = whereName(where_);
+
+	if (coopRole_ == "join") {
+		if (coopPhase_ == "wait") {
+			if (coop::canTravel(where)) {
+				coopTries_++;
+				const std::string cmd = coop::joinCommand(coop_);
+				logLine("coop: join try " + std::to_string(coopTries_) + ": " + cmd);
+				cvarManager->executeCommand(cmd, false);
+				coopDeadline_ = now + kJoinMs;
+				coopPhase("joining", "");
+			} else if (now > coopDeadline_) {
+				coopPhase("failed", "busy (" + where + ")");
+			}
+		} else if (coopPhase_ == "joining") {
+			if (where_ == Where::Online) coopPhase("joined", "");
+			else if (now > coopDeadline_) {
+				if (coopTries_ >= kJoinTries) coopPhase("failed", "no answer from the host");
+				else {
+					coopDeadline_ = now + kTravelWaitMs;
+					coopPhase("wait", "again");
+				}
+			}
+		} else if (coopPhase_ == "joined") {
+			if (where_ == Where::Online) coopGoneAt_ = 0;
+			else if (!coopGoneAt_) coopGoneAt_ = now;
+			else if (now - coopGoneAt_ > kGoneMs) coopPhase("left", where);
+		}
+		return;
+	}
+
+	// ---- host
+	if (coopPhase_ == "wait") {
+		// the menu or free play, or a match that is over (the last co-op match's end screen: the next one follows)
+		ServerWrapper cur = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
+		const bool over = !cur.IsNull() && cur.GetbMatchEnded() != 0;
+		if (coop::canTravel(where) || over) {
+			ServerWrapper before = gameWrapper->GetGameEventAsServer();
+			coopPrev_ = before.IsNull() ? 0 : static_cast<uintptr_t>(before.memory_address);
+			const std::string cmd = coop::hostCommand(coop_);
+			logLine("coop: host: " + cmd);
+			cvarManager->executeCommand(cmd, false);
+			coopDeadline_ = now + kOpenMs;
+			coopPhase("opening", "");
+		} else if (now > coopDeadline_) {
+			coopPhase("failed", "busy (" + where + ")");
+		}
+		return;
+	}
+	if (coopPhase_ == "opening") {
+		ServerWrapper sw = where_ == Where::Online ? ServerWrapper(0) : gameWrapper->GetGameEventAsServer();
+		const uintptr_t addr = sw.IsNull() ? 0 : static_cast<uintptr_t>(sw.memory_address);
+		if (addr && addr != coopPrev_) {
+			coopServer_ = addr;
+			sw.SetbFillWithAI(0);
+			coopDeadline_ = now + static_cast<int64_t>(coop_.timeoutS) * 1000;
+			coopPhase("listening", "");
+		} else if (now > coopDeadline_) {
+			coopPhase("failed", "the match did not open");
+		}
+		return;
+	}
+	if (coopPhase_ != "listening" && coopPhase_ != "playing") return;
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull() || static_cast<uintptr_t>(sw.memory_address) != coopServer_) {
+		coopPhase(coopPhase_ == "playing" ? "left" : "failed", "the match is gone");
+		return;
+	}
+	if (sw.GetbFillWithAI()) sw.SetbFillWithAI(0);  // the game may put it back on a new round
+	std::vector<coop::Line> lines = linesOf(sw);
+	coopCount_ = coop::count(lines);
+	coopScore_[0] = teamScore(sw, 0);
+	coopScore_[1] = teamScore(sw, 1);
+	coopSeconds_ = sw.GetSecondsRemaining();
+	coopOvertime_ = sw.GetbOverTime() != 0;
+	coopNames_.clear();
+	for (const coop::Line& l : lines)
+		if (!l.bot) coopNames_.push_back(l.name);
+	// the humans play together on blue (the game puts a joining player on the team with room)
+	for (int i : coop::humansToBlue(lines, coop_.teamSize)) {
+		PriWrapper p = priAt(sw, lines, i);
+		if (p.IsNull()) continue;
+		logLine("coop: " + lines[static_cast<size_t>(i)].name + " to blue");
+		p.ServerChangeTeam(0);
+	}
+	if (coopPhase_ == "listening" && now > coopDeadline_) coopPhase("failed", "not everyone came");
+}
+
+void RLCareerCore::coopMatchEnded() {
+	if (coopRole_ != "host" || coopPhase_ != "playing" || coopResultSent_) return;
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull() || static_cast<uintptr_t>(sw.memory_address) != coopServer_) return;
+	std::vector<coop::Line> lines = linesOf(sw);
+	for (coop::Line& l : lines) {
+		auto it = coopBase_.find(l.name);
+		if (it == coopBase_.end()) continue;
+		const coop::Line& b = it->second;
+		l.score = std::max(0, l.score - b.score);
+		l.goals = std::max(0, l.goals - b.goals);
+		l.assists = std::max(0, l.assists - b.assists);
+		l.saves = std::max(0, l.saves - b.saves);
+		l.shots = std::max(0, l.shots - b.shots);
+	}
+	const int blue = teamScore(sw, 0), orange = teamScore(sw, 1);
+	const bool ot = sw.GetbOverTime() != 0;
+	coopResultSent_ = true;
+	box_.sendEvent("coop-result", coop::result(coop_.match, blue, orange, ot, lines));
+	logLine("coop: result " + std::to_string(blue) + ":" + std::to_string(orange) + (ot ? " OT" : "") + " sent");
+	coopPhase("ended", "");
+}
+
+void RLCareerCore::coopStatus(Json& st) {
+	if (coopRole_.empty()) return;
+	Json c = Json::object();
+	c.set("role", coopRole_);
+	c.set("match", coop_.match);
+	c.set("phase", coopPhase_);
+	c.set("why", coopWhy_);
+	c.set("since", static_cast<double>(coopSince_));
+	// this game's own player name in Rocket League (the hub matches the scoreboard's humans by it)
+	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
+	PriWrapper me = pc.IsNull() ? PriWrapper(0) : pc.GetPRI();
+	UnrealStringWrapper meName = me.IsNull() ? UnrealStringWrapper(0) : me.GetPlayerName();
+	c.set("me", meName.IsNull() ? std::string() : toUtf8(meName.ToWideString()));
+	if (coopRole_ == "host") {
+		c.set("humans", coopCount_.humans);
+		c.set("bots", coopCount_.bots);
+		c.set("blue", coopScore_[0]);
+		c.set("orange", coopScore_[1]);
+		c.set("seconds", coopSeconds_);
+		c.set("overtime", coopOvertime_);
+		Json names = Json::array();
+		for (const std::string& n : coopNames_) names.push(n);
+		c.set("names", names);
+	}
+	st.set("coop", c);
+}
+
+}  // namespace rlcc

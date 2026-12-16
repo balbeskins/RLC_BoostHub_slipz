@@ -23,8 +23,12 @@ const CODE = require("./code");
 const R = require("./relays");
 const { Channel } = require("./channel");
 const { Link } = require("./link");
+const P = require("./party");
+const M = require("./match");
+const { makeGame } = require("./game");
 
 const MAX_FRIENDS = 20;
+const INVITE_MS = 15 * 60 * 1000;
 const ADDR_REFRESH_MS = 10 * 60 * 1000;
 
 module.exports = function activate(ctx) {
@@ -194,9 +198,330 @@ module.exports = function activate(ctx) {
   }
 
   function onMessage(l, type, body) {
+    if (/^(party|match):/.test(type)) {
+      const b = P.clean(type, body);
+      if (!b) return log.warn(`co-op: a message "${String(type).slice(0, 30)}" that does not fit was dropped`);
+      safe(type, () => (l.role === "host" ? hostGot(l, type, b) : friendGot(l, type, b)));
+      return;
+    }
     ctx.events.emit("coop:message", { id: l.entry.id, role: l.role, type, body });
     ctx.ui.push("message", { id: l.entry.id, role: l.role, type, body });
   }
+
+  // ------------------------------------------------------------------ ranked together
+  //
+  // The party lives in the host's career (ranked's party, the friend as one of its mates); what is live (who was
+  // invited, who answered, whose Rocket League is ready, the match start) lives here, in memory. Ranked asks through
+  // the service below and hears back through events: coop:party { kind: join | leave | game, id, playerId },
+  // coop:stage { match, stage, msg }, coop:result { match, ... }, coop:failed { match, why }.
+
+  const bmSvc = () => (ctx.services.has("bm-plugin") ? safe("bm-plugin", () => ctx.services.get("bm-plugin"), null) : null);
+  const game = makeGame({ ctx, log, bm: bmSvc });
+  const bmSend = (body) => {
+    const b = bmSvc();
+    const { cmd, ...rest } = body;
+    return !!(b && safe("bm send", () => b.send(cmd || "coop", rest), false));
+  };
+  const say = (msg) => ctx.ui.push("game", { msg: String(msg || "") });
+
+  const host = {
+    invited: new Map(), // pairing id -> { mode, at }
+    members: new Set(), // pairing ids in the party (they said yes)
+    game: new Map(), // pairing id -> { state, why }
+    phase: "idle",
+    mode: 2,
+    match: null, // { id, num, mode, friends, cancelled, joined: Map, failed: Map, stage, names }
+  };
+  const friend = {
+    invites: new Map(), // pairing id -> { mode, host, career, at }
+    party: null, // pairing id of the host whose party we are in
+    state: null, // the host's last party:state
+    game: { state: "off", why: "" },
+    preparing: false,
+    match: null, // { id, num, stage, cancelled, why }
+    result: null, // the last match:result
+  };
+  const entryOfPlayer = (pid) => data().hosting.find((e) => e.friend && Number(e.friend.playerId) === Number(pid)) || null;
+  const lineOf = (id) => lines.get(id) || null;
+  const tell = (id, type, body) => {
+    const l = lineOf(id);
+    if (l) l.ch.send(type, body).catch(() => {});
+  };
+
+  /** what the friends of the party see of it (sent on every change) */
+  function partyTo(id, extra) {
+    const s = state();
+    const u = isCareer(s) ? userOf(s) : null;
+    const mates = [{ name: (u && u.name) || data().name || "", game: "ready", host: true, you: false }];
+    for (const m of host.members) {
+      const e = data().hosting.find((x) => x.id === m);
+      if (e) mates.push({ name: (e.friend && e.friend.name) || "", game: (host.game.get(m) || {}).state || "off", you: m === id, host: false });
+    }
+    tell(id, "party:state", { mode: host.mode, phase: host.phase, mates, ...(extra || {}) });
+  }
+  const partyToAll = () => host.members.forEach((id) => partyTo(id));
+
+  function hostGot(l, type, b) {
+    const id = l.entry.id;
+    const pid = l.entry.friend && l.entry.friend.playerId;
+    if (type === "party:answer") {
+      const inv = host.invited.get(id);
+      host.invited.delete(id);
+      if (!b.yes || !inv) {
+        ctx.ui.push("party", { kind: "declined", name: l.entry.friend && l.entry.friend.name });
+        return;
+      }
+      host.members.add(id);
+      host.mode = inv.mode;
+      ctx.events.emit("coop:party", { kind: "join", id, playerId: pid, mode: inv.mode });
+      ctx.ui.push("party", { kind: "join", name: l.entry.friend && l.entry.friend.name });
+      partyToAll();
+    } else if (type === "party:leave") {
+      if (!host.members.delete(id)) return;
+      host.game.delete(id);
+      ctx.events.emit("coop:party", { kind: "leave", id, playerId: pid });
+      ctx.ui.push("party", { kind: "leave", name: l.entry.friend && l.entry.friend.name });
+      if (host.match && host.match.friends.some((f) => f.id === id)) host.match.failed.set(id, "left");
+      partyToAll();
+    } else if (type === "party:game") {
+      host.game.set(id, { state: b.state, why: b.why });
+      ctx.events.emit("coop:party", { kind: "game", id, playerId: pid, state: b.state });
+      ctx.ui.push("party", { kind: "game" });
+      partyToAll();
+    } else if (type === "match:joined") {
+      if (host.match && host.match.id === b.match) host.match.joined.set(id, { name: b.name });
+    } else if (type === "match:failed") {
+      if (host.match && host.match.id === b.match) host.match.failed.set(id, b.why || "join");
+    }
+  }
+
+  function friendGot(l, type, b) {
+    const id = l.entry.id;
+    const hostName = (l.entry.host && l.entry.host.name) || "";
+    if (type === "party:invite") {
+      if (friend.party === id) return; // in it already
+      friend.invites.set(id, { mode: b.mode, host: b.host || hostName, career: b.career, at: Date.now() });
+      ctx.ui.push("invite", { id, mode: b.mode, host: b.host || hostName });
+      pushView();
+    } else if (type === "party:state") {
+      if (friend.party !== id) return;
+      if (b.kicked || b.closed) {
+        friend.party = null;
+        friend.state = null;
+        ctx.ui.push("party", { kind: b.kicked ? "kicked" : "closed", name: hostName });
+      } else friend.state = b;
+      pushView();
+    } else if (type === "match:join") {
+      if (friend.party !== id) return;
+      joinNow(l, b);
+    } else if (type === "match:stage") {
+      if (friend.match && friend.match.id === b.match) friend.match.stage = b.stage;
+      else friend.match = { id: b.match, num: M.numOf(b.match), stage: b.stage, cancelled: false, why: "" };
+      pushView();
+    } else if (type === "match:over") {
+      if (friend.match && friend.match.id === b.match) {
+        friend.match.cancelled = true;
+        friend.match.why = b.why || "";
+        bmSend({ cmd: "coop", action: "stop", match: friend.match.num });
+      }
+      ctx.ui.push("party", { kind: "over", why: b.why });
+      friend.match = null;
+      pushView();
+    } else if (type === "match:result") {
+      friend.result = { ...b, host: hostName, at: Date.now() };
+      friend.match = null;
+      bmSend({ cmd: "coop", action: "stop", match: M.numOf(b.match) });
+      ctx.ui.push("result", friend.result);
+      pushView();
+    }
+  }
+
+  // ---- the friend's side
+
+  /** the friend's Rocket League: opened by the hub when they join a party, its state sent to the host */
+  async function prepareFriendGame() {
+    if (friend.preparing) return;
+    friend.preparing = true;
+    setGame("starting", "");
+    try {
+      const r = await game.prepare("friend", say, () => !friend.party);
+      if (!friend.party) return;
+      setGame(r.ok ? P.gameState(game.pluginStatus(), false) : "failed", r.ok ? "" : r.why || "");
+    } finally {
+      friend.preparing = false;
+    }
+  }
+  function setGame(st, why) {
+    if (friend.game.state === st && friend.game.why === why) return;
+    friend.game = { state: st, why };
+    if (friend.party) tell(friend.party, "party:game", friend.game);
+    pushView();
+  }
+  // while in a party: the game's state follows the plugin (closed, back in the menu, in a match)
+  const gameWatch = setInterval(
+    () =>
+      safe("game watch", () => {
+        if (!friend.party || friend.preparing || friend.game.state === "failed") return;
+        setGame(P.gameState(game.pluginStatus(), false), "");
+      }),
+    3000
+  );
+  gameWatch.unref && gameWatch.unref();
+
+  async function joinNow(l, b) {
+    const m = { id: b.match, num: M.numOf(b.match), stage: "joining", cancelled: false, why: "" };
+    friend.match = m;
+    pushView();
+    const r = await M.joinMatch({ id: b.match, mode: b.mode }, {
+      num: m.num,
+      openJoin: () => (link ? link.openJoin(l.entry.id.slice(0, 12)) : Promise.resolve(false)),
+      bmSend,
+      status: () => game.pluginStatus(),
+      cancelled: () => m.cancelled || friend.match !== m,
+    });
+    if (friend.match !== m) return;
+    if (r.ok) {
+      m.stage = "joined";
+      tell(l.entry.id, "match:joined", { match: b.match, name: r.name || "" });
+    } else {
+      m.why = r.why || "join";
+      tell(l.entry.id, "match:failed", { match: b.match, why: m.why });
+      log.warn(`co-op: could not join ${b.match}: ${m.why}`);
+    }
+    pushView();
+  }
+
+  ctx.actions.register(
+    "answer",
+    (q) => {
+      const id = q && q.id;
+      const inv = friend.invites.get(id);
+      if (!inv) return { ok: false, error: "gone" };
+      friend.invites.delete(id);
+      const yes = !!(q && q.yes);
+      tell(id, "party:answer", { yes });
+      if (yes) {
+        if (friend.party && friend.party !== id) tell(friend.party, "party:leave", {});
+        friend.party = id;
+        friend.state = { mode: inv.mode, phase: "idle", mates: [], kicked: false, closed: false };
+        friend.result = null;
+        prepareFriendGame().catch((e) => log.warn("co-op: game: " + (e && e.message)));
+      }
+      pushView();
+      return { ok: true };
+    },
+    { duringMatch: true }
+  );
+  ctx.actions.register(
+    "partyLeave",
+    () => {
+      if (!friend.party) return { ok: true };
+      tell(friend.party, "party:leave", {});
+      if (friend.match) bmSend({ cmd: "coop", action: "stop", match: friend.match.num });
+      friend.party = null;
+      friend.state = null;
+      friend.match = null;
+      pushView();
+      return { ok: true };
+    },
+    { duringMatch: true }
+  );
+  /** "try again" after the game could not be opened */
+  ctx.actions.register("gameRetry", () => {
+    if (!friend.party) return { ok: false };
+    friend.game = { state: "off", why: "" };
+    prepareFriendGame().catch(() => {});
+    return { ok: true };
+  });
+  ctx.actions.register("resultSeen", () => {
+    friend.result = null;
+    pushView();
+    return { ok: true };
+  }, { duringMatch: true });
+
+  // ---- the host's side: the match
+
+  async function startMatch(m) {
+    if (host.match) return { ok: false, why: "busy" };
+    const run = { ...m, num: M.numOf(m.id), cancelled: false, joined: new Map(), failed: new Map(), stage: "game", names: null };
+    host.match = run;
+    host.phase = "starting";
+    partyToAll();
+    const stage = (st, info) => {
+      if (st !== run.stage) {
+        run.stage = st;
+        for (const f of run.friends) tell(f.id, "match:stage", { match: run.id, stage: st });
+      }
+      ctx.events.emit("coop:stage", { match: run.id, stage: st, msg: (info && info.msg) || "" });
+    };
+    const r = await M.hostMatch(run, {
+      prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
+      spawnBots: (cars) => game.spawnBots(cars, run.num),
+      bmSend,
+      status: () => game.pluginStatus(),
+      tell,
+      joined: () => run.joined,
+      failed: () => run.failed,
+      stage,
+      cancelled: () => run.cancelled,
+      log,
+    });
+    if (host.match !== run) return { ok: false, why: "cancelled" };
+    if (!r.ok) {
+      host.match = null;
+      host.phase = "idle";
+      for (const f of run.friends) tell(f.id, "match:over", { match: run.id, why: r.why });
+      partyToAll();
+      log.warn(`co-op: the start of ${run.id} was given up: ${r.why}`);
+      ctx.events.emit("coop:failed", { match: run.id, why: r.why });
+      return r;
+    }
+    run.names = r.names;
+    host.phase = "playing";
+    partyToAll();
+    // while it is on: Rocket League closed or the hosted match gone without a result = it did not happen
+    let gone = 0;
+    run.watch = setInterval(
+      () =>
+        safe("match watch", () => {
+          if (host.match !== run) return clearInterval(run.watch);
+          const st = game.pluginStatus();
+          const c = st.coop && Number(st.coop.match) === run.num ? st.coop : null;
+          const lost = !st.alive || !c || c.phase === "left" || c.phase === "failed";
+          gone = lost ? gone + 1 : 0;
+          if (gone < 5) return; // 10 s: a moment without the status file is no loss (the result may be on its way)
+          clearInterval(run.watch);
+          host.match = null;
+          host.phase = "idle";
+          bmSend({ cmd: "coop", action: "stop", match: run.num });
+          for (const f of run.friends) tell(f.id, "match:over", { match: run.id, why: "left" });
+          partyToAll();
+          log.warn(`co-op: ${run.id} ended without a result (${!st.alive ? "Rocket League closed" : (c && c.why) || "the match is gone"})`);
+          ctx.events.emit("coop:failed", { match: run.id, why: !st.alive ? "game: closed" : `game: ${(c && c.why) || "left"}` });
+        }),
+      2000
+    );
+    run.watch.unref && run.watch.unref();
+    log.info(`co-op: ${run.id} is on (${run.friends.map((f) => f.name).join(", ")} with the host)`);
+    return { ok: true };
+  }
+
+  // the hosted match ended in the game: ranked counts it
+  ctx.events.on("bm:coop-result", (ev) =>
+    safe("coop result", () => {
+      const run = host.match;
+      if (!run || Number(ev && ev.match) !== run.num) return;
+      const res = M.readResult(ev, run.names);
+      clearInterval(run.watch);
+      host.match = null;
+      host.phase = "result";
+      bmSend({ cmd: "coop", action: "stop", match: run.num });
+      partyToAll();
+      ctx.events.emit("coop:result", { match: run.id, ...res });
+    })
+  );
+
+  ctx.events.on("core:stopping", () => clearInterval(gameWatch));
 
   // ------------------------------------------------------------------ the friend in the host's career
 
@@ -254,7 +579,25 @@ module.exports = function activate(ctx) {
     const cid = isCareer(s) ? careerId(s) : null;
     const d = data();
     const lineOf = (id) => lines.get(id);
+    // an invite is for now: after 15 minutes it is gone
+    for (const [id, x] of friend.invites) if (Date.now() - x.at > INVITE_MS) friend.invites.delete(id);
+    for (const [id, x] of host.invited) if (Date.now() - x.at > INVITE_MS) host.invited.delete(id);
+    const invites = [...friend.invites.entries()].map(([id, x]) => ({ id, mode: x.mode, host: x.host, career: x.career }));
+    const fp = friend.party
+      ? {
+          id: friend.party,
+          host: ((d.joined.find((e) => e.id === friend.party) || {}).host || {}).name || "",
+          mode: (friend.state && friend.state.mode) || 2,
+          phase: (friend.state && friend.state.phase) || "idle",
+          mates: (friend.state && friend.state.mates) || [],
+          game: friend.game,
+          match: friend.match ? { id: friend.match.id, stage: friend.match.stage, why: friend.match.why } : null,
+        }
+      : null;
     return {
+      invites,
+      party: fp,
+      result: friend.result,
       relays: pool ? pool.connected : 0,
       inCareer: !!cid,
       careerName: cid ? careerName(s) : "",
@@ -270,6 +613,9 @@ module.exports = function activate(ctx) {
             friend: e.friend ? { name: e.friend.name || "", playerId: e.friend.playerId ?? null } : null,
             online: !!(l && l.ch.online),
             linked: !!(link && link.linked(e.id.slice(0, 12))),
+            inParty: host.members.has(e.id),
+            invited: host.invited.has(e.id),
+            game: (host.game.get(e.id) || {}).state || "off",
           };
         }),
       joined: d.joined.map((e) => {
@@ -327,6 +673,10 @@ module.exports = function activate(ctx) {
     const i = d.hosting.findIndex((e) => e.id === (q && q.id));
     if (i < 0) return { ok: false };
     const [e] = d.hosting.splice(i, 1);
+    // out of the ranked party too
+    host.invited.delete(e.id);
+    host.game.delete(e.id);
+    if (host.members.delete(e.id)) ctx.events.emit("coop:party", { kind: "leave", id: e.id, playerId: e.friend && e.friend.playerId });
     const l = lines.get(e.id);
     if (l) {
       l.ch.send("revoked", null).finally(() => l.ch.stop(true));
@@ -346,6 +696,13 @@ module.exports = function activate(ctx) {
     const i = d.joined.findIndex((e) => e.id === (q && q.id));
     if (i < 0) return { ok: false };
     const [e] = d.joined.splice(i, 1);
+    friend.invites.delete(e.id);
+    if (friend.party === e.id) {
+      tell(e.id, "party:leave", {});
+      friend.party = null;
+      friend.state = null;
+      friend.match = null;
+    }
     const l = lines.get(e.id);
     if (l) {
       l.ch.stop(true);
@@ -378,8 +735,74 @@ module.exports = function activate(ctx) {
   });
 
   // other plugins (ranked): who is linked, and a line to send on
+  /** a hosted friend for ranked: { id, playerId, name, online, inParty, invited, game, why } */
+  function friendOf(e) {
+    const l = lineOf(e.id);
+    const g = host.game.get(e.id) || { state: "off", why: "" };
+    return { id: e.id, playerId: e.friend ? e.friend.playerId ?? null : null, name: (e.friend && e.friend.name) || "", online: !!(l && l.ch.online), inParty: host.members.has(e.id), invited: host.invited.has(e.id), game: g.state, why: g.why };
+  }
   ctx.services.provide("coop", {
-    version: 1,
+    version: 2,
+    /** the friends of the career open now (paired, with their player) */
+    friends: () => {
+      const s = state();
+      const cid = isCareer(s) ? careerId(s) : null;
+      return data().hosting.filter((e) => e.careerId === cid && e.friend && e.friend.playerId != null).map(friendOf);
+    },
+    /** the friend behind a player of this career, or null */
+    friendOfPlayer: (pid) => {
+      const e = entryOfPlayer(pid);
+      return e ? friendOf(e) : null;
+    },
+    /** host: invite the friend behind a player into the ranked party */
+    invite: (pid, mode, careerLabel) => {
+      const e = entryOfPlayer(pid);
+      if (!e) return { ok: false, error: "stranger" };
+      const l = lineOf(e.id);
+      if (!l || !l.ch.online) return { ok: false, error: "offline" };
+      if (host.members.has(e.id)) return { ok: false, error: "inParty" };
+      const s = state();
+      const u = isCareer(s) ? userOf(s) : null;
+      host.invited.set(e.id, { mode: Number(mode) === 3 ? 3 : 2, at: Date.now() });
+      tell(e.id, "party:invite", { mode: Number(mode) === 3 ? 3 : 2, host: (u && u.name) || "", career: careerLabel || careerName(s) });
+      return { ok: true, name: (e.friend && e.friend.name) || "" };
+    },
+    /** host: the friend leaves the party (ranked ended it, or the host sent them off) */
+    remove: (pid, why) => {
+      const e = entryOfPlayer(pid);
+      if (!e || !host.members.delete(e.id)) return false;
+      host.game.delete(e.id);
+      partyTo(e.id, why === "closed" ? { closed: true } : { kicked: true });
+      partyToAll();
+      return true;
+    },
+    /** host: the party's phase for the friends' screens (idle, searching, found, result) */
+    phase: (ph, mode) => {
+      if (P.PHASES.includes(ph)) host.phase = ph;
+      if (mode) host.mode = Number(mode) === 3 ? 3 : 2;
+      partyToAll();
+    },
+    /** host: start a match with the friends of the party; resolves { ok, why } once it is on (or given up) */
+    startMatch: (m) => startMatch(m),
+    /** host: give up the start (or the running match: nothing is counted) */
+    cancelMatch: (id) => {
+      const run = host.match;
+      if (!run || (id && run.id !== id)) return false;
+      run.cancelled = true;
+      clearInterval(run.watch);
+      host.match = null;
+      host.phase = "idle";
+      bmSend({ cmd: "coop", action: "stop", match: run.num });
+      for (const f of run.friends) tell(f.id, "match:over", { match: run.id, why: "cancelled" });
+      partyToAll();
+      return true;
+    },
+    running: () => (host.match ? { id: host.match.id, stage: host.match.stage } : null),
+    /** host: the counted result to one friend (their MMR in it) */
+    sendResult: (pid, body) => {
+      const e = entryOfPlayer(pid);
+      if (e) tell(e.id, "match:result", body);
+    },
     view: () => view(),
     /** send a message to the other side of a pairing; resolves true once delivered */
     send: (id, type, body) => {

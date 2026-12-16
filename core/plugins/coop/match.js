@@ -1,0 +1,204 @@
+// @ts-check
+"use strict";
+
+/**
+ * One co-op match from start to kickoff, step by step (the plugin's status.json tells where the game is).
+ *
+ * Host (hostMatch):
+ *   game     Rocket League at its menu, our plugin answering, RLBot's link on (game.js prepare)
+ *   lobby    our plugin makes the game the LAN server of the match ("coop" host) and waits for "listening"
+ *   joining  every friend is told to join ("match:join"); waits for all of them in the match (their "match:joined"
+ *            and the plugin's count of humans)
+ *   bots     RLBot brings the bots (game.js spawnBots, ContinueAndSpawn); waits for the plugin's count of bots
+ *   kickoff  "coop" start: 0:0, the full clock, a fresh kickoff for everyone
+ *   playing  from here on the plugin's "coop-result" event counts the match (main.js)
+ * Any step that does not come in time ends the start with a why; nothing is counted then.
+ *
+ * Friend (joinMatch): the hub's tunnel opens the local game port, our plugin joins ("coop" join) and says when the
+ * game is in; the friend's name in Rocket League goes back to the host (for the scoreboard).
+ *
+ * Everything it needs comes in through `io`, so the steps run in tests without a game.
+ */
+
+const T = {
+  lobby: 90 * 1000,
+  joining: 4 * 60 * 1000,
+  bots: 90 * 1000,
+  kickoff: 20 * 1000,
+  join: 4 * 60 * 1000,
+};
+const POLL_MS = 500;
+
+class Stop extends Error {
+  constructor(why) {
+    super(why);
+    this.why = why;
+  }
+}
+
+/**
+ * @param {{ id: string, num: number, mode: number, friends: { id: string, name: string }[], cars: any[], seconds?: number }} m
+ * @param {{
+ *   prepare: (say: (msg: string) => void, cancelled: () => boolean) => Promise<{ ok: boolean, why?: string }>,
+ *   spawnBots: (cars: any[]) => Promise<{ ok: boolean, why?: string }>,
+ *   bmSend: (body: any) => boolean,
+ *   status: () => any,
+ *   tell: (friendId: string, type: string, body: any) => void,
+ *   joined: () => Map<string, { name: string }>,
+ *   failed: () => Map<string, string>,
+ *   stage: (stage: string, info?: any) => void,
+ *   cancelled: () => boolean,
+ *   sleep?: (ms: number) => Promise<void>,
+ *   now?: () => number,
+ *   log?: any,
+ *   times?: Partial<typeof T>,
+ * }} io
+ * @returns {Promise<{ ok: boolean, why?: string, names?: { me: string, friends: Record<string, string> } }>}
+ */
+async function hostMatch(m, io) {
+  const sleep = io.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const now = io.now || Date.now;
+  const times = { ...T, ...(io.times || {}) };
+  const coop = () => {
+    const s = io.status() || {};
+    const c = s.coop && s.coop.role === "host" && Number(s.coop.match) === m.num ? s.coop : null;
+    return { alive: !!s.alive, c };
+  };
+  /** wait until test() is true; a failed plugin phase or a cancel stops it */
+  const until = async (ms, test, why) => {
+    const end = now() + ms;
+    for (;;) {
+      if (io.cancelled()) throw new Stop("cancelled");
+      const { c } = coop();
+      if (c && (c.phase === "failed" || c.phase === "left")) throw new Stop(c.why ? `game: ${c.why}` : "game");
+      const r = test();
+      if (r) return r;
+      if (now() > end) throw new Stop(why);
+      await sleep(POLL_MS);
+    }
+  };
+  const humans = 1 + m.friends.length;
+  try {
+    io.stage("game");
+    const g = await io.prepare((msg) => io.stage("game", { msg }), io.cancelled);
+    if (!g.ok) throw new Stop(g.why || "game");
+
+    io.stage("lobby");
+    if (!io.bmSend({ cmd: "coop", action: "host", match: m.num, teamSize: m.mode, humans, timeout: Math.round(times.joining / 1000) + 60 })) throw new Stop("plugin");
+    await until(times.lobby, () => {
+      const { c } = coop();
+      return c && (c.phase === "listening" || c.phase === "playing");
+    }, "lobby");
+
+    io.stage("joining");
+    for (const f of m.friends) io.tell(f.id, "match:join", { match: m.id, mode: m.mode });
+    await until(times.joining, () => {
+      const bad = [...io.failed().entries()].find(([id]) => m.friends.some((f) => f.id === id));
+      if (bad) throw new Stop(`friend: ${bad[1] || "join"}`);
+      const { c } = coop();
+      const all = m.friends.every((f) => io.joined().has(f.id));
+      return all && c && Number(c.humans) >= humans;
+    }, "joining");
+
+    io.stage("bots");
+    if (m.cars.length) {
+      const b = await io.spawnBots(m.cars);
+      if (!b.ok) throw new Stop(b.why || "bots");
+      await until(times.bots, () => {
+        const { c } = coop();
+        return c && Number(c.bots) >= m.cars.length;
+      }, "bots");
+    }
+
+    io.stage("kickoff");
+    io.bmSend({ cmd: "coop", action: "start", match: m.num, how: "reset", seconds: m.seconds || 300 });
+    await until(times.kickoff, () => {
+      const { c } = coop();
+      return c && c.phase === "playing";
+    }, "kickoff");
+
+    io.stage("playing");
+    const { c } = coop();
+    const friends = {};
+    for (const f of m.friends) friends[f.id] = (io.joined().get(f.id) || {}).name || "";
+    return { ok: true, names: { me: (c && c.me) || "", friends } };
+  } catch (e) {
+    const why = e instanceof Stop ? e.why : "error";
+    if (!(e instanceof Stop) && io.log) io.log.error("co-op match failed:", e);
+    io.bmSend({ cmd: "coop", action: "stop", match: m.num });
+    return { ok: false, why };
+  }
+}
+
+/**
+ * @param {{ id: string, mode: number }} m
+ * @param {{ openJoin: () => Promise<boolean>, bmSend: (body: any) => boolean, status: () => any, cancelled: () => boolean,
+ *           num: number, sleep?: (ms: number) => Promise<void>, now?: () => number, times?: Partial<typeof T> }} io
+ * @returns {Promise<{ ok: boolean, why?: string, name?: string }>}
+ */
+async function joinMatch(m, io) {
+  const sleep = io.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const now = io.now || Date.now;
+  const times = { ...T, ...(io.times || {}) };
+  if (!(await io.openJoin())) return { ok: false, why: "port" };
+  if (!io.bmSend({ cmd: "coop", action: "join", match: io.num, port: 7777, timeout: Math.round(times.join / 1000) })) return { ok: false, why: "plugin" };
+  const end = now() + times.join;
+  for (;;) {
+    if (io.cancelled()) {
+      io.bmSend({ cmd: "coop", action: "stop", match: io.num });
+      return { ok: false, why: "cancelled" };
+    }
+    const s = io.status() || {};
+    const c = s.coop && s.coop.role === "join" && Number(s.coop.match) === io.num ? s.coop : null;
+    if (c && c.phase === "joined") return { ok: true, name: String(c.me || "") };
+    if (c && c.phase === "failed") return { ok: false, why: c.why || "join" };
+    if (now() > end) {
+      io.bmSend({ cmd: "coop", action: "stop", match: io.num });
+      return { ok: false, why: "join" };
+    }
+    await sleep(POLL_MS);
+  }
+}
+
+/** a match's number for the plugin (the plugin takes whole numbers): stable for the match's id */
+function numOf(id) {
+  let h = 2166136261;
+  for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return 100000 + (h % 1900000000);
+}
+
+/**
+ * The plugin's scoreboard as ranked takes it: the host's team is blue. names: the host's and each friend's name in
+ * Rocket League (from the plugin); bots by the names RLBot gave them (the career's names).
+ * Returns { won, score, ot, me, friends: { id: line }, bots: [line] } with line { name, team, goals, ... }.
+ */
+function readResult(ev, names) {
+  const players = Array.isArray(ev && ev.players) ? ev.players : [];
+  const humans = players.filter((p) => p && !p.bot);
+  const take = (name) => {
+    const i = humans.findIndex((p) => p.name === name);
+    return i >= 0 ? humans.splice(i, 1)[0] : null;
+  };
+  const nextBlue = () => {
+    const i = humans.findIndex((p) => p.team === 0);
+    return i >= 0 ? humans.splice(i, 1)[0] : null;
+  };
+  let me = (names && names.me && take(names.me)) || null;
+  const friends = {};
+  for (const [id, n] of Object.entries((names && names.friends) || {})) friends[id] = (n && take(n)) || null;
+  // a name that did not match (renamed in the game): the humans left on blue, in order
+  if (!me) me = nextBlue();
+  for (const id of Object.keys(friends)) if (!friends[id]) friends[id] = nextBlue();
+  const blue = Number(ev && ev.blue) || 0;
+  const orange = Number(ev && ev.orange) || 0;
+  return {
+    won: blue > orange,
+    score: [blue, orange],
+    ot: !!(ev && ev.overtime),
+    me,
+    friends,
+    bots: players.filter((p) => p && p.bot),
+  };
+}
+
+module.exports = { hostMatch, joinMatch, numOf, readResult, T };

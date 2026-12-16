@@ -7,6 +7,7 @@ const X = require("./texts");
 const P = require("./posts");
 const LV = require("./live");
 const F = require("./forfeit");
+const makeCoop = require("./coop");
 const fs = require("fs");
 const path = require("path");
 
@@ -183,6 +184,12 @@ module.exports = function activate(ctx) {
     }
   };
   const isPro = (state, p) => !!p && !p.retired && !p.isUser && p.id !== state.userPlayerId;
+  /** a co-op friend's player (coop plugin): a human, never moved by ranked's AI (coop.js) */
+  const isCoop = (p) => !!(p && p.rlcCoop);
+  let coopApi = null;
+  const CO = () =>
+    coopApi ||
+    (coopApi = makeCoop({ ctx, R, W, X, safe, playerOf, userOf, data, world, partyIds, mateOf, startParty, dropMate, isPro }));
 
   // ------------------------------------------------------------------ our data and the world
 
@@ -325,7 +332,8 @@ module.exports = function activate(ctx) {
 
   function proInfoFn(state) {
     const map = new Map();
-    for (const p of state.players) if (isPro(state, p)) map.set(p.id, p);
+    // a co-op friend plays their own games (with the user), never ones the world makes up
+    for (const p of state.players) if (isPro(state, p) && !isCoop(p)) map.set(p.id, p);
     const memo = new Map();
     return (pid) => {
       if (memo.has(pid)) return memo.get(pid);
@@ -621,7 +629,7 @@ module.exports = function activate(ctx) {
       m.again = null;
       const p = playerOf(state, again.pid);
       const rand = ctx.career.rand(`ranked:again:${today}:${again.pid}`);
-      if (!m.party && setting("parties", state) !== false && W.daysBetween(again.date, today) <= 2 && isPro(state, p) && w.pros[p.id] && rand() < 0.45 && !m.invites.some((x) => x.pid === p.id))
+      if (!m.party && setting("parties", state) !== false && W.daysBetween(again.date, today) <= 2 && isPro(state, p) && !isCoop(p) && w.pros[p.id] && rand() < 0.45 && !m.invites.some((x) => x.pid === p.id))
         askUser(state, d, p, again.mode === 3 ? 3 : 2, "again");
     }
     if (!m.invites.length && !m.party && setting("parties", state) !== false) {
@@ -635,7 +643,7 @@ module.exports = function activate(ctx) {
           .map((r) => ({ r, p: playerOf(state, Number(r.from)) }))
           .filter(({ r, p }) => p && r.score >= (u.teamId >= 0 && p.teamId === u.teamId ? 10 : fans.has(p.id) ? 15 : 30))
           .map(({ p }) => p)
-          .filter((p) => isPro(state, p) && w.pros[p.id])
+          .filter((p) => isPro(state, p) && w.pros[p.id] && !isCoop(p))
           .filter((p) => {
             const s = W.statsOf(w, "p" + p.id, 2);
             return s && Math.abs(s.mmr - mine) <= 350;
@@ -981,6 +989,9 @@ module.exports = function activate(ctx) {
         fixed.push({ key: "p" + pid, kind: "p", id: pid, mmr: s.mmr });
       }
     }
+    // with a co-op friend: both play it in Rocket League, and their game has to be ready
+    const coopWhy = CO().queueCheck(state, d, how);
+    if (coopWhy) return X.ERR(coopWhy);
     const seq = (d.me.seq = (Number(d.me.seq) || 0) + 1);
     const rand = ctx.career.rand(`ranked:queue:${state.currentDate}:${seq}`);
     // solo: a partner the user gets on with may land in his team (they play at the same hours, near the same MMR)
@@ -993,7 +1004,7 @@ module.exports = function activate(ctx) {
     // a party searches with its party MMR, weighted towards its strongest player (as in Rocket League)
     const searchMmr = pids.length ? W.partyMmr([mm.mmr, ...fixed.map((e) => e.mmr)], champOf(mode)) : mm.mmr;
     const group = safe("known group", () => knownGroup(state, d, w, mode, searchMmr, fixed, ctx.career.rand(`ranked:group:${state.currentDate}:${seq}`)), null);
-    const m = W.makeMatch(w, mode, searchMmr, rand, { mates: fixed, opps: group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), searching: searchingShare(state) });
+    const m = W.makeMatch(w, mode, searchMmr, rand, { mates: fixed, opps: group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), searching: searchingShare(state), skip: CO().skipKeys(state, d) });
     // now and then a creator of the scene whose level fits the user's MMR (the shared roster, ctx.career.creators)
     // (not in a match with a known group: the creator would take one of their places)
     if (!group) safe("ranked creator", () => addCreator(state, d, mode, searchMmr, m, seq));
@@ -1027,7 +1038,7 @@ module.exports = function activate(ctx) {
       group: group ? { kind: group.kind, club: group.club, ids: group.list.map((e) => e.id) } : null,
       // a party mate on a losing run plays tilted (world.tiltForm): his form drops, the match screen says so
       mates: withForm(m.mates, 0).map((e) => {
-        const x = e.kind === "p" ? mateOf(d, e.id) : null;
+        const x = e.kind === "p" && !isCoop(playerOf(state, e.id)) ? mateOf(d, e.id) : null;
         const tf = x ? W.tiltForm(x.run) : 0;
         return tf ? { ...e, form: Math.round(R.clamp(e.form + tf, -W.FORM.max, W.FORM.max) * 10) / 10, tilt: true } : e;
       }),
@@ -1041,6 +1052,7 @@ module.exports = function activate(ctx) {
       fixtureId: null,
       started: false,
     };
+    if (CO().coopMates(state, d).length) CO().phase("searching", mode);
     return { ok: true, match: pendingView(state, d) };
   }
 
@@ -1130,6 +1142,8 @@ module.exports = function activate(ctx) {
       failed: !!p.failed,
       started: !!p.started,
       fixtureId: p.fixtureId,
+      // played together with co-op friends: the start's step (game, lobby, joining, bots, kickoff, playing)
+      coop: p.coop ? { stage: p.coop.stage || "game", msg: p.coop.msg || "", why: p.coop.why || "", friends: (p.coop.friends || []).map((id) => (playerOf(state, id) || {}).name || "?") } : CO().coopMates(state, d).length ? { stage: null, msg: "", why: "", friends: CO().coopMates(state, d).map((id) => (playerOf(state, id) || {}).name || "?") } : null,
     };
   }
 
@@ -1374,7 +1388,7 @@ module.exports = function activate(ctx) {
     const out = [];
     for (const [id, why] of ids) {
       const p = playerOf(state, id);
-      if (!isPro(state, p) || !w.pros[id]) continue;
+      if (!isPro(state, p) || !w.pros[id] || isCoop(p)) continue;
       const s = W.statsOf(w, "p" + id, mode);
       const t = teamOf(state, p.teamId);
       const c = ctx.career.peekCondition(p);
@@ -1423,10 +1437,12 @@ module.exports = function activate(ctx) {
     const pt = d.me.party;
     const u = userOf(state);
     if (!pt || !u || !partyIds(d).length) return null;
+    const live = CO().mateStates(state, d);
     const mates = pt.mates.map((x) => {
       const p = playerOf(state, Number(x.pid));
       const t = p ? teamOf(state, p.teamId) : null;
-      return { id: Number(x.pid), name: p ? p.name : "?", org: t ? t.abbrev || t.name : null, club: !!x.club, g: x.g || 0, w: x.w || 0, l: x.l || 0, run: x.run || 0, tilt: W.tiltForm(x.run) < 0, chem: chemOf(u.id, Number(x.pid)), chem0: Number(x.chem0) || 0 };
+      const coop = isCoop(p) ? live[Number(x.pid)] || { online: false, inParty: false, game: "off", why: "" } : null;
+      return { id: Number(x.pid), name: p ? p.name : "?", org: t ? t.abbrev || t.name : null, club: !!x.club, g: x.g || 0, w: x.w || 0, l: x.l || 0, run: x.run || 0, tilt: !coop && W.tiltForm(x.run) < 0, chem: chemOf(u.id, Number(x.pid)), chem0: Number(x.chem0) || 0, coop };
     });
     // the MMR the party searches with in 2v2 and 3v3 (weighted towards the strongest), next to the user's own
     const w = world(state, d);
@@ -1466,6 +1482,8 @@ module.exports = function activate(ctx) {
     const p = playerOf(state, Number(x.pid));
     const g = x.g || 0;
     const out = { id: Number(x.pid), name: p ? p.name : "?", g, w: x.w || 0, l: x.l || 0, why, chem: u ? chemOf(u.id, Number(x.pid)) : 0, chem0: Number(x.chem0) || 0 };
+    // a co-op friend: their hub hears that the party is over for them (unless they left it themselves)
+    if (isCoop(p) && why !== "coop") safe("coop closed", () => CO().closed(state, [p.id], why === "day" ? "closed" : "kicked"));
     if (!u || !p || !g) return out;
     const pal = (d.me.pals[x.pid] = d.me.pals[x.pid] || { g: 0, w: 0, l: 0, first: x.joined || state.currentDate, last: state.currentDate, sessions: 0, best: 0 });
     pal.sessions = (pal.sessions || 0) + 1;
@@ -1474,6 +1492,7 @@ module.exports = function activate(ctx) {
     if (why === "user" && g <= 2 && x.run > 0 && fxOn(state)) ctx.career.relate(p.id, u.id, -0.5, "ranked: left the party early");
     ctx.career.remember({ type: "ranked:party", text: `${u.name} and ${p.name} queued ranked together: ${out.w}-${out.l}`, players: [u.id, p.id], teams: p.teamId >= 0 ? [p.teamId] : [], data: { w: out.w, l: out.l, g, why, chem0: out.chem0, chem: out.chem, club: !!x.club } });
     // he left (tired, a match today, tilted ...): a notice; the day's end and the user's own leave need none
+    if (isCoop(p)) return out;
     if (why !== "day" && why !== "user") note(state, d, "partyEnd", { pid: p.id, name: p.name, w: out.w, l: out.l, why });
     // a good evening: he may ask again the next day (on Y), see userDay
     if (why === "day" || why === "done") {
@@ -1550,7 +1569,7 @@ module.exports = function activate(ctx) {
       // a losing run gets to him: his head drops a little (he plays it in his form too: tiltForm at the next queue)
       if (mate && !res.won && x.run >= 2 && fxOn(state)) ctx.career.nudge(mate, { mind: -0.4 }, "ranked: tilted in a party");
       const info = { id: pid, name: mate ? mate.name : "?", g: x.g, w: x.w, l: x.l, run: x.run, tilt: W.tiltForm(x.run) < 0, chem: chemOf(u.id, pid), chem0: Number(x.chem0) || 0, left: null };
-      if (setting("partyLeave", state) !== false && mate) {
+      if (setting("partyLeave", state) !== false && mate && !isCoop(mate)) {
         const c = ctx.career.peekCondition(mate);
         const rand = ctx.career.rand(`ranked:party-leave:${p.id}:${pid}:${state.currentDate}`);
         const why = W.partyLeaves({ n: x.g, run: x.run, him: score(mate.id, u.id), fatigue: c.fatigue, official: officialOf(state, mate) }, rand);
@@ -1577,6 +1596,8 @@ module.exports = function activate(ctx) {
     if (d.me.party && d.me.party.since !== state.currentDate) endParty(state, d, "day");
     if (partyIds(d).length >= W.PARTY.maxMates) return X.ERR("partyFull");
     const pid = Number(q && q.pid);
+    // a co-op friend answers in their own hub (no dice, no daily count)
+    if (isCoop(playerOf(state, pid))) return CO().invite(state, d, pid, q && q.mode);
     // the third of a 3-stack has to fit 3v3
     const mode = partyIds(d).length ? 3 : Number(q && q.mode) === 3 ? 3 : 2;
     const c = partyCands(state, d, w, mode).find((x) => x.id === pid);
@@ -1621,7 +1642,7 @@ module.exports = function activate(ctx) {
     let best = null;
     for (const id of ids) {
       const p = playerOf(state, id);
-      if (!isPro(state, p) || !w.pros[id]) continue;
+      if (!isPro(state, p) || !w.pros[id] || isCoop(p)) continue;
       const s = W.statsOf(w, "p" + id, mode);
       if (!s || Math.abs(s.mmr - mmr) > 200) continue;
       const c = W.palChance(chemOf(u.id, id));
@@ -1644,7 +1665,7 @@ module.exports = function activate(ctx) {
     if (!d.groupSeen || typeof d.groupSeen !== "object") d.groupSeen = {};
     const near = (id) => {
       const p = playerOf(state, id);
-      if (skip.has(id) || !isPro(state, p) || !w.pros[id]) return null;
+      if (skip.has(id) || !isPro(state, p) || !w.pros[id] || isCoop(p)) return null;
       const s = W.statsOf(w, "p" + id, mode);
       return s && Math.abs(s.mmr - mmr) <= 250 ? { key: "p" + id, kind: "p", id, mmr: s.mmr } : null;
     };
@@ -2514,6 +2535,12 @@ module.exports = function activate(ctx) {
 
   function playReal(state, d) {
     const p = d.pending;
+    // with co-op friends: the host's game hosts the match, the friends join, the bots come from RLBot (coop.js)
+    if (CO().coopMates(state, d).length) {
+      if (setting("playInRL", state) === false) return X.ERR("off");
+      if (state.pendingMatch != null || ctx.game.matchRunning()) return X.ERR("match");
+      return CO().play(state, d, { mainFn, topAnchor, teamOf, awayClub, makeGhost, effRating, started: coopStarted });
+    }
     const st = rlStatus(state, p.mode);
     if (!st.ok) return X.ERR(st.why);
     const play = mainFn("playMatch");
@@ -2715,6 +2742,47 @@ module.exports = function activate(ctx) {
     return { team: "orange", names: p.opps.map((e) => e.name), votes: p.opps.length, elapsed: rep.elapsed, score: rep.score };
   }
 
+  // ------------------------------------------------------------------ played together (co-op friends, coop.js)
+
+  /** the start is through (the match is on) or was given up (nothing counts; it can be started again) */
+  function coopStarted(id, r) {
+    const state = ctx.game.state();
+    if (!isCareer(state)) return;
+    const d = data(state);
+    const p = d.pending;
+    if (!p || p.id !== id || !p.coop) return;
+    if (r.ok) {
+      p.coop.stage = "playing";
+      ctx.ui.push("coopStage", { id, stage: "playing" });
+      return;
+    }
+    p.started = false;
+    p.failed = true;
+    p.coop.why = String(r.why || "error");
+    ctx.log.info(`ranked co-op: the start of ${id} was given up (${p.coop.why}); nothing counts`);
+    saveQuietly();
+    ctx.ui.push("failed", { ok: false, coop: true, why: p.coop.why });
+  }
+
+  /** the co-op match ended in Rocket League: it counts for everyone in it */
+  function finishCoop(state, ev) {
+    const d = data(state);
+    const p = d.pending;
+    if (!p || p.id !== ev.match || !p.coop) {
+      ctx.log.warn("ranked co-op: a result without its match: ignored");
+      return;
+    }
+    const res = CO().resultOf(state, p, ev);
+    const before = CO().mmrBefore(state, d, p);
+    const r = resolve(state, d, res);
+    ctx.log.info(`ranked co-op result applied: ${R.MODE_KEYS[r.mode]} ${r.won ? "won" : "lost"} ${res.score[0]}-${res.score[1]}${res.ot ? " OT" : ""}, MMR ${r.before} -> ${r.mmr} (${r.delta >= 0 ? "+" : ""}${r.delta})`);
+    CO().sendResults(state, d, p, res, r, before);
+    CO().phase("result");
+    d.last = { ...r, seen: false };
+    ctx.ui.push("result", r);
+    saveQuietly();
+  }
+
   let purgeTimer = null;
   function finishLive(state, fx, ffOnly) {
     if (fx.rlcRanked && fx.rlcRanked.scrim != null) return finishScrim(state, fx);
@@ -2816,6 +2884,43 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ events
 
   ctx.events.on("game:day-advanced", ({ state }) => daily(state));
+  // co-op: a friend joined or left the party, their game changed, the start's steps, the result
+  ctx.events.on("coop:party", (ev) =>
+    safe("coop party", () => {
+      const state = ctx.game.state();
+      if (!on(state) || !isPlayer(state)) return;
+      const d = data(state);
+      if (d.me.party && d.me.party.since !== state.currentDate) endParty(state, d, "day");
+      if (CO().onParty(state, d, ev) && ev.kind !== "game") saveQuietly();
+      ctx.ui.push("party", { kind: ev.kind });
+    })
+  );
+  ctx.events.on("coop:stage", (ev) =>
+    safe("coop stage", () => {
+      const state = ctx.game.state();
+      if (!isCareer(state)) return;
+      const p = data(state).pending;
+      if (!p || !p.coop || p.id !== ev.match) return;
+      p.coop.stage = ev.stage;
+      p.coop.msg = ev.msg || "";
+      ctx.ui.push("coopStage", { id: p.id, stage: ev.stage, msg: ev.msg || "" });
+    })
+  );
+  // a co-op match that was on ended without a result (Rocket League closed, the host left): nothing counts
+  ctx.events.on("coop:failed", (ev) =>
+    safe("coop failed", () => {
+      const state = ctx.game.state();
+      if (!isCareer(state)) return;
+      const p = data(state).pending;
+      if (p && p.coop && p.id === ev.match && p.started && p.coop.stage === "playing") coopStarted(p.id, { ok: false, why: ev.why });
+    })
+  );
+  ctx.events.on("coop:result", (ev) =>
+    safe("coop result", () => {
+      const state = ctx.game.state();
+      if (isCareer(state)) finishCoop(state, ev);
+    })
+  );
   ctx.events.on("game:career-loaded", ({ state }) =>
     safe("load", () => {
       ghosts.clear();
@@ -2824,6 +2929,12 @@ module.exports = function activate(ctx) {
       // left over from a session that ended before the save (an old save): cleaned up, and saved so
       const cleaned = purge(state, d);
       if (d.ffOpen != null || d.holdOpen != null) clearForfeit(d, "left over");
+      // a co-op match the hub was starting or playing when it closed: it did not happen (start it again)
+      if (d.pending && d.pending.coop && d.pending.started) {
+        d.pending.started = false;
+        d.pending.failed = true;
+        d.pending.coop.why = "closed";
+      }
       if (cleaned) {
         ctx.log.info(`ranked: ${cleaned} left-over ranked fixture(s) removed from the loaded career`);
         // a moment later: the game finishes loading first
@@ -3045,6 +3156,8 @@ module.exports = function activate(ctx) {
       invites: d.me.invites.map((x) => ({ ...x, name: (playerOf(state, x.pid) || {}).name || "?" })),
       party: partyView(state, d),
       parties: setting("parties", state) !== false,
+      // co-op friends of this career (they are invited without the daily count)
+      coopFriends: CO().svc() ? (safe("coop friends", () => CO().svc().friends(), []) || []).length : 0,
       scrims: scrimsOn(state)
         ? (() => {
             const sc = scrimsOf(d);
@@ -3370,6 +3483,16 @@ module.exports = function activate(ctx) {
       // keep: stop the game but keep the queued match (after a launch that failed)
       const keep = !!(q && q.keep);
       if (!p) return { ok: true };
+      // a co-op match being started or played: its start stops (nothing counts); it stays found, to start again
+      if (p.coop && p.started) {
+        if (!keep) return X.ERR("locked");
+        const svc = CO().svc();
+        if (svc) safe("coop cancel", () => svc.cancelMatch(p.id));
+        p.started = false;
+        p.failed = true;
+        p.coop.why = "cancelled";
+        return saved({ ok: true, kept: true });
+      }
       if (!keep && (p.found || p.started)) return X.ERR("locked");
       if (p.started && p.fixtureId != null && state.pendingMatch === p.fixtureId) {
         if (!keep) p.abort = true;
@@ -3383,6 +3506,7 @@ module.exports = function activate(ctx) {
       if (d.pending === p) {
         if (p.started || p.fixtureId != null) ctx.log.info("ranked match cancelled before the result: no MMR change");
         d.pending = null;
+        if (CO().coopMates(state, d).length) CO().phase("idle");
       }
       return saved({ ok: true });
     },
@@ -3408,6 +3532,7 @@ module.exports = function activate(ctx) {
     const d = data(state);
     if (!d.pending) return X.ERR("none");
     d.pending.found = true;
+    if (CO().coopMates(state, d).length) CO().phase("found");
     return saved({ ok: true, match: pendingView(state, d) });
   });
   /**
@@ -3439,11 +3564,25 @@ module.exports = function activate(ctx) {
       if (!isPlayer(state)) return X.ERR("career");
       const d = data(state);
       const mode = Number(q && q.mode) === 3 ? 3 : 2;
-      return { ok: true, mode, list: partyCands(state, d, world(state, d), mode), party: partyView(state, d), asks: { left: Math.max(0, W.PARTY.asksPerDay - askedToday(state, d).n), of: W.PARTY.asksPerDay } };
+      return { ok: true, mode, list: [...CO().candidates(state, d, mode), ...partyCands(state, d, world(state, d), mode)], party: partyView(state, d), asks: { left: Math.max(0, W.PARTY.asksPerDay - askedToday(state, d).n), of: W.PARTY.asksPerDay } };
     },
     READ
   );
   ctx.actions.register("partyInvite", (q) => saved(invite(current(), q)));
+  /**
+   * A co-op match that could not be started (a friend could not join, the game failed): given up, nothing counts.
+   * Only after a failure, never for a match that is on.
+   */
+  ctx.actions.register("coopDrop", () => {
+    const state = current();
+    const d = data(state);
+    const p = d.pending;
+    if (!p || !p.coop || p.started) return X.ERR("none");
+    ctx.log.info(`ranked co-op: ${p.id} given up after a failed start: no MMR change`);
+    d.pending = null;
+    CO().phase("idle");
+    return saved({ ok: true });
+  });
   ctx.actions.register("partyLeave", (q) => saved(leaveParty(current(), q)));
   ctx.actions.register("recommend", (q) => saved(recommend(current(), q)));
   ctx.actions.register("scrimAnswer", (q) => saved(scrimAnswer(current(), q)));

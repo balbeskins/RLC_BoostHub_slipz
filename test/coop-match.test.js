@@ -1,0 +1,285 @@
+"use strict";
+
+// Ranked together (coop plugin): the messages between the hubs, the match start step by step against a fake game,
+// the friend's join, reading the scoreboard, and ranked's side of it. No game, no network, no process.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const P = require("../core/plugins/coop/party");
+const M = require("../core/plugins/coop/match");
+const makeCoop = require("../core/plugins/ranked/coop");
+
+test("party messages: only known types, fixed fields, bounded values", () => {
+  assert.equal(P.clean("party:dance", {}), null);
+  assert.equal(P.clean("party:invite", { mode: 1 }), null, "no 1v1 party");
+  assert.deepEqual(P.clean("party:invite", { mode: 3, host: "ikwy\u0000\n", career: "x".repeat(99), evil: 1 }), { mode: 3, host: "ikwy", career: "x".repeat(48) });
+  assert.deepEqual(P.clean("party:answer", { yes: "true" }), { yes: false }, "only a real true is a yes");
+  assert.deepEqual(P.clean("party:game", { state: "hacked", why: "x" }), { state: "off", why: "x" });
+  const st = P.clean("party:state", { mode: 2, phase: "searching", mates: [{ name: "a", game: "ready", you: 1 }, {}, {}, {}, {}] });
+  assert.equal(st.mates.length, 3);
+  assert.equal(st.mates[0].you, false);
+  assert.equal(st.phase, "searching");
+  const r = P.clean("match:result", { match: "rk1", mode: 2, won: true, score: [3, -5], mmr: { before: 900, after: 912, delta: 12, tier: 9, div: 2 }, lines: [{ name: "q", you: true, goals: 200 }] });
+  assert.deepEqual(r.score, [3, 0]);
+  assert.equal(r.mmr.delta, 12);
+  assert.equal(r.lines[0].goals, 99);
+  assert.equal(P.clean("match:join", { match: "rk1", mode: 5 }), null);
+});
+
+test("the friend's game from the plugin's status", () => {
+  assert.equal(P.gameState({ alive: true, where: "menu" }), "ready");
+  assert.equal(P.gameState({ alive: true, where: "freeplay" }), "ready");
+  assert.equal(P.gameState({ alive: true, where: "online" }), "busy");
+  assert.equal(P.gameState({ alive: false }), "off");
+  assert.equal(P.gameState(null, true), "starting");
+});
+
+/** a fake game for the host: the plugin's status follows the commands, a friend joins, RLBot brings the bots */
+function fakeHost(o = {}) {
+  const sent = [];
+  const told = [];
+  const stages = [];
+  let st = { alive: true, where: "menu", coop: null };
+  const joined = new Map();
+  const failed = new Map();
+  let clock = 0;
+  const io = {
+    prepare: async () => (o.prepare ? o.prepare() : { ok: true }),
+    spawnBots: async (cars) => {
+      if (o.bots === false) return { ok: false, why: "bots" };
+      st.coop.bots = cars.length;
+      return { ok: true };
+    },
+    bmSend: (b) => {
+      sent.push(b);
+      if (b.action === "host" && !o.noLobby) st.coop = { role: "host", match: b.match, phase: "listening", humans: 1, bots: 0, me: "ikwy-epic" };
+      if (b.action === "start" && st.coop) st.coop.phase = "playing";
+      return true;
+    },
+    status: () => st,
+    tell: (id, type, body) => {
+      told.push([id, type, body]);
+      if (type === "match:join") {
+        if (o.friendFails) failed.set(id, "join");
+        else if (!o.friendNever) {
+          joined.set(id, { name: "quin-steam" });
+          st.coop.humans = 2;
+        }
+      }
+    },
+    joined: () => joined,
+    failed: () => failed,
+    stage: (s) => stages.push(s),
+    cancelled: () => !!o.cancel && o.cancel(),
+    sleep: async (ms) => {
+      clock += ms;
+    },
+    now: () => clock,
+  };
+  return { io, sent, told, stages, set: (x) => (st = x) };
+}
+const MATCH = { id: "rk7", num: M.numOf("rk7"), mode: 2, friends: [{ id: "pair1", name: "quindub" }], cars: [{ name: "Zen", team: 1 }, { name: "Vatira", team: 1 }] };
+
+test("host start: game, lobby, the friend joins, bots, kickoff, in that order", async () => {
+  const f = fakeHost();
+  const r = await M.hostMatch(MATCH, f.io);
+  assert.equal(r.ok, true, r.why);
+  assert.deepEqual(f.stages, ["game", "lobby", "joining", "bots", "kickoff", "playing"]);
+  assert.deepEqual(r.names, { me: "ikwy-epic", friends: { pair1: "quin-steam" } });
+  assert.deepEqual(f.sent.map((b) => b.action), ["host", "start"]);
+  assert.equal(f.sent[0].teamSize, 2);
+  assert.equal(f.sent[0].humans, 2);
+  assert.equal(f.sent[1].how, "reset");
+  assert.equal(f.sent[1].seconds, 300);
+  assert.deepEqual(f.told[0].slice(0, 2), ["pair1", "match:join"]);
+});
+
+test("host start: a friend who cannot join, a lobby that never opens, a cancel: given up, the plugin told to stop", async () => {
+  let f = fakeHost({ friendFails: true });
+  let r = await M.hostMatch(MATCH, f.io);
+  assert.deepEqual([r.ok, r.why], [false, "friend: join"]);
+  assert.equal(f.sent.at(-1).action, "stop");
+
+  f = fakeHost({ friendNever: true });
+  r = await M.hostMatch(MATCH, f.io);
+  assert.deepEqual([r.ok, r.why], [false, "joining"], "waits its time, then gives up");
+
+  f = fakeHost({ noLobby: true });
+  r = await M.hostMatch(MATCH, f.io);
+  assert.deepEqual([r.ok, r.why], [false, "lobby"]);
+
+  f = fakeHost({ prepare: () => ({ ok: false, why: "normal" }) });
+  r = await M.hostMatch(MATCH, f.io);
+  assert.deepEqual([r.ok, r.why], [false, "normal"]);
+  assert.deepEqual(f.stages, ["game"]);
+
+  f = fakeHost({ bots: false });
+  r = await M.hostMatch(MATCH, f.io);
+  assert.deepEqual([r.ok, r.why], [false, "bots"]);
+
+  let n = 0;
+  f = fakeHost({ cancel: () => ++n > 3 });
+  r = await M.hostMatch(MATCH, f.io);
+  assert.equal(r.why, "cancelled");
+});
+
+test("host start: the plugin's own failure stops it with its why", async () => {
+  const f = fakeHost();
+  const send = f.io.bmSend;
+  f.io.bmSend = (b) => {
+    send(b);
+    if (b.action === "host") f.io.status().coop.phase = "failed";
+    if (b.action === "host") f.io.status().coop.why = "the match did not open";
+    return true;
+  };
+  const r = await M.hostMatch(MATCH, f.io);
+  assert.deepEqual([r.ok, r.why], [false, "game: the match did not open"]);
+});
+
+test("friend join: the port, the plugin's join, the name back", async () => {
+  let clock = 0;
+  const num = M.numOf("rk7");
+  const st = { alive: true, coop: null };
+  const sent = [];
+  const io = {
+    num,
+    openJoin: async () => true,
+    bmSend: (b) => {
+      sent.push(b);
+      if (b.action === "join") st.coop = { role: "join", match: b.match, phase: "joined", me: "quin-steam" };
+      return true;
+    },
+    status: () => st,
+    cancelled: () => false,
+    sleep: async (ms) => {
+      clock += ms;
+    },
+    now: () => clock,
+  };
+  assert.deepEqual(await M.joinMatch({ id: "rk7", mode: 2 }, io), { ok: true, name: "quin-steam" });
+  assert.equal(sent[0].port, 7777);
+  assert.deepEqual(await M.joinMatch({ id: "rk7", mode: 2 }, { ...io, openJoin: async () => false }), { ok: false, why: "port" });
+  st.coop = null;
+  const never = await M.joinMatch({ id: "rk7", mode: 2 }, { ...io, bmSend: (b) => (sent.push(b), true) });
+  assert.deepEqual(never, { ok: false, why: "join" });
+  assert.equal(sent.at(-1).action, "stop");
+});
+
+test("a match's number for the plugin: whole, stable, in range", () => {
+  assert.equal(M.numOf("rk12"), M.numOf("rk12"));
+  assert.notEqual(M.numOf("rk12"), M.numOf("rk13"));
+  for (const id of ["rk1", "rk999999", "x"]) {
+    const n = M.numOf(id);
+    assert.ok(Number.isInteger(n) && n >= 100000 && n < 2147483647, String(n));
+  }
+});
+
+test("reading the scoreboard: the host and the friend by their game names, the bots, the winner", () => {
+  const ev = {
+    blue: 3,
+    orange: 2,
+    overtime: true,
+    players: [
+      { name: "quin-steam", team: 0, bot: false, goals: 2, score: 500 },
+      { name: "ikwy-epic", team: 0, bot: false, goals: 1, score: 400 },
+      { name: "Zen", team: 1, bot: true, goals: 2, score: 450 },
+    ],
+  };
+  const r = M.readResult(ev, { me: "ikwy-epic", friends: { pair1: "quin-steam" } });
+  assert.equal(r.won, true);
+  assert.deepEqual(r.score, [3, 2]);
+  assert.equal(r.ot, true);
+  assert.equal(r.me.name, "ikwy-epic");
+  assert.equal(r.friends.pair1.name, "quin-steam");
+  assert.equal(r.bots.length, 1);
+  // a name renamed in the game: the humans on blue, in order, the host first
+  const r2 = M.readResult(ev, { me: "", friends: { pair1: "" } });
+  assert.equal(r2.me.name, "quin-steam");
+  assert.equal(r2.friends.pair1.name, "ikwy-epic");
+});
+
+// ------------------------------------------------------------------ ranked's side (ranked/coop.js)
+
+function rankedApi(over = {}) {
+  const R = require("../core/plugins/ranked/rating");
+  const W = require("../core/plugins/ranked/world");
+  const X = require("../core/plugins/ranked/texts");
+  const players = [
+    { id: 1, name: "ikwy", teamId: 10 },
+    { id: 2, name: "quindub", teamId: 10, rlcCoop: "pair1" },
+    { id: 3, name: "Zen", teamId: 20 },
+  ];
+  const d = { me: { party: { mates: [{ pid: 2 }] } }, pending: null };
+  const friend = { id: "pair1", playerId: 2, name: "quindub", online: true, inParty: true, game: "ready", why: "" };
+  const svc = { version: 2, friends: () => [friend], friendOfPlayer: (pid) => (pid === 2 ? friend : null), sendResult: () => {}, phase: () => {}, remove: () => true, invite: () => ({ ok: true, name: "quindub" }) };
+  const ctx = { services: { has: () => true, get: () => svc }, log: { info() {}, warn() {}, error() {} }, game: { get: () => null } };
+  const api = {
+    ctx,
+    R,
+    W,
+    X,
+    safe: (w, f, fb) => {
+      try {
+        return f();
+      } catch (e) {
+        return fb;
+      }
+    },
+    playerOf: (s, id) => s.players.find((p) => p.id === Number(id)) || null,
+    userOf: (s) => s.players[0],
+    data: () => d,
+    world: () => ({ pros: {}, top: null }),
+    partyIds: (dd) => (dd.me.party ? dd.me.party.mates.map((x) => x.pid) : []),
+    mateOf: (dd, pid) => (dd.me.party ? dd.me.party.mates.find((x) => x.pid === pid) || null : null),
+    startParty: () => {},
+    dropMate: () => {},
+    isPro: () => true,
+    ...over,
+  };
+  return { co: makeCoop(api), state: { players }, d, friend };
+}
+
+test("ranked: a co-op friend is never drawn by the AI, plays no sim, waits for their game", () => {
+  const { co, state, d, friend } = rankedApi();
+  assert.equal(co.isCoopId(state, 2), true);
+  assert.equal(co.isCoopId(state, 3), false);
+  assert.deepEqual(co.coopMates(state, d), [2]);
+  assert.deepEqual(co.skipKeys(state, d), [], "in the party: theirs to play");
+  assert.deepEqual(co.skipKeys(state, { me: { party: null } }), ["p2"], "not in the party: never drawn by the AI");
+  assert.equal(co.queueCheck(state, d, "sim"), "coopSim");
+  assert.equal(co.queueCheck(state, d, "rl"), null);
+  friend.game = "starting";
+  assert.equal(co.queueCheck(state, d, "rl"), "coopGame");
+  friend.online = false;
+  assert.equal(co.queueCheck(state, d, "rl"), "coopAway");
+  assert.equal(co.queueCheck(state, { me: { party: null } }, "sim"), null, "without a co-op friend: as always");
+});
+
+test("ranked: the plugin's scoreboard becomes ranked's result (lines in the match's order, the bots by their car names)", () => {
+  const { co, state } = rankedApi();
+  const p = {
+    id: "rk7",
+    mode: 2,
+    mates: [{ key: "p2", kind: "p", id: 2, name: "quindub" }],
+    opps: [
+      { key: "p3", kind: "p", id: 3, name: "Zen" },
+      { key: "r9", kind: "r", id: 9, name: "Joreuz" },
+    ],
+    coop: { friends: [2], bots: [{ key: "p3", id: 3, name: "Zen", team: 1 }, { key: "r9", id: 9, name: "Joreuz", team: 1 }] },
+  };
+  const ev = {
+    won: true,
+    score: [3, 1],
+    ot: false,
+    me: { name: "ikwy-epic", goals: 1, assists: 1, saves: 2, shots: 3, score: 380 },
+    friends: { pair1: { name: "quin", goals: 2, assists: 0, saves: 1, shots: 4, score: 520 } },
+    bots: [{ name: "Joreuz", team: 1, goals: 1, score: 300 }, { name: "Zen", team: 1, goals: 0, score: 200 }],
+  };
+  const r = co.resultOf(state, p, ev);
+  assert.equal(r.won, true);
+  assert.deepEqual(r.score, [3, 1]);
+  assert.equal(r.how, "rl");
+  assert.deepEqual(r.line, { goals: 1, assists: 1, saves: 2, shots: 3, mvp: false }, "the friend had the best score");
+  assert.deepEqual(r.lines.mine.map((l) => [l.id, l.name, l.goals]), [[1, "ikwy", 1], [2, "quindub", 2]]);
+  assert.deepEqual(r.lines.theirs.map((l) => [l.id, l.goals, l.score]), [[3, 0, 200], [9, 1, 300]]);
+});

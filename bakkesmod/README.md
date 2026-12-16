@@ -276,6 +276,7 @@ A preset has the core's shape:
 | `team-names` | `blue`, `orange` (names, at most 32 bytes), `match` | the team names on Rocket League's own scoreboard (Tab): put on both teams of the hub's offline match and put back whenever the game changes them; never online. The core (car-presets `board.js` `teamNames`) sends the two clubs for a club fixture and "Blue" / "Orange" for ranked and showmatches, as Rocket League does. Forgotten 5 minutes after the last offline match (`teamnames_game.cpp`) |
 | `training` | `on`, `lang`, `blockMs`, `baseActiveMs`, `baseTouches` (where the current block began in the plugin's totals), `today`, `cap` (the day's XP), `full` | the training line in free play (see [Training in free play](#training-in-free-play)); `on: false` hides it. Sent again by the core every 30 s while the plugin runs |
 | `training-toast` | `title`, `line` | "+30 XP" and a line under it, over the training line for 4.5 s |
+| `coop` | `action` (`host`, `join`, `start`, `stop`), `match` (a whole number); host: `teamSize` (1–3), `humans`, optional `map`, `tags` (more game tags), `timeout` (s); join: `port` (default 7777); start: `how` (`reset` default, `round`, `countdown`), `seconds` (default 300) | co-op (core plugin `coop`): see [Co-op](#co-op) |
 | `notices` | `position`: `top-left`, `top-center`, `top-right`, `middle-left`, `middle-right`, `bottom-left`, `bottom-center`, `bottom-right` (missing or unknown: `top-center`) | where the match notices show, at once (see [Notices in the match](#notices-in-the-match)); `status.json` says it as `notices` |
 
 ### Events (plugin → core)
@@ -294,6 +295,7 @@ the same name as `ev` too, an alias kept for the first spec.
 | `refused` | `cmd`, `why` | a command could not be done (`online`) |
 | `forfeit` | `match`, `team` (`blue`/`orange`), `score: [blue, orange]`, `elapsed` (game seconds) | a team gave up and the match has ended with that score. The core's `car-presets` plugin passes it on as `bm:forfeit` on the event bus |
 | `stream-score` | `my`, `their` (the user's team first), `ot`, `ended`, `start` (a new match) | the score of the hub's offline match while a stream overlay is on, on every change; never online. Passed on as `bm:stream-score` |
+| `coop-result` | `match`, `blue`, `orange`, `overtime`, `players: [{ name, team, bot, score, goals, assists, saves, shots }]` | the co-op match this game hosted has ended. Passed on as `bm:coop-result` |
 | `kickoff-released` | `match`, `how` (`input`, `timeout`; `failed` when the game could not be paused), `held` (seconds) | the held first kickoff goes on: its countdown runs. Passed on as `bm:kickoff-released` (`{ match, how }`) |
 
 ### Bots give up
@@ -398,6 +400,25 @@ with that PRI as the sender: the line shows in the game's chat feed like a real 
 do. Team-mates' calls ("I got it!", "Defending...", "Centering!") go on the team channel (`[TEAM]`); praise
 ("Nice shot!", "What a save!") and opponents' lines on the match channel. The channel values come from the game's
 own `EChatChannel` enum. Only in an offline match, never online. Where the chat feed sits is the game's own.
+
+## Co-op
+
+A friend plays in the user's ranked match (core plugin `coop`; the pure part is `coop.h`, the game side
+`coop_game.cpp`). The hub's own tunnel carries the game between the two PCs; the plugin only drives the game:
+
+- **Host** (`coop` `host`): once the game is in the menu or free play, it runs
+  `open Stadium_P?Playtest?game=TAGame.GameInfo_Soccar_TA?GameTags=PlayerCount<2×teamSize>?NumPublicConnections=…?Lan?Listen`
+  (no `BotsNone`: that tag makes bots stand still). When the new server is there, the game's own bots are switched off
+  (`bFillWithAI`, again on every tick) and the humans are kept together on blue (`ServerChangeTeam`). The bots come
+  from RLBot (`ContinueAndSpawn`). `start` gives everyone a fresh kickoff at 0:0 with the full clock
+  (`SetScoreAndTime`; `round`: scores reset, clock set, `StartNewRound`; `countdown`: only the countdown). At the
+  match end the `coop-result` event goes to the core, with every player's numbers since the start.
+- **Friend** (`coop` `join`): once in the menu or free play, `start 127.0.0.1:<port>/?Lan` (the tunnel's local port);
+  tried up to four times, 45 s each.
+- **status.json** says `coop: { role (host, join), match, phase, why, since, me (this game's player name) }`, the host
+  also `humans`, `bots`, `blue`, `orange`, `seconds`, `overtime`, `names` (the humans). Phases: host `wait`,
+  `opening`, `listening`, `playing`, `ended`; friend `wait`, `joining`, `joined`, `left`; both `failed` with a `why`.
+- Every step is one line in BakkesMod's console (`coop: …`).
 
 ## Training in free play
 

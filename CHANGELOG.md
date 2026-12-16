@@ -9,6 +9,15 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: ranked together with a real friend** *(built, not released; tests pass (two hubs over a local relay, the start step by step against a stand-in game, the plugin's self test); not played in Rocket League yet: needs a live test with two PCs)*
+- **Once**: Social panel (△) → Co-op → "Mitspieler einladen" gives a code; the friend enters it in their hub. The friend becomes a real player of your career, on your team, with their own ranked MMR (kept by you). From then on you see each other online. No server of ours: public Nostr relays carry only sealed data, the game runs directly from PC to PC.
+- **Party**: Ranked → Play → invite → **Co-op friends** are on top of the list (online dot, no daily invite count, no dice). Your friend gets a notice and joins with one click; their hub opens Rocket League the right way by itself (without anti-cheat, BakkesMod and our plugin on). Your party bar shows their game: starting, ready, offline. Matchmaking waits until their game is ready; with a friend there is no quick sim.
+- **The match**: your game opens a LAN lobby, your friend's game joins it through the hub's tunnel, your PC brings the bots (the same bots and cars as every ranked match, at their strength), then everyone gets a fresh kickoff at 0:0 with the full clock. The match screen shows the steps (Rocket League, lobby, friend joins, bots, kickoff); a start that hangs can be stopped, and after a failed start you can start again or give it up (nothing counts).
+- **The result** counts for both: your MMR and your friend's (as a party), and your friend's hub shows their part (win or loss, score, MMR before and after, their goals).
+- **BakkesMod plugin**: the `coop` command (host, join, start, stop), the `coop-result` event, `coop` in status.json ([bakkesmod/README.md](bakkesmod/README.md)). The lobby no longer has the tag that made bots stand still in the RL Duo test.
+- The friend is never moved by ranked's AI: no made-up games of their own, never a random mate or opponent, never asks you to play, never leaves after a game by a dice roll.
+- The plan: [docs/plans/coop.md](docs/plans/coop.md).
+
 **A clearer menu** *(built, not released; tests pass, the settings checked in the UI preview; the career menu not seen in the hub yet)*
 - **Garage** (new section, car icon), like Rocket League's Garage: **Car** (the car presets, before the 9th tab under Career) and **Title** (before under Team). The game's Locker goes there too.
 - **Settings leave the bar**: the avatar menu (and F10 / Start outside a career) opens them; their tabs are the same once you are in. L1/R1 and the quick list skip them.
