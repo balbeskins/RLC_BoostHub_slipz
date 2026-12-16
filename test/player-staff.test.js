@@ -324,3 +324,60 @@ test("player staff: switched off, nothing runs and nothing is paid", async () =>
   await assert.rejects(kernel.invoke("player-staff", "view"), /player-only/);
   kernel.stop();
 });
+
+test("player staff: someone let go stays on the list, hireable again after 7 days, at a worse opinion", async () => {
+  const game = fakeGame(playerCareer());
+  const kernel = boot(game);
+  advance(kernel, game, "2026-02-25");
+  game.run("state.wallet.balance = 100000");
+  let v = await inv(kernel, "view");
+  const c = v.market.physio[2];
+  assert.equal((await inv(kernel, "hire", { role: "physio", id: c.id })).ok, true);
+  assert.equal((await inv(kernel, "fire", { role: "physio" })).ok, true);
+
+  v = await inv(kernel, "view");
+  const back = v.market.physio[0];
+  assert.equal(back.id, c.id, "the one let go is first on the list");
+  assert.equal(back.former, true);
+  assert.equal(back.ready, false);
+  assert.equal(back.back, "2026-03-04");
+  assert.equal(v.market.physio.length, 3, "next to the two candidates left this month");
+  let r = await inv(kernel, "hire", { role: "physio", id: c.id });
+  assert.equal(r.ok, false);
+  assert.equal(r.error, "cooldown");
+  assert.equal(r.left, 7);
+
+  advance(kernel, game, "2026-03-04");
+  v = await inv(kernel, "view");
+  assert.equal(v.market.physio[0].ready, true);
+  r = await inv(kernel, "hire", { role: "physio", id: c.id });
+  assert.equal(r.ok, true);
+  v = await inv(kernel, "view");
+  assert.equal(v.staff.physio.name, c.name);
+  assert.equal(v.staff.physio.tier, c.tier);
+  assert.ok(v.staff.physio.opinion < 10, `remembers being let go (${v.staff.physio.opinion})`);
+  assert.ok(!v.market.physio.some((x) => x.former), "off the former list once back");
+  kernel.stop();
+});
+
+test("player staff: who quits comes back on the list after 21 days; the new month never repeats their name", async () => {
+  const game = fakeGame(playerCareer());
+  const kernel = boot(game);
+  advance(kernel, game, "2026-02-25");
+  let v = await inv(kernel, "view");
+  const c = v.market.coach[0];
+  await inv(kernel, "hire", { role: "coach", id: c.id });
+  game.run("state.wallet.balance = 0");
+  advance(kernel, game, "2026-03-04");
+  advance(kernel, game, "2026-03-11");
+  v = await inv(kernel, "view");
+  assert.equal(v.staff.coach, null, "left unpaid");
+  const back = v.market.coach.find((x) => x.former);
+  assert.ok(back && back.name === c.name);
+  assert.equal(back.why, "unpaid");
+  assert.equal(back.back, "2026-04-01");
+  advance(kernel, game, "2026-03-26"); // a new month of candidates
+  v = await inv(kernel, "view");
+  assert.equal(v.market.coach.filter((x) => x.name === c.name).length, 1, "once, as former staff");
+  kernel.stop();
+});

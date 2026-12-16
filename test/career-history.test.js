@@ -399,7 +399,7 @@ test("career-history ui: the list of clubs and the details of the one selected",
   try {
     const tab = ui.tabs[0];
     assert.equal(tab.id, "career-history.main");
-    assert.equal(tab.section, "career");
+    assert.equal(tab.section, "stats", "the career path sits in Stats, next to the overview");
     assert.equal(tab.visible(), true);
     const el = await ui.page(tab);
     assert.deepEqual(asked, ["summary"]);

@@ -9,9 +9,9 @@
 const BY_ID = {
   "rivals.main": "rivals",
   "titles.pick": "titles",
+  "career-history.main": "career",
   "archives.main": "archive",
   "records.main": "archive",
-  "career-history.main": "career",
   "awards.history": "awards",
   "stats.me": "stats",
   "club-business.main": "money",
@@ -24,6 +24,7 @@ const BY_SECTION = {
   ranked: "ranked",
   competitions: "competitions",
   team: "team",
+  garage: "titles",
   stats: "stats",
   settings: "settings",
 };

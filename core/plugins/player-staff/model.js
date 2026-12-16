@@ -31,6 +31,10 @@ const WAGE = { share: [0.08, 0.17, 0.32], min: [150, 300, 600] };
 const WAGE_SCALE = { low: 0.6, normal: 1, high: 1.5 };
 const MARKET_SIZE = 3;
 const MARKET_DAYS = 28;
+/** days before someone who left can be hired again: let go by the user, or left on their own */
+const REHIRE_DAYS = { fired: 7, unpaid: 21, mood: 21 };
+/** how many former staff stay on the lists */
+const FORMER_MAX = 12;
 const PAY_DAYS = 7;
 const QUIT_AT = -45; // his opinion of the user at which he leaves
 const UNPAID_QUIT = 2; // missed paydays in a row
@@ -261,6 +265,8 @@ module.exports = {
   WAGE_SCALE,
   MARKET_SIZE,
   MARKET_DAYS,
+  REHIRE_DAYS,
+  FORMER_MAX,
   PAY_DAYS,
   QUIT_AT,
   UNPAID_QUIT,

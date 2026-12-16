@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Personal staff (game window): Career → Staff.
+ * Personal staff (game window): Team → Staff (where the manager's club staff is too).
  *  - Home: open decisions (the personal coach against the club coach), what the staff costs a week, one card per role
  *    (who, tier, manner, what they think of you, what they do), the social media manager from the Social Hub, and the
  *    latest messages.
@@ -148,8 +148,8 @@ module.exports = function activate(ctx) {
 
   ctx.ui.addTab({
     id: TAB,
-    section: "career",
-    order: 9,
+    section: "team",
+    order: 30,
     title: L("Staff", "Staff"),
     subtitle: L("Deine eigenen Leute: Coach, Mentalcoach, Physio, Analyst", "Your own people: coach, mental coach, physio, analyst"),
     visible: () => !!snap(),
@@ -336,10 +336,13 @@ module.exports = function activate(ctx) {
     const list = (data.market[role] || []).map((c) =>
       kit.row({
         title: `${c.name} · ${tierChip(c)}`,
-        text: `${t(MANNER[c.manner] || c.manner)} · ${money(c.wage)} ${t(L("pro Woche", "a week"))} · ${t(L("Einstand", "signing"))} ${money(c.wage)}`,
+        text: c.former
+          ? `${t(L("War schon bei dir", "Worked for you before"))} · ${money(c.wage)} ${t(L("pro Woche", "a week"))}${c.ready ? "" : ` · ${t(L("wieder ab {date}", "again from {date}"), { date: c.back })}`}`
+          : `${t(MANNER[c.manner] || c.manner)} · ${money(c.wage)} ${t(L("pro Woche", "a week"))} · ${t(L("Einstand", "signing"))} ${money(c.wage)}`,
         key: `ps/hire/${c.id}`,
-        right: kit.chip(TIER[c.tier] || "", c.tier === 3 ? "gold" : ""),
-        onClick: async () => {
+        disabled: !!c.former && !c.ready,
+        right: c.former && !c.ready ? kit.chip(t(L("{n} Tg.", "{n} d"), { n: c.left }), "") : kit.chip(TIER[c.tier] || "", c.tier === 3 ? "gold" : ""),
+        onClick: c.former && !c.ready ? undefined : async () => {
           const ok = await kit.confirm({
             title: t(L("{name} einstellen?", "Hire {name}?"), { name: c.name }),
             text: p

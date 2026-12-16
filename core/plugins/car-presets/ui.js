@@ -292,9 +292,9 @@ module.exports = function activate(ctx) {
   ctx.ui.addStyle(PAGE_CSS);
   ctx.ui.addTab({
     id: TAB,
-    section: "career",
-    title: L("Auto-Presets", "Car presets"),
-    order: 60,
+    section: "garage",
+    title: L("Auto", "Car"),
+    order: 10,
     visible: careerShown,
     render(el) {
       st.view = "cats";
@@ -1751,7 +1751,7 @@ module.exports = function activate(ctx) {
         })
         .catch(() => {
           el.textContent = "";
-          el.append(h("button", { class: "rlc-btn small", "data-focus-key": "home/car", onclick: () => ctx.ui.select(TAB) }, t(L("Auto-Presets öffnen", "Open car presets"))));
+          el.append(h("button", { class: "rlc-btn small", "data-focus-key": "home/car", onclick: () => ctx.ui.select(TAB) }, t(L("In die Garage", "To the Garage"))));
         });
     },
   });

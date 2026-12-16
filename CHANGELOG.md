@@ -9,6 +9,15 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**A clearer menu** *(built, not released; tests pass, the settings checked in the UI preview; the career menu not seen in the hub yet)*
+- **Garage** (new section, car icon), like Rocket League's Garage: **Car** (the car presets, before the 9th tab under Career) and **Title** (before under Team). The game's Locker goes there too.
+- **Settings leave the bar**: the avatar menu (and F10 / Start outside a career) opens them; their tabs are the same once you are in. L1/R1 and the quick list skip them.
+- **Staff moves to Team** (player careers), where the manager's club staff already is. Career keeps Objectives, Condition, Rivals, Socials and Agency.
+- **One "My career"**: the history (clubs, titles, RLCS ranking) is now **Stats → Career path**, next to the overview.
+- **△ Social → Messages** lists your own staff first; a click opens their page.
+- **Staff who leave are not gone** (player-staff 0.2.0): they stay on the candidates of their role, greyed with the day they are back (let go: 7 days, left on their own: 21 days), then hireable at their old tier and wage. Letting someone go costs opinion, so taking them back starts lower. New candidates never repeat their name.
+- The plan: [docs/plans/menu-overhaul.md](docs/plans/menu-overhaul.md).
+
 **Ranked: leaderboards redrawn, season end clearer** *(released in v0.2.0-beta.32; tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
 - **Ranglisten** redrawn after the user's design (ranked 0.5.10): Competitive · Leaderboards head with a 1v1 / 2v2 / 3v3 switch, region pills (World, EU, NA, SAM, MENA, OCE, APAC, SSA) and a filter menu (all, free agents, pros, unknown, paste real players); a **Your position** banner (emblem, place, rank, MMR); the table with rank emblems, a crown for #1 and silver/bronze marks for 2 and 3, a verified mark for real players, "unknown" for made-up ones, org, region and trend. The page does not scroll; the table scrolls inside its card.
 - **Play**: the season moved into the right card with a big countdown (days left, end date, how much of the season is over) above the streak bonus and the season reward; the left card shows the chosen mode's stats; **History** is a clearly visible button.

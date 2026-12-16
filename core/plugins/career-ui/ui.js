@@ -3,7 +3,7 @@
 /**
  * Career UI: puts the game's career screens into the core frame.
  *
- *  - sections Home · Career · Team · Competitions · Stats · Settings,
+ *  - sections Home · Career · Team · Garage · Competitions · Stats (Settings sits behind the avatar),
  *    filled with the game's own tabs (found on screen, so new or modded tabs show up by themselves)
  *  - the player badge, date, money and avatar menu in the header
  *  - a new home screen made from what the game's home screen shows
@@ -88,6 +88,8 @@ module.exports = function activate(ctx) {
     { id: "home", title: L("Home", "Home"), icon: "home", order: 0 },
     { id: "career", title: L("Karriere", "Career"), icon: "trophy", order: 10 },
     { id: "team", title: L("Team", "Team"), icon: "users", order: 20 },
+    // like Rocket League's Garage: your car and your player identity (title)
+    { id: "garage", title: L("Garage", "Garage"), icon: "car", order: 25 },
     { id: "competitions", title: L("Wettbewerbe", "Competitions"), icon: "bracket", order: 30 },
     { id: "stats", title: L("Statistiken", "Stats"), icon: "chart", order: 40 },
   ];
@@ -102,6 +104,7 @@ module.exports = function activate(ctx) {
     season: "competitions", events: "competitions", calendar: "competitions", table: "competitions",
     standings: "competitions", bracket: "competitions", schedule: "competitions",
     stats: "stats", records: "stats", history: "stats", archives: "stats",
+    locker: "garage", garage: "garage",
     setup: "settings",
   };
   const TITLE_OF = { setup: L("Spiel", "Game"), season: L("Saison", "Season") };

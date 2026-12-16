@@ -35,8 +35,9 @@ The section shows when at least one of its tabs is visible. L1/R1 reach it, L2/R
 ctx.ui.addTab({ id: "my-plugin.history", section: "stats", order: 50, title: { de: "Verlauf", en: "History" }, render(el) { /* ... */ } });
 ```
 
-Core sections with a career loaded: `home`, `career`, `team`, `competitions`, `stats` (drawn by the built-in
-career-ui plugin), always: `settings`. Pick an `order` that puts your tab after the built-in ones.
+Core sections with a career loaded: `home`, `career`, `team`, `garage` (the car and the title, like Rocket
+League's Garage), `competitions`, `stats` (drawn by the built-in career-ui plugin), always: `settings` (not in the
+bar: the avatar menu opens it). A section of your own can stay out of the bar with `nav: false`. Pick an `order` that puts your tab after the built-in ones.
 
 ## A list with a page per item
 

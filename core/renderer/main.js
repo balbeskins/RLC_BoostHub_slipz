@@ -182,7 +182,8 @@ function start(boot, globals, plugins) {
   RLC.ui.addGameTexts = (map) => RLC.hubTexts.add(map);
 
   // ---- core screens ---------------------------------------------------------------------------
-  shell.addSection({ id: "settings", title: { de: "Einstellungen", en: "Settings" }, icon: "gear", order: 90 });
+  // not in the bar: the avatar menu (and F10 / Start outside a career) opens it; its tabs show once you are in
+  shell.addSection({ id: "settings", title: { de: "Einstellungen", en: "Settings" }, icon: "gear", order: 90, nav: false });
   registerSettingsPage(RLC);
   registerPluginsPage(RLC);
   registerSystemPage(RLC);

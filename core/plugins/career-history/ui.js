@@ -23,8 +23,8 @@ module.exports = function activate(ctx) {
 
   ctx.ui.addTab({
     id: "career-history.main",
-    section: "career",
-    title: { de: "Meine Karriere", en: "My career" },
+    section: "stats",
+    title: { de: "Laufbahn", en: "Career path" },
     subtitle: { de: "Deine Clubs, wie es jeweils endete, deine Titel und das RLCS-Ranking Saison für Saison.", en: "Your clubs, how each one ended, your titles and the RLCS ranking season by season." },
     order: 5,
     visible: () => !!career(),

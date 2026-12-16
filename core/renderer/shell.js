@@ -495,6 +495,12 @@ class Shell {
       .sort(byOrder);
   }
 
+  /** the sections in the bar (and for L1/R1 and the quick list): a section with `nav: false` (Settings) is reached
+   *  another way, through the avatar menu, and shows its tabs only once one of them is open */
+  navSections() {
+    return this.visibleSections().filter((s) => s.nav !== false);
+  }
+
   tabsOf(sectionId) {
     const all = [...this.tabs.values()].filter((t) => t.section === sectionId && safe(() => (t.visible ? t.visible() : true), false));
     const gone = new Set(all.flatMap((t) => replacedIds(t)));
@@ -561,7 +567,7 @@ class Shell {
 
   /** L1/R1 */
   cycleSection(step) {
-    const list = this.visibleSections();
+    const list = this.navSections();
     if (!list.length) return;
     const cur = this.activeTab();
     const i = cur ? list.findIndex((s) => s.id === cur.section) : -1;
@@ -680,7 +686,7 @@ class Shell {
     this.tabsRow.classList.toggle("hidden", tabs.length < 2);
     this.pageEl.classList.toggle("no-tabs", tabs.length < 2);
     keepFocus(this.chromeEl, () => this.drawChrome(active, tabs));
-    const many = this.visibleSections().length > 1;
+    const many = this.navSections().length > 1;
     this.navPrev.classList.toggle("hidden", !many);
     this.navNext.classList.toggle("hidden", !many);
     const glyph = (el, action, i) => {
@@ -692,7 +698,7 @@ class Shell {
     glyph(this.tabPrev, "tabs", 0);
     glyph(this.tabNext, "tabs", 1);
     // the held buttons: L2 when there are sections to jump to, △ when a plugin gave the side panel tabs
-    const navOn = this.chrome && this.visibleSections().length > 0;
+    const navOn = this.chrome && this.navSections().length > 0;
     const sideOn = this.sideAvailable;
     this.holdNav.draw(this.mode, navOn, { key: keys(this.mode, "tabs")[0], label: this.t("hold.nav"), cap: this.t("hold.hold"), tip: this.t("hold.navTip"), icon: "menu" });
     this.holdSocial.draw(this.mode, sideOn, {
@@ -767,7 +773,7 @@ class Shell {
 
     clear(this.nav);
     // icons only; the section you are in also shows its name (the others name themselves in a tip on hover/focus)
-    for (const s of this.visibleSections()) {
+    for (const s of this.navSections()) {
       const title = t(s.title);
       this.nav.append(
         h(
@@ -1021,7 +1027,7 @@ class Shell {
 
   /** true when it opened (only with sections to go to, i.e. in a career) */
   openQuick() {
-    const sections = this.visibleSections();
+    const sections = this.navSections();
     if (!sections.length || !this.chrome) return false;
     this.dropdown.classList.add("hidden");
     this.closeSide();

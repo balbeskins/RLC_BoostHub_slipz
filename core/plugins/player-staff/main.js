@@ -28,6 +28,7 @@ module.exports = function activate(ctx) {
     defaults: () => ({
       staff: {}, // role -> { id, role, name, tier, manner, wage, since, paid, unpaid }
       market: { date: null, list: {} }, // role -> candidates
+      former: [], // who left: { id, role, name, tier, manner, wage, left, why, back }; on the list again, hireable from `back`
       feed: [], // { id, date, staffId, role, name, key, vars, read }
       talks: {}, // staffId -> { talk: date }
       focus: {}, // staffId -> the date his focus after a hard word ends
@@ -118,7 +119,7 @@ module.exports = function activate(ctx) {
   function refreshMarket(state, d, force) {
     if (!force && d.market.date && M.daysBetween(d.market.date, state.currentDate) < M.MARKET_DAYS) return;
     const u = userOf(state);
-    const taken = team(state).map((p) => p.name);
+    const taken = team(state).map((p) => p.name).concat(former(d).map((p) => p.name));
     d.market = { date: state.currentDate, list: {} };
     for (const role of M.ROLES) {
       d.market.list[role] = M.market(role, `${state.currentDate}:${u ? u.id : 0}`, u ? u.wage : 0, wageScale(), taken);
@@ -178,9 +179,19 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ one day
 
+  /** former staff, oldest save without the list included */
+  const former = (d) => (Array.isArray(d.former) ? d.former : (d.former = []));
+
   function leave(state, d, p, why) {
     const u = userOf(state);
     delete d.staff[p.role];
+    // not gone: back on the candidates of the role, hireable again after a few days
+    const back = M.addDays(state.currentDate, M.REHIRE_DAYS[why] || M.REHIRE_DAYS.fired);
+    d.former = former(d).filter((x) => x.id !== p.id);
+    d.former.unshift({ id: p.id, role: p.role, name: p.name, tier: p.tier, manner: p.manner, wage: p.wage, left: state.currentDate, why, back });
+    d.former = d.former.slice(0, M.FORMER_MAX);
+    // being let go hurts: taking them back later starts from a worse opinion
+    if (why === "fired" && u) ctx.career.relate(staffKey(p), u.id, -25, "player-staff: let go");
     delete d.focus[p.id];
     d.pending = d.pending.filter((x) => x.staffId !== p.id);
     const l = lang();
@@ -360,7 +371,15 @@ module.exports = function activate(ctx) {
       wage: u ? Number(u.wage) || 0 : 0,
       weekly: team(state).reduce((a, p) => a + p.wage, 0),
       staff,
-      market: d.market.list,
+      market: Object.fromEntries(
+        M.ROLES.map((r) => [
+          r,
+          former(d)
+            .filter((x) => x.role === r)
+            .map((x) => ({ ...x, former: true, ready: x.back <= state.currentDate, left: M.daysBetween(state.currentDate, x.back) }))
+            .concat(d.market.list[r] || []),
+        ])
+      ),
       marketDate: d.market.date,
       marketNext: d.market.date ? M.addDays(d.market.date, M.MARKET_DAYS) : null,
       feed: d.feed.map((x) => ({ ...x, text: X.line(x.key, l, { ...x.vars, role: roleName(x.role) }) })),
@@ -391,15 +410,19 @@ module.exports = function activate(ctx) {
     const d = store.get(state);
     const u = userOf(state);
     const role = q && q.role;
-    const cand = ((d.market.list || {})[role] || []).find((c) => c && c.id === (q && q.id));
+    const id = q && q.id;
+    const back = former(d).find((c) => c && c.role === role && c.id === id);
+    const cand = back || ((d.market.list || {})[role] || []).find((c) => c && c.id === id);
     if (!cand || !u) return { ok: false, error: "gone" };
+    if (back && back.back > state.currentDate) return { ok: false, error: "cooldown", left: M.daysBetween(state.currentDate, back.back) };
     const old = d.staff[role];
     const cost = M.signFee(cand) + (old ? M.severance(old) : 0);
     if (!ctx.career.money(-cost, `Staff: ${cand.name} signs`, state)) return { ok: false, error: "money", cost };
     if (old) leave(state, d, old, "fired");
-    const p = { ...cand, since: state.currentDate, paid: state.currentDate, unpaid: 0 };
+    const p = { id: cand.id, role, name: cand.name, tier: cand.tier, manner: cand.manner, wage: cand.wage, since: state.currentDate, paid: state.currentDate, unpaid: 0 };
     d.staff[role] = p;
     d.market.list[role] = (d.market.list[role] || []).filter((c) => c.id !== cand.id);
+    d.former = former(d).filter((c) => c.id !== cand.id);
     ctx.career.relate(staffKey(p), u.id, 10, "player-staff: hired");
     say(state, p, "hired", varsFor(state, p));
     ctx.career.remember({ type: "player-staff.hired", text: `${u.name} hired ${p.name} as ${p.role}`, players: [u.id], data: { role, tier: p.tier, wage: p.wage } });
@@ -489,7 +512,13 @@ module.exports = function activate(ctx) {
   ctx.ui.snapshot((state) => {
     if (!on(state)) return null;
     const d = store.get(state);
-    return { unread: d.feed.filter((x) => !x.read).length, pending: d.pending.length, count: team(state).length };
+    return {
+      unread: d.feed.filter((x) => !x.read).length,
+      pending: d.pending.length,
+      count: team(state).length,
+      // who works for the user (the △ panel lists them under Messages)
+      people: team(state).map((p) => ({ role: p.role, name: p.name, unread: d.feed.filter((x) => !x.read && x.role === p.role).length })),
+    };
   });
 
   // other features: does the user's own staff cover this (the wellbeing plugin's bookings)

@@ -427,11 +427,28 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ Messages
 
-  /** coach and agent (the game's chat), the creators' DMs (the game's Y) */
+  /** your own staff (plugin player-staff), coach and agent (the game's chat), the creators' DMs (the game's Y) */
+  const OWN_ROLE = { coach: ["Persönlicher Coach", "Personal coach"], mental: ["Mentalcoach", "Mental coach"], physio: ["Physio", "Physio"], analyst: ["Analyst", "Analyst"] };
   function staffRows() {
     const s = S();
     const cc = s.careerChat;
     const out = [];
+    // the people you pay first: a click opens their page (Team → Staff), where you talk to them
+    const own = plugin("player-staff");
+    for (const p of (own && Array.isArray(own.people) ? own.people : [])) {
+      const r = OWN_ROLE[p.role] || [p.role, p.role];
+      out.push({
+        key: "own-" + p.role,
+        name: p.name,
+        role: t(r[0], r[1]),
+        unread: Number(p.unread) || 0,
+        last: t("Dein Staff: Gespräch öffnen", "Your staff: open the talk"),
+        run: () => {
+          leave();
+          ctx.ui.select("player-staff.staff");
+        },
+      });
+    }
     if (cc && cc.manager && cc.manager.name) {
       const m = cc.manager;
       const msgs = Array.isArray(m.messages) ? m.messages.filter((x) => x && x.from !== "note") : [];

@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Titles (game window): the page Team → Titles.
+ * Titles (game window): the page Garage → Title.
  * Left your club's players (you first), right a preview of the name plate and the titles to choose from.
  * Selecting a player shows his titles at once; moving over a title previews it, ✕ / click keeps it.
  */
@@ -21,10 +21,10 @@ module.exports = function activate(ctx) {
 
   ctx.ui.addTab({
     id: "titles.pick",
-    section: "team",
-    title: L("Titel", "Titles"),
+    section: "garage",
+    title: L("Titel", "Title"),
     subtitle: L("Welcher Titel in Rocket League über dem Auto steht. Gilt ab dem nächsten Match.", "Which title shows above the car in Rocket League. Applies from the next match."),
-    order: 90,
+    order: 20,
     visible: () => inCareer() && ctx.settings.get("pick") !== false,
     render: (el) => renderPage(el),
   });

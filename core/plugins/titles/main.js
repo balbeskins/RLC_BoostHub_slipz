@@ -3,7 +3,7 @@
 /**
  * Titles (main process): the titles players show above their car in Rocket League.
  *
- *  - pick    your club's players and your own player show the title you chose (Team → Titles)
+ *  - pick    your club's players and your own player show the title you chose (Garage → Title)
  *  - duels   winners of the game's own 1v1/2v2 events get 1v1/2v2 World / Regional Champion titles
  *  - multi   "Nx RLCS World Champion" for players with several 3v3 world titles
  *
