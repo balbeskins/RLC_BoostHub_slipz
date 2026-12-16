@@ -1,7 +1,7 @@
 {
   "id": "titles",
   "name": "Titel",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": {
     "de": "Titel über dem Auto in Rocket League: selbst wählen, jeder echte Rocket-League-Titel, eigene Titel mit Text und Farbe, 1v1- und 2v2-Titel für die Sieger, \"Nx RLCS World Champion\" für mehrfache Weltmeister.",
     "en": "Titles above your car in Rocket League: pick your own, every real Rocket League title, your own titles with text and colour, 1v1 and 2v2 titles for the winners, \"Nx RLCS World Champion\" for multiple world champions."
@@ -85,37 +85,37 @@
         "en": "Tracker titles"
       },
       "description": {
-        "de": "Titel, die mitzählen, wie die Tracker in Rocket League: GOALS, SAVES, SHOTS ON TARGET, MVPS, WINS, RANKED WINS, TIME PLAYED. Freigeschaltet ab einer Stufe, je höher, desto heller; die Zahl ist vor jedem Match aktuell.",
-        "en": "Titles that count, like Rocket League's trackers: GOALS, SAVES, SHOTS ON TARGET, MVPS, WINS, RANKED WINS, TIME PLAYED. Unlocked from a step, brighter with each step; the number is current before every match."
+        "de": "Titel, die mitzählen, wie die Tracker in Rocket League: TORE, VORLAGEN, PARADEN, SCHÜSSE AUFS TOR, MVPS, SIEGE, SPIELE, RANKED-SIEGE. Sofort wählbar; die Zahl ist vor jedem Match aktuell (Karriere- und Ranked-Spiele).",
+        "en": "Titles that count, like Rocket League's trackers: GOALS, ASSISTS, SAVES, SHOTS ON TARGET, MVPS, WINS, MATCHES, RANKED WINS. Pickable from the start; the number is current before every match (career and ranked games)."
       },
       "section": "New titles"
     },
     {
       "key": "all",
       "type": "boolean",
-      "default": false,
+      "default": true,
       "section": "Your choice",
       "label": {
         "de": "Alle Rocket-League-Titel",
         "en": "Every Rocket League title"
       },
       "description": {
-        "de": "Unter Garage → Titel → «Alle Titel» kannst du jeden der 1'542 Titel von Rocket League wählen, auch nicht verdiente. Aus (Standard): nur Titel, die der Spieler verdient hat, wie im echten Rocket League.",
-        "en": "Under Garage → Title → \"All titles\" you can pick any of Rocket League's 1,542 titles, earned or not. Off (default): only titles the player earned, as in real Rocket League."
+        "de": "Unter Garage → Titel → «Alle Titel» kannst du jeden der 1'542 Titel von Rocket League wählen, nicht nur verdiente. Aus: nur Titel, die der Spieler verdient hat.",
+        "en": "Under Garage → Title → \"All titles\" you can pick any of Rocket League's 1,542 titles, not just earned ones. Off: only titles the player earned."
       }
     },
     {
       "key": "custom",
       "type": "boolean",
-      "default": false,
+      "default": true,
       "section": "Your choice",
       "label": {
         "de": "Eigene Titel",
         "en": "Your own titles"
       },
       "description": {
-        "de": "Unter Garage → Titel → «Eigene» schreibst du eigene Titel (bis 32 Zeichen) in einer der Farben von Rocket League. Aus (Standard): nur verdiente Titel.",
-        "en": "Under Garage → Title → \"Own\" you write your own titles (up to 32 characters) in one of Rocket League's title colours. Off (default): earned titles only."
+        "de": "Unter Garage → Titel → «Eigene» schreibst du eigene Titel (bis 32 Zeichen) und gibst ihnen eine der Farben, die Titel in Rocket League haben.",
+        "en": "Under Garage → Title → \"Own\" you write your own titles (up to 32 characters) in one of the colours titles have in Rocket League."
       }
     },
     {

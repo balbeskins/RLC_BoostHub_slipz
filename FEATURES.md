@@ -82,8 +82,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Title selection.** For each player of your club (and for yourself), choose which title is shown above the car, with a preview. "Automatic" leaves the choice to the game.
 - ✅ **1v1 & 2v2 titles.** Winners of the 1v1/2v2 events get real RL titles (Regional and World Champion), retroactively too.
 - ✅ **Multiple world champions.** "2x RLCS World Champion", "3x …" for players with several Worlds titles.
-- 🛠️ **Titles you earn.** Ranked season rewards (S{n} Champion, Grand Champion, Supersonic Legend, top 100, #1), tracker titles that keep counting (GOALS, SAVES, SHOTS ON TARGET, MVPS, WINS, RANKED WINS, TIME PLAYED) and wins of your own tournaments and the EWC. Ranked → Play shows what this season gives. Pros earn them too.
-- ✅ **Every Rocket League title** (off by default: only earned titles, as in Rocket League). All 1,542 titles of the game to choose from, with a search, groups and their real colours.
+- 🛠️ **Titles you earn.** Ranked season rewards (S{n} Champion, Grand Champion, Supersonic Legend, top 100, #1), tracker titles like Rocket League's that count over the car (TORE / GOALS: 1'234, MVPS, SAVES, SHOTS ON TARGET, WINS, MATCHES, RANKED WINS) and wins of your own tournaments and the EWC. Ranked → Play shows what this season gives. Pros earn them too.
+- ✅ **Every Rocket League title** (can be switched off for earned titles only). All 1,542 titles of the game to choose from, with a search, groups and their real colours.
 - ✅ **Your own titles.** Your text in one of Rocket League's 27 title colours (gold, purple, pink, ice blue …), for every player of your club.
 - 📋 **Earned custom titles** for records, awards, achievements, ranked ranks and rivalries, e.g. "Nemesis Slayer".
 

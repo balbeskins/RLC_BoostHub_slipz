@@ -343,7 +343,7 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   const view = await kernel.invoke("titles", "view");
   assert.equal(view.ok, true);
   const mine = view.players.find((p) => p.id === mate.id);
-  const other = mine.choices.find((c) => c.key !== mine.auto.key);
+  const other = mine.choices.find((c) => c.key !== mine.auto.key && c.kind !== "earned");
   if (other) {
     const res = await kernel.invoke("titles", "pick", { playerId: mate.id, key: other.key });
     assert.equal(res.ok, true);
@@ -374,7 +374,10 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   assert.equal(earnedRow.color, "FF2800", "Rocket League's Grand Champion red");
   assert.equal((await kernel.invoke("titles", "pick", { playerId: mate.id, key: earnedRow.key })).ok, true);
   assert.equal(engine.matchTitleLines({ ...st, locker: null }, [mate.id])[0], `${T.keyOf(mate.name)}\tSeason15GrandChampion\tS2 GRAND CHAMPION`);
-  assert.equal((await kernel.invoke("titles", "pick", { playerId: mate.id, key: "rl:RLCS_2026_World_Champion" })).ok, false, "every RL title is off by default");
+  // a tracker: there from the start, its number the player's own (the career's numbers)
+  const tr = v2.players.find((p) => p.id === mate.id).choices.find((c) => c.key === "earn:tr:goals");
+  assert.ok(tr, "the goals tracker can be picked");
+  assert.match(tr.display, /^(GOALS|TORE): /);
   assert.equal(svc.seasonPreview(2, 6, {}).length, 5);
   kernel.settings.set("titles", "earned", false);
   assert.deepEqual(svc.seasonPreview(2, 6, {}), []);

@@ -71,57 +71,36 @@ function seasonPreview(season, level, positions) {
 }
 
 /**
- * Trackers: the player's career numbers (player.career: games, goals, assists, saves, shots, mvps, wins) and
- * ranked wins. Each has steps; the first one unlocks it, each further one a brighter look.
+ * Trackers, as Rocket League has them ("MVPs: 1,234"): a title that shows a count of the player's own and keeps
+ * counting. Every tracker can be picked from the start; its number is read again before every match. The count:
+ * the career's matches (player.career) and, for the user, ranked matches (ranked keeps them).
+ * The words follow the hub's language, as Rocket League's own trackers follow the game's.
  */
 const TRACKERS = [
-  { id: "goals", label: "GOALS", steps: [100, 500, 1000, 2500, 5000], of: (s) => s.goals },
-  { id: "assists", label: "ASSISTS", steps: [100, 500, 1000, 2500, 5000], of: (s) => s.assists },
-  { id: "saves", label: "SAVES", steps: [100, 500, 1000, 2500, 5000], of: (s) => s.saves },
-  { id: "shots", label: "SHOTS ON TARGET", steps: [250, 1000, 2500, 5000, 10000], of: (s) => s.shots },
-  { id: "mvps", label: "MVPS", steps: [25, 100, 250, 500, 1000], of: (s) => s.mvps },
-  { id: "wins", label: "WINS", steps: [50, 250, 500, 1000, 2500], of: (s) => s.wins },
-  { id: "ranked", label: "RANKED WINS", steps: [25, 100, 250, 500, 1000], of: (s) => s.rankedWins },
-  // the career keeps no minutes: a match is five minutes of play (the clock of every match, without overtime)
-  { id: "time", label: "TIME PLAYED", unit: "H", steps: [10, 50, 100, 250, 500], of: (s) => (Number(s.games) || 0) * 5 / 60 },
+  { id: "goals", de: "TORE", en: "GOALS", of: (s) => s.goals },
+  { id: "assists", de: "VORLAGEN", en: "ASSISTS", of: (s) => s.assists },
+  { id: "saves", de: "PARADEN", en: "SAVES", of: (s) => s.saves },
+  { id: "shots", de: "SCHÜSSE AUFS TOR", en: "SHOTS ON TARGET", of: (s) => s.shots },
+  { id: "mvps", de: "MVPS", en: "MVPS", of: (s) => s.mvps },
+  { id: "wins", de: "SIEGE", en: "WINS", of: (s) => s.wins },
+  { id: "matches", de: "SPIELE", en: "MATCHES", of: (s) => s.games },
+  { id: "ranked", de: "RANKED-SIEGE", en: "RANKED WINS", of: (s) => s.rankedWins },
 ];
-const TRACK_LOOKS = ["tracker", "lime", "ice", "gold", "pink"];
 
-const num = (n) => Math.floor(Number(n) || 0).toLocaleString("en-US");
+const num = (n, lang) => Math.floor(Number(n) || 0).toLocaleString(lang === "de" ? "de-CH" : "en-US");
 
-/** the player's tracker titles: [{ code, text, look, rank, step, next, value, src }] (only the unlocked ones) */
-function trackerTitles(stats) {
+/** every tracker title of a player: [{ code, text, look, rank, live, src }] */
+function trackerTitles(stats, lang) {
   const s = stats || {};
-  const out = [];
-  for (const t of TRACKERS) {
-    const v = Number(t.of(s)) || 0;
-    let step = -1;
-    for (let i = 0; i < t.steps.length; i++) if (v >= t.steps[i]) step = i;
-    if (step < 0) continue;
-    out.push({
-      code: `tr:${t.id}`,
-      text: `${t.label}: ${num(v)}${t.unit ? " " + t.unit : ""}`,
-      look: TRACK_LOOKS[step],
-      rank: 5 + step * 4,
-      step,
-      next: t.steps[step + 1] || null,
-      value: Math.floor(v),
-      live: true,
-      src: { de: `Zähler, Stufe ${step + 1} von ${t.steps.length}`, en: `Tracker, step ${step + 1} of ${t.steps.length}` },
-    });
-  }
-  return out;
-}
-
-/** what the trackers will give next, for the window: [{ id, label, value, next, step, of }] */
-function trackerProgress(stats) {
-  const s = stats || {};
-  return TRACKERS.map((t) => {
-    const v = Number(t.of(s)) || 0;
-    let step = -1;
-    for (let i = 0; i < t.steps.length; i++) if (v >= t.steps[i]) step = i;
-    return { id: t.id, label: t.label, value: Math.floor(v), step, of: t.steps.length, next: t.steps[step + 1] || null, look: TRACK_LOOKS[Math.min(step + 1, TRACK_LOOKS.length - 1)] };
-  });
+  const de = lang === "de";
+  return TRACKERS.map((t) => ({
+    code: `tr:${t.id}`,
+    text: `${de ? t.de : t.en}: ${num(t.of(s), lang)}`,
+    look: "tracker",
+    rank: 1,
+    live: true,
+    src: { de: "Zähler: zählt bei jedem Match mit", en: "Tracker: counts with every match" },
+  }));
 }
 
 /** a win of an event the game gives no title for: "<NAME> CHAMPION" (gold, glowing) */
@@ -142,4 +121,4 @@ function addTo(list, t, at) {
   return out.slice(-200);
 }
 
-module.exports = { LOOK, SEASON, TOP, TRACKERS, TRACK_LOOKS, seasonTitles, seasonPreview, trackerTitles, trackerProgress, eventTitle, addTo, MODE };
+module.exports = { LOOK, SEASON, TOP, TRACKERS, seasonTitles, seasonPreview, trackerTitles, eventTitle, addTo, MODE };

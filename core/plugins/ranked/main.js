@@ -1246,6 +1246,30 @@ module.exports = function activate(ctx) {
     return W.simulateGame(mine, theirs, p.mode, rand);
   }
 
+  /**
+   * The user's ranked numbers over every game (the titles' trackers count them): games, wins, and goals, assists,
+   * saves, shots and MVPs of the games played in Rocket League. The first time, the games still in the log count.
+   */
+  function totalsOf(m) {
+    if (!m.totals || typeof m.totals !== "object") {
+      m.totals = { games: 0, wins: 0, goals: 0, assists: 0, saves: 0, shots: 0, mvps: 0 };
+      for (const e of m.log || []) addTotals(m, e, true);
+    }
+    return m.totals;
+  }
+  function addTotals(m, e, seeding) {
+    const t = seeding ? m.totals : totalsOf(m);
+    t.games++;
+    if (e.won) t.wins++;
+    const l = e.line;
+    if (!l) return;
+    t.goals += Number(l.goals) || 0;
+    t.assists += Number(l.assists) || 0;
+    t.saves += Number(l.saves) || 0;
+    t.shots += Number(l.shots) || 0;
+    if (l.mvp) t.mvps++;
+  }
+
   /** apply a finished ranked game: MMR, world, relations, condition, milestones */
   function resolve(state, d, res) {
     const p = d.pending;
@@ -1324,6 +1348,7 @@ module.exports = function activate(ctx) {
     };
     if (res.forfeit && res.forfeit.mine) entry.ffMine = true;
     else if (res.forfeit) entry.ff = res.forfeit.votes || 1;
+    addTotals(m, entry);
     m.log.unshift(entry);
     const milestones = placed ? milestonesAfter(state, d, w, mode, out, posBefore, posAfter, fx) : [];
     if (placed) passes(state, d, w, mode, out.before, out.after);
@@ -3803,17 +3828,16 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("ranked", {
-    /** a player's ranked wins over all modes (the user's; pros keep no wins here): the titles' tracker */
-    winsOf: (pid) =>
+    /** a player's ranked numbers over every game (the user's; pros keep none here): the titles' trackers */
+    statsOf: (pid) =>
       safe(
-        "service winsOf",
+        "service statsOf",
         () => {
           const state = ctx.game.state();
-          if (!on(state) || Number(pid) !== state.userPlayerId) return 0;
-          const d = data(state);
-          return R.MODES.reduce((n, m) => n + (Number((d.me.modes[m] || {}).w) || 0), 0);
+          if (!on(state) || Number(pid) !== state.userPlayerId) return null;
+          return { ...totalsOf(data(state).me) };
         },
-        0
+        null
       ),
     /** the user's rank and position in a mode: { mmr, tier, div, pos, placed, streak, bonus (the next win's streak bonus) } or null */
     me: (mode) =>

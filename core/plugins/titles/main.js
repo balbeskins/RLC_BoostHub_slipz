@@ -118,18 +118,26 @@ module.exports = function activate(ctx) {
     if (!data.earned || typeof data.earned !== "object") data.earned = {};
     return data.earned;
   }
-  /** a player's numbers for the trackers: the career's (player.career) and ranked wins */
+  /** a player's numbers for the trackers: the career's matches (player.career) and ranked matches (ranked keeps them) */
   function statsOf(p) {
     const c = (p && p.career) || {};
-    let rankedWins = 0;
+    let r = null;
     try {
       const rk = ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
-      if (rk && typeof rk.winsOf === "function") rankedWins = Number(rk.winsOf(p.id)) || 0;
+      if (rk && typeof rk.statsOf === "function") r = rk.statsOf(p.id);
     } catch (e) {
-      rankedWins = 0;
+      r = null;
     }
-    return { games: c.games, goals: c.goals, assists: c.assists, saves: c.saves, shots: c.shots, mvps: c.mvps, wins: c.wins, rankedWins };
+    const sum = (k) => (Number(c[k]) || 0) + (Number(r && r[k]) || 0);
+    return { games: sum("games"), goals: sum("goals"), assists: sum("assists"), saves: sum("saves"), shots: sum("shots"), mvps: sum("mvps"), wins: sum("wins"), rankedWins: Number(r && r.wins) || 0 };
   }
+  const lang = () => {
+    try {
+      return ctx.game.language() === "de" ? "de" : "en";
+    } catch (e) {
+      return "en";
+    }
+  };
   /** one earned title as the window and the match lines take it */
   function entryOf(t) {
     const id = R.LOOK[t.look] || R.LOOK.white;
@@ -141,9 +149,11 @@ module.exports = function activate(ctx) {
   function earnedOf(state, p) {
     if (!p || !on("earned")) return [];
     const list = (earnedStore(state)[p.id] || []).slice();
-    if (on("trackers")) list.push(...R.trackerTitles(statsOf(p)));
+    if (on("trackers")) list.push(...R.trackerTitles(statsOf(p), lang()));
     return list.map(entryOf).sort((a, b) => b.rank - a.rank);
   }
+  /** the best stored title (a season, an event) for a player without a pick and without a game title; never a tracker */
+  const bestEarned = (state, p) => earnedOf(state, p).find((e) => !e.live) || null;
   /** give a player a title (once per code); a notice for the user's own player */
   function award(state, pid, t) {
     if (!state || !t || !on("earned")) return false;
@@ -199,7 +209,7 @@ module.exports = function activate(ctx) {
         chosen: game.chosen,
         keyOf: game.keyOf,
         extra: extraFor(state),
-        best: (p) => earnedOf(state, p)[0] || null,
+        best: (p) => bestEarned(state, p),
       });
     });
   } else {
@@ -223,8 +233,6 @@ module.exports = function activate(ctx) {
       club: team ? team.name : null,
       players,
       settings: { pick: on("pick"), duels: on("duels"), multi: on("multi"), all: on("all"), custom: on("custom"), earned: on("earned"), trackers: on("trackers") },
-      // the user's trackers: how far to the next step (the page shows what is still to earn)
-      trackers: state.userPlayerId != null && on("earned") && on("trackers") ? R.trackerProgress(statsOf(playerById(state, state.userPlayerId))) : [],
       total: cat.titles.length,
       groups: logic.GROUPS,
       colors: cat.colors.map((c, i) => ({ i, c: c.c, g: c.g, de: c.de, en: c.en })),

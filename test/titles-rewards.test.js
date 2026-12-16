@@ -33,20 +33,21 @@ test("the ranked screen's preview: what the season gives, what is reached", () =
   assert.ok(p.every((x) => x.need && x.need.de && x.need.en));
 });
 
-test("trackers unlock at their first step, brighten with each, and show the number", () => {
-  assert.deepEqual(R.trackerTitles({ goals: 99 }), []);
-  const t = R.trackerTitles({ goals: 1234, shots: 250, games: 120, rankedWins: 30 });
+test("trackers: every one pickable from the start, the number of the player's own, in the hub's language", () => {
+  const zero = R.trackerTitles({}, "en");
+  assert.equal(zero.length, 8);
+  assert.equal(zero.find((x) => x.code === "tr:goals").text, "GOALS: 0", "there from the start");
+  const t = R.trackerTitles({ goals: 124123, mvps: 1234, shots: 250, games: 120, rankedWins: 30 }, "en");
   const by = Object.fromEntries(t.map((x) => [x.code, x]));
-  assert.equal(by["tr:goals"].text, "GOALS: 1,234");
-  assert.equal(by["tr:goals"].look, "ice", "step 3 of 5");
-  assert.equal(by["tr:goals"].next, 2500);
+  assert.equal(by["tr:goals"].text, "GOALS: 124,123");
+  assert.equal(by["tr:mvps"].text, "MVPS: 1,234");
   assert.equal(by["tr:shots"].text, "SHOTS ON TARGET: 250");
-  assert.equal(by["tr:time"].text, "TIME PLAYED: 10 H", "120 matches of 5 minutes");
+  assert.equal(by["tr:matches"].text, "MATCHES: 120");
   assert.equal(by["tr:ranked"].text, "RANKED WINS: 30");
-  assert.ok(by["tr:goals"].live);
-  const prog = R.trackerProgress({ goals: 1234 });
-  assert.equal(prog.find((x) => x.id === "goals").next, 2500);
-  assert.equal(prog.find((x) => x.id === "saves").next, 100, "not unlocked: the first step");
+  assert.ok(t.every((x) => x.look === "tracker" && x.live), "Rocket League's tracker look");
+  const de = Object.fromEntries(R.trackerTitles({ goals: 124123, saves: 5 }, "de").map((x) => [x.code, x.text]));
+  assert.equal(de["tr:goals"], "TORE: 124'123");
+  assert.equal(de["tr:saves"], "PARADEN: 5");
 });
 
 test("an event's title, and the stored list keeps one per code", () => {

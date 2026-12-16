@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Titles: trackers as real in-game titles, the menus as before** *(built, not released; tests pass)*
+- **Tracker titles like Rocket League's own**: TORE / GOALS, VORLAGEN / ASSISTS, PARADEN / SAVES, SCHÜSSE AUFS TOR / SHOTS ON TARGET, MVPS, SIEGE / WINS, SPIELE / MATCHES, RANKED-SIEGE / RANKED WINS, e.g. "TORE: 1'234" over the car. Every one can be picked from the start, in Rocket League's tracker look; the number counts career and ranked matches and is current before every match (titles 0.3.1, ranked 0.5.15 keeps the ranked numbers).
+- The title page and the ranked card look as they did: no tracker list under the titles, no title box on the ranked card; the next season title is one quiet line under the season reward.
+- "Every Rocket League title" and "Your own titles" are on again by default; switch them off if you want earned titles only.
+
 **Titles you earn** *(released in v0.2.0-beta.41; tests pass; not seen in the hub or in Rocket League yet)*
 - **Only earned titles by default** (titles 0.3.0): "Every Rocket League title" and "Your own titles" are off unless switched on, as in real Rocket League. A pick of a title you did not earn goes back to automatic.
 - **Ranked season rewards**: at a season's end the reward level reached gives **S{n} Champion**, **S{n} Grand Champion** and **S{n} Supersonic Legend** (the last two in Rocket League's own season-title colours); a final **top 100** or **#1** place in a mode gives **S{n} TOP 100 2V2** / **S{n} #1 1V1**, glowing gold and pink. Pros and co-op friends earn them by their final ranks too, and show them over their cars.
