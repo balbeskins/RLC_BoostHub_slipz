@@ -9,10 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**A calmer Ranked page** *(built, tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
-- **Ranked → Play** fits one screen and shows only what you need to play (ranked 0.5.8): the season and when it ends, your season reward level, and the three modes with emblem, rank, MMR and **Queue** (Simulate as a quiet link under it).
-- The rest is behind **History**: today's games, sims and fatigue, every mode's numbers (positions, record, streak, peak), the recent games and the seasons.
-- A party, friends asking to play and tiredness show as one slim line, only when they are there.
+**A new Ranked page** *(built, tests pass, checked in the UI preview at 1920×1080 with a stand-in career; not seen in the hub yet)*
+- **Ranked → Play** is redrawn after the user's design and fits one screen (ranked 0.5.9): the head (Competitive · Ranked) with a **1v1 / 2v2 / 3v3 switch**, in the middle the chosen mode's emblem on a golden arc, its rank, MMR and **Matchmaking starten** (Simulate as a quiet link under it), on the left the **Season** card (season and its end, record, streak, peak, worldwide and region place), on the right the **Streak bonus** card (the next win's bonus and the season reward progress).
+- At the bottom **Queue with friends**: invite a mate (+), the party's mates and a friend asking to play as round avatars (click to accept), **Create a group** or **Leave the party**.
+- **History** (top right): today's games, sims and fatigue, every mode's numbers, the recent games and the seasons.
 
 **Ranked seasons like Rocket League** *(released in v0.2.0-beta.30; unit tests pass, the settings and the reset button checked in the UI preview, the Ranked screen's season bar checked in the tests' window; not seen in the hub yet)*
 - Ranked has **seasons of its own on the career's in-game calendar** (ranked 0.5.7), no longer tied to the career's season. Setting **Ranked seasons**: 1 to 12 a year on fixed dates (default **4 a year, like Rocket League**: 1 January, 1 April, 1 July, 1 October), **every X days** (7–365, setting Season length in days), **with the career season** (as before), or **off** (one season without end).
