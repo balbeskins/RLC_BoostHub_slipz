@@ -280,3 +280,102 @@ test("channel: one code binds host and friend, states and messages sealed, offli
   friend.pool.stop();
   await relay.close();
 });
+
+// ------------------------------------------------------------------ the direct link
+
+const dgram = require("dgram");
+const NET = require("../core/plugins/coop/net");
+const { Link } = require("../core/plugins/coop/link");
+
+test("STUN: the mapped address out of a binding response (XOR and plain)", () => {
+  const { tx } = NET.stunRequest();
+  const b = Buffer.alloc(32);
+  b.writeUInt16BE(0x0101, 0);
+  b.writeUInt16BE(12, 2);
+  b.writeUInt32BE(0x2112a442, 4);
+  tx.copy(b, 8);
+  b.writeUInt16BE(0x0020, 20);
+  b.writeUInt16BE(8, 22);
+  b[25] = 0x01;
+  b.writeUInt16BE(7790 ^ 0x2112, 26);
+  const ip = [84, 12, 3, 4];
+  const c = [0x21, 0x12, 0xa4, 0x42];
+  for (let k = 0; k < 4; k++) b[28 + k] = ip[k] ^ c[k];
+  assert.equal(NET.parseStun(b, tx), "84.12.3.4:7790");
+  assert.equal(NET.parseStun(b, Buffer.alloc(12)), null, "another transaction");
+  assert.deepEqual(NET.parseAddr("[2001:db8::1]:7790"), { ip: "2001:db8::1", port: 7790, v6: true });
+  assert.equal(NET.fmtAddr("::ffff:10.0.0.2", 7790), "10.0.0.2:7790");
+});
+
+test("UPnP: the WAN connection's control URL out of a router's description", async () => {
+  const xml = `<root><device><serviceList><service><serviceType>urn:schemas-upnp-org:service:Layer3Forwarding:1</serviceType><controlURL>/l3f</controlURL></service></serviceList>
+  <deviceList><device><serviceList><service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/upnp/control/WANIPConn1</controlURL></service></serviceList></device></deviceList></device></root>`;
+  const srv = http.createServer((req, res) => res.end(xml));
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const loc = `http://127.0.0.1:${srv.address().port}/desc.xml`;
+  const ctl = await NET.igdControl(loc);
+  assert.deepEqual(ctl, { url: `http://127.0.0.1:${srv.address().port}/upnp/control/WANIPConn1`, type: "urn:schemas-upnp-org:service:WANIPConnection:1" });
+  await new Promise((r) => srv.close(r));
+});
+
+function freePort() {
+  return new Promise((r) => {
+    const s = dgram.createSocket("udp4");
+    s.bind(0, "127.0.0.1", () => {
+      const p = s.address().port;
+      s.close(() => r(p));
+    });
+  });
+}
+
+test("link: hole punching on 127.0.0.1, then the game tunnel both ways (a fake LAN server echoes)", async () => {
+  // the host's "Rocket League": a LAN server that answers every packet
+  const server = dgram.createSocket("udp4");
+  await new Promise((r) => server.bind(0, "127.0.0.1", r));
+  server.on("message", (m, r) => server.send(Buffer.concat([Buffer.from("echo:"), m]), r.port, r.address));
+  const joinPort = await freePort();
+
+  const id = crypto.randomBytes(6).toString("hex");
+  const key = C.deriveKey(crypto.randomBytes(16), "link");
+  const host = new Link({ port: 0, gamePort: server.address().port });
+  const friend = new Link({ port: 0, gamePort: joinPort });
+  const hp = await host.start();
+  const fp = await friend.start();
+  const ups = [];
+  host.on("up", (i) => ups.push("host:" + i));
+  friend.on("up", (i) => ups.push("friend:" + i));
+  host.connect(id, key, "host", [`127.0.0.1:${fp}`, "192.0.2.1:9"]);
+  friend.connect(id, key, "friend", [`127.0.0.1:${hp}`]);
+  await until(() => host.linked(id) && friend.linked(id));
+  assert.ok(ups.includes("host:" + id) && ups.includes("friend:" + id));
+
+  // the friend's "Rocket League" joins 127.0.0.1:<joinPort>
+  assert.equal(await friend.openJoin(id), true);
+  const client = dgram.createSocket("udp4");
+  await new Promise((r) => client.bind(0, "127.0.0.1", r));
+  const back = [];
+  client.on("message", (m) => back.push(m.toString()));
+  for (let i = 0; i < 5; i++) client.send(Buffer.from("pkt" + i), joinPort, "127.0.0.1");
+  await until(() => back.length === 5);
+  assert.deepEqual(back.sort(), ["echo:pkt0", "echo:pkt1", "echo:pkt2", "echo:pkt3", "echo:pkt4"]);
+
+  // a side with another key never links; game data from a stranger never reaches the game
+  const stranger = new Link({ port: 0, gamePort: await freePort() });
+  await stranger.start();
+  stranger.connect(id, C.deriveKey(crypto.randomBytes(16), "link"), "friend", [`127.0.0.1:${hp}`]);
+  await wait(400);
+  assert.equal(stranger.linked(id), false);
+  let leaked = 0;
+  server.on("message", (m) => m.toString().startsWith("evil") && leaked++);
+  const raw = Buffer.concat([Buffer.from("BH"), Buffer.from([3]), Buffer.from(id, "hex"), Buffer.from("evil")]);
+  const evil = dgram.createSocket("udp4");
+  await new Promise((r) => evil.bind(0, "127.0.0.1", r));
+  evil.send(raw, hp, "127.0.0.1");
+  await wait(200);
+  assert.equal(leaked, 0);
+
+  for (const s of [client, evil, server]) s.close();
+  stranger.stop();
+  host.stop();
+  friend.stop();
+});
