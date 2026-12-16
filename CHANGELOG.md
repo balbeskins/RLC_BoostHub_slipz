@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op: ranked together with a real friend** *(built, not released; tests pass (two hubs over a local relay, the start step by step against a stand-in game, the plugin's self test); not played in Rocket League yet: needs a live test with two PCs)*
+**Co-op: ranked together with a real friend** *(released in v0.2.0-beta.36, switched on; tests pass (two hubs over a local relay, the start step by step against a stand-in game, the plugin's self test); not played between two PCs in Rocket League yet)*
 - **Once**: Social panel (△) → Co-op → "Mitspieler einladen" gives a code; the friend enters it in their hub. The friend becomes a real player of your career, on your team, with their own ranked MMR (kept by you). From then on you see each other online. No server of ours: public Nostr relays carry only sealed data, the game runs directly from PC to PC.
 - **Party**: Ranked → Play → invite → **Co-op friends** are on top of the list (online dot, no daily invite count, no dice). Your friend gets a notice and joins with one click; their hub opens Rocket League the right way by itself (without anti-cheat, BakkesMod and our plugin on). Your party bar shows their game: starting, ready, offline. Matchmaking waits until their game is ready; with a friend there is no quick sim.
 - **The match**: your game opens a LAN lobby, your friend's game joins it through the hub's tunnel, your PC brings the bots (the same bots and cars as every ranked match, at their strength), then everyone gets a fresh kickoff at 0:0 with the full clock. The match screen shows the steps (Rocket League, lobby, friend joins, bots, kickoff); a start that hangs can be stopped, and after a failed start you can start again or give it up (nothing counts).
@@ -18,7 +18,12 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - The friend is never moved by ranked's AI: no made-up games of their own, never a random mate or opponent, never asks you to play, never leaves after a game by a dice roll.
 - The plan: [docs/plans/coop.md](docs/plans/coop.md).
 
-**A clearer menu** *(built, not released; tests pass, the settings checked in the UI preview; the career menu not seen in the hub yet)*
+**Fix: stuck at the end of a season** *(released in v0.2.0-beta.35; tests pass; not seen in the hub yet)*
+- At the end of a season the career home's Advance did nothing and said *"Your training is still running: close Rocket League"*, though no training ran: the game stops every advance once the season is over and waits for its own **Start next season**, which our home did not have (career-ui 0.1.13).
+- Now the home shows **Season n complete** with the world champion and a **Start next season** button (the game's own call); **To next event** is greyed out until then.
+- The note under Advance names the real reason: the season end, a decision waiting, or a training only when the game reports a drill running.
+
+**A clearer menu** *(released in v0.2.0-beta.35; tests pass, the settings checked in the UI preview; the career menu not seen in the hub yet)*
 - **Garage** (new section, car icon), like Rocket League's Garage: **Car** (the car presets, before the 9th tab under Career) and **Title** (before under Team). The game's Locker goes there too.
 - **Settings leave the bar**: the avatar menu (and F10 / Start outside a career) opens them; their tabs are the same once you are in. L1/R1 and the quick list skip them.
 - **Staff moves to Team** (player careers), where the manager's club staff already is. Career keeps Objectives, Condition, Rivals, Socials and Agency.
@@ -329,6 +334,31 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.36] – Co-op: ranked together, switched on (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Co-op is on** (Co-op 0.2.0): send a friend a code once (Social panel → Co-op), from then on you see each other online and your friend plays as a player of your team.
+- **Ranked together**: Ranked → Play → invite → your co-op friends are at the top. They join with one click, their hub opens Rocket League the right way by itself, and matchmaking waits until their game is ready. Your game hosts the match, your friend joins it directly, your PC brings the bots, everyone starts at 0:0 with a fresh kickoff. The result counts for both of you (ranked 0.5.11).
+- The match screen shows each step of the start; a start that hangs can be stopped, a failed one started again or given up (nothing counts then).
+- BoostHub's BakkesMod plugin: hosting and joining the co-op match, the result back to the hub (car presets 0.4.9).
+- New and not yet played between two PCs: tell us how it goes, with `Documents\RL Career Core\logs\core.log` from both of you.
+
+---
+
+## [0.2.0-beta.35] – A clearer menu, the season end fixed (2026-12-16)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Fix: stuck at the end of a season.** Advance did nothing and said your training was still running. Now the home shows **Season n complete** with the world champion and a **Start next season** button; the note under Advance names the real reason (career view 0.1.13).
+- **A clearer menu**: a **Garage** section (car presets, title, the game's Locker), settings behind the avatar, staff under Team, one **My career** (Stats → Career path).
+- **Every page redrawn after one design**: the home with one Advance and one To next event (no Season overview button, shortcut tiles only for what waits), Condition, Staff, My career, World stats, Wealth and Rivals.
+- **To next event** gets a setting for what it stops at: training and match, match only, training only (matches simulated) or nothing (everything simulated).
+- **Your own staff in the chat** (Social → Messages): coach, mental coach, physio and analyst as contacts. **Staff who leave are not gone**: they come back as candidates after a few days.
+- **Co-op** (play your career with a friend) is in, but **switched off** while it is tested: Settings → Plugins → Co-op.
 
 ---
 

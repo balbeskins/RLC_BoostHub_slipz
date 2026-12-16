@@ -113,3 +113,30 @@ test("next event: the setting decides what stops it", () => {
   const m = JSON.parse(fs.readFileSync(path.join(DIR, "plugin.json"), "utf8")).settings.find((s) => s.key === "nextStop");
   assert.deepEqual(m.options.map((x) => x.value), ["both", "match", "training", "sim"]);
 });
+
+test("advance: the season end is named, never a training that does not run", () => {
+  const over = { seasonComplete: true, advance: { stopped: "season-end" }, career: { mode: "player" } };
+  assert.strictEqual(NE.seasonOver(over), true);
+  assert.strictEqual(NE.seasonOver({ seasonComplete: true }), true, "the game's flag alone");
+  assert.strictEqual(NE.seasonOver({ advance: { stopped: "season-end" } }), true, "the engine's answer alone");
+  assert.strictEqual(NE.seasonOver({ seasonComplete: false }), false);
+  assert.strictEqual(NE.seasonOver(null), false);
+  assert.strictEqual(NE.stuckReason({ S: over, popup: false }), "season-end");
+  assert.strictEqual(NE.stuckReason({ S: over, popup: true }), "season-end", "the season end comes first");
+  assert.strictEqual(NE.stuckReason({ S: { advance: { stopped: "drill" } } }), "drill");
+  assert.strictEqual(NE.stuckReason({ S: { career: { mode: "player" } } }), "none", "a player career alone is no running training");
+  assert.strictEqual(NE.stuckReason({ S: {}, popup: true }), "decision");
+  assert.strictEqual(NE.stuckReason({}), "none");
+});
+
+test("advance: the home offers the game's Start next season at the season end", () => {
+  const ui = fs.readFileSync(path.join(DIR, "ui.js"), "utf8");
+  assert.match(ui, /hub\.startNextSeason\(\)/, "the game's own call");
+  assert.match(ui, /ctx\.game\.set\("S", s\)/, "the new state goes back into the game window");
+  assert.match(ui, /Neue Saison starten/);
+  assert.match(ui, /Start next season/);
+  // the training note only for a drill the game reported
+  const i = ui.indexOf("Your training is still running: close Rocket League, then the hub advances.");
+  assert.ok(i > 0);
+  assert.match(ui.slice(i - 200, i), /why === "drill"/);
+});
