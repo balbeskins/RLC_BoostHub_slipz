@@ -6,6 +6,9 @@ const E = require("./logic");
  * Editor (main process): the window asks for teams and players and changes one value at a time; every change is
  * saved at once. The game's own data is changed in place, the way the game keeps it (logic.applyPlayer).
  */
+/** the reason the relations keep for a change in the editor (wellbeing shows it in plain words) */
+const WHY_CHEM = "editor: set by hand";
+
 module.exports = function activate(ctx) {
   const on = (state) => !!state && Array.isArray(state.players) && Array.isArray(state.teams) && ctx.game.runsFor(state) && ctx.settings.get("enabled") !== false;
   const current = () => {
@@ -37,6 +40,14 @@ module.exports = function activate(ctx) {
     morale: Math.round(Number(p.morale) || 0),
     followers: Math.round(Number(p.followers) || 0),
   });
+  /** the user's team-mates with their chemistry with him (the relations both ways in ctx.career, -100..100) */
+  const matesOut = (state) => {
+    if (isManager(state)) return [];
+    const uid = state.userPlayerId;
+    return E.matesOf(state)
+      .map((p) => ({ id: p.id, name: p.name, rating: Number(p.rating) || 0, chem: E.chemistry(ctx.career.score(uid, p.id), ctx.career.score(p.id, uid)) }))
+      .sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
+  };
   const teamOut = (t) => ({ id: t.id, name: t.name, abbrev: t.abbrev || null, budget: Math.round(Number(t.budget) || 0), followers: Math.round(Number(t.followers) || 0), players: (t.playerIds || []).length });
 
   ctx.actions.register("teams", () => {
@@ -51,6 +62,7 @@ module.exports = function activate(ctx) {
       manager: isManager(state),
       wallet: state.wallet && typeof state.wallet.balance === "number" ? Math.round(state.wallet.balance) : null,
       user: user ? playerOut(user) : null,
+      mates: matesOut(state),
     };
   });
   ctx.actions.register("players", (q) => {
@@ -87,6 +99,21 @@ module.exports = function activate(ctx) {
       t[field] = v;
       ctx.log.info(`editor: ${t.name} ${field} = ${v}`);
       return saved({ ok: true, team: teamOut(t) });
+    }
+    if (kind === "chem") {
+      // both relations move (what the user thinks of the mate and the other way), so the average is the new value
+      const mate = isManager(state) ? null : E.matesOf(state).find((x) => x.id === Number(q.id));
+      if (!mate) return { ok: false, error: "mate" };
+      const uid = state.userPlayerId;
+      const a = ctx.career.score(uid, mate.id);
+      const b = ctx.career.score(mate.id, uid);
+      const [na, nb] = E.chemSplit(a, b, v);
+      const step = (x) => Math.round(x * 10) / 10; // the relations keep one decimal
+      ctx.career.relate(uid, mate.id, step(na - a), WHY_CHEM);
+      ctx.career.relate(mate.id, uid, step(nb - b), WHY_CHEM);
+      const chem = E.chemistry(ctx.career.score(uid, mate.id), ctx.career.score(mate.id, uid));
+      ctx.log.info(`editor: chemistry with ${mate.name} = ${chem}`);
+      return saved({ ok: true, mate: matesOut(state).find((x) => x.id === mate.id) || null });
     }
     if (kind === "wallet") {
       if (!state.wallet || typeof state.wallet !== "object") return { ok: false, error: "wallet" };

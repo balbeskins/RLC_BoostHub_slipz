@@ -21,17 +21,19 @@ const TEAM = {
 };
 /** the user's money in a player career */
 const WALLET = [-1000000, 1000000000, 1];
+/** chemistry with a team-mate: the range of a relation in ctx.career (-100 enemy .. 100 close friend) */
+const CHEM = [-100, 100, 1];
 
 const clamp = (/** @type {number} */ v, /** @type {number} */ a, /** @type {number} */ b) => Math.max(a, Math.min(b, v));
 
 /**
  * The value a field gets: a number inside its range, whole numbers only; null when the field cannot be changed.
- * @param {"player"|"team"|"wallet"} kind @param {string} field @param {any} value @param {{ manager?: boolean }} [o]
+ * @param {"player"|"team"|"wallet"|"chem"} kind @param {string} field @param {any} value @param {{ manager?: boolean }} [o]
  */
 function valueFor(kind, field, value, o) {
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
-  const range = kind === "wallet" ? WALLET : kind === "team" ? TEAM[field] : PLAYER[field];
+  const range = kind === "wallet" ? WALLET : kind === "chem" ? (field === "chemistry" ? CHEM : null) : kind === "team" ? TEAM[field] : PLAYER[field];
   if (!range) return null;
   let [min, max] = range;
   if (kind === "player" && (field === "rating" || field === "potential") && o && o.manager) max = 95;
@@ -81,4 +83,43 @@ function search(players, q, max) {
   return hits.slice(0, max || 40).map((x) => x.p);
 }
 
-module.exports = { PLAYER, TEAM, WALLET, valueFor, applyPlayer, search, fold };
+// ------------------------------------------------------------------ chemistry with the team-mates
+
+const num = (/** @type {any} */ v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const r1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
+
+/** chemistry from the two directed relations: the formula wellbeing, squad cards, ranked and bot-tuning use */
+const chemistry = (/** @type {any} */ userToMate, /** @type {any} */ mateToUser) => r1((num(userToMate) + num(mateToUser)) / 2);
+
+/**
+ * The two relations for a new chemistry: both sides move by the same amount, so what each one thinks of the other
+ * keeps its gap; only where a side hits -100 or 100 the other one takes the rest. The result's average is the
+ * target exactly. Returns [userToMate, mateToUser].
+ * @param {any} userToMate @param {any} mateToUser @param {number} target -100..100
+ * @returns {[number, number]}
+ */
+function chemSplit(userToMate, mateToUser, target) {
+  const want = clamp(num(target), -100, 100);
+  const a = clamp(num(userToMate), -100, 100);
+  const b = clamp(num(mateToUser), -100, 100);
+  const d = want - (a + b) / 2;
+  let na = r1(clamp(a + d, -100, 100));
+  const nb = r1(clamp(2 * want - na, -100, 100));
+  // the mate's side hit a limit: the user's side takes the rest (the average stays the target)
+  if (r1(na + nb) !== r1(2 * want)) na = r1(clamp(2 * want - nb, -100, 100));
+  return [na, nb];
+}
+
+/**
+ * The user's team-mates in a player career: the players of his club (not him, not retired); none without a club
+ * or in a manager career (there is no player of his own).
+ * @param {any} state
+ */
+function matesOf(state) {
+  if (!state || !Array.isArray(state.players) || state.userPlayerId == null) return [];
+  const user = state.players.find((p) => p && p.id === state.userPlayerId);
+  if (!user || user.teamId == null || user.teamId < 0) return [];
+  return state.players.filter((p) => p && p.id !== user.id && !p.retired && p.teamId === user.teamId);
+}
+
+module.exports = { PLAYER, TEAM, WALLET, CHEM, valueFor, applyPlayer, search, fold, chemistry, chemSplit, matesOf };

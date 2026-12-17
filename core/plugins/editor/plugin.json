@@ -1,15 +1,19 @@
 {
   "id": "editor",
   "name": "Editor",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": {
-    "de": "Ändere Spieler und Teams deiner Karriere: Rating, Potenzial, Alter, Form, Moral und Follower jedes Spielers, das Budget der Teams und dein Geld. Unter Einstellungen → Editor.",
-    "en": "Change the players and teams of your career: every player's rating, potential, age, form, morale and followers, the teams' budgets and your money. Under Settings → Editor."
+    "de": "Ändere Spieler und Teams deiner Karriere: Rating, Potenzial, Alter, Form, Moral und Follower jedes Spielers, deine Chemie mit jedem Mitspieler, das Budget der Teams und dein Geld. Unter Einstellungen → Editor.",
+    "en": "Change the players and teams of your career: every player's rating, potential, age, form, morale and followers, your chemistry with each team-mate, the teams' budgets and your money. Under Settings → Editor."
   },
   "features": [
     {
       "de": "Jeder Spieler: Rating, Potenzial, Alter, Form, Moral, Follower",
       "en": "Every player: rating, potential, age, form, morale, followers"
+    },
+    {
+      "de": "Chemie mit jedem Mitspieler einzeln, von −100 bis +100",
+      "en": "Chemistry with each team-mate on their own, from −100 to +100"
     },
     {
       "de": "Teams: Budget und Follower; dein Geld in der Spielerkarriere",
