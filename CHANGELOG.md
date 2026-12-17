@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op: the frozen match, the shaky link, a party that lost its friend; a backup lobby; the daily limits in the editor** *(not released; tests pass; from ikwy and champ's evening: logs of both sides, then checked with two Rocket Leagues on one PC)*
+**Co-op: the frozen match, the shaky link, a party that lost its friend; a backup lobby; the daily limits in the editor** *(released in v0.2.0-beta.60; tests pass; from ikwy and champ's evening: logs of both sides, then checked with two Rocket Leagues on one PC)*
 - **The frozen match:** two pauses kept it still. Our lobby pause (beta.58) could stay on, so it is gone again (the match begins with everyone anyway: 0:0, full clock, a fresh kickoff). And RLBot pauses the game while its bots load and in the co-op lobby never let go: the bots stood at kickoff. The start now ends any pause, and a paused game no longer counts as running (it stood at 4:59 and did). **Checked live like a normal match:** the co-op lobby, three bots brought the hub's way, the hub's start: the bots play, the clock runs, the bots' chat shows; the same through the backup lobby below.
 - **The shaky link:** every state of the other side punched all its addresses again, so a friend with IPv4 and IPv6 heard the host on both and swapped paths every few seconds (dozens of "now via" a minute, game packets lost). Now punching stops once linked, the friend moves to the other path only after 4 s of silence on its own, and game data comes in on any path the peer has proven.
 - **A party that lost its friend:** the sync when the other side comes online sent "closed" to someone who had just said yes (the host saw them in the party, they saw no party). Now only after a real absence (15 s) and never during an open invite.
@@ -581,6 +581,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.60] – Co-op: the frozen match fixed, a steady link, a backup lobby (2026-12-18)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates; Rocket League can stay open.
+
+- **Co-op matches no longer freeze:** the bots stood still at kickoff (RLBot's pause while its bots load, and a lobby pause of ours). The start now ends every pause; checked live with bots like a normal match.
+- **A steady link:** no more swapping between IPv4 and IPv6 every few seconds; the game's packets come through on any proven path.
+- **The party keeps its friend:** a friend who just said yes is no longer thrown out by a sync.
+- **Backup for "Password does not match":** Co-op → "Backup: lobby through Rocket League's LAN match" (off by default, for the host). It opens the lobby the way Rocket League's own LAN menu does, with the match's password; checked with bots and a joining game.
+- **Daily limits:** party invites per day is a setting now (co-op friends never count), and it and the quick sims per day are in the editor's Ranked card.
 
 ---
 
