@@ -126,7 +126,11 @@ module.exports = function activate(ctx) {
   /** wins at a rank for its season reward level: Rocket League's 10, or less (setting "rewardWins") */
   const rewardWins = (state) => R.clamp(Math.round(Number(setting("rewardWins", state)) || W.REWARD.wins), 1, W.REWARD.wins);
   const grindLimit = (state) => R.clamp(Math.round(Number(setting("grindLimit", state)) || 8), 2, 30);
-  const simCap = (state) => R.clamp(Math.round(Number(setting("quickSims", state)) || 5), 0, 30);
+  const asksPerDay = (state) => R.clamp(Math.round(Number(setting("partyAsks", state)) || W.PARTY.asksPerDay), 1, 30);
+  const simCap = (state) => {
+    const n = Number(setting("quickSims", state));
+    return R.clamp(Math.round(Number.isFinite(n) ? n : 5), 0, 30); // 0 is a choice (no quick sims), not "unset"
+  };
   /** the quick sims used today */
   const simsToday = (state, d) => (d.me.today && d.me.today.date === state.currentDate ? Number(d.me.today.sims) || 0 : 0);
   const worldSize = (state) => {
@@ -1724,14 +1728,14 @@ module.exports = function activate(ctx) {
     }
     const asked = askedToday(state, d);
     if (asked.who.includes(pid)) return X.ERR("asked");
-    if (asked.n >= W.PARTY.asksPerDay) return X.ERR("asks");
+    if (asked.n >= asksPerDay(state)) return X.ERR("asks");
     asked.n++;
     const cond = ctx.career.peekCondition(mate);
     const rand = ctx.career.rand(`ranked:party:${state.currentDate}:${pid}:${asked.n}`);
     const a = W.partyAnswer({ him: c.him, club: c.club, follows: c.follows, fatigue: cond.fatigue, mind: cond.mind, gap: c.gap, official: c.official }, rand);
     if (!a.yes) {
       asked.who.push(pid);
-      return { ok: true, yes: false, why: a.why, name: mate.name, left: Math.max(0, W.PARTY.asksPerDay - asked.n) };
+      return { ok: true, yes: false, why: a.why, name: mate.name, left: Math.max(0, asksPerDay(state) - asked.n) };
     }
     startParty(state, d, pid, "asked");
     return { ok: true, yes: true, name: mate.name, party: partyView(state, d) };
@@ -3422,7 +3426,7 @@ module.exports = function activate(ctx) {
             return { on: true, offers: sc.offers.map((o) => scrimView(state, o)), next: scrimView(state, sc.next), log: sc.log.slice(0, 3), live: !!(sc.next && sc.next.fixtureId != null && state.pendingMatch === sc.next.fixtureId) };
           })()
         : { on: false, offers: [], next: null, log: [] },
-      asks: { left: Math.max(0, W.PARTY.asksPerDay - (d.me.asked && d.me.asked.date === state.currentDate ? d.me.asked.n : 0)), of: W.PARTY.asksPerDay },
+      asks: { left: Math.max(0, asksPerDay(state) - (d.me.asked && d.me.asked.date === state.currentDate ? d.me.asked.n : 0)), of: asksPerDay(state) },
       seasons: d.me.seasons.slice(0, 6),
       rewards: d.me.rewards.slice(0, 12),
       signings: d.orgs.log.slice(0, 5),
@@ -3839,7 +3843,7 @@ module.exports = function activate(ctx) {
       if (!isPlayer(state)) return X.ERR("career");
       const d = data(state);
       const mode = Number(q && q.mode) === 3 ? 3 : 2;
-      return { ok: true, mode, list: [...CO().candidates(state, d, mode), ...partyCands(state, d, world(state, d), mode)], party: partyView(state, d), asks: { left: Math.max(0, W.PARTY.asksPerDay - askedToday(state, d).n), of: W.PARTY.asksPerDay } };
+      return { ok: true, mode, list: [...CO().candidates(state, d, mode), ...partyCands(state, d, world(state, d), mode)], party: partyView(state, d), asks: { left: Math.max(0, asksPerDay(state) - askedToday(state, d).n), of: asksPerDay(state) } };
     },
     READ
   );
@@ -3987,8 +3991,11 @@ module.exports = function activate(ctx) {
         "service setRule",
         () => {
           const state = ctx.game.state();
-          if (!on(state) || !isPlayer(state) || !["rewardWins", "placements"].includes(key)) return null;
-          const v = Math.round(R.clamp(Number(value) || 10, 1, 10));
+          const LIMITS = { rewardWins: [1, 10], placements: [1, 10], partyAsks: [1, 30], quickSims: [0, 30] };
+          if (!on(state) || !isPlayer(state) || !LIMITS[key]) return null;
+          const [lo, hi] = LIMITS[key];
+          const n = Number(value);
+          const v = Math.round(R.clamp(Number.isFinite(n) ? n : hi, lo, hi));
           ctx.settings.set(key, v, state);
           safe("push", () => ctx.ui.push("party", { kind: "editor" }));
           return v;
@@ -4010,7 +4017,7 @@ module.exports = function activate(ctx) {
             const r = mmr != null ? R.rankOf(mmr, m) : null;
             out[m] = { mmr, tier: r ? r.i : -1, div: r ? r.div : 0, placed: R.placement(mm.placed, placements(state)).done };
           }
-          return { modes: out, max: R.RULES.maxMmr, rules: { rewardWins: rewardWins(state), placements: placements(state) } };
+          return { modes: out, max: R.RULES.maxMmr, rules: { rewardWins: rewardWins(state), placements: placements(state), partyAsks: asksPerDay(state), quickSims: simCap(state) } };
         },
         null
       ),

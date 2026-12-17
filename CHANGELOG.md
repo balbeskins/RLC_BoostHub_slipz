@@ -9,6 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: the frozen match, the shaky link, a party that lost its friend; a backup lobby; the daily limits in the editor** *(not released; tests pass; from ikwy and champ's evening: logs of both sides, then checked with two Rocket Leagues on one PC)*
+- **The frozen match (beta.58):** the lobby's pause held the match still while the bots should come; RLBot gets nothing from a paused game ("last game packet phase: none"), the bots never came and nobody moved. The lobby now waits paused only while friends are still on their way; once every human is in, it runs and the bots come (car presets 0.4.21).
+- **The shaky link:** every state of the other side punched all its addresses again, so a friend with IPv4 and IPv6 heard the host on both and swapped paths every few seconds (dozens of "now via" a minute, game packets lost). Now punching stops once linked, the friend moves to the other path only after 4 s of silence on its own, and game data comes in on any path the peer has proven.
+- **A party that lost its friend:** the sync when the other side comes online sent "closed" to someone who had just said yes (the host saw them in the party, they saw no party). Now only after a real absence (15 s) and never during an open invite.
+- **Backup for "Password does not match":** Rocket League's log showed it: the host's game checks the password in its own settings, not the one in our lobby command; a host whose game keeps a private match password of its own (champ: a new random one each time) turns everyone away. A new co-op setting (off by default, for the host) opens the lobby the way Rocket League's own LAN menu does, with the match's password. Checked with two games: a wrong password gets "Password does not match", the right one joins. Bots in such a lobby are not checked yet.
+- **Daily limits:** party invites per day is a setting now (Ranked → Playing, 1 to 30; co-op friends never count), and both it and the quick sims per day are in the editor's Ranked card. Quick sims at 0 now means none (it was read as 5) (ranked).
+
 **Co-op: a failed join brings Rocket League's own words into the log** *(released in v0.2.0-beta.59; checked on one PC: a second Rocket League joined the host's lobby with our password, no team menu, the host's game logged the login it allowed)*
 - When a friend cannot join, both hubs copy Rocket League's own lines about it (the login request and its options, the host's login check, failures) from Launch.log into their log (co-op 0.4.2). "Password does not match" so far left no trace in our logs; the next report shows what the game checked.
 

@@ -29,6 +29,8 @@ const PUNCH_MS = 300;
 const PUNCH_FOR_MS = 120 * 1000;
 const PING_MS = 2000;
 const GONE_MS = 20 * 1000;
+/** the friend moves to the host's other path only when nothing came on the current one for this long */
+const PATH_QUIET_MS = 4000;
 const FRESH_MS = 60 * 1000;
 const GAME_PORT = 7777;
 
@@ -118,7 +120,10 @@ class Link extends EventEmitter {
     p.key = key;
     p.punch = (addrs || []).map(NET.parseAddr).filter(Boolean);
     p.until = this.now() + PUNCH_FOR_MS;
-    this.hello(p);
+    // punch only while not linked: the other side's state comes again and again (every heartbeat), and a hello to
+    // all of its addresses each time made it hear us on IPv4 and IPv6 at once and swap its path every few seconds
+    // (ikwy and champ: dozens of "now via" a minute, the game's packets lost on the way)
+    if (!this.linked(id)) this.hello(p);
     return p;
   }
 
@@ -177,12 +182,14 @@ class Link extends EventEmitter {
     if (!p) return;
     const from = { ip: String(rinfo.address).replace(/^::ffff:/i, ""), port: rinfo.port };
     const same = p.addr && p.addr.ip === from.ip && p.addr.port === from.port;
+    const key = `${from.ip}|${from.port}`;
     if (type === T.DATA) {
-      // game data is not sealed: only from the address the peer proved with a sealed packet lately
-      const proved = p.proved && p.proved.ip === from.ip && p.proved.port === from.port && this.now() - p.provedAt < GONE_MS;
-      if (!same && !proved) return;
-      if (!same) p.addr = from;
+      // game data is not sealed: only from an address the peer proved with a sealed packet lately (any of them: the
+      // two sides may send on different paths, IPv4 one way and IPv6 the other)
+      const at = p.via && p.via.get(key);
+      if (!same && !(at && this.now() - at < GONE_MS)) return;
       p.heard = this.now();
+      if (same) p.addrAt = this.now();
       this.toGame(p, buf.subarray(9));
       return;
     }
@@ -196,20 +203,25 @@ class Link extends EventEmitter {
     }
     if (!m || Math.abs(this.now() - Number(m.at)) > FRESH_MS) return;
     // a sealed packet proves the sender: its address is the peer's (the key only it and we have)
-    p.proved = from;
-    p.provedAt = this.now();
+    p.via = p.via || new Map();
+    p.via.set(key, this.now());
+    if (p.via.size > 8) for (const [k, t] of p.via) if (this.now() - t > GONE_MS) p.via.delete(k);
     if (!p.addr || (!same && this.now() - p.heard > GONE_MS)) {
       p.addr = from;
+      p.addrAt = this.now();
       this.log.info(`link ${p.id}: up via ${NET.fmtAddr(from.ip, from.port)}`);
       p.heard = this.now();
       this.emit("up", p.id, NET.fmtAddr(from.ip, from.port));
-    } else if (!same && p.role === "friend") {
+    } else if (same) {
+      p.addrAt = this.now();
+    } else if (p.role === "friend" && this.now() - (p.addrAt || 0) > PATH_QUIET_MS) {
       // the host talks to us from another of its addresses (e.g. it picked our IPv6, we picked its IPv4): the friend
       // takes the one the host uses, so both send on the same path. Before, each kept its first pick, ignored the
       // other's packets, and the link went "gone" every 20 s ("no answer from the host" for the game). Only the friend
       // moves: if both did, their pings crossed and they swapped paths forever.
       this.log.info(`link ${p.id}: now via ${NET.fmtAddr(from.ip, from.port)} (the host's path)`);
       p.addr = from;
+      p.addrAt = this.now();
     }
     p.heard = this.now();
     if (type === T.HELLO) this.sendTo(this.sealed(p, T.ACK, { at: this.now() }), from);

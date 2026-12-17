@@ -742,3 +742,29 @@ test("link: the side that entered the code hosts the match (game roles per match
     taker.stop();
   }
 });
+
+test("link: the other side's state again and again (every heartbeat, both address families) does not make the friend swap paths", async () => {
+  const id = crypto.randomBytes(6).toString("hex");
+  const key = C.deriveKey(crypto.randomBytes(16), "link");
+  const swaps = [];
+  const host = new Link({ port: 0, gamePort: await freePort() });
+  const friend = new Link({ port: 0, gamePort: await freePort(), log: { info: (m) => /now via/.test(m) && swaps.push(m), warn() {}, debug() {} } });
+  try {
+    const hp = await host.start();
+    const fp = await friend.start();
+    friend.connect(id, key, "friend", [`127.0.0.1:${hp}`]);
+    host.connect(id, key, "host", [`127.0.0.1:${fp}`, `[::1]:${fp}`]);
+    await until(() => host.linked(id) && friend.linked(id), 4000);
+    // the friend's state comes in again and again: before, each one was a hello to every address
+    for (let i = 0; i < 15; i++) {
+      host.connect(id, key, "host", [`127.0.0.1:${fp}`, `[::1]:${fp}`]);
+      friend.connect(id, key, "friend", [`127.0.0.1:${hp}`, `[::1]:${hp}`]);
+      await wait(200);
+    }
+    assert.ok(swaps.length <= 1, `at most one move, not a swap every heartbeat (${swaps.length})`);
+    assert.ok(host.linked(id) && friend.linked(id));
+  } finally {
+    host.stop();
+    friend.stop();
+  }
+});

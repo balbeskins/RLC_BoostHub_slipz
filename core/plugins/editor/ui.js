@@ -188,14 +188,14 @@ module.exports = function activate(ctx) {
       });
     });
     // the season's rules of this career, the same as in Settings → Ranked
-    const rule = (key, label, text) =>
+    const rule = (key, label, text, lo = 1, hi = 10) =>
       kit.field({
         label,
         text,
         control: kit.slider({
-          value: (rk.rules && rk.rules[key]) || 10,
-          min: 1,
-          max: 10,
+          value: rk.rules && rk.rules[key] != null ? rk.rules[key] : hi,
+          min: lo,
+          max: hi,
           step: 1,
           key: `ed/rk/${key}`,
           onChange: async (x) => {
@@ -214,6 +214,8 @@ module.exports = function activate(ctx) {
         h("div", null, rows),
         rule("rewardWins", t("Siege pro Belohnungsstufe", "Wins per reward level"), t("Siege in einem Rang für seine Saison-Stufe. Rocket League: 10.", "Wins at a rank for its season level. Rocket League: 10.")),
         rule("placements", t("Platzierungsspiele", "Placement matches"), t("Spiele pro Modus und Saison bis zum Rang. Rocket League: 10.", "Games per mode and season before the rank shows. Rocket League: 10.")),
+        rule("partyAsks", t("Party-Einladungen pro Tag", "Party invites per day"), t("Einladungen an Spieler pro Tag. Co-op-Freunde zählen nie mit.", "Invites to players a day. Co-op friends never count."), 1, 30),
+        rule("quickSims", t("Schnell simulieren pro Tag", "Quick sims per day"), t("Ranked-Spiele pro Tag, die du simulieren statt spielen kannst.", "Ranked games a day you can simulate instead of play."), 0, 30),
       ],
     });
   }

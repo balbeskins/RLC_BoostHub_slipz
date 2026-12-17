@@ -135,6 +135,10 @@ module.exports = function activate(ctx) {
   /** @type {Map<string, { ch: any, role: "host"|"friend", entry: any }>} */
   const lines = new Map();
 
+  /** for the party sync when the other side comes online: since when they are away, and who was seen once */
+  const offlineSince = new Map();
+  const synced = new Set();
+  const SYNC_AWAY_MS = 15000;
   let partySig = "";
   function pushView() {
     safe("push", () => ctx.ui.push("changed", { at: Date.now() }));
@@ -212,7 +216,26 @@ module.exports = function activate(ctx) {
       // the other side came online: they hear where they stand. Not in our party: "closed" (a friend whose hub still
       // thinks it is in our party from before our restart leaves it). In it: the party again (a friend whose hub
       // restarted is in no party any more and says so: party:leave).
-      if (on) setTimeout(() => safe("party sync", () => partyTo(entry.id, host.members.has(entry.id) ? null : { closed: true })), 500);
+      // Only after they were really away (or the first time since our start), never while an invite is open: a short
+      // flicker of the online state right after a yes sent "closed" to a friend who had just joined (the host saw
+      // them in the party, they saw no party: ikwy and champ).
+      const was = offlineSince.get(entry.id);
+      if (!on) {
+        if (!was) offlineSince.set(entry.id, Date.now());
+        return;
+      }
+      offlineSince.delete(entry.id);
+      const firstTime = !synced.has(entry.id);
+      synced.add(entry.id);
+      if (!firstTime && !(was && Date.now() - was > SYNC_AWAY_MS)) return;
+      setTimeout(
+        () =>
+          safe("party sync", () => {
+            if (host.invited.has(entry.id) || friend.party === entry.id) return;
+            partyTo(entry.id, host.members.has(entry.id) ? null : { closed: true });
+          }),
+        1500
+      );
     });
     ch.on("message", (type, body) => onMessage(l, type, body));
     publish(l);
@@ -622,6 +645,7 @@ module.exports = function activate(ctx) {
     // the link: these friends' game data goes to our Rocket League (we host this one, whoever made the code)
     if (link) for (const f of run.friends) link.openHost(String(f.id).slice(0, 12));
     const r = await M.hostMatch(run, {
+      lanLobby: setting("lanLobby") === true,
       prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
       spawnBots: (cars) => game.spawnBots(cars, run.num),
       bmSend,

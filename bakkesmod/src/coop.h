@@ -38,6 +38,7 @@ struct Order {
 	int humans = 2;  // host: the humans the match waits for (the host too)
 	std::string map = "Stadium_P";
 	std::string tags;  // host: more game tags (letters, digits, commas), "" none
+	bool lan = false;  // host: Rocket League's own LAN match (its settings carry our password), else the "open" command
 	int port = kDefaultPort;
 	std::string how = "reset";
 	int seconds = kDefaultSeconds;

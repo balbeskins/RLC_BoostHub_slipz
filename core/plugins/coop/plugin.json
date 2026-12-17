@@ -1,7 +1,7 @@
 {
   "id": "coop",
   "name": "Co-op",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": {
     "de": "Mit Freunden in deiner Karriere spielen: einmal einen Code schicken, ab dann seht ihr euch online und spielt Ranked zusammen. Du bist der Host: deine Karriere ist die eine Wahrheit, dein PC startet die Bots.",
     "en": "Play your career with friends: send a code once, from then on you see each other online and play ranked together. You are the host: your career is the one truth, your PC runs the bots."
@@ -105,6 +105,19 @@
       "description": {
         "de": "UDP-Port der direkten Verbindung.",
         "en": "UDP port of the direct link."
+      }
+    },
+    {
+      "key": "lanLobby",
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "de": "Ersatzweg: Lobby über Rocket Leagues LAN-Match",
+        "en": "Backup: lobby through Rocket League's LAN match"
+      },
+      "description": {
+        "de": "Nur für den Host, und nur wenn Freunde beim Beitritt «Passwort stimmt nicht überein» sehen. Dann öffnet der Hub die Lobby wie Rocket Leagues eigenes LAN-Menü, mit dem Passwort des Matches. Sonst aus lassen.",
+        "en": "For the host only, and only when friends get \"Password does not match\" when joining. The hub then opens the lobby the way Rocket League's own LAN menu does, with the match's password. Otherwise leave it off."
       }
     },
     {

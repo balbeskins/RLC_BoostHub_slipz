@@ -37,6 +37,7 @@ bool parse(const Json& cmd, Order* out, std::string* why) {
 		if (!safeMap(o.map)) return fail("bad map name");
 		o.tags = cmd["tags"].str();
 		if (!safeTags(o.tags)) return fail("bad game tags");
+		o.lan = cmd["lan"].asBool(false);
 	}
 	if (o.action == "join") {
 		o.port = cmd["port"].asInt(kDefaultPort);

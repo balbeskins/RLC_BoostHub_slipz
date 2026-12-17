@@ -91,7 +91,7 @@ async function hostMatch(m, io) {
     if (!g.ok) throw new Stop(g.why || "game");
 
     io.stage("lobby");
-    if (!io.bmSend({ cmd: "coop", action: "host", match: m.num, teamSize: m.mode, humans, timeout: Math.round(times.joining / 1000) + 60 })) throw new Stop("plugin");
+    if (!io.bmSend({ cmd: "coop", action: "host", match: m.num, teamSize: m.mode, humans, timeout: Math.round(times.joining / 1000) + 60, lan: !!io.lanLobby })) throw new Stop("plugin");
     await until(times.lobby, () => {
       const { c } = coop();
       return c && (c.phase === "listening" || c.phase === "playing");

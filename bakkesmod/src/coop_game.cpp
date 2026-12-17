@@ -269,10 +269,28 @@ void RLCareerCore::coopTick() {
 		if (coop::canTravel(where) || over) {
 			ServerWrapper before = gameWrapper->GetGameEventAsServer();
 			coopPrev_ = before.IsNull() ? 0 : static_cast<uintptr_t>(before.memory_address);
-			const std::string cmd = coop::hostCommand(coop_);
 			coopPassword(coop::password(coop_));
-			logLine("coop: host: " + cmd);
-			gameWrapper->ExecuteUnrealCommand(cmd);  // the game's own console: BakkesMod's does not know "open"
+			MatchmakingWrapper mm = coop_.lan ? gameWrapper->GetMatchmakingWrapper() : MatchmakingWrapper(0);
+			if (!mm.IsNull()) {
+				// Rocket League's own LAN match, as its menu makes one: the password in its settings is the lobby's.
+				// With "open ...?Password=" a host whose game keeps a private match password of its own (Epic
+				// accounts get a new random one) had that one as the lobby's: "Password does not match" (champ).
+				CustomMatchSettings cs;
+				cs.GameTags = coop_.tags;
+				cs.MapName = coop_.map;
+				cs.ServerName = "BoostHub";
+				cs.Password = coop::password(coop_);
+				cs.GameMode = 0;
+				cs.MaxPlayerCount = coop_.teamSize * 2;
+				cs.bPartyMembersOnly = false;
+				cs.bClubServer = false;
+				logLine("coop: host: Rocket League's LAN match (" + coop_.map + ", " + std::to_string(cs.MaxPlayerCount) + " players, our password)");
+				mm.CreateLanMatch(Region::EU, cs);
+			} else {
+				const std::string cmd = coop::hostCommand(coop_);
+				logLine("coop: host: " + cmd);
+				gameWrapper->ExecuteUnrealCommand(cmd);  // the game's own console: BakkesMod's does not know "open"
+			}
 			coopDeadline_ = now + kOpenMs;
 			coopPhase("opening", "");
 		} else if (now > coopDeadline_) {
@@ -301,10 +319,10 @@ void RLCareerCore::coopTick() {
 		coopPhase(coopPhase_ == "playing" ? "left" : "failed", "the match is gone");
 		return;
 	}
-	coopHoldLobby(sw);
 	if (sw.GetbFillWithAI()) sw.SetbFillWithAI(0);  // the game may put it back on a new round
 	std::vector<coop::Line> lines = linesOf(sw);
 	coopCount_ = coop::count(lines);
+	coopHoldLobby(sw);
 	coopScore_[0] = teamScore(sw, 0);
 	coopScore_[1] = teamScore(sw, 1);
 	coopSeconds_ = sw.GetSecondsRemaining();
@@ -359,7 +377,9 @@ void RLCareerCore::coopTick() {
  */
 void RLCareerCore::coopHoldLobby(ServerWrapper sw) {
 	const int64_t now = nowMs();
-	if (coopPhase_ == "listening") {
+	// only while friends are still on their way: once every human is in, the game must run, RLBot reads the match
+	// from it to bring the bots (a paused lobby left them out and froze the match: beta.58, ikwy and champ)
+	if (coopPhase_ == "listening" && coopCount_.humans < coop_.humans) {
 		if (!coopHadCar_) return;  // first onto blue, then the hold
 		if (!coopHolding_) {
 			coopHolding_ = true;

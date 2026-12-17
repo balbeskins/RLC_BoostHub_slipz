@@ -3061,10 +3061,13 @@ test("ranked: the editor sets the season's rules of a career (wins per reward le
   const { kernel, inv } = boot(game, { placements: 10 });
   assert.ok((await inv("start", { tier: R.CHAMP1 })).ok);
   const svc = kernel.services.get("ranked");
-  assert.deepEqual(svc.userMmrs().rules, { rewardWins: 10, placements: 10 });
+  assert.deepEqual(svc.userMmrs().rules, { rewardWins: 10, placements: 10, partyAsks: 4, quickSims: 5 });
   assert.equal(svc.setRule("rewardWins", 5), 5);
   assert.equal(svc.setRule("placements", 99), 10, "bounded");
-  assert.equal(svc.setRule("worldSize", 3), null, "only these two");
+  assert.equal(svc.setRule("partyAsks", 12), 12, "the daily party invites");
+  assert.equal(svc.setRule("quickSims", 0), 0, "no quick sims at all is a choice too");
+  assert.equal(svc.userMmrs().rules.quickSims, 0, "and it stays 0 (was read as the default 5)");
+  assert.equal(svc.setRule("worldSize", 3), null, "only the editor's rules");
   assert.equal(svc.userMmrs().rules.rewardWins, 5);
   assert.equal((await inv("view")).ranked.reward.of, 5, "the reward bar counts the new number");
   kernel.stop();
