@@ -9,10 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Titles in the ranked lobby, more tournament titles, a new tester** *(released in v0.2.0-beta.50; tests pass; from Wingzxyy's feedback; not seen in Rocket League yet)*
+**The new tester's right name** *(built, not released)*
+- The tester added in v0.2.0-beta.50 is **Frantickzz**, not "Wingzxyy" (crew 0.3.7). In a career where he already plays, the same player takes the right name: nothing is added twice.
+
+**Titles in the ranked lobby, more tournament titles, a new tester** *(released in v0.2.0-beta.50; tests pass; from Frantickzz's feedback; not seen in Rocket League yet)*
 - **The other players in ranked wear titles** (titles 0.3.5, ranked 0.5.19): the random players and pros without a title of their own get one that fits their rank, as in Rocket League: the higher the lobby, the more colour. A Bronze lobby is mostly plain (All-Star, Rocketeer, a white tracker), Champions wear tournament wins and their season titles, a Grand Champion lobby is full of red (S10 Grand Champion, S3 {GrandChampion} Tournament Winner, red trackers), Supersonic Legends glow (S8 Supersonic Legend, pink Legend tournament wins), now and then an esports or community title. Each player always wears the same one; players with a title keep theirs. Switch: Titles → "Titles for the players in ranked".
 - **Tournaments give more titles** (tournaments 0.1.5): every finished event, hosted by you, an organizer or another club, gives its champion "<NAME> Champion" (gold); events from Invitational size on also the runner-up "<NAME> Finalist"; big ones (Major, Worlds, EWC style) the semi-finalists "<NAME> Semifinalist". Before, only your own hosted events gave a champion's title.
-- **Wingzxyy | Tester** joins the crew (crew 0.3.6). Thanks for testing!
+- **Frantickzz | Tester** joins the crew (crew 0.3.6; in v0.2.0-beta.50 still under the wrong name Wingzxyy, renamed in 0.3.7: careers keep the same player under the right name). Thanks for testing!
 
 **Menu music: a small player card, and a sign on the Navigation chip** *(released in v0.2.0-beta.49; tests pass; checked in a second hub; from the user's feedback: the big play button in the main menu)*
 - The music player in the main menu showed a huge pause button (its styles never reached the game's page). It is gone; on the start screens a **speaker top right** opens a **small card** like a music app: the track, **back · play/pause · next**, and a **volume slider** under them. A click outside or Esc closes it (menu-music 0.2.0).
@@ -455,7 +458,7 @@ Installs with automatic updates on (and **Beta versions too**) get it by themsel
 
 - **The other players in ranked wear titles** that fit their rank, as in Rocket League: low lobbies mostly plain, Grand Champion lobbies full of red season titles and tournament wins, Supersonic Legends glowing. Each player always wears the same one; players with a title keep theirs. Switch: Titles → "Titles for the players in ranked".
 - **Tournaments give more titles**: every finished event (yours, an organizer's, a club's) gives "<NAME> Champion"; from Invitational size on also "<NAME> Finalist"; at Major / Worlds / EWC size the semi-finalists "<NAME> Semifinalist".
-- **Wingzxyy | Tester** joins the crew. Thanks for testing!
+- **Frantickzz | Tester** joins the crew (in this version still named Wingzxyy by mistake; fixed in the next). Thanks for testing!
 
 ---
 
