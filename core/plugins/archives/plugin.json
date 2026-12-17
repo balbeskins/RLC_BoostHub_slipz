@@ -1,7 +1,7 @@
 {
   "id": "archives",
   "name": "Archiv",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": {
     "de": "Jede Saison, Region und jedes Event deiner Karriere zum Nachschlagen: Schlusstabellen, Preisgeld, Serien, RLCS-Rangliste und eine Seite pro Team.",
     "en": "Every season, region and event of the career: final standings with shared places, prize money and every series, the RLCS ranking of each season and a page per team. Read only."

@@ -437,16 +437,23 @@ function createKit(deps) {
           const name = typeof page.title === "function" ? safe(() => page.title(top.params), "") : page.title;
           const actions = page.actions ? safe(() => /** @type {Function} */ (page.actions)(top.params, nav), null) : null;
           const body = h("div", { class: "rlc-subpage" });
-          el.append(
-            h(
-              "div",
-              { class: "rlc-subhead" },
-              h("button", { class: "rlc-btn small rlc-subhead-back", "data-focus-key": `${def.tab}/sub/back`, onclick: () => nav.back() }, icon("back", 16), tx("core.back")),
-              h("h2", { class: "rlc-subhead-title" }, tx(name)),
-              actions && actions.length ? h("div", { class: "rlc-subhead-actions" }, actions) : null
-            ),
-            body
-          );
+          const back = h("button", { class: "rlc-btn secondary big rlc-subhead-back", "data-focus-key": `${def.tab}/sub/back`, onclick: () => nav.back() }, icon("back", 18), tx("core.back"));
+          if (api && typeof api.head === "function") {
+            // the sub-page's name in the page head (the kicker keeps the area), back and its actions on the right
+            api.head({ title: name, sub: null, action: [...(actions && actions.length ? actions : []), back] });
+            el.append(body);
+          } else {
+            el.append(
+              h(
+                "div",
+                { class: "rlc-subhead" },
+                back,
+                h("h2", { class: "rlc-subhead-title" }, tx(name)),
+                actions && actions.length ? h("div", { class: "rlc-subhead-actions" }, actions) : null
+              ),
+              body
+            );
+          }
           out = page.render(body, top.params, nav, api);
         }
         return () => {

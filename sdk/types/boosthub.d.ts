@@ -392,6 +392,11 @@ export interface PageApi {
   toast(message: string, kind?: "error"): void;
   close(): void;
   select(tabId: string): void;
+  /**
+   * Fill the page head the core draws: sub = the page's one-line state, center = a switch, action = the page's one
+   * secondary button (or a list). Each key given replaces what was there; null empties it.
+   */
+  head(def: { sub?: Text | null; kicker?: Text | null; title?: Text; center?: HTMLElement | null; action?: HTMLElement | HTMLElement[] | null }): void;
 }
 
 export interface TabDef {
@@ -402,6 +407,8 @@ export interface TabDef {
   title: Text;
   /** the big title on the page (default: title) */
   pageTitle?: Text;
+  /** the gold word over the title (default: the section's name); false for none */
+  kicker?: Text | false;
   subtitle?: Text;
   order?: number;
   visible?: () => boolean;

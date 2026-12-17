@@ -30,6 +30,14 @@ module.exports = function activate(ctx) {
     .bp-dim { opacity: 0.55; }
     .bp-row-rank { min-width: 150px; justify-content: flex-end; }
     .bp-wide { width: min(420px, 46vw) !important; }
+    .bp-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; }
+    .bp-col { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+    .bp-col > .rlc-card { margin: 0; }
+    .bp-scroll { overflow-y: auto; max-height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 400px); }
+    .bp-scroll.short { max-height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 620px); min-height: 180px; }
+    .bp-scroll::-webkit-scrollbar { width: 8px; }
+    .bp-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
+    @media (max-width: 1100px) { .bp-cols { grid-template-columns: minmax(0, 1fr); } .bp-scroll, .bp-scroll.short { max-height: none; } }
   `);
 
   // ------------------------------------------------------------------ data
@@ -118,22 +126,41 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ the page
 
+  /** the home view's switch (in the page head): the presets or the bots and ranks */
+  let homeView = "overview";
+  const VIEWS = [
+    { id: "overview", title: L("Presets", "Presets") },
+    { id: "bots", title: L("Bots & Ränge", "Bots & ranks") },
+  ];
+
   const nav = kit.subpages({
     tab: TAB,
     keep: true,
-    home(body) {
+    home(body, _nav, api) {
       if (!st) {
         body.append(kit.empty({ size: "inline", text: L("Lädt …", "Loading …") }));
         load().then(() => ctx.ui.refresh(), (e) => fail(e));
         return;
       }
-      return kit.views(body, {
-        id: "bot-tuning.presets.views",
-        views: [
-          { id: "overview", title: L("Presets", "Presets"), render: (b) => overview(b) },
-          { id: "bots", title: L("Bots & Ränge", "Bots & ranks"), render: (b) => botsView(b) },
-        ],
-      }).dispose;
+      const pills = kit.pills({
+        items: VIEWS,
+        value: homeView,
+        key: "bot-tuning.presets.views",
+        onSelect: (id) => {
+          if (id === homeView) return;
+          homeView = id;
+          ctx.ui.refresh();
+        },
+      });
+      if (pills.style) pills.style.margin = "0";
+      // the head: the switch in the middle, "New preset" on the right (presets only), a waiting quick test as its line
+      const newPreset = kit.button(L("Neues Preset", "New preset"), { kind: "secondary", className: "big", icon: "star", key: "bp/new", onClick: () => openEditor(null) });
+      const head = { center: pills, action: homeView === "overview" ? newPreset : null };
+      if (st.test) head.sub = t(L("Ein Schnelltest ist für das nächste Kick-Off-Match bereit.", "A quick test is ready for the next Kick Off match."));
+      if (api && typeof api.head === "function") api.head(head);
+      else body.append(h("div", { class: "bp-actions" }, pills, head.action));
+      if (homeView === "bots") botsView(body);
+      else overview(body);
     },
     pages: {
       edit: {
@@ -162,11 +189,10 @@ module.exports = function activate(ctx) {
       body.append(
         kit.banner(t(L("Ungespeicherte Änderungen an «{name}».", "Unsaved changes to \"{name}\"."), { name: nameOf(draft.preset) }), {
           icon: "info",
-          actions: [kit.button(L("Weiter bearbeiten", "Keep editing"), { small: true, kind: "gold", key: "bp/draft", onClick: () => nav.open("edit", { id: draft.id || "" }) })],
+          actions: [kit.button(L("Weiter bearbeiten", "Keep editing"), { small: true, kind: "secondary", key: "bp/draft", onClick: () => nav.open("edit", { id: draft.id || "" }) })],
         })
       );
     }
-    if (st.test) body.append(kit.banner(L("Ein Schnelltest ist für das nächste Kick-Off-Match bereit.", "A quick test is ready for the next Kick Off match."), { icon: "play" }));
 
     // which preset plays where
     const options = [
@@ -187,7 +213,9 @@ module.exports = function activate(ctx) {
         }),
       });
     });
-    body.append(kit.list(rows, { title: L("Wer spielt mit welchem Preset", "Which preset plays where") }));
+    const left = h("div", { class: "bp-col" }, kit.list(rows, { title: L("Wer spielt mit welchem Preset", "Which preset plays where") }));
+    const right = h("div", { class: "bp-col" });
+    body.append(h("div", { class: "bp-cols" }, left, right));
 
     // the presets
     const row = (p) => {
@@ -203,14 +231,14 @@ module.exports = function activate(ctx) {
     };
     const own = st.own.filter((o) => o.preset && o.id);
     const broken = st.own.filter((o) => !o.preset || !o.id);
-    body.append(
+    left.append(
       kit.card({
         title: L("Deine Presets", "Your presets"),
         chip: own.length || null,
         body: [
           own.length
             ? h("div", null, own.map(row))
-            : kit.empty({ size: "inline", text: L("Noch keine eigenen Presets. Bau eins aus einem Rang unten oder neu.", "No presets of your own yet. Build one from a rank below or from scratch.") }),
+            : kit.empty({ size: "inline", text: L("Noch keine eigenen Presets. Öffne ein eingebautes und speichere es als eigenes, oder fang mit «Neues Preset» an.", "No presets of your own yet. Open a built-in one and save it as your own, or start with \"New preset\".") }),
           broken.length
             ? h(
                 "p",
@@ -221,7 +249,6 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "bp-actions" },
-            kit.button(L("Neues Preset", "New preset"), { kind: "gold", icon: "star", key: "bp/new", onClick: () => openEditor(null) }),
             kit.button(L("Code einfügen", "Paste a code"), { key: "bp/paste", onClick: paste, title: L("Ein geteiltes Preset aus der Zwischenablage", "A shared preset from the clipboard") }),
             kit.button(L("Ordner öffnen", "Open folder"), { key: "bp/folder", onClick: openFolder, title: st.folder || "" })
           ),
@@ -229,12 +256,13 @@ module.exports = function activate(ctx) {
         ],
       })
     );
-    body.append(
+    right.append(
       kit.card({
         title: L("Eingebaut", "Built in"),
+        className: "rlc-list",
         body: [
           h("p", { class: "bp-note" }, t(L("Fertige Presets pro Rang (gleichmässige Bots auf diesem Niveau, egal welcher Spieler) und eins wie im Spiel. Zum Anpassen öffnen und als eigenes speichern.", "Ready presets per rank (steady bots at that level, whatever the player) and one as in the game. Open one to adjust it and save it as your own."))),
-          h("div", null, st.builtin.map(row)),
+          h("div", { class: "bp-scroll" }, st.builtin.map(row)),
         ],
       })
     );
@@ -274,9 +302,12 @@ module.exports = function activate(ctx) {
   function botsView(body) {
     const best = st.bots.best;
     const ssl = rankById("ssl");
+    const left = h("div", { class: "bp-col" });
+    const right = h("div", { class: "bp-col" });
+    body.append(h("div", { class: "bp-cols" }, left, right));
     if (best) {
       const above = best.gap > 0;
-      body.append(
+      left.append(
         kit.card({
           title: L("Der stärkste Bot gegen einen SSL", "The strongest bot against an SSL"),
           body: [
@@ -323,27 +354,38 @@ module.exports = function activate(ctx) {
         right: h("span", { class: "bp-rank bp-row-rank" }, rankPic(r), b.rank === "ssl" && b.above > 0.05 ? kit.chip("+", "gold") : null),
       });
     });
-    body.append(
-      kit.list(botRows, { title: t(L("Die {n} Bots, stärkste zuerst", "The {n} bots, strongest first"), { n: st.bots.list.length }) }),
-      h(
-        "p",
-        { class: "bp-note" },
-        t(
-          L(
-            "Stufe: wie stark der Bot von sich aus spielt, auf der Skala des Spiels (Bot gegen Bot gemessen; Nexto ohne Bremse = 90). Der Rang daneben ist eine Schätzung, wie Menschen dieses Rangs ihn erleben. Nicht installierte Bots lädt RL Career Hub unter «Spieler-Bots» herunter.",
-            "Level: how strong the bot plays by itself, on the game's scale (measured bot against bot; Nexto without handicap = 90). The rank beside it is an estimate of how people of that rank would find it. Bots that are not installed come with RL Career Hub's \"player bots\" download."
-          )
-        )
-      )
+    left.append(
+      kit.card({
+        title: t(L("Die {n} Bots, stärkste zuerst", "The {n} bots, strongest first"), { n: st.bots.list.length }),
+        className: "rlc-list",
+        body: [
+          h("div", { class: ["bp-scroll", best && "short"] }, botRows),
+          h(
+            "p",
+            { class: "bp-note" },
+            t(
+              L(
+                "Stufe: wie stark der Bot von sich aus spielt, auf der Skala des Spiels (Bot gegen Bot gemessen; Nexto ohne Bremse = 90). Der Rang daneben ist eine Schätzung, wie Menschen dieses Rangs ihn erleben. Nicht installierte Bots lädt RL Career Hub unter «Spieler-Bots» herunter.",
+                "Level: how strong the bot plays by itself, on the game's scale (measured bot against bot; Nexto without handicap = 90). The rank beside it is an estimate of how people of that rank would find it. Bots that are not installed come with RL Career Hub's \"player bots\" download."
+              )
+            )
+          ),
+        ],
+      })
     );
-    body.append(
-      kit.list(
-        st.ranks
-          .slice()
-          .reverse()
-          .map((r) => h("div", { class: "rlc-row" }, h("div", { class: "label" }, rankPic(r)), h("span", { class: "rlc-value num" }, fmt1(r.rating)))),
-        { title: L("Ränge auf der Bot-Skala (Schätzung)", "Ranks on the bot scale (estimate)") }
-      )
+    right.append(
+      kit.card({
+        title: L("Ränge auf der Bot-Skala (Schätzung)", "Ranks on the bot scale (estimate)"),
+        className: "rlc-list",
+        body: h(
+          "div",
+          { class: "bp-scroll" },
+          st.ranks
+            .slice()
+            .reverse()
+            .map((r) => h("div", { class: "rlc-row" }, h("div", { class: "label" }, rankPic(r)), h("span", { class: "rlc-value num" }, fmt1(r.rating))))
+        ),
+      })
     );
   }
 
@@ -397,23 +439,26 @@ module.exports = function activate(ctx) {
       kit.field({ label, text, disabled, control: disabled ? h("span", { class: "rlc-value num" }, format(value)) : kit.slider({ value, min, max, step, format, key: k(key), onChange: (v) => change(() => set(v)) }) });
     const wide = (el) => (el.classList.add("bp-wide"), el);
     const sel = (key, label, text, value, options, set) => kit.field({ label, text, control: kit.select({ value, options, key: k(key), onChange: (v) => change(() => set(v)) }) });
+    // two columns so the editor fits the screen: what it is and how strong (left), team play, test and save (right)
+    const left = h("div", { class: "bp-col" });
+    const right = h("div", { class: "bp-col" });
+    body.append(h("div", { class: "bp-cols" }, left, right));
 
-    // name
-    body.append(
-      kit.list(
-        [
-          kit.field({
-            label: L("Name", "Name"),
-            control: wide(kit.input({ value: typeof p.name === "string" ? p.name : t(p.name), maxLength: 40, placeholder: L("z. B. Diamant-Gegner", "e.g. Diamond opponents"), key: k("name"), onChange: (v) => change((x) => (x.name = v)) })),
-          }),
-          kit.field({
-            label: L("Notiz", "Note"),
-            control: wide(kit.input({ value: typeof p.note === "string" ? p.note : t(p.note), maxLength: 240, placeholder: L("Wofür ist es gedacht?", "What is it for?"), key: k("note"), onChange: (v) => change((x) => (x.note = v)) })),
-          }),
-        ],
-        { title: L("Preset", "Preset") }
-      )
+    // name, note and the bot: one card
+    const presetCard = kit.list(
+      [
+        kit.field({
+          label: L("Name", "Name"),
+          control: wide(kit.input({ value: typeof p.name === "string" ? p.name : t(p.name), maxLength: 40, placeholder: L("z. B. Diamant-Gegner", "e.g. Diamond opponents"), key: k("name"), onChange: (v) => change((x) => (x.name = v)) })),
+        }),
+        kit.field({
+          label: L("Notiz", "Note"),
+          control: wide(kit.input({ value: typeof p.note === "string" ? p.note : t(p.note), maxLength: 240, placeholder: L("Wofür ist es gedacht?", "What is it for?"), key: k("note"), onChange: (v) => change((x) => (x.note = v)) })),
+        }),
+      ],
+      { title: L("Preset", "Preset") }
     );
+    left.append(presetCard);
 
     // the bot
     const botOptions = [
@@ -424,23 +469,18 @@ module.exports = function activate(ctx) {
       }),
     ];
     const chosen = p.bot !== "auto" ? botById(p.bot) : null;
-    body.append(
-      kit.list(
-        [
-          sel(
-            "bot",
-            L("Spielt mit", "Played by"),
-            chosen && chosen.installed === false
-              ? L("Nicht installiert: es spielt der automatisch gewählte Bot.", "Not installed: the automatic pick plays instead.")
-              : p.bot === "nexto"
-                ? L("Nexto spielt höchstens auf seiner eigenen Stufe (90) und nicht schwächer als etwa Gold II.", "Nexto plays at most at its own level (90) and no weaker than about Gold II.")
-                : L("Automatisch: der Bot, der von sich aus knapp über der Stärke liegt, wenig gebremst.", "Automatic: the bot whose own level is just above the strength, held back a little."),
-            p.bot,
-            botOptions,
-            (v) => (p.bot = v)
-          ),
-        ],
-        { title: L("Welcher Bot", "Which bot") }
+    presetCard.append(
+      sel(
+        "bot",
+        L("Spielt mit", "Played by"),
+        chosen && chosen.installed === false
+          ? L("Nicht installiert: es spielt der automatisch gewählte Bot.", "Not installed: the automatic pick plays instead.")
+          : p.bot === "nexto"
+            ? L("Nexto spielt höchstens auf seiner eigenen Stufe (90) und nicht schwächer als etwa Gold II.", "Nexto plays at most at its own level (90) and no weaker than about Gold II.")
+            : L("Automatisch: der Bot, der von sich aus knapp über der Stärke liegt, wenig gebremst.", "Automatic: the bot whose own level is just above the strength, held back a little."),
+        p.bot,
+        botOptions,
+        (v) => (p.bot = v)
       )
     );
 
@@ -489,11 +529,11 @@ module.exports = function activate(ctx) {
         sw("rival", L("Rivalen geben alles (Gegner)", "Rivals go all out (opponents)"), L("Spielt dein Rivale mit, spielt sein Team ohne Zufall.", "When your rival plays, his team plays without the randomness."), () => p.rival, (v) => (p.rival = v))
       );
     }
-    body.append(kit.list(sRows, { title: L("Stärke", "Strength") }));
+    left.append(kit.list(sRows, { title: L("Stärke", "Strength") }));
 
     // how they play
     const m = p.manual;
-    body.append(
+    left.append(
       kit.list(
         [
           sl(
@@ -532,53 +572,52 @@ module.exports = function activate(ctx) {
 
     // team play
     const tm = p.team;
-    body.append(
-      kit.list(
-        [
-          sw("teamBots", L("Teamspieler als Mitspieler", "Team players as team-mates"), L("Bei «Automatisch» nur Bots, die Teamspiel gelernt haben (Ripple, Nexto, Seer).", "With \"Automatic\" only bots that learned team play (Ripple, Nexto, Seer)."), () => tm.teamBots, (v) => (tm.teamBots = v), p.bot !== "auto"),
-          sw("noBump", L("Kein Rempeln", "No bumping"), L("Mitspieler weichen dir aus.", "Team-mates steer around you."), () => tm.noBump, (v) => (tm.noBump = v)),
-          sw("yield", L("Ball lassen", "Leave you the ball"), L("Bist du klar zuerst am Ball, lässt er ihn dir.", "When you are clearly first, he leaves it to you."), () => tm.yieldBall, (v) => (tm.yieldBall = v)),
-          ...(tm.yieldBall
-            ? [
-                sel(
-                  "yieldWhen",
-                  L("Ball lassen ab", "Leave the ball from"),
-                  null,
-                  tm.yieldWhen,
-                  [
-                    { value: "early", label: L("Früh (knapp vorne)", "Early (just ahead)") },
-                    { value: "normal", label: L("Normal", "Normal") },
-                    { value: "late", label: L("Spät (klar vorne)", "Late (well ahead)") },
-                  ],
-                  (v) => (tm.yieldWhen = v)
-                ),
-              ]
-            : []),
-          sw("boost", L("Boost-Disziplin", "Boost discipline"), L("Mit genug Boost lässt er dir das grosse Pad.", "With enough boost he leaves you the big pad."), () => tm.boostDiscipline, (v) => (tm.boostDiscipline = v)),
-          sw("pass", L("Flanken", "Centring"), L("Stehst du frei, legt er eher in die Mitte.", "When you are open, he rather centres."), () => tm.passHelp, (v) => (tm.passHelp = v)),
-          sw("teamwork", L("Bots unter sich", "Bots among themselves"), L("Zwei Bots im selben Team gehen nicht beide auf den Ball.", "Two bots in the same team don't both go for the ball."), () => tm.teamwork, (v) => (tm.teamwork = v)),
-          sel(
-            "chat",
-            L("Quick-Chat", "Quick chat"),
-            L("Wie oft sie etwas sagen.", "How often they say something."),
-            p.chat,
-            [
-              { value: "off", label: L("Aus", "Off") },
-              { value: "few", label: L("Wenig", "A little") },
-              { value: "normal", label: L("Normal", "Normal") },
-              { value: "many", label: L("Viel", "A lot") },
-            ],
-            (v) => (p.chat = v)
-          ),
-        ],
-        { title: L("Teamspiel und Chat", "Team play and chat") }
-      ),
-      h("p", { class: "bp-note" }, t(L("Teamspiel-Regeln wirken bei deinen Mitspielern. In Ranked bestimmt dein MMR die Stärke: dort gelten nur Bot, Gleichmässigkeit, Teamspiel und Chat.", "Team play rules act for your team-mates. In ranked your MMR decides the strength: there only the bot, steadiness, team play and chat apply.")))
+    const teamCard = kit.list(
+      [
+        sw("teamBots", L("Teamspieler als Mitspieler", "Team players as team-mates"), L("Bei «Automatisch» nur Bots, die Teamspiel gelernt haben (Ripple, Nexto, Seer).", "With \"Automatic\" only bots that learned team play (Ripple, Nexto, Seer)."), () => tm.teamBots, (v) => (tm.teamBots = v), p.bot !== "auto"),
+        sw("noBump", L("Kein Rempeln", "No bumping"), L("Mitspieler weichen dir aus.", "Team-mates steer around you."), () => tm.noBump, (v) => (tm.noBump = v)),
+        sw("yield", L("Ball lassen", "Leave you the ball"), L("Bist du klar zuerst am Ball, lässt er ihn dir.", "When you are clearly first, he leaves it to you."), () => tm.yieldBall, (v) => (tm.yieldBall = v)),
+        ...(tm.yieldBall
+          ? [
+              sel(
+                "yieldWhen",
+                L("Ball lassen ab", "Leave the ball from"),
+                null,
+                tm.yieldWhen,
+                [
+                  { value: "early", label: L("Früh (knapp vorne)", "Early (just ahead)") },
+                  { value: "normal", label: L("Normal", "Normal") },
+                  { value: "late", label: L("Spät (klar vorne)", "Late (well ahead)") },
+                ],
+                (v) => (tm.yieldWhen = v)
+              ),
+            ]
+          : []),
+        sw("boost", L("Boost-Disziplin", "Boost discipline"), L("Mit genug Boost lässt er dir das grosse Pad.", "With enough boost he leaves you the big pad."), () => tm.boostDiscipline, (v) => (tm.boostDiscipline = v)),
+        sw("pass", L("Flanken", "Centring"), L("Stehst du frei, legt er eher in die Mitte.", "When you are open, he rather centres."), () => tm.passHelp, (v) => (tm.passHelp = v)),
+        sw("teamwork", L("Bots unter sich", "Bots among themselves"), L("Zwei Bots im selben Team gehen nicht beide auf den Ball.", "Two bots in the same team don't both go for the ball."), () => tm.teamwork, (v) => (tm.teamwork = v)),
+        sel(
+          "chat",
+          L("Quick-Chat", "Quick chat"),
+          L("Wie oft sie etwas sagen.", "How often they say something."),
+          p.chat,
+          [
+            { value: "off", label: L("Aus", "Off") },
+            { value: "few", label: L("Wenig", "A little") },
+            { value: "normal", label: L("Normal", "Normal") },
+            { value: "many", label: L("Viel", "A lot") },
+          ],
+          (v) => (p.chat = v)
+        ),
+      ],
+      { title: L("Teamspiel und Chat", "Team play and chat") }
     );
+    teamCard.append(h("p", { class: "bp-note" }, t(L("Teamspiel-Regeln wirken bei deinen Mitspielern. In Ranked bestimmt dein MMR die Stärke: dort gelten nur Bot, Gleichmässigkeit, Teamspiel und Chat.", "Team play rules act for your team-mates. In ranked your MMR decides the strength: there only the bot, steadiness, team play and chat apply."))));
+    right.append(teamCard);
 
     // the quick test
     const sizes = [1, 2, 3].map((n) => ({ id: String(n), title: `${n}v${n}` }));
-    body.append(
+    right.append(
       kit.card({
         title: L("Schnelltest", "Quick test"),
         icon: "play",
@@ -622,7 +661,7 @@ module.exports = function activate(ctx) {
                 ctx.ui.refresh();
               },
             }),
-            kit.button(L("Jetzt testen", "Test now"), { kind: "gold", icon: "play", key: k("test"), disabled: test.busy || !st.kickoff, onClick: () => quickTest() })
+            kit.button(L("Jetzt testen", "Test now"), { kind: "secondary", icon: "play", key: k("test"), disabled: test.busy || !st.kickoff, onClick: () => quickTest() })
           ),
           test.size === 1 && test.sides === "mates" ? h("p", { class: "bp-note" }, t(L("Im 1v1 hast du keine Mitspieler: wähle Gegner oder beide.", "In 1v1 you have no team-mates: pick opponents or both."))) : null,
         ],
@@ -631,7 +670,7 @@ module.exports = function activate(ctx) {
 
     // save, assign, share, delete
     const own = !!draft.id;
-    body.append(
+    right.append(
       kit.card({
         title: L("Speichern und teilen", "Save and share"),
         chip: draft.dirty ? L("Ungespeichert", "Not saved") : L("Gespeichert", "Saved"),

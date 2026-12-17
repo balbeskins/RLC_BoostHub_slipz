@@ -262,7 +262,36 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ small controls
 
-  const btn = (label, onclick, opts = {}) => h("button", { class: ["rlc-btn", opts.kind, opts.small && "small", opts.active && "active"], "data-focus-key": opts.key, disabled: !!opts.disabled, onclick }, label);
+  const btn = (label, onclick, opts = {}) => h("button", { class: ["rlc-btn", opts.kind, opts.small && "small", opts.big && "big", opts.active && "active"], "data-focus-key": opts.key, disabled: !!opts.disabled, onclick }, label);
+  /** the page's one secondary button, top right in the head (History-style pill, gold border) */
+  const headBtn = (label, onclick, key, ic) => btn([ic ? icon(ic, 18) : null, label], onclick, { kind: "secondary", big: true, key });
+  /** sub-views and filters: the core's segmented switch (.rlc-pills); keys `${key}/${id}` */
+  const pills = (key, items, value, onPick) =>
+    h(
+      "div",
+      { class: "rlc-pills", role: "tablist" },
+      items.map(([id, label]) => h("button", { class: ["rlc-pill", id === value && "active"], role: "tab", "aria-selected": String(id === value), "data-focus-key": `${key}/${id}`, onclick: () => onPick(id) }, txt(label)))
+    );
+  /**
+   * The page head (DESIGN.md §5) through the core (api.head): kicker, title, the line under it, a switch in the
+   * middle, one button on the right. Without api.head (an old core, a test) the same parts go on top of the page.
+   */
+  /** the one empty state of the core (one quiet line: a title and a sentence) */
+  const emptyState = (title, text) =>
+    typeof ui.empty === "function" ? ui.empty({ title, text }) : h("div", { class: "rlc-empty" }, h("b", null, txt(title)), h("span", null, txt(text)));
+  function pageHead(api, def) {
+    if (api && typeof api.head === "function") {
+      api.head(def);
+      return null;
+    }
+    return h(
+      "div",
+      { class: "tour-head" },
+      h("div", null, def.kicker ? h("div", { class: "tour-kicker" }, txt(def.kicker)) : null, def.title ? h("h2", { class: "tour-title" }, txt(def.title)) : null, def.sub ? h("div", { class: "tour-dim" }, txt(def.sub)) : null),
+      def.center || null,
+      def.action || null
+    );
+  }
   function stepper(key, label, value, text, onStep, opts = {}) {
     const steps = opts.steps || [-1, 1];
     return h(
@@ -366,19 +395,11 @@ module.exports = function activate(ctx) {
     );
   }
 
-  function renderList(el) {
+  function renderList(el, api) {
     const v = view();
-    const head = h(
-      "div",
-      { class: "tour-head" },
-      h(
-        "div",
-        null,
-        // the page title "Tournaments" comes from the frame; no second title here
-        h("div", { class: "tour-dim tour-lead" }, t(L("Richte dein eigenes Turnier aus oder trag eines ein, das ein Veranstalter bezahlt: Feld, Format, Termin und Preisgeld bestimmst du.", "Host your own tournament or add one an organizer pays for: you set the field, format, dates and prize pool.")))
-      ),
-      h("div", { class: "tour-head-r" }, v ? fact(v.career === "manager" ? t(L("Clubbudget", "Club budget")) : t(L("Dein Geld", "Your money")), money(v.funds)) : null, btn(t(L("Turnier hosten", "Host a tournament")), startWizard, { kind: "gold", key: "tour/host" }))
-    );
+    // the title and the line under it come from the tab (the core head); the one button sits on its right.
+    // No balance here: the wallet is in the top bar.
+    const head = pageHead(api, { action: headBtn(t(L("Turnier hosten", "Host a tournament")), startWizard, "tour/host", "trophy") });
     if (!v) return el.append(h("div", { class: "tour-page" }, head));
     const groups = [
       [L("Läuft", "Running"), v.list.filter((c) => c.status === "running")],
@@ -388,7 +409,7 @@ module.exports = function activate(ctx) {
     ].filter((g) => g[1].length);
     const body = groups.length
       ? groups.map(([title, list]) => section(t(title), h("div", { class: "tour-cards" }, list.map(tourCard))))
-      : [h("div", { class: "rlc-empty tour-empty" }, h("b", null, t(L("Noch kein Turnier", "No tournament yet"))), h("div", null, t(L("Wähle eine Vorlage wie EWC, Worlds, Major oder Open, oder baue dein eigenes Format. Die Kosten siehst du vor dem Ankündigen.", "Pick a preset like EWC, Worlds, Major or Open, or build your own format. You see the costs before announcing."))))];
+      : [emptyState(L("Noch kein Turnier", "No tournament yet"), L("Wähle eine Vorlage wie EWC, Worlds, Major oder Open, oder baue dein eigenes Format. Die Kosten siehst du vor dem Ankündigen.", "Pick a preset like EWC, Worlds, Major or Open, or build your own format. You see the costs before announcing."))];
     const arch = (v.archive || []).filter((a) => !a.ai || (a.result && a.result.own));
     el.append(
       h(
@@ -1248,19 +1269,7 @@ module.exports = function activate(ctx) {
         t(L("Name", "Name")),
         h("input", { class: "rlc-input tour-name", "data-focus-key": "tour/name", value: c.name || "", placeholder: pv.name, maxlength: 60, oninput: (e) => (W.cfg.name = e.target.value) })
       ),
-      section(
-        t(L("Zusammenfassung", "Summary")),
-        h(
-          "div",
-          { class: "tour-facts" },
-          fact(t(L("Feld", "Field")), `${c.size} × ${c.teamSize}v${c.teamSize}`),
-          fact(t(L("Format", "Format")), t(FORMAT[c.format.type])),
-          fact(t(L("Termin", "Dates")), pv.startDate ? `${shortDate(pv.startDate)} – ${shortDate(pv.endDate)}` : "–"),
-          fact(t(L("Austragung", "Where")), c.lan ? `LAN · ${t(VENUE[c.venue][0])}` : t(L("Online", "Online"))),
-          fact(t(L("Produktion", "Production")), t(PRODUCTION[c.production][0])),
-          h("div", { class: "tour-fact gold" }, h("span", null, t(L("Preisgeld", "Prize pool"))), h("b", { class: "num" }, money(c.prize)))
-        )
-      ),
+      // what is picked is in the summary at the side (each line a way back to its step); not twice here
       hostSection(),
       W.host === "organizer" ? organizerSection() : cols(
         section(t(L("Budget", "Budget")), ecoSheet(eco)),
@@ -1274,7 +1283,7 @@ module.exports = function activate(ctx) {
           { class: "tour-facts" },
           fact(t(L("Anzahlung jetzt", "Deposit now")), money(eco.deposit)),
           fact(t(L("Rest am ersten Tag", "Rest on the first day")), money(eco.rest)),
-          fact(pv.funds >= eco.deposit ? t(L("Verfügbar", "Available")) : t(L("Verfügbar (zu wenig)", "Available (not enough)")), money(pv.funds))
+          pv.funds >= eco.deposit ? null : fact(t(L("Verfügbar (zu wenig)", "Available (not enough)")), money(pv.funds))
         ),
         h("div", { class: "tour-dim" }, t(L("Anzahlung: Lizenz, ein Viertel von Produktion, Halle und Marketing, ein Viertel des Preisgelds. Sponsoren und Startgelder verrechnen sich mit der Restzahlung; Tickets, Stream und Merch kommen nach dem Turnier. Absage: das Preisgeld kommt ganz zurück, bis 14 Tage vorher auch die Hälfte der übrigen Anzahlung.", "Deposit: the licence, a quarter of production, venue and marketing, a quarter of the prize pool. Sponsors and entry fees are set against the rest payment; tickets, stream and merch come after the event. Cancelling: the prize money comes back in full, up to 14 days before also half of the rest of the deposit.")))
           ),
@@ -1452,7 +1461,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "tour-card-side" },
-        a.status === "counter" ? btn(t(L("Annehmen", "Accept")), () => answerCounter(a, true), { small: true, kind: "gold", key: `tour/ask/${a.id}/y` }) : null,
+        a.status === "counter" ? btn(t(L("Annehmen", "Accept")), () => answerCounter(a, true), { small: true, key: `tour/ask/${a.id}/y` }) : null,
         a.status === "counter" ? btn(t(L("Ablehnen", "Decline")), () => answerCounter(a, false), { small: true, key: `tour/ask/${a.id}/n` }) : null,
         a.status === "pending" ? btn(t(L("Zurückziehen", "Withdraw")), () => withdrawAsk(a), { small: true, key: `tour/ask/${a.id}/w` }) : null,
         a.tournament && (a.status === "yes" || a.status === "accepted") ? btn(t(L("Öffnen", "Open")), () => open(a.tournament), { small: true, key: `tour/ask/${a.id}/o` }) : null
@@ -1569,7 +1578,8 @@ module.exports = function activate(ctx) {
       pickedHost() ? h("div", { class: "tour-side-row" }, h("span", null, t(L("Chance", "Chance"))), h("b", null, pickedHost().bandText)) : null,
       pickedHost() ? h("div", { class: "tour-side-row pos" }, h("span", null, t(L("Du zahlst", "You pay"))), h("b", { class: "num" }, money(0))) : null,
       pickedHost() ? null : h("div", { class: "tour-side-row" }, h("span", null, t(L("Anzahlung", "Deposit"))), h("b", { class: "num" }, money(eco.deposit))),
-      pickedHost() ? null : h("div", { class: ["tour-side-row", pv.funds < eco.deposit && "neg"] }, h("span", null, t(L("Verfügbar", "Available"))), h("b", { class: "num" }, money(pv.funds))),
+      // the balance itself is in the top bar; here only when it is too small for the deposit
+      pickedHost() || pv.funds >= eco.deposit ? null : h("div", { class: "tour-side-row neg" }, h("span", null, t(L("Verfügbar (zu wenig)", "Available (not enough)"))), h("b", { class: "num" }, money(pv.funds))),
       h("div", { class: "tour-side-row" }, h("span", null, t(L("Zuschauer", "Viewers"))), h("b", { class: "num" }, `Ø ${ctx.ui.number(eco.viewers)}`)),
       pv.errors.length
         ? h("div", { class: "tour-side-errs" }, pv.errors.map((e) => h("div", { class: "tour-clash bad" }, e.text)))
@@ -1581,22 +1591,17 @@ module.exports = function activate(ctx) {
     );
   }
 
-  function renderWizard(el) {
+  function renderWizard(el, api) {
     const st = W.setup;
     const ready = !(W.loading || !st);
     const info = STEP_INFO[W.step] || STEP_INFO[0];
-    const head = h(
-      "div",
-      { class: "tour-head tour-wiz-head" },
-      h(
-        "div",
-        null,
-        h("div", { class: "tour-kicker" }, ready ? t(L("Turnier hosten · Schritt {n} von {m}", "Host a tournament · Step {n} of {m}"), { n: W.step + 1, m: STEPS.length }) : t(L("Turnier hosten", "Host a tournament"))),
-        h("h2", { class: "tour-title" }, ready ? t(info[0]) : t(L("Neues Turnier", "New tournament"))),
-        ready ? h("div", { class: "tour-dim tour-wiz-lead" }, t(info[1])) : null
-      ),
-      h("div", { class: "tour-head-r" }, btn(t(L("Abbrechen", "Cancel")), () => ((mode = "list"), ui.refresh()), { small: true, key: "tour/wiz/close" }))
-    );
+    // the step in the core head: where we are as the kicker, the question as the title, one line under it
+    const head = pageHead(api, {
+      kicker: ready ? t(L("Turnier hosten · Schritt {n} von {m}", "Host a tournament · Step {n} of {m}"), { n: W.step + 1, m: STEPS.length }) : t(L("Turnier hosten", "Host a tournament")),
+      title: ready ? t(info[0]) : t(L("Neues Turnier", "New tournament")),
+      sub: ready ? t(info[1]) : null,
+      action: headBtn(t(L("Abbrechen", "Cancel")), () => ((mode = "list"), ui.refresh()), "tour/wiz/close", "back"),
+    });
     if (!ready) return el.append(h("div", { class: "tour-page tour-wizard" }, head, h("div", { class: "tour-dim" }, t(L("Wird geladen …", "Loading …")))));
     const steps = h(
       "div",
@@ -1613,7 +1618,7 @@ module.exports = function activate(ctx) {
     const first = !W.cfg || W.step === 0;
     const body = first ? stepPreset() : [stepPreset, stepField, stepFormat, stepSeries, stepDates, stepVenue, stepPrize, stepBudget][W.step]();
     const last = W.step === STEPS.length - 1;
-    car.go = first ? btn([h("span", { class: "tour-go-l" }, carGoLabel()), icon("chevron", 16)], carGo, { kind: "primary", key: "tour/wiz/next", disabled: carGoOff() }) : null;
+    car.go = first ? btn([h("span", { class: "tour-go-l" }, carGoLabel()), icon("chevron", 16)], carGo, { kind: "secondary", key: "tour/wiz/next", disabled: carGoOff() }) : null;
     const foot = h(
       "div",
       { class: ["tour-foot", first && "first"] },
@@ -1625,7 +1630,7 @@ module.exports = function activate(ctx) {
           ? pickedHost()
             ? btn(W.busy ? t(L("Einen Moment …", "One moment …")) : t(L("Anfrage senden", "Send request")), askHost, { kind: "gold", key: "tour/wiz/go", disabled: W.busy || !W.pv || W.pv.errors.length > 0 || !!askBlock(pickedHost()) })
             : btn(W.busy ? t(L("Einen Moment …", "One moment …")) : W.host === "organizer" ? t(L("Eintragen", "Add")) : t(L("Ankündigen", "Announce")), announce, { kind: "gold", key: "tour/wiz/go", disabled: W.busy || !W.pv || W.pv.errors.length > 0 || (W.host === "organizer" && !!W.pv.organized && W.pv.organized.used >= W.pv.organized.max) })
-          : btn([t(L("Weiter", "Next")), icon("chevron", 16)], () => ((W.step += 1), ui.refresh()), { kind: "primary", key: "tour/wiz/next", disabled: !W.cfg })
+          : btn([t(L("Weiter", "Next")), icon("chevron", 16)], () => ((W.step += 1), ui.refresh()), { kind: "secondary", key: "tour/wiz/next", disabled: !W.cfg })
     );
     const side = !first && W.cfg ? sideSheet() : null;
     el.append(
@@ -1972,7 +1977,7 @@ module.exports = function activate(ctx) {
           h("span", { class: "tour-dim" }, t(TIER[s.tier] || L(s.tier, s.tier))),
           h("b", { class: "tour-money" }, s.status === "future" ? "?" : money(s.amount)),
           s.status === "offered"
-            ? h("span", { class: "tour-row" }, btn(t(L("Annehmen", "Accept")), () => answerSponsor(s.id, true), { small: true, kind: "gold", key: `tour/sp/${s.id}/y` }), btn(t(L("Ablehnen", "Decline")), () => answerSponsor(s.id, false), { small: true, key: `tour/sp/${s.id}/n` }), h("span", { class: "tour-dim" }, t(L("bis {d}", "until {d}"), { d: shortDate(s.until) })))
+            ? h("span", { class: "tour-row" }, btn(t(L("Annehmen", "Accept")), () => answerSponsor(s.id, true), { small: true, key: `tour/sp/${s.id}/y` }), btn(t(L("Ablehnen", "Decline")), () => answerSponsor(s.id, false), { small: true, key: `tour/sp/${s.id}/n` }), h("span", { class: "tour-dim" }, t(L("bis {d}", "until {d}"), { d: shortDate(s.until) })))
             : chip(t(st[0]), st[1])
         );
       })
@@ -2008,12 +2013,13 @@ module.exports = function activate(ctx) {
     return prizeRows(d.prizes);
   }
 
-  function archived(a) {
+  const backBtn = () => headBtn(t(L("Zurück", "Back")), back, "tour/back", "back");
+  function archived(a, api) {
     const s = a.summary;
     return h(
       "div",
       { class: "tour-page" },
-      h("div", { class: "tour-head" }, h("div", null, h("div", { class: "tour-kicker" }, t(L("Archiv", "Archive"))), h("h2", { class: "tour-title" }, s.name), h("div", { class: "tour-dim" }, `${shortDate(s.startDate)} – ${shortDate(s.endDate)} · ${s.size} ${t(L("Teams", "teams"))} · ${money(s.prize)}`)), btn(t(L("Zurück", "Back")), back, { small: true, key: "tour/back" })),
+      pageHead(api, { kicker: t(L("Archiv", "Archive")), title: s.name, sub: `${shortDate(s.startDate)} – ${shortDate(s.endDate)} · ${s.size} ${t(L("Teams", "teams"))} · ${money(s.prize)}`, action: backBtn() }),
       s.result ? section(t(L("Platzierungen", "Placings")), h("div", { class: "tour-list" }, s.result.placings.map((p) => h("div", { class: ["tour-li", mine(p.teamId) && "me"] }, h("span", { class: "num" }, place(p.place)), h("span", { class: "tour-li-name" }, teamName(p.teamId)), h("b", { class: "tour-money" }, p.prize ? money(p.prize) : "–"))))) : null,
       s.money ? section(t(L("Abrechnung", "Money sheet")), h("div", { class: "tour-list" }, s.money.lines.map((l) => h("div", { class: "tour-li" }, h("span", { class: "tour-dim" }, shortDate(l.date)), h("span", { class: "tour-li-name" }, t((LINE[l.key] || [L(l.key, l.key)])[0])), h("b", { class: ["num", l.amount >= 0 ? "pos" : "neg"] }, signed(l.amount)))))) : null
     );
@@ -2025,13 +2031,13 @@ module.exports = function activate(ctx) {
     ui.refresh();
   }
 
-  function renderDetail(el) {
+  function renderDetail(el, api) {
     const d = detail;
     if (!d) {
       if (!detailBusy) loadDetail();
-      return el.append(h("div", { class: "tour-page" }, h("div", { class: "tour-dim" }, t(L("Wird geladen …", "Loading …"))), btn(t(L("Zurück", "Back")), back, { small: true, key: "tour/back" })));
+      return el.append(h("div", { class: "tour-page" }, pageHead(api, { sub: t(L("Wird geladen …", "Loading …")), action: backBtn() })));
     }
-    if (d.archived) return el.append(archived(d));
+    if (d.archived) return el.append(archived(d, api));
     const c = d.card;
     const st = STATUS[c.status] || [L(c.status, c.status), ""];
     const tabs = [
@@ -2055,27 +2061,20 @@ module.exports = function activate(ctx) {
               : sub === "prizes"
                 ? prizeTab(d)
                 : overview(d);
+    // the tournament in the core head: who runs it, its name, one line of facts; the views as the switch in the
+    // middle, Back on the right
+    const facts = [t(st[0]), c.status === "running" ? t(L("Tag {d} von {n}", "Day {d} of {n}"), { d: c.day, n: c.days }) : null, `${c.teamSize}v${c.teamSize}`, c.lan ? "LAN" : "Online", money(c.prize)];
     el.append(
       h(
         "div",
         { class: "tour-page" },
-        h(
-          "div",
-          { class: "tour-head" },
-          h(
-            "div",
-            null,
-            h("div", { class: "tour-kicker" }, c.ai ? t(L("Turnier von {h}", "Tournament by {h}"), { h: c.host }) : c.organized ? t(L("Veranstaltet von {h}", "Run by {h}"), { h: c.funder }) : t(L("Dein Turnier", "Your tournament"))),
-            h("h2", { class: "tour-title" }, c.name),
-            h("div", { class: "tour-card-chips" }, chip(t(st[0]), st[1]), c.status === "running" ? chip(t(L("Tag {d} von {n}", "Day {d} of {n}"), { d: c.day, n: c.days })) : null, chip(`${c.teamSize}v${c.teamSize}`), chip(c.lan ? "LAN" : "Online"), chip(money(c.prize), "gold"))
-          ),
-          btn(t(L("Zurück", "Back")), back, { small: true, key: "tour/back" })
-        ),
-        h(
-          "div",
-          { class: "tour-tabs" },
-          tabs.map(([k, label]) => h("button", { class: ["rlc-btn", "tour-tab", sub === k && "active"], "data-focus-key": `tour/tab/${k}`, onclick: () => ((sub = k), ui.refresh()) }, t(label)))
-        ),
+        pageHead(api, {
+          kicker: c.ai ? t(L("Turnier von {h}", "Tournament by {h}"), { h: c.host }) : c.organized ? t(L("Veranstaltet von {h}", "Run by {h}"), { h: c.funder }) : t(L("Dein Turnier", "Your tournament")),
+          title: c.name,
+          sub: facts.filter(Boolean).join(" · "),
+          center: pills("tour/tab", tabs, sub, (k) => ((sub = k), ui.refresh())),
+          action: backBtn(),
+        }),
         h("div", { class: "tour-body" }, body)
       )
     );
@@ -2104,12 +2103,13 @@ module.exports = function activate(ctx) {
     section: "competitions",
     title: L("Turniere", "Tournaments"),
     pageTitle: L("Turniere", "Tournaments"),
+    subtitle: L("Richte dein eigenes Turnier aus oder trag eines ein, das ein Veranstalter bezahlt: Feld, Format, Termin und Preisgeld bestimmst du.", "Host your own tournament or add one an organizer pays for: you set the field, format, dates and prize pool."),
     order: 45,
     visible: () => !!view(),
-    render: (el) => {
-      if (mode === "wizard") return renderWizard(el);
-      if (mode === "detail") return renderDetail(el);
-      return renderList(el);
+    render: (el, api) => {
+      if (mode === "wizard") return renderWizard(el, api);
+      if (mode === "detail") return renderDetail(el, api);
+      return renderList(el, api);
     },
   });
 
@@ -2293,25 +2293,23 @@ module.exports.prestigeStars = prestigeStars;
 const CSS = `
 .tour-page { display: flex; flex-direction: column; gap: 20px; }
 .tour-dim { color: var(--rlc-text-dim); font-size: 13px; }
-.tour-dim.bad, .tour-clash.bad { color: #ff8a80; }
+.tour-dim.bad, .tour-clash.bad { color: var(--rlc-bad); }
 .tour-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
-.tour-head > div:first-child:has(> .tour-lead:only-child) { align-self: center; }
-.tour-lead { max-width: 980px; font-size: 14.5px; line-height: 1.5; }
-.tour-head-r { display: flex; align-items: center; gap: 14px; }
 .tour-kicker { color: var(--rlc-gold); font-size: 12.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .tour-title { margin: 4px 0 6px; font-size: 24px; }
 .tour-block { display: flex; flex-direction: column; gap: 10px; }
 .tour-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
-.tour-card { display: flex; justify-content: space-between; gap: 16px; padding: 16px 18px; border-radius: var(--rlc-radius); background: rgba(255,255,255,.03); border: 1px solid var(--rlc-line); }
-.tour-card.running { border-color: rgba(229,180,83,.45); }
+/* a tournament: the Ranked card (DESIGN.md §6); a running one gets the gold border of an active card */
+.tour-card { display: flex; justify-content: space-between; gap: 16px; padding: 18px 24px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.tour-card.running { border-color: rgba(240,199,104,.35); }
 .tour-card-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .tour-card-kicker { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .tour-card-name { font-size: 17px; font-weight: 700; }
 .tour-card-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .tour-card-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 10px; }
-.tour-net.pos, .pos { color: #8bd49a; }
-.tour-net.neg, .neg { color: #ff8a80; }
-.tour-net { font-weight: 700; }
+.tour-net.pos, .pos { color: var(--rlc-ok); }
+.tour-net.neg, .neg { color: var(--rlc-bad); }
+.tour-net { font: 700 16px var(--rlc-font-num); font-variant-numeric: tabular-nums; }
 .tour-list { display: flex; flex-direction: column; }
 .tour-li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto auto; align-items: center; gap: 12px; min-height: 42px; padding: 4px 8px; border-top: 1px solid var(--rlc-line); font-size: 14px; }
 .tour-li.prize { grid-template-columns: 120px 160px 1fr; }
@@ -2319,15 +2317,16 @@ const CSS = `
 .tour-li.me { border-radius: 8px; background: linear-gradient(90deg, rgba(229,180,83,.16), rgba(229,180,83,.02)); }
 .tour-li-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .tour-money { color: var(--rlc-gold-2); }
-.tour-facts { display: flex; gap: 10px; flex-wrap: wrap; }
-.tour-fact { min-width: 150px; padding: 10px 14px; border-radius: var(--rlc-radius-sm); background: rgba(255,255,255,.035); border: 1px solid var(--rlc-line); }
-.tour-fact span { display: block; color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-.tour-fact b { display: block; margin-top: 4px; font-size: 15px; }
+/* facts are label/value rows with thin lines (DESIGN.md §6, like .rk-kv), in columns where the width allows */
+.tour-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: 36px; max-width: 1180px; }
+.tour-fact { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; min-width: 0; padding: 10px 0; border-bottom: 1px solid var(--rlc-line); }
+.tour-fact span { flex: none; color: var(--rlc-text-dim); font-size: 14.5px; }
+.tour-fact b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 16px var(--rlc-font-num); font-variant-numeric: tabular-nums; text-align: right; }
 .tour-note { padding: 10px 14px; border-radius: var(--rlc-radius-sm); background: rgba(255,255,255,.04); border-left: 3px solid var(--rlc-gold); color: var(--rlc-text-dim); font-size: 13.5px; }
-.tour-note.warn { border-left-color: #f0b060; }
+.tour-note.warn { border-left-color: var(--rlc-warn); }
 .tour-clash { font-size: 13.5px; padding: 4px 0; }
-.tour-clash.warn { color: #f0c773; }
-.tour-clash.ok { color: #8bd49a; }
+.tour-clash.warn { color: var(--rlc-warn); }
+.tour-clash.ok { color: var(--rlc-ok); }
 .tour-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .tour-row-l { min-width: 150px; color: var(--rlc-text-dim); }
 .tour-sub { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
@@ -2336,7 +2335,7 @@ const CSS = `
 .tour-pills, .tour-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .tour-pill { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; border-radius: 12px; padding: 8px 16px; text-align: left; }
 .tour-pill-h { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 500; }
-.tour-pill.active, .tour-tab.active { background: linear-gradient(180deg, #f0c773, #dca947); border-color: transparent; color: var(--rlc-gold-ink); font-weight: 700; }
+.tour-pill.active { background: linear-gradient(180deg, #f0c768, #d9a943); border-color: transparent; color: var(--rlc-gold-ink); font-weight: 700; }
 .tour-pill.active .tour-pill-h { color: var(--rlc-gold-ink); opacity: .75; }
 .tour-stepper { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 7px 8px 7px 14px; border-radius: 12px; background: rgba(255,255,255,.025); border: 1px solid var(--rlc-line); }
 .tour-stepper-l { color: var(--rlc-text-dim); font-size: 13.5px; }
@@ -2352,9 +2351,6 @@ const CSS = `
 
 /* ---------- the wizard "Host a tournament" ---------- */
 .tour-wizard { gap: 16px; }
-.tour-wiz-head { align-items: flex-end; }
-.tour-wiz-head .tour-title { margin: 3px 0 2px; font-size: 24px; font-weight: 750; letter-spacing: -.01em; }
-.tour-wiz-lead { max-width: 820px; font-size: 13.5px; line-height: 1.45; }
 
 /* the steps: a rail of eight, done ones gold-lined, the open one gold */
 .tour-steps { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
@@ -2382,7 +2378,7 @@ const CSS = `
 .tour-foot .rlc-btn > .rlc-icon { margin: 0 -3px; }
 
 /* the side: what is picked (each line jumps to its step), then the live budget */
-.tour-side { position: sticky; top: 0; max-height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 40px); overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 16px 18px; border-radius: var(--rlc-radius); background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02)); border: 1px solid var(--rlc-line); }
+.tour-side { position: sticky; top: 0; max-height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 40px); overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 18px 22px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .tour-side-name { display: flex; flex-direction: column; gap: 3px; padding-bottom: 10px; border-bottom: 1px solid var(--rlc-line); }
 .tour-side-name b { font-size: 16px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .tour-side-h { margin-top: 4px; color: var(--rlc-gold); font-size: 11.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
@@ -2398,8 +2394,8 @@ const CSS = `
 .tour-side-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
 .tour-side-row span { color: var(--rlc-text-dim); }
 .tour-side-row.big b { font-size: 18px; }
-.tour-side-row.pos b { color: #8bd49a; }
-.tour-side-row.neg b { color: #ff8a80; }
+.tour-side-row.pos b { color: var(--rlc-ok); }
+.tour-side-row.neg b { color: var(--rlc-bad); }
 .tour-side-errs { display: flex; flex-direction: column; }
 
 /* large choices */
@@ -2423,7 +2419,7 @@ const CSS = `
 .tour-seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(62px, 1fr); gap: 3px; padding: 3px; border-radius: 11px; background: rgba(255,255,255,.04); border: 1px solid var(--rlc-line); }
 .tour-seg-b { padding: 7px 12px; border: 0; border-radius: 8px; background: none; color: var(--rlc-text-dim); font: inherit; font-size: 13.5px; font-weight: 650; white-space: nowrap; cursor: pointer; }
 .tour-seg-b:hover:not([disabled]) { background: rgba(255,255,255,.06); color: var(--rlc-text); }
-.tour-seg-b.active { background: linear-gradient(180deg, #f0c773, #dca947); color: var(--rlc-gold-ink); }
+.tour-seg-b.active { background: linear-gradient(180deg, #f0c768, #d9a943); color: var(--rlc-gold-ink); }
 .tour-bo { display: flex; flex-direction: column; gap: 8px; }
 .tour-bo-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 7px 7px 7px 14px; border-radius: 12px; background: rgba(255,255,255,.025); border: 1px solid var(--rlc-line); }
 .tour-bo-l { font-weight: 600; }
@@ -2465,19 +2461,19 @@ const CSS = `
 .tour-car-badge.pick { border: 1px solid var(--rlc-line-2); color: var(--rlc-text-dim); opacity: 0; transition: opacity .2s; }
 .tour-car-card.p0 .tour-car-badge.pick { opacity: 1; }
 .tour-car-badge.off { background: rgba(232,102,95,.14); color: var(--rlc-bad); }
-.tour-car-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.tour-car-fact { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 8px; row-gap: 3px; min-width: 0; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--rlc-line); }
+.tour-car-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 22px; }
+/* the card's facts: big numbers with a small label, no boxes (no card in a card) */
+.tour-car-fact { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 8px; row-gap: 3px; min-width: 0; padding: 10px 0 4px; border-top: 1px solid var(--rlc-line); }
 .tour-car-fl { grid-column: 1 / -1; color: var(--rlc-text-faint); font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .tour-car-fv { font-size: 24px; font-weight: 700; line-height: 1.15; }
 .tour-car-fs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rlc-text-dim); font-size: 12.5px; }
-.tour-car-fact.gold { background: linear-gradient(160deg, rgba(229,180,83,.16), rgba(229,180,83,.04)); border-color: rgba(229,180,83,.35); }
 .tour-car-fact.gold .tour-car-fv { color: var(--rlc-gold-2); }
 .tour-car-fact.text .tour-car-fv { grid-column: 1 / -1; font-size: 15.5px; line-height: 1.3; }
 .tour-car-about { flex: 0 1 auto; min-height: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--rlc-text-dim); font-size: 13.5px; line-height: 1.45; }
 .tour-car-arrow { position: absolute; top: 50%; z-index: 5; display: grid; place-items: center; width: 48px; height: 48px; margin-top: -24px; padding: 0; border-radius: 50%; background: rgba(21,24,30,.88); border: 1px solid var(--rlc-line-2); color: var(--rlc-text); font-size: 26px; line-height: 1; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: background var(--rlc-speed), color var(--rlc-speed), opacity var(--rlc-speed); }
 .tour-car-arrow.prev { left: calc(50% - var(--tour-cw) / 2 - 68px); }
 .tour-car-arrow.next { right: calc(50% - var(--tour-cw) / 2 - 68px); }
-.tour-car-arrow:hover:not([disabled]) { background: var(--rlc-gold); border-color: transparent; color: var(--rlc-gold-ink); }
+.tour-car-arrow:hover:not([disabled]), .tour-car-arrow.gp-focus { border-color: var(--rlc-gold); color: var(--rlc-gold); }
 .tour-car-arrow[disabled] { opacity: 0; pointer-events: none; }
 .tour-car-ind { display: flex; align-items: center; gap: 14px; }
 .tour-car-dots { display: flex; align-items: center; gap: 6px; }
@@ -2495,8 +2491,8 @@ const CSS = `
   .tour-car-mark { min-width: 76px; height: 76px; font-size: 24px; }
   .tour-car-name { font-size: 25px; }
   .tour-car-kick { font-size: 11.5px; }
-  .tour-car-facts { gap: 10px; }
-  .tour-car-fact { padding: 12px 14px; }
+  .tour-car-facts { gap: 10px 26px; }
+  .tour-car-fact { padding: 12px 0 4px; }
   .tour-car-fl { font-size: 11px; }
   .tour-car-fv { font-size: 30px; }
   .tour-car-fs { font-size: 13.5px; }
@@ -2506,17 +2502,16 @@ const CSS = `
 /* a lower window (1366 × 768): the same, tighter */
 @media (max-height: 860px) {
   .tour-wizard { gap: 12px; }
-  .tour-wiz-head .tour-title { font-size: 21px; }
   .tour-stepbtn { padding: 6px 9px 10px; }
   /* wider and lower: the four facts in one row, so the description still fits */
   .tour-car { --tour-cw: clamp(340px, 40vw, 560px); }
   .tour-car-card { gap: 10px; padding: 14px 16px; }
-  .tour-car-facts { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px; }
+  .tour-car-facts { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px 16px; }
   .tour-car-art { width: 52px; height: 52px; }
   .tour-car-mark { min-width: 46px; height: 46px; border-radius: 14px; font-size: 15px; }
   .tour-car-name { font-size: 18px; }
   .tour-car-badge { top: 10px; right: 10px; }
-  .tour-car-fact { padding: 6px 9px; column-gap: 6px; }
+  .tour-car-fact { padding: 6px 0 2px; column-gap: 6px; }
   .tour-car-fv { font-size: 18px; }
   .tour-car-fs { font-size: 11.5px; }
   .tour-car-fact.text .tour-car-fv { font-size: 13.5px; }
@@ -2561,8 +2556,8 @@ const CSS = `
 .tour-day.blank { background: none; cursor: default; }
 .tour-day.past { opacity: .35; cursor: default; }
 .tour-day.ev { box-shadow: inset 0 -3px 0 rgba(255,255,255,.25); }
-.tour-day.big { box-shadow: inset 0 -3px 0 rgba(240,176,96,.8); }
-.tour-day.fx::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: #ff8a80; }
+.tour-day.big { box-shadow: inset 0 -3px 0 rgba(229,180,83,.8); }
+.tour-day.fx::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--rlc-bad); }
 .tour-day.own { outline: 1px dashed rgba(255,255,255,.35); }
 .tour-day.sel { background: rgba(229,180,83,.2); border-color: rgba(229,180,83,.5); }
 .tour-day.first { border-color: var(--rlc-gold); }
@@ -2572,7 +2567,7 @@ const CSS = `
 .tour-cal-key .k::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
 .tour-cal-key .k.sel::before { background: rgba(229,180,83,.6); }
 .tour-cal-key .k.ev::before { background: rgba(255,255,255,.3); }
-.tour-cal-key .k.fx::before { background: #ff8a80; border-radius: 50%; }
+.tour-cal-key .k.fx::before { background: var(--rlc-bad); border-radius: 50%; }
 .tour-cal-key .k.own::before { border: 1px dashed rgba(255,255,255,.5); }
 
 .tour-eco { display: flex; flex-direction: column; }
@@ -2581,11 +2576,9 @@ const CSS = `
 .tour-eco-l { display: flex; flex-direction: column; gap: 2px; }
 .tour-eco-row.total { font-weight: 700; }
 .tour-eco-row.result { font-size: 15px; font-weight: 700; }
-.tour-eco-row.result.pos b { color: #8bd49a; }
-.tour-eco-row.result.neg b { color: #ff8a80; }
+.tour-eco-row.result.pos b { color: var(--rlc-ok); }
+.tour-eco-row.result.neg b { color: var(--rlc-bad); }
 
-.tour-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-.tour-tab { border-radius: 999px; padding: 8px 18px; }
 .tour-body { display: flex; flex-direction: column; gap: 22px; }
 .tour-champ { display: flex; align-items: center; gap: 10px; font-size: 17px; }
 .tour-next { max-width: 360px; }
@@ -2602,8 +2595,8 @@ const CSS = `
 .tour-side-t.bye { opacity: .5; }
 .tour-pv-rec { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 8px; background: rgba(255,255,255,.05); box-shadow: inset 3px 0 0 rgba(255,255,255,.18); font-size: 13px; }
 .tour-pv-rec b { font-size: 15px; }
-.tour-pv-rec.ok { background: rgba(79,200,131,.1); box-shadow: inset 3px 0 0 rgba(79,200,131,.7); color: #8fe3b0; }
-.tour-pv-rec.bad { background: rgba(232,102,95,.08); box-shadow: inset 3px 0 0 rgba(232,102,95,.6); color: #ffaaa4; }
+.tour-pv-rec.ok { background: rgba(79,200,131,.1); box-shadow: inset 3px 0 0 rgba(79,200,131,.7); color: var(--rlc-ok); }
+.tour-pv-rec.bad { background: rgba(232,102,95,.08); box-shadow: inset 3px 0 0 rgba(232,102,95,.6); color: var(--rlc-bad); }
 .tour-match.skipped { opacity: .45; }
 .tour-side-t { display: flex; align-items: center; gap: 8px; height: 32px; padding-left: 8px; border-radius: 6px; background: rgba(255,255,255,.06); box-shadow: inset 3px 0 0 rgba(255,255,255,.18); font-size: 13px; font-weight: 600; }
 .tour-side-t .tour-score { align-self: stretch; display: grid; place-items: center; min-width: 32px; border-radius: 0 6px 6px 0; background: rgba(255,255,255,.1); }
@@ -2613,7 +2606,7 @@ const CSS = `
 .tour-side-t.me .tour-nm { color: var(--rlc-gold-2); }
 .tour-match.mine .tour-side-t { box-shadow: inset 3px 0 0 var(--rlc-gold); }
 .tour-meta { padding-left: 4px; color: var(--rlc-text-faint); font-size: 11.5px; }
-.tour-stagebox { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; border-radius: var(--rlc-radius); background: rgba(255,255,255,.025); border: 1px solid var(--rlc-line); }
+.tour-stagebox { display: flex; flex-direction: column; gap: 14px; padding: 20px 26px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .tour-stage-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .tour-stage-title b { font-size: 17px; }
 .tour-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 18px; }

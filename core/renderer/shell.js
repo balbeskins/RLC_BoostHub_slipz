@@ -654,15 +654,26 @@ class Shell {
         const title = tab.pageTitle || tab.title;
         // the section's picture behind the title (core/assets/sections), when there is one
         const banner = this.bannerFor ? this.bannerFor(tab) : "";
+        // the head of every page, after the Ranked page (DESIGN.md §5): the area as a gold kicker, the title, one
+        // line under it; a switch in the middle and one secondary button on the right come from the page (api.head)
+        const section = this.sections.get(tab.section);
+        const kicker = tab.kicker === false ? null : tab.kicker || (section && section.id !== "home" ? section.title : null);
+        const head = {
+          kicker: h("div", { class: "rlc-page-kicker" }, kicker ? this.t(kicker) : ""),
+          title: h("h1", { class: "rlc-page-title" }, this.t(title)),
+          sub: h("p", { class: "rlc-page-sub" }, tab.subtitle ? this.t(tab.subtitle) : ""),
+          center: h("div", { class: "rlc-page-head-c" }),
+          right: h("div", { class: "rlc-page-head-r" }),
+        };
+        this.head = head;
         this.pageEl.append(
           h(
             "div",
             { class: ["rlc-page", banner ? "has-banner" : ""] },
             banner ? h("div", { class: "rlc-page-banner", "aria-hidden": "true", style: { backgroundImage: `url("${banner}")` } }) : null,
-            h("h1", { class: "rlc-page-title" }, this.t(title))
+            h("div", { class: "rlc-page-head" }, h("div", { class: "rlc-page-head-t" }, head.kicker, head.title, head.sub), head.center, head.right)
           )
         );
-        if (tab.subtitle) this.pageEl.firstChild.append(h("p", { class: "rlc-page-sub" }, this.t(tab.subtitle)));
         this.pageEl.firstChild.append(body);
       }
       try {
@@ -1173,7 +1184,42 @@ class Shell {
 
   /** what a page's render(el, api) gets as api: id = the tab id */
   pageApi(id) {
-    return { id, h, icon, t: this.i18n.t, refresh: () => this.refresh(), toast: (m, k) => this.toast(m, k), close: () => this.closePage(), select: (id) => this.select(id) };
+    return {
+      id,
+      h,
+      icon,
+      t: this.i18n.t,
+      refresh: () => this.refresh(),
+      toast: (m, k) => this.toast(m, k),
+      close: () => this.closePage(),
+      select: (id) => this.select(id),
+      head: (def) => this.setHead(id, def),
+    };
+  }
+
+  /**
+   * Fill the page head (api.head): { sub, kicker, title, center, action }. sub/kicker/title are texts;
+   * center (a switch) and action (one secondary button, or a list) are elements. Each key given replaces what
+   * was there; null empties it. Only acts while that page is on screen.
+   * @param {string} id @param {any} def
+   */
+  setHead(id, def) {
+    const hd = this.head;
+    if (!def || !hd || this.page !== id || !hd.title.isConnected) return;
+    const text = (/** @type {any} */ el, /** @type {any} */ v) => {
+      clear(el);
+      if (v == null || v === false || v === "") return;
+      el.append(v.nodeType ? v : this.t(v));
+    };
+    if ("kicker" in def) text(hd.kicker, def.kicker);
+    if ("title" in def && def.title != null) text(hd.title, def.title);
+    if ("sub" in def) text(hd.sub, def.sub);
+    for (const [key, el] of [["center", hd.center], ["action", hd.right]]) {
+      if (!(key in def)) continue;
+      clear(el);
+      const v = def[key];
+      for (const n of Array.isArray(v) ? v : [v]) if (n && n.nodeType) el.append(n);
+    }
   }
 
   toast(message, kind) {

@@ -70,9 +70,16 @@ depend on that plugin, or bring your own section.
 | `badge()` | a number or `"dot"` |
 | `banner` | a core picture key (`career`, `money`, `ranked`, `competitions`, `team`, `stats`, `rivals`, `titles`, `archive`, `awards`, `settings`), your own picture (`ctx.asset("banner.jpg")`, a very wide strip with the subject on the right), or `false` |
 | `full: true` | edge to edge: no title, no padding (for pages that draw a big picture of their own) |
-| `render(el, api)` | draw the page into `el`; `api`: `{ id, h, icon, t, refresh, toast, close, select }` |
+| `kicker` | the gold word over the title (default: the section's name; `false` for none) |
+| `render(el, api)` | draw the page into `el`; `api`: `{ id, h, icon, t, refresh, toast, close, select, head }` |
 | `activate()` / `isActive()` | instead of `render`: a tab that drives a screen of the game |
 | `replaces` | a tab id (or a list) this tab stands in for while it is visible, e.g. `"hub.socials"`: that tab leaves the row, yours takes its place and its badge (when you have none) and counts as active while that game screen is on. `ctx.ui.select("hub.socials")` still opens the game's screen |
+
+The page head is drawn by the core, the same on every page (DESIGN.md): the kicker, the title, the subtitle, a
+place in the middle and one on the right. `api.head({ sub, center, action, title, kicker })` fills it from your page:
+`sub` your page's one-line state, `center` a switch (`kit.pills`), `action` your page's one secondary button
+(`kit.button(label, { kind: "secondary", className: "big", icon })`) or a list. Each key you pass replaces what was
+there (`null` empties it). A page that draws itself again later keeps `api` and calls `head()` on every draw.
 
 Navigation: `ctx.ui.select(tabId)`, `selectSection(id)`, `open(tabId)`, `close()`, `refresh()` (draw the open page
 again, keeping the scroll and the focus), `update()` (redraw the frame: badges, visibility), `activeTab()`,

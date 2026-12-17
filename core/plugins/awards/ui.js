@@ -633,10 +633,16 @@ module.exports = function activate(ctx) {
     title: L("Awards", "Awards"),
     order: 30,
     visible: inCareer,
-    render: (el) => renderPage(el),
+    render: (el, api) => renderPage(el, api),
   });
 
-  function renderPage(el) {
+  /** the page's api (render's 2nd argument): the view switch, the state line and one button go into the page head */
+  let pageApi = null;
+  let viewPills = null;
+
+  function renderPage(el, api) {
+    pageApi = api || null;
+    viewPills = null;
     const root = h("div", { class: "aw-page" }, h("div", { class: "aw-wait" }, t(L("Wird geladen …", "Loading …"))));
     el.append(root);
     let alive = true;
@@ -653,6 +659,8 @@ module.exports = function activate(ctx) {
       });
     return () => {
       alive = false;
+      pageApi = null;
+      viewPills = null;
       window.removeEventListener("resize", onResize);
     };
   }
@@ -663,7 +671,8 @@ module.exports = function activate(ctx) {
       for (const box of root.querySelectorAll(".aw-fit")) {
         const r = box.getBoundingClientRect();
         // the button bar (50) and the page's bottom padding (40)
-        box.style.height = Math.max(220, Math.floor(window.innerHeight - r.top - 50 - 40 - 6)) + "px";
+        // inside a card: its padding and border below the rows (14)
+        box.style.maxHeight = Math.max(220, Math.floor(window.innerHeight - r.top - 50 - 40 - 6 - (box.closest(".aw-card") ? 14 : 0))) + "px";
       }
     });
   }
@@ -673,66 +682,56 @@ module.exports = function activate(ctx) {
     if (page.season == null || !data.seasons.some((s) => s.season === page.season)) page.season = data.seasons.length ? data.seasons[0].season : null;
 
     const views = [
-      { id: "seasons", label: L("Saisons", "Seasons") },
-      { id: "alltime", label: L("Ewige Rangliste", "All-time ranking") },
-      { id: "decade", label: L("Super Wheel d'Or", "Super Wheel d'Or") },
+      { id: "seasons", title: L("Saisons", "Seasons") },
+      { id: "alltime", title: L("Ewige Rangliste", "All-time ranking") },
+      { id: "decade", title: L("Super Wheel d'Or", "Super Wheel d'Or") },
     ];
-    const pills = h(
-      "div",
-      { class: "aw-pills" },
-      views.map((v) =>
-        h(
-          "button",
-          {
-            class: ["aw-pill", page.view === v.id && "active"],
-            "data-focus-key": "aw/view/" + v.id,
-            onclick: () => {
-              page.view = v.id;
-              drawPage(root, data);
-            },
-          },
-          t(v.label)
-        )
-      )
-    );
 
-    const banners = [];
+    // the head: the views as the switch in the middle; what waits (a ceremony, the awards to hand out) as the line under
+    // the title with its one button on the right, else "Play the ceremony" of the chosen season
+    let sub = null;
+    let action = null;
     if (data.pending != null) {
-      banners.push(
-        h(
-          "div",
-          { class: "rlc-banner" },
-          icon("trophy", 22),
-          h("span", { class: "grow" }, t(L("Die Zeremonie der Saison {n} wartet auf dich.", "The ceremony of season {n} is waiting for you."), { n: data.pending })),
-          h("button", { class: "rlc-btn gold", "data-focus-key": "aw/pending", onclick: () => openCeremony(data.pending) }, icon("play", 16), t(L("Jetzt ansehen", "Watch now")))
-        )
-      );
+      sub = t(L("Die Zeremonie der Saison {n} wartet auf dich.", "The ceremony of season {n} is waiting for you."), { n: data.pending });
+      action = headButton(L("Jetzt ansehen", "Watch now"), "aw/pending", () => openCeremony(data.pending));
     } else if (data.seasonOver && !data.hasCurrent) {
-      banners.push(
-        h(
-          "div",
-          { class: "rlc-banner" },
-          icon("trophy", 22),
-          h("span", { class: "grow" }, t(L("Die Saison ist vorbei: Zeit für die Awards.", "The season is over: time for the awards."))),
-          h(
-            "button",
-            {
-              class: "rlc-btn gold",
-              "data-focus-key": "aw/start",
-              onclick: () =>
-                ctx
-                  .invoke("start")
-                  .then((r) => {
-                    if (r && r.season != null && ctx.settings.get("ceremony") !== false) openCeremony(r.season);
-                    ctx.ui.refresh();
-                  })
-                  .catch((e) => ctx.ui.toast(String(e.message || e), "error")),
-            },
-            icon("play", 16),
-            t(L("Awards vergeben", "Hand out the awards"))
-          )
-        )
+      sub = t(L("Die Saison ist vorbei: Zeit für die Awards.", "The season is over: time for the awards."));
+      action = headButton(L("Awards vergeben", "Hand out the awards"), "aw/start", () =>
+        ctx
+          .invoke("start")
+          .then((r) => {
+            if (r && r.season != null && ctx.settings.get("ceremony") !== false) openCeremony(r.season);
+            ctx.ui.refresh();
+          })
+          .catch((e) => ctx.ui.toast(String(e.message || e), "error"))
       );
+    } else if (page.view === "seasons" && page.season != null) {
+      action = headButton(L("Zeremonie abspielen", "Play the ceremony"), "aw/replay", () => openCeremony(page.season));
+    }
+    const fresh = !(viewPills && viewPills.isConnected);
+    if (fresh) {
+      viewPills = ctx.ui.kit.pills({
+        key: "aw/view",
+        className: "aw-views",
+        value: page.view,
+        items: views,
+        onSelect: (id) => {
+          if (page.view === id) return;
+          page.view = id;
+          drawPage(root, data);
+        },
+      });
+    } else {
+      for (const b of viewPills.querySelectorAll(".rlc-pill")) {
+        const on = b.getAttribute("data-focus-key") === "aw/view/" + page.view;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", String(on));
+      }
+    }
+    if (pageApi && typeof pageApi.head === "function") {
+      const def = { sub, action };
+      if (fresh) def.center = viewPills;
+      pageApi.head(def);
     }
 
     let body;
@@ -740,24 +739,23 @@ module.exports = function activate(ctx) {
     else if (page.view === "decade") body = drawDecade(data);
     else body = drawSeasons(data);
 
-    root.replaceChildren(h("div", { class: "aw-top" }, pills), ...banners, body);
+    root.replaceChildren(body);
     fitAll(root);
+  }
+
+  /** the page's one secondary button (top right) */
+  function headButton(label, key, run) {
+    return h("button", { class: "rlc-btn secondary big", "data-focus-key": key, onclick: run }, icon("play", 18), t(label));
   }
 
   function emptyCard() {
     return h(
       "div",
-      { class: "rlc-empty aw-empty" },
-      h("span", { class: "rlc-empty-icon" }, icon("trophy", 24)),
-      h("b", null, t(L("Noch keine Awards", "No awards yet"))),
-      h(
-        "span",
-        null,
-        t(
-          L(
-            "Die Zeremonie findet am Ende jeder Saison statt, sobald die Worlds und alle anderen Turniere vorbei sind.",
-            "The ceremony takes place at the end of every season, once Worlds and every other event are over."
-          )
+      { class: "rlc-empty inline aw-empty" },
+      t(
+        L(
+          "Noch keine Awards. Die Zeremonie findet am Ende jeder Saison statt, sobald die Worlds und alle anderen Turniere vorbei sind.",
+          "No awards yet. The ceremony takes place at the end of every season, once Worlds and every other event are over."
         )
       )
     );
@@ -782,7 +780,7 @@ module.exports = function activate(ctx) {
         s.winners.some((w) => w.u) ? h("span", { class: "aw-dot", title: t(L("Mit Auszeichnung für dich", "With an award for you")) }) : null
       )
     );
-    const list = h("div", { class: "aw-list aw-fit" }, items);
+    const list = h("div", { class: "aw-card aw-list-card" }, h("div", { class: "aw-list aw-fit" }, items));
     function pick(season) {
       if (page.season === season && detail.firstChild) return;
       page.season = season;
@@ -797,53 +795,43 @@ module.exports = function activate(ctx) {
     const s = data.seasons.find((x) => x.season === page.season);
     if (!s) return detail.replaceChildren();
     const byCat = (key) => s.winners.filter((w) => w.c === key);
-    const cards = [];
+    const heroes = [];
+    const rows = [];
+    const you = (w, c) => (w.u ? h("span", { class: "aw-you" }, c.key === "squad" ? tx("yourTeam") : tx("you")) : null);
     for (const c of data.cats) {
       const ws = byCat(c.key);
       if (!ws.length) continue;
-      const big = c.key === "wheel" || c.key === "superwheel";
-      if (c.key === "regional") {
-        cards.push(
+      if (c.key === "wheel" || c.key === "superwheel") {
+        // the big ones stand free, like the rank emblem on Ranked: the trophy large, the name under it
+        const w = ws[0];
+        heroes.push(
           h(
             "div",
-            { class: ["aw-win", "wide", ws.some((w) => w.u) && "me"] },
-            h("div", { class: "aw-win-cat" }, awardPic(c.key, "aw-win-pic small"), t(c.label)),
-            h(
-              "div",
-              { class: "aw-win-regions" },
-              ws.map((w) => h("div", { class: ["aw-win-region", w.u && "me"] }, h("span", null, regionName(s, w)), h("b", null, w.n), h("em", null, w.tm || "")))
-            )
+            { class: ["aw-hero", w.u && "me"] },
+            awardPic(c.key, "aw-hero-pic") || h("span", { class: "aw-hero-crown" }, crown(56)),
+            h("div", { class: "aw-hero-text" }, h("div", { class: "aw-hero-cat" }, t(c.label)), h("div", { class: "aw-hero-name" }, w.n), h("div", { class: "aw-hero-team" }, w.tm || ""), you(w, c))
           )
         );
         continue;
       }
-      const w = ws[0];
-      const pic = awardPic(c.key, "aw-win-pic");
-      cards.push(
-        h(
-          "div",
-          { class: ["aw-win", big && "big", w.u && "me", pic && "has-pic"] },
-          pic,
-          h("div", { class: "aw-win-cat" }, big && !pic ? crownSmall() : null, t(c.label)),
-          h("div", { class: "aw-win-name" }, w.n),
-          h("div", { class: "aw-win-team" }, c.key === "squad" ? t(c.desc) : w.tm || ""),
-          w.u ? h("span", { class: "rlc-chip gold" }, c.key === "squad" ? tx("yourTeam") : tx("you")) : null
-        )
-      );
+      // every other award (and each region) as one row: trophy, award, winner, team
+      for (const w of ws) {
+        rows.push(
+          h(
+            "div",
+            { class: ["aw-row", w.u && "me"] },
+            h("span", { class: "aw-row-pic" }, awardPic(c.key, "aw-row-img")),
+            h("span", { class: "aw-row-cat" }, h("b", null, t(c.label)), c.key === "regional" ? h("small", null, regionName(s, w)) : null),
+            h("span", { class: "aw-row-who" }, h("b", null, w.n), h("small", null, c.key === "squad" ? t(c.desc) : w.tm || "")),
+            you(w, c)
+          )
+        );
+      }
     }
     detail.replaceChildren(
-      h(
-        "div",
-        { class: "aw-detail-head" },
-        h("div", null, h("h2", null, tx("season", { n: s.season })), h("span", { class: "aw-dim" }, s.year ? String(s.year) : "", s.imported ? " · First Touch Awards" : "")),
-        h(
-          "button",
-          { class: "rlc-btn gold", "data-focus-key": "aw/replay", onclick: () => openCeremony(s.season) },
-          icon("play", 16),
-          t(L("Zeremonie abspielen", "Play the ceremony"))
-        )
-      ),
-      h("div", { class: "aw-wins" }, cards)
+      h("div", { class: "aw-detail-head" }, h("h2", null, tx("season", { n: s.season })), h("span", { class: "aw-dim" }, s.year ? String(s.year) : "", s.imported ? " · First Touch Awards" : "")),
+      heroes.length ? h("div", { class: ["aw-heroes", heroes.length > 1 && "two"] }, heroes) : null,
+      rows.length ? h("div", { class: "aw-card aw-rows-card" }, rows) : null
     );
   }
 
@@ -856,12 +844,6 @@ module.exports = function activate(ctx) {
     const found = r.find((x) => x && x.id === key);
     regionNames[key] = found ? found.name || found.short || key : String(key).toUpperCase();
     return regionNames[key];
-  }
-
-  function crownSmall() {
-    const el = crown(16);
-    el.classList.add("aw-crown");
-    return el;
   }
 
   // ---- all-time ranking
@@ -894,7 +876,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: ["aw-rank", row.u && "me", i < 3 && "top"] },
-        h("span", { class: "aw-rank-n num" }, String(i + 1)),
+        h("span", { class: "aw-rank-n" }, placeBadge(i + 1)),
         h("span", { class: "aw-rank-name" }, h("b", null, row.n), h("em", null, row.tm || "")),
         h("span", { class: "aw-rank-wins" }, trophies(row, meta)),
         h("span", { class: "aw-rank-pts num" }, nf(row.pts), h("small", null, t(L(" Pkt.", " pts"))))
@@ -903,8 +885,8 @@ module.exports = function activate(ctx) {
     const squads = r.squads.length
       ? h(
           "div",
-          { class: "aw-side" },
-          h("div", { class: "rlc-section-title" }, t(L("Team der Saison", "Squad of the Year"))),
+          { class: "aw-card aw-side" },
+          h("div", { class: "aw-side-h" }, t(L("Team der Saison", "Squad of the Year"))),
           r.squads.map((s) => h("div", { class: ["aw-squad", s.u && "me"] }, h("b", null, s.n), h("span", { class: "num" }, s.wins + "×")))
         )
       : null;
@@ -917,7 +899,7 @@ module.exports = function activate(ctx) {
         { class: "aw-cols" },
         h(
           "div",
-          { class: "aw-table" },
+          { class: "aw-card aw-table" },
           h(
             "div",
             { class: "aw-rank head" },
@@ -926,7 +908,7 @@ module.exports = function activate(ctx) {
             h("span", null, t(L("Auszeichnungen", "Awards"))),
             h("span", null, t(L("Punkte", "Points")))
           ),
-          h("div", { class: "aw-rows aw-fit" }, rows.length ? rows : h("div", { class: "aw-dim pad" }, t(L("Noch keine Spieler-Auszeichnungen.", "No player awards yet."))))
+          h("div", { class: "aw-rows aw-fit" }, rows.length ? rows : h("div", { class: "aw-none" }, t(L("Noch keine Spieler-Auszeichnungen.", "No player awards yet."))))
         ),
         squads
       )
@@ -943,7 +925,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: ["aw-race", row.u && "me", i === 0 && "lead"] },
-        h("span", { class: "aw-rank-n num" }, String(i + 1)),
+        h("span", { class: "aw-rank-n" }, placeBadge(i + 1)),
         h("span", { class: "aw-rank-name" }, h("b", null, row.n), h("em", null, row.tm || "")),
         h("div", { class: "rlc-progress" }, h("i", { style: { width: Math.max(3, top ? (row.pts / top) * 100 : 0) + "%" } })),
         h("span", { class: "aw-rank-pts num" }, nf(row.pts), h("small", null, t(L(" Pkt.", " pts"))))
@@ -971,97 +953,125 @@ module.exports = function activate(ctx) {
       ),
       h(
         "div",
-        { class: "aw-rows aw-fit" },
-        rows.length ? rows : h("div", { class: "aw-dim pad" }, t(L("In diesem Jahrzehnt wurde noch nichts vergeben.", "Nothing has been handed out in this decade yet.")))
+        { class: "aw-card aw-table" },
+        h(
+          "div",
+          { class: "aw-race head" },
+          h("span", null, "#"),
+          h("span", null, t(L("Spieler", "Player"))),
+          h("span", null),
+          h("span", null, t(L("Punkte", "Points")))
+        ),
+        h("div", { class: "aw-rows aw-fit" }, rows.length ? rows : h("div", { class: "aw-none" }, t(L("In diesem Jahrzehnt wurde noch nichts vergeben.", "Nothing has been handed out in this decade yet."))))
       )
     );
+  }
+
+  /** places 1-3 as the leaderboard's badges (gold, silver, bronze), the rest as a plain number */
+  function placeBadge(n) {
+    return n <= 3 ? h("span", { class: ["aw-place", "p" + n] }, String(n)) : h("span", { class: "num" }, String(n));
   }
 
   ctx.ui.addStyle(PAGE_CSS);
 };
 
 const PAGE_CSS = `
-.aw-page { display: flex; flex-direction: column; gap: 14px; }
-.aw-wait { color: var(--rlc-text-dim); padding: 30px 0; }
-.aw-top { display: flex; align-items: center; gap: 16px; }
-.aw-pills { display: flex; gap: 6px; }
-/* the same view switch as Archive and Records */
-.aw-pill { height: 36px; padding: 0 16px; border: 1px solid var(--rlc-line); border-radius: 10px; background: rgba(255,255,255,.035); color: var(--rlc-text-dim); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
-.aw-pill:hover { color: var(--rlc-text); background: rgba(255,255,255,.07); }
-.aw-pill.active { background: linear-gradient(180deg, #f0c773, #dca947); border-color: transparent; color: var(--rlc-gold-ink); }
-.aw-pill.gp-focus { box-shadow: var(--rlc-focus) !important; }
-.aw-page .rlc-banner { margin-bottom: 0; }
-.aw-dim { color: var(--rlc-text-dim); font-size: 13px; }
-.aw-dim.pad { padding: 24px 4px; }
+.aw-page { display: flex; flex-direction: column; gap: 18px; }
+.aw-wait { color: var(--rlc-text-dim); padding: 14px 0; }
+.aw-views { margin-bottom: 0; }
+.aw-dim { color: var(--rlc-text-dim); font-size: 14px; }
+.aw-none { padding: 14px 8px; color: var(--rlc-text-faint); font-size: 14px; }
+.aw-empty { margin: 4px 0; }
 
+/* the Ranked card */
+.aw-card { border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.aw-you { flex: none; justify-self: end; padding: 3px 10px; border-radius: 999px; background: var(--rlc-gold-soft); color: var(--rlc-gold); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 
-/* seasons: master / detail */
-.aw-md { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 22px; align-items: start; }
-.aw-list { overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px; margin: -4px; }
-.aw-season { display: flex; align-items: center; gap: 10px; width: 100%; padding: 13px 16px; border: 1px solid var(--rlc-line); border-radius: 12px; background: rgba(21,24,30,.72); text-align: left; color: var(--rlc-text); }
-.aw-season:hover { background: rgba(255,255,255,.06); }
-.aw-season.active { border-color: rgba(229,180,83,.7); background: linear-gradient(90deg, rgba(229,180,83,.16), rgba(229,180,83,.03)); }
-.aw-season.gp-focus { box-shadow: var(--rlc-focus) !important; }
-.aw-season-n { font-weight: 650; font-size: 15px; }
-.aw-season-y { color: var(--rlc-text-dim); font-family: var(--rlc-font-num); font-size: 13.5px; }
+/* seasons: the list in one card (rows), the winners of the chosen season beside it */
+.aw-md { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 28px; align-items: start; }
+.aw-list-card { padding: 8px 10px; }
+.aw-list { overflow: auto; display: flex; flex-direction: column; scrollbar-width: thin; }
+.aw-season { display: flex; align-items: center; gap: 10px; width: 100%; padding: 13px 16px; border: 0; border-top: 1px solid rgba(255,255,255,.05); border-radius: 12px; background: none; text-align: left; color: var(--rlc-text); transition: background var(--rlc-speed); }
+.aw-season:first-child { border-top-color: transparent; }
+.aw-season:hover, .aw-season.gp-focus, .aw-season:focus-visible { background: var(--rlc-gold-soft); }
+.aw-season.active { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
+.aw-season-n { font-weight: 700; font-size: 16px; }
+.aw-season-y { color: var(--rlc-text-dim); font-family: var(--rlc-font-num); font-size: 14px; }
 .aw-dot { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--rlc-gold); box-shadow: 0 0 10px rgba(229,180,83,.6); }
-.aw-detail { overflow: auto; padding-right: 6px; }
-.aw-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.aw-detail-head h2 { margin: 0 0 2px; font-size: 22px; font-weight: 720; }
-.aw-wins { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
-.aw-win { position: relative; padding: 16px 18px; border: 1px solid var(--rlc-line); border-radius: 14px; background: var(--rlc-surface); min-width: 0; }
-.aw-win.big { grid-column: span 2; border-color: rgba(229,180,83,.45); background: linear-gradient(180deg, rgba(229,180,83,.10), rgba(21,24,30,.9) 70%); }
-.aw-win.wide { grid-column: 1 / -1; }
-.aw-win.has-pic { padding-left: 92px; min-height: 96px; }
-.aw-win.big.has-pic { padding-left: 128px; min-height: 124px; }
-.aw-win-pic { position: absolute; left: 12px; top: 50%; width: 70px; height: 70px; transform: translateY(-50%); filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
-.aw-win.big .aw-win-pic { left: 14px; width: 102px; height: 102px; }
-.aw-win-pic.small { position: static; width: 26px; height: 26px; transform: none; margin: -4px 0; }
-.aw-trophy { display: inline-flex; align-items: center; gap: 5px; }
-.aw-trophy-pic { width: 18px; height: 18px; margin: -3px 0 -3px -4px; }
-.aw-decade-pic { width: 64px; height: 64px; flex: none; margin: -8px 0; filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
-.aw-win.me { box-shadow: inset 3px 0 0 var(--rlc-gold); }
-.aw-win-cat { display: flex; align-items: center; gap: 8px; color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-.aw-win.big .aw-win-cat { color: var(--rlc-gold-2); }
-.aw-crown { color: var(--rlc-gold); }
-.aw-win-name { margin-top: 8px; font-size: 19px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aw-win.big .aw-win-name { font-size: 26px; }
-.aw-win-team { margin-top: 2px; color: var(--rlc-text-dim); font-size: 13px; }
-.aw-win .rlc-chip { position: absolute; top: 14px; right: 14px; }
-.aw-win-regions { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 18px; margin-top: 10px; }
-.aw-win-region { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 14px; }
-.aw-win-region span { color: var(--rlc-text-faint); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aw-win-region em { color: var(--rlc-text-dim); font-style: normal; font-size: 12.5px; }
-.aw-win-region.me b { color: var(--rlc-gold-2); }
+.aw-detail { overflow: auto; padding-right: 6px; display: flex; flex-direction: column; gap: 18px; scrollbar-width: thin; }
+.aw-detail-head { display: flex; align-items: baseline; gap: 14px; }
+.aw-detail-head h2 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 
-/* rankings */
-.aw-recs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-.aw-rec { display: flex; flex-direction: column; gap: 3px; padding: 14px 18px; border: 1px solid var(--rlc-line); border-radius: 14px; background: var(--rlc-surface); min-width: 0; }
-.aw-rec.me { border-color: rgba(229,180,83,.5); }
-.aw-rec-label { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-.aw-rec b { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aw-cols { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 22px; align-items: start; }
+/* the Wheel d'Or (and the Super Wheel d'Or): no frame, the trophy large with a soft gold halo */
+.aw-heroes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.aw-heroes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.aw-hero { position: relative; display: flex; align-items: center; gap: 26px; padding: 4px 8px; isolation: isolate; }
+.aw-hero::before { content: ""; position: absolute; z-index: -1; left: -20px; top: -30px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(closest-side, rgba(240,199,104,.16), transparent); }
+.aw-hero-pic { width: clamp(110px, 14vh, 150px); height: clamp(110px, 14vh, 150px); flex: none; filter: drop-shadow(0 14px 30px rgba(0,0,0,.5)); }
+.aw-hero-crown { display: grid; place-items: center; width: 110px; height: 110px; flex: none; color: var(--rlc-gold); }
+.aw-hero-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.aw-hero-cat { color: var(--rlc-gold); font-size: 12.5px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+.aw-hero-name { font-size: clamp(28px, 3.6vh, 38px); font-weight: 800; letter-spacing: -.015em; line-height: 1.1; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
+.aw-hero.me .aw-hero-name { color: var(--rlc-gold-2); }
+.aw-hero-team { color: var(--rlc-text-dim); font-size: 15px; margin-bottom: 4px; }
+
+/* every other award: one row each in one card */
+.aw-rows-card { padding: 6px 22px 8px; }
+.aw-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: 16px; min-height: 58px; padding: 7px 8px; border-top: 1px solid rgba(255,255,255,.05); border-radius: 10px; }
+.aw-row:first-child { border-top: 0; }
+.aw-row.me { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
+.aw-row-pic { display: grid; place-items: center; width: 40px; height: 40px; }
+.aw-row-img { width: 40px; height: 40px; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+.aw-row-cat, .aw-row-who { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.aw-row-cat b { color: var(--rlc-text-dim); font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-row-cat small, .aw-row-who small { color: var(--rlc-text-faint); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-row-who b { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-row.me .aw-row-who b { color: var(--rlc-gold-2); }
+
+.aw-trophy { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border: 1px solid var(--rlc-line); border-radius: 999px; color: var(--rlc-text-dim); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.aw-trophy.gold { border-color: rgba(229,180,83,.45); background: var(--rlc-gold-soft); color: var(--rlc-gold); }
+.aw-trophy-pic { width: 18px; height: 18px; margin: -3px 0 -3px -4px; }
+
+/* rankings: the three records as numbers without boxes, then one table card */
+.aw-recs { display: flex; flex-wrap: wrap; gap: 14px 56px; margin-bottom: 22px; }
+.aw-rec { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.aw-rec-label { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.aw-rec b { font-size: 22px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-rec.me b { color: var(--rlc-gold-2); }
+.aw-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
 .aw-cols > :only-child { grid-column: 1 / -1; }
-.aw-rows { overflow: auto; padding-right: 6px; }
-.aw-rank, .aw-race { display: grid; grid-template-columns: 44px minmax(150px, 1.1fr) minmax(0, 2fr) 90px; align-items: center; gap: 14px; padding: 11px 14px; border-bottom: 1px solid var(--rlc-line); }
-.aw-race { grid-template-columns: 44px minmax(150px, 1fr) minmax(0, 2fr) 90px; }
-.aw-rank.head { padding-top: 0; color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-.aw-rank.me, .aw-race.me { background: linear-gradient(90deg, rgba(229,180,83,.12), transparent 60%); }
-.aw-rank-n { color: var(--rlc-text-dim); font-size: 15px; }
-.aw-rank.top .aw-rank-n, .aw-race.lead .aw-rank-n { color: var(--rlc-gold); font-weight: 700; }
+.aw-table { padding: 8px 22px 10px; }
+.aw-rows { overflow: auto; scrollbar-width: thin; }
+.aw-rank, .aw-race { display: grid; grid-template-columns: 64px minmax(150px, 1.1fr) minmax(0, 2fr) 100px; align-items: center; gap: 14px; padding: 8px 8px; border-top: 1px solid rgba(255,255,255,.05); font-size: 16px; }
+.aw-rows > :first-child { border-top: 0; }
+.aw-rank.head, .aw-race.head { padding: 12px 8px; border-top: 0; border-bottom: 1px solid rgba(255,255,255,.07); color: var(--rlc-text-faint); font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.aw-rank.head > span:first-child, .aw-race.head > span:first-child { text-align: center; }
+.aw-rank.head > span:last-child, .aw-race.head > span:last-child { text-align: right; }
+.aw-rank.me, .aw-race.me { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); border-radius: 8px; }
+.aw-rank-n { display: flex; justify-content: center; color: var(--rlc-text-dim); font-family: var(--rlc-font-num); font-weight: 700; }
+.aw-place { display: inline-grid; place-items: center; min-width: 32px; height: 22px; padding: 0 6px; border-radius: 7px; font: 800 13px var(--rlc-font-num); }
+.aw-place.p1 { background: linear-gradient(180deg, #f3cd72, #c9962f); color: #3a2a07; }
+.aw-place.p2 { background: linear-gradient(180deg, #d6dbe2, #8e98a5); color: #1c2026; }
+.aw-place.p3 { background: linear-gradient(180deg, #d9a273, #9a6238); color: #2a1709; }
 .aw-rank-name { display: flex; flex-direction: column; min-width: 0; }
-.aw-rank-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aw-rank-name em { color: var(--rlc-text-dim); font-style: normal; font-size: 12.5px; }
+.aw-rank-name b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-rank-name em { color: var(--rlc-text-faint); font-style: normal; font-size: 13px; }
+.aw-rank.me .aw-rank-name b, .aw-race.me .aw-rank-name b { color: var(--rlc-gold-2); }
 .aw-rank-wins { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.aw-trophy { padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--rlc-text-dim); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.aw-trophy.gold { background: var(--rlc-gold-soft); color: var(--rlc-gold-2); }
-.aw-rank-pts { text-align: right; font-size: 17px; font-weight: 700; }
-.aw-rank-pts small { color: var(--rlc-text-dim); font-size: 12px; font-weight: 500; }
-.aw-side .rlc-section-title { margin-top: 0; }
-.aw-squad { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--rlc-line); }
+.aw-rank-pts { text-align: right; font: 700 17px var(--rlc-font-num); font-variant-numeric: tabular-nums; }
+.aw-rank-pts small { color: var(--rlc-text-dim); font: 500 12px var(--rlc-font); }
+.aw-side { padding: 18px 26px 12px; }
+.aw-side-h { margin-bottom: 6px; font-size: 19px; font-weight: 700; }
+.aw-squad { display: flex; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; }
+.aw-side-h + .aw-squad { border-top: 0; }
+.aw-squad span { font-family: var(--rlc-font-num); font-weight: 700; }
 .aw-squad.me b { color: var(--rlc-gold-2); }
-.aw-decade-head { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; padding: 16px 20px; border: 1px solid rgba(229,180,83,.35); border-radius: 14px; background: var(--rlc-gold-soft); }
+
+/* the race for the Super Wheel d'Or: a free line on top, then the table card */
+.aw-decade-head { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; padding: 0 4px; }
 .aw-decade-head svg { color: var(--rlc-gold); flex: none; }
-.aw-decade-head b { display: block; font-size: 17px; margin-bottom: 2px; }
+.aw-decade-head b { display: block; font-size: 19px; font-weight: 700; margin-bottom: 2px; }
+.aw-decade-pic { width: 64px; height: 64px; flex: none; margin: -8px 0; filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
 .aw-race .rlc-progress { height: 6px; }
+@media (max-width: 1300px) { .aw-heroes.two { grid-template-columns: minmax(0, 1fr); } .aw-cols { grid-template-columns: minmax(0, 1fr); } }
 `;

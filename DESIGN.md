@@ -151,9 +151,12 @@ Subtitle (one line)
 [ one bar across the width (optional) ]
 ```
 
-- **Head** (`.rk-head`): a three-column grid `minmax(0,1fr) auto minmax(0,1fr)`: kicker, title and subtitle on the
-  left, the view or mode switch in the middle, at most one secondary button on the right (History). The shell's own
-  title (`.rlc-page-title`) steps aside when a page draws its own head (`.rk-own-head`).
+- **Head**: a three-column grid `minmax(0,1fr) auto minmax(0,1fr)`: kicker, title and subtitle on the left, the view
+  or mode switch in the middle, at most one secondary button on the right (History). **The core draws it for every
+  page** (`.rlc-page-head`): the kicker is the section's name, the title the tab's, the line under it the tab's
+  `subtitle`; a page fills the rest with `api.head({ sub, center, action })`. Ranked draws its own (`.rk-head`) and
+  hides the core's (`.rk-own-head`). The game's own screens (Objectives, Agency, Squad, Season, Game) get the same
+  head from career-ui (`.cu-ghead`), and a heading of theirs that would say the same again moves into its line.
 - **Stage** (`.rk-stage`): three columns `minmax(0,1fr) minmax(360px,1.15fr) minmax(0,1fr)`. The middle holds the
   hero; the sides hold at most one card each (`max-width: 430px`). A page without a hero uses one or two columns.
 - **Bar** (`.rk-friends`): one optional full-width strip for a social or secondary action.
@@ -165,8 +168,10 @@ Subtitle (one line)
 
 ## 6. Parts
 
-Class names are from Ranked (`rk-`). A new plugin uses its own prefix with the same values. When a part is needed by
-a second plugin, it moves to the core kit (`ctx.ui`) under an `rlc-` name.
+Class names are from Ranked (`rk-`). The core kit (`ctx.ui.kit`) now draws the same parts under `rlc-` names: a card
+(`kit.card`), the buttons (`kit.button` with `kind: "gold"` for the main action, `"secondary"` for the head button,
+none for a quiet pill, `"ghost"`), the switch (`kit.pills`), rows (`kit.kv`), big numbers (`kit.stats`) and the empty
+line (`kit.empty`). Use the kit first; a plugin's own CSS uses its own prefix with the same values.
 
 ### Card (`.rk-side`)
 

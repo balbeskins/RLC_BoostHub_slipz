@@ -291,6 +291,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ page
 
   let host = null;
+  let api = null;
   let lastView = null;
   let loading = false;
 
@@ -322,32 +323,77 @@ module.exports = function activate(ctx) {
     });
   }
 
-  function page(v) {
-    if (!v) return h("div", { class: "rv-page" }, h("p", { class: "rv-note" }, t(L("Lädt …", "Loading …"))));
-    if (v.error) return h("div", { class: "rv-page" }, h("p", { class: "rv-note" }, t(L("Nur in einer Spieler-Karriere.", "Only in a player career."))));
+  /** the core page head (DESIGN.md §5): the state line under the title, the one secondary button on the right */
+  function setHead(def) {
+    if (api && typeof api.head === "function") api.head(def);
+  }
+
+  /** "2 rivalries · 1 nemesis · 0 open · match day today", plain text for the head */
+  function stateLine(v) {
     const nem = v.rivals.filter((r) => r.level === "nemesis").length;
+    const n = v.rivals.length;
+    return [
+      `${n} ${t(n === 1 ? L("Rivalität", "rivalry") : L("Rivalitäten", "rivalries"))}`,
+      nem ? `${nem} ${t(nem === 1 ? L("Erzfeind", "nemesis") : L("Erzfeinde", "nemeses"))}` : null,
+      `${v.open.length} ${t(L("offen", "open"))}`,
+      v.matchDay ? t(L("Heute Spieltag", "Match day today")) : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  function page(v) {
+    if (!v) {
+      setHead({ sub: L("Lädt …", "Loading …"), action: null });
+      return h("div", { class: "rv-page" });
+    }
+    if (v.error) {
+      setHead({ sub: L("Nur in einer Spieler-Karriere.", "Only in a player career."), action: null });
+      return h("div", { class: "rv-page" });
+    }
+    setHead({
+      sub: stateLine(v),
+      action: ctx.ui.kit.button(L("Jemanden herausfordern", "Challenge someone"), { kind: "secondary", className: "big", icon: "target", key: "rivals/challenge", onClick: () => challengeFlow(null) }),
+    });
+    // nothing going on yet: rivals and challenges share one short card, the showmatches take the other side
+    const quiet = !v.rivals.length && !v.open.length;
     return h(
       "div",
       { class: "rv-page" },
-      h(
-        "div",
-        { class: "rv-top" },
-        h(
-          "div",
-          { class: "rv-sum" },
-          h("span", { class: "rv-sum-v" }, h("b", null, String(v.rivals.length)), t(v.rivals.length === 1 ? L("Rivalität", "rivalry") : L("Rivalitäten", "rivalries"))),
-          nem ? h("span", { class: "rv-sum-v gold" }, h("b", null, String(nem)), t(nem === 1 ? L("Erzfeind", "nemesis") : L("Erzfeinde", "nemeses"))) : null,
-          h("span", { class: "rv-sum-v" }, h("b", null, String(v.open.length)), t(L("offen", "open"))),
-          v.matchDay ? h("span", { class: "rlc-chip warn" }, t(L("Heute Spieltag", "Match day today"))) : null
-        ),
-        h("button", { class: "rlc-btn gold", "data-focus-key": "rivals/challenge", onclick: () => challengeFlow(null) }, ctx.icon ? ctx.icon("target", 18) : null, t(L("Jemanden herausfordern", "Challenge someone")))
-      ),
-      h("div", { class: "rv-cols" }, rivalsPanel(v), challengesPanel(v), showsPanel(v))
+      quiet
+        ? h("div", { class: "rv-cols two" }, quietPanel(v), showsPanel(v))
+        : h("div", { class: "rv-cols" }, rivalsPanel(v), challengesPanel(v), showsPanel(v))
     );
   }
 
   function panel(title, count, ...body) {
     return h("section", { class: "rv-panel" }, h("div", { class: "rv-panel-h" }, h("span", null, t(title)), count != null ? h("span", { class: "rv-count" }, String(count)) : null), h("div", { class: "rv-scroll" }, ...body));
+  }
+
+  /** an empty part: one faint line */
+  const emptyLine = (text) => h("p", { class: "rv-empty" }, t(text));
+  const NO_RIVALS = L(
+    "Noch keine Rivalen. Wer sich mit dir anlegt (scharfe Antworten auf Y, verlorene Finals, Nachtreten nach einem 1v1), wird ab −40 in beide Richtungen dein Rivale, ab −70 dein Erzfeind.",
+    "No rivals yet. Whoever clashes with you (sharp replies on Y, lost finals, trash talk after a 1v1) becomes your rival at −40 both ways, your nemesis at −70."
+  );
+  const NO_CHALLENGES = L(
+    "Keine offenen Herausforderungen. Fordere jemanden heraus, oder warte: wer sich mit dir anlegt, fordert dich früher oder später zum 1v1.",
+    "No open challenges. Challenge someone, or wait: whoever picks a fight with you will challenge you to a 1v1 sooner or later."
+  );
+  const endedLine = (v) => (v.ended && v.ended.length ? h("p", { class: "rv-empty rv-ended" }, t(L("Vorbei: {list}", "Over: {list}"), { list: v.ended.map((e) => e.name).join(", ") })) : null);
+
+  /** no rivals and no open challenges: both empty lines in one card, then the recent answers */
+  function quietPanel(v) {
+    const closed = closedRows(v);
+    return panel(
+      L("Rivalen und Herausforderungen", "Rivals and challenges"),
+      null,
+      emptyLine(NO_RIVALS),
+      endedLine(v),
+      emptyLine(NO_CHALLENGES),
+      closed.length ? h("div", { class: "rv-sub" }, t(L("Zuletzt", "Recently"))) : null,
+      closed
+    );
   }
 
   function relBar(label, v) {
@@ -362,19 +408,7 @@ module.exports = function activate(ctx) {
   }
 
   function rivalsPanel(v) {
-    if (!v.rivals.length) {
-      return panel(
-        L("Deine Rivalen", "Your rivals"),
-        0,
-        h(
-          "div",
-          { class: "rlc-empty small rv-empty" },
-          h("b", null, t(L("Noch keine Rivalen", "No rivals yet"))),
-          h("p", null, t(L("Eine Rivalität entsteht, wenn du und ein anderer Profi euch gegenseitig nicht ausstehen könnt: scharfe Antworten auf Y, verlorene Finals, Nachtreten nach einem 1v1. Ab −40 in beide Richtungen ist er dein Rivale, ab −70 dein Erzfeind.", "A rivalry starts when you and another pro can't stand each other: sharp replies on Y, lost finals, trash talk after a 1v1. At −40 both ways he is your rival, at −70 your nemesis."))),
-          v.ended && v.ended.length ? h("p", { class: "rv-faint" }, t(L("Vorbei: {list}", "Over: {list}"), { list: v.ended.map((e) => e.name).join(", ") })) : null
-        )
-      );
-    }
+    if (!v.rivals.length) return panel(L("Deine Rivalen", "Your rivals"), 0, emptyLine(NO_RIVALS), endedLine(v));
     const cards = v.rivals.map((r) =>
       h(
         "article",
@@ -427,6 +461,8 @@ module.exports = function activate(ctx) {
   }
 
   function challengesPanel(v) {
+    // rows, not cards; what waits for you gets the gold line on the left, the buttons stay quiet pills
+    // (the one gold button of a page is never repeated per row, DESIGN.md §1)
     const open = v.open.map((c) =>
       h(
         "article",
@@ -437,7 +473,7 @@ module.exports = function activate(ctx) {
           ? h(
               "div",
               { class: "rv-actions" },
-              h("button", { class: "rlc-btn small gold", "data-focus-key": `rivals/c/${c.id}/yes`, onclick: () => answerFlow(c) }, t(L("Antworten", "Answer")))
+              h("button", { class: "rlc-btn small", "data-focus-key": `rivals/c/${c.id}/yes`, onclick: () => answerFlow(c) }, t(L("Antworten", "Answer")))
             )
           : c.live
           ? h("div", { class: "rv-actions" }, h("span", { class: "rv-faint" }, t(L("Läuft in Rocket League", "Running in Rocket League"))))
@@ -446,14 +482,21 @@ module.exports = function activate(ctx) {
               "div",
               { class: "rv-actions" },
               c.canPlay
-                ? h("button", { class: "rlc-btn small gold", "data-focus-key": `rivals/c/${c.id}/play`, onclick: () => playFlow(c) }, ctx.icon ? ctx.icon("play", 14) : null, t(L("In Rocket League spielen", "Play in Rocket League")))
+                ? h("button", { class: "rlc-btn small", "data-focus-key": `rivals/c/${c.id}/play`, onclick: () => playFlow(c) }, ctx.icon ? ctx.icon("play", 14) : null, t(L("In Rocket League spielen", "Play in Rocket League")))
                 : null,
-              h("button", { class: `rlc-btn small ${c.canPlay ? "" : "gold"}`, "data-focus-key": `rivals/c/${c.id}/sim`, onclick: () => simFlow(c) }, c.canPlay ? null : ctx.icon ? ctx.icon("play", 14) : null, t(L("Simulieren", "Simulate")))
+              h("button", { class: "rlc-btn small", "data-focus-key": `rivals/c/${c.id}/sim`, onclick: () => simFlow(c) }, c.canPlay ? null : ctx.icon ? ctx.icon("play", 14) : null, t(L("Simulieren", "Simulate")))
             )
           : null
       )
     );
-    const closed = (v.closed || []).map((c) =>
+    const closed = closedRows(v);
+    const body = open.length ? open : [emptyLine(NO_CHALLENGES)];
+    return panel(L("Herausforderungen", "Challenges"), v.open.length, body, closed.length ? h("div", { class: "rv-sub" }, t(L("Zuletzt", "Recently"))) : null, closed);
+  }
+
+  /** the challenges that ended lately: who, how, when */
+  function closedRows(v) {
+    return (v.closed || []).map((c) =>
       h(
         "div",
         { class: "rv-closed" },
@@ -472,10 +515,6 @@ module.exports = function activate(ctx) {
         )
       )
     );
-    const body = open.length
-      ? open
-      : [h("div", { class: "rlc-empty small rv-empty" }, h("b", null, t(L("Keine offenen Herausforderungen", "No open challenges"))), h("p", null, t(L("Fordere jemanden heraus, oder warte: wer sich mit dir anlegt, fordert dich früher oder später zum 1v1.", "Challenge someone, or wait: whoever picks a fight with you will challenge you to a 1v1 sooner or later."))))];
-    return panel(L("Herausforderungen", "Challenges"), v.open.length, body, closed.length ? h("div", { class: "rv-sub" }, t(L("Zuletzt", "Recently"))) : null, closed);
   }
 
   function showsPanel(v) {
@@ -483,12 +522,7 @@ module.exports = function activate(ctx) {
       return panel(
         L("Showmatches", "Showmatches"),
         0,
-        h(
-          "div",
-          { class: "rlc-empty small rv-empty" },
-          h("b", null, t(L("Noch kein Showmatch", "No showmatch yet"))),
-          h("p", null, t(L("Gespielt wird mit dem Spielmodell des Spiels: deine Form, dein Kopf und dein Körper zählen. Showmatches zählen nie für Tabelle oder Saisonstatistik.", "Played with the game's own match model: your form, head and body count. Showmatches never count for standings or season stats.")))
-        )
+        emptyLine(L("Noch kein Showmatch. Deine Form, dein Kopf und dein Körper zählen; Tabelle und Saisonstatistik bleiben unberührt.", "No showmatch yet. Your form, head and body count; standings and season stats stay untouched."))
       );
     }
     const rows = v.played.map((p) =>
@@ -522,12 +556,14 @@ module.exports = function activate(ctx) {
       const c = compact();
       return c && c.act > 0 ? c.act : 0;
     },
-    render(el) {
+    render(el, pageApi) {
       host = el;
+      api = pageApi || null;
       draw();
       load();
       return () => {
         host = null;
+        api = null;
       };
     },
   });
@@ -716,25 +752,26 @@ module.exports = function activate(ctx) {
 };
 
 const CSS = `
-.rv-page { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 114px); min-height: 380px; }
+.rv-page { display: block; }
 .rv-note { color: var(--rlc-text-dim); font-size: 14px; margin: 0; }
 .rv-faint { color: var(--rlc-text-faint); font-size: 12.5px; }
-.rv-top { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-.rv-sum { display: flex; align-items: center; gap: 22px; color: var(--rlc-text-dim); font-size: 14px; }
-.rv-sum-v { display: inline-flex; align-items: baseline; gap: 7px; }
-.rv-sum-v b { font-size: 24px; font-weight: 700; color: var(--rlc-text); font-family: var(--rlc-font-num); }
-.rv-sum-v.gold b { color: var(--rlc-gold); }
-.rv-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .95fr); gap: 22px; min-height: 0; }
-/* DESIGN.md cards; the lists scroll inside them, the page stays still */
-.rv-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 20px 14px 12px 26px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
-.rv-panel-h { display: flex; align-items: center; gap: 10px; padding: 0 12px 12px 0; font-size: 19px; font-weight: 700; color: var(--rlc-text); }
+/* columns only as tall as their content (DESIGN.md: no long empty boxes) */
+.rv-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .95fr); gap: 22px; align-items: start; }
+.rv-cols.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+/* DESIGN.md cards; a long list scrolls inside its card, the page stays still */
+.rv-panel { display: flex; flex-direction: column; min-width: 0; max-height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 250px); min-height: 0; padding: 22px 16px 12px 30px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.rv-panel-h { display: flex; align-items: center; gap: 10px; padding: 0 14px 8px 0; font-size: 19px; font-weight: 700; color: var(--rlc-text); }
 .rv-count { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--rlc-text-dim); font-size: 12px; letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; }
-.rv-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 6px 0; display: flex; flex-direction: column; gap: 10px; }
+.rv-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 14px 4px 0; display: flex; flex-direction: column; }
+/* an empty part: one faint line */
+.rv-empty { margin: 0; padding: 10px 0; color: var(--rlc-text-faint); font-size: 13.5px; line-height: 1.5; }
+.rv-empty + .rv-empty { border-top: 1px solid var(--rlc-line); }
+.rv-empty + .rv-empty.rv-ended { border-top: 0; padding-top: 0; }
 .rv-scroll::-webkit-scrollbar, .rv-hc::-webkit-scrollbar { width: 8px; }
 .rv-scroll::-webkit-scrollbar-track, .rv-hc::-webkit-scrollbar-track { background: transparent; }
 .rv-scroll::-webkit-scrollbar-thumb, .rv-hc::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
 .rv-scroll::-webkit-scrollbar-button, .rv-hc::-webkit-scrollbar-button { display: none; height: 0; }
-.rv-sub { margin: 6px 0 0; font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--rlc-text-faint); }
+.rv-sub { margin: 12px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--rlc-line); font-size: 12.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--rlc-text-dim); }
 
 .rv-level { flex: none; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; border: 1px solid rgba(255,255,255,.18); color: var(--rlc-text-dim); }
 .rv-level.nemesis { border-color: rgba(229,180,83,.75); color: var(--rlc-gold); background: var(--rlc-gold-soft); }
@@ -744,8 +781,9 @@ const CSS = `
 .rv-who b { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rv-who small { color: var(--rlc-text-dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.rv-rival, .rv-ch, .rv-show { display: flex; flex-direction: column; gap: 9px; padding: 13px 14px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid var(--rlc-line); }
-.rv-rival.nemesis { border-color: rgba(229,180,83,.4); background: linear-gradient(180deg, rgba(229,180,83,.07), rgba(255,255,255,.02)); }
+/* entries are rows with a thin line between them, not cards in a card */
+.rv-rival, .rv-ch, .rv-show { display: flex; flex-direction: column; gap: 9px; padding: 14px 0; border-top: 1px solid var(--rlc-line); }
+.rv-scroll > .rv-rival:first-child, .rv-scroll > .rv-ch:first-child, .rv-scroll > .rv-show:first-child { border-top: 0; padding-top: 6px; }
 .rv-rival-top, .rv-ch-top, .rv-show-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .rv-rels { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .rv-rel { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 4px 8px; align-items: center; font-size: 12px; color: var(--rlc-text-faint); }
@@ -765,9 +803,11 @@ const CSS = `
 .rv-calm { font-size: 12.5px; color: var(--rlc-gold-2, #f0c873); }
 .rv-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
-.rv-ch.act { border-color: rgba(229,180,83,.45); }
+/* waits for you: the gold line on the left, like your own row in a table */
+.rv-ch.act { padding-left: 14px; box-shadow: inset 3px 0 0 var(--rlc-gold); }
 .rv-ch-st { font-size: 13px; color: var(--rlc-text-dim); line-height: 1.4; }
-.rv-closed { display: flex; justify-content: space-between; gap: 10px; padding: 7px 2px; border-top: 1px solid var(--rlc-line); font-size: 13px; }
+.rv-closed { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rlc-line); font-size: 13px; }
+.rv-sub + .rv-closed { border-top: 0; }
 .rv-closed span { color: var(--rlc-text-faint); white-space: nowrap; }
 
 .rv-show-score { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
@@ -799,6 +839,8 @@ const CSS = `
 
 @media (max-width: 1700px) {
   .rv-cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, .9fr); gap: 14px; }
-  .rv-rival, .rv-ch, .rv-show { gap: 8px; padding: 11px 13px; }
+  .rv-cols.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .rv-rival, .rv-ch, .rv-show { gap: 8px; padding: 11px 0; }
+  .rv-ch.act { padding-left: 13px; }
 }
 `;

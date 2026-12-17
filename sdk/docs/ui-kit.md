@@ -37,7 +37,7 @@ Common rules:
 
 | Function | Draws |
 | --- | --- |
-| `button(label, { kind, small, icon, onClick, key, disabled, title })` | `kind`: `""` (quiet), `"primary"`, `"gold"` (the one main action of a page) |
+| `button(label, { kind, small, icon, onClick, key, disabled, title, className })` | `kind`: `""` (a quiet pill), `"ghost"` (quieter), `"secondary"` (the gold-bordered pill of a page head; `"primary"` looks the same), `"gold"` (the one main action of a page), `"danger"`; `className: "big"` for the head button or a hero button |
 | `toggle({ value, onChange(on), key, label, disabled })` | an on/off switch |
 | `select({ value, options: [{ value, label }], onChange(value), key })` | a drop-down; ✕ on a controller opens the core's list |
 | `input({ value, placeholder, type, maxLength, onChange(v), onInput(v), key })` | a text field (`onChange` when it is left or on Enter) |

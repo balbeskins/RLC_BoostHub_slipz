@@ -273,7 +273,7 @@ module.exports = function activate(ctx) {
     const box = h("div", { class: "wb-chart" });
     const list = (hist || []).slice(-30);
     if (list.length < 2) {
-      box.append(h("div", { class: "rlc-empty small wb-chart-empty" }, t(L("Der Verlauf füllt sich Tag für Tag.", "The history fills up day by day."))));
+      box.append(h("div", { class: "wb-chart-empty" }, t(L("Der Verlauf füllt sich Tag für Tag.", "The history fills up day by day."))));
       return box;
     }
     const W = 300;
@@ -354,6 +354,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ page
 
   let host = null;
+  let api = null;
   let V = null;
   let loading = false;
   let error = null;
@@ -384,15 +385,21 @@ module.exports = function activate(ctx) {
     keep(host, () => {
       host.textContent = "";
       if (error && !V) {
+        setHead({ sub: null, action: null });
         host.append(h("div", { class: "rlc-problem" }, t(L("Konnte den Zustand nicht laden: {msg}", "Could not load the condition: {msg}"), { msg: error })));
         return;
       }
       if (!V) {
-        host.append(h("div", { class: "wb-wait" }, t(L("Lädt …", "Loading …"))));
+        setHead({ sub: L("Lädt …", "Loading …"), action: null });
         return;
       }
       host.append(V.player ? playerPage(V) : managerPage(V));
     });
+  }
+
+  /** the core page head (DESIGN.md §5): the state line under the title, the one secondary button on the right */
+  function setHead(def) {
+    if (api && typeof api.head === "function") api.head(def);
   }
 
   function playerPage(v) {
@@ -416,28 +423,25 @@ module.exports = function activate(ctx) {
       )
     );
 
-    // the head: what matters now in one sentence, the history behind one button (like Ranked's History)
-    const head = h(
-      "div",
-      { class: "wb-head" },
-      h(
-        "div",
-        { class: "wb-head-t" },
-        h("p", { class: "wb-focus" }, t(FOCUS[me.focus] || FOCUS.fine)),
+    // the head: what matters now in one sentence, the history behind the one secondary button (like Ranked's History)
+    setHead({
+      sub: t(FOCUS[me.focus] || FOCUS.fine),
+      action: ctx.ui.kit.button(L("Verlauf", "History"), { kind: "secondary", className: "big", icon: "chart", key: "wellbeing/history", onClick: () => showHistory(v) }),
+    });
+    // what else is going on: one quiet line each, only when it is true
+    const notes = [
       me.burnout
         ? burnLine(h("span", null, h("span", { class: "rlc-chip bad" }, "Burnout"), " ", t(L("seit {date}, vorbei, sobald die Belastung unter 40 ist.", "since {date}, over once the load is below 40."), { date: day(me.since) })))
         : me.high > 0
         ? burnLine(t(L("{n} Tag(e) am Anschlag. Nach 7 Tagen folgt ein Burnout.", "{n} day(s) maxed out. After 7 days comes a burnout."), { n: me.high }))
         : null,
       me.rest ? h("p", { class: "wb-note" }, t(me.rest === "holiday" ? L("Du bist im Kurzurlaub.", "You are on a short holiday.") : L("Heute ist Ruhetag.", "Today is a rest day."))) : null,
-        !v.effects ? h("p", { class: "wb-note" }, t(L("Die Auswirkungen sind in den Einstellungen ausgeschaltet.", "The effects are switched off in the settings."))) : null
-      ),
-      h("button", { class: "wb-hist-b", "data-focus-key": "wellbeing/history", onclick: () => showHistory(v) }, ctx.icon ? ctx.icon("chart", 18) : null, t(L("Verlauf", "History")))
-    );
+      !v.effects ? h("p", { class: "wb-note" }, t(L("Die Auswirkungen sind in den Einstellungen ausgeschaltet.", "The effects are switched off in the settings."))) : null,
+    ].filter(Boolean);
     return h(
       "div",
       { class: "wb-root" },
-      head,
+      notes.length ? h("div", { class: "wb-notes" }, notes) : null,
       meters,
       h("div", { class: "wb-cols" }, explainPanel(v), helpPanel(v))
     );
@@ -526,7 +530,8 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "wb-panel" },
-      h("div", { class: "wb-panel-h" }, t(L("Hilfe", "Help")), v.wallet ? h("span", { class: "wb-wallet num" }, v.wallet) : null),
+      // no wallet here: the money is in the top bar on every page
+      h("div", { class: "wb-panel-h" }, t(L("Hilfe", "Help"))),
       h("div", { class: "wb-help" }, v.help.map((x) => helpButton(x)))
     );
   }
@@ -637,16 +642,11 @@ module.exports = function activate(ctx) {
   }
 
   function managerPage(v) {
-    return h(
-      "div",
-      { class: "wb-root" },
-      h(
-        "p",
-        { class: "wb-intro" },
-        t(L("Körper, Kopf und Belastung deiner Spieler. Viele Spiele machen müde, wer lange am Anschlag ist, brennt aus und spielt schwächer.", "Body, head and load of your players. Many games make them tired; whoever stays maxed out for long burns out and plays worse."))
-      ),
-      teamPanel(v, false)
-    );
+    setHead({
+      sub: L("Körper, Kopf und Belastung deiner Spieler. Wer lange am Anschlag ist, brennt aus und spielt schwächer.", "Body, head and load of your players. Whoever stays maxed out for long burns out and plays worse."),
+      action: null,
+    });
+    return h("div", { class: "wb-root" }, teamPanel(v, false));
   }
 
   ctx.ui.addTab({
@@ -655,12 +655,14 @@ module.exports = function activate(ctx) {
     title: L("Zustand", "Condition"),
     order: 8,
     visible: () => !!career(),
-    render(el) {
+    render(el, pageApi) {
       host = el;
+      api = pageApi || null;
       draw();
       load();
       return () => {
         host = null;
+        api = null;
       };
     },
   });
@@ -721,14 +723,9 @@ const CSS = `
 
 /* ---- page ---- */
 .wb-root { display: flex; flex-direction: column; gap: clamp(14px, 2.2vh, 24px); padding-bottom: 8px; }
-/* the head: what matters now, the history button (DESIGN.md: secondary button) */
-.wb-head { display: flex; align-items: center; gap: 24px; }
-.wb-head-t { flex: 1; min-width: 0; }
-.wb-head .wb-focus { margin: 0; font-size: 18px; }
-.wb-head .wb-burn, .wb-head .wb-note { margin: 6px 0 0; }
-.wb-hist-b { flex: none; display: inline-flex; gap: 10px; align-items: center; height: 52px; padding: 0 26px; border-radius: 999px; border: 1px solid rgba(240,199,104,.55); background: rgba(12,14,20,.88); color: var(--rlc-text); font: inherit; font-size: 17px; font-weight: 650; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
-.wb-hist-b .rlc-icon { color: var(--rlc-gold); }
-.wb-hist-b:hover, .wb-hist-b:focus-visible, .wb-hist-b.gp-focus { border-color: var(--rlc-gold); background: rgba(30,26,16,.92); }
+/* under the core head: burnout, rest day, effects off (one line each, only when true) */
+.wb-notes { display: flex; flex-direction: column; gap: 6px; margin-top: -6px; }
+.wb-notes .wb-burn, .wb-notes .wb-note { margin: 0; }
 /* the history dialog */
 .wb-hy { display: grid; grid-template-columns: 3fr 2fr; gap: 24px; min-width: 0; }
 .wb-hy-col { min-width: 0; }
@@ -736,7 +733,6 @@ const CSS = `
 .wb-hy .wb-log { max-height: 56vh; }
 .wb-mates.compact .wb-mate { grid-template-columns: minmax(0, 1fr) repeat(3, 70px); gap: 12px; min-height: 0; padding: 8px 0; }
 .wb-mates.compact .wb-mate-chem { grid-column: 1 / -1; }
-.wb-wait, .wb-intro { color: var(--rlc-text-dim); font-size: 14.5px; margin: 0; }
 .wb-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .wb-meter { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 18px 26px 14px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .wb-meter.crit { border-color: rgba(232,102,95,.45); }
@@ -755,13 +751,12 @@ const CSS = `
 .wb-chart-plot { position: relative; }
 .wb-chart-dot { position: absolute; left: 100%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--rlc-gold); box-shadow: 0 0 0 3px rgba(229,180,83,.18); }
 .wb-chart-x { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11.5px; color: var(--rlc-text-faint); }
-.wb-chart-empty { height: 80px; }
+.wb-chart-empty { display: flex; align-items: center; height: 80px; color: var(--rlc-text-faint); font-size: 13px; }
 
 .wb-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 22px; align-items: start; }
 .wb-panel { min-width: 0; padding: 20px 28px 18px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .wb-team.wb-panel { padding: 16px 22px; }
 .wb-panel-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 19px; font-weight: 700; color: var(--rlc-text); }
-.wb-wallet { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--rlc-text-faint); }
 .wb-focus { margin: 0 0 8px; font-size: 16px; line-height: 1.45; font-weight: 600; color: var(--rlc-text); }
 .wb-burn { margin: 0 0 8px; color: var(--rlc-text-dim); font-size: 13.5px; }
 .wb-burn.has-pic { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 12px; background: rgba(232,102,95,.07); border: 1px solid rgba(232,102,95,.22); }

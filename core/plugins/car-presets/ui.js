@@ -294,9 +294,10 @@ module.exports = function activate(ctx) {
     id: TAB,
     section: "garage",
     title: L("Auto", "Car"),
+    subtitle: L("Deine Auto-Presets. Das aktive trägst du in deinen Karriere-Spielen.", "Your car presets. You wear the active one in your career matches."),
     order: 10,
     visible: careerShown,
-    render(el) {
+    render(el, api) {
       st.view = "cats";
       st.preview = null;
       els = null;
@@ -306,13 +307,14 @@ module.exports = function activate(ctx) {
           if (!el.isConnected) return;
           el.textContent = "";
           if (!v || !v.career) {
-            el.append(h("div", { class: "rlc-card" }, t(L("Lade zuerst eine Karriere.", "Load a career first."))));
+            const none = L("Lade zuerst eine Karriere. Danach stehen hier deine Auto-Presets.", "Load a career first. Then your car presets are here.");
+            el.append(typeof ctx.ui.empty === "function" ? ctx.ui.empty({ text: none, size: "inline" }) : h("div", { class: "rlc-empty inline" }, t(none)));
             return;
           }
           view = v;
           has3d = !!ok;
           st.edit = Math.min(st.edit, data().presets.length - 1);
-          build(el);
+          build(el, api);
         })
         .catch((e) => {
           if (!el.isConnected) return;
@@ -330,9 +332,13 @@ module.exports = function activate(ctx) {
     },
   });
 
-  function build(el) {
+  function build(el, api) {
+    // the presets are the switch in the core head's middle, their menu its one button on the right
+    // (DESIGN.md §5); an old core without api.head keeps them in a row above the car
+    const inHead = !!(api && typeof api.head === "function");
     els = {
       top: h("div", { class: "cp-top" }),
+      more: h("div", { class: "cp-more-box" }),
       teams: h("div", { class: "cp-teams" }),
       car: h("div", { class: "cp-stage-car" }),
       caption: h("div", { class: "cp-caption" }),
@@ -344,8 +350,8 @@ module.exports = function activate(ctx) {
     };
     els.page = h(
         "div",
-        { class: "cp-page" },
-        els.top,
+        { class: ["cp-page", !inHead && "with-top"] },
+        inHead ? null : h("div", { class: "cp-top-row" }, els.top, els.more),
         h(
           "div",
           { class: "cp-main" },
@@ -354,6 +360,7 @@ module.exports = function activate(ctx) {
         )
       );
     el.append(els.page);
+    if (inHead) api.head({ center: els.top, action: els.more });
     const unfit = fitPage();
     if (has3d) {
       const off = STAGE.attach(els.car);
@@ -428,11 +435,14 @@ module.exports = function activate(ctx) {
   function drawTop() {
     const d = data();
     const full = d.presets.length >= cat.max;
+    // the presets: the core's switch (.rlc-pills), the active one with its gold dot; + next to it
     const chips = d.presets.map((p, i) =>
       h(
         "button",
         {
-          class: ["cp-chip", i === st.edit && "active"],
+          class: ["rlc-pill", "cp-chip", i === st.edit && "active"],
+          role: "tab",
+          "aria-selected": String(i === st.edit),
           "data-focus-key": "cp/p/" + i,
           title: i === d.active ? t(L("Aktives Preset", "Active preset")) : null,
           onclick: () => {
@@ -447,11 +457,12 @@ module.exports = function activate(ctx) {
         h("span", null, presetName(p))
       )
     );
-    chips.push(
+    swap(els.top, [
+      h("div", { class: "rlc-pills cp-chips", role: "tablist" }, chips),
       h(
         "button",
         {
-          class: "cp-chip cp-round",
+          class: "cp-round",
           "data-focus-key": "cp/new",
           disabled: full,
           title: full ? t(L("Höchstens 8 Presets.", "At most 8 presets.")) : t(L("Neues Preset", "New preset")),
@@ -459,16 +470,12 @@ module.exports = function activate(ctx) {
           onclick: addPreset,
         },
         "+"
-      )
-    );
-    swap(els.top, [
-      h("div", { class: "cp-chips" }, chips),
-      h(
-        "button",
-        { class: "cp-chip cp-round cp-more", "data-focus-key": "cp/more", title: t(L("Mehr", "More")), "aria-label": t(L("Mehr", "More")), onclick: openMenu },
-        h("span", null, "•••")
       ),
     ]);
+    swap(
+      els.more,
+      h("button", { class: "rlc-btn secondary big cp-more", "data-focus-key": "cp/more", onclick: openMenu }, icon("menu", 18), t(L("Preset", "Preset")))
+    );
   }
 
   function addPreset() {
@@ -944,7 +951,8 @@ module.exports = function activate(ctx) {
       h(
         "button",
         {
-          class: ["rlc-btn", canEdit && "gold"],
+          // quiet: Activate is the page's one gold button
+          class: ["rlc-btn", !canEdit && "off"],
           "data-focus-key": "cp/rl-edit",
           title: canEdit ? "" : s.editor && s.editor.open ? t(L("Der Editor ist in Rocket League schon offen.", "The editor is already open in Rocket League.")) : rlWhy(),
           onclick: () => (canEdit ? editInGame() : ctx.ui.toast(s.editor && s.editor.open ? t(L("Der Editor ist in Rocket League schon offen.", "The editor is already open in Rocket League.")) : rlWhy(), "error")),
@@ -1938,21 +1946,22 @@ module.exports = function activate(ctx) {
 const PAGE_CSS = `
 .cp-loading { padding: 30px 4px; color: var(--rlc-text-dim); }
 .rlc-page:has(.cp-page) { max-width: none; }
-.cp-page { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 150px); min-height: 360px; }
+.cp-page { display: grid; grid-template-rows: minmax(0, 1fr); gap: 16px; height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 150px); min-height: 360px; }
+.cp-page.with-top { grid-template-rows: auto minmax(0, 1fr); }
 
-/* top: the presets */
-.cp-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.cp-chips { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-x: auto; padding: 4px; scrollbar-width: none; }
+/* the presets: the core's switch (in the page head's middle), + next to it, the menu on the right */
+.cp-top-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
+.cp-top { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: min(980px, 52vw); }
+.cp-chips { flex-wrap: nowrap; min-width: 0; margin: 0; overflow-x: auto; scrollbar-width: none; }
 .cp-chips::-webkit-scrollbar { display: none; }
-.cp-chip { flex: none; display: inline-flex; align-items: center; gap: 9px; height: 40px; max-width: 250px; padding: 0 18px; border: 1px solid var(--rlc-line-2); border-radius: 999px;
-  background: rgba(255,255,255,.03); color: var(--rlc-text-dim); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.cp-chip { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 9px; max-width: 220px; white-space: nowrap; }
 .cp-chip span { overflow: hidden; text-overflow: ellipsis; }
-.cp-chip:hover { color: var(--rlc-text); background: rgba(255,255,255,.07); }
-.cp-chip.active { background: var(--rlc-light); border-color: transparent; color: var(--rlc-light-ink); }
-.cp-chip[disabled] { opacity: .35; cursor: default; }
-.cp-round { width: 40px; padding: 0; justify-content: center; font-size: 19px; font-weight: 500; }
-.cp-more { margin-left: auto; font-size: 11px; letter-spacing: .08em; }
+.cp-round { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid rgba(255,255,255,.14); border-radius: 50%;
+  background: rgba(12,14,20,.55); color: var(--rlc-text); font-size: 22px; font-weight: 300; line-height: 1; transition: border-color var(--rlc-speed), background var(--rlc-speed); }
+.cp-round:hover:not([disabled]), .cp-round.gp-focus { border-color: rgba(255,255,255,.3); background: rgba(255,255,255,.06); }
+.cp-round[disabled] { opacity: .45; cursor: default; }
 .cp-live { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rlc-gold); box-shadow: 0 0 0 3px rgba(229,180,83,.18); }
+.rlc-pill.active .cp-live { background: var(--rlc-gold-ink); box-shadow: none; }
 
 /* the two columns */
 .cp-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 26vw, 500px); gap: 44px; min-height: 0; }
@@ -1988,11 +1997,12 @@ const PAGE_CSS = `
 .cp-rl .cp-switch { flex: 1; min-width: 0; margin: 0; }
 .cp-rl .cp-switch.off { opacity: .6; }
 .cp-rl .rlc-btn { flex: none; }
+.cp-rl .rlc-btn.off { opacity: .6; }
 .cp-warn { display: flex; align-items: center; gap: 14px; margin: 12px 8px 0; color: var(--rlc-text-dim); font-size: 13.5px; }
 .cp-warn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--rlc-gold); flex: none; }
 
 /* right: the panel */
-.cp-panel { display: flex; flex-direction: column; min-height: 0; padding: 10px; border-radius: 22px; background: rgba(21,24,30,.55); border: 1px solid var(--rlc-line); }
+.cp-panel { display: flex; flex-direction: column; min-height: 0; padding: 12px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .cp-phead { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 2px 8px 6px; }
 .cp-phead b { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-phead .meta { margin-left: auto; text-align: right; font-size: 12.5px; }

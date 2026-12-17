@@ -112,101 +112,79 @@ module.exports = function activate(ctx) {
       const v = view();
       return v && !v.sacked ? v.offers.length : 0;
     },
-    render(el) {
+    render(el, api) {
       const v = view();
-      if (v) return draw(el, v);
-      el.append(h("div", { class: "co-note" }, t("Lädt …", "Loading …")));
+      if (v) return draw(el, v, api);
+      el.append(h("div", { class: "rlc-empty inline" }, t("Lädt …", "Loading …")));
       ctx.invoke("view").then((x) => {
         el.textContent = "";
-        if (x) draw(el, x);
+        if (x) draw(el, x, api);
       });
     },
   });
 
-  function draw(el, v) {
-    const club = v.club || "";
+  /** the page's state in one line in the head: the transfer window (or the new start after a sacking) */
+  function headLine(v) {
+    if (v.sacked) return t("Nach deiner Entlassung geben dir diese Clubs sofort eine neue Chance. Dein Spieler kommt mit.", "After your sacking, these clubs give you a new chance straight away. Your player comes with you.");
     const w = v.window;
+    if (w && w.open) return w.closesOn ? t("Transferfenster offen ({kind}) bis {date}", "Transfer window open ({kind}) until {date}", { kind: windowName(w.kind), date: fmtDate(w.closesOn) }) : t("Transferfenster offen ({kind})", "Transfer window open ({kind})", { kind: windowName(w.kind) });
+    if (w && w.nextOpens) return t("Transferfenster geschlossen · öffnet am {date}", "Transfer window closed · opens on {date}", { date: fmtDate(w.nextOpens) });
+    return t("Angebote kommen nur in den Transferfenstern.", "Offers only come during the transfer windows.");
+  }
+
+  /** your standing on the left (like Ranked's stats card), the offers beside it */
+  function draw(el, v, api) {
+    const club = v.club || "";
     const rep = v.rep;
-    const top = h(
+    const hasHead = !!(api && typeof api.head === "function");
+    // staying is the page's one secondary button, in the head
+    const stay = v.offers.length && !v.sacked ? h("button", { class: "rlc-btn secondary big", "data-focus-key": "co/stay", disabled: busy, onclick: () => decline(null) }, ctx.icon("check", 18), t("Bei {club} bleiben", "Stay at {club}", { club })) : null;
+    if (hasHead) api.head({ sub: headLine(v), action: stay });
+
+    const left = h(
       "div",
-      { class: "co-top" },
-      h(
-        "div",
-        { class: "co-tile gold" },
-        h("span", { class: "co-k" }, t("Dein Ruf als Manager", "Your reputation as a manager")),
-        h("b", null, rep ? repName(rep.level) : t("Noch offen", "Not yet known")),
-        rep ? h("div", { class: "rlc-progress" }, h("i", { style: { width: Math.max(3, Math.round(rep.value * 100)) + "%" } })) : null,
-        h("span", { class: "co-sub" }, rep ? t("Clubs auf dem Niveau: {level}", "Clubs at the level of: {level}", { level: level(rep.level) }) : t("Wird nach den ersten Spielen gemessen.", "Measured after your first games."))
-      ),
-      h(
-        "div",
-        { class: "co-tile" },
-        h("span", { class: "co-k" }, t("Transferfenster", "Transfer window")),
-        h("b", null, w && w.open ? windowName(w.kind) : t("Geschlossen", "Closed")),
-        h(
-          "span",
-          { class: "co-sub" },
-          w && w.open ? (w.closesOn ? t("Offen bis {date}", "Open until {date}", { date: fmtDate(w.closesOn) }) : t("Offen", "Open")) : w && w.nextOpens ? t("Öffnet am {date}", "Opens on {date}", { date: fmtDate(w.nextOpens) }) : t("Angebote kommen nur in den Transferfenstern.", "Offers only come during the transfer windows.")
-        )
-      ),
-      h(
-        "div",
-        { class: "co-tile" },
-        h("span", { class: "co-k" }, t("Offene Angebote", "Open offers")),
-        h("b", { class: "num" }, String(v.offers.length)),
-        h("span", { class: "co-sub" }, club ? t("Dein Club: {club}", "Your club: {club}", { club }) : "")
-      )
+      { class: "co-card co-me" },
+      h("div", { class: "co-card-h" }, ctx.icon("star", 18), h("b", null, t("Dein Ruf als Manager", "Your reputation as a manager"))),
+      h("div", { class: "co-rep" }, rep ? repName(rep.level) : t("Noch offen", "Not yet known")),
+      rep ? h("div", { class: "rlc-progress co-prog" }, h("i", { style: { width: Math.max(3, Math.round(rep.value * 100)) + "%" } })) : null,
+      h("span", { class: "co-hint" }, rep ? t("Clubs auf dem Niveau: {level}", "Clubs at the level of: {level}", { level: level(rep.level) }) : t("Wird nach den ersten Spielen gemessen.", "Measured after your first games.")),
+      h("dl", { class: "rlc-kv co-kv-me" }, club ? [h("dt", null, t("Dein Club", "Your club")), h("dd", null, club)] : null, h("dt", null, t("Offene Angebote", "Open offers")), h("dd", null, String(v.offers.length)))
     );
-    el.append(top);
-
-    el.append(h("div", { class: "rlc-section-title" }, v.sacked ? t("Ein Neustart", "A new start") : t("Angebote", "Offers")));
-    if (v.offers.length) {
-      el.append(h("div", { class: "co-grid" }, v.offers.map((o) => offerCard(o, v.sacked))));
-      if (!v.sacked) {
-        el.append(
-          h(
-            "div",
-            { class: "co-stay" },
-            h("button", { class: "rlc-btn", "data-focus-key": "co/stay", onclick: () => decline(null) }, ctx.icon("check", 18), t("Bei {club} bleiben", "Stay at {club}", { club })),
-            h("span", { class: "co-note" }, t("Lehnt alle Angebote ab. In diesem Fenster ruft dann niemand mehr an.", "Declines every offer. Nobody else calls in this window."))
-          )
-        );
-      }
-    } else {
-      el.append(
-        h(
-          "div",
-          { class: "rlc-empty co-empty" },
-          h("span", { class: "rlc-empty-icon" }, ctx.icon("inbox", 24)),
-          h(
-            "span",
-            null,
-            w && w.open
-              ? t("Im Moment kein Angebot. Neue Angebote kommen per Mail, solange das Fenster offen ist.", "No offer right now. New offers arrive by mail while the window is open.")
-              : t("Kein Angebot. Clubs melden sich in den Transferfenstern, je nach deiner Saison und deinem Ruf.", "No offer. Clubs call during the transfer windows, depending on your season and your reputation.")
-          )
-        )
-      );
-    }
-
     if (v.history && v.history.length) {
-      el.append(
-        h("div", { class: "rlc-section-title" }, t("Deine Wechsel", "Your moves")),
+      left.append(
+        h("div", { class: "co-sec" }, t("Deine Wechsel", "Your moves")),
         h(
           "div",
-          { class: "rlc-card co-history" },
+          { class: "co-moves" },
           v.history.map((m) =>
             h(
               "div",
-              { class: "rlc-row" },
-              h("span", { class: "co-gold" }, ctx.icon("forward", 18)),
-              h("div", { class: "label" }, h("b", null, `${m.from} → ${m.to}`), h("span", null, `${fmtDate(m.date)} · ${t("Saison {n}", "Season {n}", { n: m.season })}`)),
-              h("span", { class: ["rlc-chip", m.reason === "sacked" ? "bad" : "warn"] }, m.reason === "sacked" ? t("Nach Entlassung", "After a sacking") : t("Angebot angenommen", "Offer accepted"))
+              { class: "co-move" },
+              h("div", { class: "co-move-t" }, h("b", null, `${m.from} → ${m.to}`), h("span", null, `${fmtDate(m.date)} · ${t("Saison {n}", "Season {n}", { n: m.season })} · ${m.reason === "sacked" ? t("nach Entlassung", "after a sacking") : t("Angebot angenommen", "offer accepted")}`))
             )
           )
         )
       );
     }
+
+    const w = v.window;
+    const right = h("div", { class: "co-offers" }, h("div", { class: "co-sec top" }, v.sacked ? t("Ein Neustart", "A new start") : t("Angebote", "Offers")));
+    if (v.offers.length) {
+      right.append(h("div", { class: "co-grid" }, v.offers.map((o) => offerCard(o, v.sacked))));
+      if (stay && !hasHead) right.append(h("div", { class: "co-stay" }, stay));
+      if (!v.sacked) right.append(h("p", { class: "co-note" }, t("Bleiben lehnt alle Angebote ab. In diesem Fenster ruft dann niemand mehr an.", "Staying declines every offer. Nobody else calls in this window.")));
+    } else {
+      right.append(
+        h(
+          "p",
+          { class: "co-note" },
+          w && w.open
+            ? t("Im Moment kein Angebot. Neue Angebote kommen per Mail, solange das Fenster offen ist.", "No offer right now. New offers arrive by mail while the window is open.")
+            : t("Kein Angebot. Clubs melden sich in den Transferfenstern, je nach deiner Saison und deinem Ruf.", "No offer. Clubs call during the transfer windows, depending on your season and your reputation.")
+        )
+      );
+    }
+    el.append(h("div", { class: "co-stage" }, left, right));
   }
 
   function offerCard(o, sacked) {
@@ -217,32 +195,33 @@ module.exports = function activate(ctx) {
       { class: ["co-card", confirming && "confirm"] },
       h(
         "div",
-        { class: "co-card-head" },
+        { class: "co-offer-h" },
         crest(team, o),
-        h("div", { class: "co-card-title" }, h("b", null, o.name), h("span", null, `${o.regionName} · ${t("{pos}. von {n} in der Region", "{pos} of {n} in their region", { pos: o.regionPos, n: o.regionN })}`)),
-        h("span", { class: "rlc-chip gold" }, level(o.level))
+        h("div", { class: "co-offer-t" }, h("b", null, o.name), h("span", null, `${o.regionName} · ${t("{pos}. von {n} in der Region", "{pos} of {n} in their region", { pos: o.regionPos, n: o.regionN })}`)),
+        h("em", null, level(o.level))
       ),
       h(
         "dl",
-        { class: "co-kv" },
+        { class: "rlc-kv co-kv" },
         h("dt", null, t("Transferbudget", "Transfer budget")),
-        h("dd", { class: "num" }, money(o.budget)),
+        h("dd", null, money(o.budget)),
         h("dt", null, t("Lohnbudget", "Wage budget")),
-        h("dd", { class: "num" }, t("{money} pro Woche", "{money} a week", { money: money(o.wageBudget) })),
-        o.lineup && o.lineup.length ? [h("dt", null, t("Startformation", "Starters")), h("dd", null, o.lineup.join(", "))] : null,
+        h("dd", null, t("{money} pro Woche", "{money} a week", { money: money(o.wageBudget) })),
+        o.lineup && o.lineup.length ? [h("dt", null, t("Startformation", "Starters")), h("dd", { class: "co-text-dd" }, o.lineup.join(", "))] : null,
         o.expires && !sacked ? [h("dt", null, t("Gilt bis", "Stands until")), h("dd", null, fmtDate(o.expires))] : null
       ),
       h("p", { class: "co-why" }, whyText(o.why)),
       h(
         "div",
         { class: "co-actions" },
+        // a list of offers has no gold button per card; only the one confirm step turns gold
         h(
           "button",
-          { class: ["rlc-btn", "gold"], "data-focus-key": "co/accept/" + o.id, disabled: busy, onclick: () => accept(o.id) },
+          { class: ["rlc-btn", confirming && "gold"], "data-focus-key": "co/accept/" + o.id, disabled: busy, onclick: () => accept(o.id) },
           ctx.icon("check", 18),
           confirming ? t("Wechsel zu {club} bestätigen", "Confirm: sign for {club}", { club: o.name }) : t("Annehmen", "Accept")
         ),
-        sacked ? null : h("button", { class: "rlc-btn", "data-focus-key": "co/decline/" + o.id, disabled: busy, onclick: () => decline(o.id) }, t("Ablehnen", "Decline"))
+        sacked ? null : h("button", { class: "rlc-btn ghost", "data-focus-key": "co/decline/" + o.id, disabled: busy, onclick: () => decline(o.id) }, t("Ablehnen", "Decline"))
       )
     );
   }
@@ -321,7 +300,7 @@ module.exports = function activate(ctx) {
         src = null;
       }
     }
-    const c = (team && team.colors && team.colors[0]) || "#2a2e36";
+    const c = (team && team.colors && team.colors[0]) || "var(--rlc-surface-2)";
     return h("span", { class: "co-crest" }, src ? h("img", { src, alt: "" }) : h("i", { class: ctx.ui.asset("misc") ? "rlc-ph-org" : null, style: { background: c } }, (o.name || "?").slice(0, 2).toUpperCase()));
   }
   function money(v) {
@@ -344,31 +323,43 @@ module.exports = function activate(ctx) {
 };
 
 const CSS = `
-.co-note { color: var(--rlc-text-dim); font-size: 13.5px; }
-.co-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.co-tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 20px; border-radius: 14px; background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.co-tile.gold { border-color: rgba(229,180,83,.28); box-shadow: inset 3px 0 0 var(--rlc-gold); }
-.co-tile b { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
-.co-tile .rlc-progress { margin: 4px 0 2px; }
-.co-k { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.co-sub { color: var(--rlc-text-dim); font-size: 13px; }
+.co-note { margin: 0; color: var(--rlc-text-faint); font-size: 13.5px; line-height: 1.45; }
+.co-stage { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.co-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 22px 28px 18px; border-radius: 22px;
+  background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.co-card.confirm { border-color: rgba(240,199,104,.6); }
+.co-card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.co-card-h .rlc-icon { color: var(--rlc-gold); flex: none; }
+.co-card-h b { font-size: 19px; font-weight: 700; }
+.co-rep { font-size: clamp(28px, 3.6vh, 38px); font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
+.co-prog { margin: 6px 0 2px; height: 6px; }
+.co-hint { color: var(--rlc-text-faint); font-size: 13px; }
+.co-kv-me { margin-top: 6px; }
+.co-sec { margin: 14px 0 2px; color: var(--rlc-text-dim); font-size: 12.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.co-sec.top { margin: 2px 0 12px; }
+.co-moves { display: flex; flex-direction: column; max-height: 220px; overflow: auto; }
+.co-moves::-webkit-scrollbar { width: 8px; }
+.co-moves::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 4px; }
+.co-move { padding: 9px 0; border-top: 1px solid var(--rlc-line); }
+.co-move:first-child { border-top: 0; }
+.co-move-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.co-move-t b { font-weight: 650; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-move-t span { color: var(--rlc-text-dim); font-size: 12.5px; }
 
-.co-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
-.co-card { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 16px; background: linear-gradient(180deg, rgba(27,30,37,.94), rgba(18,20,26,.94)); border: 1px solid var(--rlc-line); }
-.co-card.confirm { border-color: rgba(229,180,83,.6); box-shadow: inset 3px 0 0 var(--rlc-gold); }
-.co-card-head { display: flex; align-items: center; gap: 14px; }
-.co-card-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.co-card-title b { font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.co-card-title span { color: var(--rlc-text-dim); font-size: 13px; }
+.co-offers { min-width: 0; }
+.co-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 22px; align-items: start; margin-bottom: 14px; }
+.co-offer-h { display: flex; align-items: center; gap: 14px; margin-bottom: 2px; }
+.co-offer-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.co-offer-t b { font-size: 19px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-offer-t span { color: var(--rlc-text-dim); font-size: 13px; }
+.co-offer-h em { flex: none; font-style: normal; padding: 3px 10px; border-radius: 999px; background: rgba(240,199,104,.12); color: var(--rlc-gold); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; }
 .co-crest { width: 46px; height: 46px; display: grid; place-items: center; flex: none; }
-.co-crest img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.co-crest i { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 10px; font-style: normal; font-weight: 800; font-size: 13px; color: #fff; }
-.co-kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
-.co-kv dt { color: var(--rlc-text-dim); }
-.co-kv dd { margin: 0; min-width: 0; }
-.co-why { margin: 0; color: var(--rlc-text-dim); font-size: 13.5px; }
-.co-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
-.co-actions .rlc-btn[disabled] { opacity: .5; }
-.co-stay { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 16px; }
-.co-gold { color: var(--rlc-gold); display: inline-flex; }
+.co-crest img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 6px 12px rgba(0,0,0,.45)); }
+.co-crest i { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 12px; font-style: normal; font-weight: 800; font-size: 13px; color: var(--rlc-text); }
+.co-kv { font-size: 14.5px; }
+.co-kv dd.co-text-dd { font: 500 14px var(--rlc-font); color: var(--rlc-text-dim); padding-left: 16px; }
+.co-why { margin: 2px 0 0; color: var(--rlc-text-dim); font-size: 13.5px; line-height: 1.45; }
+.co-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.co-stay { margin-bottom: 10px; }
+@media (max-width: 1300px) { .co-stage { grid-template-columns: 1fr; } }
 `;

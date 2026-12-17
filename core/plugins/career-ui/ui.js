@@ -666,7 +666,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "cu-hero-text" },
-        h("span", { class: "rlc-chip gold" }, t(L("Willkommen zurück", "Welcome back"))),
+        h("div", { class: "cu-kicker" }, t(L("Willkommen zurück", "Welcome back"))),
         h("h1", null, id.name || (me() || {}).name || ""),
         h(
           "p",
@@ -709,7 +709,8 @@ module.exports = function activate(ctx) {
     return b === "dot" || (typeof b === "number" && b > 0) ? b : 0;
   };
   function quickRow() {
-    const list = ui.homeCards ? ui.homeCards() : [];
+    // the bar already leads to every page: a plugin's card shows here only while it has something new (a badge)
+    const list = (ui.homeCards ? ui.homeCards() : []).filter((c) => quickBadge(c));
     if (!list.length) return null;
     return h(
       "div",
@@ -830,30 +831,18 @@ module.exports = function activate(ctx) {
         : busy
           ? t(L("Kalender läuft … klick zum Stoppen.", "Calendar running … click to stop."))
           : idle;
+      // the hero above has Advance and To next event: the card only shows the day and the week (nothing twice)
       return h(
         "div",
-        { class: ["cu-card featured clickable cu-adv", busy && "running"], role: "button", tabindex: "0", "data-focus-key": "home/advance-card", onclick: pressAdvance },
-        cardHead("calendar", t(L("Heute", "Today")), topDate() || a.meta || null),
+        { class: ["cu-card cu-adv", busy && "running"] },
+        cardHead("calendar", t(L("Heute", "Today")), a.meta || null),
         h(
           "div",
           { class: "cu-adv-top" },
-          h("div", { class: "cu-adv-date" }, h("b", null, today ? today.dow + " " + today.num + "." : topDate()), h("span", null, a.meta)),
+          h("div", { class: "cu-adv-date" }, h("b", null, today ? today.dow + " " + today.num + "." : topDate())),
           h("div", { class: "cu-adv-state" }, state)
         ),
-        weekStrip(a),
-        h(
-          "div",
-          { class: "cu-adv-btn" },
-          h("span", { class: "rlc-chip gold" }, icon(a.running || advPending ? "pause" : "forward", 16), " ", advanceLabel(a)),
-          // its own button inside the card: a press here is not a press on the card (pressNext stops it going further)
-          h(
-            "button",
-            { class: ["rlc-chip cu-adv-next", nextRun && "running"], type: "button", "data-focus-key": "home/next-event-card", onclick: pressNext },
-            icon(nextRun ? "pause" : "target", 16),
-            " ",
-            nextLabel()
-          )
-        )
+        weekStrip(a)
       );
     }
     const vs = m.sub.split(/\s+vs\.?\s+/i);
@@ -1211,6 +1200,33 @@ module.exports = function activate(ctx) {
   }
 
   // the inbox's reading pane: who wrote it and when, above the message
+  // ------------------------------------------------------------------ the head over the game's own screens
+
+  // Our pages get the core's head (kicker, big title, one line); the game's own screens (Objectives, Agency, Squad,
+  // Season, Game) get the same head, put in front of the screen, so every page of the menu starts the same way.
+  // A screen's own heading that would say the same again goes into the head's line instead (Objectives).
+  const SECTION_TITLE = Object.fromEntries(SECTIONS.map((x) => [x.id, x.title]));
+  SECTION_TITLE.settings = L("Einstellungen", "Settings");
+  function syncGameHead() {
+    const content = $("#app > .content");
+    if (!content) return;
+    const id = activeHubTab();
+    const old = [...content.children].find((c) => c.classList.contains("cu-ghead"));
+    if (!inCareer() || !id || id === "home" || ui.page) {
+      if (old) old.remove();
+      return;
+    }
+    const tab = hubTabs().find((x) => x.id === id);
+    const title = ctx.t(TITLE_OF[id] || (tab && tab.label) || "");
+    const kicker = ctx.t(SECTION_TITLE[SECTION_OF[id] || "career"] || "");
+    const sub = id === "objectives" ? $$(".objectives-panel .panel-sub .stat-bit", content).map(text).filter(Boolean).join(" · ") : "";
+    const sig = [kicker, title, sub].join("|");
+    if (old && old.dataset.sig === sig && content.firstElementChild === old) return;
+    const fresh = h("div", { class: "cu-ghead", "data-sig": sig }, h("div", { class: "cu-ghead-k" }, kicker), h("h1", null, title), sub ? h("p", null, sub) : null);
+    if (old) old.remove();
+    content.prepend(fresh);
+  }
+
   function syncInbox() {
     const read = $("#office-root .ib-read");
     const row = $("#office-root .ib-row.on");
@@ -1564,6 +1580,7 @@ module.exports = function activate(ctx) {
     syncPreBack();
     syncInbox();
     syncPreview();
+    syncGameHead();
     const on = inCareer();
     document.documentElement.classList.toggle("cu-on", on);
     syncTabs();
@@ -1767,28 +1784,31 @@ const CSS = `
   background: linear-gradient(90deg, #0b0d11 12%, rgba(11,13,17,.78) 38%, rgba(11,13,17,.25) 70%, rgba(11,13,17,.35) 100%), linear-gradient(0deg, #0b0d11 2%, rgba(11,13,17,0) 42%), linear-gradient(180deg, rgba(11,13,17,.55), rgba(11,13,17,0) 120px); }
 .cu-hero-car { position: absolute; right: 3%; top: calc(16px + var(--rlc-header-h)); bottom: 24px; width: 48%; z-index: 1; background: url("art/modes/agents-cars.webp") right center / contain no-repeat; filter: drop-shadow(0 24px 40px rgba(0,0,0,.6)) saturate(.85); opacity: .92; }
 .cu-hero-text { position: relative; z-index: 2; max-width: 820px; }
-.cu-hero-text h1 { margin: 16px 0 10px; font-size: 76px; line-height: .98; font-weight: 800; letter-spacing: -.035em; }
+.cu-kicker { color: var(--rlc-gold); font-size: 13px; font-weight: 650; letter-spacing: .28em; text-transform: uppercase; text-shadow: 0 1px 10px rgba(0,0,0,.7); }
+.cu-hero-text h1 { margin: 10px 0 10px; font-size: 76px; line-height: .98; font-weight: 800; letter-spacing: -.035em; }
 .cu-hero-text p { margin: 0 0 28px; font-size: 18px; line-height: 1.45; color: #c4c7cf; max-width: 540px; }
 .cu-hero-actions { display: flex; gap: 14px; flex-wrap: wrap; }
-.cu-cta { display: inline-flex; align-items: center; gap: 14px; height: 54px; padding: 0 20px 0 24px; border: 0; border-radius: 12px; background: linear-gradient(180deg, #f1f1f3, #d9d9de); color: #111216; font-size: 17px; font-weight: 700; box-shadow: 0 10px 28px rgba(0,0,0,.35); }
+/* the one main action of Home (Ranked's "Start matchmaking"), and the quiet pill beside it */
+.cu-cta { display: inline-flex; align-items: center; gap: 14px; height: 58px; padding: 0 22px 0 26px; border: 0; border-radius: 16px; background: linear-gradient(180deg, #f3cd72, #d9a943); color: #17130a; font-size: 18px; font-weight: 750; box-shadow: 0 10px 34px rgba(229,180,83,.3), inset 0 1px 0 rgba(255,255,255,.4); transition: transform .12s, box-shadow .12s; }
 .cu-cta span { margin-right: 18px; }
-.cu-cta:hover { background: #fff; }
-.cu-ghost { display: inline-flex; align-items: center; gap: 12px; height: 54px; padding: 0 22px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(16,18,23,.72); color: var(--rlc-text); font-size: 15px; font-weight: 600; backdrop-filter: blur(8px); }
-.cu-ghost:hover { background: rgba(30,33,40,.85); }
+.cu-cta:hover, .cu-cta.gp-focus { transform: translateY(-1px); box-shadow: 0 14px 40px rgba(229,180,83,.42), inset 0 1px 0 rgba(255,255,255,.4); }
+.cu-ghost { display: inline-flex; align-items: center; gap: 12px; height: 58px; padding: 0 24px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(12,14,20,.72); color: var(--rlc-text); font-size: 15px; font-weight: 600; backdrop-filter: blur(8px); }
+.cu-ghost:hover, .cu-ghost.gp-focus { border-color: rgba(255,255,255,.3); background: rgba(255,255,255,.06); }
 .cu-ghost:disabled { opacity: .45; cursor: default; background: rgba(16,18,23,.72); }
 .cu-ghost .rlc-icon { color: var(--rlc-text-dim); }
 
 .cu-cards { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 4px; }
-.cu-card { position: relative; display: flex; flex-direction: column; gap: 14px; min-height: 236px; padding: 20px 22px; border-radius: 16px; text-align: left;
-  background: linear-gradient(180deg, rgba(27,30,37,.94), rgba(18,20,26,.94)); border: 1px solid rgba(255,255,255,.07); box-shadow: 0 16px 40px rgba(0,0,0,.35); color: var(--rlc-text); font: inherit; }
+.cu-card { position: relative; display: flex; flex-direction: column; gap: 14px; min-height: 236px; padding: 22px 26px; border-radius: 22px; text-align: left;
+  background: linear-gradient(180deg, rgba(22,25,33,.9), rgba(14,16,22,.9)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); color: var(--rlc-text); font: inherit; }
 .cu-card.clickable { cursor: pointer; }
 .cu-card.clickable:hover { border-color: rgba(255,255,255,.14); }
 .cu-label { font-size: 12.5px; color: var(--rlc-text-dim); margin-bottom: 2px; }
-.cu-card.featured { border-color: rgba(229,180,83,.28); box-shadow: inset 3px 0 0 var(--rlc-gold), 0 0 0 1px rgba(229,180,83,.08), 0 16px 40px rgba(0,0,0,.35), -8px 0 30px -18px rgba(229,180,83,.6); }
-.cu-card-h { display: flex; align-items: center; gap: 12px; font-size: 16.5px; }
+.cu-card.featured { border-color: rgba(240,199,104,.35); }
+.cu-card.clickable:hover, .cu-card.clickable.gp-focus { border-color: rgba(229,180,83,.6); }
+.cu-card-h { display: flex; align-items: center; gap: 12px; font-size: 19px; }
 .cu-card-h .rlc-icon { color: var(--rlc-gold); }
-.cu-card-h b { font-weight: 650; }
-.cu-pill { margin-left: auto; padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,.07); color: var(--rlc-text-dim); font-size: 12.5px; font-weight: 600; }
+.cu-card-h b { font-weight: 700; }
+.cu-pill { margin-left: auto; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--rlc-line); color: var(--rlc-text-faint); font-size: 12.5px; font-weight: 600; }
 .cu-vs { flex: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 .cu-team { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
 .cu-team b { font-size: 17px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
@@ -1812,6 +1832,7 @@ const CSS = `
 .cu-adv-date b { font-size: 30px; font-weight: 750; letter-spacing: -.01em; }
 .cu-adv-date span { margin-left: 8px; color: var(--rlc-text-dim); font-size: 14px; }
 .cu-adv-state { color: var(--rlc-text-dim); font-size: 14px; text-align: right; }
+.cu-adv.running { border-color: rgba(240,199,104,.35); }
 .cu-adv.running .cu-adv-state { color: var(--rlc-gold, #f3c862); }
 .cu-week { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .cu-wday { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid transparent; }
@@ -1822,7 +1843,7 @@ const CSS = `
 .cu-wday .crests img { width: 20px; height: 20px; object-fit: contain; }
 .cu-wday.today { border-color: var(--rlc-gold, #f3c862); background: rgba(243,200,98,.10); }
 .cu-wday.match .tag, .cu-wday.match b { color: var(--rlc-gold, #f3c862); }
-.cu-wday.event .tag { color: #8fb8ff; }
+.cu-wday.event .tag { color: var(--rlc-text); }
 
 .cu-season { display: flex; align-items: center; gap: 18px; }
 .cu-emblem { width: 74px; height: 74px; display: grid; place-items: center; border-radius: 18px; color: var(--rlc-gold); background: radial-gradient(circle at 50% 35%, rgba(229,180,83,.22), rgba(229,180,83,.04) 70%); border: 1px solid rgba(229,180,83,.25); }
@@ -1833,8 +1854,8 @@ const CSS = `
 .cu-facts span { color: var(--rlc-text-dim); }
 .cu-facts b { font-weight: 600; text-align: right; }
 .cu-mini { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-.cu-mini div { display: flex; flex-direction: column; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.035); }
-.cu-mini b { font-size: 19px; font-weight: 600; }
+.cu-mini div { display: flex; flex-direction: column; align-items: flex-start; padding: 2px 0; }
+.cu-mini b { font: 800 22px/1.1 var(--rlc-font-num); }
 .cu-mini span { font-size: 11.5px; color: var(--rlc-text-dim); }
 .cu-meter { margin-top: auto; }
 .cu-meter-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; color: var(--rlc-text-dim); }
@@ -1888,9 +1909,9 @@ const CSS = `
 .cu-me-item .rlc-icon { color: var(--rlc-gold); }
 .cu-me-empty { margin: 4px 0 10px; color: var(--rlc-text-dim); font-size: 14px; }
 @media (max-width: 1200px) { .cu-me { grid-template-columns: 1fr; } }
-.cu-tile { position: relative; display: flex; align-items: flex-end; height: 156px; padding: 0; overflow: hidden; border-radius: 16px; text-align: left;
+.cu-tile { position: relative; display: flex; align-items: flex-end; height: 156px; padding: 0; overflow: hidden; border-radius: 22px; text-align: left;
   border: 1px solid rgba(255,255,255,.07); background: linear-gradient(180deg, #1a1d24, #13151a); color: var(--rlc-text); font: inherit; }
-.cu-tile:hover { border-color: rgba(255,255,255,.16); }
+.cu-tile:hover, .cu-tile.gp-focus { border-color: rgba(229,180,83,.6); }
 .cu-tile-art { position: absolute; inset: 0; background: right 30% center / auto 115% no-repeat; opacity: .5; filter: grayscale(.55) brightness(.75); -webkit-mask: linear-gradient(90deg, transparent 18%, #000 75%); }
 .cu-tile-art[style*="art/events"] { background-size: cover; background-position: center; opacity: .35; filter: grayscale(.4) brightness(.6); -webkit-mask: linear-gradient(90deg, transparent 0%, #000 70%); }
 .cu-tile-body { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 44px 18px 20px; min-width: 0; }

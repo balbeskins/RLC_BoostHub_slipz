@@ -235,19 +235,36 @@ module.exports = function activate(ctx) {
   function draw() {
     if (!host || !host.el.isConnected) return;
     const keep = ctx.dom.keepFocus || ((el, fn) => fn());
+    // the head (core) lies outside the page: a focused switch there gets its focus back after the redraw
+    const root = host.el.getRootNode ? host.el.getRootNode() : null;
+    const active = root && root.activeElement;
+    const holder = active && !host.el.contains(active) && active.closest ? active.closest("[data-focus-key]") : null;
+    const headKey = holder ? holder.getAttribute("data-focus-key") : null;
     keep(host.el, () => {
       host.el.textContent = "";
       if (error && !V) {
+        setHead({});
         host.el.append(h("div", { class: "rlc-problem" }, t(L("Konnte die Daten nicht laden: {msg}", "Could not load the data: {msg}"), { msg: error })));
         return;
       }
       if (!V) {
-        host.el.append(h("div", { class: "ls-wait" }, t(L("Lädt …", "Loading …"))));
+        setHead({ sub: L("Lädt …", "Loading …") });
         return;
       }
       const page = PAGES[host.id];
       if (page) host.el.append(page(V));
     });
+    if (headKey && root && root.querySelector) {
+      const again = [...root.querySelectorAll("[data-focus-key]")].find((x) => x.getAttribute("data-focus-key") === headKey);
+      if (again && again !== root.activeElement && typeof again.focus === "function") again.focus();
+    }
+  }
+
+  /** the core page head (DESIGN.md §5): the state line, a switch in the middle, one secondary button; all three set on every draw */
+  function setHead(def) {
+    const api = host && host.api;
+    if (!api || typeof api.head !== "function") return;
+    api.head({ sub: def.sub == null ? null : def.sub, center: def.center || null, action: def.action || null });
   }
 
   function refreshGame() {
@@ -301,8 +318,8 @@ module.exports = function activate(ctx) {
     const box = h("div", { class: "ls-chart", style: { height: (height || 90) + "px" } });
     const list = (values || []).filter((x) => typeof x === "number" && isFinite(x));
     if (list.length < 2) {
-      box.append(h("div", { class: "rlc-empty small ls-chart-empty" }, t(L("Der Verlauf füllt sich Woche für Woche.", "The history fills up week by week."))));
-      return box;
+      // no frame for an empty chart: one faint line
+      return h("p", { class: "ls-note ls-chart-empty" }, t(L("Der Verlauf füllt sich Woche für Woche.", "The history fills up week by week.")));
     }
     const W = 300;
     const H = 100;
@@ -381,28 +398,6 @@ module.exports = function activate(ctx) {
       { key: "lux", label: L("Luxus", "Luxury"), value: w.lux },
     ];
     const total = Math.max(1, parts.reduce((a, p) => a + Math.max(0, p.value), 0));
-    const top = h(
-      "div",
-      { class: "ls-top" },
-      h(
-        "div",
-        { class: "ls-hero" },
-        h("span", { class: "ls-eyebrow" }, t(L("Vermögen", "Net worth"))),
-        h("b", { class: "ls-big num" }, money(w.total)),
-        h("span", { class: `ls-change num ${upDown(v.change)}` }, t(L("{n} diese Woche", "{n} this week"), { n: signedMoney(v.change) })),
-        h(
-          "div",
-          { class: "ls-split" },
-          parts.map((p) => h("i", { class: `ls-split-${p.key}`, style: { width: (Math.max(0, p.value) / total) * 100 + "%" } }))
-        ),
-        h(
-          "div",
-          { class: "ls-legend" },
-          parts.map((p) => h("span", null, h("i", { class: `ls-split-${p.key}` }), t(p.label), h("b", { class: "num" }, money(p.value))))
-        )
-      ),
-      panel(t(L("Verlauf", "History")), lineChart(v.net.map((s) => s.v), 150))
-    );
     const next = [];
     if (v.next.salary) next.push(kv(t(L("Lohn am {date}", "Salary on {date}"), { date: day(v.next.salary.date) }), "+" + money(v.next.salary.amount), "ls-up"));
     if (v.next.week.amount) next.push(kv(t(L("Wochenbilanz am {date}", "Weekly balance on {date}"), { date: day(v.next.week.date) }), signedMoney(v.next.week.amount), upDown(v.next.week.amount)));
@@ -411,14 +406,32 @@ module.exports = function activate(ctx) {
       const n = v.bets.open.length;
       next.push(kv(n === 1 ? t(L("Möglicher Gewinn aus 1 offenen Wette", "Possible return from 1 open bet")) : t(L("Möglicher Gewinn aus {n} offenen Wetten", "Possible return from {n} open bets"), { n }), money(pot)));
     }
-    const cols = h(
+    setHead({ sub: L("Was du besitzt, was reinkommt und was rausgeht.", "What you own, what comes in and what goes out.") });
+    // left: the net worth (the big number, one bar, the parts as rows) with what is coming up under it;
+    // right: the history and the transactions. Home, Investments, Betting and Luxury are the tabs: no tiles for them
+    const worth = h(
       "div",
-      { class: "ls-cols" },
-      panel(
-        t(L("Als Nächstes", "Coming up")),
-        // Home, Investments, Betting and Luxury are the tabs above: no tiles that repeat them
-        next.length ? h("div", { class: "ls-kvs" }, next) : h("p", { class: "ls-note" }, t(L("Keine Zahlungen geplant.", "No payments planned.")))
+      { class: "ls-panel ls-worth" },
+      h("div", { class: "ls-panel-h" }, ctx.icon ? ctx.icon("coin", 18) : null, t(L("Vermögen", "Net worth"))),
+      h("b", { class: "ls-big num" }, money(w.total)),
+      h("span", { class: `ls-change num ${upDown(v.change)}` }, t(L("{n} diese Woche", "{n} this week"), { n: signedMoney(v.change) })),
+      h(
+        "div",
+        { class: "ls-split" },
+        parts.map((p) => h("i", { class: `ls-split-${p.key}`, style: { width: (Math.max(0, p.value) / total) * 100 + "%" } }))
       ),
+      h(
+        "div",
+        { class: "ls-kvs ls-parts" },
+        parts.map((p) => h("div", { class: "ls-kv" }, h("span", null, h("i", { class: `ls-dot ls-split-${p.key}` }), t(p.label)), h("b", { class: "num" }, money(p.value))))
+      ),
+      h("div", { class: "ls-sec" }, t(L("Als Nächstes", "Coming up"))),
+      next.length ? h("div", { class: "ls-kvs" }, next) : h("p", { class: "ls-note" }, t(L("Keine Zahlungen geplant.", "No payments planned.")))
+    );
+    const right = h(
+      "div",
+      { class: "ls-stack" },
+      panel(t(L("Verlauf", "History")), lineChart(v.net.map((s) => s.v), 130)),
       panel(
         t(L("Bewegungen", "Transactions")),
         v.log.length
@@ -430,7 +443,7 @@ module.exports = function activate(ctx) {
           : h("p", { class: "ls-note" }, t(L("Noch nichts gekauft oder verkauft.", "Nothing bought or sold yet.")))
       )
     );
-    return h("div", { class: "ls-root" }, top, cols);
+    return h("div", { class: "ls-root" }, h("div", { class: "ls-over" }, worth, right));
   }
 
   // ------------------------------------------------------------------ Zuhause
@@ -438,15 +451,14 @@ module.exports = function activate(ctx) {
   function homePage(v) {
     const home = v.home;
     const out = [];
-    out.push(
-      h(
-        "p",
-        { class: "ls-intro" },
-        t(
-          L(
-            "Dein Zuhause fängt dich auf, wenn Kopf, Körper oder Belastung nicht gut sind, mit höchstens ein paar Punkten. Geht es dir gut, wirkt es nicht: Siege, Form und Erholung zählen mehr.",
-            "Your home cushions you when head, body or load are not good, with a few points at most. When you are fine it does nothing: wins, form and rest count for more."
-          )
+    // what a home does: one faint line at the foot of the page, the head carries the state
+    const foot = h(
+      "p",
+      { class: "ls-note ls-foot" },
+      t(
+        L(
+          "Dein Zuhause fängt dich auf, wenn Kopf, Körper oder Belastung nicht gut sind, mit höchstens ein paar Punkten. Geht es dir gut, wirkt es nicht: Siege, Form und Erholung zählen mehr.",
+          "Your home cushions you when head, body or load are not good, with a few points at most. When you are fine it does nothing: wins, form and rest count for more."
         )
       )
     );
@@ -465,20 +477,28 @@ module.exports = function activate(ctx) {
       if (home.lift.fatigue >= 0.05) lift.push(t(L("Belastung −{n}", "Load −{n}"), { n: pts(home.lift.fatigue) }));
       const buttons = [];
       const takeOwn = v.homes.find((x) => x.id === home.id);
-      if (home.mode === "rent") buttons.push(btn("ls/home/buy-current", t(L("Kaufen für {money}", "Buy for {money}"), { money: money(takeOwn.price) }), () => askTake(v, takeOwn, "own"), "gold"));
+      if (home.mode === "rent") buttons.push(btn("ls/home/buy-current", t(L("Kaufen für {money}", "Buy for {money}"), { money: money(takeOwn.price) }), () => askTake(v, takeOwn, "own")));
       buttons.push(btn("ls/home/leave", home.mode === "own" ? t(L("Verkaufen", "Sell")) : t(L("Ausziehen", "Move out")), () => askLeave(home)));
-      // moving: the other homes in a dialog, not under the rooms (the page stays one screen)
-      buttons.push(
-        btn("ls/home/move", t(L("Umziehen", "Move")), () =>
+      // moving: the other homes in a dialog behind the head's one secondary button (the page stays one screen)
+      const move = ctx.ui.kit.button(L("Umziehen", "Move"), {
+        kind: "secondary",
+        className: "big",
+        icon: "home",
+        key: "ls/home/move",
+        onClick: () =>
           ctx.ui.overlay({
             kind: "wide",
             kicker: L("Zuhause", "Home"),
             title: L("Umziehen", "Move"),
             dismiss: true,
             render: (body) => body.append(h("div", { class: "ls-homes" }, v.homes.filter((x) => x.id !== home.id).map((x) => homeCard(v, x)))),
-          })
-        )
-      );
+          }),
+      });
+      // the state line: what the home does for you right now
+      setHead({
+        sub: lift.length ? t(L("Gerade hilft es dir: {list}.", "Helping you right now: {list}."), { list: lift.join(" · ") }) : t(L("Gerade brauchst du keine Hilfe davon.", "You do not need its help right now.")),
+        action: move,
+      });
       out.push(
         h(
           "div",
@@ -487,23 +507,23 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "ls-house-info" },
-            h("span", { class: "ls-eyebrow" }, t(L("Dein Zuhause", "Your home"))),
             h("h2", null, t(def.name)),
             h("p", { class: "ls-note" }, t(def.text)),
             h("div", { class: "ls-kvs" }, facts),
-            h("p", { class: "ls-lift" }, lift.length ? t(L("Gerade hilft es dir: {list}", "Helping you right now: {list}"), { list: lift.join(" · ") }) : t(L("Gerade brauchst du keine Hilfe davon.", "You do not need its help right now."))),
             home.missed ? h("p", { class: "ls-warn" }, t(L("{n} Woche(n) nicht bezahlt. Nach vier Wochen ist das Zuhause weg.", "{n} week(s) unpaid. After four weeks the home is gone."), { n: home.missed })) : null,
             h("div", { class: "ls-actions" }, buttons)
           )
         )
       );
-      out.push(h("div", { class: "rlc-section-title" }, t(L("Räume", "Rooms"))));
+      out.push(h("div", { class: "ls-sec" }, t(L("Räume", "Rooms"))));
       out.push(h("div", { class: "ls-rooms" }, Object.keys(ROOMS).map((key) => roomCard(v, home, key))));
+      out.push(foot);
       return h("div", { class: "ls-root" }, out);
     }
-    // no home yet: one line, then the homes to choose from
-    out.push(h("div", { class: "rlc-section-title" }, t(L("Noch kein eigenes Zuhause: miete für den Anfang oder spare auf ein Haus", "No home of your own yet: rent to start with, or save up for a house"))));
+    // no home yet: the state in the head, then the homes to choose from
+    setHead({ sub: L("Noch kein eigenes Zuhause: miete für den Anfang oder spare auf ein Haus.", "No home of your own yet: rent to start with, or save up for a house.") });
     out.push(h("div", { class: "ls-homes" }, v.homes.map((x) => homeCard(v, x))));
+    out.push(foot);
     return h("div", { class: "ls-root" }, out);
   }
 
@@ -533,7 +553,8 @@ module.exports = function activate(ctx) {
   function homeCard(v, x) {
     const def = HOMES[x.id];
     const cur = v.home && v.home.id === x.id;
-    const buy = btn(`ls/homes/${x.id}/buy`, t(L("Kaufen", "Buy")), () => askTake(v, x, "own"), x.canBuy ? "gold" : "");
+    // a page of offers: quiet pills, no gold per card (DESIGN.md: one gold button per page at most)
+    const buy = btn(`ls/homes/${x.id}/buy`, t(L("Kaufen", "Buy")), () => askTake(v, x, "own"));
     const rent = btn(`ls/homes/${x.id}/rent`, t(L("Mieten", "Rent")), () => askTake(v, x, "rent"));
     const share = Math.min(1, v.worth.cash / Math.max(1, x.price));
     return h(
@@ -625,18 +646,17 @@ module.exports = function activate(ctx) {
     const gain = held.reduce((a, p) => a + p.held.gain, 0);
     const estate = v.products.find((p) => p.key === "estate");
     const flats = estate && estate.held ? estate.held.units : 0;
-    const top = h(
-      "div",
-      { class: "ls-tiles" },
-      h("div", { class: "ls-tile" }, h("span", { class: "ls-eyebrow" }, t(L("Angelegt", "Invested"))), h("b", { class: "num" }, money(value))),
-      h("div", { class: "ls-tile" }, h("span", { class: "ls-eyebrow" }, t(L("Gewinn / Verlust", "Gain / loss"))), h("b", { class: `num ${upDown(gain)}` }, signedMoney(gain))),
-      h("div", { class: "ls-tile" }, h("span", { class: "ls-eyebrow" }, t(L("Mieten pro Woche", "Rent a week"))), h("b", { class: "num" }, money(flats * (estate ? estate.rent : 0)))),
-      h("div", { class: "ls-tile" }, h("span", { class: "ls-eyebrow" }, t(L("Auf dem Konto", "In the bank"))), h("b", { class: "num" }, money(v.worth.cash)))
-    );
+    // the totals as the head's state line (the money in the bank is in the top bar: not again here)
+    if (held.length) {
+      const parts = [t(L("Angelegt: {money}", "Invested: {money}"), { money: money(value) }), t(L("Gewinn / Verlust: {money}", "Gain / loss: {money}"), { money: signedMoney(gain) })];
+      if (flats) parts.push(t(L("Mieten: {money} pro Woche", "Rent: {money} a week"), { money: money(flats * estate.rent) }));
+      setHead({ sub: parts.join(" · ") });
+    } else {
+      setHead({ sub: L("Noch nichts angelegt: sicher sparen, breit streuen, auf ein Startup setzen oder Wohnungen vermieten.", "Nothing invested yet: save safely, spread wide, back a startup or let flats.") });
+    }
     return h(
       "div",
       { class: "ls-root" },
-      top,
       h("div", { class: "ls-products" }, v.products.map((p) => productCard(v, p))),
       !v.settings.events ? h("p", { class: "ls-note" }, t(L("Kurssprünge und Crashs sind in den Einstellungen ausgeschaltet.", "Price jumps and crashes are switched off in the settings."))) : null
     );
@@ -651,6 +671,7 @@ module.exports = function activate(ctx) {
     ];
     if (estate) lines.push(kv(t(L("Eine Wohnung", "One flat")), money(p.unit)), kv(t(L("Miete pro Wohnung und Woche", "Rent per flat a week")), money(p.rent)));
     else if (p.fee) lines.push(kv(t(L("Kaufgebühr", "Buying fee")), pct(p.fee).replace("+", "")));
+    // your holding: one row with a gold line on the left, or one faint line (no box in the card)
     const mine = p.held
       ? h(
           "div",
@@ -659,9 +680,9 @@ module.exports = function activate(ctx) {
           h("b", { class: "num" }, money(p.held.value)),
           h("span", { class: `num ${upDown(p.held.gain)}` }, signedMoney(p.held.gain))
         )
-      : h("div", { class: "ls-held none" }, t(L("Noch nichts angelegt.", "Nothing invested yet.")));
+      : h("p", { class: "ls-note ls-held-none" }, t(L("Noch nichts angelegt.", "Nothing invested yet.")));
     const buttons = [
-      btn(`ls/inv/${p.key}/buy`, estate ? t(L("Wohnung kaufen: {money}", "Buy a flat: {money}"), { money: money(p.unitBuy) }) : t(L("Kaufen", "Buy")), () => askBuy(v, p), "gold"),
+      btn(`ls/inv/${p.key}/buy`, estate ? t(L("Wohnung kaufen: {money}", "Buy a flat: {money}"), { money: money(p.unitBuy) }) : t(L("Kaufen", "Buy")), () => askBuy(v, p)),
       p.held ? btn(`ls/inv/${p.key}/sell`, estate ? t(L("Wohnung verkaufen", "Sell a flat")) : t(L("Verkaufen", "Sell")), () => askSell(p)) : null,
     ];
     return h(
@@ -737,17 +758,28 @@ module.exports = function activate(ctx) {
 
   function betsPage(v) {
     const b = v.bets;
-    if (!b.on) return h("div", { class: "ls-root" }, h("p", { class: "ls-intro" }, t(ERRORS.off)));
+    if (!b.on) {
+      setHead({});
+      return h("div", { class: "ls-root" }, h("p", { class: "ls-intro" }, t(ERRORS.off)));
+    }
+    // the head: the responsibility line; the page: two even columns, the series and your bets in one card on the
+    // left, the limits on the right (an empty part is one line, never a half-empty page)
+    setHead({ sub: L("Wetten ist Unterhaltung, kein Einkommen. Setz nur, was du verlieren kannst.", "Betting is entertainment, not income. Only stake what you can lose.") });
     const rows = b.fixtures.map((f) => fixtureRow(v, f));
-    const list = panel(
-      t(L("Offene Serien", "Open series")),
-      rows.length ? h("div", { class: "ls-fixtures" }, rows) : h("p", { class: "ls-note" }, t(L("Gerade ist keine Serie angesetzt. Neue kommen, sobald die nächsten Runden ausgelost sind.", "No series scheduled right now. New ones come once the next rounds are drawn.")))
+    const list = h(
+      "div",
+      { class: "ls-panel ls-betlist" },
+      h("div", { class: "ls-panel-h" }, t(L("Offene Serien", "Open series"))),
+      rows.length ? h("div", { class: "ls-fixtures" }, rows) : h("p", { class: "ls-note" }, t(L("Gerade ist keine Serie angesetzt. Neue kommen, sobald die nächsten Runden ausgelost sind.", "No series scheduled right now. New ones come once the next rounds are drawn."))),
+      h("div", { class: "ls-sec" }, t(L("Deine Wetten", "Your bets"))),
+      b.open.length || b.done.length
+        ? h("div", { class: "ls-bets" }, b.open.map((x) => betRow(x)), b.done.map((x) => betRow(x)))
+        : h("p", { class: "ls-note" }, t(L("Noch keine Wetten.", "No bets yet.")))
     );
     const used = b.limit ? Math.min(1, b.used / b.limit) : 0;
     const net = b.season.won - b.season.staked;
     const care = panel(
-      t(L("Verantwortung", "Play responsibly")),
-      h("div", { class: "ls-care-top" }, pic("bets", "thumb"), h("p", { class: "ls-note strong" }, t(L("Wetten ist Unterhaltung, kein Einkommen. Setz nur, was du verlieren kannst.", "Betting is entertainment, not income. Only stake what you can lose.")))),
+      h("span", { class: "ls-panel-t" }, pic("bets", "thumb"), t(L("Verantwortung", "Play responsibly"))),
       h("div", { class: "ls-limit" }, h("div", { class: "ls-kv" }, h("span", null, t(L("Wochenlimit", "Weekly limit"))), h("b", { class: "num" }, `${money(b.used)} / ${money(b.limit)}`)), h("div", { class: "rlc-progress" }, h("i", { style: { width: Math.max(2, used * 100) + "%" } }))),
       h(
         "div",
@@ -766,13 +798,7 @@ module.exports = function activate(ctx) {
             btn("ls/bets/pause30", t(L("30 Tage Pause", "30 days' break")), () => askPause(30))
           )
     );
-    const mine = panel(
-      t(L("Deine Wetten", "Your bets")),
-      b.open.length || b.done.length
-        ? h("div", { class: "ls-bets" }, b.open.map((x) => betRow(x)), b.done.map((x) => betRow(x)))
-        : h("p", { class: "ls-note" }, t(L("Noch keine Wetten.", "No bets yet.")))
-    );
-    return h("div", { class: "ls-root" }, h("div", { class: "ls-betcols" }, list, h("div", { class: "ls-side" }, care, mine)));
+    return h("div", { class: "ls-root" }, h("div", { class: "ls-betcols" }, list, care));
   }
 
   function fixtureRow(v, f) {
@@ -895,7 +921,7 @@ module.exports = function activate(ctx) {
               { class: "ls-actions" },
               mine
                 ? btn(`ls/lux/${kind}/sell`, t(L("Verkaufen: {money}", "Sell: {money}"), { money: money(it.resale) }), () => askSellThing(kind, it, words))
-                : btn(`ls/lux/${kind}/${it.id}`, t(L("Kaufen", "Buy")), () => askThing(v, kind, it, words, list), "gold")
+                : btn(`ls/lux/${kind}/${it.id}`, t(L("Kaufen", "Buy")), () => askThing(v, kind, it, words, list))
             )
           );
         })
@@ -916,7 +942,7 @@ module.exports = function activate(ctx) {
           h("div", { class: "ls-kvs" }, kv(t(L("Preis", "Price")), money(tr.price))),
           h("p", { class: "ls-room-x" }, fx.join(" · ")),
           state ? h("p", { class: "ls-note" }, state) : null,
-          h("div", { class: "ls-actions" }, btn(`ls/trip/${tr.id}`, t(L("Buchen", "Book")), () => askTrip(tr), state ? "" : "gold"))
+          h("div", { class: "ls-actions" }, btn(`ls/trip/${tr.id}`, t(L("Buchen", "Book")), () => askTrip(tr)))
         );
       })
     );
@@ -941,23 +967,22 @@ module.exports = function activate(ctx) {
       ["gifts", L("Gutes tun", "Do some good"), () => gifts],
     ];
     if (!CATS.some(([k]) => k === luxCat)) luxCat = "car";
-    return h(
-      "div",
-      { class: "ls-root" },
-      h(
-        "div",
-        { class: "ls-luxhead" },
-        h("p", { class: "ls-intro" }, t(L("Schöne Dinge, ein kleines Extra. Kaufen macht dich nicht besser, aber es fängt dich auf, wenn es mal nicht läuft.", "Nice things, a small extra. Buying does not make you better, but it cushions you when things go wrong."))),
-        h(
-          "div",
-          { class: "ls-switch", role: "tablist" },
-          CATS.map(([k, label]) =>
-            h("button", { class: ["ls-switch-b", k === luxCat ? "on" : ""], role: "tab", "aria-selected": String(k === luxCat), "data-focus-key": `ls/lux/cat/${k}`, onclick: () => { luxCat = k; draw(); } }, t(label))
-          )
-        )
-      ),
-      CATS.find(([k]) => k === luxCat)[2]()
-    );
+    // the head: the one line, the category switch in the middle (the Ranked switch, kit.pills)
+    setHead({
+      sub: L("Schöne Dinge, ein kleines Extra. Kaufen macht dich nicht besser, aber es fängt dich auf, wenn es mal nicht läuft.", "Nice things, a small extra. Buying does not make you better, but it cushions you when things go wrong."),
+      center: ctx.ui.kit.pills({
+        items: CATS.map(([id, title]) => ({ id, title })),
+        value: luxCat,
+        key: "ls/lux/cat",
+        className: "ls-headpills",
+        onSelect: (k) => {
+          if (k === luxCat) return;
+          luxCat = k;
+          draw();
+        },
+      }),
+    });
+    return h("div", { class: "ls-root" }, CATS.find(([k]) => k === luxCat)[2]());
   }
 
   async function askThing(v, kind, it, words, list) {
@@ -1025,8 +1050,8 @@ module.exports = function activate(ctx) {
       order,
       visible: () => shown() && (id !== "lifestyle.bets" || compact().betting !== false),
       badge: id === "lifestyle.bets" ? () => (compact() && compact().open) || 0 : undefined,
-      render(el) {
-        host = { el, id };
+      render(el, api) {
+        host = { el, id, api };
         draw();
         load();
         return () => {
@@ -1059,7 +1084,7 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "ls-kvs" },
-            kv(t(L("Auf dem Konto", "In the bank")), money(c.balance)),
+            // the money in the bank is in the top bar on every page: not again here
             kv(t(L("Zuhause", "Home")), c.home ? t(HOMES[c.home.id].name) + (c.home.mode === "rent" ? " · " + t(L("Miete", "rented")) : "") : t(L("Noch keins", "None yet"))),
             c.salary ? kv(t(L("Nächster Lohn, {date}", "Next salary, {date}"), { date: day(c.salary.date) }), "+" + money(c.salary.amount), "ls-up") : null
           ),
@@ -1102,30 +1127,29 @@ module.exports = function activate(ctx) {
 };
 
 const CSS = `
-.ls-root { display: flex; flex-direction: column; gap: 18px; padding-bottom: 8px; }
-.ls-wait, .ls-intro { color: var(--rlc-text-dim); font-size: 14.5px; line-height: 1.5; margin: 0; max-width: 1100px; }
-.ls-note { margin: 4px 0 0; color: var(--rlc-text-faint); font-size: 13px; line-height: 1.45; }
-.ls-note.strong { color: var(--rlc-text-dim); }
+.ls-root { display: flex; flex-direction: column; gap: 22px; padding-bottom: 8px; }
+.ls-intro { color: var(--rlc-text-dim); font-size: 15px; line-height: 1.5; margin: 0; max-width: 1100px; }
+.ls-note { margin: 4px 0 0; color: var(--rlc-text-faint); font-size: 13.5px; line-height: 1.45; }
 .ls-warn { margin: 8px 0 0; color: var(--rlc-bad); font-size: 13.5px; }
-.ls-eyebrow { font-size: 12px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--rlc-text-faint); }
 .ls-root .ls-up { color: var(--rlc-ok); }
 .ls-root .ls-down, .ls-hc .ls-down { color: var(--rlc-bad); }
 .ls-hc .ls-up { color: var(--rlc-gold-2); }
-.ls-panel { min-width: 0; padding: 20px 28px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
-.ls-panel-h { margin-bottom: 8px; font-size: 19px; font-weight: 700; color: var(--rlc-text); }
-/* Luxury: the category switch (DESIGN.md switch, small) */
-.ls-luxhead { display: flex; align-items: center; gap: 24px; }
-.ls-luxhead .ls-intro { flex: 1; }
-.ls-switch { flex: none; display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(12,14,20,.72); border: 1px solid rgba(255,255,255,.08); }
-.ls-switch-b { min-width: 96px; height: 42px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--rlc-text); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
-.ls-switch-b:hover, .ls-switch-b.gp-focus, .ls-switch-b:focus-visible { background: rgba(255,255,255,.06); }
-.ls-switch-b.on { background: linear-gradient(180deg, #f0c768, #d9a943); color: #17130a; box-shadow: 0 6px 22px rgba(229,180,83,.28); }
+/* the card (DESIGN.md §6, .rk-side) and its head */
+.ls-panel { min-width: 0; padding: 22px 30px 18px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.ls-panel-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 19px; font-weight: 700; color: var(--rlc-text); }
+.ls-panel-h > .rlc-icon { color: var(--rlc-gold); }
+.ls-panel-t { display: inline-flex; align-items: center; gap: 12px; }
+.ls-panel-t .rlc-pic.thumb { width: 38px; height: 38px; margin: -6px 0; }
+/* a section head inside a card */
+.ls-sec { margin: 18px 0 2px; font-size: 12.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--rlc-text-dim); }
+/* the switch in the core head (kit.pills): no space under it there */
+.ls-headpills.rlc-pills { margin: 0; }
+/* label / value rows (.rk-kv) */
 .ls-kvs { display: flex; flex-direction: column; }
-.ls-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 30px; padding: 4px 0; border-top: 1px solid var(--rlc-line); font-size: 13.5px; color: var(--rlc-text-dim); }
+.ls-kv { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 34px; padding: 6px 0; border-top: 1px solid var(--rlc-line); font-size: 14px; color: var(--rlc-text-dim); }
 .ls-kvs .ls-kv:first-child { border-top: 0; }
-.ls-kv b { font-size: 14.5px; color: var(--rlc-text); text-align: right; }
+.ls-kv b { font-size: 15.5px; font-weight: 700; color: var(--rlc-text); text-align: right; font-variant-numeric: tabular-nums; }
 .ls-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.ls-actions .rlc-btn.gp-focus, .ls-go .rlc-btn.gp-focus { box-shadow: 0 0 0 2px var(--rlc-gold) !important; }
 .ls-pips { display: inline-flex; gap: 4px; margin-left: auto; }
 .ls-pips i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.14); }
 .ls-pips i.on { background: var(--rlc-gold); border-color: var(--rlc-gold); }
@@ -1138,30 +1162,27 @@ const CSS = `
 .ls-chart .a { fill: rgba(229,180,83,.08); stroke: none; }
 .ls-chart .m { fill: none; stroke: var(--rlc-gold); stroke-width: 2.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .ls-chart-dot { position: absolute; left: 100%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--rlc-gold); box-shadow: 0 0 0 3px rgba(229,180,83,.18); }
-.ls-chart-empty { height: 100%; }
+.ls-chart-empty { margin: 8px 0 6px; }
 
-/* overview */
-.ls-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; }
-.ls-hero { display: flex; flex-direction: column; gap: 6px; padding: 22px 30px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
-.ls-big { font-size: 46px; line-height: 1.05; font-weight: 800; font-family: var(--rlc-font-num); color: var(--rlc-text); }
-.ls-change { font-size: 14px; color: var(--rlc-text-dim); }
-.ls-split { display: flex; height: 10px; margin-top: 12px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.06); }
-.ls-split i, .ls-legend i { display: block; }
+/* overview: the net worth left, history and transactions right */
+.ls-over { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 24px; align-items: start; }
+.ls-stack { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.ls-big { display: block; margin-top: 6px; font-size: 54px; line-height: 1.05; font-weight: 800; font-family: var(--rlc-font-num); font-variant-numeric: tabular-nums; color: var(--rlc-text); text-shadow: 0 2px 18px rgba(0,0,0,.5); }
+.ls-change { display: block; margin-top: 4px; font-size: 14px; color: var(--rlc-text-dim); }
+.ls-split { display: flex; height: 8px; margin: 16px 0 8px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.06); }
+.ls-split i { display: block; }
 .ls-split-cash { background: var(--rlc-gold); }
-.ls-split-home { background: #b98a35; }
-.ls-split-invest { background: #8a6a2e; }
-.ls-split-lux { background: #5d4a26; }
-.ls-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; margin-top: 10px; font-size: 13px; color: var(--rlc-text-dim); }
-.ls-legend span { display: flex; align-items: center; gap: 8px; }
-.ls-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.ls-legend b { margin-left: auto; color: var(--rlc-text); }
-.ls-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; align-items: start; }
-.ls-go { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.ls-log { display: flex; flex-direction: column; max-height: 360px; overflow: auto; padding-right: 4px; }
-.ls-log-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 34px; border-top: 1px solid var(--rlc-line); font-size: 13.5px; }
+.ls-split-home { background: rgba(229,180,83,.68); }
+.ls-split-invest { background: rgba(229,180,83,.42); }
+.ls-split-lux { background: rgba(229,180,83,.22); }
+.ls-parts .ls-kv > span { display: inline-flex; align-items: center; gap: 10px; }
+.ls-dot { display: block; flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.ls-log { display: flex; flex-direction: column; max-height: calc(100vh - 740px); min-height: 150px; overflow: auto; padding-right: 4px; }
+.ls-log-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 36px; border-top: 1px solid var(--rlc-line); font-size: 14px; }
 .ls-log-row:first-child { border-top: 0; }
 .ls-log-d { color: var(--rlc-text-faint); }
 .ls-log-w { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-log-row b { font-variant-numeric: tabular-nums; }
 
 /* home */
 .ls-art { width: 100%; max-width: 360px; }
@@ -1173,101 +1194,96 @@ const CSS = `
 .ls-art .w.on { fill: rgba(242,207,131,.85); stroke: var(--rlc-gold); }
 .ls-art .ground { stroke: rgba(255,255,255,.18); stroke-width: 1.4; }
 .ls-art .wave { fill: none; stroke: rgba(229,180,83,.5); stroke-width: 1.4; }
-.ls-house > .ls-art-pic, .ls-empty > .ls-art-pic { --rlc-pic-h: clamp(140px, 20vh, 220px); margin: -10px 0; }
-.ls-hcard > .ls-art-pic { --rlc-pic-h: clamp(110px, 15vh, 170px); margin: -6px 0 0; }
-.ls-thing > .rlc-pic-stage { --rlc-pic-h: clamp(110px, 16vh, 170px); margin: -6px 0 2px; }
+.ls-house > .ls-art-pic { --rlc-pic-h: clamp(130px, 18vh, 200px); margin: -10px 0; }
+.ls-hcard > .ls-art-pic { --rlc-pic-h: clamp(96px, 13vh, 150px); margin: -6px 0 0; }
+.ls-thing > .rlc-pic-stage { --rlc-pic-h: clamp(100px, 14vh, 160px); margin: -6px 0 2px; }
 .ls-room-h .rlc-pic.thumb { width: 40px; height: 40px; }
 .ls-product-h .rlc-pic.thumb { width: 44px; height: 44px; }
 .ls-gifts { display: grid; grid-template-columns: 132px minmax(0, 1fr); column-gap: 22px; align-items: start; }
 .ls-gifts > .ls-panel-h, .ls-gifts > .ls-gift-pic { grid-column: 1 / -1; }
 .ls-gifts > .ls-gift-pic { grid-column: 1; grid-row: 2 / span 3; --rlc-pic-h: 120px; margin: 0; }
 .ls-gifts > :not(.ls-panel-h):not(.ls-gift-pic) { grid-column: 2; }
-.ls-care-top { display: flex; align-items: center; gap: 14px; }
-.ls-care-top .ls-note { margin: 0; }
-.ls-care-top .rlc-pic.thumb { width: 56px; height: 56px; }
-.ls-go-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 104px; padding: 10px 12px 9px; border-radius: 12px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.025); color: var(--rlc-text); font-size: 13px; font-weight: 600; }
-.ls-go-tile .rlc-pic.thumb { width: 58px; height: 58px; }
-.ls-go-tile:hover { border-color: rgba(229,180,83,.5); background: rgba(229,180,83,.06); }
-.ls-go-tile.gp-focus, .ls-go-tile:focus-visible { box-shadow: 0 0 0 2px var(--rlc-gold) !important; border-color: transparent; }
 .ls-hc-pic.thumb { width: 54px; height: 54px; margin: -8px 0 -8px auto; align-self: center; }
-.ls-house, .ls-empty { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 28px; align-items: center; padding: 20px 28px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
-.ls-house h2, .ls-empty h2 { margin: 4px 0 2px; font-size: 26px; font-weight: 750; }
-.ls-house-info .ls-kvs { margin-top: 12px; max-width: 520px; }
-.ls-lift { margin: 10px 0 0; color: var(--rlc-gold-2); font-size: 13.5px; }
+.ls-house { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 28px; align-items: center; padding: 20px 30px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.ls-house h2 { margin: 0 0 2px; font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+.ls-house-info .ls-kvs { margin-top: 10px; max-width: 560px; }
+.ls-root > .ls-sec { margin: 0 0 -10px; }
 .ls-rooms { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+/* a room: a quiet tile beside the others (not inside a card) */
 .ls-room { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px 18px; border-radius: 18px; background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.07); }
 .ls-room.off { opacity: .55; }
 .ls-room-h { display: flex; align-items: center; gap: 8px; }
-.ls-room-h b { font-size: 14.5px; }
+.ls-room-h b { font-size: 15px; }
 .ls-room-h .rlc-icon { color: var(--rlc-gold); }
-.ls-room-x { margin: 0; flex: 1; color: var(--rlc-text-dim); font-size: 13px; line-height: 1.45; }
+.ls-room-x { margin: 0; flex: 1; color: var(--rlc-text-dim); font-size: 13.5px; line-height: 1.45; }
 .ls-room .rlc-btn, .ls-room .rlc-chip { align-self: flex-start; }
-.ls-homes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.ls-hcard { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 18px 24px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.ls-homes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.ls-hcard { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 18px 26px 18px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .ls-hcard.cur { border-color: rgba(229,180,83,.45); }
-.ls-hcard .ls-art { max-width: 260px; margin: 0 auto 4px; }
+.ls-hcard .ls-art { max-width: 240px; margin: 0 auto 4px; }
 .ls-hcard-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ls-hcard-h b { font-size: 16px; }
-.ls-hcard .ls-kvs { margin-top: 6px; }
-.ls-goal { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ls-hcard-h b { font-size: 18px; font-weight: 700; }
+.ls-hcard .ls-kvs { margin-top: 4px; }
+.ls-hcard > .ls-actions { margin-top: auto; padding-top: 12px; }
+.ls-goal { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .ls-goal small { color: var(--rlc-text-faint); font-size: 12.5px; }
+.ls-foot { max-width: 1100px; margin: 0; }
 
-/* investments */
-/* the totals: one row of numbers, no boxes */
-.ls-tiles { display: flex; flex-wrap: wrap; gap: 10px 44px; padding: 2px 4px; }
-.ls-tile { display: flex; flex-direction: column; gap: 2px; }
-.ls-tile b { font-size: 26px; font-weight: 800; font-family: var(--rlc-font-num); }
-.ls-products { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; align-items: start; }
-.ls-product { display: flex; flex-direction: column; min-width: 0; padding: 18px 22px 18px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+/* investments: four funds in one row, Buy at the foot of each */
+.ls-products { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; align-items: stretch; }
+.ls-product { display: flex; flex-direction: column; min-width: 0; padding: 20px 24px 18px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .ls-product-h { display: flex; align-items: center; gap: 10px; }
-.ls-product-h b { font-size: 17px; }
-.ls-held { display: flex; align-items: baseline; gap: 12px; margin-top: 10px; padding: 10px 14px; border-radius: 12px; background: var(--rlc-gold-soft); font-size: 13.5px; color: var(--rlc-text-dim); }
-.ls-held b { margin-left: auto; font-size: 17px; color: var(--rlc-text); }
-.ls-held.none { background: rgba(255,255,255,.03); color: var(--rlc-text-faint); }
+.ls-product-h b { font-size: 18px; font-weight: 700; }
+.ls-product > .ls-actions { margin-top: auto; padding-top: 14px; }
+/* your holding: a row with a gold line on the left, no box */
+.ls-held { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; padding: 8px 0 8px 12px; border-top: 1px solid var(--rlc-line); box-shadow: inset 3px 0 0 var(--rlc-gold); font-size: 14px; color: var(--rlc-text-dim); }
+.ls-held b { margin-left: auto; font-size: 17px; color: var(--rlc-text); font-variant-numeric: tabular-nums; }
+.ls-held-none { margin: 8px 0 0; }
 
-/* betting */
-.ls-betcols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
-.ls-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-.ls-fixtures { display: flex; flex-direction: column; max-height: calc(100vh - 330px); min-height: 200px; overflow: auto; padding-right: 4px; }
-.ls-fx { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; grid-template-areas: "meta teams odds" "meta mine mine"; align-items: center; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--rlc-line); }
+/* betting: two even columns, the series and your bets left, the limits right */
+.ls-betcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.ls-betlist { display: flex; flex-direction: column; max-height: calc(100vh - 430px); min-height: 0; }
+.ls-betlist > .ls-panel-h, .ls-betlist > .ls-sec, .ls-betlist > .ls-note { flex: none; }
+.ls-fixtures, .ls-bets { flex: 0 1 auto; min-height: 96px; overflow: auto; padding-right: 4px; }
+.ls-fx { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; grid-template-areas: "meta teams odds" "meta mine mine"; align-items: center; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--rlc-line); }
 .ls-fx:first-child { border-top: 0; }
 .ls-fx-meta { grid-area: meta; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--rlc-text-faint); }
 .ls-fx-meta span:first-child { color: var(--rlc-text-dim); font-weight: 600; }
-.ls-fx-teams { grid-area: teams; display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 14.5px; }
+.ls-fx-teams { grid-area: teams; display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 15px; }
 .ls-fx-teams b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .ls-fx-teams span { color: var(--rlc-text-faint); font-size: 12px; }
 .ls-fx-odds { grid-area: odds; display: flex; gap: 8px; }
 .ls-fx .rlc-chip { grid-area: mine; justify-self: start; }
-.ls-odd { display: flex; flex-direction: column; align-items: center; min-width: 86px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--rlc-line-2); background: rgba(255,255,255,.04); color: var(--rlc-text); }
+.ls-odd { display: flex; flex-direction: column; align-items: center; min-width: 86px; padding: 6px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,.14); background: rgba(12,14,20,.55); color: var(--rlc-text); transition: border-color var(--rlc-speed), background var(--rlc-speed); }
 .ls-odd span { font-size: 11.5px; color: var(--rlc-text-dim); max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ls-odd b { font-size: 16px; }
-.ls-odd:hover { border-color: rgba(229,180,83,.6); }
+.ls-odd b { font-size: 16px; font-family: var(--rlc-font-num); }
+.ls-odd:hover, .ls-odd.gp-focus { border-color: rgba(229,180,83,.6); background: var(--rlc-gold-soft); }
 .ls-odd.ls-mine { background: var(--rlc-gold-soft); border-color: var(--rlc-gold); }
-.ls-odd.gp-focus, .ls-fx-lock.gp-focus { box-shadow: 0 0 0 2px var(--rlc-gold) !important; }
 .ls-fx.own { opacity: .8; }
-.ls-fx-lock { grid-area: odds; max-width: 260px; padding: 7px 12px; border-radius: 10px; border: 1px dashed rgba(232,102,95,.45); background: transparent; color: var(--rlc-text-dim); font-size: 12.5px; text-align: left; }
-.ls-limit { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 8px; }
+.ls-fx-lock { grid-area: odds; max-width: 260px; padding: 7px 12px; border-radius: 14px; border: 1px solid transparent; background: transparent; color: var(--rlc-text-faint); font-size: 12.5px; text-align: left; }
+.ls-fx-lock:hover, .ls-fx-lock.gp-focus { background: rgba(255,255,255,.04); border-color: var(--rlc-line-2); }
+.ls-limit { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
 .ls-limit .ls-kv { border-top: 0; }
-.ls-bets { display: flex; flex-direction: column; max-height: 340px; overflow: auto; padding-right: 4px; }
 .ls-bet { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 0; border-top: 1px solid var(--rlc-line); }
 .ls-bet:first-child { border-top: 0; }
 .ls-bet-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ls-bet-main b { font-size: 14px; }
+.ls-bet-main b { font-size: 14.5px; }
 .ls-bet-main small { color: var(--rlc-text-faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ls-bet-r { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.ls-bet-r b { font-size: 13.5px; }
+.ls-bet-r { display: flex; align-items: center; gap: 10px; }
+.ls-bet-r b { min-width: 64px; text-align: right; font-size: 14.5px; font-variant-numeric: tabular-nums; }
 
 .ls-log::-webkit-scrollbar, .ls-fixtures::-webkit-scrollbar, .ls-bets::-webkit-scrollbar { width: 8px; }
 .ls-log::-webkit-scrollbar-thumb, .ls-fixtures::-webkit-scrollbar-thumb, .ls-bets::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
 .ls-log::-webkit-scrollbar-track, .ls-fixtures::-webkit-scrollbar-track, .ls-bets::-webkit-scrollbar-track { background: transparent; }
 
 /* luxury */
-.ls-things { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.ls-thing { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 18px 24px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.ls-things { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.ls-thing { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 18px 26px 18px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .ls-thing.cur { border-color: rgba(229,180,83,.45); }
 .ls-thing-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ls-thing-h b { font-size: 15.5px; }
+.ls-thing-h b { font-size: 18px; font-weight: 700; }
 .ls-thing .ls-kvs { margin: 6px 0; }
+.ls-thing > .ls-actions { margin-top: auto; padding-top: 10px; }
 
 /* home card */
 .ls-hc { display: flex; flex-direction: column; gap: 10px; }
@@ -1282,13 +1298,13 @@ const CSS = `
 
 @media (max-width: 1350px) {
   .ls-rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .ls-top, .ls-cols { grid-template-columns: minmax(0, 1fr); }
-  .ls-betcols { grid-template-columns: minmax(0, 1fr); }
-  .ls-fixtures { max-height: 460px; }
+  .ls-products { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ls-over, .ls-betcols { grid-template-columns: minmax(0, 1fr); }
+  .ls-betlist { max-height: none; }
+  .ls-fixtures, .ls-bets { max-height: 460px; }
 }
 @media (max-width: 1050px) {
   .ls-homes, .ls-things, .ls-products { grid-template-columns: minmax(0, 1fr); }
-  .ls-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ls-house, .ls-empty { grid-template-columns: minmax(0, 1fr); }
+  .ls-house { grid-template-columns: minmax(0, 1fr); }
 }
 `;

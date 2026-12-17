@@ -161,9 +161,7 @@ module.exports = function activate(ctx) {
     const v = st.teams;
     const out = [];
     out.push(kit.banner(t("Was du hier änderst, gilt sofort und wird mit der Karriere gespeichert.", "What you change here counts at once and is saved with the career."), { icon: "info" }));
-    // first: find a player (search or team) and edit him; below: your own player, your money, the team
-    const own = [];
-    if (v.user) own.push(playerCard(v.user, v.manager, t("Dein Spieler: {n}", "Your player: {n}", { n: v.user.name })));
+    // three columns: find a player (search or team) | the picked player (your own until you pick one) | your money and the team
     const side = [];
     if (v.wallet != null) side.push(kit.card({ title: t("Dein Geld", "Your money"), icon: "coin", body: [amount("wallet", 0, "balance", t("Kontostand", "Balance"), v.wallet, [1000, 10000, 100000], true)] }));
     // a team: pick it, its budget and followers, its players
@@ -201,13 +199,16 @@ module.exports = function activate(ctx) {
     const searchingNow = () => st.found != null && String(st.q).trim() !== "";
     const searching = searchingNow();
     const players = searching ? st.found : st.players || [];
-    const picked = (st.picked && st.picked.id === st.pid ? st.picked : null) || players.find((p) => p.id === st.pid) || null;
+    const chosen = (st.picked && st.picked.id === st.pid ? st.picked : null) || players.find((p) => p.id === st.pid) || null;
+    // nobody picked yet: your own player (so he is not shown twice on the page)
+    const mine = !chosen && st.pid == null && v.user ? v.user : null;
+    const picked = chosen || mine;
     const rowsOf = (players, searching) => players.map((p) =>
       kit.row({
         title: p.isUser ? `${p.name} (${t("du", "you")})` : p.name,
         text: [searching ? p.team || t("Free Agent", "Free agent") : null, t("Rating {r} · Potenzial {p} · {a} Jahre", "Rating {r} · potential {p} · age {a}", { r: p.rating, p: p.potential, a: p.age })].filter(Boolean).join(" · "),
         key: `ed/p/${p.id}`,
-        className: p.id === st.pid ? "active" : "",
+        className: picked && p.id === picked.id ? "active" : "",
         onClick: () => {
           st.pid = p.id;
           st.picked = p;
@@ -235,23 +236,27 @@ module.exports = function activate(ctx) {
             };
             return card;
           })(),
-          picked ? playerCard(picked, v.manager) : kit.card({ title: t("Spieler", "Player"), body: [kit.empty({ size: "small", icon: "user", text: L("Wähle links einen Spieler.", "Pick a player on the left.") })] }),
-        ],
-        { min: 460, className: "ed-grid" }
+          picked
+            ? playerCard(picked, v.manager, picked.isUser ? t("Dein Spieler: {n}", "Your player: {n}", { n: picked.name }) : null)
+            : kit.card({ title: t("Spieler", "Player"), body: [kit.empty({ size: "inline", text: L("Wähle links einen Spieler.", "Pick a player on the left.") })] }),
+          side.length ? h("div", { class: "ed-side" }, side) : null,
+        ].filter(Boolean),
+        { min: 360, className: ["ed-grid", side.length ? "three" : ""].join(" ").trim() }
       )
     );
-    if (own.length || side.length) out.push(kit.grid([...own, h("div", { class: "ed-side" }, side)], { min: 460, className: "ed-grid" }));
     el.append(h("div", { class: "ed" }, out));
   }
 
   ctx.ui.addStyle(`
     .ed { display: flex; flex-direction: column; gap: 18px; }
-    .ed-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+    .ed-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; max-height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 300px); overflow-y: auto; scrollbar-width: thin; padding-right: 4px; }
     .ed-search-row { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; color: var(--rlc-text-dim); }
     .ed-search-row .rlc-input { flex: 1; width: auto; }
     .ed-list { overflow-x: hidden; }
-    .ed-list { display: flex; flex-direction: column; gap: 2px; max-height: 520px; overflow: auto; margin-top: 8px; }
-    .ed-list .rlc-row.active { border-color: rgba(229,180,83,.6); background: rgba(229,180,83,.08); }
+    .ed-list { display: flex; flex-direction: column; gap: 2px; max-height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 560px); min-height: 200px; overflow: auto; margin-top: 8px; }
+    .ed-list::-webkit-scrollbar { width: 8px; }
+    .ed-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
+    .ed-list .rlc-row.active { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
     .ed .rlc-grid { align-items: start; }
     .ed-amount { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-top: 1px solid var(--rlc-line); }
     .ed-amount-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -261,6 +266,10 @@ module.exports = function activate(ctx) {
     .ed-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
     .ed-steps .rlc-btn { justify-content: center; min-width: 0; }
     .ed .ed-grid { grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)) !important; }
+    .ed .ed-grid.three { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(340px, .8fr) !important; }
+    .ed .ed-grid > .rlc-card { margin: 0; }
+    @media (max-width: 1300px) { .ed .ed-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+    @media (max-width: 1100px) { .ed .ed-grid.three { grid-template-columns: minmax(0, 1fr) !important; } .ed-list { max-height: 520px; } }
   `);
 
   ctx.ui.addTab({

@@ -67,7 +67,6 @@ module.exports = function activate(ctx) {
     full: L("Das Bootcamp ist diese Saison schon ausgebucht.", "The bootcamp is fully booked this season."),
   };
 
-  let pick = "store";
   let busy = false;
 
   function toast(msg, kind) {
@@ -115,72 +114,47 @@ module.exports = function activate(ctx) {
       const v = view();
       return v ? v.requests.length : 0;
     },
-    render(el) {
+    render(el, api) {
       const v = view();
       if (!v) {
-        el.append(h("div", { class: "rlc-card cb-note" }, t("Nicht verfügbar.", "Not available.")));
+        el.append(h("div", { class: "rlc-empty inline" }, t("Nicht verfügbar.", "Not available.")));
         return;
       }
-      draw(el, v);
+      draw(el, v, api);
     },
   });
 
-  function draw(el, v) {
-    el.append(
-      h(
-        "div",
-        { class: "cb-top" },
-        tile(t("Im Budget", "In the bank"), money(v.budget)),
-        tile(t("Pro Woche", "A week"), (v.week ? "+" : "") + money(v.week), v.week ? null : t("Noch nichts gebaut", "Nothing built yet")),
-        tile(t("Bisher verdient", "Earned so far"), money(v.earned)),
-        tile(t("Offene Anfragen", "Open requests"), String(v.requests.length), null, v.requests.length > 0)
-      )
-    );
-    const detail = h("div", { class: "cb-detail" });
-    const items = [];
-    const select = (key) => {
-      if (pick === key && detail.firstChild) return;
-      pick = key;
-      for (const b of items) b.classList.toggle("active", b.dataset.key === key);
-      detail.textContent = "";
-      detail.append(...detailOf(v, key));
-      detail.scrollTop = 0;
-    };
-    if (!v.buildings.some((b) => b.key === pick)) pick = "store";
-    const list = h(
-      "div",
-      { class: "cb-list" },
-      v.buildings.map((b) => {
-        const info = INFO[b.key];
-        const btn = h(
-          "button",
-          { class: ["cb-item", b.key === pick && "active"], "data-key": b.key, "data-focus-key": "cb/" + b.key, onclick: () => select(b.key), onfocus: () => select(b.key) },
-          h("span", { class: "cb-item-icon" }, ctx.icon(info.icon, 22)),
-          h("div", { class: "cb-item-text" }, h("b", null, ctx.t(info.name)), h("span", null, ctx.t(info.short))),
-          b.owned ? h("span", { class: "rlc-chip ok" }, t("Gehört dir", "Yours")) : h("span", { class: ["rlc-chip", b.affordable ? "warn" : ""] }, money(b.price))
-        );
-        items.push(btn);
-        return btn;
-      })
-    );
-    detail.append(...detailOf(v, pick));
-    el.append(h("div", { class: "cb-split" }, list, detail));
+  /** the page's state in one line in the head: what the buildings bring and what waits for an answer */
+  function headLine(v) {
+    const open = v.requests.length;
+    const parts = [];
+    if (v.week) parts.push(t("+{money} pro Woche", "+{money} a week", { money: money(v.week) }));
+    if (v.earned) parts.push(t("{money} bisher verdient", "{money} earned so far", { money: money(v.earned) }));
+    if (open) parts.push(open === 1 ? t("1 offene Anfrage", "1 open request") : t("{n} offene Anfragen", "{n} open requests", { n: open }));
+    return parts.length ? parts.join(" · ") : t("Noch nichts gebaut. Jedes Gebäude bringt jede Woche etwas.", "Nothing built yet. Every building pays every week.");
   }
 
-  function detailOf(v, key) {
-    const b = v.buildings.find((x) => x.key === key);
-    if (!b) return [];
+  /** three even cards, one per building: what it is, what it brings, building it or its requests */
+  function draw(el, v, api) {
+    if (api && typeof api.head === "function") api.head({ sub: headLine(v) });
+    el.append(h("div", { class: "cb-cards" }, v.buildings.map((b) => card(v, b))));
+  }
+
+  function card(v, b) {
+    const key = b.key;
     const info = INFO[key];
-    const out = [
+    const out = h(
+      "div",
+      { class: ["cb-card", b.owned && "owned"], "data-focus-key": "cb/" + key },
       h(
         "div",
-        { class: "cb-head" },
-        h("span", { class: "cb-head-icon" }, ctx.icon(info.icon, 30)),
-        h("div", { class: "cb-head-text" }, h("h2", null, ctx.t(info.name)), h("span", null, b.owned ? t("Offen seit {date}", "Open since {date}", { date: fmtDate(b.since) }) : t("Einmal gebaut, bringt es jede Woche etwas.", "Built once, it pays every week."))),
-        b.owned ? h("span", { class: "rlc-chip ok" }, t("Gehört dir", "Yours")) : h("span", { class: "rlc-chip" }, money(b.price))
+        { class: "cb-card-h" },
+        ctx.icon(info.icon, 18),
+        h("b", null, ctx.t(info.name)),
+        b.owned ? h("em", null, t("Gehört dir", "Yours")) : h("em", { class: "price num" }, money(b.price))
       ),
-      h("p", { class: "cb-text" }, ctx.t(info.text)),
-    ];
+      h("p", { class: "cb-text" }, ctx.t(info.text))
+    );
     const rows = [];
     const row = (k, val) => rows.push(h("dt", null, k), h("dd", null, val));
     if (key === "bootcamp") {
@@ -193,22 +167,26 @@ module.exports = function activate(ctx) {
         if (b.next && b.used < b.perSeason) row(t("Nächste Anfrage", "Next request"), t("vor {event}, um den {date}", "before {event}, around {date}", { event: b.next.name, date: fmtDate(b.next.date) }));
       }
     } else {
-      row(t("Einnahmen pro Woche", "Revenue a week"), h("span", null, money(b.est.money), b.est.moneyBusy > b.est.money ? h("small", null, key === "store" ? t("{money} nach zwei Siegen", "{money} after two wins", { money: money(b.est.moneyBusy) }) : t("{money} mit zwei Spielen", "{money} with two matches", { money: money(b.est.moneyBusy) })) : null));
+      row(
+        t("Einnahmen pro Woche", "Revenue a week"),
+        h("span", null, money(b.est.money), b.est.moneyBusy > b.est.money ? h("small", null, key === "store" ? t("{money} nach zwei Siegen", "{money} after two wins", { money: money(b.est.moneyBusy) }) : t("{money} mit zwei Spielen", "{money} with two matches", { money: money(b.est.moneyBusy) })) : null)
+      );
       if (key === "studio" && b.est.club) {
         row(t("Club-Follower pro Woche", "Club followers a week"), h("span", null, "+" + count(b.est.club), h("small", null, t("+{n} mit zwei Spielen", "+{n} with two matches", { n: count(b.est.clubBusy) }))));
         row(t("Spieler-Follower pro Woche", "Player followers a week"), "+" + (b.est.player * 100).toFixed(1) + " %");
       }
       if (b.owned) {
+        row(t("Offen seit", "Open since"), fmtDate(b.since));
         row(t("Bisher verdient", "Earned so far"), t("{money} in {n} Wochen", "{money} in {n} weeks", { money: money(b.earned), n: b.weeks }));
         if (key === "studio") row(t("Neue Follower", "New followers"), t("Club +{a} · Spieler +{b}", "Club +{a} · players +{b}", { a: count(b.followers), b: count(b.playerFollowers) }));
         if (b.last) row(t("Letzte Woche", "Last week"), `${money(b.last.money)} · ${t("{n} Serien", "{n} series", { n: b.last.matches || 0 })}`);
       }
     }
-    out.push(h("dl", { class: "rlc-kv cb-kv" }, rows));
+    out.append(h("dl", { class: "rlc-kv cb-kv" }, rows));
 
     if (key === "bootcamp" && b.owned && b.offers.length) {
-      out.push(
-        h("div", { class: "rlc-section-title" }, t("Anfragen", "Requests")),
+      out.append(
+        h("div", { class: "cb-sec" }, t("Anfragen", "Requests")),
         h(
           "div",
           { class: "cb-rows" },
@@ -217,8 +195,8 @@ module.exports = function activate(ctx) {
               "div",
               { class: "cb-offer" },
               h("div", { class: "cb-offer-text" }, h("b", null, `${o.team} · ${o.lan}`), h("span", null, `${fmtDate(o.from)} – ${fmtDate(o.to)} · ${money(o.price)}`)),
-              h("button", { class: "rlc-btn gold small", "data-focus-key": "cb/yes/" + o.id, disabled: busy, onclick: () => answer(o.id, true) }, t("Annehmen", "Accept")),
-              h("button", { class: "rlc-btn small", "data-focus-key": "cb/no/" + o.id, disabled: busy, onclick: () => answer(o.id, false) }, t("Ablehnen", "Decline"))
+              h("button", { class: "rlc-btn small", "data-focus-key": "cb/yes/" + o.id, disabled: busy, onclick: () => answer(o.id, true) }, t("Annehmen", "Accept")),
+              h("button", { class: "rlc-btn small ghost", "data-focus-key": "cb/no/" + o.id, disabled: busy, onclick: () => answer(o.id, false) }, t("Ablehnen", "Decline"))
             )
           )
         ),
@@ -226,17 +204,17 @@ module.exports = function activate(ctx) {
       );
     }
     if (key === "bootcamp" && b.owned && b.rentals.length) {
-      out.push(
-        h("div", { class: "rlc-section-title" }, t("Vermietungen", "Past bookings")),
+      out.append(
+        h("div", { class: "cb-sec" }, t("Vermietungen", "Past bookings")),
         h(
           "div",
           { class: "cb-rows" },
-          b.rentals.map((r) => h("div", { class: "cb-line" }, h("span", null, t("Saison {n}", "Season {n}", { n: r.season })), h("b", null, r.team), h("span", { class: "cb-dim" }, r.lan), h("span", { class: "cb-right num" }, money(r.price))))
+          b.rentals.map((r) => h("div", { class: "cb-line" }, h("span", { class: "cb-dim" }, t("Saison {n}", "Season {n}", { n: r.season })), h("b", null, r.team), h("span", { class: "cb-dim" }, r.lan), h("span", { class: "cb-right num" }, money(r.price))))
         )
       );
     }
 
-    out.push(
+    out.append(
       h(
         "div",
         { class: "cb-act" },
@@ -244,16 +222,12 @@ module.exports = function activate(ctx) {
           ? h("span", { class: "cb-note" }, key === "bootcamp" ? (b.offers.length ? "" : t("Anfragen kommen per Mail, etwa zwei Wochen vor jeder LAN.", "Requests arrive by mail about two weeks before each LAN.")) : t("Der Club betreibt es. Das Geld kommt jede Woche.", "The club runs it. The money comes in every week."))
           : h(
               "button",
-              { class: ["rlc-btn", b.affordable ? "gold" : ""], "data-focus-key": "cb/build/" + key, disabled: !b.affordable || busy, onclick: () => build(key) },
+              { class: "rlc-btn", "data-focus-key": "cb/build/" + key, disabled: !b.affordable || busy, onclick: () => build(key) },
               b.affordable ? t("Für {money} bauen", "Build for {money}", { money: money(b.price) }) : t("Zu wenig Geld ({money})", "Not enough money ({money})", { money: money(b.price) })
             )
       )
     );
     return out;
-  }
-
-  function tile(label, value, sub, hot) {
-    return h("div", { class: ["cb-tile", hot && "hot"] }, h("span", { class: "cb-k" }, label), h("b", { class: "num" }, value), sub ? h("span", { class: "cb-sub" }, sub) : null);
   }
 
   // ------------------------------------------------------------------ bootcamp mails in the game's inbox
@@ -325,48 +299,34 @@ module.exports = function activate(ctx) {
 };
 
 const CSS = `
-.cb-note { color: var(--rlc-text-dim); font-size: 13.5px; }
-.cb-top { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
-.cb-tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px 18px; border-radius: 14px; background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.cb-tile.hot { border-color: rgba(229,180,83,.35); box-shadow: inset 3px 0 0 var(--rlc-gold); }
-.cb-tile b { font-size: 26px; font-weight: 650; line-height: 1.1; }
-.cb-k { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.cb-sub { color: var(--rlc-text-dim); font-size: 12.5px; }
-
-.cb-split { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 18px;
-  height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 300px); min-height: 380px; }
-.cb-list, .cb-detail { min-height: 0; overflow: auto; }
-.cb-list { display: flex; flex-direction: column; gap: 8px; padding: 2px 6px 2px 2px; }
-.cb-detail { padding: 4px 22px 24px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.cb-list::-webkit-scrollbar, .cb-detail::-webkit-scrollbar { width: 8px; }
-.cb-list::-webkit-scrollbar-thumb, .cb-detail::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 4px; }
-
-.cb-item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; border-radius: 12px; text-align: left; border: 1px solid var(--rlc-line); background: rgba(21,24,30,.72); color: var(--rlc-text); }
-.cb-item:hover { background: rgba(255,255,255,.05); }
-.cb-item.active { border-color: rgba(229,180,83,.55); background: linear-gradient(90deg, rgba(229,180,83,.13), rgba(229,180,83,.02)); }
-.cb-item-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; background: rgba(255,255,255,.04); color: var(--rlc-gold); flex: none; }
-.cb-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.cb-item-text b { font-size: 15px; font-weight: 650; }
-.cb-item-text span { font-size: 12.5px; color: var(--rlc-text-dim); }
-
-.cb-head { display: flex; align-items: center; gap: 16px; padding: 18px 0 4px; }
-.cb-head-icon { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 14px; color: var(--rlc-gold); background: rgba(229,180,83,.08); border: 1px solid rgba(229,180,83,.22); flex: none; }
-.cb-head-text { flex: 1; min-width: 0; }
-.cb-head-text h2 { margin: 0; font-size: 24px; font-weight: 750; }
-.cb-head-text span { color: var(--rlc-text-dim); font-size: 13.5px; }
-.cb-text { margin: 12px 0 16px; color: #c4c7cf; font-size: 14px; line-height: 1.5; max-width: 760px; }
-.cb-kv { grid-template-columns: 240px 1fr; }
-.cb-kv dd small { margin-left: 10px; color: var(--rlc-text-faint); font-size: 12.5px; }
-.cb-rows { display: flex; flex-direction: column; }
+.cb-note { color: var(--rlc-text-faint); font-size: 13px; line-height: 1.45; }
+.cb-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; align-items: start; }
+.cb-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 22px 28px 18px; border-radius: 22px;
+  background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.cb-card.owned { border-color: rgba(240,199,104,.35); }
+.cb-card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.cb-card-h .rlc-icon { color: var(--rlc-gold); flex: none; }
+.cb-card-h b { flex: 1; min-width: 0; font-size: 19px; font-weight: 700; }
+.cb-card-h em { flex: none; font-style: normal; padding: 3px 10px; border-radius: 999px; background: rgba(240,199,104,.12); color: var(--rlc-gold); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; }
+.cb-card-h em.price { background: rgba(255,255,255,.06); color: var(--rlc-text-dim); font-size: 13px; letter-spacing: 0; }
+.cb-text { margin: 0 0 6px; color: var(--rlc-text-dim); font-size: 14px; line-height: 1.5; }
+.cb-kv { font-size: 14.5px; }
+.cb-kv dd small { display: block; margin-top: 2px; color: var(--rlc-text-faint); font: 500 12.5px var(--rlc-font); }
+.cb-sec { margin: 14px 0 2px; color: var(--rlc-text-dim); font-size: 12.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.cb-rows { display: flex; flex-direction: column; max-height: 210px; overflow: auto; }
+.cb-rows::-webkit-scrollbar { width: 8px; }
+.cb-rows::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 4px; }
 .cb-offer { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--rlc-line); }
 .cb-offer:first-child { border-top: 0; }
 .cb-offer-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.cb-offer-text b { font-weight: 600; }
+.cb-offer-text b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb-offer-text span { color: var(--rlc-text-dim); font-size: 13px; }
-.cb-line { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto 110px; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--rlc-line); font-size: 14px; }
+.cb-line { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto 90px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--rlc-line); font-size: 14px; }
 .cb-line:first-child { border-top: 0; }
+.cb-line b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb-dim { color: var(--rlc-text-dim); font-size: 13px; }
 .cb-right { text-align: right; }
-.cb-act { margin-top: 22px; display: flex; align-items: center; gap: 14px; }
-.cb-act .rlc-btn[disabled] { opacity: .5; cursor: default; }
+.cb-act { margin-top: 12px; display: flex; align-items: center; gap: 14px; }
+.cb-act:empty { display: none; }
+@media (max-width: 1300px) { .cb-cards { grid-template-columns: 1fr; } }
 `;

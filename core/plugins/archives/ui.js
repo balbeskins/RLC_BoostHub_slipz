@@ -247,29 +247,20 @@ module.exports = function activate(ctx) {
     );
   }
 
-  function pills(items, on, onPick, keyPrefix, cls) {
-    return h(
-      "div",
-      { class: ["arc-pills", cls] },
-      items.map(([value, label]) =>
-        h(
-          "button",
-          {
-            class: ["arc-pill", String(value) === String(on) && "active"],
-            "data-focus-key": keyPrefix + "/" + value,
-            onclick: () => {
-              if (String(value) !== String(on)) onPick(value);
-            },
-          },
-          label
-        )
-      )
-    );
+  /** mark the pill with this focus key as the chosen one (the head's switch is drawn once, then only marked) */
+  function markPills(el, key) {
+    for (const b of el.querySelectorAll(".rlc-pill")) {
+      const on = b.getAttribute("data-focus-key") === key;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    }
   }
 
   // ------------------------------------------------------------------ drawing
 
   let host = null; // the tab's element
+  let api = null; // the page's api (render's 2nd argument): title, state line, switch and Back go into the page head
+  let viewPills = null; // the view switch in the head
   function draw() {
     if (!host || !host.isConnected) return;
     keepFocus(host, () => {
@@ -278,7 +269,7 @@ module.exports = function activate(ctx) {
       host.append(root);
       const c = career();
       if (!c) {
-        root.append(h("div", { class: "rlc-empty arc-empty" }, t(L("Keine Karriere geladen.", "No career loaded."))));
+        root.append(h("div", { class: "rlc-empty inline arc-empty" }, t(L("Keine Karriere geladen.", "No career loaded."))));
         return;
       }
       if (A.view === "team") drawTeam();
@@ -287,62 +278,87 @@ module.exports = function activate(ctx) {
     hints();
   }
 
-  function toolbar(d) {
+  /** the page head of the season views: the title, the season as the line under it, the view switch in the middle */
+  function seasonHead(d) {
+    if (!api || typeof api.head !== "function") return;
     const ss = seasonList();
-    const seasonPills = pills(
-      ss.map((s) => [s.season, h("span", null, t(L("Saison {n}", "Season {n}"), { n: s.season }), s.years ? h("small", null, s.years) : null, s.current ? h("i", { class: "arc-live" }) : null)]),
-      A.season,
-      (v) => {
-        A.season = Number(v);
-        A.event = null;
-        A.rankTeam = null;
-        draw();
-      },
-      "arc/season",
-      "seasons"
-    );
-    const views = pills(
-      [
-        ["events", t(L("Turniere", "Events"))],
-        ["ranking", t(L("RLCS-Ranking", "RLCS ranking"))],
-        ["teams", t(L("Teams", "Teams"))],
+    const s = ss.find((x) => x.season === A.season);
+    const sub = [t(L("Saison {n}", "Season {n}"), { n: A.season }), s && s.years, s && s.current ? t(L("läuft", "in progress")) : null].filter(Boolean).join("  ·  ");
+    if (viewPills && viewPills.isConnected) {
+      markPills(viewPills, "arc/view/" + A.view);
+      api.head({ title: L("Archiv", "Archive"), sub, action: null });
+      return;
+    }
+    viewPills = ctx.ui.kit.pills({
+      key: "arc/view",
+      className: "arc-views",
+      value: A.view,
+      items: [
+        { id: "events", title: L("Turniere", "Events") },
+        { id: "ranking", title: L("RLCS-Ranking", "RLCS ranking") },
+        { id: "teams", title: L("Teams", "Teams") },
       ],
-      A.view,
-      (v) => {
+      onSelect: (v) => {
+        if (v === A.view) return;
         if (A.region === "intl" && v !== "events") A.region = "all";
         A.view = v;
         draw();
       },
-      "arc/view",
-      "views"
-    );
-    const regions = (d ? d.regions : []).map((r) => [r.id, r.short]);
-    const regionItems = A.view === "events" ? [["all", t(L("Alle", "All"))], ["intl", t(L("International", "International"))], ...regions] : [["all", t(L("Welt", "World"))], ...regions];
-    const regionPills = pills(
-      regionItems,
-      A.region,
-      (v) => {
+    });
+    api.head({ title: L("Archiv", "Archive"), sub, center: viewPills, action: null });
+  }
+
+  /** the filters in one row above the list (like Ranked's leaderboards): the regions, the season on the right */
+  function filterRow(d) {
+    const regions = (d ? d.regions : []).map((r) => ({ id: r.id, title: { en: r.short } }));
+    const regionItems = A.view === "events" ? [{ id: "all", title: L("Alle", "All") }, { id: "intl", title: L("International", "International") }, ...regions] : [{ id: "all", title: L("Welt", "World") }, ...regions];
+    const regionPills = ctx.ui.kit.pills({
+      key: "arc/region",
+      className: "arc-regions",
+      value: A.region,
+      items: regionItems,
+      onSelect: (v) => {
+        if (v === A.region) return;
         A.region = v;
         A.event = null;
         A.rankTeam = null;
         draw();
       },
-      "arc/region",
-      "regions"
-    );
-    return h("div", { class: "arc-toolbar" }, h("div", { class: "arc-tool-row" }, seasonPills), h("div", { class: "arc-tool-row" }, views, h("span", { class: "arc-tool-sep" }), regionPills));
+    });
+    const ss = seasonList();
+    const season =
+      ss.length > 1
+        ? h(
+            "label",
+            { class: "arc-dd" },
+            ctx.ui.kit.select({
+              key: "arc/season",
+              value: A.season,
+              options: ss.map((x) => ({ value: x.season, label: t(L("Saison {n}", "Season {n}"), { n: x.season }) + (x.years ? "  ·  " + x.years : "") })),
+              onChange: (v) => {
+                A.season = Number(v);
+                A.event = null;
+                A.rankTeam = null;
+                draw();
+              },
+            }),
+            icon("chevron", 16)
+          )
+        : null;
+    return h("div", { class: "arc-filters" }, regionPills, season);
   }
 
   function drawSeason() {
     const d = shaped(A.season);
     if (!d) {
       A.season = (career() || {}).season;
-      root.append(h("div", { class: "rlc-empty arc-empty" }, t(L("Diese Saison ist nicht im Spielstand.", "This season is not in the save."))));
+      root.append(h("div", { class: "rlc-empty inline arc-empty" }, t(L("Diese Saison ist nicht im Spielstand.", "This season is not in the save."))));
       return;
     }
     if (A.region !== "all" && A.region !== "intl" && !d.regions.some((r) => r.id === A.region)) A.region = "all";
     if (A.region === "intl" && A.view !== "events") A.region = "all";
-    root.append(toolbar(d));
+    seasonHead(d);
+    root.append(filterRow(d));
     if (A.view === "ranking") drawRanking(d);
     else if (A.view === "teams") drawTeams(d);
     else drawEvents(d);
@@ -361,13 +377,13 @@ module.exports = function activate(ctx) {
   function drawEvents(d) {
     const evs = lib.filterEvents(d, A.region, { duels: duelsOn() });
     if (!evs.length) {
-      root.append(h("div", { class: "rlc-empty arc-empty" }, t(L("Hier gibt es noch kein Turnier.", "No event here yet."))));
+      root.append(h("div", { class: "rlc-empty inline arc-empty" }, t(L("Hier gibt es noch kein Turnier.", "No event here yet."))));
       return;
     }
     A.event = pickDefaultEvent(evs, d);
     const listEl = h("div", { class: "arc-list", role: "list" }, evs.map((ev) => eventRow(d, ev)));
     const detail = h("div", { class: "arc-detail" });
-    root.append(h("div", { class: "arc-split" }, h("div", { class: "arc-master" }, listHead(evs.length, L("Turniere", "Events")), listEl), detail));
+    root.append(h("div", { class: "arc-split" }, h("div", { class: "arc-card arc-master" }, listHead(evs.length, L("Turniere", "Events")), listEl), detail));
     fillEvent(detail, d, evs.find((e) => e.key === A.event));
     requestAnimationFrame(() => {
       const on = listEl.querySelector(".arc-row.active");
@@ -460,10 +476,10 @@ module.exports = function activate(ctx) {
     el.append(head);
 
     if (ev.stage === "pending") {
-      el.append(h("div", { class: "arc-empty small" }, t(L("Noch nicht gespielt. Beginnt am {d}.", "Not played yet. Starts on {d}."), { d: day(ev.start, true) })));
+      el.append(h("div", { class: "arc-none" }, t(L("Noch nicht gespielt. Beginnt am {d}.", "Not played yet. Starts on {d}."), { d: day(ev.start, true) })));
       return;
     }
-    const cols = h("div", { class: "arc-ev-cols" });
+    const cols = h("div", { class: "arc-card arc-ev-cols" });
     // final standings
     const st = h("section", { class: "arc-block" }, h("div", { class: "arc-block-h" }, t(L("Endstand", "Final standings"))));
     if (ev.standings.length) {
@@ -488,7 +504,7 @@ module.exports = function activate(ctx) {
           )
         )
       );
-    } else st.append(h("div", { class: "arc-empty small" }, t(L("Der Endstand folgt, wenn das Turnier fertig ist.", "The final standings follow when the event is over."))));
+    } else st.append(h("div", { class: "arc-none" }, t(L("Der Endstand folgt, wenn das Turnier fertig ist.", "The final standings follow when the event is over."))));
     cols.append(st);
 
     // series
@@ -512,7 +528,7 @@ module.exports = function activate(ctx) {
           )
         );
       }
-    } else se.append(h("div", { class: "arc-empty small" }, t(L("Keine gespielten Serien.", "No series played."))));
+    } else se.append(h("div", { class: "arc-none" }, t(L("Keine gespielten Serien.", "No series played."))));
     cols.append(se);
     el.append(cols);
   }
@@ -535,7 +551,7 @@ module.exports = function activate(ctx) {
   function drawRanking(d) {
     const rows = d.ranking.filter((r) => A.region === "all" || r.region === A.region);
     if (!rows.length) {
-      root.append(h("div", { class: "rlc-empty arc-empty" }, t(L("Keine Teams in dieser Region.", "No teams in this region."))));
+      root.append(h("div", { class: "rlc-empty inline arc-empty" }, t(L("Keine Teams in dieser Region.", "No teams in this region."))));
       return;
     }
     if (A.rankTeam == null || !rows.some((r) => r.teamId === A.rankTeam)) A.rankTeam = (rows.find((r) => r.teamId === d.userTeamId) || rows[0]).teamId;
@@ -567,7 +583,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "arc-split rank" },
-        h("div", { class: "arc-master" }, h("div", { class: "arc-list-head" }, h("span", null, "#  " + t(L("Team", "Team"))), h("span", null, t(L("Titel · Punkte", "Titles · Points")))), listEl),
+        h("div", { class: "arc-card arc-master" }, h("div", { class: "arc-list-head" }, h("span", null, "#  " + t(L("Team", "Team"))), h("span", null, t(L("Titel · Punkte", "Titles · Points")))), listEl),
         detail
       )
     );
@@ -612,7 +628,7 @@ module.exports = function activate(ctx) {
         h("div", null, h("div", { class: "arc-eyebrow" }, regionName(d, tm.region) + " · " + t(L("Saison {n}", "Season {n}"), { n: d.season })), h("h2", null, tm.name)),
         h(
           "button",
-          { class: "rlc-btn gold arc-open", "data-focus-key": "arc/rank-open/" + id, onclick: (e) => go({ view: "team", team: id }, e.currentTarget) },
+          { class: "rlc-btn arc-open", "data-focus-key": "arc/rank-open/" + id, onclick: (e) => go({ view: "team", team: id }, e.currentTarget) },
           t(L("Teamseite", "Team page")),
           icon("chevron", 16)
         )
@@ -627,12 +643,12 @@ module.exports = function activate(ctx) {
       ),
       h("div", { class: "arc-block-h" }, t(L("Resultate der Saison", "Results of the season")))
     );
-    if (!res.length) el.append(h("div", { class: "arc-empty small" }, t(L("Noch keine Resultate.", "No results yet."))));
+    if (!res.length) el.append(h("div", { class: "arc-none" }, t(L("Noch keine Resultate.", "No results yet."))));
     else
       el.append(
         h(
           "div",
-          { class: "arc-results" },
+          { class: "arc-card arc-results" },
           res.map(({ ev, p }) =>
             h(
               "button",
@@ -656,7 +672,7 @@ module.exports = function activate(ctx) {
         h("div", { class: "arc-block-h" }, t(L("Alle Saisons", "All seasons"))),
         h(
           "div",
-          { class: "arc-table arc-past" },
+          { class: "arc-card arc-table arc-past" },
           h("div", { class: "arc-tr head" }, h("span", null, t(L("Saison", "Season"))), h("span", { class: "r" }, t(L("Punkte", "Points"))), h("span", { class: "r" }, t(L("Region", "Region"))), h("span", { class: "r" }, t(L("Welt", "World"))), h("span", { class: "r" }, t(L("Titel", "Titles")))),
           past.seasons.map((s) =>
             h(
@@ -687,7 +703,7 @@ module.exports = function activate(ctx) {
       .filter((tm) => A.region === "all" || tm.region === A.region)
       .sort((a, b) => (titles[b.id] || 0) - (titles[a.id] || 0) || a.name.localeCompare(b.name));
     if (!list.length) {
-      root.append(h("div", { class: "rlc-empty arc-empty" }, t(L("Keine Teams in dieser Region.", "No teams in this region."))));
+      root.append(h("div", { class: "rlc-empty inline arc-empty" }, t(L("Keine Teams in dieser Region.", "No teams in this region."))));
       return;
     }
     root.append(
@@ -696,7 +712,7 @@ module.exports = function activate(ctx) {
         { class: "arc-scroll" },
         h(
           "div",
-          { class: "arc-tiles" },
+          { class: "arc-card arc-tiles" },
           list.map((tm) =>
             h(
               "button",
@@ -723,16 +739,20 @@ module.exports = function activate(ctx) {
     }
     const backBtn = h(
       "button",
-      { class: "rlc-btn small arc-back", "data-focus-key": "arc/back", onclick: () => back() },
-      icon("back", 16),
+      { class: "rlc-btn secondary big arc-back", "data-focus-key": "arc/back", onclick: () => back() },
+      icon("back", 18),
       t(L("Zurück", "Back"))
     );
-    root.append(h("div", { class: "arc-toolbar team" }, h("div", { class: "arc-tool-row" }, backBtn, h("span", { class: "arc-crumb" }, t(L("Archiv", "Archive")), h("b", null, "/"), data ? data.name : "?"))));
+    viewPills = null;
+    const curD = shaped(null);
+    if (api && typeof api.head === "function") {
+      const sub = data ? [regionName(curD, data.region), data.teamId === (curD && curD.userTeamId) ? t(L("Dein Team", "Your team")) : null].filter(Boolean).join("  ·  ") : null;
+      api.head({ title: data ? { en: data.name } : L("Archiv", "Archive"), sub, center: null, action: backBtn });
+    } else root.append(h("div", { class: "arc-filters" }, backBtn));
     if (!data || !data.seasons.length) {
-      root.append(h("div", { class: "rlc-empty arc-empty" }, t(L("Zu diesem Team gibt es nichts im Archiv.", "Nothing about this team in the archive."))));
+      root.append(h("div", { class: "rlc-empty inline arc-empty" }, t(L("Zu diesem Team gibt es nichts im Archiv.", "Nothing about this team in the archive."))));
       return;
     }
-    const cur = shaped(null);
     const kinds = ["worlds", "major", "open"].filter((k) => data.titleKinds[k]).map((k) => h("span", { class: "rlc-chip gold" }, `${data.titleKinds[k]}× ${{ worlds: "Worlds", major: "Major", open: "Open" }[k]}`));
     const page = h(
       "div",
@@ -743,22 +763,16 @@ module.exports = function activate(ctx) {
         crest(data, 84),
         h(
           "div",
-          null,
-          h("div", { class: "arc-eyebrow" }, regionName(cur, data.region) + (data.teamId === (cur && cur.userTeamId) ? " · " + t(L("Dein Team", "Your team")) : "")),
-          h("h2", { class: "big" }, data.name),
-          kinds.length ? h("div", { class: "arc-chips" }, kinds) : null
-        )
+          { class: "arc-stats" },
+          stat(String(data.titles), L("Titel", "Titles"), data.titles ? "gold" : ""),
+          stat(String(data.finals), L("Finals", "Finals")),
+          stat(String(data.seasons.length), L("Saisons im Archiv", "Seasons in the archive")),
+          stat(data.bestWorldRank ? "#" + data.bestWorldRank : "–", L("Bester Weltrang", "Best world rank")),
+          stat(String(data.duelTitles), L("1v1/2v2-Titel", "1v1/2v2 titles"))
+        ),
+        kinds.length ? h("div", { class: "arc-chips" }, kinds) : null
       ),
-      h(
-        "div",
-        { class: "arc-stats" },
-        stat(String(data.titles), L("Titel", "Titles"), data.titles ? "gold" : ""),
-        stat(String(data.finals), L("Finals", "Finals")),
-        stat(String(data.seasons.length), L("Saisons im Archiv", "Seasons in the archive")),
-        stat(data.bestWorldRank ? "#" + data.bestWorldRank : "–", L("Bester Weltrang", "Best world rank")),
-        stat(String(data.duelTitles), L("1v1/2v2-Titel", "1v1/2v2 titles"))
-      ),
-      data.seasons.map((s) => seasonCard(s, data))
+      h("div", { class: "arc-card arc-seasons" }, data.seasons.map((s) => seasonCard(s, data)))
     );
     root.append(page);
   }
@@ -806,7 +820,7 @@ module.exports = function activate(ctx) {
             )
           )
         )
-      : h("div", { class: "arc-empty small" }, t(L("Noch keine Resultate.", "No results yet.")));
+      : h("div", { class: "arc-none" }, t(L("Noch keine Resultate.", "No results yet.")));
     return h("section", { class: "arc-season" }, head, res);
   }
 
@@ -873,14 +887,18 @@ module.exports = function activate(ctx) {
     title: L("Archiv", "Archive"),
     order: 20,
     visible: () => !!career(),
-    render(el) {
+    render(el, pageApi) {
       host = el;
+      api = pageApi || null;
+      viewPills = null;
       if (A.view == null || !seasonList().some((s) => s.season === A.season)) startState();
       draw();
       return () => {
         ctx.ui.setContextHints(TAB, []);
         host = null;
         root = null;
+        api = null;
+        viewPills = null;
       };
     },
   });
@@ -893,170 +911,171 @@ const CSS = `
 .rlc-host:not(.hidden):has(.arc-root) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 14px; }
 .rlc-host:has(.arc-root) > .rlc-page { flex: 1 1 auto; min-height: 0; max-width: none; display: flex; flex-direction: column; }
 .rlc-host:has(.arc-root) > .rlc-page > .rlc-page { flex: 1 1 auto; min-height: 0; max-width: none; display: flex; flex-direction: column; }
-.arc-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+.arc-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 18px; }
 .arc-root .dim { color: var(--rlc-text-dim); }
 .arc-root ::-webkit-scrollbar { width: 8px; height: 8px; }
 .arc-root ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 4px; }
+.arc-views, .arc-regions { margin-bottom: 0; }
 
-/* toolbar: seasons, views, regions */
-.arc-toolbar { display: flex; flex-direction: column; gap: 10px; flex: none; }
-.arc-tool-row { display: flex; align-items: center; gap: 14px; min-width: 0; flex-wrap: wrap; }
-.arc-tool-sep { width: 1px; height: 26px; background: var(--rlc-line-2); }
-.arc-pills { display: flex; gap: 6px; flex-wrap: wrap; }
-.arc-pill { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 15px; border-radius: 10px; border: 1px solid var(--rlc-line);
-  background: rgba(255,255,255,.035); color: var(--rlc-text-dim); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
-.arc-pill:hover { color: var(--rlc-text); background: rgba(255,255,255,.07); }
-.arc-pill small { margin-left: 6px; color: var(--rlc-text-faint); font-weight: 600; font-size: 12px; }
-.arc-pill.active { background: var(--rlc-gold-soft); border-color: rgba(229,180,83,.55); color: var(--rlc-gold-2); }
-.arc-pill.active small { color: rgba(242,207,131,.7); }
-.arc-pills.views .arc-pill.active { background: linear-gradient(180deg, #f0c773, #dca947); border-color: transparent; color: var(--rlc-gold-ink); }
-.arc-live { width: 7px; height: 7px; border-radius: 50%; background: var(--rlc-gold); box-shadow: 0 0 8px rgba(229,180,83,.7); }
-.arc-crumb { display: flex; gap: 10px; align-items: center; color: var(--rlc-text-dim); font-size: 14px; }
-.arc-crumb b { color: var(--rlc-text-faint); font-weight: 400; }
+/* the Ranked card */
+.arc-card { border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+
+/* the filters in one row: regions, the season on the right */
+.arc-filters { flex: none; display: flex; align-items: center; gap: 18px 22px; flex-wrap: wrap; }
+.arc-dd { position: relative; margin-left: auto; display: inline-flex; align-items: center; }
+.arc-dd .rlc-select { appearance: none; -webkit-appearance: none; min-width: 220px; height: 48px; padding: 0 46px 0 22px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(12,14,20,.72); color: var(--rlc-text); font: inherit; font-size: 15px; cursor: pointer; }
+.arc-dd .rlc-select:hover, .arc-dd .rlc-select:focus-visible, .arc-dd .rlc-select.gp-focus { border-color: rgba(255,255,255,.3); }
+.arc-dd .rlc-icon { position: absolute; right: 18px; pointer-events: none; transform: rotate(90deg); color: var(--rlc-text-dim); }
+.arc-dd option { background: #12151c; color: var(--rlc-text); }
 
 /* master / detail */
-.arc-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(420px, 34%) minmax(0, 1fr); gap: 22px; }
-.arc-master { min-height: 0; display: flex; flex-direction: column; border-radius: var(--rlc-radius); background: rgba(16,18,23,.72); border: 1px solid var(--rlc-line); overflow: hidden; }
-.arc-list-head { display: flex; justify-content: space-between; padding: 12px 18px 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--rlc-text-faint); border-bottom: 1px solid var(--rlc-line); }
-.arc-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
-.arc-detail { min-height: 0; overflow: auto; padding: 2px 4px 18px 0; }
-.arc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 6px 18px 2px; }
+.arc-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(420px, 34%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 28px; }
+.arc-master { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.arc-list-head { display: flex; justify-content: space-between; padding: 14px 22px 10px; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--rlc-text-faint); border-bottom: 1px solid rgba(255,255,255,.07); }
+.arc-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 10px 10px; display: flex; flex-direction: column; scrollbar-width: thin; }
+.arc-detail { min-height: 0; overflow: auto; padding: 0 4px 18px 0; display: flex; flex-direction: column; gap: 18px; }
+.arc-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 6px 18px 2px; display: flex; flex-direction: column; gap: 22px; }
 
+/* list rows: thin lines, the chosen one like your own row on the leaderboard */
 .arc-row { position: relative; display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; min-height: 62px; padding: 8px 14px 8px 8px;
-  border: 1px solid transparent; border-radius: 12px; background: none; text-align: left; color: var(--rlc-text); }
-.arc-row:hover { background: rgba(255,255,255,.04); }
-.arc-row.active { background: linear-gradient(90deg, rgba(229,180,83,.16), rgba(229,180,83,.03)); border-color: rgba(229,180,83,.4); }
-.arc-row.gp-focus, .arc-rank.gp-focus { box-shadow: 0 0 0 2px var(--rlc-gold) !important; }
+  border: 0; border-top: 1px solid rgba(255,255,255,.05); border-radius: 12px; background: none; text-align: left; color: var(--rlc-text); transition: background var(--rlc-speed); }
+.arc-list > :first-child { border-top-color: transparent; }
+.arc-row:hover, .arc-row.gp-focus, .arc-row:focus-visible, .arc-rank:hover, .arc-rank.gp-focus, .arc-rank:focus-visible { background: var(--rlc-gold-soft); }
+.arc-row.active, .arc-rank.active { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
 .arc-row-mark { align-self: stretch; border-radius: 3px; background: rgba(255,255,255,.08); }
+.arc-row.active .arc-row-mark { background: transparent; }
 .arc-row.k-major .arc-row-mark, .arc-row.k-worlds .arc-row-mark { background: var(--rlc-gold); }
 .arc-row.k-lcq .arc-row-mark { background: rgba(229,180,83,.45); }
 .arc-row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.arc-row-name { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arc-row-sub { display: flex; gap: 7px; color: var(--rlc-text-dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+.arc-row-name { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arc-row-sub { display: flex; gap: 7px; color: var(--rlc-text-dim); font-size: 13px; white-space: nowrap; overflow: hidden; }
 .arc-row-sub b { color: var(--rlc-text-faint); font-weight: 400; }
 .arc-row-champ { display: flex; align-items: center; gap: 9px; max-width: 170px; }
-.arc-row-cn { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arc-kind { flex: none; padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--rlc-text-dim); background: rgba(255,255,255,.07); }
-.arc-kind.big { color: var(--rlc-gold-2); background: var(--rlc-gold-soft); }
-.arc-kind.duel { color: var(--rlc-text); background: rgba(255,255,255,.12); }
-.arc-stage { flex: none; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: var(--rlc-text-dim); background: rgba(255,255,255,.06); white-space: nowrap; }
-.arc-stage.live { color: var(--rlc-gold-2); background: var(--rlc-gold-soft); }
-.arc-stage.done { color: var(--rlc-text-dim); }
+.arc-row-cn { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arc-kind { flex: none; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rlc-text-dim); border: 1px solid var(--rlc-line); }
+.arc-kind.big { color: var(--rlc-gold); border-color: rgba(229,180,83,.45); background: var(--rlc-gold-soft); }
+.arc-kind.duel { color: var(--rlc-text); }
+.arc-stage { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; color: var(--rlc-text-dim); border: 1px solid var(--rlc-line); white-space: nowrap; }
+.arc-stage.live { color: var(--rlc-gold); border-color: rgba(229,180,83,.45); background: var(--rlc-gold-soft); }
 
 /* crests and team names */
 .arc-crest { flex: none; display: inline-grid; place-items: center; }
 .arc-crest img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
 .arc-crest.txt { border-radius: 8px; background: var(--rlc-surface-3); border: 1px solid var(--rlc-line-2); color: var(--rlc-text); font-family: var(--rlc-font-num); font-weight: 700; letter-spacing: .02em; }
 .arc-team { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; padding: 3px 8px 3px 4px; margin: -3px 0; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; }
-button.arc-team:hover { background: rgba(255,255,255,.06); }
-button.arc-team:hover .arc-tn { color: var(--rlc-gold-2); }
+button.arc-team:hover, button.arc-team.gp-focus, button.arc-team:focus-visible { background: var(--rlc-gold-soft); }
 .arc-tlabel { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .arc-tn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arc-tlabel small { color: var(--rlc-text-faint); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arc-tlabel small { color: var(--rlc-text-faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .arc-team.mine .arc-tn { color: var(--rlc-gold-2); font-weight: 700; }
 .arc-team.big { gap: 14px; }
-.arc-team.big .arc-tn { font-size: 20px; font-weight: 750; }
+.arc-team.big .arc-tn { font-size: 22px; font-weight: 800; }
 
-/* event detail */
-.arc-ev-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 26px; margin-bottom: 18px; border-radius: var(--rlc-radius);
-  background: linear-gradient(180deg, rgba(27,30,37,.92), rgba(18,20,26,.92)); border: 1px solid var(--rlc-line); }
+/* event detail: the head stands free (no card), standings and series share one card */
+.arc-ev-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 4px 4px 0; }
 .arc-ev-text { min-width: 0; }
-.arc-eyebrow { font-size: 11.5px; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; color: var(--rlc-gold); }
-.arc-root h2 { margin: 6px 0 10px; font-size: 28px; font-weight: 780; letter-spacing: -.015em; line-height: 1.1; }
-.arc-root h2.big { font-size: 40px; margin-bottom: 12px; }
-.arc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; color: var(--rlc-text-dim); font-size: 13.5px; }
+.arc-eyebrow { font-size: 12.5px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--rlc-gold); }
+.arc-root h2 { margin: 6px 0 10px; font-size: clamp(28px, 3.6vh, 38px); font-weight: 800; letter-spacing: -.015em; line-height: 1.1; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
+.arc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; color: var(--rlc-text-dim); font-size: 14.5px; }
 .arc-facts > span:not(.arc-stage) { display: inline-flex; align-items: center; gap: 7px; }
-.arc-champ { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px 14px 16px; border-radius: 12px; border: 1px solid rgba(229,180,83,.35);
-  background: radial-gradient(circle at 20% 0%, rgba(229,180,83,.16), rgba(229,180,83,.03) 70%); max-width: 46%; }
+.arc-champ { position: relative; flex: none; display: flex; flex-direction: column; gap: 10px; max-width: 46%; isolation: isolate; }
+.arc-champ::before { content: ""; position: absolute; z-index: -1; inset: -30% -10%; border-radius: 50%; background: radial-gradient(closest-side, rgba(240,199,104,.14), transparent); }
 .arc-champ.has-pic { flex-direction: row; align-items: center; gap: 16px; }
-.arc-champ-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.arc-champ-pic { width: 76px; height: 76px; flex: none; margin: -6px 0 -6px -6px; filter: drop-shadow(0 8px 14px rgba(0,0,0,.5)); }
-.arc-champ-label { display: flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; color: var(--rlc-gold-2); }
-.arc-ev-cols { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-.arc-block { padding: 16px 18px 12px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); min-width: 0; }
-.arc-block-h { display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--rlc-text-faint); }
-.arc-detail > .arc-block-h { margin-top: 20px; }
+.arc-champ-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.arc-champ-pic { width: 84px; height: 84px; flex: none; filter: drop-shadow(0 10px 18px rgba(0,0,0,.55)); }
+.arc-champ-label { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--rlc-gold); }
+.arc-ev-cols { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; padding: 8px 0 10px; }
+.arc-block { min-width: 0; padding: 0 26px; }
+.arc-block + .arc-block { border-left: 1px solid rgba(255,255,255,.07); }
+.arc-block-h { display: flex; justify-content: space-between; align-items: center; margin: 0 0 6px; padding: 12px 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--rlc-text-faint); border-bottom: 1px solid rgba(255,255,255,.07); }
+.arc-detail > .arc-block-h { margin: 0; padding: 0; border: 0; font-size: 12.5px; font-weight: 650; letter-spacing: .06em; color: var(--rlc-text-dim); }
+.arc-none { padding: 8px 0; color: var(--rlc-text-faint); font-size: 14px; }
 .arc-table { display: flex; flex-direction: column; }
-.arc-tr { display: grid; grid-template-columns: var(--arc-cols, 52px minmax(0, 1fr) 54px 78px); align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-radius: 8px; font-size: 14px; }
-.arc-tr.head { min-height: 28px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--rlc-text-faint); }
-.arc-tr.gap { border-top: 1px solid var(--rlc-line); }
+.arc-tr { display: grid; grid-template-columns: var(--arc-cols, 52px minmax(0, 1fr) 54px 78px); align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-top: 1px solid rgba(255,255,255,.05); border-radius: 8px; font-size: 15px; }
+.arc-tr.head { min-height: 32px; border-top: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--rlc-text-faint); }
 .arc-tr .r { text-align: right; }
-.arc-past { max-width: 720px; padding: 4px 10px; border-radius: 12px; background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.arc-past .arc-tr { grid-template-columns: minmax(0, 1fr) 80px 80px 80px 70px; border-top: 1px solid var(--rlc-line); }
-.arc-past .arc-tr.head { border-top: 0; }
+.arc-past { padding: 8px 22px 10px; }
+.arc-past .arc-tr { grid-template-columns: minmax(0, 1fr) 90px 90px 90px 80px; }
+.arc-past .arc-tr.head { border-bottom: 1px solid rgba(255,255,255,.07); }
+.arc-past .arc-tr.head + .arc-tr { border-top: 0; }
+.arc-past .arc-tr .r { text-align: center; }
 .arc-root .gold { color: var(--rlc-gold); font-weight: 700; }
-.arc-tr.mine { background: linear-gradient(90deg, rgba(229,180,83,.13), rgba(229,180,83,0)); }
-.arc-place { font-weight: 700; color: var(--rlc-text-dim); }
-.arc-tr.p1 .arc-place { color: var(--rlc-gold); }
-.arc-tr.p2 .arc-place, .arc-tr.p3 .arc-place { color: var(--rlc-text); }
-.arc-round { margin: 12px 0 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--rlc-gold); }
-.arc-round:first-of-type { margin-top: 0; }
-.arc-series { display: grid; grid-template-columns: minmax(0, 1fr) 62px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 36px; font-size: 13.5px; color: var(--rlc-text-dim); }
+.arc-tr.mine { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
+.arc-place { justify-self: start; min-width: 36px; text-align: center; font-weight: 700; color: var(--rlc-text-dim); }
+/* places 1-3 as the leaderboard's badges */
+.arc-tr.p1 .arc-place, .arc-tr.p2 .arc-place, .arc-tr.p3 .arc-place, .arc-result.p1 .arc-result-place, .arc-result.p2 .arc-result-place, .arc-result.p3 .arc-result-place { display: inline-grid; place-items: center; height: 22px; padding: 0 6px; border-radius: 7px; font: 800 13px var(--rlc-font-num); }
+.arc-tr.p1 .arc-place, .arc-result.p1 .arc-result-place { background: linear-gradient(180deg, #f3cd72, #c9962f); color: #3a2a07; }
+.arc-tr.p2 .arc-place, .arc-result.p2 .arc-result-place { background: linear-gradient(180deg, #d6dbe2, #8e98a5); color: #1c2026; }
+.arc-tr.p3 .arc-place, .arc-result.p3 .arc-result-place { background: linear-gradient(180deg, #d9a273, #9a6238); color: #2a1709; }
+.arc-round { margin: 12px 0 4px; font-size: 12px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--rlc-text-dim); }
+.arc-block-h + .arc-round { margin-top: 4px; }
+.arc-series { display: grid; grid-template-columns: minmax(0, 1fr) 62px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 38px; border-top: 1px solid rgba(255,255,255,.05); font-size: 14.5px; color: var(--rlc-text-dim); }
+.arc-round + .arc-series { border-top: 0; }
 .arc-series .side { display: flex; min-width: 0; }
 .arc-series .side.a { justify-content: flex-end; }
 .arc-series .side.won { color: var(--rlc-text); font-weight: 700; }
-.arc-score { text-align: center; padding: 4px 0; border-radius: 7px; background: rgba(255,255,255,.05); color: var(--rlc-text); font-weight: 700; }
+.arc-score { text-align: center; color: var(--rlc-text); font-weight: 700; font-family: var(--rlc-font-num); }
 
 /* ranking */
-.arc-rank { display: grid; grid-template-columns: 30px 28px minmax(0, 1fr) 48px 150px; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 14px 6px 10px;
-  border: 1px solid transparent; border-radius: 11px; background: none; text-align: left; color: var(--rlc-text); }
-.arc-rank:hover { background: rgba(255,255,255,.04); }
-.arc-rank.active { background: linear-gradient(90deg, rgba(229,180,83,.16), rgba(229,180,83,.03)); border-color: rgba(229,180,83,.4); }
-.arc-rank-n { text-align: right; color: var(--rlc-text-dim); font-weight: 700; }
+.arc-rank { display: grid; grid-template-columns: 30px 28px minmax(0, 1fr) 48px 150px; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 6px 14px 6px 10px;
+  border: 0; border-top: 1px solid rgba(255,255,255,.05); border-radius: 12px; background: none; text-align: left; color: var(--rlc-text); transition: background var(--rlc-speed); }
+.arc-rank-n { text-align: center; color: var(--rlc-text-dim); font-family: var(--rlc-font-num); font-weight: 700; }
 .arc-rank-name { display: flex; flex-direction: column; min-width: 0; }
-.arc-rank-name b { font-size: 14.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arc-rank-name small { color: var(--rlc-text-faint); font-size: 12px; }
+.arc-rank-name b { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arc-rank-name small { color: var(--rlc-text-faint); font-size: 12.5px; }
 .arc-rank.mine .arc-rank-name b, .arc-rank.mine .arc-rank-n { color: var(--rlc-gold-2); }
-.arc-rank-titles { display: inline-flex; align-items: center; gap: 5px; color: var(--rlc-gold); font-weight: 700; font-size: 13px; }
+.arc-rank-titles { display: inline-flex; align-items: center; gap: 5px; color: var(--rlc-gold); font-weight: 700; font-size: 14px; }
 .arc-rank-pts { display: flex; align-items: center; gap: 10px; }
-.arc-rank-pts b { min-width: 34px; text-align: right; font-size: 15px; }
-.arc-bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.07); overflow: hidden; }
-.arc-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #b98a35, #f2cf83); }
+.arc-rank-pts b { min-width: 34px; text-align: right; font: 700 16px var(--rlc-font-num); }
+.arc-bar { flex: 1; height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+.arc-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #d9a943, #f3cf6b); }
 
-.arc-team-head { display: flex; align-items: center; gap: 22px; padding: 6px 2px 18px; }
-.arc-team-head.small { padding-top: 4px; }
-.arc-team-head > div { min-width: 0; flex: 1; }
+.arc-team-head { flex: none; display: flex; align-items: center; gap: 30px; padding: 4px 4px 0; }
+.arc-team-head > div:not(.arc-stats):not(.arc-chips) { min-width: 0; flex: 1; }
+.arc-team-head h2 { margin-bottom: 0; }
 .arc-team-head .arc-open { flex: none; align-self: center; }
-.arc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.arc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
-.arc-stat { display: flex; flex-direction: column; gap: 3px; padding: 14px 16px; border-radius: 12px; background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.arc-stat b { font-size: 26px; font-weight: 650; }
-.arc-stat span { color: var(--rlc-text-dim); font-size: 12.5px; }
+.arc-team-head > .arc-crest { filter: drop-shadow(0 14px 30px rgba(0,0,0,.5)); }
+.arc-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+/* big numbers with a small label, no boxes */
+.arc-stats { display: flex; flex-wrap: wrap; gap: 12px 44px; }
+.arc-stat { display: flex; flex-direction: column-reverse; gap: 4px; min-width: 0; }
+.arc-stat b { font: 800 30px/1.05 var(--rlc-font-num); font-variant-numeric: tabular-nums; }
+.arc-stat span { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .arc-stat.gold b { color: var(--rlc-gold); }
 
-.arc-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
-.arc-result { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.03); color: var(--rlc-text); text-align: left; }
-.arc-result:hover { background: rgba(255,255,255,.07); }
-.arc-result-place { flex: none; min-width: 44px; padding: 5px 0; border-radius: 8px; text-align: center; font-weight: 750; font-size: 14px; color: var(--rlc-text-dim); background: rgba(255,255,255,.06); }
-.arc-result.p1 { border-color: rgba(229,180,83,.45); background: linear-gradient(90deg, rgba(229,180,83,.12), rgba(229,180,83,.02)); }
-.arc-result.p1 .arc-result-place { background: var(--rlc-gold); color: var(--rlc-gold-ink); }
-.arc-result.p2 .arc-result-place, .arc-result.p3 .arc-result-place { color: var(--rlc-text); background: rgba(255,255,255,.12); }
+/* results: rows with thin lines, no boxes */
+.arc-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 26px; padding: 8px 22px 10px; }
+.arc-results.wrap { padding: 0; }
+.arc-result { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 9px 10px; border: 0; border-top: 1px solid rgba(255,255,255,.05); border-radius: 10px; background: none; color: var(--rlc-text); text-align: left; transition: background var(--rlc-speed); }
+.arc-result:hover, .arc-result.gp-focus, .arc-result:focus-visible { background: var(--rlc-gold-soft); }
+.arc-result-place { flex: none; min-width: 40px; text-align: center; font: 700 15px var(--rlc-font-num); color: var(--rlc-text-dim); }
 .arc-result-name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.arc-result-name b { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arc-result-name small { color: var(--rlc-text-faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arc-result-prize { color: var(--rlc-text-dim); font-size: 13px; }
+.arc-result-name b { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arc-result-name small { color: var(--rlc-text-faint); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arc-result-prize { color: var(--rlc-text-dim); font: 600 14px var(--rlc-font-num); }
 
-/* teams grid */
-.arc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
-.arc-tile { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--rlc-line); background: var(--rlc-surface); color: var(--rlc-text); text-align: left; }
-.arc-tile:hover { border-color: var(--rlc-line-2); background: var(--rlc-surface-2); }
-.arc-tile.mine { border-color: rgba(229,180,83,.45); }
+/* teams: one card, the clubs as rows in columns */
+.arc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); column-gap: 26px; padding: 10px 22px 14px; }
+.arc-tile { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 10px; border: 0; border-top: 1px solid rgba(255,255,255,.05); border-radius: 12px; background: none; color: var(--rlc-text); text-align: left; transition: background var(--rlc-speed); }
+.arc-tile:hover, .arc-tile.gp-focus, .arc-tile:focus-visible { background: var(--rlc-gold-soft); }
+.arc-tile.mine { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
 .arc-tile-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.arc-tile-text b { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arc-tile-text small { color: var(--rlc-text-faint); font-size: 12px; }
-.arc-tile-titles { display: inline-flex; align-items: center; gap: 5px; color: var(--rlc-gold); font-weight: 700; font-size: 13px; }
+.arc-tile-text b { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arc-tile-text small { color: var(--rlc-text-faint); font-size: 12.5px; }
+.arc-tile-titles { display: inline-flex; align-items: center; gap: 5px; color: var(--rlc-gold); font-weight: 700; font-size: 14px; }
 
-/* team page */
-.arc-season { padding: 16px 18px; margin-bottom: 12px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.arc-season-h { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 12px; font-size: 15px; }
-.arc-season-h > b { font-size: 17px; }
-.arc-season-titles { display: inline-flex; align-items: center; gap: 6px; color: var(--rlc-gold); font-weight: 700; font-size: 13.5px; }
-.arc-season-pts { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--rlc-text-dim); font-size: 13.5px; }
-.arc-season-pts b { color: var(--rlc-text); font-size: 15px; }
+/* team page: the seasons in one card, a line between them */
+.arc-seasons { padding: 6px 26px 10px; }
+.arc-season { padding: 16px 0 12px; border-top: 1px solid rgba(255,255,255,.07); }
+.arc-season:first-child { border-top: 0; }
+.arc-season-h { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 8px; font-size: 15px; }
+.arc-season-h > b { font-size: 18px; }
+.arc-season-titles { display: inline-flex; align-items: center; gap: 6px; color: var(--rlc-gold); font-weight: 700; font-size: 14px; }
+.arc-season-pts { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--rlc-text-dim); font-size: 14px; }
+.arc-season-pts b { color: var(--rlc-text); font: 700 16px var(--rlc-font-num); }
 .arc-season-pts i { font-style: normal; color: var(--rlc-text-faint); }
 
-@media (max-width: 1500px) { .arc-ev-cols { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 1250px) { .arc-split { grid-template-columns: minmax(320px, 40%) minmax(0, 1fr); } .arc-ev-head { flex-wrap: wrap; } .arc-champ { max-width: none; } }
-.arc-empty { margin: 6px; }
-.arc-empty.small { padding: 16px 4px; text-align: left; font-size: 13.5px; }
+@media (max-width: 1500px) { .arc-ev-cols { grid-template-columns: minmax(0, 1fr); } .arc-block + .arc-block { border-left: 0; border-top: 1px solid rgba(255,255,255,.07); margin-top: 8px; } }
+@media (max-width: 1250px) { .arc-split { grid-template-columns: minmax(320px, 40%) minmax(0, 1fr); } .arc-ev-head, .arc-team-head { flex-wrap: wrap; } .arc-champ { max-width: none; } }
+.arc-empty { margin: 6px 0; }
 `;

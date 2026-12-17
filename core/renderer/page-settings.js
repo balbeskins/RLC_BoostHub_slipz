@@ -11,8 +11,10 @@ function registerSettingsPage(RLC) {
     section: "settings",
     order: 10,
     title: "page.settings",
-    pageTitle: { de: "Einstellungen", en: "Settings" },
-    render(el) {
+    // the kicker already says SETTINGS: the title is this tab's own name
+    pageTitle: { de: "Allgemein", en: "General" },
+    subtitle: { de: "BoostHub und jedes Plugin: alle Einstellungen an einem Ort", en: "BoostHub and every plugin: every setting in one place" },
+    render(el, api) {
       let alive = true;
       // banners, the search field (made once: it keeps its text and focus while the list below changes), the list
       const top = h("div");
@@ -22,6 +24,8 @@ function registerSettingsPage(RLC) {
       const search = h("input", {
         class: "rlc-input rlc-settings-search",
         type: "search",
+        // in the page head (right) it has no width of its own
+        style: api && api.head ? "width:min(440px, 30vw)" : null,
         placeholder: t({ de: "Einstellungen suchen …", en: "Search settings …" }),
         "aria-label": t({ de: "Einstellungen suchen", en: "Search settings" }),
         "data-focus-key": "settings/search",
@@ -31,7 +35,11 @@ function registerSettingsPage(RLC) {
         },
       });
       el.textContent = "";
-      el.append(top, h("div", { class: "rlc-settings-searchbar" }, search), list);
+      // the search sits in the page head on the right (DESIGN.md §5); without a head API right above the list
+      if (api && typeof api.head === "function") {
+        api.head({ action: search });
+        el.append(top, list);
+      } else el.append(top, h("div", { class: "rlc-settings-searchbar" }, search), list);
       const draw = (groups) => {
         if (!alive) return;
         last = groups;
@@ -51,7 +59,7 @@ function registerSettingsPage(RLC) {
         const sorted = [...groups].sort((a, b) => (a.owner === "core" ? -1 : b.owner === "core" ? 1 : String(a.info.name).localeCompare(b.info.name)));
         const shown = filterGroups(sorted, query, (g, s) => settingText(RLC, g, s));
         if (query.trim() && !shown.length) {
-          list.append(h("div", { class: "rlc-card dim" }, t({ de: "Keine Einstellung gefunden für «{q}».", en: "No setting found for \"{q}\"." }, { q: query.trim() })));
+          list.append(emptyLine(RLC, t({ de: "Keine Einstellung gefunden für «{q}».", en: "No setting found for \"{q}\"." }, { q: query.trim() })));
           return;
         }
         for (const g of shown) {
@@ -89,6 +97,13 @@ function registerSettingsPage(RLC) {
       };
     },
   });
+}
+
+/** one quiet line (the kit's inline empty state) */
+function emptyLine(RLC, text) {
+  const kit = RLC.ui && RLC.ui.kit;
+  if (kit && typeof kit.empty === "function") return kit.empty({ size: "inline", text });
+  return RLC.dom.h("div", { class: "rlc-empty inline" }, text);
 }
 
 function settingRow(RLC, owner, s) {

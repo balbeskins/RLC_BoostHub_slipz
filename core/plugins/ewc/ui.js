@@ -75,6 +75,8 @@ module.exports = function activate(ctx) {
   const isDe = () => t(L("1", "0")) === "1";
   const place = (n) => (isDe() ? `${n}.` : safe(() => gameFn("ordinal")(n), `${n}.`));
   const money = (n) => ctx.ui.money(n);
+  /** one of the core's line icons, or null (an old core) */
+  const icon = (name, size) => (typeof ctx.icon === "function" ? safe(() => ctx.icon(name, size), null) : null);
   const shortDate = (d) => safe(() => gameFn("fmtDateShort")(d), d);
   const placeRange = (p, prizes) => {
     const lines = prizes.map((x) => x.place).sort((a, b) => a - b);
@@ -204,7 +206,7 @@ module.exports = function activate(ctx) {
 
   function bracket(ev) {
     const ps = ev.slots.filter((s) => s.id.indexOf(ev.playoffPrefix + "-") === 0);
-    if (!ps.length) return h("div", { class: "rlc-empty ewc-empty" }, t(L("Noch nicht ausgelost.", "Not drawn yet.")));
+    if (!ps.length) return h("div", { class: "rlc-empty inline ewc-empty" }, t(L("Noch nicht ausgelost.", "Not drawn yet.")));
     const order = ["r16", "quarter", "semi", "final"].filter((st) => ps.some((s) => s.stage === st));
     const third = ps.find((s) => s.stage === "third");
     return h(
@@ -277,9 +279,15 @@ module.exports = function activate(ctx) {
     return h("span", { class: ["rlc-chip", cls] }, t(label));
   }
 
+  /** the line under the page title: the season, the dates, the stage */
+  function headSub(v, ev) {
+    const stage = { pending: L("Noch nicht ausgelost", "Not drawn yet"), groups: L("Gruppenphase", "Group stage"), playoffs: L("Playoffs", "Playoffs"), done: L("Beendet", "Finished"), skipped: L("Diese Saison nicht", "Not this season") }[ev.stage];
+    return [t(L("Saison {s} · 3v3 · 16 Clubs", "Season {s} · 3v3 · 16 clubs"), { s: v.season }), dateRange(ev), stage ? t(stage) : null].filter(Boolean).join(" · ");
+  }
+
+  /** one strip under the head: your club, the winner when there is one, then the facts as numbers without boxes */
   function header(v, ev) {
     const lcq = v.events.find((e) => e.key === "lcq");
-    const stage = { pending: L("Noch nicht ausgelost", "Not drawn yet"), groups: L("Gruppenphase", "Group stage"), playoffs: L("Playoffs", "Playoffs"), done: L("Beendet", "Finished"), skipped: L("Diese Saison nicht", "Not this season") }[ev.stage];
     const champ = ev.championId != null ? clubOf(ev.championId) : null;
     return h(
       "div",
@@ -287,8 +295,6 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "ewc-top-l" },
-        h("div", { class: "ewc-kicker" }, t(L("Saison {s} · 3v3 · 16 Clubs", "Season {s} · 3v3 · 16 clubs"), { s: v.season })),
-        h("div", { class: "ewc-when" }, dateRange(ev), h("span", { class: "rlc-chip" }, t(stage))),
         h("div", { class: "ewc-mine" }, h("span", { class: "ewc-dim" }, t(L("Dein Club:", "Your club:"))), myLine(v)),
         champ ? h("div", { class: "ewc-champ" }, crest(champ), h("b", null, champ.name), h("span", { class: "ewc-dim" }, t(L("gewinnt {s}", "win {s}"), { s: ev.finalScore }))) : null
       ),
@@ -317,10 +323,15 @@ module.exports = function activate(ctx) {
     return "field";
   }
 
-  function renderPage(el) {
+  /** the core page head (DESIGN.md §5); an old core without api.head draws nothing there */
+  const setHead = (api, def) => {
+    if (api && typeof api.head === "function") api.head(def);
+  };
+
+  function renderPage(el, api) {
     const v = view();
     if (!v) {
-      el.append(h("div", { class: "rlc-empty ewc-empty" }, t(L("Diese Saison gibt es keine Esports World Cup.", "There is no Esports World Cup this season."))));
+      el.append(h("div", { class: "rlc-empty inline ewc-empty" }, t(L("Diese Saison gibt es keine Esports World Cup.", "There is no Esports World Cup this season."))));
       return;
     }
     const ewc = v.events.find((e) => e.key === "ewc");
@@ -336,31 +347,34 @@ module.exports = function activate(ctx) {
       ["prizes", L("Preisgeld", "Prize money")],
     ].filter(Boolean);
     if (!subs.some((x) => x[0] === sub)) sub = subs[0][0];
+    // the views: the core's switch (.rlc-pills), in the middle of the page head
     const pills = h(
       "div",
-      { class: "ewc-pills" },
+      { class: "rlc-pills ewc-pills", role: "tablist" },
       subs.map(([id, label]) =>
-        h("button", { class: ["rlc-btn", "small", sub === id && "active"], "data-focus-key": "ewc/sub-" + id, onclick: () => ((sub = id), ui.refresh()) }, t(label))
+        h("button", { class: ["rlc-pill", sub === id && "active"], role: "tab", "aria-selected": String(sub === id), "data-focus-key": "ewc/sub-" + id, onclick: () => ((sub = id), ui.refresh()) }, t(label))
       )
     );
-    el.append(h("div", { class: "ewc-page" }, header(v, ewc), pills, body(v, sub)));
+    const inHead = !!(api && typeof api.head === "function");
+    setHead(api, { sub: headSub(v, ewc), center: pills });
+    el.append(h("div", { class: "ewc-page" }, header(v, ewc), inHead ? null : pills, body(v, sub)));
   }
 
   function body(v, which) {
     const ewc = v.events.find((e) => e.key === "ewc");
     const lcq = v.events.find((e) => e.key === "lcq");
     if (which === "groups") {
-      if (!ewc.groups.length) return h("div", { class: "rlc-empty ewc-empty" }, notDrawn(v, ewc));
+      if (!ewc.groups.length) return h("div", { class: "rlc-empty inline ewc-empty" }, notDrawn(v, ewc));
       return h("div", { class: "ewc-groups" }, ewc.groups.map((g) => groupCard(ewc, g)));
     }
     if (which === "playoffs") {
-      if (ewc.stage === "pending") return h("div", { class: "rlc-empty ewc-empty" }, notDrawn(v, ewc));
+      if (ewc.stage === "pending") return h("div", { class: "rlc-empty inline ewc-empty" }, notDrawn(v, ewc));
       if (ewc.stage === "groups")
         return h("div", null, h("div", { class: "ewc-note" }, t(L("Die Playoffs: die Gruppensieger gegen die Vierten der anderen Gruppe, die Zweiten gegen die Dritten.", "The playoffs: group winners against the other group's 4th, 2nd against 3rd."))), bracket(ewc));
       return bracket(ewc);
     }
     if (which === "lcq") {
-      if (!lcq || lcq.stage === "pending") return h("div", { class: "rlc-empty ewc-empty" }, notDrawn(v, lcq || ewc));
+      if (!lcq || lcq.stage === "pending") return h("div", { class: "rlc-empty inline ewc-empty" }, notDrawn(v, lcq || ewc));
       return h(
         "div",
         null,
@@ -369,7 +383,7 @@ module.exports = function activate(ctx) {
       );
     }
     if (which === "field") {
-      if (!v.invites) return h("div", { class: "rlc-empty ewc-empty" }, notDrawn(v, ewc));
+      if (!v.invites) return h("div", { class: "rlc-empty inline ewc-empty" }, notDrawn(v, ewc));
       const qual = (id) => (ewc.qual && ewc.qual[id]) || (v.invites.find((x) => x.teamId === id) || {}).why || null;
       return h(
         "div",
@@ -421,7 +435,7 @@ module.exports = function activate(ctx) {
     return ev.slots.find((s) => s.winner == null && s.a != null && s.b != null && (s.a === me || s.b === me)) || null;
   }
 
-  function renderHome(el) {
+  function renderHome(el, api) {
     const v = view();
     const ev = liveEvent();
     if (!v || !ev) return;
@@ -434,6 +448,15 @@ module.exports = function activate(ctx) {
       ev.stage === "groups"
         ? h("div", { class: "ewc-groups" + (myGroup ? " one" : "") }, (myGroup ? [myGroup] : ev.groups).map((g) => groupCard(ev, g, true)))
         : bracket(ev);
+    // the head: the event (LCQ or EWC) as the title, the day and dates under it, the whole EWC as its one button
+    const open = h(
+      "button",
+      { class: ["rlc-btn", "secondary", "big"], "data-focus-key": "ewc/home-open", onclick: () => ((sub = null), ui.select("ewc.view")) },
+      icon("trophy", 18),
+      t(L("Ganze EWC ansehen", "See the whole EWC"))
+    );
+    const inHead = !!(api && typeof api.head === "function");
+    setHead(api, { title: ev.name, sub: `${t(L("Tag {d} von {n}", "Day {d} of {n}"), { d: Math.min(day, days), n: days })} · ${dateRange(ev)}`, action: open });
     el.append(
       h(
         "div",
@@ -444,8 +467,7 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "ewc-top-l" },
-            h("div", { class: "ewc-kicker" }, ev.name),
-            h("div", { class: "ewc-when" }, t(L("Tag {d} von {n}", "Day {d} of {n}"), { d: Math.min(day, days), n: days }), h("span", { class: "ewc-dim" }, dateRange(ev))),
+            inHead ? null : h("div", { class: "ewc-kicker" }, ev.name),
             h("div", { class: "ewc-mine" }, h("span", { class: "ewc-dim" }, t(L("Dein Club:", "Your club:"))), myLine(v))
           ),
           h(
@@ -453,7 +475,7 @@ module.exports = function activate(ctx) {
             { class: "ewc-next" },
             h("div", { class: "ewc-col-h" }, next ? t(L("Dein nächstes Spiel", "Your next match")) : t(L("Kein Spiel offen", "No match open"))),
             next ? matchCard(ev, next, { label: next.stage === "group" ? t(L("Gruppe", "Group")) : t(STAGE[next.stage] || L("", "")) }) : null,
-            h("button", { class: "rlc-btn small", "data-focus-key": "ewc/home-open", onclick: () => ((sub = null), ui.select("ewc.view")) }, t(L("Ganze EWC ansehen", "See the whole EWC")))
+            inHead ? null : open
           )
         ),
         stageView
@@ -471,7 +493,7 @@ module.exports = function activate(ctx) {
     pageTitle: "Esports World Cup",
     order: 40,
     visible: () => !!view(),
-    render: (el) => renderPage(el),
+    render: (el, api) => renderPage(el, api),
   });
   ui.addTab({
     id: "ewc.home",
@@ -480,7 +502,7 @@ module.exports = function activate(ctx) {
     pageTitle: "Esports World Cup",
     order: 5,
     visible: () => ctx.settings.get("homeTab") !== false && !!liveEvent(),
-    render: (el) => renderHome(el),
+    render: (el, api) => renderHome(el, api),
   });
 
   // redraw an open EWC page when the career moved on (a day, a result)
@@ -560,19 +582,19 @@ const CSS = `
 .ewc-page { display: flex; flex-direction: column; gap: 20px; }
 .ewc-dim { color: var(--rlc-text-dim); font-size: 13px; }
 .ewc-note { margin: 0 0 14px; color: var(--rlc-text-dim); font-size: 13.5px; }
-.ewc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; flex-wrap: wrap; }
+.ewc-top { display: flex; align-items: center; justify-content: space-between; gap: 28px; flex-wrap: wrap; }
 .ewc-top-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ewc-kicker { color: var(--rlc-gold); font-size: 12.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .ewc-when { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 700; }
 .ewc-mine, .ewc-champ { display: flex; align-items: center; gap: 10px; }
 .ewc-champ b { font-size: 15px; }
-.ewc-facts { display: flex; gap: 10px; flex-wrap: wrap; }
-.ewc-fact { min-width: 150px; padding: 12px 16px; border-radius: var(--rlc-radius-sm); background: rgba(255,255,255,.035); border: 1px solid var(--rlc-line); }
-.ewc-fact span { display: block; color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-.ewc-fact b { display: block; margin-top: 4px; font-size: 15px; }
-.ewc-pills { display: flex; gap: 8px; flex-wrap: wrap; }
-.ewc-pills .rlc-btn { border-radius: 999px; padding: 8px 18px; }
-.ewc-pills .rlc-btn.active { background: linear-gradient(180deg, #f0c773, #dca947); border-color: transparent; color: var(--rlc-gold-ink); font-weight: 700; }
+/* the facts: numbers big, labels small, no boxes (like kit.stats), a thin line between them */
+.ewc-facts { display: flex; flex-wrap: wrap; }
+.ewc-fact { display: flex; flex-direction: column-reverse; gap: 3px; padding: 2px 26px; border-left: 1px solid var(--rlc-line-2); }
+.ewc-fact:first-child { border-left: 0; padding-left: 0; }
+.ewc-fact span { color: var(--rlc-text-dim); font-size: 13px; }
+.ewc-fact b { font: 750 22px/1.15 var(--rlc-font-num); font-variant-numeric: tabular-nums; }
+.ewc-pills { margin: 0; }
 
 .ewc-crest { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; }
 .ewc-crest img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -592,7 +614,7 @@ const CSS = `
 
 .ewc-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 22px; }
 .ewc-groups.one { grid-template-columns: minmax(0, 760px); }
-.ewc-group { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; border-radius: var(--rlc-radius); background: rgba(255,255,255,.025); border: 1px solid var(--rlc-line); min-width: 0; }
+.ewc-group { display: flex; flex-direction: column; gap: 14px; padding: 20px 26px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); min-width: 0; }
 .ewc-g-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .ewc-g-head b { font-size: 17px; }
 .ewc-g-rounds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }

@@ -4,11 +4,13 @@
  * Creator hub (window): Career › Socials, the Social Hub. It takes the place of the game's own Socials tab
  * (`replaces: "hub.socials"`): the game's Y window still opens from here (its card, "Create post").
  *
- *   left   the channel switch Y · YouTube · Twitch (L1/R1), the main action of the channel, its cards
- *   right  the profile card (your three channels) and "All channels" (players, clubs, creators by reach)
+ *   head   the channel switch Y · YouTube · Twitch in the middle (L1/R1), the channel's one-line state under the
+ *          title, its main action (Create post, Upload video, Start stream) as the one button on the right
+ *   left   the chosen channel: Y's feed, your videos, your streams, and the platform's biggest channels
+ *   right  you (your three channels as rows, the social media manager as one row) and "All channels"
  *
- * Every block is a card that opens big (a sub-page, or the game's Y). The numbers come from the main part
- * (action "view"); nothing here writes the save.
+ * Every number is shown once (DESIGN.md). Sub-pages put their name and Back into the head (kit.subpages). The
+ * numbers come from the main part (action "view"); nothing here writes the save.
  */
 module.exports = function activate(ctx) {
   const { h } = ctx.dom;
@@ -95,10 +97,10 @@ module.exports = function activate(ctx) {
     yNews = 0;
     if (typeof ctx.ui.update === "function") ctx.ui.update();
   });
-  /** the marker on a platform switch: a red count */
+  /** the marker on a platform switch: the kit's small count (like every switch's badge) */
   const newsDot = (id) => {
     const n = newsCount(id);
-    return n ? h("span", { class: "shb-news", title: t("{n} neu", "{n} new", { n }) }, n > 9 ? "9+" : String(n)) : null;
+    return n ? h("span", { class: "badge", title: t("{n} neu", "{n} new", { n }) }, n > 9 ? "9+" : String(n)) : null;
   };
 
   // ------------------------------------------------------------------ helpers
@@ -184,12 +186,22 @@ module.exports = function activate(ctx) {
 
   async function load(params) {
     try {
-      const v = await ctx.invoke("view", params || { limit: 5 });
+      // ten per ranking: "All channels" scrolls inside its card
+      const v = await ctx.invoke("view", params || { limit: 10 });
       return v && v.ok ? v : null;
     } catch (e) {
       ctx.log.warn("social hub view failed:", e);
       return null;
     }
+  }
+
+  // ------------------------------------------------------------------ the page head (api.head)
+
+  /** the page's api (render's second argument): the head takes the switch, the state line and the one button */
+  let pageApi = null;
+  /** fill the page head: { sub (a text), center (the switch), action (one secondary button) }; only keys given change */
+  function head(api, def) {
+    if (api && typeof api.head === "function") api.head(def);
   }
 
   // ------------------------------------------------------------------ the home view
@@ -217,120 +229,118 @@ module.exports = function activate(ctx) {
 
   /** the main action of the channel: post on Y, a video on YouTube, a stream on Twitch */
   function mainAction() {
-    if (platform === "y") return { label: L("Beitrag erstellen", "Create post"), run: () => openY(true), ready: true };
-    if (platform === "youtube") return { label: L("Video hochladen", "Upload video"), run: () => nav.open("upload", {}), ready: true };
-    if (cache && cache.twitch && cache.twitch.live) return { label: L("Zum Stream", "To the stream"), run: () => nav.open("stream", {}), ready: true };
-    return { label: L("Stream starten", "Start stream"), run: () => nav.open("golive", {}), ready: true };
+    if (platform === "y") return { label: L("Beitrag erstellen", "Create post"), icon: "chat", run: () => openY(true) };
+    if (platform === "youtube") return { label: L("Video hochladen", "Upload video"), icon: "play", run: () => nav.open("upload", {}) };
+    if (cache && cache.twitch && cache.twitch.live) return { label: L("Zum Stream", "To the stream"), icon: "pulse", run: () => nav.open("stream", {}) };
+    return { label: L("Stream starten", "Start stream"), icon: "pulse", run: () => nav.open("golive", {}) };
   }
 
-  function home(el) {
-    const v = cache;
-    if (!v) {
-      el.append(kit.card({ body: h("div", { class: "shb-note" }, t("Lädt …", "Loading …")) }));
-      return;
+  /** "Earned $5K" with "(+$300 this month)" while a payout is open */
+  const earnedText = (earned, unpaid) => t("{n} verdient", "{n} earned", { n: dollars(earned) }) + (unpaid ? ` (+${dollars(unpaid)} ${t("diesen Monat", "this month")})` : "");
+
+  /** the chosen channel's one line under the title (the followers stand once, in your card on the right) */
+  function stateLine(v) {
+    if (platform === "y") return t("{n} Beiträge auf Y. Für dich, Mitteilungen und Profil öffnest du in Y.", "{n} posts on Y. For you, notifications and your profile open in Y.", { n: compact(v.y.posts) });
+    if (platform === "youtube") {
+      const yt = v.youtube;
+      return [t("{n} Videos", "{n} videos", { n: compact(yt.videos) }), t("{n} Aufrufe", "{n} views", { n: compact(yt.views) }), earnedText(yt.earned, yt.unpaid)].join(" · ");
     }
-    const act = mainAction();
-    const switcher = h(
+    const tw = v.twitch;
+    if (tw.live) return t("Live: {t} · {n} Zuschauer", "Live: {t} · {n} viewers", { t: tw.live.title, n: compact(tw.live.viewers) });
+    return [t("{n} Streams", "{n} streams", { n: compact(tw.streams) }), t("{n} Abos", "{n} subs", { n: compact(tw.subs) }), earnedText(tw.earned, tw.unpaid)].join(" · ");
+  }
+
+  /** the channel switch for the head: the Ranked switch, with the brands' small marks and a count of what is new */
+  function switcher() {
+    return h(
       "div",
-      { class: "shb-switch", role: "tablist" },
+      { class: "rlc-pills shb-switch", role: "tablist" },
       PLATFORMS.map((p) =>
         h(
           "button",
           {
-            class: ["shb-switch-btn", `shb-${p.id}`, p.id === platform && "active"],
+            class: ["rlc-pill", p.id === platform && "active"],
             role: "tab",
             "aria-selected": String(p.id === platform),
             "data-focus-key": `${TAB}/switch/${p.id}`,
             onclick: () => choosePlatform(p.id),
           },
           mark(p.id),
-          p.name,
+          h("span", null, p.name),
           newsDot(p.id)
         )
       )
     );
-    const top = h(
-      "div",
-      { class: "shb-top" },
-      switcher,
-      kit.button(act.label, { kind: "gold", icon: platform === "y" ? "chat" : platform === "youtube" ? "play" : "pulse", key: `${TAB}/main`, onClick: act.run, className: act.ready ? "" : "shb-soon" })
-    );
+  }
+
+  function home(el) {
+    const v = cache;
+    const act = mainAction();
+    const action = kit.button(act.label, { kind: "secondary", className: "big", icon: act.icon, key: `${TAB}/main`, onClick: act.run });
+    if (!v) {
+      head(pageApi, { center: switcher(), action });
+      el.append(kit.empty({ text: t("Lädt …", "Loading …"), size: "inline" }));
+      return;
+    }
+    head(pageApi, { sub: stateLine(v), center: switcher(), action });
     el.append(
       h(
         "div",
         { class: ["shb-root", `shb-on-${platform}`] },
-        h("div", { class: "shb-main" }, top, platform === "y" ? yCards(v) : platform === "youtube" ? youtubeCards(v) : twitchCards(v)),
-        h("div", { class: "shb-side" }, profileCard(v), prCard(v), rankingCard(v))
+        h("div", { class: "shb-col shb-main" }, platform === "y" ? yCards(v) : platform === "youtube" ? youtubeCards(v) : twitchCards(v)),
+        h("div", { class: "shb-col shb-side" }, profileCard(v), rankingCard(v))
       )
     );
   }
 
+  /** a card's head: the brand's mark, the title, one quiet thing on the right */
+  function cardHead(id, title, right) {
+    return h("div", { class: "shb-card-h" }, id ? mark(id) : null, h("h3", null, ctx.t(title)), right || null);
+  }
+  const inline = (de, en) => kit.empty({ text: t(de, en), size: "inline" });
+
   // ---- Y
 
-  function yCards(v) {
-    const posts = v.y.feed.slice(0, 6);
-    const channel = channelCard({
-      id: "y",
-      title: L("Dein Y", "Your Y"),
-      stats: [
-        { label: L("Follower", "Followers"), value: compact(v.y.followers) },
-        { label: L("Beiträge", "Posts"), value: compact(v.y.posts) },
-      ],
-      hint: L("Öffnen: Für dich, Mitteilungen, Profil", "Open: For you, notifications, profile"),
-      onClick: () => openY(false),
-    });
-    const feed = posts.length
-      ? h(
-          "div",
-          { class: "shb-feed" },
-          posts.map((p) =>
-            h(
-              "button",
-              { class: ["shb-post", p.mine && "mine"], "data-focus-key": `${TAB}/post/${p.id}`, onclick: () => openY(false) },
-              h(
-                "div",
-                { class: "shb-post-head" },
-                face(p.kind === "club" ? { kind: "club", name: p.name, logo: p.logo } : { kind: p.authorId != null && p.authorId >= 0 ? "player" : "fan", id: p.authorId, name: p.name, handle: p.handle }, "sm"),
-                h("b", null, p.name),
-                check(p.verified),
-                h("span", { class: "shb-dim" }, `@${p.handle}`),
-                h("span", { class: "shb-dim shb-right" }, ago(p.date))
-              ),
-              h("div", { class: "shb-post-text" }, p.text),
-              h(
-                "div",
-                { class: "shb-post-foot" },
-                h("span", null, "💬 ", compact(p.replies)),
-                h("span", null, "⟲ ", compact(p.reposts)),
-                h("span", null, "♥ ", compact(p.likes)),
-                h("span", null, "👁 ", compact(p.views))
-              )
-            )
-          )
-        )
-      : kit.card({ body: h("div", { class: "shb-note" }, t("Noch keine Beiträge.", "No posts yet.")) });
-    return [channel, kit.title(L("Neu auf Y", "New on Y")), feed];
+  function postTile(p) {
+    return h(
+      "button",
+      { class: ["shb-post", p.mine && "mine"], "data-focus-key": `${TAB}/post/${p.id}`, onclick: () => openY(false) },
+      h(
+        "div",
+        { class: "shb-post-head" },
+        face(p.kind === "club" ? { kind: "club", name: p.name, logo: p.logo } : { kind: p.authorId != null && p.authorId >= 0 ? "player" : "fan", id: p.authorId, name: p.name, handle: p.handle }, "sm"),
+        h("b", null, p.name),
+        check(p.verified),
+        h("span", { class: "shb-dim shb-handle" }, `@${p.handle}`),
+        h("span", { class: "shb-faint shb-right" }, ago(p.date))
+      ),
+      h("div", { class: "shb-post-text" }, p.text),
+      h(
+        "div",
+        { class: "shb-post-foot num" },
+        h("span", null, ctx.icon ? ctx.icon("chat", 14) : null, compact(p.replies)),
+        h("span", null, "⟲ ", compact(p.reposts)),
+        h("span", null, "♥ ", compact(p.likes)),
+        h("span", null, t("{n} Aufrufe", "{n} views", { n: compact(p.views) }))
+      )
+    );
   }
 
-  // ---- YouTube and Twitch (their own content comes with the next steps)
+  function yCards(v) {
+    const posts = v.y.feed.slice(0, 8);
+    return kit.card({
+      className: "shb-fill",
+      body: [
+        cardHead("y", L("Neu auf Y", "New on Y"), kit.button(L("Y öffnen", "Open Y"), { small: true, key: `${TAB}/channel/y`, onClick: () => openY(false) })),
+        posts.length ? h("div", { class: "shb-feed shb-scroll" }, posts.map(postTile)) : inline("Noch keine Beiträge.", "No posts yet."),
+      ],
+    });
+  }
+
+  // ---- YouTube
 
   function youtubeCards(v) {
-    return [
-      channelCard({
-        id: "youtube",
-        title: L("Dein Kanal", "Your channel"),
-        stats: [
-          { label: L("Abonnenten", "Subscribers"), value: compact(v.youtube.subs) },
-          { label: L("Aufrufe", "Views"), value: compact(v.youtube.views) },
-          { label: L("Videos", "Videos"), value: compact(v.youtube.videos) },
-          { label: L("Verdient", "Earned"), value: dollars(v.youtube.earned), sub: v.youtube.unpaid ? t("+{n} diesen Monat", "+{n} this month", { n: dollars(v.youtube.unpaid) }) : null },
-        ],
-        hint: L("Videos: deine letzten Spiele, Titel, Tutorials", "Videos: your latest games, titles, tutorials"),
-        onClick: () => nav.open("channel", { id: "youtube" }),
-      }),
-      videosCard(v, 6),
-      topCard(v, "youtube", L("Grösste Kanäle", "Biggest channels")),
-    ];
+    return [videosCard(v, 4), topCard(v, "youtube", L("Grösste Kanäle", "Biggest channels"))];
   }
 
   // ---- videos: thumbnails (a rectangle, your face in the middle, the title on it)
@@ -358,52 +368,31 @@ module.exports = function activate(ctx) {
       h("span", { class: "shb-dim" }, t("{n} Aufrufe", "{n} views", { n: compact(video.views) }), " · ", ago(video.date))
     );
   }
-  function videosCard(v, limit) {
-    const list = (v.youtube.list || []).slice(0, limit || 24);
-    if (!list.length) {
-      return kit.card({
-        className: "shb-empty",
-        body: [
-          h("b", null, t("Noch keine Videos", "No videos yet")),
-          h("span", { class: "shb-dim" }, t("Lade dein erstes Video hoch: deine letzten Games, ein Tutorial oder dein eigenes.", "Upload your first video: your latest games, a tutorial or your own.")),
-          kit.button(L("Video hochladen", "Upload video"), { kind: "gold", icon: "play", key: `${TAB}/upload-first`, onClick: () => nav.open("upload", {}) }),
-        ],
-      });
-    }
+  /** your videos: on the home view one row (limit) with "Show all", on the channel page all of them (own) */
+  function videosCard(v, limit, own) {
+    const all = v.youtube.list || [];
+    const list = limit ? all.slice(0, limit) : all;
+    const right = own
+      ? kit.button(L("Video hochladen", "Upload video"), { small: true, icon: "play", key: `${TAB}/upload-first`, onClick: () => nav.open("upload", {}) })
+      : limit && all.length > limit
+        ? kit.button(L("Alle anzeigen", "Show all"), { small: true, key: `${TAB}/videos/all`, onClick: () => nav.open("channel", { id: "youtube" }) })
+        : null;
     return kit.card({
-      className: "shb-videos",
+      className: own ? "shb-videos shb-fill" : "shb-videos",
       body: [
-        h(
-          "div",
-          { class: "shb-ranking-head" },
-          h("h3", null, t("Deine Videos", "Your videos")),
-          limit && (v.youtube.list || []).length > limit ? kit.button(L("Alle anzeigen", "Show all"), { small: true, key: `${TAB}/videos/all`, onClick: () => nav.open("channel", { id: "youtube" }) }) : null
-        ),
-        h("div", { class: "shb-vids" }, list.map((x) => videoTile(v, x))),
+        cardHead("youtube", L("Deine Videos", "Your videos"), right),
+        list.length
+          ? h("div", { class: ["shb-vids", own && "shb-scroll"] }, list.map((x) => videoTile(v, x)))
+          : inline("Noch keine Videos. Lade dein erstes hoch: deine letzten Games, ein Tutorial oder dein eigenes.", "No videos yet. Upload your first one: your latest games, a tutorial or your own."),
       ],
     });
   }
-  function twitchCards(v) {
-    const tw = v.twitch;
-    return [
-      channelCard({
-        id: "twitch",
-        title: L("Dein Kanal", "Your channel"),
-        stats: [
-          { label: L("Follower", "Followers"), value: compact(tw.followers) },
-          { label: L("Abos", "Subs"), value: compact(tw.subs) },
-          { label: L("Streams", "Streams"), value: compact(tw.streams) },
-          { label: L("Verdient", "Earned"), value: dollars(tw.earned), sub: tw.unpaid ? t("+{n} diesen Monat", "+{n} this month", { n: dollars(tw.unpaid) }) : null },
-        ],
-        hint: L("Live gehen: Chat und Zuschauer während deiner Spiele", "Go live: chat and viewers during your games"),
-        onClick: () => nav.open("channel", { id: "twitch" }),
-      }),
-      tw.live ? liveCard(v) : streamsCard(v, 4),
-      topCard(v, "twitch", L("Grösste Streamer", "Biggest streamers")),
-    ];
-  }
 
   // ---- Twitch: the stream picture, the live card, past streams
+
+  function twitchCards(v) {
+    return [v.twitch.live ? liveCard(v) : streamsCard(v, 4), topCard(v, "twitch", L("Grösste Streamer", "Biggest streamers"))];
+  }
 
   function stage(v, live, big) {
     return h(
@@ -411,10 +400,8 @@ module.exports = function activate(ctx) {
       { class: ["shb-stage", big && "big"] },
       h("div", { class: "shb-stage-arena" }),
       meFace(v, "xl"),
-      live
-        ? h("span", { class: "shb-live-badge" }, h("i", null), "LIVE")
-        : h("span", { class: "shb-live-badge off" }, t("OFFLINE", "OFFLINE")),
-      live ? h("span", { class: "shb-stage-viewers", "data-live": "viewers" }, "👁 ", compact(live.viewers)) : null,
+      live ? h("span", { class: "shb-live-badge" }, h("i", null), "LIVE") : h("span", { class: "shb-live-badge off" }, t("OFFLINE", "OFFLINE")),
+      live ? h("span", { class: "shb-stage-viewers", "data-live": "viewers" }, t("{n} Zuschauer", "{n} viewers", { n: compact(live.viewers) })) : null,
       live && live.games ? h("span", { class: "shb-stage-score" }, t("{n} Spiele · {w} Siege", "{n} games · {w} wins", { n: live.games, w: live.wins })) : null
     );
   }
@@ -424,7 +411,15 @@ module.exports = function activate(ctx) {
       className: "shb-livecard",
       key: `${TAB}/livecard`,
       onClick: () => nav.open("stream", {}),
-      body: [stage(v, live), h("div", { class: "shb-livecard-text" }, h("b", null, live.title), h("span", { class: "shb-dim" }, t("{n} Zuschauer · +{f} Follower · +{s} Abos", "{n} viewers · +{f} followers · +{s} subs", { n: compact(live.viewers), f: live.follows, s: live.subs })))],
+      body: [
+        stage(v, live),
+        h(
+          "div",
+          { class: "shb-livecard-text" },
+          h("b", null, live.title),
+          h("span", { class: "shb-dim" }, t("{n} Zuschauer · +{f} Follower · +{s} Abos", "{n} viewers · +{f} followers · +{s} subs", { n: compact(live.viewers), f: live.follows, s: live.subs }))
+        ),
+      ],
     });
   }
   function streamRow(x) {
@@ -436,78 +431,81 @@ module.exports = function activate(ctx) {
       h("b", { class: "num" }, "+" + compact(x.follows))
     );
   }
-  function streamsCard(v, limit) {
-    const list = (v.twitch.last || []).slice(0, limit || 10);
-    if (!list.length) {
-      return kit.card({
-        className: "shb-empty",
-        body: [
-          h("b", null, t("Noch keine Streams", "No streams yet")),
-          h("span", { class: "shb-dim" }, t("Geh live, bevor du spielst: der Chat schaut deine Spiele mit und reagiert auf jedes Tor.", "Go live before you play: the chat watches your games and reacts to every goal.")),
-          kit.button(L("Stream starten", "Start stream"), { kind: "gold", icon: "pulse", key: `${TAB}/golive-first`, onClick: () => nav.open("golive", {}) }),
-        ],
-      });
-    }
-    return kit.card({ className: "shb-list", title: L("Letzte Streams", "Last streams"), body: list.map(streamRow) });
-  }
-
-  function channelCard(def) {
+  /** your last streams: a few on the home view (limit), more on the channel page (own) */
+  function streamsCard(v, limit, own) {
+    const all = v.twitch.last || [];
+    const list = all.slice(0, limit || 10);
+    const live = !!v.twitch.live;
+    const right = own
+      ? kit.button(live ? L("Zum Stream", "To the stream") : L("Stream starten", "Start stream"), { small: true, icon: "pulse", key: `${TAB}/golive-first`, onClick: () => nav.open(live ? "stream" : "golive", {}) })
+      : all.length > list.length
+        ? kit.button(L("Alle anzeigen", "Show all"), { small: true, key: `${TAB}/streams/all`, onClick: () => nav.open("channel", { id: "twitch" }) })
+        : null;
     return kit.card({
-      className: `shb-channel shb-${def.id}`,
-      key: `${TAB}/channel/${def.id}`,
-      onClick: def.onClick,
+      className: own ? "shb-fill" : "",
       body: [
-        h("div", { class: "shb-channel-head" }, mark(def.id), h("h3", null, ctx.t(def.title)), h("span", { class: "shb-dim shb-right" }, ctx.t(def.hint))),
-        kit.stats(def.stats),
+        cardHead("twitch", L("Letzte Streams", "Last streams"), right),
+        list.length
+          ? h("div", { class: "shb-scroll" }, list.map(streamRow))
+          : inline("Noch keine Streams. Geh live, bevor du spielst: der Chat schaut deine Spiele mit und reagiert auf jedes Tor.", "No streams yet. Go live before you play: the chat watches your games and reacts to every goal."),
       ],
     });
   }
 
+  /** the biggest channels of one platform */
   function topCard(v, id, title) {
     const rows = (v.top && v.top[id]) || [];
     return kit.card({
-      title,
-      className: "shb-list",
-      body: rows.length
-        ? rows.map((r) => rankRow(r, id))
-        : h("div", { class: "shb-note" }, t("Noch niemand auf dieser Plattform.", "Nobody on this platform yet.")),
+      className: "shb-fill",
+      body: [cardHead(id, title), rows.length ? h("div", { class: "shb-scroll" }, rows.map((r) => rankLine(r, id))) : inline("Noch niemand auf dieser Plattform.", "Nobody on this platform yet.")],
     });
   }
 
-  // ---- the profile card
+  // ---- you: your face, your three channels as rows, the social media manager as one row
 
   function profileCard(v) {
     const me = v.me;
     const onY = platform === "y";
     return kit.card({
       className: "shb-profile",
-      key: `${TAB}/profile`,
-      onClick: () => (onY ? openY(false) : nav.open("channel", { id: platform })),
       body: [
-        h("div", { class: ["shb-banner", `shb-${platform}`] }),
         h(
-          "div",
-          { class: "shb-profile-id" },
-          face(me.kind === "club" ? { kind: "club", name: me.name, logo: me.logo } : { kind: "player", id: me.id, name: me.name, handle: me.handle }, "lg"),
-          h("div", { class: "shb-profile-name" }, h("b", null, me.name, check(me.verified)), h("span", { class: "shb-dim" }, `@${me.handle}`), me.club && me.kind === "player" ? h("span", { class: "shb-dim" }, me.club) : null)
+          "button",
+          { class: "shb-profile-id", "data-focus-key": `${TAB}/profile`, onclick: () => (onY ? openY(false) : nav.open("channel", { id: platform })) },
+          meFace(v, "lg"),
+          h(
+            "div",
+            { class: "shb-profile-name" },
+            h("b", null, me.name, check(me.verified)),
+            h("span", { class: "shb-dim" }, [`@${me.handle}`, me.club && me.kind === "player" ? me.club : null].filter(Boolean).join(" · "))
+          ),
+          ctx.icon ? h("span", { class: "shb-go" }, ctx.icon("chevron", 18)) : null
         ),
         h(
           "div",
           { class: "shb-reach" },
-          reachCell("y", me.reach.y, L("Follower", "Followers")),
-          reachCell("youtube", me.reach.youtube, L("Abonnenten", "Subscribers")),
-          reachCell("twitch", me.reach.twitch, L("Follower", "Followers"))
+          reachRow("y", me.reach.y, L("Follower", "Followers")),
+          reachRow("youtube", me.reach.youtube, L("Abonnenten", "Subscribers")),
+          reachRow("twitch", me.reach.twitch, L("Follower", "Followers"))
         ),
+        prRow(v),
       ],
     });
   }
-  function reachCell(id, n, label) {
-    return h("div", { class: ["shb-reach-cell", id === platform && "active"] }, h("span", { class: "shb-reach-top" }, mark(id), (PLATFORMS.find((p) => p.id === id) || {}).name), h("b", { class: "num" }, compact(n)), h("small", null, ctx.t(label)));
+  function reachRow(id, n, label) {
+    return h(
+      "div",
+      { class: ["shb-reach-row", id === platform && "on"] },
+      mark(id),
+      h("span", { class: "shb-reach-l" }, (PLATFORMS.find((p) => p.id === id) || {}).name, h("small", null, ctx.t(label))),
+      h("b", { class: "num" }, compact(n))
+    );
   }
 
   // ---- All channels
 
-  function rankRow(r, by) {
+  /** one ranked channel: place, face, name, its reach (by one platform, or all together) */
+  function rankLine(r, by) {
     const sub = r.kind === "player" ? r.team || t("Ohne Team", "Free agent") : r.kind === "creator" ? `@${r.handle || ""}` : t("Club", "Club");
     return h(
       "div",
@@ -515,107 +513,16 @@ module.exports = function activate(ctx) {
       h("span", { class: "shb-rank-n num" }, String(r.rank)),
       face(r, "sm"),
       h("div", { class: "shb-rank-name" }, h("b", null, r.name, check(r.verified)), h("span", { class: "shb-dim" }, sub)),
-      by && by !== "total" ? mark(by) : null,
       h("b", { class: "shb-rank-num num" }, compact(by && by !== "total" ? r.reach[by] : r.total))
     );
-  }
-
-  // ---- the social media manager: a small card beside, a page of his own
-
-  const TIER_NAMES = ["I", "II", "III"];
-  function prCard(v) {
-    const pr = v.pr;
-    if (!pr) return null;
-    const who = pr.who;
-    return kit.card({
-      className: "shb-pr",
-      key: `${TAB}/pr`,
-      onClick: () => nav.open("pr", {}),
-      body: [
-        h("div", { class: "shb-pr-head" }, h("h3", null, t("Social-Media-Manager", "Social media manager")), who ? h("span", { class: "shb-pr-tier" }, TIER_NAMES[who.tier - 1]) : null),
-        who
-          ? h("div", { class: "shb-pr-who" }, h("b", null, who.name), h("span", { class: "shb-dim" }, pr.log[0] ? t("Zuletzt: {x}", "Last: {x}", { x: pr.log[0].text }) : t("Postet für dich, sobald etwas passiert.", "Posts for you once something happens.")))
-          : h("span", { class: "shb-dim" }, v.career === "manager" ? t("Keiner im Staff. Er postet für den Club und lässt die Kanäle wachsen.", "None on the staff. He posts for the club and grows the channels.") : t("Keiner in deinem Staff. Er postet für dich und lässt deine Kanäle wachsen.", "None on your staff. He posts for you and grows your channels.")),
-      ],
-    });
-  }
-
-  function bigPr(body) {
-    const v = cache;
-    if (!v || !v.pr) return;
-    const pr = v.pr;
-    const who = pr.who;
-    const box = h("div", { class: "shb-big shb-prpage" });
-    body.append(box);
-    const tierText = (e) =>
-      [
-        t("Postet Ergebnisse, Titel, MVPs und Meilensteine", "Posts results, titles, MVPs and milestones"),
-        t("Kanäle wachsen {n} % schneller", "Channels grow {n} % faster", { n: Math.round(e.reach * 100) }),
-        e.announce ? t("kündigt Videos und Streams an (mehr Aufrufe und Zuschauer)", "announces videos and streams (more views and viewers)") : null,
-        e.calm ? t("beruhigt die Fans nach Niederlagen", "calms the fans after defeats") : null,
-      ].filter(Boolean);
-    // one system: he is hired, paid and let go in the staff (the club's or your own), only his posts are set here
-    const toStaff = () => (v.career === "manager" ? ctx.ui.select("staff.overview") : ctx.events.emit("player-staff:open", { role: "social" }));
-    const staffButton = (label, gold) =>
-      pr.staff
-        ? kit.button(label, { kind: gold ? "gold" : undefined, small: !gold, key: `${TAB}/to-staff`, onClick: toStaff })
-        : h("p", { class: "shb-dim" }, v.career === "manager" ? t("Dafür muss das Plugin Staff eingeschaltet sein.", "The Staff plugin needs to be on for that.") : t("Dafür muss das Plugin Staff (Spieler) eingeschaltet sein.", "The Staff (player) plugin needs to be on for that."));
-
-    if (who) {
-      box.append(
-        kit.card({
-          title: `${who.name} · ${t("Stufe", "Tier")} ${TIER_NAMES[who.tier - 1]}`,
-          body: [
-            h("ul", { class: "shb-pr-list" }, tierText({ reach: who.reach, announce: who.tier >= 2, calm: who.tier >= 3 }).map((x) => h("li", null, x))),
-            h("p", { class: "shb-dim" }, v.career === "manager" ? t("Ein Mitglied deines Staffs; Lohn und Stufe verwaltest du im Staff.", "A member of your staff; wage and tier are managed in the staff.") : t("Ein Mitglied deines Staffs: Lohn ({w} pro Woche), Gespräche und Entlassen unter Team → Staff.", "A member of your staff: wage ({w} a week), talks and letting go under Team → Staff.", { w: dollars(who.wage || 0) })),
-            staffButton(L("Im Staff ansehen", "View in the staff"), false),
-          ],
-        })
-      );
-    } else {
-      box.append(
-        kit.card({
-          title: L("Kein Social-Media-Manager", "No social media manager"),
-          body: [
-            h("p", { class: "shb-dim" }, v.career === "manager" ? t("Stell im Staff einen Social-Media-Manager an. Er postet für den Club auf Y und lässt YouTube und Twitch des Clubs wachsen.", "Hire a social media manager in the staff. He posts for the club on Y and grows the club's YouTube and Twitch.") : t("Stell unter Team → Staff einen Social-Media-Manager an, wie deinen Coach oder Physio. Er postet für dich auf Y und lässt deine Kanäle wachsen.", "Hire a social media manager under Team → Staff, like your coach or physio. He posts for you on Y and grows your channels.")),
-            (pr.tiers || []).length ? h("ul", { class: "shb-pr-list" }, pr.tiers.map((e, i) => h("li", null, `${t("Stufe", "Tier")} ${TIER_NAMES[i]}: ${tierText(e).slice(1).join(", ")}`))) : null,
-            staffButton(L("Zum Staff", "To the staff"), true),
-          ],
-        })
-      );
-    }
-
-    box.append(
-      kit.card({
-        title: L("Was er postet", "What he posts"),
-        body: pr.kinds.map((k) =>
-          h(
-            "div",
-            { class: ["shb-pr-kind", !k.works && "off"] },
-            kit.toggle({ value: k.on, key: `${TAB}/pr-kind/${k.id}`, label: k.name, onChange: (on) => void ctx.invoke("pr.prefs", { id: k.id, on }).then(() => load().then((f) => f && (cache = f))) }),
-            h("span", null, k.name),
-            !k.works ? h("span", { class: "shb-dim" }, t("ab Stufe {n}", "from tier {n}", { n: TIER_NAMES[k.tier - 1] })) : null
-          )
-        ),
-      })
-    );
-    if (pr.log.length) {
-      box.append(
-        kit.card({
-          className: "shb-list",
-          title: L("Seine letzten Posts", "His last posts"),
-          body: pr.log.map((x) => h("div", { class: "shb-stream-row" }, h("div", { class: "shb-rank-name" }, h("span", null, x.text), h("span", { class: "shb-dim" }, ago(x.date))))),
-        })
-      );
-    }
   }
 
   function rankingCard(v) {
     const set = v.ranking[rankKind] || { rows: [] };
     return kit.card({
-      className: "shb-list shb-ranking",
+      className: "shb-ranking shb-fill",
       body: [
-        h("div", { class: "shb-ranking-head" }, h("h3", null, t("Alle Kanäle", "All channels")), kit.button(L("Alle anzeigen", "Show all"), { small: true, key: `${TAB}/ranking/all`, onClick: () => nav.open("ranking", { kind: rankKind }) })),
+        cardHead(null, L("Alle Kanäle", "All channels"), kit.button(L("Alle anzeigen", "Show all"), { small: true, key: `${TAB}/ranking/all`, onClick: () => nav.open("ranking", { kind: rankKind }) })),
         kit.pills({
           items: RANKS,
           value: rankKind,
@@ -625,15 +532,120 @@ module.exports = function activate(ctx) {
             redraw();
           },
         }),
-        set.rows.length ? set.rows.slice(0, 5).map((r) => rankRow(r, "total")) : h("div", { class: "shb-note" }, t("Keine Einträge.", "No entries.")),
-        set.mine ? [h("div", { class: "shb-gap" }, "···"), rankRow(set.mine, "total")] : null,
+        h("div", { class: "shb-scroll" }, set.rows.length ? set.rows.map((r) => rankLine(r, "total")) : inline("Keine Einträge.", "No entries.")),
+        set.mine ? h("div", { class: "shb-mine" }, rankLine(set.mine, "total")) : null,
       ],
     });
   }
 
+  // ---- the social media manager: one row in your card; his posts on a page of their own
+
+  const TIER_NAMES = ["I", "II", "III"];
+  /** one system: he is hired, paid and let go in the staff (the club's or your own) */
+  const toStaff = (v) => (v.career === "manager" ? ctx.ui.select("staff.overview") : ctx.events.emit("player-staff:open", { role: "social" }));
+  const staffOff = (v) =>
+    v.career === "manager" ? t("Dafür muss das Plugin Staff eingeschaltet sein.", "The Staff plugin needs to be on for that.") : t("Dafür muss das Plugin Staff (Spieler) eingeschaltet sein.", "The Staff (player) plugin needs to be on for that.");
+
+  function prRow(v) {
+    const pr = v.pr;
+    if (!pr) return null;
+    const who = pr.who;
+    const title = L("Social-Media-Manager", "Social media manager");
+    if (who) {
+      const last = pr.log[0] ? pr.log[0].text : t("postet, sobald etwas passiert", "posts once something happens");
+      return kit.row({ title, text: `${who.name} · ${t("Stufe", "Tier")} ${TIER_NAMES[who.tier - 1]} · ${last}`, key: `${TAB}/pr`, className: "shb-pr-row", onClick: () => nav.open("pr", {}) });
+    }
+    const none = v.career === "manager" ? t("Keiner im Staff. Stell einen im Staff an.", "None on the staff. Hire one in the staff.") : t("Keiner in deinem Staff. Stell einen unter Team → Staff an.", "None on your staff. Hire one under Team → Staff.");
+    return pr.staff
+      ? kit.row({ title, text: none, key: `${TAB}/pr`, className: "shb-pr-row", onClick: () => toStaff(v) })
+      : kit.row({ title, text: `${none} ${staffOff(v)}`, className: "shb-pr-row" });
+  }
+
+  function bigPr(body) {
+    const v = cache;
+    if (!v || !v.pr) return;
+    const pr = v.pr;
+    const who = pr.who;
+    const tierText = (e) =>
+      [
+        t("Postet Ergebnisse, Titel, MVPs und Meilensteine", "Posts results, titles, MVPs and milestones"),
+        t("Kanäle wachsen {n} % schneller", "Channels grow {n} % faster", { n: Math.round(e.reach * 100) }),
+        e.announce ? t("kündigt Videos und Streams an (mehr Aufrufe und Zuschauer)", "announces videos and streams (more views and viewers)") : null,
+        e.calm ? t("beruhigt die Fans nach Niederlagen", "calms the fans after defeats") : null,
+      ].filter(Boolean);
+    const staffButton = (label, gold) =>
+      pr.staff ? kit.button(label, { kind: gold ? "gold" : undefined, small: !gold, key: `${TAB}/to-staff`, onClick: () => toStaff(v) }) : h("p", { class: "shb-dim" }, staffOff(v));
+
+    const left = h("div", { class: "shb-col" });
+    const right = h("div", { class: "shb-col" });
+    body.append(h("div", { class: "shb-root shb-prpage" }, left, right));
+    if (who) {
+      left.append(
+        kit.card({
+          title: `${who.name} · ${t("Stufe", "Tier")} ${TIER_NAMES[who.tier - 1]}`,
+          body: [
+            h("ul", { class: "shb-pr-list" }, tierText({ reach: who.reach, announce: who.tier >= 2, calm: who.tier >= 3 }).map((x) => h("li", null, x))),
+            h(
+              "p",
+              { class: "shb-dim" },
+              v.career === "manager"
+                ? t("Ein Mitglied deines Staffs; Lohn und Stufe verwaltest du im Staff.", "A member of your staff; wage and tier are managed in the staff.")
+                : t("Ein Mitglied deines Staffs: Lohn ({w} pro Woche), Gespräche und Entlassen unter Team → Staff.", "A member of your staff: wage ({w} a week), talks and letting go under Team → Staff.", { w: dollars(who.wage || 0) })
+            ),
+            staffButton(L("Im Staff ansehen", "View in the staff"), false),
+          ],
+        })
+      );
+    } else {
+      left.append(
+        kit.card({
+          title: L("Kein Social-Media-Manager", "No social media manager"),
+          body: [
+            h(
+              "p",
+              { class: "shb-dim" },
+              v.career === "manager"
+                ? t("Stell im Staff einen Social-Media-Manager an. Er postet für den Club auf Y und lässt YouTube und Twitch des Clubs wachsen.", "Hire a social media manager in the staff. He posts for the club on Y and grows the club's YouTube and Twitch.")
+                : t("Stell unter Team → Staff einen Social-Media-Manager an, wie deinen Coach oder Physio. Er postet für dich auf Y und lässt deine Kanäle wachsen.", "Hire a social media manager under Team → Staff, like your coach or physio. He posts for you on Y and grows your channels.")
+            ),
+            (pr.tiers || []).length ? h("ul", { class: "shb-pr-list" }, pr.tiers.map((e, i) => h("li", null, `${t("Stufe", "Tier")} ${TIER_NAMES[i]}: ${tierText(e).slice(1).join(", ")}`))) : null,
+            staffButton(L("Zum Staff", "To the staff"), true),
+          ],
+        })
+      );
+    }
+    if ((pr.kinds || []).length) {
+      left.append(
+        kit.card({
+          title: L("Was er postet", "What he posts"),
+          body: pr.kinds.map((k) =>
+            h(
+              "div",
+              { class: ["shb-pr-kind", !k.works && "off"] },
+              kit.toggle({ value: k.on, key: `${TAB}/pr-kind/${k.id}`, label: k.name, onChange: (on) => void ctx.invoke("pr.prefs", { id: k.id, on }).then(() => load().then((f) => f && (cache = f))) }),
+              h("span", null, k.name),
+              !k.works ? h("span", { class: "shb-faint" }, t("ab Stufe {n}", "from tier {n}", { n: TIER_NAMES[k.tier - 1] })) : null
+            )
+          ),
+        })
+      );
+    }
+    right.append(
+      kit.card({
+        className: "shb-fill",
+        body: [
+          cardHead(null, L("Seine letzten Posts", "His last posts")),
+          pr.log.length
+            ? h("div", { class: "shb-scroll" }, pr.log.map((x) => h("div", { class: "shb-stream-row" }, h("div", { class: "shb-rank-name" }, h("span", null, x.text), h("span", { class: "shb-dim" }, ago(x.date))))))
+            : inline("Noch keine Posts. Er postet, sobald etwas passiert.", "No posts yet. He posts once something happens."),
+        ],
+      })
+    );
+  }
+
   // ------------------------------------------------------------------ the big views (sub-pages)
 
-  async function bigRanking(body, params) {
+  async function bigRanking(body, params, api) {
     let kind = params.kind || "players";
     let by = "total";
     const box = h("div", { class: "shb-big" });
@@ -644,28 +656,27 @@ module.exports = function activate(ctx) {
       ctx.dom.keepFocus(box, () => {
         box.textContent = "";
         if (!v) {
-          box.append(kit.card({ body: h("div", { class: "shb-note" }, t("Gerade nicht verfügbar.", "Not available right now.")) }));
+          box.append(inline("Gerade nicht verfügbar.", "Not available right now."));
           return;
         }
         const set = v.ranking[kind] || { rows: [] };
+        // players / clubs / creators: the page's switch, in the head like Ranked's modes; the platform filter below
+        head(api, {
+          center: kit.pills({ items: RANKS, value: kind, key: `${TAB}/big/kind`, className: "shb-switch", onSelect: (id) => ((kind = id), draw()) }),
+          sub: t("{n} Kanäle", "{n} channels", { n: set.count }),
+        });
         box.append(
-          h(
-            "div",
-            { class: "shb-big-bar" },
-            kit.pills({ items: RANKS, value: kind, key: `${TAB}/big/kind`, onSelect: (id) => ((kind = id), draw()) }),
-            kit.pills({
-              items: [{ id: "total", title: L("Gesamt", "Total") }].concat(PLATFORMS.map((p) => ({ id: p.id, title: p.name }))),
-              value: by,
-              key: `${TAB}/big/by`,
-              onSelect: (id) => ((by = id), draw()),
-            })
-          ),
+          kit.pills({
+            items: [{ id: "total", title: L("Gesamt", "Total") }].concat(PLATFORMS.map((p) => ({ id: p.id, title: p.name }))),
+            value: by,
+            key: `${TAB}/big/by`,
+            onSelect: (id) => ((by = id), draw()),
+          }),
           kit.card({
-            className: "shb-list",
+            className: "shb-list shb-biglist",
             body: [
-              set.rows.map((r) => rankRow(r, by)),
-              set.mine ? [h("div", { class: "shb-gap" }, "···"), rankRow(set.mine, by)] : null,
-              h("div", { class: "shb-note" }, t("{n} Kanäle", "{n} channels", { n: set.count })),
+              h("div", { class: "shb-scroll" }, set.rows.length ? set.rows.map((r) => rankLine(r, by)) : inline("Keine Einträge.", "No entries.")),
+              set.mine ? h("div", { class: "shb-mine" }, rankLine(set.mine, by)) : null,
             ],
           })
         );
@@ -675,39 +686,38 @@ module.exports = function activate(ctx) {
     await draw();
   }
 
-  function bigChannel(body, params) {
+  function bigChannel(body, params, api) {
     const v = cache;
     const id = params.id === "twitch" ? "twitch" : "youtube";
     if (!v) return;
-    const stats =
+    head(api, { sub: [`@${v.me.handle}`, v.me.club && v.me.kind === "player" ? v.me.club : null].filter(Boolean).join(" · ") });
+    const rows =
       id === "youtube"
         ? [
-            { label: L("Abonnenten", "Subscribers"), value: compact(v.youtube.subs) },
-            { label: L("Aufrufe", "Views"), value: compact(v.youtube.views) },
-            { label: L("Videos", "Videos"), value: compact(v.youtube.videos) },
-            { label: L("Verdient", "Earned"), value: dollars(v.youtube.earned) },
+            [L("Abonnenten", "Subscribers"), compact(v.youtube.subs)],
+            [L("Aufrufe", "Views"), compact(v.youtube.views)],
+            [L("Videos", "Videos"), compact(v.youtube.videos)],
+            [L("Verdient", "Earned"), dollars(v.youtube.earned)],
+            v.youtube.unpaid ? [L("Diesen Monat", "This month"), "+" + dollars(v.youtube.unpaid)] : null,
           ]
         : [
-            { label: L("Follower", "Followers"), value: compact(v.twitch.followers) },
-            { label: L("Abos", "Subs"), value: compact(v.twitch.subs) },
-            { label: L("Streams", "Streams"), value: compact(v.twitch.streams) },
+            [L("Follower", "Followers"), compact(v.twitch.followers)],
+            [L("Abos", "Subs"), compact(v.twitch.subs)],
+            [L("Streams", "Streams"), compact(v.twitch.streams)],
+            [L("Verdient", "Earned"), dollars(v.twitch.earned)],
+            v.twitch.unpaid ? [L("Diesen Monat", "This month"), "+" + dollars(v.twitch.unpaid)] : null,
           ];
     body.append(
       h(
         "div",
-        { class: "shb-big" },
-        h("div", { class: ["shb-banner", "big", `shb-${id}`] }),
+        { class: "shb-root" },
+        h("div", { class: "shb-col" }, id === "youtube" ? videosCard(v, 0, true) : streamsCard(v, 10, true)),
         h(
           "div",
-          { class: "shb-profile-id big" },
-          face(v.me.kind === "club" ? { kind: "club", name: v.me.name, logo: v.me.logo } : { kind: "player", id: v.me.id, name: v.me.name, handle: v.me.handle }, "lg"),
-          h("div", { class: "shb-profile-name" }, h("b", null, v.me.name, check(v.me.verified)), h("span", { class: "shb-dim" }, `@${v.me.handle} · ${id === "youtube" ? "YouTube" : "Twitch"}`))
-        ),
-        kit.card({ body: kit.stats(stats) }),
-        id === "youtube"
-          ? videosCard(v, 0)
-          : streamsCard(v, 10),
-        topCard(v, id, id === "youtube" ? L("Grösste Kanäle", "Biggest channels") : L("Grösste Streamer", "Biggest streamers"))
+          { class: "shb-col" },
+          kit.card({ body: [cardHead(id, L("Dein Kanal", "Your channel")), kit.kv(rows)] }),
+          topCard(v, id, id === "youtube" ? L("Grösste Kanäle", "Biggest channels") : L("Grösste Streamer", "Biggest streamers"))
+        )
       )
     );
   }
@@ -724,7 +734,7 @@ module.exports = function activate(ctx) {
     }
   }
 
-  function bigUpload(body) {
+  function bigUpload(body, api) {
     const v = cache;
     if (!v) return;
     const yt = v.youtube;
@@ -784,9 +794,10 @@ module.exports = function activate(ctx) {
       const p = preset();
       ctx.dom.keepFocus(box, () => {
         box.textContent = "";
-        if (!yt.canUpload) box.append(kit.banner(L("Heute ist schon ein Video online. Morgen kannst du das nächste hochladen.", "A video went up today already. You can upload the next one tomorrow.")));
+        // the page's state, one line in the head
+        head(api, { sub: yt.canUpload ? t("Ein Video pro Tag. Drehen und Schneiden kosten etwas Energie.", "One video a day. Filming and editing cost a little energy.") : t("Heute ist schon ein Video online. Morgen kannst du das nächste hochladen.", "A video went up today already. You can upload the next one tomorrow.") });
         box.append(
-          h("div", { class: "shb-ranking-head" }, h("h3", null, t("1. Was für ein Video?", "1. What kind of video?"))),
+          kit.title(L("1. Was für ein Video?", "1. What kind of video?")),
           h(
             "div",
             { class: "shb-presets" },
@@ -809,13 +820,13 @@ module.exports = function activate(ctx) {
         );
         if (p && p.options && p.options.length) {
           box.append(
-            h("div", { class: "shb-ranking-head" }, h("h3", null, p.pick === "mechanic" ? t("2. Welche Technik?", "2. Which mechanic?") : p.pick === "rival" ? t("2. Welcher Rivale?", "2. Which rival?") : t("2. Welcher Spieler?", "2. Which player?"))),
+            kit.title(p.pick === "mechanic" ? L("2. Welche Technik?", "2. Which mechanic?") : p.pick === "rival" ? L("2. Welcher Rivale?", "2. Which rival?") : L("2. Welcher Spieler?", "2. Which player?")),
             kit.pills({ items: p.options.map((o) => ({ id: String(o.id), title: o.name })), value: form.pick, key: `${TAB}/pick`, onSelect: (id) => ((form.pick = id), void preview()) })
           );
         }
         if (p && p.id === "custom") {
           box.append(
-            h("div", { class: "shb-ranking-head" }, h("h3", null, t("2. Titel und Art", "2. Title and kind"))),
+            kit.title(L("2. Titel und Art", "2. Title and kind")),
             kit.input({ value: form.title, placeholder: L("Titel deines Videos", "Your video's title"), maxLength: 80, key: `${TAB}/title`, onInput: (val) => (form.title = val), onChange: () => void preview() }),
             kit.pills({
               items: [
@@ -832,7 +843,7 @@ module.exports = function activate(ctx) {
         }
         const shown = { title: previewTitle || (p && p.id === "custom" ? form.title : ""), cat: p ? (p.id === "custom" ? form.cat : p.cat) : "gameplay", duration: "", fresh: false };
         box.append(
-          h("div", { class: "shb-ranking-head" }, h("h3", null, t("Vorschau", "Preview"))),
+          kit.title(L("Vorschau", "Preview")),
           h(
             "div",
             { class: "shb-upload-row" },
@@ -847,7 +858,6 @@ module.exports = function activate(ctx) {
                 kit.toggle({ value: form.announce, key: `${TAB}/announce`, label: L("Auf Y ankündigen", "Announce on Y"), onChange: (on) => (form.announce = on) }),
                 h("span", null, t("Auf Y ankündigen (mehr Aufrufe)", "Announce on Y (more views)"))
               ),
-              h("span", { class: "shb-dim" }, t("Ein Video pro Tag. Drehen und Schneiden kosten etwas Energie.", "One video a day. Filming and editing cost a little energy.")),
               kit.button(L("Hochladen", "Upload"), { kind: "gold", icon: "play", key: `${TAB}/send`, disabled: !yt.canUpload || !p || !p.ok, onClick: () => void send() })
             )
           )
@@ -865,7 +875,7 @@ module.exports = function activate(ctx) {
     const v = cache;
     if (!v) return;
     if (v.twitch.live) {
-      body.append(kit.card({ body: [h("div", { class: "shb-note" }, t("Du bist schon live.", "You are live already.")), kit.button(L("Zum Stream", "To the stream"), { kind: "gold", key: `${TAB}/to-stream`, onClick: () => (nav.back(), nav.open("stream", {})) })] }));
+      body.append(h("div", { class: "shb-upload-side" }, inline("Du bist schon live.", "You are live already."), kit.button(L("Zum Stream", "To the stream"), { kind: "gold", key: `${TAB}/to-stream`, onClick: () => (nav.back(), nav.open("stream", {})) })));
       return;
     }
     const form = { title: "" };
@@ -918,15 +928,9 @@ module.exports = function activate(ctx) {
 
   // ---- Twitch: the streamer view (the picture left, the chat right)
 
-  const NAME_COLORS = ["#ff7a7a", "#ffb35c", "#f5d76e", "#7ee07e", "#5cd6c9", "#6fb3ff", "#b18cff", "#ff8fd1"];
-  const colorOf = (name) => {
-    let x = 0;
-    for (const ch of String(name)) x = (x * 31 + ch.charCodeAt(0)) >>> 0;
-    return NAME_COLORS[x % NAME_COLORS.length];
-  };
   function chatLine(l) {
     if (!l.name) return h("div", { class: ["shb-chat-line", "sys", `k-${l.kind}`] }, l.text);
-    return h("div", { class: "shb-chat-line" }, h("b", { style: { color: colorOf(l.name) } }, l.name), ": ", h("span", null, l.text));
+    return h("div", { class: "shb-chat-line" }, h("b", null, l.name), ": ", h("span", null, l.text));
   }
 
   function bigStream(body) {
@@ -1019,7 +1023,7 @@ module.exports = function activate(ctx) {
                 { label: L("Einnahmen", "Revenue"), value: dollars(s.revenue) },
               ]),
               s.raided ? h("p", { class: "shb-dim" }, t("Raid zu {n} mit {v} Zuschauern.", "Raided {n} with {v} viewers.", { n: s.raided.name, v: compact(s.raided.viewers) })) : null,
-              kit.button(L("Zurück zu Twitch", "Back to Twitch"), { kind: "gold", key: `${TAB}/ended-back`, onClick: () => nav.back() }),
+              kit.button(L("Zurück zu Twitch", "Back to Twitch"), { key: `${TAB}/ended-back`, onClick: () => nav.back() }),
             ],
           })
         );
@@ -1028,7 +1032,7 @@ module.exports = function activate(ctx) {
     }
 
     if (!live) {
-      box.append(kit.card({ body: h("div", { class: "shb-note" }, t("Du bist gerade nicht live.", "You are not live right now.")) }));
+      box.append(inline("Du bist gerade nicht live.", "You are not live right now."));
       return;
     }
     const targets = v.twitch.raidTargets || [];
@@ -1084,7 +1088,7 @@ module.exports = function activate(ctx) {
     }
     if (!box.isConnected) return;
     if (!r || !r.ok) {
-      box.append(kit.card({ body: h("div", { class: "shb-note" }, (r && r.error) || t("Gerade nicht verfügbar.", "Not available right now.")) }));
+      box.append(kit.empty({ size: "inline", text: (r && r.error) || t("Gerade nicht verfügbar.", "Not available right now.") }));
       return;
     }
     const v = cache;
@@ -1098,23 +1102,24 @@ module.exports = function activate(ctx) {
           { class: "shb-video-main" },
           v ? thumb(v, x, true) : null,
           h("h2", { class: "shb-video-title" }, x.title),
-          h("span", { class: "shb-dim" }, t("{n} Aufrufe", "{n} views", { n: Number(x.views).toLocaleString() }), " · ", ago(x.date), x.announced ? ` · ${t("auf Y angekündigt", "announced on Y")}` : ""),
-          kit.card({
-            body: kit.stats([
-              { label: L("Aufrufe", "Views"), value: compact(x.views) },
-              { label: L("Likes", "Likes"), value: compact(x.likes) },
-              { label: L("Kommentare", "Comments"), value: compact(x.comments) },
-              { label: L("Neue Abos", "New subs"), value: "+" + compact(x.subs) },
-              { label: L("Einnahmen", "Revenue"), value: dollars(x.earned) },
-            ]),
-          })
+          h("span", { class: "shb-dim" }, ago(x.date), x.duration ? ` · ${x.duration}` : "", x.announced ? ` · ${t("auf Y angekündigt", "announced on Y")}` : ""),
+          // its numbers big, without a box (the views stand here once)
+          kit.stats([
+            { label: L("Aufrufe", "Views"), value: compact(x.views) },
+            { label: L("Likes", "Likes"), value: compact(x.likes) },
+            { label: L("Kommentare", "Comments"), value: compact(x.comments) },
+            { label: L("Neue Abos", "New subs"), value: "+" + compact(x.subs) },
+            { label: L("Einnahmen", "Revenue"), value: dollars(x.earned) },
+          ])
         ),
         kit.card({
-          className: "shb-comments",
-          title: t("{n} Kommentare", "{n} comments", { n: compact(x.comments) }),
-          body: r.comments.length
-            ? r.comments.map((c) => h("div", { class: "shb-comment" }, h("span", { class: "shb-face sm" }, h("span", { class: "shb-initials" }, c.name.slice(0, 1).toUpperCase())), h("div", null, h("b", null, "@" + c.name), h("p", null, c.text), h("span", { class: "shb-dim" }, "👍 ", compact(c.likes)))))
-            : h("div", { class: "shb-note" }, t("Noch keine Kommentare. Gib dem Video einen Tag.", "No comments yet. Give the video a day.")),
+          className: "shb-comments shb-fill",
+          body: [
+            cardHead(null, t("Kommentare", "Comments")),
+            r.comments.length
+              ? h("div", { class: "shb-scroll" }, r.comments.map((c) => h("div", { class: "shb-comment" }, h("span", { class: "shb-face sm" }, h("span", { class: "shb-initials" }, c.name.slice(0, 1).toUpperCase())), h("div", null, h("b", null, "@" + c.name), h("p", null, c.text), h("span", { class: "shb-faint num" }, "♥ ", compact(c.likes))))))
+              : inline("Noch keine Kommentare. Gib dem Video einen Tag.", "No comments yet. Give the video a day."),
+          ],
         })
       )
     );
@@ -1123,11 +1128,14 @@ module.exports = function activate(ctx) {
 
   const nav = kit.subpages({
     tab: TAB,
-    home: (el) => home(el),
+    home: (el, n, api) => {
+      pageApi = api;
+      home(el);
+    },
     pages: {
-      ranking: { title: L("Alle Kanäle", "All channels"), render: (body, params) => void bigRanking(body, params) },
-      channel: { title: (p) => (p && p.id === "twitch" ? "Twitch" : "YouTube"), render: (body, params) => bigChannel(body, params) },
-      upload: { title: L("Video hochladen", "Upload video"), render: (body) => bigUpload(body) },
+      ranking: { title: L("Alle Kanäle", "All channels"), render: (body, params, n, api) => void bigRanking(body, params, api) },
+      channel: { title: (p) => (p && p.id === "twitch" ? "Twitch" : "YouTube"), render: (body, params, n, api) => bigChannel(body, params, api) },
+      upload: { title: L("Video hochladen", "Upload video"), render: (body, params, n, api) => bigUpload(body, api) },
       pr: { title: L("Social-Media-Manager", "Social media manager"), render: (body) => bigPr(body) },
       golive: { title: L("Stream starten", "Start stream"), render: (body) => bigGoLive(body) },
       stream: { title: L("Dein Stream", "Your stream"), render: (body) => bigStream(body) },
@@ -1187,8 +1195,8 @@ module.exports = function activate(ctx) {
       },
     });
     ctx.ui.addStyle(`
-      .shb-head-live { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(229,72,77,.55); background: rgba(229,72,77,.14); color: #fff; font: inherit; font-weight: 800; font-size: 13px; letter-spacing: .04em; cursor: pointer; }
-      .shb-head-live i { width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 8px #ff3b3b; animation: shb-pulse 1.4s ease-in-out infinite; }
+      .shb-head-live { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(232,102,95,.55); background: rgba(232,102,95,.14); color: #fff; font: inherit; font-weight: 800; font-size: 13px; letter-spacing: .04em; cursor: pointer; }
+      .shb-head-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--rlc-bad); box-shadow: 0 0 8px var(--rlc-bad); animation: shb-pulse 1.4s ease-in-out infinite; }
       .shb-head-live span { color: var(--rlc-text-dim); font-weight: 700; letter-spacing: 0; }
       @keyframes shb-pulse { 50% { opacity: .35; } }
     `);
@@ -1228,7 +1236,7 @@ module.exports = function activate(ctx) {
           if (!v) {
             if (!cache) {
               el.textContent = "";
-              el.append(kit.card({ body: h("div", { class: "shb-note" }, t("Der Social Hub ist gerade nicht verfügbar.", "The Social Hub is not available right now.")) }));
+              el.append(inline("Der Social Hub ist gerade nicht verfügbar.", "The Social Hub is not available right now."));
             }
             return;
           }
@@ -1251,158 +1259,161 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ looks
 
   ctx.ui.addStyle(`
-    .shb-root { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr); gap: var(--rlc-gap); align-items: start; }
-    .shb-main, .shb-side { min-width: 0; }
-    .shb-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--rlc-gap); }
-    .shb-switch { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--rlc-line); border-radius: 999px; background: var(--rlc-surface); }
-    .shb-switch-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border: 0; border-radius: 999px; background: transparent; color: var(--rlc-text-dim); font: inherit; font-weight: 700; cursor: pointer; transition: background var(--rlc-speed), color var(--rlc-speed); }
-    .shb-switch-btn:hover, .shb-switch-btn.gp-focus { color: var(--rlc-text); background: var(--rlc-surface-2); }
-    .shb-switch-btn { position: relative; }
-    .shb-news { min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 9px; display: inline-grid; place-items: center; background: #e5484d; color: #fff; font: 800 11px/1 var(--rlc-font-num); box-shadow: 0 0 0 2px var(--rlc-surface); }
-    .shb-switch-btn.active { color: var(--rlc-text); background: var(--rlc-surface-3); box-shadow: inset 0 -2px 0 var(--ch-accent, var(--rlc-gold)); }
-    .shb-y { --ch-accent: #f3f3f5; }
-    .shb-youtube { --ch-accent: #e5484d; }
-    .shb-twitch { --ch-accent: #9d6bff; }
-    .shb-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: 12px; font-weight: 900; color: #101216; background: var(--ch-accent, var(--rlc-gold)); flex: none; }
-    .shb-soon { opacity: .6; }
+    /* the page (DESIGN.md): two columns as tall as their content, the long lists scroll inside their card */
+    .shb-root { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(360px, 1fr); gap: 26px; align-items: start; }
+    .shb-col { display: flex; flex-direction: column; gap: 22px; min-width: 0; min-height: 0; max-height: max(460px, calc(100vh - 424px)); }
+    .shb-col > .rlc-card { flex: none; margin: 0; }
+    .shb-col > .rlc-card.shb-fill { flex: 0 1 auto; min-height: 150px; display: flex; flex-direction: column; }
+    .shb-fill > .shb-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-right: -12px; padding-right: 12px; }
+    .shb-card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .shb-card-h h3 { flex: 1; min-width: 0; margin: 0; font-size: 19px; font-weight: 700; }
+
+    /* the channel switch in the head: the Ranked switch, the brands keep their colour only as small marks */
+    .shb-switch.rlc-pills { margin: 0; padding: 5px; }
+    .shb-switch .rlc-pill { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-width: 124px; height: 52px; padding: 0 22px; font-size: 18px; }
+    .shb-switch .rlc-pill .badge { margin-left: 0; }
+    .shb-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: 12px; font-weight: 900; color: #101216; background: var(--rlc-text); flex: none; }
+    .shb-mark.shb-youtube { background: #e5484d; color: #fff; }
+    .shb-mark.shb-twitch { background: #9d6bff; color: #fff; }
     .shb-dim { color: var(--rlc-text-dim); font-size: 13px; }
+    .shb-faint { color: var(--rlc-text-faint); font-size: 12.5px; }
     .shb-right { margin-left: auto; }
     .shb-note { color: var(--rlc-text-dim); padding: 6px 0; }
     .shb-check { color: var(--rlc-gold); font-size: 12px; margin-left: 6px; }
-    .shb-gap { text-align: center; color: var(--rlc-text-faint); letter-spacing: 3px; padding: 2px 0; }
 
     .shb-face { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; background: var(--rlc-surface-3); flex: none; }
     .shb-face.sm { width: 34px; height: 34px; }
-    .shb-face.lg { width: 84px; height: 84px; border: 3px solid var(--rlc-surface-solid, #14171d); }
+    .shb-face.lg { width: 64px; height: 64px; border: 2px solid rgba(255,255,255,.12); }
     .shb-face img, .shb-face > * { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
     .shb-face img[src*="logos/"] { object-fit: contain; border-radius: 0; padding: 4px; box-sizing: border-box; }
     .shb-initials { display: grid !important; place-items: center; font-weight: 800; color: var(--rlc-text-dim); font-size: 13px; }
 
-    .shb-channel { border-left: 3px solid var(--ch-accent); }
-    .shb-channel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-    .shb-channel-head h3 { margin: 0; }
-
-    .shb-feed { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--rlc-gap); }
-    .shb-post { display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 16px 18px; border: 1px solid var(--rlc-line); border-radius: var(--rlc-radius); background: var(--rlc-surface); color: var(--rlc-text); font: inherit; cursor: pointer; transition: border-color var(--rlc-speed), background var(--rlc-speed); }
-    .shb-post:hover, .shb-post.gp-focus { border-color: rgba(229,180,83,.6); background: rgba(28,32,39,.92); }
-    .shb-post.mine { border-color: rgba(229,180,83,.35); }
+    /* Y: the feed as a calm two-column list, lines between the posts, your own with the gold line */
+    .shb-feed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; align-content: start; }
+    .shb-post { display: flex; flex-direction: column; gap: 8px; min-width: 0; text-align: left; padding: 14px 14px 12px; border: 0; border-top: 1px solid var(--rlc-line); border-radius: 0; background: transparent; color: var(--rlc-text); font: inherit; cursor: pointer; transition: background var(--rlc-speed); }
+    .shb-post:nth-child(-n+2) { border-top: 0; }
+    .shb-post:hover, .shb-post.gp-focus { background: var(--rlc-gold-soft); border-radius: 12px; }
+    .shb-post.mine { box-shadow: inset 3px 0 0 var(--rlc-gold); background: rgba(229,180,83,.06); }
     .shb-post-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .shb-post-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .shb-post-text { line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-    .shb-post-foot { display: flex; gap: 16px; color: var(--rlc-text-dim); font-size: 13px; }
+    .shb-handle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .shb-post-text { line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .shb-post-foot { display: flex; align-items: center; gap: 16px; color: var(--rlc-text-faint); font-size: 13px; }
+    .shb-post-foot span { display: inline-flex; align-items: center; gap: 5px; }
 
-    .shb-profile { padding: 0; overflow: hidden; }
-    .shb-banner { height: 92px; background: linear-gradient(120deg, var(--ch-accent) -40%, transparent 70%), linear-gradient(0deg, var(--rlc-surface-2), var(--rlc-surface-3)); opacity: .9; }
-    .shb-banner.big { height: 140px; border-radius: var(--rlc-radius); }
-    /* only the face reaches into the banner; the name starts below it */
-    /* above the banner: its opacity paints it over a plain sibling that comes later */
-    .shb-profile-id { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 14px; padding: 0 22px; margin-top: -42px; }
-    .shb-profile-id.big { margin-top: -48px; margin-bottom: var(--rlc-gap); }
-    .shb-profile-name { display: flex; flex-direction: column; gap: 2px; padding-top: 50px; min-width: 0; }
-    .shb-profile-id.big .shb-profile-name { padding-top: 56px; }
-    .shb-profile-name b { font-size: 20px; }
-    .shb-reach { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 16px 22px 20px; }
-    .shb-reach-cell { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--rlc-radius-sm); background: var(--rlc-surface-2); border: 1px solid transparent; }
-    .shb-reach-cell.active { border-color: var(--rlc-line-2); }
-    .shb-reach-top { display: flex; align-items: center; gap: 6px; color: var(--rlc-text-dim); font-size: 12px; }
-    .shb-reach-top .shb-mark { width: 16px; height: 16px; font-size: 9px; border-radius: 4px; }
-    .shb-reach-cell b { font-size: 22px; }
-    .shb-reach-cell small { color: var(--rlc-text-faint); font-size: 11px; }
-    .shb-reach-cell:nth-child(1) { --ch-accent: #f3f3f5; }
-    .shb-reach-cell:nth-child(2) { --ch-accent: #e5484d; }
-    .shb-reach-cell:nth-child(3) { --ch-accent: #9d6bff; }
+    /* you: face and name, your three channels as rows, the social media manager as one row */
+    .shb-profile-id { display: flex; align-items: center; gap: 16px; width: calc(100% + 20px); margin: -6px -10px 8px; padding: 6px 10px; border: 0; border-radius: 14px; background: transparent; color: var(--rlc-text); font: inherit; text-align: left; cursor: pointer; transition: background var(--rlc-speed); }
+    .shb-profile-id:hover, .shb-profile-id.gp-focus { background: var(--rlc-gold-soft); }
+    .shb-profile-name { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+    .shb-profile-name b { font-size: 22px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .shb-go { display: inline-flex; color: var(--rlc-text-faint); }
+    .shb-reach-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--rlc-line); }
+    .shb-reach-row .shb-mark { width: 20px; height: 20px; font-size: 11px; border-radius: 5px; }
+    .shb-reach-l { flex: 1; min-width: 0; color: var(--rlc-text-dim); font-size: 16px; }
+    .shb-reach-l small { margin-left: 8px; color: var(--rlc-text-faint); font-size: 13px; }
+    .shb-reach-row.on .shb-reach-l { color: var(--rlc-text); }
+    .shb-reach-row b { font-size: 18px; font-weight: 700; }
+    .shb-pr-row .label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .shb-profile .shb-pr-row { border-top: 1px solid var(--rlc-line); }
 
-    .shb-ranking-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-    .shb-ranking-head h3 { margin: 0; }
-    .shb-ranking .rlc-pills { margin-bottom: 8px; }
-    .shb-rank { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--rlc-line); }
-    .shb-rank.me { background: var(--rlc-gold-soft); margin: 0 -12px; padding: 9px 12px; border-radius: var(--rlc-radius-sm); }
-    .shb-rank-n { width: 26px; text-align: right; color: var(--rlc-text-dim); font-weight: 700; }
+    /* rankings: rows with thin lines, your own row gold like Ranked's */
+    .shb-ranking .rlc-pills { align-self: flex-start; margin-bottom: 10px; }
+    .shb-rank { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-top: 1px solid rgba(255,255,255,.05); }
+    .shb-scroll > .shb-rank:first-child { border-top: 0; }
+    .shb-rank.me { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); border-radius: 8px; }
+    .shb-rank-n { width: 28px; text-align: center; color: var(--rlc-text-faint); font-weight: 700; }
     .shb-rank-name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
     .shb-rank-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .shb-rank .shb-mark { width: 18px; height: 18px; font-size: 10px; }
     .shb-rank-num { font-size: 16px; }
+    .shb-mine { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rlc-line); }
+    .shb-mine .shb-rank { border-top: 0; }
+    .shb-big > .rlc-pills { margin-bottom: 18px; }
+    .shb-biglist { display: flex; flex-direction: column; }
+    .shb-biglist > .shb-scroll { max-height: max(320px, calc(100vh - 470px)); overflow-y: auto; scrollbar-width: thin; }
 
-    .shb-vids { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
-    .shb-vid { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--rlc-text); font: inherit; text-align: left; cursor: pointer; border-radius: 12px; }
+    /* videos: thumbnails in one calm look (your face, the title on it) */
+    .shb-vids { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-content: start; }
+    .shb-vid { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--rlc-text); font: inherit; text-align: left; cursor: pointer; border-radius: 12px; }
     .shb-vid:hover .shb-thumb, .shb-vid.gp-focus .shb-thumb { outline: 2px solid var(--rlc-gold); outline-offset: 2px; }
     .shb-vid-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
-    .shb-thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: linear-gradient(135deg, var(--shb-cat) 0%, #14171d 85%); }
-    .shb-thumb.big { border-radius: 16px; }
-    .shb-thumb-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 48%, rgba(255,255,255,.22), transparent 55%); }
+    .shb-thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: radial-gradient(circle at 50% 120%, rgba(240,199,104,.16), transparent 62%), linear-gradient(160deg, var(--rlc-surface-3), var(--rlc-bg)); border: 1px solid rgba(255,255,255,.08); }
+    .shb-thumb.big { border-radius: 16px; width: 100%; max-width: min(620px, calc((100vh - 470px) * 16 / 9)); }
+    .shb-thumb-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 48%, rgba(255,255,255,.12), transparent 55%); }
     .shb-thumb .shb-face.xl { width: 38%; height: auto; aspect-ratio: 1; border: 3px solid rgba(255,255,255,.85); box-shadow: 0 8px 24px rgba(0,0,0,.45); z-index: 1; }
     .shb-thumb-title { position: absolute; left: 10px; right: 10px; top: 8px; z-index: 2; font-weight: 900; text-transform: uppercase; font-size: 12px; line-height: 1.15; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.8); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .shb-thumb.big .shb-thumb-title { font-size: 22px; left: 18px; right: 18px; top: 14px; }
-    .shb-thumb-time { position: absolute; right: 8px; bottom: 8px; z-index: 2; padding: 1px 6px; border-radius: 4px; background: rgba(0,0,0,.8); color: #fff; font-size: 12px; font-weight: 700; }
-    .shb-thumb-new { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 1px 6px; border-radius: 4px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 800; }
-    .shb-cat-gameplay { --shb-cat: #b8323a; }
-    .shb-cat-champion { --shb-cat: #d8a640; }
-    .shb-cat-tutorial { --shb-cat: #2f7fd0; }
-    .shb-cat-vlog { --shb-cat: #2c9a6d; }
-    .shb-cat-question { --shb-cat: #7a52d6; }
-    .shb-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+    .shb-thumb-time { position: absolute; right: 8px; bottom: 8px; z-index: 2; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.8); color: #fff; font-size: 12px; font-weight: 700; }
+    .shb-thumb-new { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 1px 8px; border-radius: 999px; background: rgba(12,14,20,.85); border: 1px solid rgba(229,180,83,.7); color: var(--rlc-gold-2); font-size: 11px; font-weight: 700; letter-spacing: .06em; }
 
-    .shb-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: var(--rlc-gap); }
-    .shb-preset { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 16px; border: 1px solid var(--rlc-line-2); border-radius: 14px; background: var(--rlc-surface); color: var(--rlc-text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--rlc-speed), background var(--rlc-speed); }
+    /* upload: options (gold when chosen), a preview and the one gold button */
+    .shb-upload .rlc-section-title { margin: 14px 0 10px; }
+    .shb-upload .rlc-section-title:first-child { margin-top: 0; }
+    .shb-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+    .shb-preset { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 16px; border: 1px solid var(--rlc-line-2); border-radius: 14px; background: rgba(12,14,20,.55); color: var(--rlc-text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--rlc-speed), background var(--rlc-speed); }
+    .shb-preset > .rlc-icon { color: var(--rlc-gold); }
     .shb-preset:hover:not([disabled]), .shb-preset.gp-focus { border-color: var(--rlc-gold); background: var(--rlc-gold-soft); }
     .shb-preset.active { border-color: var(--rlc-gold); box-shadow: inset 0 0 0 1px var(--rlc-gold); }
-    .shb-preset.locked { opacity: .5; cursor: default; }
+    .shb-preset.locked { opacity: .45; cursor: default; }
     .shb-preset small { color: var(--rlc-text-dim); font-size: 12px; line-height: 1.3; }
-    .shb-upload .rlc-pills, .shb-upload .rlc-input { margin-bottom: var(--rlc-gap); }
-    .shb-upload-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(260px, 1fr); gap: var(--rlc-gap); align-items: start; }
-    .shb-upload-side { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
-    .shb-upload-title { font-size: 20px; line-height: 1.3; }
+    .shb-upload .rlc-pills { margin-bottom: 0; }
+    .shb-upload .rlc-input { margin-bottom: 12px; display: block; width: min(520px, 100%); }
+    .shb-upload-row { display: grid; grid-template-columns: minmax(0, 620px) minmax(260px, 1fr); gap: 30px; align-items: start; }
+    .shb-upload-side { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; max-width: 560px; }
+    .shb-upload-side .shb-dim { font-size: 14px; line-height: 1.5; }
+    .shb-upload-title { font-size: 22px; line-height: 1.3; }
     .shb-announce { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 
-    .shb-video { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: var(--rlc-gap); align-items: start; }
-    .shb-video-main { display: flex; flex-direction: column; gap: 10px; }
+    /* one video: the picture, its numbers big, the comments scrolling in their card */
+    .shb-video { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 26px; align-items: start; }
+    .shb-video-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .shb-video-main .rlc-stats { margin-top: 10px; }
     .shb-video-title { margin: 6px 0 0; font-size: 24px; }
+    .shb-video > .shb-comments { margin: 0; display: flex; flex-direction: column; max-height: max(360px, calc(100vh - 400px)); }
     .shb-comment { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rlc-line); }
+    .shb-scroll > .shb-comment:first-child { border-top: 0; }
     .shb-comment p { margin: 4px 0; line-height: 1.4; }
     @media (max-width: 1100px) { .shb-upload-row, .shb-video { grid-template-columns: 1fr; } }
 
-    .shb-stage { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: radial-gradient(circle at 50% 120%, rgba(157,107,255,.55), transparent 60%), linear-gradient(160deg, #241a3d, #0f1117 75%); }
-    .shb-stage-arena { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.03) 0 2px, transparent 2px 60px), radial-gradient(ellipse at 50% 100%, rgba(255,255,255,.08), transparent 55%); }
-    .shb-stage .shb-face.xl { width: 26%; height: auto; aspect-ratio: 1; border: 3px solid rgba(157,107,255,.9); box-shadow: 0 0 30px rgba(157,107,255,.45); z-index: 1; }
-    .shb-live-badge { position: absolute; left: 12px; top: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 5px; background: #e5484d; color: #fff; font-weight: 900; font-size: 12px; letter-spacing: .06em; }
+    /* Twitch: the stream picture (neutral, the LIVE light is the one red), the stream page with its chat */
+    .shb-stage { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: radial-gradient(circle at 50% 120%, rgba(240,199,104,.16), transparent 60%), linear-gradient(160deg, var(--rlc-surface-3), var(--rlc-bg) 75%); border: 1px solid rgba(255,255,255,.08); }
+    .shb-stage.big { width: 100%; max-width: min(620px, calc((100vh - 470px) * 16 / 9)); }
+    .shb-stage-arena { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.03) 0 2px, transparent 2px 60px), radial-gradient(ellipse at 50% 100%, rgba(255,255,255,.06), transparent 55%); }
+    .shb-stage .shb-face.xl { width: 26%; height: auto; aspect-ratio: 1; border: 3px solid rgba(255,255,255,.85); box-shadow: 0 8px 24px rgba(0,0,0,.45); z-index: 1; }
+    .shb-live-badge { position: absolute; left: 12px; top: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px; background: var(--rlc-bad); color: #fff; font-weight: 800; font-size: 12px; letter-spacing: .06em; }
     .shb-live-badge i { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: shb-pulse 1.4s ease-in-out infinite; }
     .shb-live-badge.off { background: rgba(0,0,0,.6); color: var(--rlc-text-dim); }
-    .shb-stage-viewers { position: absolute; left: 12px; bottom: 12px; z-index: 2; padding: 3px 9px; border-radius: 5px; background: rgba(0,0,0,.65); color: #fff; font-weight: 800; font-size: 13px; }
-    .shb-stage-score { position: absolute; right: 12px; bottom: 12px; z-index: 2; padding: 3px 9px; border-radius: 5px; background: rgba(0,0,0,.65); color: #fff; font-size: 12px; font-weight: 700; }
+    .shb-stage-viewers, .shb-stage-score { position: absolute; bottom: 12px; z-index: 2; padding: 3px 9px; border-radius: 6px; background: rgba(0,0,0,.65); color: #fff; font-weight: 700; font-size: 12.5px; }
+    .shb-stage-viewers { left: 12px; }
+    .shb-stage-score { right: 12px; }
     .shb-stage.big .shb-live-badge { font-size: 14px; padding: 5px 12px; }
     @keyframes shb-pulse { 50% { opacity: .35; } }
-    .shb-livecard { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 18px; align-items: center; border-color: rgba(229,72,77,.45); }
-    .shb-livecard-text { display: flex; flex-direction: column; gap: 6px; }
+    .shb-livecard { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 20px; align-items: center; }
+    .shb-livecard-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .shb-livecard-text b { font-size: 18px; }
     .shb-stream-row { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--rlc-line); }
-    .shb-streamer { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: var(--rlc-gap); align-items: start; }
-    .shb-streamer-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .shb-scroll > .shb-stream-row:first-child { border-top: 0; }
+    .shb-streamer { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); gap: 26px; align-items: start; }
+    .shb-streamer-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
     .shb-stream-pic { display: flex; flex-direction: column; gap: 8px; }
+    .shb-streamer-main > .rlc-card { margin: 0; }
     .shb-raid .rlc-pills { margin: 8px 0 14px; }
-    .shb-chat { display: flex; flex-direction: column; border: 1px solid var(--rlc-line); border-radius: var(--rlc-radius); background: var(--rlc-surface); height: min(70vh, 720px); overflow: hidden; }
-    .shb-chat-head { padding: 12px 16px; border-bottom: 1px solid var(--rlc-line); font-weight: 800; letter-spacing: .04em; text-transform: uppercase; font-size: 12px; color: var(--rlc-text-dim); }
-    .shb-chat-lines { flex: 1; overflow-y: auto; padding: 10px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.35; }
-    .shb-chat-line { word-break: break-word; }
-    .shb-chat-line.sys { color: var(--rlc-text-dim); font-style: italic; font-size: 13px; }
-    .shb-chat-line.k-sub, .shb-chat-line.k-follow { color: #b18cff; }
-    .shb-chat-line.k-raid { color: #ffb35c; font-weight: 700; font-style: normal; }
-    .shb-chat-line.k-live { color: #ff7a7a; font-style: normal; font-weight: 700; }
+    .shb-chat { display: flex; flex-direction: column; height: max(360px, calc(100vh - 400px)); overflow: hidden; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+    .shb-chat-head { padding: 16px 22px 12px; border-bottom: 1px solid var(--rlc-line); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; font-size: 12.5px; color: var(--rlc-text-dim); }
+    .shb-chat-lines { flex: 1; overflow-y: auto; scrollbar-width: thin; padding: 10px 22px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.35; }
+    .shb-chat-line { word-break: break-word; color: var(--rlc-text-dim); }
+    .shb-chat-line > b { color: var(--rlc-text); }
+    .shb-chat-line.sys { color: var(--rlc-text-faint); font-style: italic; font-size: 13px; }
+    .shb-chat-line.k-sub, .shb-chat-line.k-follow { color: var(--rlc-gold); }
+    .shb-chat-line.k-raid { color: var(--rlc-gold-2); font-weight: 700; font-style: normal; }
+    .shb-chat-line.k-live { color: var(--rlc-text); font-style: normal; font-weight: 700; }
     @media (max-width: 1100px) { .shb-streamer, .shb-livecard { grid-template-columns: 1fr; } }
 
-    .shb-pr { cursor: pointer; }
-    .shb-pr-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-    .shb-pr-head h3 { margin: 0; font-size: 15px; }
-    .shb-pr-tier { padding: 2px 9px; border-radius: 999px; background: rgba(229,180,83,.16); color: var(--rlc-gold); font-weight: 800; font-size: 12px; }
-    .shb-pr-who { display: flex; flex-direction: column; gap: 4px; }
-    .shb-pr-who .shb-dim { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    /* the social media manager's page */
     .shb-pr-list { margin: 6px 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
-    .shb-pr-cands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--rlc-gap); margin-bottom: var(--rlc-gap); }
-    .shb-pr-kind { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--rlc-line); }
-    .shb-pr-kind:first-child { border-top: 0; }
-    .shb-pr-kind.off { opacity: .55; }
-    .shb-sub { margin: 4px 0 10px; font-size: 15px; color: var(--rlc-text-dim); text-transform: uppercase; letter-spacing: .05em; }
-    @media (max-width: 1100px) { .shb-pr-cands { grid-template-columns: 1fr; } }
+    .shb-pr-kind { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rlc-line); }
+    .shb-pr-kind:first-of-type { border-top: 0; }
+    .shb-pr-kind.off { opacity: .45; }
 
-    .shb-big-bar { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-bottom: var(--rlc-gap); }
-    @media (max-width: 1100px) { .shb-root { grid-template-columns: 1fr; } }
+    @media (max-width: 1100px) { .shb-root { grid-template-columns: 1fr; } .shb-col { max-height: none; } }
   `);
 };

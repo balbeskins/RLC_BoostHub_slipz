@@ -2,6 +2,18 @@
 
 const { restartBanner } = require("./page-settings");
 
+/** the list and the detail as two cards that scroll inside, so the page fits the screen (DESIGN.md §5) */
+const CSS = `
+.rlc-pl-wrap { gap: 22px; }
+.rlc-pl-list, .rlc-pl-detail { max-height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 230px); overflow-y: auto;
+  background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); border-radius: 22px;
+  box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.rlc-pl-list { gap: 2px; padding: 10px; }
+.rlc-pl-row.sel { background: rgba(229,180,83,.12); border-color: transparent; box-shadow: inset 3px 0 0 var(--rlc-gold); }
+.rlc-pl-list::-webkit-scrollbar, .rlc-pl-detail::-webkit-scrollbar { width: 8px; }
+.rlc-pl-list::-webkit-scrollbar-thumb, .rlc-pl-detail::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
+`;
+
 /**
  * Every plugin, its state and what it brings. A compact list on the left; the plugin you are on (pad, keys or mouse)
  * shows everything it does on the right: its features, its pages and home cards, what it changes in the game,
@@ -9,13 +21,14 @@ const { restartBanner } = require("./page-settings");
  */
 function registerPluginsPage(RLC) {
   const { h, t } = { h: RLC.dom.h, t: RLC.t };
+  if (typeof RLC.ui.addStyle === "function") RLC.ui.addStyle(CSS);
 
   RLC.ui.addPage({
     id: "core.plugins",
     section: "settings",
     order: 20,
     title: "page.plugins",
-    render(el) {
+    render(el, api) {
       let alive = true;
       let list = [];
       let current = null;
@@ -51,24 +64,26 @@ function registerPluginsPage(RLC) {
         if (!alive) return;
         RLC.dom.keepFocus(el, () => {
           el.textContent = "";
+          // the head: how many run (the page's state) and the plugin folder (its one secondary button)
+          const on = list.filter((p) => p.enabled).length;
+          const folder = h(
+            "button",
+            { class: "rlc-btn secondary big", "data-focus-key": "open-folder", onclick: () => RLC.invoke("core", "openFolder", { which: "plugins" }) },
+            RLC.icon ? RLC.icon("plug", 18) : null,
+            t("plugins.openFolder")
+          );
+          if (api && typeof api.head === "function") api.head(list.length ? { sub: t("plugins.count", { on, all: list.length }), action: folder } : { action: folder });
           if (RLC.state.restartNeeded) el.append(restartBanner(RLC));
           if (!list.length) {
-            el.append(h("div", { class: "rlc-card meta" }, t("plugins.empty")));
+            el.append(RLC.ui.kit && RLC.ui.kit.empty ? RLC.ui.kit.empty({ size: "inline", text: t("plugins.empty") }) : h("div", { class: "rlc-empty inline" }, t("plugins.empty")));
             return;
           }
-          const on = list.filter((p) => p.enabled).length;
           const rows = h("div", { class: "rlc-pl-list" });
           for (const p of list) rows.append(pluginRow(RLC, p, toggle, show));
           detailEl = h("div", { class: "rlc-pl-detail" });
-          el.append(
-            h(
-              "div",
-              { class: "rlc-pl-head" },
-              h("span", { class: "meta" }, t("plugins.count", { on, all: list.length })),
-              h("button", { class: "rlc-btn", "data-focus-key": "open-folder", onclick: () => RLC.invoke("core", "openFolder", { which: "plugins" }) }, t("plugins.openFolder"))
-            ),
-            h("div", { class: "rlc-pl-wrap" }, rows, detailEl)
-          );
+          // (el.append would write a null as the text "null")
+          if (!(api && typeof api.head === "function")) el.append(h("div", { class: "rlc-pl-head" }, h("span", { class: "meta" }, t("plugins.count", { on, all: list.length })), folder));
+          el.append(h("div", { class: "rlc-pl-wrap" }, rows, detailEl));
           const keep = current;
           current = null;
           show(list.some((p) => p.id === keep) ? keep : list[0].id);

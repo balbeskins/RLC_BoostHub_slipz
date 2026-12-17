@@ -28,7 +28,10 @@ module.exports = function activate(ctx) {
     subtitle: { de: "Deine Clubs, wie es jeweils endete, deine Titel und das RLCS-Ranking Saison für Saison.", en: "Your clubs, how each one ended, your titles and the RLCS ranking season by season." },
     order: 5,
     visible: () => !!career(),
-    render(el) {
+    render(el, api) {
+      const head = (def) => {
+        if (api && typeof api.head === "function") api.head(def);
+      };
       el.append(h("div", { class: "ch-wait" }, t("Lädt …", "Loading …")));
       let alive = true;
       ctx
@@ -37,9 +40,11 @@ module.exports = function activate(ctx) {
           if (!alive) return;
           el.textContent = "";
           if (!sum || !sum.stints || !sum.stints.length) {
-            el.append(h("div", { class: "rlc-empty ch-empty" }, t("Noch keine Karriere zum Anzeigen.", "No career to show yet.")));
+            el.append(h("div", { class: "rlc-empty inline ch-empty" }, t("Noch keine Karriere zum Anzeigen.", "No career to show yet.")));
             return;
           }
+          // the page's state in one line under the title: clubs, titles, seasons and where you are now
+          head({ sub: headLine(sum) });
           draw(el, sum);
         })
         .catch((e) => {
@@ -58,24 +63,7 @@ module.exports = function activate(ctx) {
   function draw(el, sum) {
     const keys = ["overview", ...sum.stints.map((s, i) => "c" + i)];
     if (!keys.includes(pick)) pick = "overview";
-    const cur = sum.stints[0];
-    const seasonsPlayed = sum.seasons.length;
-
-    const top = h(
-      "div",
-      { class: "ch-top" },
-      stat(String(sum.clubs), sum.clubs === 1 ? t("Club", "Club") : t("Clubs", "Clubs")),
-      stat(String(sum.titles), sum.titles === 1 ? t("Titel", "Title") : t("Titel", "Titles")),
-      stat(String(seasonsPlayed), seasonsPlayed === 1 ? t("Saison", "Season") : t("Saisons", "Seasons")),
-      h(
-        "div",
-        { class: "ch-stat wide" },
-        h("div", { class: "ch-stat-club" }, crest(cur, 34), h("b", null, cur.name)),
-        h("span", null, cur.start ? t("Seit {date}", "Since {date}", { date: fmtDate(cur.start) }) : t("Aktueller Club", "Current club"))
-      )
-    );
-
-    const detail = h("div", { class: "ch-detail" });
+    const detail = h("div", { class: "ch-card ch-detail" });
     const items = [];
     const select = (key) => {
       if (pick === key && detail.firstChild) return;
@@ -115,13 +103,26 @@ module.exports = function activate(ctx) {
     );
 
     detail.append(...detailOf(sum, pick));
-    el.append(top, h("div", { class: "ch-split" }, list, detail));
+    el.append(h("div", { class: "ch-root" }, h("div", { class: "ch-split" }, h("div", { class: "ch-card ch-master" }, list), detail)));
+  }
+
+  /** "2 clubs · 1 title · 1 season · at GHT since 28 Oct 2025" */
+  function headLine(sum) {
+    const n = sum.seasons.length;
+    const cur = sum.stints[0];
+    const bits = [
+      sum.clubs === 1 ? t("1 Club", "1 club") : t("{n} Clubs", "{n} clubs", { n: sum.clubs }),
+      sum.titles === 1 ? t("1 Titel", "1 title") : t("{n} Titel", "{n} titles", { n: sum.titles }),
+      n === 1 ? t("1 Saison", "1 season") : t("{n} Saisons", "{n} seasons", { n }),
+    ];
+    if (cur) bits.push(cur.start ? t("Bei {club} seit {date}", "At {club} since {date}", { club: cur.name, date: fmtDate(cur.start) }) : cur.name);
+    return bits.join("  ·  ");
   }
 
   function detailOf(sum, key) {
     if (key === "overview") {
       return [
-        h("div", { class: "rlc-section-title ch-first" }, t("Saison für Saison", "Season by season")),
+        h("h3", { class: "ch-title" }, t("Saison für Saison", "Season by season")),
         h("p", { class: "ch-note" }, sum.type === "player" ? t("Dein Club am Ende jeder Saison, sein Platz im RLCS-Ranking und deine Zahlen.", "Your club at the end of each season, its place in the RLCS ranking and your numbers.") : t("Dein Club am Ende jeder Saison und sein Platz im RLCS-Ranking, weltweit und in seiner Region.", "Your club at the end of each season and its place in the RLCS ranking, worldwide and in its region.")),
         seasonTable(sum.seasons, true, sum.type === "player"),
       ];
@@ -136,7 +137,7 @@ module.exports = function activate(ctx) {
         h("div", { class: "ch-head-text" }, h("h2", null, s.name), h("span", null, [s.regionName, dates(s)].filter(Boolean).join("  ·  "))),
         reasonChip(s)
       ),
-      h("div", { class: "ch-reason" }, ctx.icon(s.reason === "current" ? "check" : "forward", 18), reasonText(s)),
+      h("div", { class: "ch-reason" }, ctx.icon(s.reason === "current" ? "check" : "forward", 16), reasonText(s)),
     ];
 
     if (s.record && s.record.length) {
@@ -145,7 +146,7 @@ module.exports = function activate(ctx) {
         h("div", { class: "rlc-section-title" }, t("Deine Bilanz hier", "Your record here")),
         h(
           "div",
-          { class: "ch-mini" },
+          { class: "ch-stats" },
           mini(sumOf("played"), t("Serien", "Series")),
           mini(sumOf("won"), t("Gewonnen", "Won")),
           mini(sumOf("goals"), t("Tore", "Goals")),
@@ -228,9 +229,6 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ pieces
 
-  function stat(value, label) {
-    return h("div", { class: "ch-stat" }, h("b", { class: "num" }, value), h("span", null, label));
-  }
   function mini(value, label) {
     return h("div", null, h("b", { class: "num" }, String(value)), h("span", null, label));
   }
@@ -320,65 +318,74 @@ module.exports = function activate(ctx) {
 
 const CSS = `
 .ch-wait { color: var(--rlc-text-dim); }
-.ch-top { display: grid; grid-template-columns: repeat(3, minmax(120px, 170px)) minmax(260px, 1fr); gap: 14px; margin-bottom: 18px; }
-.ch-stat { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 14px 18px; border-radius: 14px; background: var(--rlc-surface); border: 1px solid var(--rlc-line); min-width: 0; }
-.ch-stat b { font-size: 28px; font-weight: 650; line-height: 1.05; }
-.ch-stat span { color: var(--rlc-text-dim); font-size: 13px; }
-.ch-stat.wide { border-color: rgba(229,180,83,.28); box-shadow: inset 3px 0 0 var(--rlc-gold); }
-.ch-stat-club { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.ch-stat-club b { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the page fills the screen: the list and the details scroll inside their cards, the page does not */
+.rlc-host:not(.hidden):has(.ch-root) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 14px; }
+.rlc-host:has(.ch-root) > .rlc-page { flex: 1 1 auto; min-height: 0; max-width: none; display: flex; flex-direction: column; }
+.rlc-host:has(.ch-root) > .rlc-page > .rlc-page { flex: 1 1 auto; min-height: 0; max-width: none; display: flex; flex-direction: column; }
+.ch-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.ch-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 24px; align-items: start; }
 
-.ch-split { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 18px;
-  height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 300px); min-height: 380px; }
-.ch-list, .ch-detail { min-height: 0; overflow: auto; }
-.ch-list { display: flex; flex-direction: column; gap: 8px; padding: 2px 6px 2px 2px; }
-.ch-detail { padding: 4px 22px 24px; border-radius: var(--rlc-radius); background: var(--rlc-surface); border: 1px solid var(--rlc-line); }
-.ch-list::-webkit-scrollbar, .ch-detail::-webkit-scrollbar, .ch-table-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
-.ch-list::-webkit-scrollbar-thumb, .ch-detail::-webkit-scrollbar-thumb, .ch-table-wrap::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 4px; }
+/* the Ranked card */
+.ch-card { min-height: 0; max-height: 100%; overflow: auto; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); scrollbar-width: thin; }
+.ch-card::-webkit-scrollbar { width: 8px; height: 8px; }
+.ch-card::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 4px; }
+.ch-master { padding: 8px 10px; }
+.ch-list { display: flex; flex-direction: column; }
+.ch-detail { padding: 22px 30px 18px; }
 
-.ch-item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border-radius: 12px; text-align: left;
-  border: 1px solid var(--rlc-line); background: rgba(21,24,30,.72); color: var(--rlc-text); }
-.ch-item:hover { background: rgba(255,255,255,.05); }
-.ch-item.active { border-color: rgba(229,180,83,.55); background: linear-gradient(90deg, rgba(229,180,83,.13), rgba(229,180,83,.02)); }
+/* the list: rows with thin lines, the chosen one like your own row on the leaderboard */
+.ch-item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 0; border-top: 1px solid rgba(255,255,255,.05); border-radius: 12px; background: none; text-align: left; color: var(--rlc-text);
+  transition: background var(--rlc-speed); }
+.ch-item:first-child { border-top-color: transparent; }
+.ch-item:hover, .ch-item.gp-focus, .ch-item:focus-visible { background: var(--rlc-gold-soft); }
+.ch-item.active { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
+.ch-item.active + .ch-item, .ch-item:hover + .ch-item { border-top-color: transparent; }
 .ch-item-icon { width: 30px; height: 30px; display: grid; place-items: center; color: var(--rlc-gold); flex: none; }
 .ch-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.ch-item-text b { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ch-item-text span { font-size: 12.5px; color: var(--rlc-text-dim); }
+.ch-item-text b { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-item-text span { font-size: 13px; color: var(--rlc-text-dim); }
 .ch-item-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; }
-.ch-item-side small { font-size: 12px; color: var(--rlc-text-faint); }
+.ch-item-side small { font-size: 12.5px; color: var(--rlc-text-faint); }
 
 .ch-crest { display: inline-grid; place-items: center; flex: none; }
-.ch-crest img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.ch-crest i { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 8px; font-style: normal; font-weight: 800; font-size: 11px; color: #fff; }
+.ch-crest img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.45)); }
+.ch-crest i { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 8px; font-style: normal; font-weight: 800; font-size: 11px; color: var(--rlc-text); }
 
-.ch-head { display: flex; align-items: center; gap: 18px; padding: 18px 0 6px; }
+.ch-title { margin: 0 0 4px; font-size: 19px; font-weight: 700; }
+.ch-head { display: flex; align-items: center; gap: 18px; padding: 0 0 4px; }
 .ch-head-text { flex: 1; min-width: 0; }
-.ch-head-text h2 { margin: 0; font-size: 24px; font-weight: 750; letter-spacing: -.01em; }
-.ch-head-text span { color: var(--rlc-text-dim); font-size: 13.5px; }
-.ch-reason { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.035); font-size: 14px; }
+.ch-head-text h2 { margin: 0 0 2px; font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+.ch-head-text span { color: var(--rlc-text-dim); font-size: 14px; }
+.ch-reason { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--rlc-text-dim); font-size: 14.5px; }
 .ch-reason .rlc-icon { color: var(--rlc-gold); }
-.ch-first { margin-top: 18px; }
-.ch-note { margin: 0 0 12px; color: var(--rlc-text-dim); font-size: 13.5px; }
+.ch-note { margin: 0 0 12px; color: var(--rlc-text-dim); font-size: 14px; }
+.ch-detail .rlc-section-title { margin: 24px 0 8px; }
 
+/* rows: label left, value right, a thin line between them */
 .ch-rows { display: flex; flex-direction: column; }
-.ch-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto minmax(90px, auto); gap: 12px; align-items: center; padding: 10px 4px; border-top: 1px solid var(--rlc-line); font-size: 14px; }
+.ch-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto minmax(90px, auto); gap: 12px; align-items: center; padding: 11px 4px; border-top: 1px solid rgba(255,255,255,.07); font-size: 16px; }
 .ch-row:first-child { border-top: 0; }
-.ch-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-row b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-gold { color: var(--rlc-gold); display: inline-flex; }
-.ch-dim { color: var(--rlc-text-dim); font-size: 13px; display: inline-flex; }
-.ch-right { text-align: right; color: var(--rlc-text); font-weight: 600; }
+.ch-dim { color: var(--rlc-text-dim); font-size: 14px; display: inline-flex; }
+.ch-right { text-align: right; color: var(--rlc-text); font-weight: 700; }
 
-.ch-mini { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.ch-mini div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.035); }
-.ch-mini b { font-size: 20px; font-weight: 600; }
-.ch-mini span { font-size: 12px; color: var(--rlc-text-dim); }
+/* big numbers with a small label, no boxes */
+.ch-stats { display: flex; flex-wrap: wrap; gap: 10px 44px; }
+.ch-stats > div { display: flex; flex-direction: column-reverse; gap: 4px; min-width: 0; }
+.ch-stats b { font: 800 28px/1.05 var(--rlc-font-num); font-variant-numeric: tabular-nums; }
+.ch-stats span { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 
+/* the season table, like the Ranked leaderboard */
 .ch-table-wrap { overflow-x: auto; }
-.ch-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.ch-table th { padding: 8px 10px; text-align: right; color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-bottom: 1px solid var(--rlc-line-2); white-space: nowrap; }
-.ch-table td { padding: 10px; text-align: right; border-bottom: 1px solid var(--rlc-line); white-space: nowrap; }
+.ch-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.ch-table th { padding: 12px 8px; text-align: center; color: var(--rlc-text-faint); font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid rgba(255,255,255,.07); white-space: nowrap; }
+.ch-table td { padding: 10px 8px; text-align: center; border-top: 1px solid rgba(255,255,255,.05); white-space: nowrap; }
+.ch-table tbody tr:first-child td { border-top: 0; }
+.ch-table td.num { font-family: var(--rlc-font-num); font-weight: 650; font-variant-numeric: tabular-nums; }
 .ch-table .l { text-align: left; }
-.ch-table td small { margin-left: 8px; padding: 2px 7px; border-radius: 6px; background: var(--rlc-gold-soft); color: var(--rlc-gold-2); font-size: 11px; font-weight: 650; }
-.ch-table tr.live td { color: var(--rlc-text); }
-.ch-table tbody tr:hover td { background: rgba(255,255,255,.025); }
+.ch-table td.l:first-child { font-weight: 700; }
+.ch-table td small { margin-left: 8px; padding: 2px 9px; border-radius: 999px; background: var(--rlc-gold-soft); color: var(--rlc-gold-2); font-size: 11.5px; font-weight: 650; }
+.ch-table tbody tr:hover td { background: var(--rlc-gold-soft); }
+@media (max-width: 1250px) { .ch-split { grid-template-columns: minmax(280px, 34%) minmax(0, 1fr); } .ch-detail { padding: 18px 20px; } }
 `;

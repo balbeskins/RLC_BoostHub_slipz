@@ -52,7 +52,8 @@ Hub itself that BoostHub only skins.
 ## Done (16 Dec 2026)
 
 Home, Condition, Staff, My career, World stats, Wealth (overview, home, investments, luxury), Rivals: built and
-checked in the second hub. Open: Betting's empty half, the settings pages, the manager career.
+checked in the second hub. The rest (Betting, the settings pages, the manager career, the game's own screens) followed
+in the one-look pass of 17 Dec 2026: [ui-unify.md](ui-unify.md).
 
 ## Order of work
 

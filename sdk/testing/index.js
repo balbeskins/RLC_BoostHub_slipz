@@ -502,9 +502,15 @@ function loadWindow(dir, opts = {}) {
     if (typeof entry === "function") entry(ctx);
   }
 
+  /** @type {any} */
+  let lastHead = null;
   return {
     ctx,
     manifest: m,
+    /** what the open page put into its head with api.head (kicker, title, sub, center, action), or null */
+    get head() {
+      return lastHead;
+    },
     sections,
     tabs,
     cards,
@@ -526,7 +532,24 @@ function loadWindow(dir, opts = {}) {
       if (lastCleanup) lastCleanup();
       page = tabId;
       const el = dom.document.createElement("div");
-      const out = tab.render(el, { id: tabId, h: core.dom.h, icon: ctx.icon, t, refresh() {}, toast: ui.toast, close: ui.close, select: ui.select });
+      // api.head: what the shell puts into the page head lands in a block at the top of the page here, so tests find
+      // its buttons (byKey) and its texts like the rest of the page; win.head holds what was given last
+      const head = (/** @type {any} */ def) => {
+        if (!def) return;
+        lastHead = { ...(lastHead && lastHead.tab === tabId ? lastHead : { tab: tabId }), ...def };
+        let box = [...el.children].find((c) => c.classList && c.classList.contains("rlc-test-head"));
+        if (!box) {
+          box = dom.document.createElement("div");
+          box.className = "rlc-test-head";
+          el.insertBefore(box, el.firstChild);
+        }
+        while (box.firstChild) box.removeChild(box.firstChild);
+        const d = lastHead;
+        for (const k of ["kicker", "title", "sub"]) if (d[k] != null && d[k] !== false && !(d[k] && d[k].nodeType)) box.append(core.dom.h("p", { class: "rlc-test-head-" + k }, t(d[k])));
+        for (const k of ["center", "action"]) for (const n of Array.isArray(d[k]) ? d[k] : [d[k]]) if (n && n.nodeType) box.append(n);
+      };
+      lastHead = null;
+      const out = tab.render(el, { id: tabId, h: core.dom.h, icon: ctx.icon, t, refresh() {}, toast: ui.toast, close: ui.close, select: ui.select, head });
       lastCleanup = typeof out === "function" ? out : null;
       return el;
     },

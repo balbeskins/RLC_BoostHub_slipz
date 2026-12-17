@@ -1,7 +1,7 @@
 {
   "id": "club-offers",
   "name": "Vereinsangebote",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "de": "Manager-Karriere: andere Clubs bieten dir in den Transferfenstern ihren Job an, je nach deinem Ruf. Entlassen? Clubs von unten geben dir einen Neustart.",
     "en": "Manager career: other clubs offer you their job during the transfer windows, based on a reputation you build over seasons. Sacked? Clubs near the bottom give you a new start."

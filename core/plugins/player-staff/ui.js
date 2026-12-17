@@ -38,25 +38,19 @@ module.exports = function activate(ctx) {
   ctx.ui.addStyle(`
     .ps-bar { position: relative; height: 6px; border-radius: 3px; background: var(--rlc-line); overflow: hidden; margin: 8px 0 4px; }
     .ps-bar i { position: absolute; top: 0; bottom: 0; background: var(--rlc-gold, #e5b453); }
-    .ps-bar i.neg { background: #e0605a; }
+    .ps-bar i.neg { background: var(--rlc-bad); }
     .ps-bar span { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--rlc-text-dim); opacity: .5; }
     .ps-line { display: block; color: var(--rlc-text-dim); font-size: 13.5px; line-height: 1.45; margin: 2px 0; }
-    .ps-line.big { font-size: 15px; }
-    .ps-head { display: flex; align-items: center; gap: 24px; margin: 4px 0 clamp(14px, 2.2vh, 24px); }
-    .ps-meta { flex: 1; margin: 0; color: var(--rlc-text-dim); font-size: 15px; }
-    .ps-meta b { color: var(--rlc-text); font-family: var(--rlc-font-num); }
-    .ps-bad { color: var(--rlc-bad); }
-    .ps-chat-b { flex: none; display: inline-flex; gap: 10px; align-items: center; height: 48px; padding: 0 24px; border-radius: 999px; border: 1px solid rgba(240,199,104,.55); background: rgba(12,14,20,.88); color: var(--rlc-text); font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
-    .ps-chat-b .rlc-icon { color: var(--rlc-gold); }
-    .ps-chat-b:hover, .ps-chat-b:focus-visible, .ps-chat-b.gp-focus { border-color: var(--rlc-gold); background: rgba(30,26,16,.92); }
-    .ps-roles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; }
+    .ps-roles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; align-items: stretch; }
     .ps-role, .ps-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 22px 26px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); color: var(--rlc-text); text-align: left; font: inherit; }
-    .ps-role { cursor: pointer; min-height: 250px; transition: border-color var(--rlc-speed), background var(--rlc-speed); }
+    .ps-role { cursor: pointer; min-height: 250px; transition: border-color var(--rlc-speed), background var(--rlc-speed), transform .12s; }
     .ps-role { align-items: stretch; justify-content: flex-start; }
     .ps-role > *, .ps-card > * { align-self: stretch; width: auto; }
     .ps-role .ps-bar { width: 100%; }
-    .ps-role:hover, .ps-role:focus-visible, .ps-role.gp-focus { border-color: rgba(240,199,104,.55); }
-    .ps-role.free { background: rgba(255,255,255,.02); border-style: dashed; box-shadow: none; }
+    .ps-role:hover, .ps-role:focus-visible, .ps-role.gp-focus { border-color: rgba(240,199,104,.55); transform: translateY(-1px); }
+    /* an open role is the same card (no dashed empty box), only its name stays dim */
+    .ps-role.free .ps-role-h span { color: var(--rlc-text-dim); }
+    .ps-role.on .ps-role-h span { color: var(--rlc-text); }
     .ps-role-h, .ps-card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; color: var(--rlc-text-dim); font-size: 14px; font-weight: 650; }
     .ps-role-h .rlc-icon, .ps-card-h .rlc-icon { color: var(--rlc-gold); }
     .ps-role-h em, .ps-card-h em { margin-left: auto; font-style: normal; padding: 3px 10px; border-radius: 999px; background: rgba(240,199,104,.12); color: var(--rlc-gold); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; }
@@ -66,8 +60,11 @@ module.exports = function activate(ctx) {
     .ps-role-n { font-size: 24px; font-weight: 800; }
     .ps-effect { margin-top: auto; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.07); color: var(--rlc-text); font-size: 13.5px; }
     .ps-go { margin-top: auto; color: var(--rlc-gold); font-size: 14px; font-weight: 650; }
-    .ps-foot { margin: 16px 0 0; color: var(--rlc-text-faint); font-size: 13px; }
     .ps-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 22px; align-items: start; }
+    /* an open role: the candidates alone, no stand-in card beside them */
+    .ps-cols.one { grid-template-columns: minmax(0, 1fr); max-width: 1000px; }
+    .ps-rows { display: flex; flex-direction: column; max-height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 330px); overflow-y: auto; padding: 0 12px; margin: 0 -12px; }
+    .ps-empty { margin: 4px 0 0; color: var(--rlc-text-faint); font-size: 13.5px; }
     @media (max-width: 1500px) { .ps-roles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 1300px) { .ps-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ps-cols { grid-template-columns: 1fr; } }
     .ps-posts { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.07); }
@@ -147,28 +144,38 @@ module.exports = function activate(ctx) {
 
   const nav = kit.subpages({
     tab: TAB,
-    home(body) {
+    home(body, _nav, api) {
       if (!data) {
-        body.append(kit.empty({ size: "inline", text: L("Lädt …", "Loading …") }));
+        head(api, { sub: L("Lädt …", "Loading …"), action: null });
         load().then(() => ctx.ui.refresh(), (e) => fail(e));
         return;
       }
-      home(body);
+      home(body, api);
     },
     pages: {
       role: {
         title: (p) => t(ROLE[p.role] || p.role),
-        render: (body, p) => (data ? rolePage(body, p.role) : body.append(kit.empty({ size: "inline", text: L("Lädt …", "Loading …") }))),
+        render: (body, p, _nav, api) => {
+          // the line under the sub-page's name: what this role does (the core put the name and Back in the head)
+          head(api, { sub: ROLE_TEXT[p.role] || null });
+          if (data) rolePage(body, p.role);
+          else body.append(kit.empty({ size: "inline", text: L("Lädt …", "Loading …") }));
+        },
       },
     },
   });
+
+  /** the core page head (DESIGN.md §5), when the shell gives one */
+  const head = (api, def) => {
+    if (api && typeof api.head === "function") api.head(def);
+  };
 
   ctx.ui.addTab({
     id: TAB,
     section: "team",
     order: 30,
     title: L("Staff", "Staff"),
-    subtitle: L("Deine eigenen Leute: Coach, Mentalcoach, Physio, Analyst, Social-Media-Manager", "Your own people: coach, mental coach, physio, analyst, social media manager"),
+    // no subtitle: the five role cards say who is who; the line under the title is the staff's state (home)
     visible: () => !!snap(),
     badge: () => {
       const s = snap();
@@ -187,7 +194,7 @@ module.exports = function activate(ctx) {
   /** the chat with them lives in the △ panel (Messages), like everyone else's */
   const openChat = (role) => ctx.events.emit("social:open", { staff: role });
 
-  function home(body) {
+  function home(body, api) {
     for (const c of data.pending) {
       body.append(
         kit.banner(t(L("{name}: Dein Clubtrainer mag die Übungen deines Coaches nicht. Wem folgst du?", "{name}: your club coach doesn't like your coach's drills. Whom do you follow?"), { name: c.name }), {
@@ -199,27 +206,23 @@ module.exports = function activate(ctx) {
         })
       );
     }
-    // one line of money instead of four boxes; the chat as the one secondary button
+    // the staff's state in the head's one line (the wallet itself is in the top bar); the chat as the one
+    // secondary button on the right
     const n = ROLES.filter((r) => data.staff[r]).length;
     const tight = data.weekly && data.wallet < data.weekly * 2;
-    body.append(
-      h(
-        "div",
-        { class: "ps-head" },
-        h(
-          "p",
-          { class: "ps-meta" },
-          h("b", null, `${n}/${ROLES.length}`),
-          ` ${t(L("im Staff", "on your staff"))} · `,
-          h("b", null, money(data.weekly)),
-          ` ${t(L("pro Woche", "a week"))} · ${t(L("dein Lohn", "your wage"))} `,
-          h("b", null, money(data.wage)),
-          " · ",
-          h("span", { class: tight ? "ps-bad" : "" }, `${t(L("Konto", "Wallet"))} ${money(data.wallet)}`)
-        ),
-        n ? h("button", { class: "ps-chat-b", "data-focus-key": "ps/chat", onclick: () => openChat(ROLES.find((r) => data.staff[r])) }, ctx.icon ? ctx.icon("chat", 18) : null, t(L("Chat", "Chat"))) : null
-      )
-    );
+    head(api, {
+      sub: [
+        `${n}/${ROLES.length} ${t(L("im Staff", "on your staff"))}`,
+        `${money(data.weekly)} ${t(L("pro Woche", "a week"))}`,
+        `${t(L("dein Lohn", "your wage"))} ${money(data.wage)}`,
+        tight ? t(L("das Geld reicht keine zwei Wochen mehr", "the money lasts less than two weeks")) : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      action: n
+        ? kit.button(L("Chat", "Chat"), { kind: "secondary", className: "big", icon: "chat", key: "ps/chat", onClick: () => openChat(ROLES.find((r) => data.staff[r])) })
+        : null,
+    });
     body.append(
       h(
         "div",
@@ -262,7 +265,8 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: "ps-actions" },
-          h("button", { class: "ps-chat-b", "data-focus-key": `ps/chat/${role}`, onclick: () => openChat(role) }, ctx.icon ? ctx.icon("chat", 18) : null, t(L("Im Chat schreiben", "Write in the chat"))),
+          // card actions are quiet pills; the head holds the sub-page's name and Back
+          kit.button(L("Im Chat schreiben", "Write in the chat"), { icon: "chat", key: `ps/chat/${role}`, onClick: () => openChat(role) }),
           role === "social" && data.socials ? kit.button(L("Was er postet", "What he posts"), { key: "ps/socials", onClick: () => ctx.events.emit("creator-hub:open", { page: "pr" }) }) : null,
           kit.button(t(L("Entlassen ({cost})", "Let go ({cost})"), { cost: money(p.wage) }), {
             icon: "exit",
@@ -282,12 +286,8 @@ module.exports = function activate(ctx) {
       if (role === "social" && data.posts && data.posts.length) {
         left.append(h("div", { class: "ps-posts" }, h("b", null, t(L("Seine letzten Posts", "His last posts"))), data.posts.map((x) => h("span", { class: "ps-line" }, `${x.date} · ${x.text}`))));
       }
-    } else {
-      left.append(
-        h("div", { class: "ps-card-h" }, ctx.icon ? ctx.icon(ICON[role], 18) : null, h("b", null, t(ROLE[role])), h("em", { class: "free" }, t(L("Frei", "Open")))),
-        h("p", { class: "ps-line big" }, t(ROLE_TEXT[role]))
-      );
     }
+    // an open role has no person to show: what the role does is in the head, the candidates take the page
     // candidates
     const list = (data.market[role] || []).map((c) =>
       kit.row({
@@ -314,9 +314,10 @@ module.exports = function activate(ctx) {
       "div",
       { class: "ps-card" },
       h("div", { class: "ps-card-h" }, h("b", null, p ? t(L("Ersatz", "Replacements")) : t(L("Kandidaten", "Candidates"))), h("small", null, t(L("neue ab {date}", "new ones from {date}"), { date: data.marketNext || "" }))),
-      list.length ? kit.list(list) : h("p", { class: "ps-line" }, t(L("Diesen Monat keine weiteren Kandidaten.", "No more candidates this month.")))
+      // rows straight in the card (no card in a card), they scroll inside it
+      list.length ? h("div", { class: "ps-rows" }, list) : h("p", { class: "ps-empty" }, t(L("Diesen Monat keine weiteren Kandidaten.", "No more candidates this month.")))
     );
-    body.append(h("div", { class: "ps-cols" }, left, right));
+    body.append(p ? h("div", { class: "ps-cols" }, left, right) : h("div", { class: "ps-cols one" }, right));
   }
 
   // another plugin opens a role's page (the Social Hub: the social media manager)

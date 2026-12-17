@@ -45,7 +45,7 @@ module.exports = function activate(ctx) {
 
   function renderPage(el) {
     let alive = true;
-    const page = h("div", { class: "titles-page" }, h("div", { class: "rlc-empty titles-empty" }, t(L("Lädt …", "Loading …"))));
+    const page = h("div", { class: "titles-page" }, h("div", { class: "rlc-empty inline titles-empty" }, t(L("Lädt …", "Loading …"))));
     el.append(page);
     ctx
       .invoke("view")
@@ -53,7 +53,8 @@ module.exports = function activate(ctx) {
         if (!alive) return;
         page.textContent = "";
         if (!v || !v.ok || !v.players.length) {
-          page.append(h("div", { class: "rlc-empty titles-empty" }, t(L("Keine Karriere geladen.", "No career loaded."))));
+          const none = L("Keine Karriere geladen. Die Titel erscheinen, sobald eine Karriere läuft.", "No career loaded. The titles appear as soon as a career runs.");
+          page.append(typeof ctx.ui.empty === "function" ? ctx.ui.empty({ text: none, size: "inline" }) : h("div", { class: "rlc-empty inline" }, t(none)));
           return;
         }
         build(page, v);
@@ -150,15 +151,18 @@ module.exports = function activate(ctx) {
       if (view.settings.all) tabs.push(["all", L("Alle Titel", "All titles"), view.total]);
       if (view.settings.custom) tabs.push(["custom", L("Eigene", "Own"), customs.length]);
       if (!tabs.some((x) => x[0] === mode)) mode = "earned";
+      // the core's switch (.rlc-pills, like Ranked's 1v1 / 2v2 / 3v3), each with its count
       const tabRow = h(
         "div",
-        { class: "titles-tabs" },
+        { class: "rlc-pills titles-tabs", role: "tablist" },
         tabs.map(([id, label, n]) =>
           h(
             "button",
             {
               type: "button",
-              class: ["titles-tab", id === mode ? "on" : ""],
+              role: "tab",
+              "aria-selected": String(id === mode),
+              class: ["rlc-pill", "titles-tab", id === mode ? "active" : ""],
               "data-focus-key": "titles/tab/" + id,
               onclick: () => {
                 if (mode === id) return;
@@ -231,18 +235,19 @@ module.exports = function activate(ctx) {
         });
         const groups = h(
           "div",
-          { class: "titles-groups" },
+          { class: "rlc-pills titles-groups", role: "tablist" },
           [null, ...view.groups].map((g) =>
             h(
               "button",
               {
                 type: "button",
-                class: ["titles-group", (allQ.group || null) === g ? "on" : ""],
+                role: "tab",
+                class: ["rlc-pill", "titles-group", (allQ.group || null) === g ? "active" : ""],
                 "data-focus-key": "titles/group/" + (g || "all"),
                 onclick: () => {
                   allQ.group = g;
                   allQ.offset = 0;
-                  groups.querySelectorAll(".titles-group").forEach((x) => x.classList.toggle("on", x.dataset.g === String(g)));
+                  groups.querySelectorAll(".titles-group").forEach((x) => x.classList.toggle("active", x.dataset.g === String(g)));
                   loadAll(false);
                 },
                 dataset: { g: String(g) },
@@ -342,7 +347,7 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "titles-form-row" },
-            h("button", { type: "button", class: "rlc-btn gold small", "data-focus-key": "titles/custom/save", onclick: save }, t(draft.n != null ? L("Änderung speichern", "Save the change") : L("Titel anlegen", "Create title"))),
+            h("button", { type: "button", class: "rlc-btn small", "data-focus-key": "titles/custom/save", onclick: save }, t(draft.n != null ? L("Änderung speichern", "Save the change") : L("Titel anlegen", "Create title"))),
             draft.n != null
               ? h(
                   "button",
@@ -409,12 +414,8 @@ module.exports = function activate(ctx) {
       ctx.dom.append(
         detail,
         [h("div", { class: "rlc-section-title titles-head" }, t(L("Vorschau", "Preview"))),
+        // what the preview is for is said once, in the page head's line
         plate,
-        h(
-          "p",
-          { class: "titles-note" },
-          t(p.isUser ? L("So steht der Titel in Rocket League über deinem Auto.", "This is how the title shows above your car in Rocket League.") : L("So steht der Titel in Rocket League über seinem Auto.", "This is how the title shows above the car in Rocket League."))
-        ),
         h("div", { class: "rlc-section-title titles-head" }, t(L("Titel wählen", "Choose a title"))),
         tabRow,
         options]
@@ -533,7 +534,7 @@ module.exports = function activate(ctx) {
 .titles-page { min-height: 0; }
 .titles-wrap {
   display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 34px;
-  height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 170px); min-height: 420px;
+  height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 222px); min-height: 420px;
 }
 .titles-col, .titles-detail { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .titles-head { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
@@ -567,8 +568,8 @@ module.exports = function activate(ctx) {
 .titles-plate-club { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .12em; }
 .titles-plate-name { font-size: 24px; font-weight: 750; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .titles-plate-title { font: 800 13px/1.25 var(--rlc-font-num); letter-spacing: .07em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titles-plate-title.gold { color: #f6d58f; text-shadow: 0 0 10px rgba(229,180,83,.45); }
-.titles-plate-title.light { color: #e8e8eb; text-shadow: 0 0 10px rgba(255,255,255,.18); }
+.titles-plate-title.gold { color: var(--rlc-gold-2); text-shadow: 0 0 10px rgba(229,180,83,.45); }
+.titles-plate-title.light { color: var(--rlc-text); text-shadow: 0 0 10px rgba(255,255,255,.18); }
 .titles-plate-title.none { color: var(--rlc-text-faint); }
 .titles-note { margin: 10px 0 0; color: var(--rlc-text-dim); font-size: 13px; }
 
@@ -590,14 +591,14 @@ module.exports = function activate(ctx) {
 .titles-tone.gold { color: var(--rlc-gold-2); }
 .titles-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.35); }
 .titles-dot.gold { background: var(--rlc-gold); box-shadow: 0 0 8px rgba(229,180,83,.7); }
-.titles-tabs { display: flex; flex-wrap: wrap; gap: 6px; flex: none; margin: 0 0 10px; }
-.titles-tab { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--rlc-line); background: rgba(255,255,255,.03); color: var(--rlc-text-dim); font-weight: 650; }
-.titles-tab.on { color: var(--rlc-text); border-color: rgba(229,180,83,.55); background: rgba(229,180,83,.1); }
+/* the switches are the core's .rlc-pills; only the count in them and the smaller filter row are ours */
+.titles-tabs { align-self: flex-start; flex: none; margin: 0 0 12px; }
+.titles-tab { display: inline-flex; align-items: center; gap: 8px; }
+.rlc-pill.active .titles-count { background: rgba(23,19,10,.14); color: inherit; }
 .titles-search { width: 100%; box-sizing: border-box; flex: none; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--rlc-line-2); background: rgba(0,0,0,.25); color: var(--rlc-text); font: inherit; }
 .titles-search:focus { outline: none; border-color: var(--rlc-gold); }
-.titles-groups { display: flex; flex-wrap: wrap; gap: 6px; flex: none; margin: 4px 0; }
-.titles-group { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--rlc-line); background: transparent; color: var(--rlc-text-dim); font-size: 12.5px; font-weight: 600; }
-.titles-group.on { color: var(--rlc-text); border-color: rgba(229,180,83,.55); background: rgba(229,180,83,.1); }
+.titles-groups { align-self: flex-start; flex: none; margin: 8px 0 6px; }
+.titles-groups .rlc-pill { min-width: 0; height: 34px; padding: 0 14px; font-size: 13.5px; }
 .titles-rows { display: flex; flex-direction: column; gap: 6px; }
 .titles-more { align-self: center; margin: 6px 0; }
 .titles-cdot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
@@ -607,7 +608,7 @@ module.exports = function activate(ctx) {
 .titles-form-k { color: var(--rlc-text-faint); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .titles-color-name { color: var(--rlc-text-dim); font-size: 13px; }
 .titles-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
-.titles-swatch { height: 38px; border-radius: 9px; border: 1px solid var(--rlc-line); background: #0d0f14; font: 800 14px/1 var(--rlc-font-num); letter-spacing: .04em; }
+.titles-swatch { height: 38px; border-radius: 9px; border: 1px solid var(--rlc-line); background: var(--rlc-bg); font: 800 14px/1 var(--rlc-font-num); letter-spacing: .04em; }
 .titles-swatch.on { border-color: var(--rlc-gold); box-shadow: 0 0 0 2px rgba(229,180,83,.35); }
 .titles-mini-row { display: inline-flex; gap: 6px; flex: none; }
 .titles-mini { padding: 4px 10px; font-size: 12px; }

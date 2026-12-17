@@ -3757,3 +3757,24 @@ html.rlc-hints-on #app .pm.ko.ko-tm .pre-back,
   min-height: 56px;
   align-content: flex-start;
 }
+
+/* ---------- the head over the game's own screens (ui.js syncGameHead), the same as every BoostHub page ---------- */
+html.cu-on #app > .content { display: flex !important; flex-direction: column; }
+html.cu-on #app > .content > .cu-ghead { flex: none; margin: 0 0 12px; }
+/* the head takes the room the game kept free above its screen */
+html.rlc-chrome-on.cu-on #app:has(> .content > .cu-ghead) { padding-top: calc(var(--rlc-ui-top, 0px) + 4px) !important; }
+/* only the screen itself takes the room left; a strip of the game above it (the transfer window) keeps its height */
+html.cu-on #app > .content > :not(.cu-ghead) { flex: 0 0 auto; }
+html.cu-on #app > .content > :last-child:not(.cu-ghead) { flex: 1 1 auto; min-height: 0; }
+html.cu-on #app .cu-ghead-k { color: #e5b453 !important; font-size: 13px !important; font-weight: 650 !important; letter-spacing: .28em !important; text-transform: uppercase !important; text-shadow: 0 1px 10px rgba(0, 0, 0, .7); }
+.cu-ghead h1 { margin: 2px 0 2px; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-size: clamp(36px, 4.6vh, 50px); font-weight: 800; letter-spacing: -.02em; line-height: 1.05; color: #f3f3f5; text-shadow: 0 2px 18px rgba(0, 0, 0, .6); }
+.cu-ghead p { margin: 0; color: #a3a6ad; font-size: 15px; text-shadow: 0 1px 10px rgba(0, 0, 0, .7); }
+/* the game's own heading of a screen whose words are in the head now */
+html.cu-on #app .objectives-panel > .panel-head { display: none !important; }
+
+/* manager office (the game's own screen): its finance figures are label/value rows like every BoostHub card, not
+   grey boxes; a board goal on track is a quiet gold bar (green stays for results: wins, money in) */
+html.cu-on #app .trow { background: transparent !important; border-bottom: 1px solid rgba(255, 255, 255, .07) !important; padding: 8px 2px !important; }
+html.cu-on #app .trow:last-child { border-bottom: 0 !important; }
+html.cu-on #app .obj-fill.good { background: rgba(229, 180, 83, .16) !important; }
+html.cu-on #app .obj-status.good { color: #f2cf83 !important; }
