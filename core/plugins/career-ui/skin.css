@@ -4030,3 +4030,295 @@ html.cu-on #app .obj-status.good { color: #f2cf83 !important; }
   color: #f3f3f5;
   font-weight: 650;
 }
+
+/* ---- the big calendar (the game's "Select event" window, calendar.js bigHtml): the card's month, larger ---- */
+#office-root .cal-big:has(> .rlc-calbig) {
+  display: block !important;
+  grid-template-columns: none !important;
+  padding: 0 !important;
+  background: none !important;
+}
+#office-root .rlc-calbig {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#office-root .rlc-calbig-dows {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: 8px;
+  padding: 0 2px;
+}
+#office-root .rlc-calbig-dows span {
+  color: #7d818a;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+}
+#office-root .rlc-calbig-weeks {
+  display: grid;
+  grid-template-rows: repeat(var(--weeks, 5), minmax(104px, 1fr));
+  row-gap: 8px;
+}
+#office-root .rlc-calbig-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 30px 22px 22px 22px minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 3px;
+  min-height: 0;
+}
+#office-root .rlc-calbig-day {
+  position: relative;
+  grid-row: 1 / -1;
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+#office-root .rlc-calbig-day.weekend {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+}
+#office-root .rlc-calbig-day.out {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  cursor: default;
+}
+#office-root .rlc-calbig-day.past {
+  opacity: 0.55;
+}
+#office-root .rlc-calbig-day:not(.out):hover,
+#office-root .rlc-calbig-day.rlc-gp-focus {
+  border-color: rgba(229, 180, 83, 0.55);
+  background: linear-gradient(180deg, rgba(229, 180, 83, 0.1), rgba(229, 180, 83, 0.03));
+}
+#office-root .rlc-calbig-day.today {
+  border-color: #e5b453;
+  background: linear-gradient(180deg, rgba(229, 180, 83, 0.2), rgba(229, 180, 83, 0.06));
+  box-shadow: 0 0 0 1px rgba(229, 180, 83, 0.25), 0 8px 24px -12px rgba(229, 180, 83, 0.6);
+}
+#office-root .rlc-calbig-day.sel {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+#office-root .rlc-calbig-day.sim-target {
+  border-color: #e8665f;
+  background: linear-gradient(180deg, rgba(232, 102, 95, 0.22), rgba(232, 102, 95, 0.06));
+}
+#office-root .rlc-calbig-day.simmed {
+  background: repeating-linear-gradient(135deg, rgba(232, 102, 95, 0.08) 0 6px, transparent 6px 12px);
+}
+#office-root .rlc-calbig-n {
+  position: absolute;
+  top: 7px;
+  left: 11px;
+  color: #e4e6ea;
+  font: 700 15px/18px var(--rlc-font-num, "Bahnschrift", sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+#office-root .rlc-calbig-day.today .rlc-calbig-n {
+  color: #f2cf83;
+}
+#office-root .rlc-calbig-day.win::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 12px;
+  right: 12px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28);
+}
+#office-root .rlc-calbig-vs {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 40px);
+  padding: 2px 7px 2px 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+}
+#office-root .rlc-calbig-vs .crest {
+  flex: none;
+  width: 20px !important;
+  height: 20px !important;
+}
+#office-root .rlc-calbig-vs em {
+  overflow: hidden;
+  color: #f3f3f5;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 650;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#office-root .rlc-calbig-vs.tbd {
+  top: 12px;
+  right: 12px;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 50%;
+  background: #c9ccd3;
+}
+#office-root .rlc-calbig-day.played .rlc-calbig-vs {
+  opacity: 0.55;
+}
+#office-root .rlc-calbig-note {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 6px;
+  overflow: hidden;
+  color: #e5b453;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#office-root .rlc-calbig-more {
+  position: absolute;
+  right: 9px;
+  bottom: 6px;
+  color: #a3a6ad;
+  font-size: 11px;
+  font-weight: 700;
+}
+#office-root .rlc-calbig-bar {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 22px;
+  margin: 0 6px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 4px 12px -8px rgba(0, 0, 0, 0.8);
+  transition: filter 0.15s, box-shadow 0.15s;
+}
+#office-root .rlc-calbig-bar span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#office-root .rlc-calbig-bar:not([data-action]) {
+  cursor: default;
+}
+#office-root .rlc-calbig-bar[data-action]:hover {
+  filter: brightness(1.15);
+}
+#office-root .rlc-calbig-bar.on {
+  border-color: rgba(242, 207, 131, 0.9);
+  box-shadow: 0 0 0 1px rgba(242, 207, 131, 0.35), 0 6px 18px -6px rgba(229, 180, 83, 0.75);
+}
+#office-root .rlc-calbig-bar.cont-l {
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+#office-root .rlc-calbig-bar.cont-r {
+  margin-right: -1px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+#office-root .rlc-calbig-bar.t-rlcs-top {
+  background: linear-gradient(180deg, #f3cd73, #d6a43f);
+  color: #17130a;
+}
+#office-root .rlc-calbig-bar.t-rlcs {
+  border-color: rgba(229, 180, 83, 0.35);
+  background: linear-gradient(180deg, rgba(229, 180, 83, 0.3), rgba(229, 180, 83, 0.16));
+  color: #f6dc9c;
+}
+#office-root .rlc-calbig-bar.t-intl {
+  border-color: rgba(229, 180, 83, 0.65);
+  background: rgba(229, 180, 83, 0.06);
+  color: #efdcab;
+}
+#office-root .rlc-calbig-bar.t-region {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.07));
+  color: #e1e3e7;
+}
+#office-root .rlc-calbig-bar.t-own {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.04);
+  color: #ffffff;
+}
+#office-root .rlc-calbig-bar.t-free {
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  background: none;
+  box-shadow: none;
+  color: #9a9ea6;
+  font-weight: 600;
+  cursor: default;
+}
+#office-root .rlc-calbig-bar.mine::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#office-root .rlc-calbig-bar.planned {
+  opacity: 0.75;
+}
+#office-root .rlc-calbig-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 6px 2px 0;
+}
+#office-root .rlc-calbig-foot .rlc-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+#office-root .rlc-calbig-foot .rlc-cal-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #a3a6ad;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#office-root .rlc-calbig-foot .rlc-cal-key i {
+  display: inline-block;
+  width: 18px;
+  height: 10px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+#office-root .rlc-calbig-foot .rlc-cal-key.k-rlcs-top i { background: linear-gradient(180deg, #f3cd73, #d6a43f); }
+#office-root .rlc-calbig-foot .rlc-cal-key.k-rlcs i { background: rgba(229, 180, 83, 0.28); }
+#office-root .rlc-calbig-foot .rlc-cal-key.k-intl i { border-color: rgba(229, 180, 83, 0.65); }
+#office-root .rlc-calbig-foot .rlc-cal-key.k-region i { background: rgba(255, 255, 255, 0.14); }
+#office-root .rlc-calbig-foot .rlc-cal-key.k-own i { border-color: rgba(255, 255, 255, 0.55); }
+#office-root .rlc-calbig-foot .rlc-cal-key.k-free i { border: 1px dashed rgba(255, 255, 255, 0.24); }
+#office-root .rlc-calbig-foot .rlc-cal-key.k-window i { height: 2px; background: rgba(255, 255, 255, 0.3); }
+#office-root .rlc-calbig-foot .rlc-cal-key.k-match i { width: 10px; border-radius: 50%; background: #c9ccd3; }
+#office-root .rlc-calbig-foot .rlc-cal-next {
+  color: #a3a6ad;
+  font-size: 13px;
+  font-weight: 600;
+}
+#office-root .rlc-calbig-foot .rlc-cal-next b {
+  color: #f2cf83;
+}

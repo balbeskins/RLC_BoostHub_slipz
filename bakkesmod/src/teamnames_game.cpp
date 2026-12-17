@@ -35,6 +35,35 @@ void RLCareerCore::handleTeamNames(const Json& c) {
 	else logLine("team names: off");
 }
 
+// every frame (the viewport's tick): Rocket League sets its own team names back now and then (a match's start and
+// end, a new game of the series); the 200 ms tick put ours back a moment later, and for that moment the score line
+// read "BLUE" and "ORANGE" (a player's report). Here they are put back in the same frame, before anything is drawn.
+void RLCareerCore::teamNamesFrame() {
+	if (!tnOn_ || tnSetting_) return;
+	if (where_ != Where::Offline || gameWrapper->IsInOnlineGame()) return;
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull()) return;
+	ArrayWrapper<TeamWrapper> teams = sw.GetTeams();
+	for (int i = 0; i < teams.Count(); i++) {
+		TeamWrapper t = teams.Get(i);
+		if (t.IsNull()) continue;
+		const int n = t.GetTeamNum();
+		if (n < 0 || n > 1) continue;
+		UnrealStringWrapper cur = t.GetCustomTeamName();
+		const std::string have = cur.IsNull() ? std::string() : toUtf8(cur.ToWideString());
+		if (have == tnName_[n]) continue;
+		tnSetting_ = true;
+		t.SetCustomTeamName(tnName_[n]);
+		tnSetting_ = false;
+		tnCaught_++;
+		const uintptr_t addr = static_cast<uintptr_t>(sw.memory_address);
+		if (tnCaughtSaid_ != addr && tnSaid_ == addr) {  // after the first set of this match: a reset the game made
+			tnCaughtSaid_ = addr;
+			logLine("team names: the game set \"" + (have.empty() ? std::string("(none)") : have) + "\", put back in the same frame");
+		}
+	}
+}
+
 void RLCareerCore::teamNamesTick() {
 	if (!tnOn_) return;
 	const int64_t now = nowMs();

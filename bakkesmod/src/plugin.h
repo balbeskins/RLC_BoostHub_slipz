@@ -288,6 +288,10 @@ private:
 	std::string tnName_[2];                   // 0 blue, 1 orange (game thread)
 	int64_t tnSince_ = 0;                     // the command or the last tick with a match (game thread)
 	uintptr_t tnSaid_ = 0;                    // the match (server) the log line was written for (game thread)
+	void teamNamesFrame();                    // every frame: a name the game set back is ours again at once
+	bool tnSetting_ = false;                  // our own SetCustomTeamName runs (game thread)
+	int tnCaught_ = 0;                        // names put back in the frame (game thread)
+	uintptr_t tnCaughtSaid_ = 0;              // the match that was logged for (game thread)
 	void handleBotNames(const Json& c);       // the core's "bot-names" command (game thread)
 	void botNamesTick();                      // from tick(): the right name on every bot, per team (botnames_game.cpp)
 	bool bnOn_ = false;                       // game thread

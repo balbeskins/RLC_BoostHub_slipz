@@ -262,14 +262,83 @@ function duelEvent(src, ev, fixtures) {
   };
 }
 
+/**
+ * An event of the tournaments plugin (the season circuit's cups, LANs and invitationals, the Kick-Off, the Club
+ * Championship, the user's own tournaments): the same entry as the game's events. t: one of the plugin's cards
+ * (current season) or archive summaries (finished), as the plugin's view shows them in the window
+ * (state.rlcCore.plugins.tournaments: list, archive).
+ */
+const TOUR_STAGE = { announced: "pending", inviting: "pending", planned: "pending", running: "live", done: "done" };
+function tourEvent(src, t) {
+  const circuit = t.circuit || null;
+  const tier = circuit ? circuit.tier : t.ai ? "region" : "own";
+  const intl = tier === "intl" || tier === "rlcs-top";
+  const stage = TOUR_STAGE[t.status] || "pending";
+  const res = t.result || null;
+  const rows = (res && Array.isArray(res.placings) ? res.placings : [])
+    .filter((p) => p && p.teamId != null)
+    .sort((a, b) => num(a.place) - num(b.place))
+    .map((p) => ({ teamId: p.teamId, place: num(p.place), points: null, prize: p.prize != null ? p.prize : null }));
+  const standings = stage === "done" ? sharePlaces({ slots: [] }, rows) : [];
+  const champion = stage === "done" ? (res && res.champion != null ? res.champion : t.champion != null ? t.champion : standings[0] ? standings[0].teamId : null) : null;
+  return {
+    key: "t" + t.id,
+    type: "tour",
+    kind: tier === "own" ? "own" : tier === "rlcs-top" || tier === "rlcs" ? "rlcs" : "cup",
+    tier,
+    label: (circuit && circuit.short) || null,
+    mode: 3,
+    teamSize: num(t.teamSize) || 3,
+    name: t.name || "",
+    region: intl ? null : src.userRegion || null,
+    international: intl,
+    start: t.startDate || "",
+    end: t.endDate || t.startDate || "",
+    stage,
+    champion,
+    championName: null,
+    size: num(t.size) || standings.length,
+    standings,
+    series: [],
+    host: typeof t.host === "string" ? t.host : t.host && t.host.name ? t.host.name : null,
+    prize: t.prize != null ? t.prize : null,
+    lan: !!t.lan,
+    city: (circuit && circuit.city) || null,
+    plugin: "tournaments",
+  };
+}
+/** the tournaments of a season: the plugin's cards (this season) and its archive (finished, every season) */
+function tourEventsOf(src, tours) {
+  if (!tours) return [];
+  const out = [];
+  const seen = new Set();
+  if (src.current) {
+    for (const t of list(tours.list)) {
+      if (!t || t.status === "cancelled" || !t.startDate) continue;
+      if (src.start && cmp(t.startDate, src.start) < 0 && t.status === "done") continue;
+      seen.add(t.id);
+      out.push(tourEvent(src, t));
+    }
+  }
+  for (const t of list(tours.archive)) {
+    if (!t || seen.has(t.id) || t.status === "cancelled" || !t.startDate) continue;
+    const inSeason = t.season != null ? t.season === src.season : (!src.start || cmp(t.startDate, src.start) >= 0) && (!src.end || cmp(t.startDate, src.end) <= 0);
+    if (!inSeason) continue;
+    seen.add(t.id);
+    out.push(tourEvent(src, t));
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- a season
 
 /**
  * Everything the page shows for one season.
  * @param {any} state the career
  * @param {number} [n] the season (default: the one being played)
+ * @param {{ list?: any[], archive?: any[] }} [tours] the tournaments plugin's events (window: its view in the snapshot)
  */
-function season(state, n) {
+function season(state, n, tours) {
   const src = source(state, n == null ? state && state.season : Number(n));
   if (!src) return null;
   const fixtures = new Map(src.fixtures.filter((f) => f && f.id != null).map((f) => [f.id, f]));
@@ -280,6 +349,7 @@ function season(state, n) {
     for (const ev of list(evs)) if (ev && ev.kind) events.push(gameEvent(src, ev, r, fixtures));
   }
   for (const ev of src.duelEvents) if (ev && !ev.skipped) events.push(duelEvent(src, ev, fixtures));
+  for (const ev of tourEventsOf(src, tours)) events.push(ev);
   events.sort((a, b) => cmp(a.start, b.start) || b.mode - a.mode || (a.international === b.international ? 0 : a.international ? -1 : 1) || cmp(a.region, b.region) || cmp(a.name, b.name));
 
   const teams = {};
@@ -451,6 +521,8 @@ function allTitles(state, get) {
   return out;
 }
 
-module.exports = { seasons, source, season, team, allTitles, filterEvents, who, roundKey, sharePlaces, yearsOf, TITLE_KINDS, KIND_ORDER };
+module.exports = {
+  tourEvent,
+  tourEventsOf, seasons, source, season, team, allTitles, filterEvents, who, roundKey, sharePlaces, yearsOf, TITLE_KINDS, KIND_ORDER };
 // in the game window the files of a plugin share its ctx: ui.js finds this module there
 if (typeof ctx === "object" && ctx) ctx.archivesLib = module.exports;

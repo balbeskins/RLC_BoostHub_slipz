@@ -9,6 +9,12 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**The big calendar like the small one, the new tournaments everywhere, no "BLUE / ORANGE" flash** *(not released; tests pass; the big calendar checked in a second hub; from the user's and players' feedback)*
+- **The big calendar** (Competitions → "Select event") draws the month as the home card does, larger and with a premium look: every event a named bar across its days (up to three at once, "+n" beyond), the free weeks, your match days with the opponent's crest and name, the transfer window as a line, today in gold, a legend and "Next: …". Its clicks stay the game's: a day opens it, a day or a bar of an event picks it on the right, the sim target shows (career-ui).
+- **The new tournaments in the archive** (Stats → Archive, archives 1.1.0): the season circuit's cups, LANs and invitationals, the Kick-Off, the Club Championship and your own tournaments are listed with the game's events, in your region or under International: dates, status, champion, final standings with prize money, host, LAN and city, and a button to the tournament.
+- **Their wins are titles in your career path** (career-history 0.1.3): a Kick-Off or Club Championship win counts like a Major, the circuit's cups and your own tournaments like the Opens ("only the big titles" leaves those out). The tournaments plugin tells other plugins its finished events (tournaments 0.2.1). The record book's "Most titles" stays RLCS titles.
+- **No more "BLUE / ORANGE" for a split second** (car-presets 0.4.15, reported by a player): Rocket League sets its own team names back now and then; BoostHub's BakkesMod plugin put the club names back 200 ms later, so the score line showed "BLUE" and "ORANGE" for a moment. It now puts them back in the same frame. Built and self-tested; not seen in Rocket League yet.
+
 **Team → Training no longer traps you** *(not released; tests pass; reported on the Discord: "every time you scroll over team it opens this screen and there is no way to get back to the team menu")*
 - Q/E, the controller and the top bar open Team's own first screen again after you visited the Training Center: a tab reached from a section (`remember: false`, core) is no longer what the section opens next time (career-ui 0.1.18).
 - Esc or the back button in a Training Center you opened from Team goes back to Team, not to Home (when nothing else was opened in between).

@@ -59,6 +59,7 @@ function labelOf(e, span) {
  *   matches: { [iso]: { opp: [{ name, html }], played } }   the user's fixtures
  *   windows: { [iso]: title }                                 transfer window days
  *   notes: { [iso]: text }
+ *   lanes?: bars a week holds at most (2: the card, 3: the big calendar); the rest is "+n"
  * }
  * Returns { year, month, weeks: [{ days: [...7], bars: [...], more: [...7] }], tiers: [tier on the month], next }.
  */
@@ -122,7 +123,7 @@ function monthModel(input) {
         lane = l;
         break;
       }
-      if (lane < 0 && lanes.length < LANES) {
+      if (lane < 0 && lanes.length < (Number(input.lanes) || LANES)) {
         lanes.push([false, false, false, false, false, false, false]);
         lane = lanes.length - 1;
       }
@@ -203,6 +204,53 @@ function nextHtml(model, txt) {
   return `<span class="rlc-cal-next">${esc(parts.lead)}<b>${esc(model.next.name)}</b>${esc(parts.tail)}</span>`;
 }
 
-module.exports = { LANES, TIERS, tierOf, labelOf, monthModel, nextEvent, html, nextHtml, addDays };
+/**
+ * The big calendar (the game's "Select event" window): the same month as the card, larger, and every day keeps what
+ * the game's own cell does (open the day, pick its event, the sim target), so its clicks work as before.
+ * txt: as html(), plus selected (the game's event id open on the right).
+ * cell(day) -> { cls: [], attrs: "" } the game's classes and data-action for a day of the month.
+ * A bar of one of the game's events picks it like its days do.
+ */
+function bigHtml(model, txt, cell) {
+  let grid = `<div class="rlc-calbig-dows">${txt.dows.map((d) => `<span>${esc(d)}</span>`).join("")}</div><div class="rlc-calbig-weeks" style="--weeks:${model.weeks.length}">`;
+  for (const w of model.weeks) {
+    let cells = "";
+    w.days.forEach((d, i) => {
+      if (d.out) {
+        cells += `<div class="rlc-calbig-day out" style="grid-column:${i + 1}"></div>`;
+        return;
+      }
+      const c = (cell && cell(d)) || { cls: [], attrs: "" };
+      const cls = ["rlc-calbig-day", d.today && "today", d.past && "past", d.weekend && "weekend", d.window && "win", d.match && (d.match.played ? "played" : "match"), d.note && "note", ...(c.cls || [])].filter(Boolean).join(" ");
+      const title = [d.note, d.window].filter(Boolean).join(" · ");
+      const crest = !d.match ? "" : d.match.opp && d.match.opp.length ? `<span class="rlc-calbig-vs" title="${esc(d.match.opp.map((o) => o.name).join(", "))}">${d.match.opp.slice(0, 1).map((o) => o.html || "").join("")}<em>${esc(d.match.opp[0].name)}</em></span>` : '<span class="rlc-calbig-vs tbd"></span>';
+      const more = w.more[i] ? `<span class="rlc-calbig-more">+${w.more[i]}</span>` : "";
+      const note = d.note ? `<span class="rlc-calbig-note">${esc(d.note)}</span>` : "";
+      cells += `<div class="${cls}" style="grid-column:${i + 1}"${c.attrs || ""}${title ? ` title="${esc(title)}"` : ""}><span class="rlc-calbig-n">${d.n}</span>${crest}${note}${more}</div>`;
+    });
+    const bars = w.bars
+      .map((b) => {
+        const gameId = typeof b.id === "string" && /^g\d+$/.test(b.id) ? b.id.slice(1) : null;
+        const on = gameId != null && String(txt.selected) === gameId;
+        const cls = ["rlc-calbig-bar", `t-${b.tier}`, b.contL && "cont-l", b.contR && "cont-r", b.mine && "mine", b.stage === "planned" && "planned", on && "on"].filter(Boolean).join(" ");
+        const label = b.tier === "free" ? (b.span >= 2 ? txt.free : "") : b.label;
+        const title = b.tier === "free" ? txt.freeTitle || txt.free : b.title;
+        const day = w.days[b.col - 1] ? w.days[b.col - 1].iso : "";
+        const act = gameId != null ? ` data-action="cal-event" data-eid="${esc(gameId)}" data-day="${esc(day)}" role="button" tabindex="0"` : "";
+        return `<div class="${cls}" style="grid-column:${b.col} / span ${b.span};grid-row:${b.lane + 1}" title="${esc(title)}"${act}><span>${esc(label)}</span></div>`;
+      })
+      .join("");
+    grid += `<div class="rlc-calbig-week">${cells}${bars}</div>`;
+  }
+  grid += "</div>";
+  const order = ["rlcs-top", "rlcs", "intl", "region", "own", "free", "window", "match"];
+  const legend = order
+    .filter((k) => model.tiers.includes(k) && txt.legend[k])
+    .map((k) => `<span class="rlc-cal-key k-${k}"><i></i>${esc(txt.legend[k])}</span>`)
+    .join("");
+  return `<div class="rlc-calbig">${grid}<div class="rlc-calbig-foot"><div class="rlc-cal-legend">${legend}</div>${nextHtml(model, txt)}</div></div>`;
+}
+
+module.exports = { LANES, TIERS, tierOf, labelOf, monthModel, nextEvent, html, nextHtml, bigHtml, addDays };
 // in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
 if (typeof ctx === "object" && ctx) ctx.careerCalendar = module.exports;

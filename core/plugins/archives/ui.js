@@ -32,7 +32,8 @@ module.exports = function activate(ctx) {
   let cacheKey = "";
   let cache = new Map();
   function sig(c) {
-    return [c.season, c.currentDate, (c.seasonHistory || []).length, c.userTeamId, (c.events || []).filter((e) => e && e.stage === "done").length].join("|");
+    const tv = tours();
+    return [c.season, c.currentDate, (c.seasonHistory || []).length, c.userTeamId, (c.events || []).filter((e) => e && e.stage === "done").length, tv ? tv.list.map((x) => x.id + x.status).join() + tv.archive.length : ""].join("|");
   }
   function shaped(n) {
     const c = career();
@@ -45,13 +46,19 @@ module.exports = function activate(ctx) {
     const key = n == null ? c.season : n;
     if (!cache.has(key)) {
       try {
-        cache.set(key, lib.season(c, key));
+        cache.set(key, lib.season(c, key, tours()));
       } catch (e) {
         ctx.log.error("season " + key + " could not be read:", e);
         cache.set(key, null);
       }
     }
     return cache.get(key);
+  }
+  /** the tournaments plugin's events (its view in the snapshot): the circuit's cups, LANs, the user's own */
+  function tours() {
+    const S = ctx.game.has("S") ? ctx.game.get("S") : null;
+    const v = S && S.rlcCore && S.rlcCore.plugins && S.rlcCore.plugins.tournaments;
+    return v ? { list: v.list || [], archive: v.archive || [] } : null;
   }
   function seasonList() {
     const c = career();
@@ -170,6 +177,8 @@ module.exports = function activate(ctx) {
   }
   const evName = (name) => t({ en: String(name || "") });
   function kindLabel(ev) {
+    // the tournaments plugin's events: their short name, else what they are
+    if (ev.type === "tour") return ev.label || (ev.teamSize !== 3 ? `${ev.teamSize}v${ev.teamSize}` : t(ev.kind === "own" ? L("Eigenes", "Own") : ev.international ? L("International", "International") : L("Cup", "Cup")));
     if (ev.mode !== 3) return ev.mode === 2 ? "2v2" : "1v1";
     return { open: "Open", major: "Major", lcq: "LCQ", worlds: "Worlds" }[ev.kind] || String(ev.kind || "").toUpperCase();
   }
@@ -455,6 +464,12 @@ module.exports = function activate(ctx) {
       ev.size ? h("span", null, icon("users", 16), t(ev.mode === 3 ? L("{n} Teams", "{n} teams") : L("{n} Teilnehmer", "{n} entrants"), { n: ev.size })) : null,
       h("span", { class: ["arc-stage", ev.stage] }, t(STAGE[ev.stage] || STAGE.pending)),
     ];
+    // a tournament of the tournaments plugin: who holds it, where, the prize money
+    if (ev.type === "tour") {
+      if (ev.lan || ev.city) facts.push(h("span", null, icon("target", 16), [ev.lan ? "LAN" : t(L("Online", "Online")), ev.city].filter(Boolean).join(" · ")));
+      if (ev.host) facts.push(h("span", null, icon("users", 16), t(L("Veranstalter: {h}", "Host: {h}"), { h: ev.host })));
+      if (ev.prize) facts.push(h("span", null, icon("coin", 16), money(ev.prize)));
+    }
     const head = h(
       "div",
       { class: "arc-ev-head" },
@@ -475,8 +490,11 @@ module.exports = function activate(ctx) {
     );
     el.append(head);
 
+    // its brackets and series live on the tournament's own page
+    const tourLink = ev.type === "tour" ? h("button", { class: "rlc-btn small", "data-focus-key": "arc/tour/" + ev.key, onclick: () => ctx.ui.select("tournaments.main") }, t(L("Zum Turnier", "Open the tournament"))) : null;
     if (ev.stage === "pending") {
       el.append(h("div", { class: "arc-none" }, t(L("Noch nicht gespielt. Beginnt am {d}.", "Not played yet. Starts on {d}."), { d: day(ev.start, true) })));
+      if (tourLink) el.append(tourLink);
       return;
     }
     const cols = h("div", { class: "arc-card arc-ev-cols" });
@@ -529,8 +547,9 @@ module.exports = function activate(ctx) {
         );
       }
     } else se.append(h("div", { class: "arc-none" }, t(L("Keine gespielten Serien.", "No series played."))));
-    cols.append(se);
+    if (ev.type !== "tour") cols.append(se);
     el.append(cols);
+    if (tourLink) el.append(tourLink);
   }
 
   function roundLabel(x) {

@@ -417,3 +417,19 @@ test("career-history ui: the list of clubs and the details of the one selected",
     ui.restore();
   }
 });
+
+test("career path: tournament wins (the circuit, your own) are titles too", () => {
+  const logic = require("../core/plugins/career-history/logic");
+  const state = { season: 1, startDate: "2025-10-01", currentDate: "2026-03-20", userTeamId: 10, teams: [{ id: 10, name: "GHT", region: "eu" }], players: [], events: [], ranking: {}, regions: [{ id: "eu", name: "Europe" }] };
+  const data = logic.defaults();
+  const tours = [
+    { name: "Spring Clash 2026", season: 1, tier: "region", endDate: "2026-03-10", placings: [{ teamId: 10, place: 1 }, { teamId: 20, place: 2 }] },
+    { name: "RLCS Kick-Off Copenhagen", season: 1, tier: "rlcs-top", endDate: "2025-12-07", placings: [{ teamId: 20, place: 1 }, { teamId: 10, place: 2 }] },
+  ];
+  const all = logic.summarize(state, data, { tours });
+  assert.equal(all.titles, 1);
+  assert.equal(all.stints[0].titles[0].name, "Spring Clash 2026");
+  assert.equal(all.stints[0].best["rlcs-top"].place, 2, "the Kick-Off is in the club's best placings");
+  const bigOnly = logic.summarize(state, data, { tours, countOpens: false });
+  assert.equal(bigOnly.titles, 0, "with only the big titles a regional cup does not count");
+});

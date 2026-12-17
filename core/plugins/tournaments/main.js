@@ -1113,5 +1113,22 @@ module.exports = function activate(ctx) {
       const state = ctx.game.state();
       return state && on(state) ? T.view(state, store.get(state), env(state, store.get(state))).list : [];
     },
+    /**
+     * every finished tournament of the career (running list and archive): { id, name, season, startDate, endDate,
+     * tier (circuit tier, "region" for an AI host's, "own"), short, teamSize, placings: [{ teamId, place, prize }] }
+     */
+    finished: (state) => {
+      const s = state || ctx.game.state();
+      if (!s || !on(s)) return [];
+      const data = store.get(s);
+      const out = [];
+      const seen = new Set();
+      for (const t of [...(data.list || []), ...(data.archive || [])]) {
+        if (!t || seen.has(t.id) || t.status !== "done" || !t.result || !Array.isArray(t.result.placings)) continue;
+        seen.add(t.id);
+        out.push({ id: t.id, name: t.name, season: t.season != null ? t.season : s.season, startDate: t.startDate, endDate: t.endDate, tier: t.circuit ? t.circuit.tier : t.ai ? "region" : "own", short: t.circuit ? t.circuit.short || null : null, teamSize: t.cfg ? t.cfg.teamSize : 3, placings: t.result.placings.map((p) => ({ teamId: p.teamId, place: p.place, prize: p.prize || 0 })) });
+      }
+      return out;
+    },
   });
 };

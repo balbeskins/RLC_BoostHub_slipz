@@ -101,6 +101,7 @@ void RLCareerCore::onLoad() {
 		// hold the first kickoff: its countdown began (start at once), or held (keys and buttons every frame)
 		if (khCountdown_ && kh_.on && !khHolding_) kickoffTick();
 		if (khHolding_) kickoffFrame();
+		teamNamesFrame();  // the hub's team names back in the same frame the game resets them (teamnames_game.cpp)
 		static int64_t last = 0;
 		if (now - last >= 200) {
 			last = now;

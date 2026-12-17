@@ -245,3 +245,42 @@ test("archives: an empty or brand-new career does not throw", () => {
   assert.deepEqual(d.ranking, []);
   assert.equal(lib.season(s, 7), null);
 });
+
+test("archive: the tournaments plugin's events (circuit cups, LANs, the user's own) are in the season", () => {
+  const lib = require("../core/plugins/archives/lib");
+  const state = {
+    season: 1,
+    currentDate: "2026-03-29",
+    userRegion: "eu",
+    userTeamId: 10,
+    regions: [{ id: "eu", name: "Europe", short: "EU" }],
+    teams: [{ id: 10, name: "GHT", region: "eu" }, { id: 20, name: "TKS", region: "eu" }],
+    players: [],
+    fixtures: [],
+    events: [{ id: 1, kind: "open", name: "Open 1", startDate: "2025-11-15", endDate: "2025-11-17", stage: "done", standings: [] }],
+    ranking: {},
+  };
+  const tours = {
+    list: [
+      { id: "T1", name: "Solo Showdown 2026", status: "announced", circuit: { tier: "region", short: "Solo Showdown" }, teamSize: 1, size: 16, startDate: "2026-04-04", endDate: "2026-04-05", prize: 20000 },
+      { id: "T9", name: "Dropped Cup", status: "cancelled", startDate: "2026-04-10" },
+    ],
+    archive: [
+      { id: "T0", name: "Spring Clash 2026", status: "done", season: 1, circuit: { tier: "region", city: "Berlin" }, lan: true, size: 8, startDate: "2026-03-06", endDate: "2026-03-10", prize: 50000, host: { name: "Spring Clash" }, result: { champion: 20, placings: [{ teamId: 20, place: 1, prize: 25000 }, { teamId: 10, place: 2, prize: 12000 }] } },
+      { id: "TK", name: "RLCS Kick-Off Copenhagen", status: "done", season: 1, circuit: { tier: "rlcs-top" }, startDate: "2025-12-05", endDate: "2025-12-07", result: { champion: 10, placings: [{ teamId: 10, place: 1 }] } },
+      { id: "TX", name: "Old Cup", status: "done", season: 0, startDate: "2025-06-01" },
+    ],
+  };
+  const d = lib.season(state, 1, tours);
+  const byName = Object.fromEntries(d.events.map((e) => [e.name, e]));
+  assert.ok(byName["Open 1"], "the game's events stay");
+  assert.equal(byName["Solo Showdown 2026"].stage, "pending");
+  assert.equal(byName["Solo Showdown 2026"].region, "eu");
+  assert.equal(byName["Spring Clash 2026"].champion, 20);
+  assert.deepEqual(byName["Spring Clash 2026"].standings.map((s) => [s.teamId, s.from]), [[20, 1], [10, 2]]);
+  assert.equal(byName["Spring Clash 2026"].host, "Spring Clash");
+  assert.equal(byName["RLCS Kick-Off Copenhagen"].region, null, "the Kick-Off is international");
+  assert.ok(!byName["Dropped Cup"] && !byName["Old Cup"], "no cancelled ones, none of another season");
+  assert.deepEqual(lib.filterEvents(d, "eu").map((e) => e.name), ["Open 1", "Spring Clash 2026", "Solo Showdown 2026"]);
+  assert.equal(lib.season(state, 1).events.length, 1, "without the plugin: the game's events only");
+});

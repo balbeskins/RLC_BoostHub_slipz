@@ -63,6 +63,14 @@ module.exports = function activate(ctx) {
     const state = ctx.game.state();
     const data = tick(state);
     if (!data) return null;
-    return logic.summarize(state, data, { countOpens: ctx.settings.get("countOpens", state) !== false });
+    // the tournaments plugin's finished events (the circuit, your own): their wins are titles too
+    let tours = [];
+    try {
+      const svc = ctx.services.has("tournaments") ? ctx.services.get("tournaments") : null;
+      tours = svc && typeof svc.finished === "function" ? svc.finished(state) || [] : [];
+    } catch (e) {
+      tours = [];
+    }
+    return logic.summarize(state, data, { countOpens: ctx.settings.get("countOpens", state) !== false, tours });
   });
 };

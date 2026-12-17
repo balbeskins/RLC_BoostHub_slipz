@@ -287,7 +287,18 @@ module.exports = function activate(ctx) {
     }
   }
   function kindName(k) {
-    return { open: t("Open", "Open"), major: t("Major", "Major"), lcq: t("Last Chance Qualifier", "Last Chance Qualifier"), worlds: t("Weltmeisterschaft", "World Championship") }[k] || k;
+    return {
+      open: t("Open", "Open"),
+      major: t("Major", "Major"),
+      lcq: t("Last Chance Qualifier", "Last Chance Qualifier"),
+      worlds: t("Weltmeisterschaft", "World Championship"),
+      // the tournaments plugin's events
+      "rlcs-top": t("RLCS LAN", "RLCS LAN"),
+      rlcs: t("RLCS", "RLCS"),
+      intl: t("Internationales Turnier", "International event"),
+      region: t("Cup", "Cup"),
+      own: t("Eigenes Turnier", "Own tournament"),
+    }[k] || k;
   }
   function dates(s) {
     return `${s.start ? fmtDate(s.start) : "?"} – ${s.end ? fmtDate(s.end) : t("heute", "today")}`;

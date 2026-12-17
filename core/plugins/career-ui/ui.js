@@ -1694,14 +1694,14 @@ module.exports = function activate(ctx) {
     soon: [L("Nächstes: ", "Next: "), L(" · morgen", " · tomorrow")],
     later: [L("Nächstes: ", "Next: "), L(" · in {n} Tagen", " · in {n} days")],
   };
-  function calendarInput() {
+  function calendarInput(offset) {
     const g = (n) => (ctx.game.has(n) ? ctx.game.get(n) : null);
     const C = g("C");
     const c = typeof C === "function" ? C() : null;
     if (!c || !c.currentDate) return null;
     const S = gameState();
     const [y, m] = c.currentDate.split("-").map(Number);
-    const off = Number(g("calOffset")) || 0;
+    const off = offset != null ? Number(offset) || 0 : Number(g("calOffset")) || 0;
     const first = new Date(Date.UTC(y, m - 1 + off, 1));
     const year = first.getUTCFullYear();
     const month = first.getUTCMonth();
@@ -1780,6 +1780,63 @@ module.exports = function activate(ctx) {
       body +
       "</div></div>"
     );
+  }
+  // the big calendar (the game's "Select event" window): the same month, larger, the game's clicks on every day
+  function calendarBig(next, args) {
+    const g = (n) => (ctx.game.has(n) ? ctx.game.get(n) : null);
+    const selected = args[0];
+    const bigMonth = g("calBigMonth");
+    const input = calendarInput(typeof bigMonth === "function" ? bigMonth(selected) : 0);
+    if (!KAL || !input) return next(...args);
+    input.lanes = 3;
+    const model = KAL.monthModel(input);
+    const dowShort = g("dowShort");
+    const dayMap = typeof g("eventDayMap") === "function" ? g("eventDayMap")() : {};
+    const calDay = g("calDay");
+    const simTo = g("simTo");
+    const C = g("C");
+    const today = typeof C === "function" ? (C() || {}).currentDate : null;
+    const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+    const cell = (d) => {
+      const ev = dayMap && dayMap[d.iso];
+      const cls = [];
+      if (ev) cls.push("ev");
+      if (ev && String(ev.id) === String(selected)) cls.push("on");
+      if (d.iso === calDay) cls.push("sel");
+      if (simTo && d.iso > simTo.from && d.iso < today) cls.push("simmed");
+      if (simTo && d.iso === simTo.target) cls.push("sim-target");
+      const attrs = ev ? ` data-action="cal-event" data-eid="${esc(ev.id)}" data-day="${esc(d.iso)}"` : ` data-action="day-open" data-day="${esc(d.iso)}"`;
+      return { cls, attrs: attrs + ' role="button" tabindex="0"' };
+    };
+    const nextText = (n) => {
+      const pick = n.startsToday ? calText.today : n.running ? calText.now : n.inDays === 1 ? calText.soon : calText.later;
+      return { lead: ctx.t(pick[0]), tail: ctx.t(pick[1], { n: n.inDays }) };
+    };
+    return KAL.bigHtml(
+      model,
+      {
+        dows: [1, 2, 3, 4, 5, 6, 0].map((d) => (typeof dowShort === "function" ? String(dowShort(d)).slice(0, 2) : ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"][d])),
+        legend: Object.fromEntries(Object.entries(calText.legend).map(([k, v]) => [k, ctx.t(v)])),
+        free: ctx.t(calText.free),
+        freeTitle: ctx.t(calText.freeTitle),
+        next: nextText,
+        selected,
+      },
+      cell
+    );
+  }
+  try {
+    ctx.hooks.around("hub:calBigGridHtml", (next, ...args) => {
+      if (ctx.settings.get("calendar") === false) return next(...args);
+      try {
+        return calendarBig(next, args);
+      } catch (e) {
+        ctx.log.warn("big calendar:", e);
+        return next(...args);
+      }
+    });
+  } catch (e) {
+    ctx.log.warn("game window part not found: calBigGridHtml");
   }
   try {
     ctx.hooks.around("hub:calendarCardHtml", (next, ...args) => {

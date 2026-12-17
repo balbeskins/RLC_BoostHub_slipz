@@ -305,6 +305,13 @@ function finishedEvents(state) {
   return out;
 }
 
+/** the tournaments plugin's finished events (its service's finished()) in the shape of finishedEvents */
+function tourEvents(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter((t) => t && Array.isArray(t.placings) && t.placings.length)
+    .map((t) => ({ season: t.season, name: t.name, kind: t.tier || "region", endDate: t.endDate || t.startDate || null, standings: t.placings.map((p) => ({ teamId: p.teamId, placement: p.place })) }));
+}
+
 /** all seasons: finished ones from the game's history (or what this plugin saw), then the one being played */
 function seasonRows(state, data) {
   const rows = new Map();
@@ -343,8 +350,10 @@ function summarize(state, data, opts = {}) {
   }
   stints.push({ ...s, clubId: cur, end: null, endSeason: null, reason: state.sacked ? "sacked-now" : "current" });
 
-  const kinds = opts.countOpens === false ? ["major", "lcq", "worlds"] : EVENT_KINDS;
-  const events = finishedEvents(state);
+  // the tournaments plugin's events count too: the RLCS LANs it plays (Kick-Off, Club Championship) like the game's
+  // big ones, the circuit's cups, LANs and invitationals and your own tournaments like the Opens
+  const kinds = opts.countOpens === false ? ["major", "lcq", "worlds", "rlcs-top"] : [...EVENT_KINDS, "rlcs-top", "rlcs", "intl", "region", "own"];
+  const events = finishedEvents(state).concat(tourEvents(opts.tours));
   const seasons = seasonRows(state, data);
   const records = player && state.standing && Array.isArray(state.standing.record) ? state.standing.record : [];
 
@@ -391,4 +400,4 @@ function summarize(state, data, opts = {}) {
   };
 }
 
-module.exports = { defaults, track, recordMove, seed, summarize, renameTarget, placeIn, finishedEvents, seasonRows, clubName, EVENT_KINDS, STAT_KEYS };
+module.exports = { defaults, track, recordMove, seed, summarize, renameTarget, placeIn, finishedEvents, tourEvents, seasonRows, clubName, EVENT_KINDS, STAT_KEYS };
