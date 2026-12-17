@@ -357,6 +357,12 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ the list
 
+  /** what a season-circuit event is, in a few words: "RLCS", "International LAN · London", "Cup in your region" */
+  function circuitKicker(ci) {
+    const base = { rlcs: L("RLCS", "RLCS"), intl: L("Internationale LAN", "International LAN"), region: L("Event in deiner Region", "Event in your region") }[ci.tier] || L("Saison-Circuit", "Season circuit");
+    return t(base) + (ci.city ? ` · ${ci.city}` : "");
+  }
+
   function tourCard(c) {
     const st = STATUS[c.status] || [L(c.status, c.status), ""];
     const when = c.status === "running" ? t(L("Tag {d} von {n}", "Day {d} of {n}"), { d: c.day, n: c.days }) : `${shortDate(c.startDate)} – ${shortDate(c.endDate)}`;
@@ -371,7 +377,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "tour-card-main" },
-        h("div", { class: "tour-card-kicker" }, c.ai ? t(L("Gastgeber: {h}", "Host: {h}"), { h: c.host }) : c.organized ? t(L("Veranstaltet von {h}", "Run by {h}"), { h: c.funder }) : c.funder ? t(L("Dein Turnier · bezahlt von {h}", "Your tournament · paid by {h}"), { h: c.funder }) : t(L("Dein Turnier", "Your tournament"))),
+        h("div", { class: "tour-card-kicker" }, c.circuit ? circuitKicker(c.circuit) : c.ai ? t(L("Gastgeber: {h}", "Host: {h}"), { h: c.host }) : c.organized ? t(L("Veranstaltet von {h}", "Run by {h}"), { h: c.funder }) : c.funder ? t(L("Dein Turnier · bezahlt von {h}", "Your tournament · paid by {h}"), { h: c.funder }) : t(L("Dein Turnier", "Your tournament"))),
         h("div", { class: "tour-card-name" }, c.name),
         h(
           "div",
@@ -404,6 +410,7 @@ module.exports = function activate(ctx) {
     const groups = [
       [L("Läuft", "Running"), v.list.filter((c) => c.status === "running")],
       [L("Einladungen an dein Team", "Invitations to your team"), v.list.filter((c) => c.ai && c.status === "announced" && c.userInvite)],
+      [L("Im Saison-Circuit", "On the season circuit"), v.list.filter((c) => c.circuit && c.status === "announced" && !c.userInvite)],
       [L("Geplant", "Planned"), v.list.filter((c) => c.status === "announced" && !c.ai)],
       [L("Beendet", "Finished"), v.list.filter((c) => (c.status === "done" || c.status === "cancelled") && (!c.ai || c.ownPlace))],
     ].filter((g) => g[1].length);
@@ -2211,16 +2218,61 @@ module.exports = function activate(ctx) {
       if (!e || !e.rlcEvent || e.rlcEvent.owner !== "tournaments") return next(e, day, ...rest);
       const ev = e.rlcEvent;
       const sim = safe(() => gameFn("simToButtonHtml")(day, t(L("Bis {d} simulieren", "Sim to {d}"), { d: shortDate(day) })), "");
-      const status = { pending: L("Geplant", "Planned"), groups: L("Läuft", "Running"), playoffs: L("Playoffs", "Playoffs"), done: L("Beendet", "Finished") }[ev.stage] || L("", "");
+      const status = { pending: L("Geplant", "Planned"), planned: L("Angekündigt, Feld folgt", "Announced, field to come"), groups: L("Läuft", "Running"), playoffs: L("Playoffs", "Playoffs"), done: L("Beendet", "Finished") }[ev.stage] || L("", "");
+      const where = `${ev.mode || 3}v${ev.mode || 3} · ${ev.lan ? (ev.city ? `LAN ${ev.city}` : "LAN") : t(L("Online", "Online"))}`;
       return (
         `<div class="tb-head"><span class="tb-swatch" style="background:var(--gold)"></span>${esc(ev.name)}</div>` +
         `<div class="cb-when">${esc(shortDate(ev.startDate))} &ndash; ${esc(shortDate(ev.endDate))}</div>` +
         sim +
-        `<div class="ev-meaning"><div class="ev-meaning-l"><div class="ev-where">${esc(`${ev.mode || 3}v${ev.mode || 3}`)}</div><div class="ev-feeds">${esc(t(status))}</div></div></div>` +
-        `<button class="btn primary sm" data-rlc-tour="${esc(ev.id)}">${esc(t(L("Öffnen", "Open")))}</button>`
+        `<div class="ev-meaning"><div class="ev-meaning-l"><div class="ev-where">${esc(where)}</div><div class="ev-feeds">${esc(t(status))}</div></div></div>` +
+        (ev.stage === "planned" ? "" : `<button class="btn primary sm" data-rlc-tour="${esc(ev.id)}">${esc(t(L("Öffnen", "Open")))}</button>`)
       );
     })
   );
+  // ------------------------------------------------------------------ the new-career screen: the season calendar
+
+  // one select next to the game's own (series length, difficulty, bots); main.js gives the new career the mode
+  let circuitPick = "realistic";
+  const CIRCUIT_NOTE = {
+    realistic: L("2026 und 2027 wie im echten Rocket League (Kick-Off, ab 2027 die Club Championship), dazu Cups und LANs anderer Veranstalter und freie Wochen für eigene Turniere.", "2026 and 2027 like real Rocket League (Kick-Off, the Club Championship from 2027), plus other organizers' cups and LANs and free weeks for your own tournaments."),
+    advanced: L("Wie Realistisch, aber dichter: mehr Cups und Invitationals, höhere Preisgelder, eine freie Woche weniger.", "Like Realistic, but denser: more cups and invitationals, bigger prize pools, one free week less."),
+  };
+  function circuitField() {
+    const opt = (v, label) => `<option value="${v}"${circuitPick === v ? " selected" : ""}>${esc(t(label))}</option>`;
+    return (
+      '<label class="pre-field">' +
+      `<span>${esc(t(L("Saisonkalender", "Season calendar")))}</span>` +
+      `<select id="rlc-pre-circuit" class="pre-select" data-focus-key="pre/circuit">${opt("realistic", L("Realistisch", "Realistic"))}${opt("advanced", L("Erweitert", "Advanced"))}</select>` +
+      `<div class="pre-note" aria-live="polite">${esc(t(CIRCUIT_NOTE[circuitPick] || CIRCUIT_NOTE.realistic))}</div>` +
+      "</label>"
+    );
+  }
+  safe(() =>
+    ctx.hooks.after("hub:preStartHtml", (html) => {
+      if (typeof html !== "string" || ctx.settings.get("enabled") === false) return html;
+      const go = '<button class="btn primary pre-go"';
+      const at = html.indexOf(go);
+      const end = at > 0 ? html.lastIndexOf("</div>", at) : -1;
+      return end > 0 ? html.slice(0, end) + circuitField() + html.slice(end) : html;
+    })
+  );
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (!el || el.id !== "rlc-pre-circuit") return;
+    circuitPick = el.value === "advanced" ? "advanced" : "realistic";
+    const note = el.parentElement && el.parentElement.querySelector(".pre-note");
+    if (note) note.textContent = t(CIRCUIT_NOTE[circuitPick]);
+    ctx.invoke("circuit-pick", { mode: circuitPick }).catch(() => {});
+  });
+  // the career starts: say the pick once more (main.js forgets it after one new career)
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (e.target && e.target.closest && e.target.closest("#app [data-action='pre-start']")) ctx.invoke("circuit-pick", { mode: circuitPick }).catch(() => {});
+    },
+    true
+  );
+
   document.addEventListener("click", (e) => {
     const b = e.target && e.target.closest && e.target.closest("[data-rlc-tour]");
     const id = b && b.getAttribute("data-rlc-tour");

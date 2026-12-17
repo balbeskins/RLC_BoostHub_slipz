@@ -1658,6 +1658,132 @@ module.exports = function activate(ctx) {
 
   ui.addStyle(CSS);
 
+  // ------------------------------------------------------------------ the home calendar (calendar.js)
+
+  // The game's month card draws one code per day ("O4") over a line and a "⇆" on every transfer window day. It now
+  // draws the events as named bars across their days (in lanes when two run at once), the season circuit's free
+  // weeks, the user's match days with the opponent's crest, a legend and the next event. Same card, same month
+  // buttons (the game's cal-prev / cal-next), same click to the big calendar.
+  const KAL = ctx.careerCalendar || (typeof require === "function" ? require("./calendar") : null);
+  const calText = {
+    legend: {
+      "rlcs-top": L("RLCS LAN", "RLCS LAN"),
+      rlcs: L("RLCS online", "RLCS online"),
+      intl: L("International", "International"),
+      region: L("Cups deiner Region", "Your region's cups"),
+      own: L("Dein Turnier", "Your tournament"),
+      free: L("Freie Woche", "Free week"),
+      window: L("Transferfenster", "Transfer window"),
+      match: L("Dein Spiel", "Your match"),
+    },
+    free: L("Frei für dein Turnier", "Free for your tournament"),
+    freeTitle: L("Freie Woche: Platz für ein eigenes Turnier", "Free week: room for a tournament of your own"),
+    now: [L("Läuft: ", "Now: "), L("", "")],
+    today: [L("Heute: ", "Today: "), L("", "")],
+    soon: [L("Nächstes: ", "Next: "), L(" · morgen", " · tomorrow")],
+    later: [L("Nächstes: ", "Next: "), L(" · in {n} Tagen", " · in {n} days")],
+  };
+  function calendarInput() {
+    const g = (n) => (ctx.game.has(n) ? ctx.game.get(n) : null);
+    const C = g("C");
+    const c = typeof C === "function" ? C() : null;
+    if (!c || !c.currentDate) return null;
+    const S = gameState();
+    const [y, m] = c.currentDate.split("-").map(Number);
+    const off = Number(g("calOffset")) || 0;
+    const first = new Date(Date.UTC(y, m - 1 + off, 1));
+    const year = first.getUTCFullYear();
+    const month = first.getUTCMonth();
+    const events = [];
+    for (const e of c.events || []) if (e && e.startDate) events.push({ id: `g${e.id}`, kind: e.kind, name: e.name, startDate: e.startDate, endDate: e.endDate || e.startDate, stage: e.stage });
+    const call = (name) => {
+      const f = g(name);
+      try {
+        return typeof f === "function" ? f() : null;
+      } catch (e) {
+        return null;
+      }
+    };
+    const cup = call("calWorldCup");
+    if (cup) events.push(Object.assign({}, cup, { kind: "worldcup" }));
+    for (const d of call("calDuels") || []) {
+      if (!d || !d.startDate) continue;
+      if (d.rlcEvent) events.push(Object.assign({}, d.rlcEvent, { id: d.id, kind: "duel", owner: d.rlcEvent.owner || "plugin", tier: d.rlcEvent.tier || (d.rlcEvent.owner === "tournaments" ? "own" : "intl") }));
+      else events.push({ id: d.id, kind: "duel", name: d.name, startDate: d.startDate, endDate: d.endDate || d.startDate, stage: d.stage });
+    }
+    const tour = S.rlcCore && S.rlcCore.plugins && S.rlcCore.plugins.tournaments;
+    const free = tour && tour.circuit && Array.isArray(tour.circuit.free) ? tour.circuit.free : [];
+    // the user's matches: the opponent's crest (the game's own crest markup)
+    const matches = {};
+    const sideOf = g("sideOf");
+    const teamById = g("teamById");
+    const crest = g("crest");
+    for (const f of c.fixtures || []) {
+      if (!f || !f.date || typeof sideOf !== "function") continue;
+      const side = sideOf(f);
+      if (f.homeId !== side && f.awayId !== side) continue;
+      const opp = typeof teamById === "function" ? teamById(f.homeId === side ? f.awayId : f.homeId) : null;
+      const row = (matches[f.date] = matches[f.date] || { opp: [], played: !!f.played });
+      if (opp) row.opp.push({ name: opp.name, html: typeof crest === "function" ? crest(opp, "cal") : "" });
+    }
+    // the transfer window and the notes, for the month's days
+    const windows = {};
+    const notes = (S && S.notes) || {};
+    const windowOn = g("windowOn");
+    const kindText = g("windowKindText");
+    if (typeof windowOn === "function") {
+      const len = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      for (let d = 1; d <= len; d++) {
+        const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        const w = windowOn(iso);
+        if (w) windows[iso] = `${ctx.t(calText.legend.window)}${typeof kindText === "function" ? ` · ${kindText(w.kind)}` : ""}`;
+      }
+    }
+    return { year, month, today: c.currentDate, events, free, matches, windows, notes };
+  }
+  function calendarCard(next, args) {
+    const input = calendarInput();
+    if (!KAL || !input) return next(...args);
+    const g = (n) => (ctx.game.has(n) ? ctx.game.get(n) : null);
+    const monthName = g("monthName");
+    const dowShort = g("dowShort");
+    const tl = g("tl");
+    const model = KAL.monthModel(input);
+    const nextText = (n) => {
+      const pick = n.startsToday ? calText.today : n.running ? calText.now : n.inDays === 1 ? calText.soon : calText.later;
+      return { lead: ctx.t(pick[0]), tail: ctx.t(pick[1], { n: n.inDays }) };
+    };
+    const words = {
+      dows: [1, 2, 3, 4, 5, 6, 0].map((d) => (typeof dowShort === "function" ? String(dowShort(d)).slice(0, 2) : ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"][d])),
+      legend: Object.fromEntries(Object.entries(calText.legend).map(([k, v]) => [k, ctx.t(v)])),
+      free: ctx.t(calText.free),
+      freeTitle: ctx.t(calText.freeTitle),
+      next: nextText,
+    };
+    const body = KAL.html(model, words);
+    const title = `${typeof monthName === "function" ? monthName(input.month) : input.month + 1} ${input.year}`;
+    const head = typeof tl === "function" ? tl("Calendar") : ctx.t(L("Kalender", "Calendar"));
+    return (
+      `<div class="card rlc-cal-card"><div class="card-h">${head}</div><div class="card-b">` +
+      `<div class="cal-head">${KAL.nextHtml(model, words)}<button class="cal-nav" data-action="cal-prev">&#8249;</button><div class="cal-title">${title}</div><button class="cal-nav" data-action="cal-next">&#8250;</button></div>` +
+      body +
+      "</div></div>"
+    );
+  }
+  try {
+    ctx.hooks.around("hub:calendarCardHtml", (next, ...args) => {
+      if (ctx.settings.get("calendar") === false) return next(...args);
+      try {
+        return calendarCard(next, args);
+      } catch (e) {
+        ctx.log.warn("calendar card:", e);
+        return next(...args);
+      }
+    });
+  } catch (e) {
+    ctx.log.warn("game window part not found: calendarCardHtml");
+  }
+
   // ------------------------------------------------------------------ agency: the contract tile shows the contract
 
   // The game leaves this tile empty (it only opens the contract). It now shows the main terms, in the game's own

@@ -1,7 +1,7 @@
 {
   "id": "career-ui",
   "name": "Karriere-Ansicht",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": {
     "de": "Das Karriere-Menü im Look von BoostHub: Spieler-Badge, Bereiche, neue Startseite und Controller-Steuerung für jeden Bildschirm.",
     "en": "The career menu in the BoostHub look: player badge, sections, home dashboard, controller support for every screen."
@@ -30,6 +30,10 @@
     {
       "de": "Andere Plugins hängen ihre Seiten und Karten hier ein",
       "en": "Other plugins add their pages and cards here"
+    },
+    {
+      "de": "Monatskalender auf der Startseite: Events als Balken mit Namen, freie Wochen, deine Spiele, Legende und nächstes Event",
+      "en": "Month calendar on the home screen: events as named bars, free weeks, your matches, a legend and the next event"
     }
   ],
   "author": "BoostHub",
@@ -38,6 +42,7 @@
   "main": "main.js",
   "renderer": [
     "next-event.js",
+    "calendar.js",
     "ui.js",
     "chat.js"
   ],
@@ -109,6 +114,19 @@
           }
         }
       ]
+    },
+    {
+      "key": "calendar",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Neuer Monatskalender auf der Startseite",
+        "en": "New month calendar on the home screen"
+      },
+      "description": {
+        "de": "Aus: der Kalender des Spiels (ein Kürzel pro Tag).",
+        "en": "Off: the game's own calendar (one code per day)."
+      }
     }
   ]
 }

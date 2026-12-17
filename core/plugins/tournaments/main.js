@@ -1,6 +1,8 @@
 "use strict";
 
 const T = require("./logic");
+const C = require("./circuit");
+const { addDays } = require("../ewc/engine").dates;
 
 /**
  * Hosted tournaments (main process).
@@ -39,7 +41,7 @@ module.exports = function activate(ctx) {
   function hookCalendar() {
     if (calendarOff) return;
     const svc = ctx.services.get("events-engine");
-    if (svc && typeof svc.addCalendar === "function") calendarOff = svc.addCalendar("tournaments", (state) => (on(state) ? T.calendar(state, store.get(state)) : []));
+    if (svc && typeof svc.addCalendar === "function") calendarOff = svc.addCalendar("tournaments", (state) => (on(state) ? calendarAll(state, store.get(state)) : []));
   }
   hookCalendar();
   ctx.events.on("services:provided", ({ name }) => {
@@ -586,13 +588,166 @@ module.exports = function activate(ctx) {
       const data = store.get(state);
       const e = env(state, data);
       T.daily(state, data, e);
+      safe("circuit", () => circuitDay(state, data, e), null);
       if (ctx.settings.get("aiHosts", state) === true && userTeam(state)) {
-        T.maybeAiEvent(state, data, { cands: T.candidates(state, 3), rand: ctx.career.rand(`tour:ai:${state.currentDate}`), scale: e.scale, calendar: T.seasonCalendar(state, pluginEvents(state)) }, e);
+        T.maybeAiEvent(state, data, { cands: T.candidates(state, 3), rand: ctx.career.rand(`tour:ai:${state.currentDate}`), scale: e.scale, calendar: T.seasonCalendar(state, othersAndCircuit(state)) }, e);
       }
     } catch (err) {
       ctx.log.error("tournament daily failed:", err);
     }
   }
+
+  // ------------------------------------------------------------------ the season circuit (circuit.js)
+
+  /** the career's circuit mode: "realistic", "advanced" or null (off) */
+  function circuitMode(state) {
+    const m = ctx.settings.get("circuit", state);
+    if (m === "off") return null;
+    return C.MODES.includes(m) ? m : "realistic";
+  }
+  /** our tournaments and the circuit's planned events, for the calendars (the free weeks go separately) */
+  function calendarAll(state, data) {
+    const own = T.calendar(state, data);
+    const c = data.circuit;
+    if (!c || !c.plan || c.season !== state.season || !circuitMode(state)) return own;
+    return own.concat(C.calendarOf(c.plan, c.made).filter((e) => !e.free));
+  }
+  /** the other plugins' events and the circuit's (planned and made), for the user's own plans and the other orgs' cups */
+  function othersAndCircuit(state) {
+    const data = store.get(state);
+    const c = data.circuit;
+    const out = pluginEvents(state);
+    if (c && c.plan && c.season === state.season && circuitMode(state)) for (const e of C.calendarOf(c.plan, c.made)) if (!e.free) out.push({ id: e.id, kind: "circuit", name: e.name, startDate: e.startDate, endDate: e.endDate, big: e.tier !== "region", source: "plugin" });
+    for (const t of data.list) if (t.circuit && (t.status === "announced" || t.status === "running")) out.push({ id: t.id, kind: "circuit", name: t.name, startDate: t.startDate, endDate: t.endDate, big: t.circuit.tier !== "region", source: "plugin" });
+    return out;
+  }
+  const seedOf = (state) => Math.floor(ctx.career.rand(`circuit:seed:${state.userTeamId}`)() * 4294967296);
+
+  /**
+   * The season's plan, made once per season (and again when the mode changes; events made already stay).
+   * Needs the game's events of the season: the plan goes around them.
+   */
+  function ensureCircuit(state, data) {
+    const mode = circuitMode(state);
+    if (!mode || !userTeam(state)) return null;
+    const c = data.circuit;
+    if (c && c.season === state.season && c.mode === mode && c.version === C.PLAN_VERSION) return c;
+    const cal = T.seasonCalendar(state, pluginEvents(state));
+    const game = cal.filter((e) => e.source === "game");
+    if (!game.length) return null;
+    const last = game.reduce((m, e) => (e.endDate > m ? e.endDate : m), game[0].endDate);
+    if (last < state.currentDate) return null; // the season is over, the next one is not drawn yet
+    const sameSeason = !!(c && c.season === state.season);
+    const busy = cal.concat(data.list.filter((t) => t.status === "announced" || t.status === "running").map((t) => ({ startDate: t.startDate, endDate: t.endDate })));
+    const p = C.plan({ year: Number(last.slice(0, 4)), mode, region: hostOf(state).region, to: last, busy, today: state.currentDate, seed: seedOf(state), last: c && !sameSeason && c.plan ? c.plan.series : null });
+    data.circuit = {
+      version: C.PLAN_VERSION,
+      season: state.season,
+      year: p.year,
+      mode,
+      plan: p,
+      made: sameSeason ? c.made || {} : {},
+      results: sameSeason ? c.results || {} : {},
+      partners: sameSeason && c.partners ? c.partners : C.partners(T.candidates(state, 3)),
+      mailed: sameSeason ? !!c.mailed : false,
+    };
+    ctx.log.info(`season circuit ${p.year} (${mode}): ${p.events.length} events, ${p.free.length} free weeks`);
+    return data.circuit;
+  }
+
+  /** the season mail: what the season holds, in one place */
+  function seasonMail(state, c) {
+    const fxs = effects(state, store.get(state));
+    const p = c.plan;
+    const list = p.events.map((ev) => `· ${date(ev.startDate)}: ${ev.name}${ev.lan ? ` (${C.whereOf(say, ev)})` : ""}`).join("\n");
+    const weeks = (p.free || []).map((f) => `${date(f.startDate)} – ${date(f.endDate)}`).join(", ");
+    const vars = { year: p.year, n: p.events.length, list, rlcs: say(p.year >= 2027 ? C.TEXT.rlcs2027 : C.TEXT.rlcs2026), free: weeks ? say(C.TEXT.seasonFree, { weeks }) : "" };
+    let body = say(C.TEXT.seasonBody, vars);
+    if (p.debut && C.SERIES[p.debut]) body += "\n" + say(C.TEXT.debut, { name: C.SERIES[p.debut].name });
+    fxs.mail(say(C.TEXT.seasonTitle, vars), body);
+  }
+
+  /** does the user's club have something in a period: a match, its own tournament, an event it said yes to */
+  function userBusy(state, data, from, to) {
+    const own = state.userTeamId;
+    if ((state.fixtures || []).some((f) => f && !f.played && (f.homeId === own || f.awayId === own) && f.date >= from && f.date <= to)) return true;
+    return data.list.some((t) => (t.status === "announced" || t.status === "running") && T.overlaps(from, to, t.startDate, t.endDate) && (!t.ai ? t.cfg.includeOwn !== false : t.invites.some((r) => r.teamId === own && r.status === "accepted")));
+  }
+
+  /** one day: the planned events whose time has come become tournaments */
+  function circuitDay(state, data, e) {
+    const c = ensureCircuit(state, data);
+    if (!c) return;
+    if (!c.mailed) {
+      c.mailed = true;
+      safe("season mail", () => seasonMail(state, c), null);
+    }
+    const today = state.currentDate;
+    const region = hostOf(state).region;
+    for (const ev of c.plan.events) {
+      if (c.made[ev.key] || ev.skipped || today < ev.announceOn) continue;
+      if (today > addDays(ev.startDate, -3)) {
+        ev.skipped = true;
+        continue;
+      }
+      // a stage that needs the places of the one before waits for it (at the latest until 4 days before)
+      const waiting = (ev.needs || []).some((s) => {
+        const before = c.plan.events.find((x) => x.series === s);
+        if (!before || before.skipped || c.made[before.key] === "none") return false;
+        return !c.results[s];
+      });
+      if (waiting && today < addDays(ev.startDate, -4)) continue;
+      const t = C.instantiate(state, data, ev, {
+        cands: T.candidates(state, ev.teamSize),
+        region,
+        results: c.results,
+        partners: c.partners,
+        scale: e.scale,
+        busyUser: (from, to) => userBusy(state, data, from, to),
+      });
+      c.made[ev.key] = t ? t.id : "none";
+      if (t) circuitMails(state, t, ev, e);
+    }
+  }
+
+  function circuitMails(state, t, ev, e) {
+    const fx = e.fx;
+    const row = t.invites.find((r) => r.teamId === state.userTeamId);
+    const vars = { name: t.name, teams: t.invites.length, prize: money(t.cfg.prize), format: fx.format(t.cfg), where: C.whereOf(say, t), date: date(t.startDate), until: date(addDays(t.startDate, -2)) };
+    if (row && row.status === "accepted") fx.mail(say(C.TEXT.qualifiedTitle, vars), say(C.TEXT.qualifiedBody, vars));
+    else if (row) {
+      const stake = ev.series === "club-open" ? say(ev.note === "kickoff+league" ? C.TEXT.stakeClubOpen : C.TEXT.stakeLeague) : "";
+      if (ev.entry === "open") fx.mail(say(C.TEXT.openTitle, vars), say(C.TEXT.openBody, Object.assign({ stake }, vars)));
+      else fx.mail(say(C.TEXT.inviteTitle, vars), say(C.TEXT.inviteBody, vars));
+      fx.note({ kind: "invite", tournament: t.id, name: t.name, host: t.host.name });
+    }
+    if (ev.tier === "rlcs" || ev.tier === "intl") fx.news({ headline: say(C.TEXT.newsAnnounceHead, vars), body: say(C.TEXT.newsAnnounceBody, Object.assign({}, vars, { where: C.whereOf(say, t) })) });
+  }
+
+  /** the creation switch of the new-career screen (ui.js): the mode the next new career gets */
+  let pickedMode = null;
+  ctx.actions.register("circuit-pick", (p) => {
+    pickedMode = p && C.MODES.includes(p.mode) ? p.mode : null;
+    return { ok: true, mode: pickedMode };
+  });
+  if (ctx.hooks.has("engine:generateLeague")) {
+    ctx.hooks.after(
+      "engine:generateLeague",
+      (state) => {
+        const mode = pickedMode;
+        pickedMode = null;
+        if (!mode || !state || !Array.isArray(state.teams)) return state;
+        safe("circuit mode", () => ctx.settings.set("circuit", mode, state), null);
+        return state;
+      },
+      { anyCareer: true }
+    );
+  }
+  ctx.events.on("game:career-loaded", ({ state }) => {
+    if (!on(state)) return;
+    // the calendar is full from the first day: the plan is made as soon as the career is open
+    safe("circuit", () => ensureCircuit(state, store.get(state)), null);
+  });
 
   // ------------------------------------------------------------------ hooks into the game
 
@@ -656,7 +811,9 @@ module.exports = function activate(ctx) {
     const data = store.get(state);
     const e = env(state, data);
     const v = T.view(state, data, e);
-    v.calendar = T.calendar(state, data);
+    v.calendar = calendarAll(state, data);
+    const c = data.circuit;
+    v.circuit = c && c.plan && c.season === state.season && circuitMode(state) ? { year: c.year, mode: c.mode, free: c.plan.free || [], debut: c.plan.debut || null } : null;
     v.career = isManager(state) ? "manager" : "player";
     v.funds = funds(state);
     v.host = hostOf(state).name;
@@ -686,7 +843,7 @@ module.exports = function activate(ctx) {
       cands: T.candidates(state, (cfg && cfg.teamSize) || 3),
       nations: T.nationCandidates(state, 3),
       today: state.currentDate,
-      calendar: T.seasonCalendar(state, pluginEvents(state)),
+      calendar: T.seasonCalendar(state, othersAndCircuit(state)),
       scale: moneyScale(state),
       easy: ctx.settings.get("money", state) === "easy",
       hostFollowers: h.followers,
@@ -712,7 +869,7 @@ module.exports = function activate(ctx) {
     const scale = moneyScale(state);
     const h = hostOf(state);
     const nations = T.nationCandidates(state, 3);
-    const cal = T.seasonCalendar(state, pluginEvents(state));
+    const cal = T.seasonCalendar(state, othersAndCircuit(state));
     const ownTeam = userTeam(state);
     const presets = {};
     for (const k of T.PRESET_KEYS) presets[k] = { name: T.PRESETS[k].name, about: T.PRESETS[k].about, prestige: T.PRESETS[k].prestige, rlcs: RLCS_OF[k] && rlcsPot(state, RLCS_OF[k]) > 0 ? RLCS_OF[k] : null, cfg: presetFor(state, k, scale), off: k === "worldcup" && !(nations && nations.length >= 8) };

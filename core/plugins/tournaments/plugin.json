@@ -1,12 +1,16 @@
 {
   "id": "tournaments",
   "name": "Turniere",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "description": {
-    "de": "Richte dein eigenes Turnier aus, als Org oder als Spieler mit eigenem Geld, oder frag deinen Club, Sponsoren oder befreundete Orgs, ob sie es bezahlen: Vorlagen wie EWC, Worlds, Major oder Open, eigenes Feld, Gruppen, Swiss, Upper und Lower Bracket, Termine im Saisonkalender, Preisgeld, Sponsoren und ein echtes Budget.",
-    "en": "Host your own tournament, as an org or as a player with your own money, or ask your club, sponsors or friendly orgs to pay for it: presets like EWC, Worlds, Major or Open, your own field, groups, Swiss, upper and lower brackets, dates on the season calendar, prize money, sponsors and a real budget."
+    "de": "Richte dein eigenes Turnier aus, als Org oder als Spieler mit eigenem Geld, oder frag deinen Club, Sponsoren oder befreundete Orgs, ob sie es bezahlen: Vorlagen wie EWC, Worlds, Major oder Open, eigenes Feld, Gruppen, Swiss, Upper und Lower Bracket, Termine im Saisonkalender, Preisgeld, Sponsoren und ein echtes Budget. Dazu ein Saison-Circuit wie im echten Rocket League: RLCS Kick-Off, ab 2027 die Club Championship, Cups und LANs anderer Veranstalter und freie Wochen für deine eigenen Turniere.",
+    "en": "Host your own tournament, as an org or as a player with your own money, or ask your club, sponsors or friendly orgs to pay for it: presets like EWC, Worlds, Major or Open, your own field, groups, Swiss, upper and lower brackets, dates on the season calendar, prize money, sponsors and a real budget. Plus a season circuit like real Rocket League: the RLCS Kick-Off, the Club Championship from 2027, other organizers' cups and LANs, and free weeks for your own tournaments."
   },
   "features": [
+    {
+      "de": "Saison-Circuit: der Kalender ist ab dem ersten Tag voll, 2026 und 2027 wie im echten RL, danach jede Saison anders",
+      "en": "Season circuit: the calendar is full from day one, 2026 and 2027 like real RL, every season after that a bit different"
+    },
     {
       "de": "Turnier hosten: Vorlage, Feld, Format, Serien, Termin, Austragung, Preisgeld, Budget",
       "en": "Host a tournament: preset, field, format, series, dates, venue, prize pool, budget"
@@ -67,6 +71,44 @@
         "de": "Aus: geplante Turniere werden abgesagt (mit Rückzahlung wie bei einer Absage), offene Spiele entfernt.",
         "en": "Off: planned tournaments are cancelled (refunded like a cancellation), open matches are removed."
       }
+    },
+    {
+      "key": "circuit",
+      "type": "select",
+      "default": "realistic",
+      "scope": "save",
+      "section": "tournaments.section.career",
+      "label": {
+        "de": "Saisonkalender",
+        "en": "Season calendar"
+      },
+      "description": {
+        "de": "Was neben der RLCS im Kalender steht. Realistisch: so viele Events wie in der echten Szene. Erweitert: mehr Cups und Invitationals, höhere Preisgelder, eine freie Woche weniger. Gilt ab sofort für die laufende Saison.",
+        "en": "What is on the calendar next to the RLCS. Realistic: as many events as the real scene has. Advanced: more cups and invitationals, bigger prize pools, one free week less. Applies to the running season right away."
+      },
+      "options": [
+        {
+          "value": "realistic",
+          "label": {
+            "de": "Realistisch",
+            "en": "Realistic"
+          }
+        },
+        {
+          "value": "advanced",
+          "label": {
+            "de": "Erweitert",
+            "en": "Advanced"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus (nur die RLCS des Spiels)",
+            "en": "Off (only the game's RLCS)"
+          }
+        }
+      ]
     },
     {
       "key": "money",
