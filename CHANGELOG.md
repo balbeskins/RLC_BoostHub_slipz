@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Ghost | Tester joins the crew** *(not released; tests pass)*
+- Ghost is a tester now (crew 0.3.9). Thanks for testing!
+
 **Co-op: straight into the match, it starts when everyone is in** *(released in v0.2.0-beta.58; checked live on the host: no team menu, the lobby stands at kickoff with the clock at 5:00, the start lets it go; the friend's side runs the same command, not yet played with two PCs)*
 - No "Choose team" menu any more: the host and the friends are put on blue at once (the game's own team command, as clicking the team does), like Rocket League's ranked puts you in your team. Only until your first car, so a demolition or a goal never touches it.
 - The lobby waits for everyone: until all friends and bots are in, the match stands still at a kickoff (the game's own pause, the clock does not run, nobody drives around alone). Then 0:0, the full clock and a normal kickoff. A lobby on hold is never left paused (start, stop, failure end it) (car presets 0.4.20).
