@@ -14,6 +14,12 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Posting in a manager career** (y-social 0.1.8): Y keeps the game's own Post button there (Y's own composer runs in player careers only, so its button said "Posting is not possible right now"); "Create post" on the Socials page opens the game's own.
 - **Home: no scrollbars when a small icon is selected** (career-ui): the tip under the icons opens to the left instead of past the window's edge.
 
+**Menu music from your own folder** *(built, not released; tests pass; checked in a copy of the hub)*
+- New plugin **Menu music** (menu-music 0.1.0): put music files (MP3, OGG, WAV, M4A, FLAC, OPUS) into `Documents\RL Career Core\music` and the menus play them. BoostHub ships and downloads no music.
+- It pauses while you play (a match) and while the hub is in the background, e.g. with Rocket League in front; "Keep listening while playing" and "Keep playing in the background" switch that off. Volume, shuffle and a button that opens the folder are in the settings.
+- A small player in the main menu next to **Update logs** (pause/play, next track), and a **Music** row at the foot of the quick navigation (hold L2): the track playing and On/Off, switched with one press.
+- For plugins: the quick navigation has a foot for small rows (`ctx.ui.addQuickFoot`).
+
 **Tournaments: organizer events and RLCS prize pools** *(built, not released; tests pass; from a tester's feedback)*
 - **An organizer runs it** (tournaments 0.1.3): in the last step of "Host a tournament", next to paying yourself and asking a host, you can add an event an organizer pays for, as in real Rocket League, where organizers fund third-party events. The organizer pays the prize pool and every cost and keeps sponsors and income; your team is in the field and gets its place's prize money. No deposit, no money sheet, no fame as a host; taking it off the calendar costs nothing. At most 3 a season; you can give the organizer a name.
 - **RLCS prize pools in the templates**: Open, Major style and Worlds style take the prize pool of the career's own RLCS event from the game's prize table (real money: an Open $27,300 to $82,800 by region, a Major $354,000, Worlds $1,040,000; game money the game's own amounts). The template card says so.
