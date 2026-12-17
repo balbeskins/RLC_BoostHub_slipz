@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op works both ways: whoever made the code, either side invites and hosts** *(not released; tests pass, two hubs end to end)*
+**Co-op works both ways: whoever made the code, either side invites and hosts** *(released in v0.2.0-beta.57; tests pass, two hubs end to end)*
 - Before, a pairing went one way: who made the code was always the host, who entered it could never invite (champ's group: "we couldn't invite"). Now either side brings the other into a party, for ranked and for the career's matches, and hosts the match (co-op 0.4.0). Both sides need this version.
 - The friend gets a player in the inviter's career at the first invite (the code's own career has it at once, as before); no career gets players before.
 - One party at a time: saying yes to someone's invite closes your own party, inviting someone back while you are in their party is refused with a hint.
@@ -17,7 +17,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - Ending co-op works from both sides and the other side forgets the pairing too.
 - The Co-op panel shows one **Friends** list (everyone you are paired with) with Party and End on each row, instead of "In your career" and "Friends' careers".
 
-**Co-op: a friend paired with several hosts joins the right one** *(not released; tests pass)*
+**Co-op: a friend paired with several hosts joins the right one** *(released in v0.2.0-beta.57; tests pass)*
 - The friend's game port (127.0.0.1:7777) stayed with the tunnel of the last match's host. Joining another host's match then could not open it. Now joining frees it from the older tunnel first (co-op 0.3.6).
 
 **BoostHub's game plugin updates while Rocket League runs; co-op checks it before every match** *(released in v0.2.0-beta.56; tests pass; checked live: unloaded, swapped and loaded again in a running Rocket League)*
@@ -551,6 +551,19 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.57] – Co-op both ways (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates (an invite to an older version does not arrive).
+
+- **Co-op works both ways.** Whoever made the code: either of you invites the other into a party (ranked and the career's matches) and hosts the match. Before, only the one who made the code could invite.
+- The friend gets a player in the inviter's career at the first invite; no career gets players before.
+- One party at a time: saying yes to an invite closes your own party.
+- Ending co-op works from either side, for both.
+- The Co-op panel shows one **Friends** list with Party and End on every row.
+- A friend paired with several hosts joins the right one (the game port no longer stays with the last host's tunnel).
 
 ---
 
