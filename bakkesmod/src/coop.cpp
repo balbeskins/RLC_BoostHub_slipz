@@ -62,7 +62,7 @@ std::string hostCommand(const Order& o) {
 	std::string tags = "PlayerCount" + count;
 	if (!o.tags.empty()) tags += "," + o.tags;
 	return "open " + o.map + "?Playtest?game=TAGame.GameInfo_Soccar_TA?GameTags=" + tags + "?NumPublicConnections=" + count +
-	       "?NumOpenPublicConnections=" + count + "?Lan?Password=" + password(o) + "?Listen";
+	       "?NumOpenPublicConnections=" + count + "?Lan?Password=" + password(o) + "?GamePassword=" + password(o) + "?Listen";
 }
 
 std::string joinCommand(const Order& o) { return "start 127.0.0.1:" + std::to_string(o.port) + "/?Lan?Password=" + password(o); }

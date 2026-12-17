@@ -398,11 +398,25 @@ module.exports = function activate(ctx) {
   );
   gameWatch.unref && gameWatch.unref();
 
+  /** before a co-op match: the game runs BoostHub's current plugin (Keep RL Open never closes the game, so an update
+   *  would otherwise wait forever and host and friend run different plugins). Swapped in the menu, in a second. */
+  async function freshPlugin() {
+    const svc = bmSvc();
+    if (!svc || typeof svc.installNow !== "function") return;
+    try {
+      const st = await svc.installNow();
+      if (st && st.dll && !st.same) log.warn("co-op: the game still runs an older BoostHub plugin" + (st.last && st.last.why ? ` (${st.last.why})` : ""));
+    } catch (e) {
+      log.warn("co-op: plugin check: " + ((e && e.message) || e));
+    }
+  }
+
   async function joinNow(l, b) {
     log.info(`co-op: the host's lobby for ${b.match} is open: joining`);
     const m = { id: b.match, num: M.numOf(b.match), stage: "joining", cancelled: false, why: "" };
     friend.match = m;
     pushView();
+    await freshPlugin();
     const r = await M.joinMatch({ id: b.match, mode: b.mode }, {
       num: m.num,
       openJoin: () => (link ? link.openJoin(l.entry.id.slice(0, 12)) : Promise.resolve(false)),
@@ -494,6 +508,7 @@ module.exports = function activate(ctx) {
       }
       ctx.events.emit("coop:stage", { match: run.id, stage: st, msg: (info && info.msg) || "" });
     };
+    await freshPlugin();
     const r = await M.hostMatch(run, {
       prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
       spawnBots: (cars) => game.spawnBots(cars, run.num),

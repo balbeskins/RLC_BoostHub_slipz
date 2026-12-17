@@ -160,8 +160,31 @@ module.exports = function bakkes(ctx, api) {
     const needed = want ? !st.same || !st.line : st.dll || st.line;
     if (!needed) return;
     const f = files();
-    // the plugin answering means Rocket League runs: BakkesMod holds the DLL, wait until it is closed
-    if (f && link.readStatus(f).alive) return sayOnce("BakkesMod plugin: waiting until Rocket League is closed to " + (want ? "install" : "remove") + " it");
+    const live = f ? link.readStatus(f) : { alive: false };
+    if (live.alive || (want && (await rlRunning()) === true)) {
+      // Rocket League runs (and with Keep RL Open it never closes): swap the DLL now, in the menu, never in a match
+      if (!want) return sayOnce("BakkesMod plugin: waiting until Rocket League is closed to remove it");
+      const where = live.alive ? String(live.where || "") : "menu";
+      const coop = live.coop && live.coop.phase && !["failed", "stopped", "done", ""].includes(String(live.coop.phase));
+      if (!["menu", "freeplay", "training"].includes(where) || coop) return sayOnce(`BakkesMod plugin: the new version goes in after this match (${where || "?"})`);
+      const send = game("rconSend");
+      if (typeof send !== "function") return sayOnce("BakkesMod plugin: waiting until Rocket League is closed to install it");
+      installing = true;
+      try {
+        const r = await bmInstall.hotSwap({ bmDir: dir, dll: DLL_SRC, send: (cmds) => send(cmds, 3000) });
+        lastInstall = { ok: r.ok, changed: r.changed, why: r.why || null, at: Date.now(), hot: true };
+        if (r.ok && r.changed) {
+          saidInstall = "";
+          log.info(`BakkesMod plugin updated while Rocket League runs: ${r.actions.join("; ")}`);
+        } else if (!r.ok) sayOnce(`BakkesMod plugin not updated yet (Rocket League runs): ${r.why} (${r.actions.join("; ") || "nothing done"})`);
+      } catch (e) {
+        lastInstall = { ok: false, changed: false, why: String((e && e.message) || e), at: Date.now(), hot: true };
+        log.warn("BakkesMod plugin (while Rocket League runs): " + ((e && e.message) || e));
+      } finally {
+        installing = false;
+      }
+      return;
+    }
     installing = true;
     try {
       const running = await rlRunning();

@@ -805,7 +805,7 @@ static void testCoop() {
 	std::string why;
 	CHECK(parse(Json::parse(R"({"cmd":"coop","action":"host","match":7,"teamSize":2,"humans":2})"), &o, &why));
 	CHECK(o.action == "host" && o.match == 7 && o.teamSize == 2 && o.humans == 2 && o.map == "Stadium_P");
-	CHECK(hostCommand(o) == "open Stadium_P?Playtest?game=TAGame.GameInfo_Soccar_TA?GameTags=PlayerCount4?NumPublicConnections=4?NumOpenPublicConnections=4?Lan?Password=" + password(o) + "?Listen");
+	CHECK(hostCommand(o) == "open Stadium_P?Playtest?game=TAGame.GameInfo_Soccar_TA?GameTags=PlayerCount4?NumPublicConnections=4?NumOpenPublicConnections=4?Lan?Password=" + password(o) + "?GamePassword=" + password(o) + "?Listen");
 	CHECK(hostCommand(o).find("BotsNone") == std::string::npos);  // that tag makes bots stand still
 	CHECK(parse(Json::parse(R"({"action":"host","teamSize":3,"humans":9,"tags":"BotsHard"})"), &o, &why) && o.humans == 3);
 	CHECK(hostCommand(o).find("GameTags=PlayerCount6,BotsHard?") != std::string::npos);

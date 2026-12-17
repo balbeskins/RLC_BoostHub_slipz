@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**BoostHub's game plugin updates while Rocket League runs; co-op checks it before every match** *(not released; tests pass; checked live: unloaded, swapped and loaded again in a running Rocket League)*
+- With Keep RL Open the game never closes, so a new RLCareerCore.dll waited forever ("waiting until Rocket League is closed") and players ran an old plugin after an update. In a co-op party that means host and friends on different plugins (a likely cause of "Password does not match" for one party while others play fine). Now the hub swaps it in the menu: BakkesMod unloads the plugin, the new file goes in, BakkesMod loads it again (car presets 0.4.18). Never during a match; a file that stays locked keeps the old one loaded.
+- Co-op checks the plugin right before hosting or joining a match (co-op 0.3.5).
+- The host's lobby also carries the password as the server's game password (`GamePassword`), so a password of the host's own (a private match's) cannot stand in the way.
+
 **Co-op: the friends reach the host's match ("no answer from the host" fixed)** *(released in v0.2.0-beta.55; tests pass; from three players' BakkesMod logs: the host's lobby was open, both friends tried four times and got no answer, the hubs' link went "gone" every 20 s)*
 - The direct link picked the other side's first address it heard from. With IPv4 and IPv6 on both PCs the two sides could pick different paths (one IPv6, one IPv4); each then dropped the other's packets as "from a wrong address", the link went "gone" every 20 seconds and the game's packets never reached the host. Now a sealed (proven) packet from another of the peer's addresses keeps the link alive, the friend follows the path the host uses, and game data from the proven address goes through (co-op 0.3.4). Checked on one PC with IPv4 one way and IPv6 the other.
 

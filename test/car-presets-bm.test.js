@@ -484,3 +484,43 @@ test("bm main: the scoreboard of the match being started goes again when Rocket 
     g.inst.deactivate();
   }
 });
+
+test("bm install: hot swap while Rocket League runs: unload, new DLL in, load again; a locked file keeps the old one loaded", async () => {
+  const bm = tmp("hot");
+  fs.mkdirSync(path.join(bm, "plugins"), { recursive: true });
+  fs.mkdirSync(path.join(bm, "cfg"), { recursive: true });
+  fs.writeFileSync(path.join(bm, "cfg", "plugins.cfg"), "plugin load rlcareercore\n");
+  fs.writeFileSync(path.join(bm, "plugins", install.DLL), "old");
+  const src = path.join(tmp("hotsrc"), install.DLL);
+  fs.writeFileSync(src, "new");
+  const sent = [];
+  const sleep = async () => {};
+  let r = await install.hotSwap({ bmDir: bm, dll: src, send: async (c) => sent.push(c[1]), sleep });
+  assert.equal(r.ok, true);
+  assert.deepEqual(sent, ["plugin unload rlcareercore", "plugin load rlcareercore"]);
+  assert.equal(fs.readFileSync(path.join(bm, "plugins", install.DLL), "utf8"), "new");
+  // the same DLL: nothing to do, nothing sent
+  sent.length = 0;
+  r = await install.hotSwap({ bmDir: bm, dll: src, send: async (c) => sent.push(c[1]), sleep });
+  assert.equal(r.changed, false);
+  assert.deepEqual(sent, []);
+  // no console reached (BakkesMod not in the game): the file is free, it is copied, BakkesMod loads it later
+  fs.writeFileSync(src, "newer");
+  r = await install.hotSwap({ bmDir: bm, dll: src, send: async () => { throw new Error("ECONNREFUSED"); }, sleep });
+  assert.equal(r.ok, true);
+  assert.equal(fs.readFileSync(path.join(bm, "plugins", install.DLL), "utf8"), "newer");
+  // the file stays locked (the copy fails every time): the old one is loaded again, not ok
+  fs.writeFileSync(src, "newest");
+  sent.length = 0;
+  const copy = fs.copyFileSync;
+  fs.copyFileSync = () => { const e = new Error("busy"); e.code = "EBUSY"; throw e; };
+  try {
+    r = await install.hotSwap({ bmDir: bm, dll: src, send: async (c) => sent.push(c[1]), sleep, tries: 3 });
+  } finally {
+    fs.copyFileSync = copy;
+  }
+  assert.equal(r.ok, false);
+  assert.match(r.why, /locked/);
+  assert.deepEqual(sent, ["plugin unload rlcareercore", "plugin load rlcareercore"]);
+  assert.equal(fs.readFileSync(path.join(bm, "plugins", install.DLL), "utf8"), "newer");
+});

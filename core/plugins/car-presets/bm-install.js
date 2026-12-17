@@ -7,8 +7,8 @@
  *              cfg\plugins.cfg (added once). BakkesMod loads it at the next start of Rocket League.
  *   uninstall: the DLL and exactly that line go again, and the plugin's pictures (data\rlcareercore\thumbs).
  *
- * Only while Rocket League is closed (BakkesMod holds the DLL and rewrites its cfg while it runs): the caller
- * says so with `running`. Idempotent: running it again changes nothing. Every step is reported, for the log.
+ * install/uninstall only while Rocket League is closed (BakkesMod holds the DLL and rewrites its cfg while it runs):
+ * the caller says so with `running`. hotSwap updates it while the game runs (BakkesMod unloads it first). Idempotent: running it again changes nothing. Every step is reported, for the log.
  * No game access here: tested against a folder of its own.
  */
 
@@ -95,6 +95,77 @@ function install({ bmDir, dll, running }) {
   return { ok: true, changed: actions.length > 0, actions };
 }
 
+/**
+ * Rocket League runs and keeps running (Keep RL Open): put the new DLL in without a restart. BakkesMod unloads the
+ * plugin ("plugin unload", its console over RCON, which allows "plugin"), which frees the file; the new DLL goes in,
+ * BakkesMod loads it again. The way BakkesMod's own plugin template updates a plugin while the game runs.
+ * A file that stays locked: the old DLL is loaded again, nothing is lost. Also the first install while RL runs.
+ *
+ * @param {{ bmDir: string, dll: string, send: (cmds: string[]) => Promise<any>, sleep?: (ms: number) => Promise<void>, tries?: number }} o
+ * @returns {Promise<{ ok: boolean, changed: boolean, actions: string[], why?: string }>}
+ */
+async function hotSwap({ bmDir, dll, send, sleep, tries }) {
+  const wait = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  if (!bmDir || !exists(path.join(bmDir, "plugins"))) return { ok: false, changed: false, actions: [], why: "BakkesMod was not found" };
+  if (!dll || !exists(dll)) return { ok: false, changed: false, actions: [], why: "the plugin file is missing (" + DLL + ")" };
+  const f = files(bmDir);
+  const st = state({ bmDir, dll });
+  const actions = [];
+  if (st.same && st.line) return { ok: true, changed: false, actions };
+  const bmCmd = async (cmd) => {
+    await send(["rcon_refresh_allowed", cmd]);
+    actions.push(`BakkesMod: ${cmd}`);
+  };
+  // no console (BakkesMod not in the game): the DLL is not loaded either, the copy goes through as it is
+  let reached = true;
+  try {
+    if (st.dll && !st.same) await bmCmd("plugin unload " + NAME);
+  } catch (e) {
+    reached = false;
+  }
+  let copied = st.same;
+  let last = null;
+  for (let i = 0; !copied && i < (reached ? tries || 20 : 2); i++) {
+    await wait(i ? 250 : 400);
+    try {
+      const tmp = f.dll + ".new";
+      fs.copyFileSync(dll, tmp);
+      fs.renameSync(tmp, f.dll);
+      copied = true;
+      actions.push((st.dll ? "updated " : "copied ") + f.dll + " while Rocket League runs");
+    } catch (e) {
+      last = e;
+    }
+  }
+  try {
+    fs.rmSync(f.dll + ".new", { force: true });
+  } catch (e) {
+    /* nothing left over */
+  }
+  if (!st.line) {
+    // BakkesMod writes plugins.cfg itself with what it has loaded; the line also goes in for the next start
+    try {
+      const text = fs.readFileSync(f.cfg, "utf8");
+      const eol = /\r\n/.test(text) ? "\r\n" : "\n";
+      fs.writeFileSync(f.cfg, text + (text && !/\r?\n$/.test(text) ? eol : "") + LINE + eol, "utf8");
+    } catch (e) {
+      fs.mkdirSync(path.dirname(f.cfg), { recursive: true });
+      fs.writeFileSync(f.cfg, LINE + "\n", "utf8");
+    }
+    actions.push(`added "${LINE}" to ${f.cfg}`);
+  }
+  // load it again: the new one, or (the file stayed locked) the old one, so the game never stays without it
+  try {
+    if (exists(f.dll)) await bmCmd("plugin load " + NAME);
+  } catch (e) {
+    // no console: BakkesMod loads it when it comes into the game
+    if (copied) actions.push("BakkesMod loads it when it is in the game");
+    else return { ok: false, changed: false, actions, why: "BakkesMod's console was not reached (" + ((e && (e.code || e.message)) || e) + ")" };
+  }
+  if (!copied) return { ok: false, changed: false, actions, why: "the DLL stayed locked (" + ((last && (last.code || last.message)) || "unknown") + "): the old one runs on" };
+  return { ok: true, changed: true, actions };
+}
+
 /** @param {{ bmDir: string, running: boolean|null }} o */
 function uninstall({ bmDir, running }) {
   if (running !== false) return { ok: false, changed: false, actions: [], why: running === null ? "it is not known whether Rocket League runs" : "Rocket League runs" };
@@ -131,4 +202,4 @@ function uninstall({ bmDir, running }) {
   return { ok: true, changed: actions.length > 0, actions };
 }
 
-module.exports = { DLL, NAME, LINE, files, state, install, uninstall };
+module.exports = { DLL, NAME, LINE, files, state, install, hotSwap, uninstall };
