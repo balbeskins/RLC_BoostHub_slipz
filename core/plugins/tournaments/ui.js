@@ -2038,8 +2038,8 @@ module.exports = function activate(ctx) {
       ["overview", L("Übersicht", "Overview")],
       ["bracket", L("Tableau", "Bracket")],
       ["field", L("Teilnehmer", "Field")],
-      !c.ai ? ["sponsors", L("Sponsoren", "Sponsors")] : null,
-      !c.ai ? ["money", L("Finanzen", "Money")] : null,
+      !c.ai && !c.organized ? ["sponsors", L("Sponsoren", "Sponsors")] : null,
+      !c.ai && !c.organized ? ["money", L("Finanzen", "Money")] : null,
       ["prizes", L("Preisgeld", "Prize money")],
     ].filter(Boolean);
     if (!tabs.find((x) => x[0] === sub)) sub = "overview";
@@ -2065,7 +2065,7 @@ module.exports = function activate(ctx) {
           h(
             "div",
             null,
-            h("div", { class: "tour-kicker" }, c.ai ? t(L("Turnier von {h}", "Tournament by {h}"), { h: c.host }) : t(L("Dein Turnier", "Your tournament"))),
+            h("div", { class: "tour-kicker" }, c.ai ? t(L("Turnier von {h}", "Tournament by {h}"), { h: c.host }) : c.organized ? t(L("Veranstaltet von {h}", "Run by {h}"), { h: c.funder }) : t(L("Dein Turnier", "Your tournament"))),
             h("h2", { class: "tour-title" }, c.name),
             h("div", { class: "tour-card-chips" }, chip(t(st[0]), st[1]), c.status === "running" ? chip(t(L("Tag {d} von {n}", "Day {d} of {n}"), { d: c.day, n: c.days })) : null, chip(`${c.teamSize}v${c.teamSize}`), chip(c.lan ? "LAN" : "Online"), chip(money(c.prize), "gold"))
           ),
