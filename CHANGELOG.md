@@ -9,19 +9,19 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Mark all as read, and the chat list fixed** *(built, not released; tests pass; checked in a second hub with a copy of the saves; from two players' reports)*
+**Mark all as read, and the chat list fixed** *(released in v0.2.0-beta.48; tests pass; checked in a second hub with a copy of the saves; from two players' reports)*
 - **Mark all as read**: after skipping a week of days twenty messages could wait, each to be opened on its own. The Inbox, Messages and Y tabs of the Social panel (△ / Tab) and the game's own inbox window (next to Inbox and Chats) now have one quiet button "Mark all as read (n)" while something is unread. It reads every mail, every chat (players, your staff, coach, agent, creators) or every Y mention and new follower; nothing is deleted. A Y mention you mark read leaves "Waiting for your answer" but can still be answered on Y (social 0.1.5, y-social 0.1.9).
 - **Inbox → Chats: no more giant photos**: the players, staff and friends BoostHub adds to the game's chat list showed a player's photo at its full size and plain section heads, because their styles never reached the game's page. They are round 40px pictures with clean heads now (social's own sheet for the game's page, `office.css`).
 - The chat list in the colours of the menu: names in the text colour instead of the game's red, an unread chat's count in gold, the role tags neutral (the coach's gold; no blue agent, no green friend).
 
-**Everything easier to find** *(built, not released; tests pass; checked in a second hub with a copy of the saves)*
+**Everything easier to find** *(released in v0.2.0-beta.48; tests pass; checked in a second hub with a copy of the saves)*
 - **The top bar names every section**: each icon has its name under it (Home, Career, Wealth, Team, Garage, Competitions, Ranked, Stats), like Rocket League's own top bar. Before, only the section you were in had a name.
 - **Ranked is one press from Home**: a Ranked tile next to Training and the inbox, with your ranks on it (1v1, 2v2, 3v3); it opens Ranked → Play (in a manager career the leaderboards).
 - **Training has its own tab**: Team → Training opens the Training Center. Before, it was only reachable from a tile on Home or the squad's side card.
 - **The quick navigation (hold L2 / 1) lists every page**, Settings included.
 - DESIGN.md checked against the running Ranked page (sizes, colours, corners measured at 1920×1080): it was right; the Rewards button, the big ghost button and the Leaderboards head are added, plus a new section "Finding things". The kit's card, switch and rows now use Ranked's exact sizes.
 
-**One look for the whole menu, like the Ranked page** *(built, not released; tests pass; every page of a player and a manager career checked at 1920×1080 in a second hub with a copy of the saves; the plan: [docs/plans/ui-unify.md](docs/plans/ui-unify.md))*
+**One look for the whole menu, like the Ranked page** *(released in v0.2.0-beta.48; tests pass; every page of a player and a manager career checked at 1920×1080 in a second hub with a copy of the saves; the plan: [docs/plans/ui-unify.md](docs/plans/ui-unify.md))*
 - **Every page starts the same way**: the area as a small gold word, the page's name big, one line with its state, a switch in the middle when the page has views, and at most one button on the right (History, Chat, Host a tournament, Challenge someone). The core draws this head for every page and plugin (`api.head` for plugins); the game's own screens (Objectives, Agency, Squad, Season, Office, Transfers, Game) and the Training Center get the same head.
 - **One gold button per page at most**, for what the page is for (Advance, Start matchmaking, Activate). Buy, Rent, Answer, Start training, New preset and the like are quiet buttons now; a list of offers no longer has a gold button on every card.
 - **Nothing twice**: Home has Advance and "To next event" once (the Today card shows the day and the week); the round icons that repeated the top bar show only when a plugin has something new; the money is in the top bar only (gone from Staff, Tournaments, Condition, Investments' "In the bank", the Net worth card); the Socials numbers show once; the Objectives line moves into the head.
@@ -435,6 +435,19 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.48] – One look like the Ranked page, everything easier to find, mark all as read (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **One look for the whole menu, like the Ranked page**: every page starts with the same head (the area, the page's name, one line, one button on the right), has one gold button at most, rows instead of boxes, and fits one screen. The game's own screens (Objectives, Agency, Squad, Season, Office, Transfers) and the Training Center get the same head. Gold is the only accent.
+- **Nothing twice**: Advance once on Home, the money only in the top bar, the Socials numbers once, no round icons that repeat the top bar.
+- **Easier to find**: every section has its name under its icon in the top bar; Ranked and Training are one press from Home (tiles); Training has its own tab under Team; the quick navigation (hold L2) lists every page, Settings too.
+- **Mark all as read**: one button in the inbox (next to Inbox and Chats) and in the Social panel's Inbox, Messages and Y tabs. Y mentions you mark read stop waiting for an answer but can still be answered on Y.
+- **Inbox → Chats fixed**: no more giant player photos; names in white instead of red, the unread count in gold.
+- For plugin authors: `api.head` fills the page head, `kit.button` has `secondary` and `ghost`, home cards can ask for a tile (`tile: { open, art }`). DESIGN.md is checked against the real Ranked page.
 
 ---
 
