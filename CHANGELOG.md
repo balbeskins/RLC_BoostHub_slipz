@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Ranked: your MMR in the editor, the wins per reward level as a setting** *(not released; tests pass; from a tester's friends: "my friend accidentally picked Diamond", "season rewards should be 5 games per rank or adjustable")*
+**Ranked: your MMR in the editor, the wins per reward level as a setting** *(released in v0.2.0-beta.53; tests pass; from a tester's friends: "my friend accidentally picked Diamond", "season rewards should be 5 games per rank or adjustable")*
 - **Settings → Editor → "Ranked MMR"** (editor 0.1.6, ranked 0.5.21): one slider per mode (1v1, 2v2, 3v3) with the rank beside it. The placement matches then count as played and the rank shows at once; opponents and team-mates follow it from the next game.
 - **"Wins per reward level"**: 1 to 10 wins at a rank earn its season reward level (Rocket League: 10, the default), per career. Everything ranked sits together in the editor: the Ranked card has the MMR sliders, the wins per reward level and the placement matches (also in Settings → Ranked).
 
@@ -512,6 +512,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.53] – Ranked in the editor: your MMR, the wins per reward level (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Settings → Editor → Ranked**: set your MMR per mode (1v1, 2v2, 3v3) with the rank beside it, e.g. after picking the wrong start rank; the placement matches then count as played and the opponents follow from the next game.
+- **Wins per reward level** (1 to 10, Rocket League's 10 by default) and the **placement matches**, in the same card (and in Settings → Ranked), per career.
 
 ---
 
