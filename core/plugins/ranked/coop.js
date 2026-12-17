@@ -39,7 +39,7 @@ module.exports = function makeCoop(api) {
     if (!s) return [];
     const w = world(state, d);
     const out = [];
-    for (const f of safe("coop friends", () => s.friends(), []) || []) {
+    for (const f of safe("coop friends", () => s.friends({ make: true }), []) || []) {
       const p = playerOf(state, f.playerId);
       if (!p || !isCoop(p)) continue;
       const st = W.statsOf(w, "p" + p.id, mode);

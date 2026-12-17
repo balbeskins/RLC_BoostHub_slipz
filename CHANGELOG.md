@@ -9,6 +9,14 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op works both ways: whoever made the code, either side invites and hosts** *(not released; tests pass, two hubs end to end)*
+- Before, a pairing went one way: who made the code was always the host, who entered it could never invite (champ's group: "we couldn't invite"). Now either side brings the other into a party, for ranked and for the career's matches, and hosts the match (co-op 0.4.0). Both sides need this version.
+- The friend gets a player in the inviter's career at the first invite (the code's own career has it at once, as before); no career gets players before.
+- One party at a time: saying yes to someone's invite closes your own party, inviting someone back while you are in their party is refused with a hint.
+- The link takes its game role per match (the host's game is the server, whoever made the code).
+- Ending co-op works from both sides and the other side forgets the pairing too.
+- The Co-op panel shows one **Friends** list (everyone you are paired with) with Party and End on each row, instead of "In your career" and "Friends' careers".
+
 **Co-op: a friend paired with several hosts joins the right one** *(not released; tests pass)*
 - The friend's game port (127.0.0.1:7777) stayed with the tunnel of the last match's host. Joining another host's match then could not open it. Now joining frees it from the older tunnel first (co-op 0.3.6).
 

@@ -217,13 +217,34 @@ class Link extends EventEmitter {
 
   // ------------------------------------------------------------------ the game tunnel
 
+  /** which side of a match this hub is for a peer: the pairing's role, unless a match said otherwise (either side of
+   *  a pairing can host: the one who made the code is not always the one whose game is the server) */
+  gameRoleOf(p) {
+    return p.gameRole || p.role;
+  }
+
+  /** host of a match: the peer's game data goes to our Rocket League's LAN server (a join port of ours goes) */
+  openHost(id) {
+    const p = this.peers.get(id);
+    if (!p) return false;
+    if (p.gameRole !== "host") {
+      this.closeGame(p);
+      p.gameRole = "host";
+    }
+    return true;
+  }
+
   /** friend: open 127.0.0.1:<gamePort> for the friend's Rocket League to join */
   openJoin(id) {
     const p = this.peers.get(id);
+    if (p && this.gameRoleOf(p) !== "friend") {
+      this.closeGame(p);
+      p.gameRole = "friend";
+    }
     if (!p || p.game) return Promise.resolve(!!p);
     // one match at a time: a tunnel to another host (an earlier match) still holds the port; it goes, so the game
     // reaches this host and not the last one
-    for (const o of this.peers.values()) if (o !== p && o.role === "friend" && o.game) {
+    for (const o of this.peers.values()) if (o !== p && this.gameRoleOf(o) === "friend" && o.game) {
       this.log.info(`link ${o.id}: game port closed (now for ${id})`);
       this.closeGame(o);
     }
@@ -248,7 +269,7 @@ class Link extends EventEmitter {
 
   /** a game packet from the other side */
   toGame(p, data) {
-    if (p.role === "host") {
+    if (this.gameRoleOf(p) === "host") {
       // host: one socket per friend, towards our Rocket League's LAN server
       if (!p.game) {
         const g = dgram.createSocket("udp4");

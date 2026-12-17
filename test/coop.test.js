@@ -622,3 +622,123 @@ test("link: a friend paired with two hosts: joining the second host's match free
     friend.stop();
   }
 });
+
+test("co-op both ways: the one who entered the code invites the one who made it, into their own career; one party at a time; either side ends the pairing", async () => {
+  const relay = await fakeRelay();
+  const aGame = fakeGame(career("ikwy", 74));
+  const bGame = fakeGame(career("quindub", 71));
+  const a = hub(aGame, relay.url); // makes the code
+  const b = hub(bGame, relay.url); // enters it
+  try {
+    const r = await inv(a, "invite");
+    assert.equal((await inv(b, "redeem", { code: r.code })).ok, true);
+    let bv;
+    for (let k = 0; k < 400; k++) {
+      bv = await inv(b, "view");
+      const av = await inv(a, "view");
+      if (bv.mates[0] && bv.mates[0].online && bv.mates[0].name === "ikwy" && av.mates[0] && av.mates[0].name === "quindub") break;
+      await wait(20);
+    }
+    assert.equal(bv.mates.length, 1);
+    assert.equal(bv.mates[0].mine, false, "b entered the code");
+    assert.equal(bv.mates[0].playerId, null, "no player in b's career before an invite");
+    assert.equal(bGame.state().players.length, 1);
+    const aPlayer = aGame.state().players.find((p) => p.rlcCoop);
+    assert.ok(aPlayer, "a's own career has b at once, as before");
+
+    // a has b in a party already; b (who only entered a code) invites a into b's career party
+    const aSvc = a.services.get("coop");
+    assert.equal(aSvc.invite(aPlayer.id, 2).ok, true);
+    let e = Date.now() + 8000;
+    while (Date.now() < e && !(await inv(b, "view")).invites.length) await wait(50);
+    const bInv = (await inv(b, "view")).invites[0];
+    assert.equal((await inv(b, "answer", { id: bInv.id, yes: true })).ok, true);
+    e = Date.now() + 8000;
+    while (Date.now() < e && !(await inv(a, "view")).mates[0].inParty) await wait(50);
+    assert.equal((await inv(a, "view")).mates[0].inParty, true, "b is in a's party");
+
+    const sent = await inv(b, "partyInvite", { id: bv.mates[0].id });
+    assert.equal(sent.ok, false, "b cannot invite the host of the party b is in");
+    assert.equal(sent.error, "theirParty");
+    assert.equal((await inv(b, "partyLeave")).ok, true);
+    e = Date.now() + 8000;
+    while (Date.now() < e && (await inv(a, "view")).mates[0].inParty) await wait(50);
+
+    const ok = await inv(b, "partyInvite", { id: bv.mates[0].id });
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    const made = bGame.state().players.find((p) => p.rlcCoop);
+    assert.ok(made, "a has a player in b's career now (the first invite made it)");
+    assert.equal(made.name, "ikwy");
+    assert.equal(made.teamId, 10);
+    assert.equal(made.rating, 74);
+    const bSvc = b.services.get("coop");
+    assert.equal(bSvc.friends().length, 1);
+    assert.equal(bSvc.friends()[0].playerId, made.id);
+
+    e = Date.now() + 8000;
+    while (Date.now() < e && !(await inv(a, "view")).invites.length) await wait(50);
+    const aInv = (await inv(a, "view")).invites[0];
+    assert.ok(aInv, "a gets b's invite");
+    assert.equal(aInv.host, "quindub");
+    assert.equal(aInv.kind, "career");
+    const news = [];
+    b.events.on("coop:party", (ev) => news.push(ev));
+    assert.equal((await inv(a, "answer", { id: aInv.id, yes: true })).ok, true);
+    e = Date.now() + 8000;
+    while (Date.now() < e && !news.some((x) => x.kind === "join")) await wait(50);
+    assert.ok(news.some((x) => x.kind === "join" && x.playerId === made.id), "b, the host now, hears a's yes");
+    const av = await inv(a, "view");
+    assert.equal(av.party.host, "quindub", "a is in b's party");
+    assert.equal(bSvc.friendOfPlayer(made.id).inParty, true);
+    // b's view of a: a's path in b's career goes to a
+    e = Date.now() + 8000;
+    while (Date.now() < e && !(await inv(a, "view")).mates[0].you) await wait(50);
+    assert.equal((await inv(a, "view")).mates[0].you.name, "ikwy", "a sees they play as themselves in b's career");
+
+    // b (who entered the code) ends the pairing: a forgets it too
+    assert.equal((await inv(b, "leave", { id: bv.mates[0].id })).ok, true);
+    e = Date.now() + 8000;
+    while (Date.now() < e && (await inv(a, "view")).mates.length) await wait(50);
+    assert.equal((await inv(a, "view")).mates.length, 0);
+    assert.equal((await inv(a, "view")).party, null, "out of b's party too");
+  } finally {
+    a.stop();
+    b.stop();
+    await wait(400);
+    await relay.close();
+  }
+});
+
+test("link: the side that entered the code hosts the match (game roles per match): the other one's game reaches its server", async () => {
+  const server = dgram.createSocket("udp4");
+  await new Promise((r) => server.bind(0, "127.0.0.1", r));
+  server.on("message", (m, r) => server.send(Buffer.concat([Buffer.from("echo:"), m]), r.port, r.address));
+  const joinPort = await freePort();
+  const id = crypto.randomBytes(6).toString("hex");
+  const key = C.deriveKey(crypto.randomBytes(16), "link");
+  // the pairing: "maker" made the code (link role host), "taker" entered it; this match the taker hosts
+  const maker = new Link({ port: 0, gamePort: joinPort });
+  const taker = new Link({ port: 0, gamePort: server.address().port });
+  let client = null;
+  try {
+    const mp = await maker.start();
+    const tp = await taker.start();
+    maker.connect(id, key, "host", [`127.0.0.1:${tp}`]);
+    taker.connect(id, key, "friend", [`127.0.0.1:${mp}`]);
+    await until(() => maker.linked(id) && taker.linked(id));
+    assert.equal(taker.openHost(id), true);
+    assert.equal(await maker.openJoin(id), true);
+    client = dgram.createSocket("udp4");
+    await new Promise((r) => client.bind(0, "127.0.0.1", r));
+    const back = [];
+    client.on("message", (m) => back.push(m.toString()));
+    for (let i = 0; i < 3; i++) client.send(Buffer.from("pkt" + i), joinPort, "127.0.0.1");
+    await until(() => back.length === 3, 3000);
+    assert.deepEqual(back.sort(), ["echo:pkt0", "echo:pkt1", "echo:pkt2"]);
+  } finally {
+    if (client) client.close();
+    server.close();
+    maker.stop();
+    taker.stop();
+  }
+});
