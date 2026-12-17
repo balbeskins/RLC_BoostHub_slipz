@@ -146,7 +146,17 @@ function devInstall(installRoot) {
     const info = JSON.parse(fs.readFileSync(path.join(installRoot, "install.json"), "utf8"));
     if (info && info.mode === "dev") return "developer install (install.json mode dev)";
   } catch (e) {
-    return "no install.json: not an installed BoostHub";
+    // no install.json: an install whose installer stopped before its last step still has its folders (core, game,
+    // installer) as copies: that is an installed BoostHub and may update. Anything else (a repository) is not.
+    const real = (dir) => {
+      try {
+        const st = fs.lstatSync(path.join(installRoot, dir));
+        return st.isDirectory() && !st.isSymbolicLink();
+      } catch (e2) {
+        return false;
+      }
+    };
+    if (!(real("core") && real("game") && real("installer")) || fs.existsSync(path.join(installRoot, ".git"))) return "no install.json: not an installed BoostHub";
   }
   try {
     if (fs.lstatSync(path.join(installRoot, "core")).isSymbolicLink()) return "developer install (core is a link)";

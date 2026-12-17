@@ -55,6 +55,8 @@ function main() {
   say(T("title", { app: APP_NAME }));
 
   const root = path.resolve(args.root || path.join(documentsDir(), DIR_NAME));
+  logTo(path.join(root, "logs"));
+  logLine(`installer ${process.argv.slice(2).join(" ")} from ${REPO}`);
   const hub = findHub(args.hub, root);
   // the in-game updater has already waited for the game (--wait-pid); it runs without a window, so never wait here
   if (!args["wait-pid"]) waitForHubClosed();
@@ -96,8 +98,9 @@ function main() {
     say(mode === "dev" ? T("placedDev", { app: APP_NAME }) : T("placed", { app: APP_NAME }));
   }
 
-  // 3. saves
+  // 3. saves (a failure here never stops the install: the launcher, the shortcut and install.json still come)
   const savesDir = path.join(dataDir, "saves");
+  step("saves", () => {
   if (args.reimport && fs.existsSync(savesDir)) {
     const backup = path.join(root, "backups", `saves-${stamp()}`);
     copyTree(savesDir, backup);
@@ -116,15 +119,20 @@ function main() {
   } else {
     say(T("savesKept"));
   }
+  });
 
   // every built-in plugin on for a data folder BoostHub has never run with (a player's own choices are never changed)
-  enableAllPlugins(root, dataDir);
+  step("plugins", () => enableAllPlugins(root, dataDir));
 
   // 4. BakkesMod: never a reason to fail
+  // install.json first: an install whose last steps did not run is still an installed BoostHub (updates work)
+  step("install.json", () => writeInstallInfo(root, hub, hubVersion, mode));
+
   try {
     setupBakkesMod(root, dataDir);
   } catch (e) {
     say(T("bmLater", { why: String((e && /** @type {any} */ (e).message) || e) }));
+    logLine(`stack (bakkesmod): ${(e && /** @type {any} */ (e).stack) || e}`);
   }
 
   // 5. launcher and shortcuts
@@ -146,12 +154,7 @@ function main() {
   // the old name's launcher files in the install folder (the new ones were just written above)
   for (const old of OLD_NAMES) for (const f of [`Start ${old}.bat`, `Repair or update ${old}.bat`]) removeOldFile(path.join(root, f));
 
-  const coreVersion = JSON.parse(fs.readFileSync(path.join(root, "core", "package.json"), "utf8")).version;
-  fs.writeFileSync(
-    path.join(root, "install.json"),
-    JSON.stringify({ app: APP_NAME, coreVersion, gameVersion: hubVersion, hubDir: hub, mode, repo: mode === "dev" ? REPO : null, installedAt: new Date().toISOString() }, null, 2)
-  );
-
+  const coreVersion = writeInstallInfo(root, hub, hubVersion, mode);
   say("");
   say(T("done", { app: APP_NAME, core: coreVersion, game: hubVersion, root }));
   say(T("howToStart", { app: APP_NAME }));
@@ -476,11 +479,22 @@ function shortcut(lnk, target, args, cwd) {
     `$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${q(lnk)});$s.TargetPath=${q(target)};` +
     `$s.Arguments=${q(args)};$s.WorkingDirectory=${q(cwd)};$s.IconLocation=${q(target + ",0")};$s.Description=${q(APP_NAME)};$s.Save()`;
   try {
-    cp.execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps], { stdio: "ignore", windowsHide: true });
+    // a PowerShell an antivirus holds up must not hold the install: 30 s, then the launcher file is the way in
+    cp.execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps], { stdio: "ignore", windowsHide: true, timeout: 30000 });
     return true;
   } catch (e) {
     return false;
   }
+}
+
+/** install.json: what the hub's updater and the System page read; returns the core's version */
+function writeInstallInfo(root, hub, hubVersion, mode) {
+  const coreVersion = JSON.parse(fs.readFileSync(path.join(root, "core", "package.json"), "utf8")).version;
+  fs.writeFileSync(
+    path.join(root, "install.json"),
+    JSON.stringify({ app: APP_NAME, coreVersion, gameVersion: hubVersion, hubDir: hub, mode, repo: mode === "dev" ? REPO : null, installedAt: new Date().toISOString() }, null, 2)
+  );
+  return coreVersion;
 }
 
 /** a launcher file under the old name: gone if it is there, never an error. @param {string} file */
@@ -590,22 +604,62 @@ function T(key, vars) {
   return message(lang(), key, vars);
 }
 
+/**
+ * Everything the window shows also goes into <install>\logs\install.log (the last run, with the time), so a player
+ * whose window closed can send it. The folder is known once main() has it (logTo).
+ */
+const logLines = [];
+let logFile = null;
+function logTo(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    logFile = path.join(dir, "install.log");
+    fs.writeFileSync(logFile, logLines.join("\r\n") + "\r\n");
+  } catch (e) {
+    logFile = null;
+  }
+}
+function logLine(line) {
+  const l = `${new Date().toISOString()} ${line}`;
+  logLines.push(l);
+  if (!logFile) return;
+  try {
+    fs.appendFileSync(logFile, l + "\r\n");
+  } catch (e) {
+    /* the log is a help, never a reason to fail */
+  }
+}
+
 /** @param {string} msg */
 function say(msg) {
   console.log(msg);
+  logLine(msg);
 }
 
 /** @param {string} msg @returns {never} */
 function fail(msg) {
   console.log("");
   console.log(`${T("error")}: ${msg}`);
+  logLine(`ERROR: ${msg}`);
   process.exit(1);
+}
+
+/** a step that must not stop the install: its error is said (and logged with its stack), the install goes on */
+function step(name, run) {
+  try {
+    return run();
+  } catch (e) {
+    say(T("stepFailed", { step: name, why: String((e && /** @type {any} */ (e).message) || e) }));
+    logLine(`stack (${name}): ${(e && /** @type {any} */ (e).stack) || e}`);
+    return undefined;
+  }
 }
 
 if (require.main === module) {
   try {
     main();
   } catch (e) {
+    logLine(`stack: ${(e && /** @type {any} */ (e).stack) || e}`);
     fail(String((e && /** @type {any} */ (e).message) || e));
   }
 }

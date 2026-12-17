@@ -320,3 +320,15 @@ test("apply: an update downloaded for an older version is set aside after a newe
   assert.equal(read(root, "core/a.js"), "A3");
   assert.equal(fs.existsSync(path.join(updatesDir, "staged")), false);
 });
+
+test("an install whose installer stopped before install.json still updates; a repository does not", () => {
+  const os = require("os");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bh-noinfo-"));
+  for (const d of ["core", "game", "installer", "data"]) fs.mkdirSync(path.join(root, d), { recursive: true });
+  assert.equal(devInstall(root), null, "core, game and installer copies: an installed BoostHub");
+  fs.mkdirSync(path.join(root, ".git"));
+  assert.match(devInstall(root), /not an installed/, "a repository: never");
+  const bare = fs.mkdtempSync(path.join(os.tmpdir(), "bh-bare-"));
+  fs.mkdirSync(path.join(bare, "core"));
+  assert.match(devInstall(bare), /not an installed/, "only a core folder: not an install");
+});

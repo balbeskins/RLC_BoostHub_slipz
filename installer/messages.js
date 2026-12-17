@@ -92,6 +92,10 @@ const MESSAGES = {
     de: "Ob Rocket League läuft, liess sich nicht prüfen: das BakkesMod-Plugin richtet BoostHub später selbst ein.",
     en: "Could not check whether Rocket League runs: BoostHub sets up the BakkesMod plugin later by itself.",
   },
+  stepFailed: {
+    de: (v) => `Schritt "${v.step}" ging nicht (${v.why}). Die Installation geht weiter; Einzelheiten in logs\\install.log.`,
+    en: (v) => `Step "${v.step}" did not work (${v.why}). The install goes on; details in logs\\install.log.`,
+  },
   bmLater: {
     de: (v) => `BakkesMod-Plugin noch nicht eingerichtet (${v.why}): BoostHub versucht es beim Spielstart selbst wieder.`,
     en: (v) => `BakkesMod plugin not set up yet (${v.why}): BoostHub tries again by itself when the game starts.`,

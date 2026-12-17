@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Installer: no more half installs, and a log to see why** *(not released; tests pass; from a player whose install stopped: no shortcut, no start files, and "Check now" said "Developer install: updates come through git")*
+- The installer writes everything it shows into `Documents\RL Career Core\logs\install.log` (with the time and the error's details), so a player whose window closed can send it.
+- A failing step (saves, plugins) no longer stops the install: it is said and logged, the launcher, the shortcut and `install.json` still come. `install.json` is written before the BakkesMod step and the shortcuts; the shortcut waits at most 30 s for PowerShell.
+- An install without `install.json` (an older installer that stopped early) is no longer taken for a developer install: with its own copies of `core`, `game` and `installer` it updates like any install.
+
 **Ranked: your MMR in the editor, the wins per reward level as a setting** *(released in v0.2.0-beta.53; tests pass; from a tester's friends: "my friend accidentally picked Diamond", "season rewards should be 5 games per rank or adjustable")*
 - **Settings → Editor → "Ranked MMR"** (editor 0.1.6, ranked 0.5.21): one slider per mode (1v1, 2v2, 3v3) with the rank beside it. The placement matches then count as played and the rank shows at once; opponents and team-mates follow it from the next game.
 - **"Wins per reward level"**: 1 to 10 wins at a rank earn its season reward level (Rocket League: 10, the default), per career. Everything ranked sits together in the editor: the Ranked card has the MMR sliders, the wins per reward level and the placement matches (also in Settings → Ranked).
