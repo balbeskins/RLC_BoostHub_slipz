@@ -103,9 +103,15 @@ module.exports = function activate(ctx) {
   /** @type {Map<string, { ch: any, role: "host"|"friend", entry: any }>} */
   const lines = new Map();
 
+  let partySig = "";
   function pushView() {
     safe("push", () => ctx.ui.push("changed", { at: Date.now() }));
-    // other plugins (ranked: the friend's Play page) follow the party
+    // other plugins (ranked: the friend's Play page) follow the party, only when it really changed: this runs on every
+    // relay and link status too, and a Play page drawn again each time cannot be clicked (beta.52: inviting failed)
+    const st = friend.state || {};
+    const sig = friend.party ? JSON.stringify([friend.party, st.mode, st.kind, st.phase, st.mates, friend.game && friend.game.state, friend.match && friend.match.stage]) : "";
+    if (sig === partySig) return;
+    partySig = sig;
     safe("party event", () => ctx.events.emit("coop:friend-party", { in: !!friend.party }));
   }
 

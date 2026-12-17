@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: getting into a party works again** *(not released; tests pass; from a player: "we are struggling to get into a party with each other")*
+- Since beta.52 the Ranked page was drawn again on every co-op status change (each relay and link status, many a minute), on the host's side too: the invite list and the answers could hardly be clicked. The co-op plugin now tells ranked only when the friend's party really changed (co-op 0.3.2).
+
 **Installer: no more half installs, and a log to see why** *(not released; tests pass; from a player whose install stopped: no shortcut, no start files, and "Check now" said "Developer install: updates come through git")*
 - The installer writes everything it shows into `Documents\RL Career Core\logs\install.log` (with the time and the error's details), so a player whose window closed can send it.
 - A failing step (saves, plugins) no longer stops the install: it is said and logged, the launcher, the shortcut and `install.json` still come. `install.json` is written before the BakkesMod step and the shortcuts; the shortcut waits at most 30 s for PowerShell.

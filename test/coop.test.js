@@ -546,3 +546,27 @@ test("co-op end to end: invite, the friend enters the code, both online, the fri
     await relay.close();
   }
 });
+
+test("co-op: other plugins hear of the friend's party only when it changes, not on every relay or link status (beta.52 redrew the Ranked page all the time)", async () => {
+  const relay = await fakeRelay();
+  const hostGame = fakeGame(career("ikwy", 74));
+  const friendGame = fakeGame(career("quindub", 71));
+  const host = hub(hostGame, relay.url);
+  const friend = hub(friendGame, relay.url);
+  const heard = { host: 0, friend: 0 };
+  host.events.on("coop:friend-party", () => heard.host++, { owner: "test" });
+  friend.events.on("coop:friend-party", () => heard.friend++, { owner: "test" });
+  try {
+    const r = await inv(host, "invite");
+    assert.equal((await inv(friend, "redeem", { code: r.code })).ok, true);
+    for (let k = 0; k < 400 && !(await inv(host, "view")).hosting[0].online; k++) await new Promise((res) => setTimeout(res, 20));
+    assert.ok((await inv(host, "view")).hosting[0].online, "both online");
+    await new Promise((res) => setTimeout(res, 400));
+    assert.equal(heard.host, 0, "the host is in nobody's party: nothing to hear, however often the status changes");
+    assert.equal(heard.friend, 0, "the friend is in no party yet");
+  } finally {
+    host.stop();
+    friend.stop();
+    await relay.close();
+  }
+});
