@@ -79,6 +79,12 @@ module.exports = function activate(ctx) {
     const out = r.setUserMmr(Number(q && q.mode), Number(q && q.mmr));
     return out ? { ok: true, ...out } : { ok: false };
   });
+  ctx.actions.register("rankedRule", (q) => {
+    const r = rankedSvc();
+    if (!r || typeof r.setRule !== "function") return { ok: false };
+    const v = r.setRule(String((q && q.key) || ""), Number(q && q.value));
+    return v == null ? { ok: false } : { ok: true, value: v };
+  });
   ctx.actions.register("players", (q) => {
     const state = current();
     const id = Number(q && q.teamId);

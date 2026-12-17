@@ -3922,6 +3922,20 @@ module.exports = function activate(ctx) {
         },
         null
       ),
+    /** the editor: a ranked rule of this career (rewardWins or placements, 1 to 10); returns the value set or null */
+    setRule: (key, value) =>
+      safe(
+        "service setRule",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state) || !["rewardWins", "placements"].includes(key)) return null;
+          const v = Math.round(R.clamp(Number(value) || 10, 1, 10));
+          ctx.settings.set(key, v, state);
+          safe("push", () => ctx.ui.push("party", { kind: "editor" }));
+          return v;
+        },
+        null
+      ),
     /** the user's MMR in every mode for the editor: { [mode]: { mmr, tier, div, placed } }, max */
     userMmrs: () =>
       safe(
@@ -3937,7 +3951,7 @@ module.exports = function activate(ctx) {
             const r = mmr != null ? R.rankOf(mmr, m) : null;
             out[m] = { mmr, tier: r ? r.i : -1, div: r ? r.div : 0, placed: R.placement(mm.placed, placements(state)).done };
           }
-          return { modes: out, max: R.RULES.maxMmr };
+          return { modes: out, max: R.RULES.maxMmr, rules: { rewardWins: rewardWins(state), placements: placements(state) } };
         },
         null
       ),

@@ -3031,3 +3031,17 @@ test("ranked: the editor sets your MMR per mode; the wins per reward level are a
   for (let k = 0; k < 9; k++) W.rewardWin(v10, R.CHAMP1);
   assert.equal(W.rewardWin(v10, R.CHAMP1), 0, "without the setting: Rocket League's 10");
 });
+
+test("ranked: the editor sets the season's rules of a career (wins per reward level, placements)", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 10 });
+  assert.ok((await inv("start", { tier: R.CHAMP1 })).ok);
+  const svc = kernel.services.get("ranked");
+  assert.deepEqual(svc.userMmrs().rules, { rewardWins: 10, placements: 10 });
+  assert.equal(svc.setRule("rewardWins", 5), 5);
+  assert.equal(svc.setRule("placements", 99), 10, "bounded");
+  assert.equal(svc.setRule("worldSize", 3), null, "only these two");
+  assert.equal(svc.userMmrs().rules.rewardWins, 5);
+  assert.equal((await inv("view")).ranked.reward.of, 5, "the reward bar counts the new number");
+  kernel.stop();
+});
