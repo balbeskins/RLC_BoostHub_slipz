@@ -311,6 +311,10 @@ private:
 	void coopPhase(const std::string& phase, const std::string& why);
 	coop::Order coop_;                                   // the order running (game thread, as all below)
 	std::string coopRole_;                               // "" none, "host", "join"
+	void coopPassword(const std::string& pw);            // another plugin's LAN password (LanMod's sv_password) for the match
+	void coopPasswordBack();                             // ... and its own value again after
+	bool coopPwSaved_ = false;
+	std::string coopPwWas_;
 	std::string coopPhase_ = "idle";
 	std::string coopWhy_;
 	int64_t coopSince_ = 0, coopDeadline_ = 0, coopGoneAt_ = 0;

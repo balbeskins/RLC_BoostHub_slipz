@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op with LanMod installed: its LAN password no longer blocks the join** *(not released; BakkesMod plugin self test passes; from a player's BakkesMod log: the LanMod plugin with its own "sv_password")*
+- Another BakkesMod plugin, LanMod, keeps a LAN server password of its own (`sv_password`). A host with it set asked the friend for that password ("Cannot join game. Password does not match."). For a co-op match BoostHub's plugin sets it to the match's password on both sides and puts its own value back afterwards (car-presets 0.4.17). Not seen in a live co-op match yet.
+
 **Co-op: "Open Rocket League" on the friend's Play page** *(not released; tests pass; from a player: "my game didn't auto open like my friends … says it needs mine open to start")*
 - The friend's hub opens Rocket League when they join the party; when that did not happen (the hub restarted, Rocket League closed, it failed), only the Social panel's Co-op tab had a way to open it again. The friend's Play page now has "Open Rocket League" ("Open Rocket League again" after a failure, with the reason), until their game is ready (ranked 0.5.22, co-op 0.3.3).
 

@@ -83,6 +83,28 @@ void RLCareerCore::coopPhase(const std::string& phase, const std::string& why) {
 	writeStatus(true);
 }
 
+// Other BakkesMod plugins that host LAN games keep a server password of their own: LanMod's "sv_password" (seen on a
+// player's PC). A host with it set asks the friend for that password, not ours ("Cannot join game. Password does not
+// match."). For a co-op match it takes the match's password on both sides, and its own value comes back after.
+void RLCareerCore::coopPassword(const std::string& pw) {
+	CVarWrapper cv = cvarManager->getCvar("sv_password");
+	if (cv.IsNull()) return;
+	if (!coopPwSaved_) {
+		coopPwWas_ = cv.getStringValue();
+		coopPwSaved_ = true;
+	}
+	cv.setValue(pw);
+	logLine("coop: sv_password (another plugin's LAN password) set to the match's");
+}
+void RLCareerCore::coopPasswordBack() {
+	if (!coopPwSaved_) return;
+	CVarWrapper cv = cvarManager->getCvar("sv_password");
+	if (!cv.IsNull()) cv.setValue(coopPwWas_);
+	coopPwSaved_ = false;
+	coopPwWas_.clear();
+	logLine("coop: sv_password back to its own value");
+}
+
 void RLCareerCore::handleCoop(const Json& c) {
 	coop::Order o;
 	std::string why;
@@ -94,6 +116,7 @@ void RLCareerCore::handleCoop(const Json& c) {
 	if (o.action == "stop") {
 		if (coopRole_.empty()) return;
 		logLine("coop: stop (match " + std::to_string(o.match) + ")");
+		coopPasswordBack();
 		coopRole_.clear();
 		coopPhase_ = "idle";
 		coopWhy_.clear();
@@ -205,6 +228,7 @@ void RLCareerCore::coopTick() {
 			if (coop::canTravel(where)) {
 				coopTries_++;
 				const std::string cmd = coop::joinCommand(coop_);
+				coopPassword(coop::password(coop_));
 				logLine("coop: join try " + std::to_string(coopTries_) + ": " + cmd);
 				gameWrapper->ExecuteUnrealCommand(cmd);  // the game's own console: BakkesMod's does not know "start"
 				coopDeadline_ = now + kJoinMs;
@@ -238,6 +262,7 @@ void RLCareerCore::coopTick() {
 			ServerWrapper before = gameWrapper->GetGameEventAsServer();
 			coopPrev_ = before.IsNull() ? 0 : static_cast<uintptr_t>(before.memory_address);
 			const std::string cmd = coop::hostCommand(coop_);
+			coopPassword(coop::password(coop_));
 			logLine("coop: host: " + cmd);
 			gameWrapper->ExecuteUnrealCommand(cmd);  // the game's own console: BakkesMod's does not know "open"
 			coopDeadline_ = now + kOpenMs;
