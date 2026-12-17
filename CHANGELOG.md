@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op: the bots never replace the lobby** *(not released; from ikwy and champ's next try: in the match for a moment, then "Connection to the game lost (Error 42)")*
+**Co-op: the bots never replace the lobby** *(released in v0.2.0-beta.61; from ikwy and champ's next try: in the match for a moment, then "Connection to the game lost (Error 42)")*
 - RLBot did not yet see the 4-second-old lobby as a running match, so instead of adding its bots it loaded a new map of its own: the lobby was gone and the friend thrown out. The bots now wait until RLBot sees the lobby as a running match (up to 30 s) and never start one over it; if it never does, the start gives up with that reason instead of kicking everyone (co-op 0.4.4).
 
 **Co-op: the frozen match, the shaky link, a party that lost its friend; a backup lobby; the daily limits in the editor** *(released in v0.2.0-beta.60; tests pass; from ikwy and champ's evening: logs of both sides, then checked with two Rocket Leagues on one PC)*
@@ -584,6 +584,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.61] – Co-op: the bots never replace the lobby (2026-12-18)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: the host updates at least; Rocket League can stay open.
+
+- **Co-op: no more "Connection to the game lost (Error 42)" right after joining.** RLBot did not yet see the brand-new lobby as a running match and loaded a map of its own, which threw the friends out. The bots now wait until the lobby runs and never start a match over it; if it never does, the start gives up with that reason.
 
 ---
 
