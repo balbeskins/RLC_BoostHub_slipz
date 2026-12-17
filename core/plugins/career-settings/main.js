@@ -1,5 +1,7 @@
 "use strict";
 
+const simGoals = require("./simgoals");
+
 /**
  * Career settings: the career's difficulty, series length, bot system and match length, in the settings page.
  *
@@ -231,7 +233,47 @@ module.exports = function activate(ctx) {
     });
   }
 
-  return {};
+  // ---- fewer goals in simulated games (simgoals.js) ----
+  const undo = [];
+  const simModel = ctx.game.get("league", "simModel");
+  if (simModel && typeof simModel.rates === "function" && !simModel.rates.__boosthubGoals) {
+    const original = simModel.rates;
+    const mode = () => {
+      try {
+        return ctx.settings.get("simGoals") === "game" ? "game" : "real";
+      } catch (e) {
+        return "real";
+      }
+    };
+    let said = false;
+    const wrapped = function (/** @type {any[]} */ ...args) {
+      const m = mode();
+      if (!said) {
+        said = true;
+        log.info(m === "game" ? "simulated games: the game's own goals" : `simulated games: goals like the RLCS (the game's rates x${simGoals.FACTOR.toFixed(2)})`);
+      }
+      return simGoals.scale(original.apply(this, args), m);
+    };
+    wrapped.__boosthubGoals = true;
+    simModel.rates = wrapped;
+    undo.push(() => {
+      if (simModel.rates === wrapped) simModel.rates = original;
+    });
+  } else if (!simModel) {
+    log.warn("the game's match model was not found: simulated games keep their goals");
+  }
+
+  return {
+    deactivate() {
+      for (const fn of undo.splice(0)) {
+        try {
+          fn();
+        } catch (e) {
+          /* best effort */
+        }
+      }
+    },
+  };
 };
 
 module.exports.isCareer = isCareer;

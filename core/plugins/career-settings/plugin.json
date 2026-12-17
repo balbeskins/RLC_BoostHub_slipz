@@ -1,7 +1,7 @@
 {
   "id": "career-settings",
   "name": "Karriere-Einstellungen",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": {
     "de": "Schwierigkeit, Serienlänge, Bot-System und Spiellänge (1 bis 20 Minuten, getrennt für Karriere, Ranked und Turniere) und das Aufgeben jederzeit in den Einstellungen ändern, ohne neue Karriere und ohne den Spielstand von Hand zu bearbeiten.",
     "en": "Change your career's difficulty, series length, bot system and match length (1 to 20 minutes, separately for career, ranked and tournaments), and forfeits, at any time in the settings, without a new career and without editing the save by hand."
@@ -457,6 +457,39 @@
         "de": "Liegst du hinten, kannst du im Pausenmenü von Rocket League aufgeben (Quadrat, X oder F 1,5 Sekunden halten). Das Spiel zählt als Niederlage mit dem Stand, den es hat.",
         "en": "When you are behind you can give up in Rocket League’s pause menu (hold Square, X or F for 1.5 seconds). The game counts as a loss with the score it has."
       }
+    },
+    {
+      "key": "simGoals",
+      "type": "select",
+      "default": "real",
+      "section": {
+        "de": "Simulation",
+        "en": "Simulation"
+      },
+      "label": {
+        "de": "Tore in simulierten Spielen",
+        "en": "Goals in simulated games"
+      },
+      "description": {
+        "de": "Wie viele Tore in einem simulierten Spiel fallen. Wer gewinnt, bleibt gleich wahrscheinlich.",
+        "en": "How many goals a simulated game has. Who wins stays just as likely."
+      },
+      "options": [
+        {
+          "value": "real",
+          "label": {
+            "de": "Wie in der RLCS: rund 2,5 Tore pro Team, öfter zu null",
+            "en": "Like the RLCS: about 2.5 goals a team, more shutouts"
+          }
+        },
+        {
+          "value": "game",
+          "label": {
+            "de": "Wie bisher: das Modell des Spiels (an Bot-Spielen gemessen, mehr Tore)",
+            "en": "As before: the game's model (measured on bot matches, more goals)"
+          }
+        }
+      ]
     }
   ]
 }
