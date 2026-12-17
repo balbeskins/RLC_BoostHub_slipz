@@ -355,6 +355,8 @@ private:
 	std::set<std::string> botChatMissed_;     // names not found in the match, said once (game thread)
 	std::set<std::string> botChatNoted_;      // log lines said once per match: first line shown, why one was dropped
 	void botChatNote(const std::string& key, const std::string& line);
+	void coopChatToFriends(const std::string& name, const std::string& text, int team, bool teamOnly);  // co-op host
+	int64_t coopChatAt_ = 0;                  // the last bot line in a co-op match (one per kCoopChatGapMs)
 
 	// ------------------------------------------------------------ matchlen_game.cpp: matches shorter than 5 minutes
 	void handleMatchLength(const Json& c);    // the core's "match-length" command (game thread)

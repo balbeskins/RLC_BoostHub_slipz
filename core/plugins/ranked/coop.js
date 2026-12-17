@@ -166,7 +166,7 @@ module.exports = function makeCoop(api) {
       if (!car) throw new Error("botCarFor gave nothing");
       const name = String(car.name || e.name || "Bot").slice(0, 32);
       cars.push({ ...car, name });
-      bots.push({ key: e.key, id: e.id, name, team });
+      bots.push({ key: e.key, id: e.id, name, team, rating: Math.round(want * 10) / 10, entry: e });
       ratings.push(Math.round(want * 10) / 10);
     };
     try {
@@ -184,7 +184,9 @@ module.exports = function makeCoop(api) {
     p.started = true;
     p.found = true;
     p.failed = false;
-    p.coop = { stage: "game", msg: "", friends: list.map((f) => f.pid), bots };
+    p.coop = { stage: "game", msg: "", friends: list.map((f) => f.pid), bots: bots.map(({ entry, ...b }) => b) };
+    // the opponents may give up, as in every ranked match (Wingzxyy: 7:1 in co-op and they played on)
+    if (deps.forfeit) safe("coop forfeit", () => deps.forfeit(state, d, p, bots.filter((b) => b.team === 1)));
     ctx.log.info(`ranked ${R.MODE_KEYS[p.mode]} co-op: ${u ? u.name : "?"} with ${list.map((f) => f.name).join(", ")}, bots ${ratings.join("/")}`);
     const id = p.id;
     Promise.resolve(s.startMatch({ id, mode: p.mode, friends: list.map((f) => ({ id: f.id, name: f.name })), cars, seconds: 300 })).then(
@@ -247,6 +249,10 @@ module.exports = function makeCoop(api) {
     };
   }
 
+  const avgOf = (list) => {
+    const xs = list.map(Number).filter((x) => Number.isFinite(x) && x > 0);
+    return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0;
+  };
   /** each friend's part of the counted result, to their hub */
   function sendResults(state, d, p, res, r, before) {
     const s = v2();
@@ -258,7 +264,7 @@ module.exports = function makeCoop(api) {
       const rk = R.rankOf(after, p.mode);
       const lines = [...((r.lines && r.lines.mine) || []).map((l) => ({ ...l, team: 0, you: l.id === pid })), ...((r.lines && r.lines.theirs) || []).map((l) => ({ ...l, team: 1, you: false }))];
       safe("coop result", () =>
-        s.sendResult(pid, { match: p.id, mode: p.mode, won: !!res.won, score: res.score, ot: !!res.ot, mmr: { before: before[pid] || after, after, delta: Math.round(after - (before[pid] || after)), tier: rk.i, div: rk.div, placed: true }, lines })
+        s.sendResult(pid, { match: p.id, mode: p.mode, won: !!res.won, score: res.score, ot: !!res.ot, mmr: { before: before[pid] || after, after, delta: Math.round(after - (before[pid] || after)), tier: rk.i, div: rk.div, placed: true }, lines, teamMmr: avgOf([p.userMmr, ...p.mates.map((e) => e.mmr)]), oppMmr: avgOf(p.opps.map((e) => e.mmr)) })
       );
     }
   }

@@ -314,3 +314,10 @@ test("party state: each mate's rank as the host has it, bounded", () => {
   assert.deepEqual([st.mates[1].mmr, st.mates[1].tier, st.mates[1].div], [5000, 30, 4]);
   assert.deepEqual([st.mates[2].mmr, st.mates[2].tier], [null, -1], "no rank known: none shown");
 });
+
+test("a match result carries the match's sides for the friend's own save (bounded)", () => {
+  const b = P.clean("match:result", { match: "rk1", mode: 2, won: true, score: [3, 1], teamMmr: 1234.6, oppMmr: 99999, mmr: { before: 1000, after: 1009, delta: 9 } });
+  assert.equal(b.teamMmr, 1235);
+  assert.equal(b.oppMmr, 5000, "capped");
+  assert.equal(P.clean("match:result", { match: "rk1", mode: 2 }).teamMmr, 0, "an older host sends none: 0, the friend uses its own MMR");
+});

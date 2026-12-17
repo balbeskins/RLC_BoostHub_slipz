@@ -2695,7 +2695,7 @@ module.exports = function activate(ctx) {
     if (CO().coopMates(state, d).length) {
       if (setting("playInRL", state) === false) return X.ERR("off");
       if (state.pendingMatch != null || ctx.game.matchRunning()) return X.ERR("match");
-      return CO().play(state, d, { mainFn, topAnchor, teamOf, awayClub, makeGhost, effRating, started: coopStarted });
+      return CO().play(state, d, { mainFn, topAnchor, teamOf, awayClub, makeGhost, effRating, started: coopStarted, forfeit: sendCoopForfeit });
     }
     const st = rlStatus(state, p.mode);
     if (!st.ok) return X.ERR(st.why);
@@ -2881,6 +2881,29 @@ module.exports = function activate(ctx) {
     return true;
   }
   /** the profile and the kickoff hold off again (match over, cancelled, or another match starts) */
+  /**
+   * A co-op match (the host's game is the LAN server, no fixture): the opponents' forfeit profile as in a solo ranked
+   * match. The plugin watches any match it serves; its number is the co-op match's. The user's own forfeit stays off
+   * here (a party would have to vote together).
+   */
+  function sendCoopForfeit(state, d, p, opps) {
+    if (setting("forfeits", state) === false || !opps.length) return null;
+    const players = opps.map((b) => {
+      const e = b.entry || {};
+      const pro = e.kind === "p" ? playerOf(state, e.id) : null;
+      const c = pro ? ctx.career.peekCondition(pro) : null;
+      return { name: b.name || "?", rating: b.rating, pro: !!pro, mind: c ? c.mind : null, form: Number(e.form) || 0 };
+    });
+    const orange = F.teamProfile(players, { seed: `${p.id}:coop:${state.currentDate}` });
+    if (!orange) return null;
+    const num = 100000 + (W.hash(String(p.id)) % 1900000000);
+    if (d.ffOpen != null && d.ffOpen !== num) clearForfeit(d, "a new ranked match");
+    if (!bmSend(F.command(num, p.mode, { orange, blue: null }, null))) return null;
+    d.ffOpen = num;
+    ctx.log.info(`ranked co-op forfeit profile sent (match ${p.id}): orange ${orange.names.join("/")} from ${orange.tolerance} goals down, ${orange.perGoal} a goal`);
+    return orange;
+  }
+
   function clearForfeit(d, why) {
     if (d.holdOpen != null) {
       const hid = d.holdOpen;
@@ -2919,6 +2942,7 @@ module.exports = function activate(ctx) {
     p.started = false;
     p.failed = true;
     p.coop.why = String(r.why || "error");
+    clearForfeit(d, "co-op start given up");
     ctx.log.info(`ranked co-op: the start of ${id} was given up (${p.coop.why}); nothing counts`);
     saveQuietly();
     ctx.ui.push("failed", { ok: false, coop: true, why: p.coop.why });
@@ -2932,6 +2956,7 @@ module.exports = function activate(ctx) {
       ctx.log.warn("ranked co-op: a result without its match: ignored");
       return;
     }
+    clearForfeit(d, "co-op match over");
     const res = CO().resultOf(state, p, ev);
     const before = CO().mmrBefore(state, d, p);
     const r = resolve(state, d, res);
@@ -3105,6 +3130,27 @@ module.exports = function activate(ctx) {
       if (p && p.coop && p.id === ev.match && p.started && p.coop.stage === "playing") coopStarted(p.id, { ok: false, why: ev.why });
     })
   );
+  // a friend in someone's co-op party: the host counted the game in their career; it counts in our own save as well
+  // (Wingzxyy: "MMR only affecting host, not the party's MMR in their own save"). Our own MMR moves by our own rules:
+  // our MMR against the match's sides as the host saw them.
+  ctx.events.on("coop:friend-result", (ev) =>
+    safe("coop friend result", () => {
+      const state = ctx.game.state();
+      if (!isCareer(state) || !isPlayer(state) || !ev || !ev.match) return;
+      const d = data(state);
+      if (!d.me.start) return; // ranked not begun in this career: nothing to move
+      d.me.coopSeen = Array.isArray(d.me.coopSeen) ? d.me.coopSeen : [];
+      if (d.me.coopSeen.includes(ev.match)) return;
+      d.me.coopSeen = [ev.match, ...d.me.coopSeen].slice(0, 30);
+      const mode = Number(ev.mode) === 3 ? 3 : 2;
+      const mm = W.userMode(d.me, mode);
+      const teamMmr = ev.teamMmr > 0 ? W.sideMmr(mm.mmr, ev.teamMmr) : mm.mmr;
+      const oppMmr = ev.oppMmr > 0 ? ev.oppMmr : mm.mmr;
+      const out = W.applyUserGame(d.me, mode, { won: !!ev.won, teamMmr, oppMmr, placements: placements(state), air: null, streak: streakLevel(state), rewardWins: rewardWins(state) });
+      ctx.log.info(`ranked co-op (with ${ev.host || "a friend"}): ${R.MODE_KEYS[mode]} ${ev.won ? "won" : "lost"}, your own MMR ${out.before} -> ${out.after} (${out.delta >= 0 ? "+" : ""}${out.delta})`);
+      saveQuietly();
+    })
+  );
   ctx.events.on("coop:result", (ev) =>
     safe("coop result", () => {
       const state = ctx.game.state();
@@ -3130,6 +3176,14 @@ module.exports = function activate(ctx) {
       if (d.pending && !d.pending.started && isCoopMatch(state, d.pending)) {
         ctx.log.info(`ranked co-op: ${d.pending.id} was not on when the hub closed: gone, no MMR change`);
         d.pending = null;
+      }
+      // a co-op friend still in the party: after a restart the hub's live party is empty (the friend's hub was told
+      // it is closed, or is told when it comes online), so the friend leaves ranked's party too, like a Rocket League
+      // party after a game restart. Before, the screen said "queuing with your friend", the friend saw nothing and
+      // every search failed (Wingzxyy's report) until the user left the party and invited again.
+      for (const pid of CO().coopMates(state, d)) {
+        dropMate(state, d, pid, "coop");
+        ctx.log.info(`ranked co-op: ${(playerOf(state, pid) || {}).name || pid} left the party with the restart (invite again)`);
       }
       if (cleaned) {
         ctx.log.info(`ranked: ${cleaned} left-over ranked fixture(s) removed from the loaded career`);

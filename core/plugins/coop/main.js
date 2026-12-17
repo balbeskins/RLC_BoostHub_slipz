@@ -209,6 +209,10 @@ module.exports = function activate(ctx) {
       pushView();
       // host: a friend of the party went offline or came back (ranked calls off a match that is not on yet)
       if (host.members.has(entry.id)) ctx.events.emit("coop:party", { kind: "online", id: entry.id, playerId: pidHere(entry), online: !!on });
+      // the other side came online: they hear where they stand. Not in our party: "closed" (a friend whose hub still
+      // thinks it is in our party from before our restart leaves it). In it: the party again (a friend whose hub
+      // restarted is in no party any more and says so: party:leave).
+      if (on) setTimeout(() => safe("party sync", () => partyTo(entry.id, host.members.has(entry.id) ? null : { closed: true })), 500);
     });
     ch.on("message", (type, body) => onMessage(l, type, body));
     publish(l);
@@ -377,7 +381,11 @@ module.exports = function activate(ctx) {
       ctx.ui.push("invite", { id, mode: b.mode, kind: b.kind, host: b.host || hostName });
       pushView();
     } else if (type === "party:state") {
-      if (friend.party !== id) return;
+      if (friend.party !== id) {
+        // the host has us in their party, but we are not in it (our hub restarted): out, so neither side waits
+        if (!b.closed && !b.kicked) tell(id, "party:leave", {});
+        return;
+      }
       if (b.kicked || b.closed) {
         friend.party = null;
         friend.state = null;
@@ -409,6 +417,8 @@ module.exports = function activate(ctx) {
       pushView();
     } else if (type === "match:result") {
       friend.result = { ...b, host: hostName, at: Date.now() };
+      // ranked counts it in our own save too (the game was ours as much as the host's)
+      ctx.events.emit("coop:friend-result", { ...b, host: hostName });
       friend.match = null;
       bmSend({ cmd: "coop", action: "stop", match: M.numOf(b.match) });
       ctx.ui.push("result", friend.result);

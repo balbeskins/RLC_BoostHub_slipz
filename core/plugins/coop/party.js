@@ -94,6 +94,9 @@ function clean(type, body) {
         ot: b.ot === true,
         mmr: mmr ? { before: int(mmr.before, 0, 5000, 0), after: int(mmr.after, 0, 5000, 0), delta: int(mmr.delta, -500, 500, 0), tier: int(mmr.tier, -1, 30, -1), div: int(mmr.div, 0, 4, 0), placed: mmr.placed !== false } : null,
         lines,
+        // the match's sides (the host's world): the friend's own save counts the game against them
+        teamMmr: int(b.teamMmr, 0, 5000, 0),
+        oppMmr: int(b.oppMmr, 0, 5000, 0),
       };
     }
     case "career:you":

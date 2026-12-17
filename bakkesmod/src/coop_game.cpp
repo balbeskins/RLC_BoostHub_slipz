@@ -325,6 +325,11 @@ void RLCareerCore::coopTick() {
 		if (p.IsNull()) continue;
 		logLine("coop: " + lines[static_cast<size_t>(i)].name + " to blue");
 		p.ServerChangeTeam(0);
+		// the car they drove for orange stays an orange car until it respawns (the bots, the team chat and the boost
+		// colour still saw them as orange: Wingzxyy's report). A demolition respawns it on blue, like leaving and
+		// joining blue by hand did.
+		CarWrapper car = p.GetCar();
+		if (!car.IsNull()) car.Demolish();
 	}
 	if (coopPhase_ == "listening" && now > coopDeadline_) coopPhase("failed", "not everyone came");
 }

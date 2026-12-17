@@ -1698,13 +1698,34 @@ test("ranked: a co-op match can be left before it is on; a friend who goes calls
   kernel.stop();
   // 6) the hub closed on "match found" (Alt+F4): after the restart the co-op match is gone, a solo one stays
   d().pending = { id: "rk9", mode: 2, created: career.currentDate, how: "rl", found: true, started: false, party: [fr.id], mates: [], opps: [] };
+  join();
+  assert.ok(d().me.party && d().me.party.mates.some((m) => m.pid === fr.id), "in the party before the restart");
+  kernel.stop();
   const again = boot(game, { placements: 1 });
   assert.equal(d().pending, null, "the co-op match is gone");
+  assert.ok(!(d().me.party && d().me.party.mates.some((m) => m.pid === fr.id)), "the friend left the party with the restart (no 'queuing together' the friend cannot see)");
   again.kernel.stop();
   d().pending = { id: "rk10", mode: 2, created: career.currentDate, how: "rl", found: true, started: false, mates: [], opps: [] };
   const third = boot(game, { placements: 1 });
   assert.ok(d().pending && d().pending.found && !d().pending.failed, "a solo one waits to be played");
   third.kernel.stop();
+});
+
+test("ranked: a co-op game in a friend's party counts in your own save too, once", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 1 });
+  assert.ok((await inv("start", { tier: R.CHAMP1 })).ok);
+  const d = () => game.state().rlcCore.plugins.ranked.data;
+  const before = W.userMode(d().me, 2).mmr;
+  const ev = { match: "rk77", mode: 2, won: true, score: [3, 1], teamMmr: before, oppMmr: before, host: "ikwy" };
+  kernel.events.emit("coop:friend-result", ev);
+  const after = W.userMode(d().me, 2).mmr;
+  assert.ok(after > before, `a win moves your own MMR up (${before} -> ${after})`);
+  kernel.events.emit("coop:friend-result", ev);
+  assert.equal(W.userMode(d().me, 2).mmr, after, "the same match counts once");
+  kernel.events.emit("coop:friend-result", { ...ev, match: "rk78", won: false });
+  assert.ok(W.userMode(d().me, 2).mmr < after, "a loss moves it down");
+  kernel.stop();
 });
 
 test("ranked: forfeit profiles: weak players give up early, pros rarely, at 10:0 everybody; a team votes", () => {
