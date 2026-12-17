@@ -489,11 +489,31 @@ function shortcut(lnk, target, args, cwd) {
 
 /** install.json: what the hub's updater and the System page read; returns the core's version */
 function writeInstallInfo(root, hub, hubVersion, mode) {
-  const coreVersion = JSON.parse(fs.readFileSync(path.join(root, "core", "package.json"), "utf8")).version;
-  fs.writeFileSync(
-    path.join(root, "install.json"),
-    JSON.stringify({ app: APP_NAME, coreVersion, gameVersion: hubVersion, hubDir: hub, mode, repo: mode === "dev" ? REPO : null, installedAt: new Date().toISOString() }, null, 2)
-  );
+  // a damaged core\package.json (zero bytes after a PC went off during an update) must not stop the install: the
+  // version then comes from the ZIP's own copy, else "unknown" (the updater puts the right one in place)
+  let coreVersion = "unknown";
+  for (const f of [path.join(root, "core", "package.json"), path.join(__dirname, "..", "core", "package.json")]) {
+    try {
+      const v = JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")).version;
+      if (v) {
+        coreVersion = v;
+        break;
+      }
+    } catch (e) {
+      /* the next one */
+    }
+  }
+  const file = path.join(root, "install.json");
+  const tmp = file + ".new";
+  fs.writeFileSync(tmp, JSON.stringify({ app: APP_NAME, coreVersion, gameVersion: hubVersion, hubDir: hub, mode, repo: mode === "dev" ? REPO : null, installedAt: new Date().toISOString() }, null, 2));
+  try {
+    const fd = fs.openSync(tmp, "r+");
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+  } catch (e) {
+    /* written anyway */
+  }
+  fs.renameSync(tmp, file);
   return coreVersion;
 }
 

@@ -24,9 +24,15 @@ const SCOPED = { league: "engine/league.js", titles: "engine/titles.js", events:
 const REQUIRED = ["main.js", "engine/league.js"];
 
 const APPENDS = {
+  // Node reads core\package.json before it loads the boot (the package's "type"): a damaged one (zero bytes after a
+  // PC went off during an update) stopped BoostHub from starting at all. Then a plain one goes in its place (version
+  // 0.0.0: the updater brings the right one back) and the boot is tried once more.
   "main.js":
-    `\n;${MARK}(function () { try { require(require("path").join(process.resourcesPath, "..", "..", "core", "boot", "main.js"))` +
-    `.boot({ scope: function (__c, __v) { return eval(__c); } }); } catch (e) { console.error("[rlc-core] boot failed", e); } })();\n`,
+    `\n;${MARK}(function () { var p = require("path"), fs = require("fs"), core = p.join(process.resourcesPath, "..", "..", "core");` +
+    ` function go() { require(p.join(core, "boot", "main.js")).boot({ scope: function (__c, __v) { return eval(__c); } }); }` +
+    ` try { go(); } catch (e) { var pkg = p.join(core, "package.json"), bad = false; try { JSON.parse(fs.readFileSync(pkg, "utf8").replace(/^\\uFEFF/, "")); } catch (e2) { bad = true; }` +
+    ` if (!bad) { console.error("[rlc-core] boot failed", e); return; }` +
+    ` try { fs.writeFileSync(pkg, JSON.stringify({ name: "rl-career-core-runtime", version: "0.0.0", private: true }, null, 2)); go(); } catch (e3) { console.error("[rlc-core] boot failed", e3); } } })();\n`,
   ...Object.fromEntries(Object.entries(SCOPED).map(([name, file]) => [file, scopeLine(name)])),
 };
 

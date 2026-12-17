@@ -84,6 +84,7 @@ function applyStaged(o) {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       const tmp = `${dest}.bh-new`;
       fs.copyFileSync(path.join(staged, "files", f.path), tmp);
+      flush(tmp);
       done.push({ path: f.path, existed });
       fs.renameSync(tmp, dest);
     }
@@ -203,7 +204,27 @@ function removeEmptyDirs(dir, stop) {
 /** @param {string} file @param {any} data */
 function writeJson(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+  const tmp = `${file}.bh-new`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+  flush(tmp);
+  fs.renameSync(tmp, file);
+}
+
+/**
+ * The file's bytes on the disk before it takes the place of the old one. Without it Windows may keep them in its
+ * cache for a while: a PC that went off then left core\package.json and install.json full of zero bytes (the hub
+ * then started without BoostHub, the repair stopped on "is not valid JSON"). @param {string} file
+ */
+function flush(file) {
+  let fd = null;
+  try {
+    fd = fs.openSync(file, "r+");
+    fs.fsyncSync(fd);
+  } catch (e) {
+    /* not every file system can: the write itself went through */
+  } finally {
+    if (fd != null) fs.closeSync(fd);
+  }
 }
 
 module.exports = { applyStaged, devInstall };

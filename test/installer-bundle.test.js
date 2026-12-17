@@ -89,3 +89,24 @@ test("bundle: top-level names of minified code", () => {
   // every name of a statement, also after values with commas inside
   assert.deepEqual(topLevelNames("let S=null,tab=f(1,2),o={a:1,b:[2,3]},s='a,b',drillScreen=null;").sort(), ["S", "drillScreen", "o", "s", "tab"].sort());
 });
+
+test("the game's hook starts BoostHub with a damaged core\\package.json (zero bytes after a PC went off): a plain one goes in, the boot runs", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const { APPENDS } = require("../installer/patch");
+  for (const damaged of [true, false]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-hook-"));
+    const res = path.join(root, "game", "resources");
+    fs.mkdirSync(res, { recursive: true });
+    fs.mkdirSync(path.join(root, "core", "boot"), { recursive: true });
+    fs.writeFileSync(path.join(root, "core", "boot", "main.js"), "exports.boot = (h) => { globalThis.__rlcHookBooted = typeof h.scope; };");
+    fs.writeFileSync(path.join(root, "core", "package.json"), damaged ? Buffer.alloc(300) : JSON.stringify({ name: "x", version: "9.9.9" }));
+    globalThis.__rlcHookBooted = null;
+    new Function("require", "process", APPENDS["main.js"])(require, { resourcesPath: res });
+    assert.equal(globalThis.__rlcHookBooted, "function", damaged ? "booted after the repair" : "booted");
+    const v = JSON.parse(fs.readFileSync(path.join(root, "core", "package.json"), "utf8")).version;
+    assert.equal(v, damaged ? "0.0.0" : "9.9.9", damaged ? "0.0.0: the updater brings the right one back" : "a fine one is never touched");
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

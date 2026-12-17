@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**An update can no longer leave BoostHub unable to start** *(not released; tests pass; from a real case: after the beta.57 update core\package.json and install.json were all zero bytes, the hub started without BoostHub and the repair stopped on "is not valid JSON")*
+- Updates and the installer write each file to the disk before it replaces the old one (fsync, then rename), so a PC that goes off right after cannot leave zero bytes behind.
+- The game's hook repairs a damaged core\package.json itself: a plain one goes in (version 0.0.0, so the updater brings the right one back) and BoostHub starts. Comes with the next install or repair.
+- The installer no longer stops on a damaged core\package.json.
+
 **Co-op works both ways: whoever made the code, either side invites and hosts** *(released in v0.2.0-beta.57; tests pass, two hubs end to end)*
 - Before, a pairing went one way: who made the code was always the host, who entered it could never invite (champ's group: "we couldn't invite"). Now either side brings the other into a party, for ranked and for the career's matches, and hosts the match (co-op 0.4.0). Both sides need this version.
 - The friend gets a player in the inviter's career at the first invite (the code's own career has it at once, as before); no career gets players before.
