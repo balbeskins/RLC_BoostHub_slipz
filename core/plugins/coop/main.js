@@ -369,6 +369,7 @@ module.exports = function activate(ctx) {
       if (host.match && host.match.id === b.match) host.match.joined.set(id, { name: b.name });
     } else if (type === "match:failed") {
       if (host.match && host.match.id === b.match) host.match.failed.set(id, b.why || "join");
+      rlJoinLines(`${name || "a friend"}'s failed join`);
     }
   }
 
@@ -471,6 +472,33 @@ module.exports = function activate(ctx) {
     }
   }
 
+  /**
+   * Rocket League's own log about a join (Launch.log: the login request with its options, the host's check
+   * "AllowPlayerLogin", failures): written into our log when a join fails, on both sides, so one report shows what
+   * the game said (champ's "Password does not match" had no trace in our logs).
+   */
+  function rlJoinLines(why) {
+    try {
+      const fs = require("fs");
+      const path = require("path");
+      const os = require("os");
+      const file = path.join(os.homedir(), "Documents", "My Games", "Rocket League", "TAGame", "Logs", "Launch.log");
+      const st = fs.statSync(file);
+      const size = Math.min(st.size, 512 * 1024);
+      const fd = fs.openSync(file, "r");
+      const buf = Buffer.alloc(size);
+      fs.readSync(fd, buf, 0, size, st.size - size);
+      fs.closeSync(fd);
+      const keep = /Login request|Join request|AllowPlayerLogin|PreLogin|assword|Failure|NetworkError|Pending ?Connection|ConnectionLost|Browse: .*Lan/i;
+      const noise = /RPC Error|AuthPlatform|AuthEpic|AuthPsyNet|PsyNet/;
+      const lines = buf.toString("utf8").split(/\r?\n/).filter((x) => keep.test(x) && !noise.test(x)).slice(-12);
+      log.info(`co-op: Rocket League's own log on ${why}: ${lines.length ? "" : "nothing about it"}`);
+      for (const x of lines) log.info("  RL: " + x.slice(0, 300));
+    } catch (e) {
+      log.info(`co-op: Rocket League's own log not readable (${(e && e.code) || e})`);
+    }
+  }
+
   async function joinNow(l, b) {
     log.info(`co-op: the host's lobby for ${b.match} is open: joining`);
     const m = { id: b.match, num: M.numOf(b.match), stage: "joining", cancelled: false, why: "" };
@@ -493,6 +521,7 @@ module.exports = function activate(ctx) {
       m.why = r.why || "join";
       tell(l.entry.id, "match:failed", { match: b.match, why: m.why });
       log.warn(`co-op: could not join ${b.match}: ${m.why}`);
+      rlJoinLines("the failed join");
     }
     pushView();
   }

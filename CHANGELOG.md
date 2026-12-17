@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: a failed join brings Rocket League's own words into the log** *(not released; checked on one PC: a second Rocket League joined the host's lobby with our password, no team menu, the host's game logged the login it allowed)*
+- When a friend cannot join, both hubs copy Rocket League's own lines about it (the login request and its options, the host's login check, failures) from Launch.log into their log (co-op 0.4.2). "Password does not match" so far left no trace in our logs; the next report shows what the game checked.
+
 **Ghost | Tester joins the crew** *(not released; tests pass)*
 - Ghost is a tester now (crew 0.3.9). Thanks for testing!
 
