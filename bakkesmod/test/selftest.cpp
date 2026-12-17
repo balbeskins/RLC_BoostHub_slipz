@@ -805,7 +805,7 @@ static void testCoop() {
 	std::string why;
 	CHECK(parse(Json::parse(R"({"cmd":"coop","action":"host","match":7,"teamSize":2,"humans":2})"), &o, &why));
 	CHECK(o.action == "host" && o.match == 7 && o.teamSize == 2 && o.humans == 2 && o.map == "Stadium_P");
-	CHECK(hostCommand(o) == "open Stadium_P?Playtest?game=TAGame.GameInfo_Soccar_TA?GameTags=PlayerCount4?NumPublicConnections=4?NumOpenPublicConnections=4?Lan?Listen");
+	CHECK(hostCommand(o) == "open Stadium_P?Playtest?game=TAGame.GameInfo_Soccar_TA?GameTags=PlayerCount4?NumPublicConnections=4?NumOpenPublicConnections=4?Lan?Password=" + password(o) + "?Listen");
 	CHECK(hostCommand(o).find("BotsNone") == std::string::npos);  // that tag makes bots stand still
 	CHECK(parse(Json::parse(R"({"action":"host","teamSize":3,"humans":9,"tags":"BotsHard"})"), &o, &why) && o.humans == 3);
 	CHECK(hostCommand(o).find("GameTags=PlayerCount6,BotsHard?") != std::string::npos);
@@ -813,7 +813,14 @@ static void testCoop() {
 	CHECK(!parse(Json::parse(R"({"action":"host","map":"Stadium_P?x"})"), &o, &why));
 	CHECK(!parse(Json::parse(R"({"action":"host","teamSize":4})"), &o, &why));
 	CHECK(!parse(Json::parse(R"({"action":"dance"})"), &o, &why) && why == "unknown action");
-	CHECK(parse(Json::parse(R"({"action":"join","port":7777})"), &o, &why) && joinCommand(o) == "start 127.0.0.1:7777/?Lan");
+	CHECK(parse(Json::parse(R"({"action":"join","port":7777})"), &o, &why) && joinCommand(o) == "start 127.0.0.1:7777/?Lan?Password=boosthub0");
+	{
+		// host and friend: the same password from the same match
+		Order h, j;
+		CHECK(parse(Json::parse(R"({"action":"host","match":42,"teamSize":3})"), &h, &why));
+		CHECK(parse(Json::parse(R"({"action":"join","match":42,"port":7777})"), &j, &why));
+		CHECK(hostCommand(h).find("?Password=boosthub42?") != std::string::npos && joinCommand(j).find("?Password=boosthub42") != std::string::npos);
+	}
 	CHECK(!parse(Json::parse(R"({"action":"join","port":80})"), &o, &why));
 	CHECK(parse(Json::parse(R"({"action":"start","match":7,"how":"nonsense","seconds":10})"), &o, &why) && o.how == "reset" && o.seconds == 30);
 	CHECK(parse(Json::parse(R"({"action":"start","how":"round"})"), &o, &why) && o.how == "round" && o.seconds == 300);

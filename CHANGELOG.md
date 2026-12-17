@@ -9,10 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op: getting into a party works again** *(not released; tests pass; from a player: "we are struggling to get into a party with each other")*
+**Co-op: the same LAN password on both sides** *(released in v0.2.0-beta.54; BakkesMod plugin self test passes; from a player: "Cannot join game. Password does not match.")*
+- The host's lobby (`open …?Lan?Password=…?Listen`) and the friend's join (`start 127.0.0.1:7777/?Lan?Password=…`) now carry the same password, made from the match's number both hubs know (car-presets 0.4.16). Without one Rocket League could use the last private match's password on one side. Not seen in a live co-op match yet.
+
+**Co-op: getting into a party works again** *(released in v0.2.0-beta.54; tests pass; from a player: "we are struggling to get into a party with each other")*
 - Since beta.52 the Ranked page was drawn again on every co-op status change (each relay and link status, many a minute), on the host's side too: the invite list and the answers could hardly be clicked. The co-op plugin now tells ranked only when the friend's party really changed (co-op 0.3.2).
 
-**Installer: no more half installs, and a log to see why** *(not released; tests pass; from a player whose install stopped: no shortcut, no start files, and "Check now" said "Developer install: updates come through git")*
+**Installer: no more half installs, and a log to see why** *(released in v0.2.0-beta.54; tests pass; from a player whose install stopped: no shortcut, no start files, and "Check now" said "Developer install: updates come through git")*
 - The installer writes everything it shows into `Documents\RL Career Core\logs\install.log` (with the time and the error's details), so a player whose window closed can send it.
 - A failing step (saves, plugins) no longer stops the install: it is said and logged, the launcher, the shortcut and `install.json` still come. `install.json` is written before the BakkesMod step and the shortcuts; the shortcut waits at most 30 s for PowerShell.
 - An install without `install.json` (an older installer that stopped early) is no longer taken for a developer install: with its own copies of `core`, `game` and `installer` it updates like any install.
@@ -520,6 +523,17 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.54] – Co-op parties work again, an installer that always finishes (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Co-op: getting into a party works again.** Since beta.52 the Ranked page was drawn again on every co-op status change, so inviting and answering could hardly be clicked.
+- **Co-op: "Cannot join game. Password does not match." fixed**: the host's lobby and the friend's join now carry the same password for the match; before, Rocket League could put the last private match's password on one side.
+- **The installer always finishes**: a failing step no longer stops it (the shortcut, the start files and `install.json` always come), and it writes `Documents\RL Career Core\logs\install.log` to send when something went wrong.
+- **"Developer install: updates come through git"** no longer shows for an install whose older installer stopped early: such installs update again. (Installs stuck on beta.51 this way: run the new `Install.bat` once.)
 
 ---
 

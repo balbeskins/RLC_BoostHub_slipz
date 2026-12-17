@@ -51,16 +51,21 @@ bool parse(const Json& cmd, Order* out, std::string* why) {
 	return true;
 }
 
+// the match's password, the same on both sides (from the match number both hubs have): without one in the URLs,
+// Rocket League put a password of its own on one side (the last private match's) and the friend got "Cannot join
+// game. Password does not match." (a player's report)
+std::string password(const Order& o) { return "boosthub" + std::to_string(o.match < 0 ? 0 : o.match); }
+
 std::string hostCommand(const Order& o) {
 	const int n = o.teamSize * 2;
 	const std::string count = std::to_string(n);
 	std::string tags = "PlayerCount" + count;
 	if (!o.tags.empty()) tags += "," + o.tags;
 	return "open " + o.map + "?Playtest?game=TAGame.GameInfo_Soccar_TA?GameTags=" + tags + "?NumPublicConnections=" + count +
-	       "?NumOpenPublicConnections=" + count + "?Lan?Listen";
+	       "?NumOpenPublicConnections=" + count + "?Lan?Password=" + password(o) + "?Listen";
 }
 
-std::string joinCommand(const Order& o) { return "start 127.0.0.1:" + std::to_string(o.port) + "/?Lan"; }
+std::string joinCommand(const Order& o) { return "start 127.0.0.1:" + std::to_string(o.port) + "/?Lan?Password=" + password(o); }
 
 bool canTravel(const std::string& where) { return where == "menu" || where == "freeplay"; }
 

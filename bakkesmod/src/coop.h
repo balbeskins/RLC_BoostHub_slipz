@@ -47,6 +47,9 @@ struct Order {
 /** reads a "coop" command; false (and why) when it is not one we can run */
 bool parse(const Json& cmd, Order* out, std::string* why);
 
+/** the match's LAN password, the same for the host and the friend (from the match number) */
+std::string password(const Order& o);
+
 /** the Unreal command that makes this game the LAN server of a soccar match for teamSize v teamSize */
 std::string hostCommand(const Order& o);
 /** the Unreal command that joins the match through the hub's tunnel on this PC */
