@@ -33,7 +33,7 @@ module.exports = function activate(ctx) {
   let at = -1;
   let userPaused = false;
   let match = false;
-  let away = false;
+  let away = document.hidden || !document.hasFocus();
   let fading = null;
 
   const setting = (k, d) => {
@@ -238,10 +238,13 @@ module.exports = function activate(ctx) {
                 "data-focus-key": "quick/music",
                 onclick: () => {
                   const nowOn = setting("play", true) !== false;
-                  ctx.settings.set("play", !nowOn);
                   userPaused = false;
                   lastPlay = !nowOn;
-                  apply();
+                  // the setting is stored first, then the row and the music follow it
+                  Promise.resolve(ctx.settings.set("play", !nowOn)).then(() => {
+                    lastSig = "";
+                    apply();
+                  });
                 },
               },
               h("span", { class: "mm-q-note" }, "♪"),
