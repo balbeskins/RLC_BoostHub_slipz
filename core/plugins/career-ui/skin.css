@@ -3778,3 +3778,255 @@ html.cu-on #app .trow { background: transparent !important; border-bottom: 1px s
 html.cu-on #app .trow:last-child { border-bottom: 0 !important; }
 html.cu-on #app .obj-fill.good { background: rgba(229, 180, 83, .16) !important; }
 html.cu-on #app .obj-status.good { color: #f2cf83 !important; }
+
+/* ---- the home calendar (calendar.js): weeks with the events as named bars, a legend, the next event ---- */
+#app .rlc-cal-card > .card-b {
+  display: flex !important;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden !important;
+}
+#app .rlc-cal {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+#app .rlc-cal-dows {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: 5px;
+}
+#app .rlc-cal-dows span {
+  color: var(--rlc-text-faint, #6d7179);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+}
+#app .rlc-cal-weeks {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-rows: repeat(var(--weeks, 5), minmax(0, 1fr));
+  row-gap: 4px;
+  min-height: 0;
+}
+#app .rlc-cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 17px 14px 14px minmax(0, 1fr);
+  column-gap: 5px;
+  row-gap: 1px;
+  min-height: 0;
+  overflow: hidden;
+}
+/* the day: the whole height of its week, the bars lie on it */
+#app .rlc-cal-day {
+  position: relative;
+  grid-row: 1 / -1;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.025);
+}
+#app .rlc-cal-day.out {
+  background: none;
+}
+#app .rlc-cal-n {
+  position: absolute;
+  top: 2px;
+  left: 7px;
+  color: #c9ccd3;
+  font: 600 11.5px/15px var(--rlc-font-num, "Bahnschrift", sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+#app .rlc-cal-day.past .rlc-cal-n {
+  color: #6d7179;
+}
+#app .rlc-cal-day.today {
+  border-color: var(--rlc-gold, #e5b453);
+  background: rgba(229, 180, 83, 0.1);
+}
+#app .rlc-cal-day.today .rlc-cal-n {
+  color: var(--rlc-gold-2, #f2cf83);
+}
+/* the transfer window: a thin line along the top of its days (instead of a sign on every day) */
+#app .rlc-cal-day.win::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 7px;
+  right: 7px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.24);
+}
+#app .rlc-cal-day.note::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 26px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--rlc-gold, #e5b453);
+}
+#app .rlc-cal-vs {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: flex;
+  padding: 1px;
+  border-radius: 5px;
+  /* a light plate: dark logos stay visible on the dark day */
+  background: rgba(255, 255, 255, 0.16);
+}
+#app .rlc-cal-vs .crest {
+  width: 17px !important;
+  height: 17px !important;
+}
+#app .rlc-cal-vs.tbd {
+  top: 7px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c9ccd3;
+}
+#app .rlc-cal-day.played .rlc-cal-vs {
+  opacity: 0.5;
+}
+#app .rlc-cal-more {
+  position: absolute;
+  right: 6px;
+  bottom: 2px;
+  color: #a3a6ad;
+  font-size: 10px;
+  font-weight: 650;
+}
+/* the bars */
+#app .rlc-cal-bar {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 14px;
+  margin: 0 3px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 12px;
+  pointer-events: none;
+}
+#app .rlc-cal-bar span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#app .rlc-cal-bar.cont-l {
+  margin-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+#app .rlc-cal-bar.cont-r {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+#app .rlc-cal-bar.t-rlcs-top,
+#app .rlc-cal-key.k-rlcs-top i {
+  background: linear-gradient(180deg, #f0c768, #d9a943);
+  color: #17130a;
+}
+#app .rlc-cal-bar.t-rlcs,
+#app .rlc-cal-key.k-rlcs i {
+  background: rgba(229, 180, 83, 0.2);
+  color: #f2cf83;
+}
+#app .rlc-cal-bar.t-intl,
+#app .rlc-cal-key.k-intl i {
+  border-color: rgba(229, 180, 83, 0.6);
+  background: rgba(229, 180, 83, 0.05);
+  color: #ead6a6;
+}
+#app .rlc-cal-bar.t-region,
+#app .rlc-cal-key.k-region i {
+  background: rgba(255, 255, 255, 0.1);
+  color: #d3d5da;
+}
+#app .rlc-cal-bar.t-own,
+#app .rlc-cal-key.k-own i {
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #f3f3f5;
+}
+#app .rlc-cal-bar.t-free,
+#app .rlc-cal-key.k-free i {
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  background: none;
+  color: #8a8e96;
+  font-weight: 600;
+}
+/* the user's club plays in it */
+#app .rlc-cal-bar.mine::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* the legend and the next event */
+#app .rlc-cal-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 18px;
+}
+#app .rlc-cal-legend {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+}
+#app .rlc-cal-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #a3a6ad;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+#app .rlc-cal-key i {
+  display: inline-block;
+  width: 16px;
+  height: 9px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+#app .rlc-cal-key.k-window i {
+  height: 2px;
+  background: rgba(255, 255, 255, 0.3);
+}
+#app .rlc-cal-key.k-match i {
+  width: 9px;
+  border-radius: 50%;
+  background: #c9ccd3;
+}
+/* the next event sits in the card's head, left of the month switch */
+#app .rlc-cal-card .cal-head .rlc-cal-next {
+  flex: none;
+  margin-right: 6px;
+  color: #a3a6ad;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#app .rlc-cal-card .cal-head .rlc-cal-next b {
+  color: #f3f3f5;
+  font-weight: 650;
+}

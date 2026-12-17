@@ -244,7 +244,9 @@ function normalize(input) {
     if (c.custom.reduce((a, b) => a + b, 0) !== 100) errors.push("customSum");
   } else delete c.customKey;
   c.entryFee = Math.max(0, Math.round(Number(c.entryFee) || 0));
-  c.days = Array.isArray(c.days) ? c.days.map((d) => clamp(Math.round(Number(d) || 1), 1, 10)) : null;
+  // a season circuit event (circuit.js) may spread a stage over weeks: the Club League plays one match day a week
+  c.circuit = !!c.circuit;
+  c.days = Array.isArray(c.days) ? c.days.map((d) => clamp(Math.round(Number(d) || 1), 1, c.circuit ? 70 : 10)) : null;
   c.lineup = Array.isArray(c.lineup) ? c.lineup.map(Number).filter((x) => Number.isFinite(x)) : [];
   c.name = String(c.name || "").trim().slice(0, 60);
   if (c.teamSize < 3) warnings.push("small");
@@ -1458,6 +1460,7 @@ const TEXT = {
   postAnnounce: L("{host} kündigt {name} an: {teams} Teams, {prize} Preisgeld. Wer ist dabei?", "{host} announce {name}: {teams} teams, {prize} prize pool. Who's in?"),
   postAccept: L("Wir sind bei {name} dabei. Let's go!", "We're in for {name}. Let's go!"),
   postChamp: L("Champions von {name}! Danke an {host} für ein starkes Turnier.", "Champions of {name}! Thanks to {host} for a great event."),
+  postChampCircuit: L("Champions von {name}!", "Champions of {name}!"),
   boardTitle: L("Das Board fragt nach", "The board has questions"),
   boardBody: L("Das eigene Turnier hat viel Geld gekostet und wenig gebracht. Das Board beobachtet das genau.", "The club's own tournament cost a lot and brought little. The board is watching closely."),
   aiInviteTitle: L("Einladung: {name}", "Invitation: {name}"),
@@ -1905,7 +1908,7 @@ function finish(state, data, t, env) {
   // champion, the finalist and, at a big event, the semi-finalists a title of the event
   if (champ != null) {
     const places = ev.placings.slice(0, 4).map((p) => (p ? p.teamId : null));
-    fx.remember({ type: "tournament:placings", text: `${t.name}: won by ${info.name(champ)}${runner != null ? `, ${info.name(runner)} second` : ""}`, teams: places.filter((x) => x != null), data: { id: t.id, name: t.name, preset: t.cfg.preset || "custom", prestige: (PRESETS[t.cfg.preset] || PRESETS.custom).prestige, size: n, lan: !!t.cfg.lan, places } });
+    fx.remember({ type: "tournament:placings", text: `${t.name}: won by ${info.name(champ)}${runner != null ? `, ${info.name(runner)} second` : ""}`, teams: places.filter((x) => x != null), data: { id: t.id, name: t.name, preset: t.cfg.preset || "custom", prestige: (t.circuit && t.circuit.prestige) || (PRESETS[t.cfg.preset] || PRESETS.custom).prestige, size: n, lan: !!t.cfg.lan, places, circuit: t.circuit ? t.circuit.series : null } });
   }
   if (organized(t)) {
     if (mineP) fx.mail(fx.say(TEXT.aiDoneTitle, vars), fx.say(TEXT.organizer.doneBody, Object.assign({}, vars, { place: fx.ordinal(mineP.place), prize: mineP.prize ? ` (${fx.money(mineP.prize)})` : "" })));
@@ -1917,6 +1920,14 @@ function finish(state, data, t, env) {
   }
   if (t.ai) {
     if (mineP) fx.mail(fx.say(TEXT.aiDoneTitle, vars), fx.say(TEXT.aiDoneBody, Object.assign({}, vars, { place: fx.ordinal(mineP.place), prize: mineP.prize ? ` (${fx.money(mineP.prize)})` : "" })));
+    if (t.circuit) {
+      // the season circuit: the next stage reads the places (Club Open -> Kick-Off and Club League -> Club Finale),
+      // and the world hears who won
+      const c = data.circuit;
+      if (c && c.year === t.circuit.year) (c.results = c.results || {})[t.circuit.series] = ev.placings.map((p) => (p ? p.teamId : null)).filter((x) => x != null);
+      if (champ != null) fx.news({ headline: fx.say(TEXT.newsDoneHead, vars), body: fx.say(TEXT.newsDoneBody, vars), teamId: champ < 90000 ? champ : null });
+      if (champ != null && (t.circuit.tier === "rlcs" || t.circuit.tier === "intl")) fx.post({ teamId: champ, runnerId: runner, text: TEXT.postChampCircuit, vars });
+    }
     if (mineP && t.host.teamId != null) fx.relate(`club:${t.host.teamId}`, `club:${state.userTeamId}`, 1, `tournaments: played ${t.name}`);
     archive(data, t);
     return;
@@ -2443,6 +2454,7 @@ function cardOf(state, t, info) {
     name: t.name,
     status: t.status,
     ai: !!t.ai,
+    circuit: t.circuit ? { tier: t.circuit.tier, series: t.circuit.series, city: t.circuit.city || t.circuit.country || null, short: t.circuit.short } : null,
     host: t.host.name,
     hostId: t.host.teamId,
     preset: t.cfg.preset,
@@ -2536,7 +2548,7 @@ function detail(state, data, id, env) {
 function calendar(state, data) {
   return (data.list || [])
     .filter((t) => OPEN.has(t.status) || t.status === "done")
-    .map((t) => ({ id: t.id, name: t.name, startDate: t.startDate, endDate: t.endDate, stage: t.status === "running" ? (t.event && t.event.stageIndex < t.event.stages.length - 1 ? "groups" : "playoffs") : t.status === "done" ? "done" : "pending", page: "tournaments.main", mode: t.cfg.teamSize, source: "self" }));
+    .map((t) => ({ id: t.id, name: t.name, startDate: t.startDate, endDate: t.endDate, stage: t.status === "running" ? (t.event && t.event.stageIndex < t.event.stages.length - 1 ? "groups" : "playoffs") : t.status === "done" ? "done" : "pending", page: "tournaments.main", mode: t.cfg.teamSize, source: "self", tier: t.circuit ? t.circuit.tier : t.ai ? "region" : "own", short: t.circuit ? t.circuit.short : null, lan: !!t.cfg.lan, city: t.circuit ? t.circuit.city || t.circuit.country : null, matchDays: t.circuit ? t.circuit.matchDays : null, mine: !!(t.invites || []).find((r) => r.teamId === state.userTeamId && r.status === "accepted") || (!t.ai && t.cfg.includeOwn !== false) }));
 }
 
 /** a store migration hook (version 1 is the first) */

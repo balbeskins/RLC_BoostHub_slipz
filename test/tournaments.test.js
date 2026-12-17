@@ -1234,6 +1234,8 @@ test("tournaments: in the game: setup, preview, announce, days, 1v1 hooks, snaps
   state.inbox = [];
   const { kernel, runMain, runLeague, engine, main } = bootGame(state);
   assert.equal(kernel.plugins.get("tournaments").status, "active");
+  // this test is about hosting: the season circuit (tournaments-circuit.test.js and the test below) stays out
+  kernel.settings.set("tournaments", "circuit", "off", state);
 
   let snap = runMain("snapshot()");
   assert.deepEqual(snap.rlcCore.plugins.tournaments.list, []);
@@ -1391,6 +1393,33 @@ function fakeWindow() {
   const document = { createElement: (t) => new El(t), createTextNode: (s) => new Text(s), addEventListener: (type, fn) => listeners.push({ type, fn }), querySelector: () => null };
   return { document, Node, El, listeners };
 }
+
+test("tournaments: in the game: the season circuit is planned, mailed, made into tournaments and on the calendar", async () => {
+  const state = career({ date: "2026-02-20" });
+  state.inbox = [];
+  const { kernel, runMain, engine } = bootGame(state);
+  assert.equal(kernel.settings.get("tournaments", "circuit", state), "realistic");
+  for (let i = 0; i < 3; i++) engine.advance(state);
+  let snap = runMain("snapshot()");
+  const v = snap.rlcCore.plugins.tournaments;
+  assert.ok(v.circuit && v.circuit.year === 2026 && v.circuit.mode === "realistic", "the plan is there");
+  assert.ok(v.circuit.free.length >= 3, "free weeks");
+  assert.ok(v.calendar.some((e) => e.stage === "planned"), "planned events on the calendar from the start");
+  assert.ok(!v.calendar.some((e) => e.free), "the free weeks are not events");
+  assert.ok(state.inbox.some((m) => /Season calendar 2026/.test(m.title)), "the season mail");
+  // the first planned event becomes a tournament when its time comes
+  const first = v.calendar.filter((e) => e.stage === "planned").sort((a, b) => (a.startDate < b.startDate ? -1 : 1))[0];
+  while (state.currentDate < addDays(first.startDate, -7)) engine.advance(state);
+  snap = runMain("snapshot()");
+  const made = snap.rlcCore.plugins.tournaments.list.find((c) => c.name === first.name);
+  assert.ok(made && made.ai && made.circuit, `${first.name} is a tournament`);
+  assert.equal(made.status, "announced");
+  // switched off: no new plan, the calendar shows only real tournaments
+  kernel.settings.set("tournaments", "circuit", "off", state);
+  snap = runMain("snapshot()");
+  assert.equal(snap.rlcCore.plugins.tournaments.circuit, null);
+  assert.ok(!snap.rlcCore.plugins.tournaments.calendar.some((e) => e.stage === "planned"));
+});
 
 test("tournaments ui: the list, the whole wizard to the announcement, a tournament's pages", async () => {
   const state = career();
