@@ -108,8 +108,9 @@ module.exports = function activate(ctx) {
       const a = ctx.career.score(uid, mate.id);
       const b = ctx.career.score(mate.id, uid);
       const [na, nb] = E.chemSplit(a, b, v);
-      ctx.career.relate(uid, mate.id, na - a, WHY_CHEM);
-      ctx.career.relate(mate.id, uid, nb - b, WHY_CHEM);
+      const step = (x) => Math.round(x * 10) / 10; // the relations keep one decimal
+      ctx.career.relate(uid, mate.id, step(na - a), WHY_CHEM);
+      ctx.career.relate(mate.id, uid, step(nb - b), WHY_CHEM);
       const chem = E.chemistry(ctx.career.score(uid, mate.id), ctx.career.score(mate.id, uid));
       ctx.log.info(`editor: chemistry with ${mate.name} = ${chem}`);
       return saved({ ok: true, mate: matesOut(state).find((x) => x.id === mate.id) || null });

@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Chemistry with each team-mate in the editor** *(not released yet; tests not run yet; from the user's wish; not seen in the hub yet)*
+**Chemistry with each team-mate in the editor** *(not released yet; tests pass; checked in a second hub with a copy of the save; from the user's wish)*
 - **Settings → Editor** has a new card "Chemistry with your team-mates" in a player career: one slider per team-mate of your club, from −100 to +100, with its word (Broken, Tense, Neutral, Good, Close) (editor 0.1.4).
 - It changes the same thing the career builds from games together: what you think of the mate and what the mate thinks of you. Both sides move by the same amount, so their gap stays, and the average is the value you set. The bots in Rocket League, the squad cards, the condition page, ranked parties and the coach's line-up all read it at once; it is saved with the career.
 - The condition page names the reason "Editor: Set by hand" (wellbeing 0.1.4).
