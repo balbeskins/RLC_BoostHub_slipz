@@ -48,7 +48,7 @@ Status: **built** = on this branch with tests; **open** = a follow-up, not built
 
 | # | What | Where | The fix |
 |---|------|-------|---------|
-| 4 | The △ panel's own-staff list names four roles; the social media manager shows without a role name there | `social/ui.js` (`OWN_ROLE`, the "own-hire" row) | Add `social` to `OWN_ROLE` and the row text. Asked the session working on the inbox Chats list to do it, so the list has one owner. |
+| 4 | ~~The △ panel's own-staff list names four roles~~ **built** with the inbox Chats list (social 0.1.4): `social` is in `OWN_ROLE` and the "own-hire" row | `social/ui.js`, `social/contacts.js` | Done. |
 | 5 | Lifestyle's "coming up" (weekly balance) does not count the staff wages due that week | `lifestyle/main.js` (`next.week`) | Ask `player-staff` for the wages due in the next 7 days (a small service call) and add them to the projection. |
 | 6 | Club staff (manager) have no opinion of the user and no chat; the player's own staff has both | `staff/main.js`, `social` | Relation `staff:<id>` → user like player-staff, and the club staff as chats in the panel (after the Chats list work lands). |
 | 7 | Manager-side plugins write nothing into the career memory: youth academy promotions, club business deals, club offers | `youth-academy`, `club-business`, `club-offers` | `ctx.career.remember` on the events a later story would mention (a youth player promoted, a sponsor signed, an offer taken). |

@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Messages: everyone in the chat list** *(Social 0.1.4, career-ui 0.1.15; reported by the user: Inbox → Chats showed only the club's coach and the agent)*
+- Inbox → **Chats** now lists everyone the career has, below the coach and the agent: **your own staff** (personal coach, mental coach, physio, analyst, social media manager), the **creators** you deal with on Y, **every player you write with** (newest first) and your **party and friends** you have not written to yet.
+- Nothing new behind it: the same people and the same chats as in the Social panel (△ → Messages). A row opens that chat in the panel, with mouse, keys or controller.
+- Each row has its label next to the name (Personal coach, Mental coach, Social media manager, Friend, Team-mate, Rival, Player, Creator).
+
 **Everything connected: the social media manager is staff, one wallet book** *(Staff (player) 0.3.0, Social Hub 0.6.0, Money & life 0.1.2, Staff 0.2.1; the audit: [docs/plans/connect-audit.md](docs/plans/connect-audit.md))*
 - **The social media manager is one of your staff** in a player career: hired, paid, talked to and let go under Team → Staff like your coach, mental coach, physio and analyst (tiers I–III, weekly wage, his opinion of you, the staff chat, back on the list after leaving). Career → Socials no longer hires its own; it shows who works for you, links to the staff and keeps the switches for what he posts. His page in the staff shows his last posts.
 - How well he works counts like the others: the staff's effect setting and his opinion of you change how much faster your channels grow.

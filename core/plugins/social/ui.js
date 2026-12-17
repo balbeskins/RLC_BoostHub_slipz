@@ -428,7 +428,7 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ Messages
 
   /** your own staff (plugin player-staff), coach and agent (the game's chat), the creators' DMs (the game's Y) */
-  const OWN_ROLE = { coach: ["Persönlicher Coach", "Personal coach"], mental: ["Mentalcoach", "Mental coach"], physio: ["Physio", "Physio"], analyst: ["Analyst", "Analyst"] };
+  const OWN_ROLE = { coach: ["Persönlicher Coach", "Personal coach"], mental: ["Mentalcoach", "Mental coach"], physio: ["Physio", "Physio"], analyst: ["Analyst", "Analyst"], social: ["Social-Media-Manager", "Social media manager"] };
   function staffRows() {
     const s = S();
     const cc = s.careerChat;
@@ -515,7 +515,7 @@ module.exports = function activate(ctx) {
       const staff = staffRows();
       const ownStaff = plugin("player-staff");
       if (ownStaff && !(Array.isArray(ownStaff.people) && ownStaff.people.length)) {
-        staff.unshift({ key: "own-hire", name: t("Eigener Staff", "Your own staff"), role: t("Coach, Mentalcoach, Physio, Analyst", "Coach, mental coach, physio, analyst"), unread: 0, last: t("Noch niemand eingestellt: Team → Staff", "Nobody hired yet: Team → Staff"), run: () => { leave(); ctx.ui.select("player-staff.staff"); } });
+        staff.unshift({ key: "own-hire", name: t("Eigener Staff", "Your own staff"), role: t("Coach, Mentalcoach, Physio, Analyst, Social-Media-Manager", "Coach, mental coach, physio, analyst, social media manager"), unread: 0, last: t("Noch niemand eingestellt: Team → Staff", "Nobody hired yet: Team → Staff"), run: () => { leave(); ctx.ui.select("player-staff.staff"); } });
       }
       if (staff.length) {
         box.append(h("div", { class: "sx-sec" }, t("Staff & Partner", "Staff & partners")));
@@ -1173,21 +1173,147 @@ module.exports = function activate(ctx) {
     if (ui.sideOpen && ui.sideTab === TABS.messages) ui.refreshSide();
     else ui.openSide(TABS.messages);
   }
+  /** open the panel on a chat with your own staff (plugin player-staff): role "coach", "mental", ... */
+  function openStaffFor(role) {
+    if (!on()) return;
+    view.messages.staff = String(role);
+    view.messages.pid = null;
+    view.messages.pick = false;
+    staffChats.delete(String(role));
+    if (ui.sideOpen && ui.sideTab === TABS.messages) ui.refreshSide();
+    else ui.openSide(TABS.messages);
+  }
   ctx.events.on("social:open", (e) => {
     // your own staff's chat (plugin player-staff): { staff: "coach" }
-    if (e && e.staff) {
-      if (!on()) return;
-      view.messages.staff = String(e.staff);
-      view.messages.pid = null;
-      view.messages.pick = false;
-      staffChats.delete(String(e.staff));
-      if (ui.sideOpen && ui.sideTab === TABS.messages) ui.refreshSide();
-      else ui.openSide(TABS.messages);
-      return;
-    }
+    if (e && e.staff) return openStaffFor(e.staff);
     if (e && e.pid != null) openFor(e.pid);
     else if (e && e.tab && TABS[e.tab]) ui.openSide(TABS[e.tab]);
   });
+
+  // ------------------------------------------------------------------ the game's chat list (office → Chats)
+
+  /**
+   * The game lists only the club's coach and your agent there. Below them come everyone else the career has:
+   * your own staff, the creators you deal with, every player you write with and your friends (contacts.js says
+   * who, in which order). Their rows look like the game's; a row opens that chat in the panel, the same one as
+   * in Messages. career-ui's chat.js puts the role label next to the name (data-role).
+   */
+  const C = ctx.socialContacts || (typeof require === "function" ? require("./contacts") : null);
+  ui.addStyle(`
+    #office-root .pc-list .sx-oc-sec { margin: 14px 12px 4px; color: var(--rlc-text-faint); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    #office-root .pc-row.sx-oc .sx-face { margin: 0; }
+    #office-root .pc-row.sx-oc .sx-face.staff { background: rgba(229,180,83,.12); color: var(--rlc-gold); border-color: rgba(229,180,83,.35); }
+  `);
+  const OC_SEC = { staff: L("Dein Staff", "Your staff"), creator: L("Creator", "Creators"), player: L("Spieler & Freunde", "Players & friends") };
+
+  /** the contacts for the list, from what the panel already has (staff and creators: the snapshot; players: "view") */
+  function officeContacts(v) {
+    const own = plugin("player-staff");
+    const staff = own && Array.isArray(own.people) ? own.people : [];
+    const creators = staffRows()
+      .filter((r) => String(r.key).startsWith("creator-"))
+      .map((r) => ({ cid: String(r.key).slice(8), name: r.name, unread: r.unread, last: r.last, run: r.run }));
+    const list = C.chatContacts({ staff, creators, threads: v ? v.threads : [], people: v ? v.people : {} });
+    for (const c of list) if (c.kind === "creator") c.run = (creators.find((x) => x.cid === String(c.cid)) || {}).run;
+    return list;
+  }
+  function openContact(c) {
+    if (c.kind === "staff") return openStaffFor(c.staff);
+    if (c.kind === "creator") return c.run && c.run();
+    if (c.pid != null) openFor(c.pid);
+  }
+  function contactRow(c) {
+    const prev = c.last ? (c.mine ? t("Du: ", "You: ") : "") + c.last : c.status || (c.kind === "staff" ? t("Im Chat öffnen", "Open in the chat") : "");
+    const pic = c.kind === "player" ? face(c.name, c.pid, 40) : h("span", { class: "sx-face staff", style: { width: "40px", height: "40px", fontSize: "14px" } }, initials(c.name));
+    pic.classList.add("pc-row-face");
+    const row = h(
+      "div",
+      {
+        class: ["pc-row", "sx-oc", c.unread ? "unread" : null],
+        role: "button",
+        tabindex: "0",
+        "data-role": c.role || null,
+        "data-oc": c.key,
+        "data-focus-key": `office-chat/${c.key}`,
+        onclick: (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openContact(c);
+        },
+        onkeydown: (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          openContact(c);
+        },
+      },
+      pic,
+      h(
+        "div",
+        { class: "pc-row-text" },
+        h("div", { class: "pc-row-name" }, c.name, c.unread ? h("span", { class: "nav-badge" }, String(c.unread)) : null),
+        h("div", { class: ["pc-row-prev", prev ? null : "quiet"] }, prev)
+      ),
+      h("div", { class: "pc-row-date" }, c.day || "")
+    );
+    return row;
+  }
+  /** what the rows show: drawn again only when it changed (the rows themselves wake the office's observer) */
+  const ocSig = (list) => JSON.stringify(list.map((c) => [c.key, c.name, c.unread, c.last, c.status, c.day, c.role, ctx.t(OC_SEC.player)]));
+  let ocLoading = false;
+  function officeChats() {
+    const pane = document.querySelector("#office-root .cc-pane > .pc-list");
+    if (!pane || !C) return;
+    if (!on()) {
+      for (const el of pane.querySelectorAll(".sx-oc, .sx-oc-sec")) el.remove();
+      return;
+    }
+    const fresh = cache && Date.now() - cacheAt < 1500;
+    if (!fresh && !ocLoading) {
+      ocLoading = true;
+      load().finally(() => {
+        ocLoading = false;
+        officeChats();
+      });
+    }
+    const list = officeContacts(cache);
+    const sig = ocSig(list);
+    if (pane.dataset.sxOc === sig && pane.querySelector(".sx-oc, .sx-oc-none")) return;
+    for (const el of pane.querySelectorAll(".sx-oc, .sx-oc-sec, .sx-oc-none")) el.remove();
+    pane.dataset.sxOc = sig;
+    if (!list.length) {
+      pane.append(h("span", { class: "sx-oc-none", hidden: true }));
+      return;
+    }
+    let sec = null;
+    for (const c of list) {
+      if (c.kind !== sec) {
+        sec = c.kind;
+        pane.append(h("div", { class: "sx-oc-sec" }, ctx.t(OC_SEC[sec])));
+      }
+      pane.append(contactRow(c));
+    }
+  }
+  let ocQueued = false;
+  const ocQueue = () => {
+    if (ocQueued) return;
+    ocQueued = true;
+    queueMicrotask(() => {
+      ocQueued = false;
+      officeChats();
+    });
+  };
+  try {
+    ctx.hooks.after("hub:render", () => ocQueue());
+  } catch (e) {
+    ctx.log.warn("hub:render not found: the chat list gets its contacts when the office changes");
+  }
+  const ocWatch = () => {
+    const office = document.getElementById("office-root");
+    if (!office) return false;
+    new MutationObserver(ocQueue).observe(office, { childList: true, subtree: true });
+    return true;
+  };
+  if (!ocWatch()) ctx.events.on("core:ui-ready", () => ocWatch());
 
   // a player wrote: one card per burst ("Lesen" opens his conversation)
   let waiting = [];

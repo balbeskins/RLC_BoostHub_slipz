@@ -180,3 +180,9 @@
   background: rgba(120, 170, 255, 0.1);
   color: #a9c6ff !important;
 }
+#office-root .pc-row .cu-role[data-role="friend"],
+#app .pc-row .cu-role[data-role="friend"] {
+  border-color: rgba(79, 200, 131, 0.35);
+  background: rgba(79, 200, 131, 0.1);
+  color: #8fe3b0 !important;
+}

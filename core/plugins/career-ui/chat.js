@@ -37,6 +37,12 @@ const ROLES = {
   financial_director: L("Finanzdirektor", "Financial director"),
   data_analyst: L("Datenanalyst", "Data analyst"),
   youth_coach: L("Nachwuchstrainer", "Youth coach"),
+  // your own staff (plugin player-staff) and the people social adds to the list
+  personal_coach: L("Persönlicher Coach", "Personal coach"),
+  analyst: L("Analyst", "Analyst"),
+  creator: L("Creator", "Creator"),
+  friend: L("Freund", "Friend"),
+  rival: L("Rivale", "Rival"),
 };
 /** the game's data-with → role (in a player career the game calls the coach "manager") */
 const WITH_ROLE = { manager: "coach", coach: "coach", agent: "agent" };

@@ -46,3 +46,8 @@ test("chat roles: the label keeps its own colour in an open or unread row", () =
   assert.match(css, /#office-root \.pc-row\.on \.cu-role/);
   assert.match(css, /\.cu-role\[data-role="coach"\]/);
 });
+
+test("chat roles: the people social adds to the list (own staff, friends, creators) have labels", () => {
+  for (const k of ["personal_coach", "mental_coach", "physio", "analyst", "creator", "friend", "rival", "teammate", "player"]) assert.strictEqual(chat.chatRole({ role: k, pid: "1" }), k);
+  assert.match(css, /\.cu-role\[data-role="friend"\]/);
+});
