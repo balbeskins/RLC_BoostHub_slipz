@@ -49,5 +49,7 @@ test("chat roles: the label keeps its own colour in an open or unread row", () =
 
 test("chat roles: the people social adds to the list (own staff, friends, creators) have labels", () => {
   for (const k of ["personal_coach", "mental_coach", "physio", "analyst", "creator", "friend", "rival", "teammate", "player"]) assert.strictEqual(chat.chatRole({ role: k, pid: "1" }), k);
-  assert.match(css, /\.cu-role\[data-role="friend"\]/);
+  // gold is the only accent: the coach's tag is gold, every other role the neutral tag (no blue agent, no green friend)
+  assert.match(css, /\.cu-role\[data-role="coach"\]/);
+  assert.doesNotMatch(css, /\.cu-role\[data-role="(agent|friend)"\]/);
 });

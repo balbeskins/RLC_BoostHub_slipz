@@ -75,6 +75,37 @@ module.exports = function activate(ctx) {
     }
     ui.update();
   }
+  /**
+   * "Mark all as read" for a tab of the panel (mail, messages, y): one quiet button, shown while something is unread.
+   * Players skip days and find twenty messages waiting; not every one needs an answer.
+   */
+  function readAllBtn(what, count, api) {
+    if (!(count > 0)) return null;
+    return h(
+      "button",
+      {
+        class: "sx-btn wide sx-readall",
+        "data-focus-key": `${what}/read-all`,
+        onclick: async () => {
+          try {
+            const r = await ctx.invoke("readAll", { what });
+            if (r && r.ok) {
+              // Y read: the same as opening Y (the Socials tab drops its count of new Y things)
+              if (what === "y") ctx.events.emit("y-social:seen", { where: "read-all" });
+              cache = null;
+              await refreshGame();
+              await load();
+            }
+          } catch (e) {
+            ctx.log.warn("read all: " + (e && e.message));
+          }
+          if (api) api.refresh();
+        },
+      },
+      icon("check", 16),
+      t("Alle als gelesen markieren ({n})", "Mark all as read ({n})", { n: count })
+    );
+  }
   function toast(msg, kind) {
     const st = ctx.game.get("showToast");
     if (typeof st === "function") st(msg, kind);
@@ -194,6 +225,8 @@ module.exports = function activate(ctx) {
     .sx-btn.gold.gp-focus { box-shadow: 0 0 0 2px #0d0f14, 0 0 0 4px var(--rlc-gold) !important; background: linear-gradient(180deg, #f7d58c, #e2b155) !important; }
     .sx-btn.bad { color: #ffb0ab; }
     .sx-btn.wide { width: 100%; }
+    .sx-btn.sx-readall { margin-top: 8px; background: transparent; color: var(--rlc-text-dim); }
+    .sx-btn.sx-readall:hover, .sx-btn.sx-readall.gp-focus { color: var(--rlc-text); }
     .sx-btns { display: flex; gap: 8px; flex-wrap: wrap; }
     .sx-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid var(--rlc-line); }
     .sx-card.hot { border-color: rgba(229,180,83,.4); background: linear-gradient(180deg, rgba(229,180,83,.08), rgba(255,255,255,.02)); }
@@ -512,6 +545,9 @@ module.exports = function activate(ctx) {
           t("Neue Nachricht", "New message")
         )
       );
+      const unreadAll = (Number(snap().unread) || 0) + staffUnread();
+      const msgRead = readAllBtn("messages", unreadAll, api);
+      if (msgRead) box.append(msgRead);
       const staff = staffRows();
       const ownStaff = plugin("player-staff");
       if (ownStaff && !(Array.isArray(ownStaff.people) && ownStaff.people.length)) {
@@ -987,6 +1023,8 @@ module.exports = function activate(ctx) {
         t("Mitteilungen auf Y öffnen", "Open notifications on Y")
       )
     );
+    const yRead = readAllBtn("y", yBadge(), api);
+    if (yRead) box.append(yRead);
     const open = ys && Array.isArray(ys.open) ? ys.open : [];
     box.append(h("div", { class: "sx-sec" }, t("Warten auf deine Antwort", "Waiting for your answer"), ys && ys.count ? h("i", null, String(ys.count)) : null));
     if (!open.length) box.append(h("div", { class: "sx-tip" }, t("Niemand wartet gerade auf eine Antwort von dir.", "Nobody is waiting for an answer from you right now.")));
@@ -1066,6 +1104,8 @@ module.exports = function activate(ctx) {
       .slice(0, 40);
     const box = h("div", { class: "sx" });
     box.append(h("button", { class: "sx-btn wide", "data-focus-key": "mail/open", onclick: () => openOffice("inbox") }, icon("inbox", 16), t("Posteingang öffnen", "Open the inbox")));
+    const mRead = readAllBtn("mail", unreadMails(), api);
+    if (mRead) box.append(mRead);
     if (!list.length) box.append(empty(t("Keine Post", "No mail"), t("Mails von Club, Agent, Sponsoren und BoostHub landen hier.", "Mail from your club, agent, sponsors and BoostHub lands here.")));
     else
       box.append(
@@ -1300,8 +1340,61 @@ module.exports = function activate(ctx) {
     queueMicrotask(() => {
       ocQueued = false;
       officeChats();
+      officeReadAll();
     });
   };
+
+  /**
+   * "Mark all as read" in the game's own inbox window too (Inbox and Chats), next to its two tabs: that is where
+   * players look when twenty mails and chats pile up after skipping days. The same action as the panel's button.
+   */
+  let orBusy = false;
+  function officeReadAll() {
+    const strip = document.querySelector("#office-root .ib-shell > .tabstrip");
+    const old = document.querySelector("#office-root .sx-or");
+    if (!strip || !on()) {
+      if (old) old.remove();
+      return;
+    }
+    const tab = (strip.querySelector(".tabstrip-tab.on") || {}).dataset;
+    const what = tab && tab.otab === "chat" ? "messages" : tab && tab.otab === "inbox" ? "mail" : null;
+    const n = what === "mail" ? unreadMails() : what === "messages" ? (Number(snap().unread) || 0) + staffUnread() : 0;
+    const sig = `${what}:${n}`;
+    if (old && old.dataset.sig === sig && old.parentElement === strip) return;
+    if (old) old.remove();
+    if (!what || !(n > 0)) return;
+    strip.append(
+      h(
+        "button",
+        {
+          type: "button",
+          class: "sx-or",
+          "data-sig": sig,
+          "data-focus-key": `office/${what}/read-all`,
+          disabled: orBusy ? true : null,
+          onclick: async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (orBusy) return;
+            orBusy = true;
+            try {
+              const r = await ctx.invoke("readAll", { what });
+              if (r && r.ok) {
+                cache = null;
+                await refreshGame();
+              }
+            } catch (err) {
+              ctx.log.warn("read all: " + (err && err.message));
+            }
+            orBusy = false;
+            ocQueue();
+          },
+        },
+        icon("check", 15),
+        t("Alle als gelesen markieren ({n})", "Mark all as read ({n})", { n })
+      )
+    );
+  }
   try {
     ctx.hooks.after("hub:render", () => ocQueue());
   } catch (e) {

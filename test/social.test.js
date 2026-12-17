@@ -443,3 +443,49 @@ test("social: every role the chat list uses has a label in career-ui", () => {
   assert.match(ui, /#office-root \.cc-pane > \.pc-list/, "the rows go into the game's chat list");
   assert.match(ui, /data-role/, "the rows name their role for career-ui's label");
 });
+
+test("social: mark all as read: mail, every chat and the Y mentions; a mention leaves the waiting list but stays answerable", async () => {
+  const state = career();
+  state.inbox = [
+    { id: 1, date: "2026-02-08", unread: true, title: "Salary" },
+    { id: 2, date: "2026-02-09", unread: true, title: "Training" },
+    { id: 3, date: "2026-02-01", unread: false, title: "Old" },
+  ];
+  state.careerChat = { agentUnread: 2, threads: { manager: { unread: 3, messages: [] } } };
+  state.social.dms = [{ cid: 7, unread: true, msgs: [] }];
+  state.social.followedBy = [{ key: "p3", seen: false }, { key: "p5" }];
+  state.social.posts = [
+    { id: 11, name: "crn", targetId: 1, mention: true, seen: false, text: "@ikwy passed me" },
+    { id: 12, name: "fan", targetId: 1, tone: "callout", text: "@ikwy 1v1?" },
+    { id: 13, name: "me", targetId: 1, mine: true, mention: true, text: "mine" },
+    { id: 14, name: "other", targetId: 2, mention: true, text: "@Hyderr" },
+    { id: 15, name: "done", targetId: 1, mention: true, answered: true, text: "answered" },
+  ];
+  const { kernel, inv, saves } = boot(state);
+  const before = saves();
+
+  const mail = await inv("readAll", { what: "mail" });
+  assert.equal(mail.ok, true);
+  assert.equal(mail.read.mail, 2);
+  assert.ok(state.inbox.every((m) => !m.unread), "every mail read, none deleted");
+  assert.equal(state.inbox.length, 3);
+  assert.equal(state.careerChat.threads.manager.unread, 3, "only the inbox");
+
+  const msg = await inv("readAll", { what: "messages" });
+  assert.equal(msg.ok, true);
+  assert.equal(state.careerChat.threads.manager.unread, 0, "the coach's chat");
+  assert.equal(state.careerChat.agentUnread, 0, "the agent's chat");
+  assert.equal(state.social.dms[0].unread, false, "the creators' DMs");
+  assert.ok(msg.read.messages >= 6);
+
+  const y = await inv("readAll", { what: "y" });
+  assert.equal(y.ok, true);
+  const post = (id) => state.social.posts.find((p) => p.id === id);
+  assert.ok(post(11).seen && post(11).skipped, "a mention: read, no longer waiting");
+  assert.ok(post(12).seen && post(12).skipped, "a callout too");
+  assert.ok(!post(13).skipped && !post(14).skipped && !post(15).skipped, "own posts, others' mentions and answered ones stay as they are");
+  assert.ok(!post(11).answered, "still answerable on Y");
+  assert.ok(state.social.followedBy.every((f) => f.seen), "new followers seen");
+  assert.ok(saves() > before, "saved");
+  kernel.stop();
+});

@@ -1,0 +1,73 @@
+/*
+ * social: the rows it adds to the game's own chat list (Inbox → Chats: your staff, creators, players and friends).
+ * That list lives in the game's page, which the panel's styles (ui.addStyle, in BoostHub's own frame) never reach:
+ * without this sheet a player's photo showed at its full size and the section heads were plain text.
+ */
+#office-root .pc-list .sx-oc-sec {
+  margin: 18px 12px 6px;
+  color: #a3a6ad;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .06em !important;
+  text-transform: uppercase !important;
+}
+#office-root .pc-row.sx-oc .sx-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px !important;
+  height: 40px !important;
+  margin: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #252a32;
+  border: 1px solid rgba(255, 255, 255, .13);
+  color: #a3a6ad;
+  font-size: 14px !important;
+  font-weight: 800;
+  line-height: 1;
+}
+#office-root .pc-row.sx-oc .sx-face img {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none;
+  object-fit: cover;
+}
+#office-root .pc-row.sx-oc .sx-face.staff {
+  background: rgba(229, 180, 83, .12);
+  border-color: rgba(229, 180, 83, .35);
+  color: #e5b453;
+}
+/* the count of an unread chat: gold, like every count of the menu (the game's own is red) */
+#office-root .pc-row.sx-oc .nav-badge {
+  background: #e5b453 !important;
+  color: #1c1406 !important;
+}
+/* "Mark all as read" beside the game's Inbox / Chats tabs */
+#office-root .ib-shell > .tabstrip > .sx-or {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 18px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(12, 14, 20, .55);
+  color: #a3a6ad;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#office-root .ib-shell > .tabstrip > .sx-or:hover,
+#office-root .ib-shell > .tabstrip > .sx-or.rlc-gp-focus,
+#office-root .ib-shell > .tabstrip > .sx-or:focus-visible {
+  border-color: rgba(240, 199, 104, .55);
+  color: #f3f3f5;
+}
+#office-root .ib-shell > .tabstrip > .sx-or svg {
+  color: #e5b453;
+}

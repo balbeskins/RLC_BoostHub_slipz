@@ -1977,7 +1977,9 @@ module.exports = function activate(ctx) {
       const d = data(state);
       // only what the game's window shows too (an old answer it hides is not listed here either)
       const all = ((state.social && state.social.posts) || [])
-        .filter((p) => canReply(state, p))
+        // a mention marked read without an answer ("Mark all as read" in the social panel) waits no longer; it can
+        // still be answered on Y
+        .filter((p) => canReply(state, p) && !p.skipped)
         .map((p) => ({ p, where: whereShown(state, p) }))
         .filter((x) => x.where);
       // the home card shows three, the social panel (plugin "social") up to eight

@@ -487,6 +487,80 @@ module.exports = function activate(ctx) {
     return { ok: true };
   }
 
+  /**
+   * "Mark all as read" (players asked for it: after a week of skipping days twenty messages wait, and not every one
+   * wants an answer). what: "mail" (the inbox), "messages" (every chat: players, your staff, coach and agent, the
+   * creators' DMs), "y" (mentions waiting for an answer and new followers) or "all". A Y mention marked read leaves
+   * "Waiting for your answer" (post.skipped) but can still be answered on Y itself. Nothing is deleted.
+   * @param {any} state @param {string} what
+   */
+  function readAll(state, what) {
+    const all = what === "all";
+    const n = { mail: 0, messages: 0, y: 0 };
+    if (all || what === "mail") {
+      for (const m of Array.isArray(state.inbox) ? state.inbox : []) {
+        if (m && m.unread) {
+          m.unread = false;
+          n.mail++;
+        }
+      }
+    }
+    if (all || what === "messages") {
+      const d = data(state);
+      for (const th of Object.values(d.threads)) {
+        if (th && th.unread) {
+          n.messages += Number(th.unread) || 1;
+          th.unread = 0;
+        }
+      }
+      // your own staff (plugin player-staff)
+      const staff = service("player-staff");
+      if (staff && typeof staff.read === "function") for (const role of ["coach", "mental", "physio", "analyst", "social"]) safe("staff read", () => staff.read(role, state), null);
+      // the game's coach and agent chat: its unread counters (the conversations stay as they are)
+      const cc = state.careerChat;
+      const zero = (o) => {
+        if (!o || typeof o !== "object") return;
+        for (const k of Object.keys(o)) {
+          if (/unread/i.test(k) && typeof o[k] === "number" && o[k] > 0) {
+            n.messages += o[k];
+            o[k] = 0;
+          } else if (/unread/i.test(k) && o[k] === true) {
+            n.messages++;
+            o[k] = false;
+          }
+        }
+      };
+      if (cc && typeof cc === "object") {
+        zero(cc);
+        for (const th of Object.values(cc.threads || {})) zero(th);
+      }
+      // the creators' DMs on Y (the game reads dm.unread when it is set)
+      for (const dm of (state.social && Array.isArray(state.social.dms) ? state.social.dms : [])) {
+        if (dm && typeof dm === "object" && dm.unread !== false) {
+          if (dm.unread) n.messages++;
+          dm.unread = false;
+        }
+      }
+    }
+    if (all || what === "y") {
+      const me = state.userPlayerId;
+      for (const p of (state.social && Array.isArray(state.social.posts) ? state.social.posts : [])) {
+        if (!p || p.mine || p.answered || p.targetId == null || p.targetId !== me) continue;
+        if (!(p.mention || p.tone === "callout")) continue;
+        if (!p.seen || !p.skipped) n.y++;
+        p.seen = true;
+        p.skipped = true;
+      }
+      for (const f of (state.social && Array.isArray(state.social.followedBy) ? state.social.followedBy : [])) {
+        if (f && typeof f === "object" && !f.seen) {
+          f.seen = true;
+          n.y++;
+        }
+      }
+    }
+    return { ok: true, read: n };
+  }
+
   // ------------------------------------------------------------------ what players write on their own
 
   /** ranked invites and scrim offers come as messages too, with the answer right in them (once each) */
@@ -704,6 +778,7 @@ module.exports = function activate(ctx) {
     return v ? { ok: true, ...v } : { ok: false, error: "player" };
   }, READ);
   ctx.actions.register("read", (q) => read(current(), q && q.pid));
+  ctx.actions.register("readAll", (q) => saved(readAll(current(), (q && q.what) || "all")));
   ctx.actions.register("send", (q) => saved(send(current(), q)));
   ctx.actions.register("answer", (q) => saved(answer(current(), q)));
 

@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Mark all as read, and the chat list fixed** *(built, not released; tests pass; checked in a second hub with a copy of the saves; from two players' reports)*
+- **Mark all as read**: after skipping a week of days twenty messages could wait, each to be opened on its own. The Inbox, Messages and Y tabs of the Social panel (△ / Tab) and the game's own inbox window (next to Inbox and Chats) now have one quiet button "Mark all as read (n)" while something is unread. It reads every mail, every chat (players, your staff, coach, agent, creators) or every Y mention and new follower; nothing is deleted. A Y mention you mark read leaves "Waiting for your answer" but can still be answered on Y (social 0.1.5, y-social 0.1.9).
+- **Inbox → Chats: no more giant photos**: the players, staff and friends BoostHub adds to the game's chat list showed a player's photo at its full size and plain section heads, because their styles never reached the game's page. They are round 40px pictures with clean heads now (social's own sheet for the game's page, `office.css`).
+- The chat list in the colours of the menu: names in the text colour instead of the game's red, an unread chat's count in gold, the role tags neutral (the coach's gold; no blue agent, no green friend).
+
 **Everything easier to find** *(built, not released; tests pass; checked in a second hub with a copy of the saves)*
 - **The top bar names every section**: each icon has its name under it (Home, Career, Wealth, Team, Garage, Competitions, Ranked, Stats), like Rocket League's own top bar. Before, only the section you were in had a name.
 - **Ranked is one press from Home**: a Ranked tile next to Training and the inbox, with your ranks on it (1v1, 2v2, 3v3); it opens Ranked → Play (in a manager career the leaderboards).

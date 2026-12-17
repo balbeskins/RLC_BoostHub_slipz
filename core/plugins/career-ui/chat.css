@@ -174,15 +174,16 @@
   background: rgba(229, 180, 83, 0.1);
   color: #f0cf8a !important;
 }
-#office-root .pc-row .cu-role[data-role="agent"],
-#app .pc-row .cu-role[data-role="agent"] {
-  border-color: rgba(120, 170, 255, 0.4);
-  background: rgba(120, 170, 255, 0.1);
-  color: #a9c6ff !important;
+/* gold is the only accent (DESIGN.md): the coach keeps the gold tag, every other role the neutral one (the agent's
+   blue and the friends' green were decoration) */
+
+/* the names in the chat list: the game paints them in its inbox red (--ib-red), which reads as an error or a loss;
+   they are the text colour, the open conversation stays bright */
+#office-root .pc-row .pc-row-name,
+#app .pc-row .pc-row-name {
+  color: #f3f3f5 !important;
 }
-#office-root .pc-row .cu-role[data-role="friend"],
-#app .pc-row .cu-role[data-role="friend"] {
-  border-color: rgba(79, 200, 131, 0.35);
-  background: rgba(79, 200, 131, 0.1);
-  color: #8fe3b0 !important;
+#office-root .pc-row.unread .pc-row-name,
+#app .pc-row.unread .pc-row-name {
+  color: #f2cf83 !important;
 }
