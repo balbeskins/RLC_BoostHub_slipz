@@ -1,7 +1,7 @@
 {
   "id": "changelog",
   "name": "Update-Logs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "de": "Ein Knopf im Hauptmenü neben «Setup & Community-Bots»: alle Versionen von BoostHub, was gerade in Arbeit ist, was geplant ist und alle Features mit ihrem Stand.",
     "en": "A button in the main menu next to \"Setup & community bots\": every BoostHub version, what is in the works, what is planned and every feature with its state."

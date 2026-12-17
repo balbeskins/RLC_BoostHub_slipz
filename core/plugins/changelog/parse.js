@@ -134,4 +134,13 @@ function features(text) {
   return out;
 }
 
-module.exports = { changelog, features, bullets, sections };
+/** the "Inspiration & Thanks" list of FEATURES.md: [{ text, sub }] */
+function thanks(text) {
+  const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  const at = lines.findIndex((l) => /^#{2,3} .*Inspiration/i.test(l));
+  if (at < 0) return [];
+  const end = lines.findIndex((l, i) => i > at && /^#{1,3} |^---/.test(l));
+  return bullets(lines.slice(at + 1, end < 0 ? undefined : end));
+}
+
+module.exports = { changelog, features, thanks, bullets, sections };

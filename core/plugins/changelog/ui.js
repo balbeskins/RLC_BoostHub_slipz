@@ -7,6 +7,9 @@
  *   In Arbeit     what is built and not released yet
  *   Geplant       the plans
  *   Alle Features the feature list by area, each with its mark: ✅ done, 🛠️ built but still being tested, 📋 planned
+ *   Credits       the crew by role (crew.json: BoostHub, RL Career Hub, the add-ons' makers, the testers), the
+ *                 thanks of FEATURES.md and the parts BoostHub uses
+ * The dialog keeps one size in every view: the lists scroll inside it.
  * The texts are the changelog's own (English, like the repository); the frame is German or English.
  */
 module.exports = function activate(ctx) {
@@ -17,22 +20,22 @@ module.exports = function activate(ctx) {
 
   ui.addStyle(`
     .cl-btn { display: inline-flex; align-items: center; gap: 8px; }
-    .cl { display: grid; gap: 16px; min-width: 0; }
+    .cl { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 16px; min-width: 0; height: min(660px, calc(100vh - 260px)); }
     .cl-top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
     .cl-top small { margin-left: auto; color: var(--rlc-text-faint); font-size: 13px; }
     .cl-switch { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(12,14,20,.72); border: 1px solid rgba(255,255,255,.08); }
     .cl-switch button { height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--rlc-text); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
     .cl-switch button:hover, .cl-switch button.gp-focus, .cl-switch button:focus-visible { background: rgba(255,255,255,.06); }
     .cl-switch button.on { background: linear-gradient(180deg, #f0c768, #d9a943); color: #17130a; }
-    .cl-cols { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 22px; min-height: 0; }
-    .cl-list { display: grid; align-content: start; gap: 2px; max-height: 58vh; overflow-y: auto; scrollbar-width: thin; padding-right: 4px; }
+    .cl-cols { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 22px; min-height: 0; height: 100%; }
+    .cl-list { display: grid; align-content: start; gap: 2px; height: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 4px; }
     .cl-row { display: grid; gap: 2px; padding: 9px 12px; border: 1px solid transparent; border-radius: 12px; background: none; color: var(--rlc-text); font: inherit; text-align: left; cursor: pointer; }
     .cl-row:hover, .cl-row.gp-focus, .cl-row:focus-visible { background: var(--rlc-gold-soft); }
     .cl-row.on { border-color: rgba(240,199,104,.45); background: rgba(240,199,104,.08); }
     .cl-row b { display: flex; align-items: center; gap: 8px; font-family: var(--rlc-font-num); font-size: 14px; }
     .cl-row span { color: var(--rlc-text-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cl-now { padding: 1px 8px; border-radius: 999px; background: rgba(240,199,104,.14); color: var(--rlc-gold); font: 700 10.5px var(--rlc-font); letter-spacing: .06em; text-transform: uppercase; }
-    .cl-detail { min-width: 0; max-height: 58vh; overflow-y: auto; scrollbar-width: thin; padding-right: 6px; }
+    .cl-detail { min-width: 0; height: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding-right: 6px; }
     .cl-detail h3 { margin: 0 0 2px; font-size: 20px; font-weight: 800; }
     .cl-meta { color: var(--rlc-text-faint); font-size: 13px; margin-bottom: 12px; }
     .cl-sec { margin: 14px 0 4px; color: var(--rlc-text-dim); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
@@ -48,6 +51,19 @@ module.exports = function activate(ctx) {
     .cl-entry > small { display: block; margin: 2px 0 4px; color: var(--rlc-text-faint); font-size: 12.5px; }
     .cl-count { display: flex; gap: 10px; color: var(--rlc-text-faint); font-size: 12px; }
     .cl-empty { color: var(--rlc-text-dim); font-size: 14px; padding: 12px 0; }
+    .cl-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .cl-role { display: grid; align-content: start; gap: 8px; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07); }
+    .cl-role.wide { grid-column: 1 / -1; }
+    .cl-role-head { display: flex; align-items: center; gap: 10px; }
+    .cl-tag { padding: 2px 10px; border-radius: 999px; font: 800 12px var(--rlc-font); letter-spacing: .04em; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+    .cl-role-head small { color: var(--rlc-text-faint); font-size: 12.5px; }
+    .cl-names { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cl-name { padding: 5px 11px; border-radius: 10px; background: rgba(255,255,255,.05); color: var(--rlc-text); font-size: 14px; font-weight: 650; }
+    .cl-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: 14px; color: var(--rlc-text-dim); }
+    .cl-part:first-of-type { border-top: 0; }
+    .cl-part b { color: var(--rlc-text); }
+    .cl-part small { color: var(--rlc-text-faint); font-size: 12.5px; }
+    .cl-fine { margin-top: 14px; color: var(--rlc-text-faint); font-size: 12px; line-height: 1.5; }
     .cl-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--rlc-text-faint); font-size: 12.5px; margin-bottom: 6px; }
   `);
 
@@ -92,6 +108,7 @@ module.exports = function activate(ctx) {
       ["progress", L("In Arbeit", "In progress")],
       ["planned", L("Geplant", "Planned")],
       ["features", L("Alle Features", "All features")],
+      ["credits", L("Credits", "Credits")],
     ];
     box.append(
       h(
@@ -110,7 +127,37 @@ module.exports = function activate(ctx) {
     if (view === "versions") drawVersions(box);
     else if (view === "progress") drawProgress(box);
     else if (view === "planned") drawPlanned(box);
+    else if (view === "credits") drawCredits(box);
     else drawFeatures(box);
+  }
+
+  function drawCredits(box) {
+    const c = data.credits || { crew: [], thanks: [], parts: [] };
+    const role = (r) =>
+      h(
+        "div",
+        { class: ["cl-role", r.people.length > 6 && "wide"] },
+        h("div", { class: "cl-role-head" }, h("span", { class: "cl-tag", style: { "--c": r.color || "#ffffff" } }, r.tag), h("small", null, t(r.de, r.en))),
+        h("div", { class: "cl-names" }, r.people.map((n) => h("span", { class: "cl-name" }, n)))
+      );
+    box.append(
+      h(
+        "div",
+        { class: "cl-detail", "data-focus-key": "cl/credits", tabindex: "0" },
+        h("div", { class: "cl-roles" }, c.crew.map(role)),
+        c.thanks.length ? [h("div", { class: "cl-sec" }, t("Ideen & Dank", "Ideas & thanks")), ...c.thanks.map((x) => item("🙏", x.text, x.sub))] : null,
+        h("div", { class: "cl-sec" }, t("Verwendet", "Built with")),
+        c.parts.map((p) => h("div", { class: "cl-part" }, h("div", null, h("b", null, p.name), " · ", p.by), h("small", null, p.text))),
+        h(
+          "p",
+          { class: "cl-fine" },
+          t(
+            "BoostHub ist ein inoffizielles Fanprojekt, nicht verbunden mit Psyonix, Epic Games oder den Machern von RL Career Hub. Rocket League ist eine Marke von Psyonix LLC.",
+            "BoostHub is an unofficial fan project, not affiliated with Psyonix, Epic Games or the makers of RL Career Hub. Rocket League is a trademark of Psyonix LLC."
+          )
+        )
+      )
+    );
   }
 
   function drawVersions(box) {

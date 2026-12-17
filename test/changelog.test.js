@@ -79,6 +79,19 @@ test("update logs: the feature list with its marks, by area", () => {
   assert.ok(f.every((a) => a.icon && a.head));
 });
 
+test("update logs: credits, the thanks of FEATURES.md and every tester of the crew list", () => {
+  const thanks = P.thanks(read("FEATURES.md"));
+  assert.ok(thanks.length >= 5);
+  assert.ok(thanks.some((x) => /Liam/.test(x.text)));
+  assert.ok(thanks.every((x) => !/^#/.test(x.text)));
+  // the window's crew: every tester in crew.json under the tester role
+  const crew = JSON.parse(read("core/plugins/crew/crew.json"));
+  const testers = crew.people.filter((p) => p.role === "vanguard").map((p) => p.name);
+  for (const n of ["CN", "mafe", "mintrivis"]) assert.ok(testers.includes(n), n);
+  assert.match(read("core/plugins/changelog/main.js"), /crew", "crew\.json"/);
+  assert.match(read("core/plugins/changelog/ui.js"), /\["credits", L\("Credits"/);
+});
+
 test("update logs: the plugin, and the release puts both files into core", () => {
   const raw = JSON.parse(read("core/plugins/changelog/plugin.json"));
   assert.deepEqual(validateManifest(raw).errors, []);
