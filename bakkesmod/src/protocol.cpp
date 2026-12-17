@@ -47,9 +47,10 @@ std::vector<Json> Mailbox::takeCommands(std::vector<std::string>* bad) {
 	for (auto& f : files) {
 		auto text = readText(f);
 		if (!text) continue;  // locked for a moment: next time
-		removeFile(f);
 		std::string err;
 		Json j = Json::parse(*text, &err);
+		if (err.empty() && pid_ && j.isObject() && j.has("pid") && j["pid"].asInt(0) != pid_) continue;  // another game's
+		removeFile(f);
 		std::string why;
 		if (!err.empty()) why = "not JSON (" + err + ")";
 		else if (!validCommand(j, &why)) {

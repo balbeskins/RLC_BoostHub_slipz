@@ -188,6 +188,18 @@ static void testProtocol() {
 	CHECK(cmds.size() == 2 && cmds[0]["cmd"].str() == "first" && cmds[1]["cmd"].str() == "second");
 	CHECK(bad.size() == 1);
 	CHECK(box.takeCommands().empty());
+	// two games on one PC: a command for another process stays for it, one for ours (or for none) is taken
+	box.setPid(1111);
+	writeTextAtomic(box.inbox() / L"0000000000004-0000.json", R"({"v":1,"kind":"rlcareercore-command","cmd":"theirs","pid":2222})");
+	writeTextAtomic(box.inbox() / L"0000000000005-0000.json", R"({"v":1,"kind":"rlcareercore-command","cmd":"ours","pid":1111})");
+	{
+		auto mine = box.takeCommands();
+		CHECK(mine.size() == 1 && mine[0]["cmd"].str() == "ours");
+		CHECK(fs::exists(box.inbox() / L"0000000000004-0000.json"));
+		box.setPid(2222);
+		auto theirs = box.takeCommands();
+		CHECK(theirs.size() == 1 && theirs[0]["cmd"].str() == "theirs");
+	}
 	CHECK(box.sendEvent("saved", Json::parse(R"({"index":2})")));
 	int events = 0;
 	for (auto& e : fs::directory_iterator(box.outbox())) {

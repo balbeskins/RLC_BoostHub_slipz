@@ -24,6 +24,9 @@ class Mailbox {
 public:
 	explicit Mailbox(fs::path dir = {}) : dir_(std::move(dir)) {}
 	void setDir(fs::path dir) { dir_ = std::move(dir); }
+	/** this game's process id: a command with a "pid" of another process is left for that one (two Rocket Leagues
+	 *  on one PC share the folder: the two-games test); without "pid" every command is ours, as always */
+	void setPid(int pid) { pid_ = pid; }
 	const fs::path& dir() const { return dir_; }
 
 	fs::path itemsFile() const { return dir_ / L"items.json"; }
@@ -43,6 +46,7 @@ public:
 private:
 	fs::path dir_;
 	int counter_ = 0;
+	int pid_ = 0;
 };
 
 /** a file name that sorts by time: "<13 digit ms>-<4 digit counter>.json" */

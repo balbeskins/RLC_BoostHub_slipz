@@ -117,6 +117,7 @@ void RLCareerCore::handleCoop(const Json& c) {
 	if (o.action == "stop") {
 		if (coopRole_.empty()) return;
 		logLine("coop: stop (match " + std::to_string(o.match) + ")");
+		coopLobbyRelease();  // a lobby on hold is never left paused
 		coopPasswordBack();
 		coopRole_.clear();
 		coopPhase_ = "idle";
@@ -159,6 +160,14 @@ void RLCareerCore::coopStart(const coop::Order& o) {
 		return;
 	}
 	coopLobbyRelease();
+	// RLBot pauses the game while its bots load (wait for agents) and in the LAN lobby it did not let go: the bots
+	// stood at kickoff and nobody moved (ikwy and champ; a two-games test showed "LOS!" right after one unpause).
+	// The start never leaves it paused.
+	if (gamePausedNow()) {
+		setGamePaused(false, false);
+		setGamePaused(false, true);
+		logLine("coop: the game was paused at the start (RLBot's wait for its bots): unpaused");
+	}
 	// every player's numbers from before the start (the host drove alone while the others came) are not the match's
 	coopBase_.clear();
 	for (const coop::Line& l : linesOf(sw)) coopBase_[l.name] = l;
@@ -189,13 +198,14 @@ void RLCareerCore::coopStart(const coop::Order& o) {
 void RLCareerCore::coopStartWatch(ServerWrapper sw, int64_t now) {
 	if (!coopStartedAt_ || coopNudges_ >= 3) return;
 	const int secs = sw.GetSecondsRemaining();
-	const bool runs = secs < coopStartSecs_ || sw.GetbBallHasBeenHit() != 0 || sw.GetbOverTime() != 0;
+	// a paused game does not run, whatever its clock shows (it stood at 4:59 and counted as running)
+	const bool runs = !gamePausedNow() && (secs < coopStartSecs_ || sw.GetbBallHasBeenHit() != 0 || sw.GetbOverTime() != 0);
 	if (runs) {
 		if (coopNudges_ < 3) logLine("coop: the match runs (" + std::to_string(secs) + " s left)");
 		coopNudges_ = 3;
 		return;
 	}
-	const int64_t at[] = {12000, 22000, 32000};
+	const int64_t at[] = {4000, 14000, 24000};
 	if (now - coopStartedAt_ < at[coopNudges_]) return;
 	const bool paused = gamePausedNow();
 	logLine("coop: the clock stands at " + std::to_string(secs) + " s (paused " + (paused ? "yes" : "no") + ", countdown " +
@@ -370,32 +380,13 @@ void RLCareerCore::coopTick() {
  * host's menu closes and the car is on blue.
  */
 /**
- * While the lobby waits for the others (listening): the match stands still at a kickoff, paused with the game's own
- * pause (as the first kickoff's hold does: the world, the clock and every car stand, bots load as they do there), so
- * nobody drives around alone in the lobby. As in Rocket League's ranked the match only goes once everyone is in: the
- * core's "start" (all humans and bots there) ends the hold, then 0:0, the full clock, a normal kickoff.
+ * The lobby is not paused while the others come: a paused lobby could stay paused (RLBot then gets nothing from the
+ * game, the bots never come, nobody moves: beta.58, ikwy and champ; and a two-games test where neither the friend's
+ * arrival nor a stop ended it). The match only begins with everyone anyway: the core's "start" (all humans and bots
+ * in) gives 0:0, the full clock and a fresh kickoff. What stays: a pause of ours from an older plugin ends here.
  */
-void RLCareerCore::coopHoldLobby(ServerWrapper sw) {
-	const int64_t now = nowMs();
-	// only while friends are still on their way: once every human is in, the game must run, RLBot reads the match
-	// from it to bring the bots (a paused lobby left them out and froze the match: beta.58, ikwy and champ)
-	if (coopPhase_ == "listening" && coopCount_.humans < coop_.humans) {
-		if (!coopHadCar_) return;  // first onto blue, then the hold
-		if (!coopHolding_) {
-			coopHolding_ = true;
-			sw.StartNewRound();  // every car to its kickoff spot
-			logLine("coop: the lobby waits: everyone at kickoff, paused until all are in");
-		}
-		// the game's pause, else the match admin's (as the first kickoff's hold): one way, a moment later the other
-		if (!gamePausedNow() && now - coopHoldAt_ > 1000) {
-			coopHoldAt_ = now;
-			const bool admin = (coopHoldTries_++ % 2) == 1;
-			setGamePaused(true, admin);
-			if (coopHoldTries_ <= 4) logLine(std::string("coop: lobby pause through ") + (admin ? "the match admin" : "the game"));
-		}
-	} else if (coopHolding_) {
-		coopLobbyRelease();
-	}
+void RLCareerCore::coopHoldLobby(ServerWrapper) {
+	if (coopHolding_) coopLobbyRelease();
 }
 
 /** the lobby's hold ends (the start, the match gone, a stop): never left paused by us */

@@ -24,6 +24,7 @@ const char* whereName(Where w) {
 
 void RLCareerCore::onLoad() {
 	box_.setDir(gameWrapper->GetDataFolder() / L"rlcareercore");
+	box_.setPid(static_cast<int>(GetCurrentProcessId()));
 	std::error_code ec;
 	fs::create_directories(box_.inbox(), ec);
 	fs::create_directories(box_.outbox(), ec);
