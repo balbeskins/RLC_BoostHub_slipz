@@ -95,6 +95,20 @@ function defaultEnv() {
           });
         });
       }),
+    /**
+     * the command line of the running RocketLeague.exe, or null (not running, not Windows, not readable). Only read:
+     * it tells whether the game was started without its anti-cheat (-noeac), the one way BakkesMod gets in. Never
+     * under node --test (tests give their own env).
+     */
+    rlCommandLine: () =>
+      new Promise((resolve) => {
+        if (process.platform !== "win32" || process.env.NODE_TEST_CONTEXT) return resolve(null);
+        const ps = "(Get-CimInstance Win32_Process -Filter \"Name='RocketLeague.exe'\" | Select-Object -First 1).CommandLine";
+        require("child_process").execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true, timeout: 8000 }, (err, out) => {
+          const line = String(out || "").trim();
+          resolve(err || !line ? null : line);
+        });
+      }),
     /** RLC_SETUP_VERIFY_MS: how long after a repair we look again whether the DLL stayed (the tests set 0) */
     verifyMs: () => {
       const v = Number(process.env.RLC_SETUP_VERIFY_MS);
@@ -126,6 +140,20 @@ async function running(hub, exe) {
   try {
     const r = await fn(exe, { unknownOnError: true });
     return r === true ? true : r === false ? false : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * true / false / null: was the running Rocket League started without its anti-cheat (-noeac on its command line)?
+ * Since April 2026 Rocket League runs Easy Anti-Cheat; BakkesMod only gets into a game started without it.
+ */
+async function noEac(env) {
+  if (!env || typeof env.rlCommandLine !== "function") return null;
+  try {
+    const line = await env.rlCommandLine();
+    return typeof line === "string" && line ? /(^|\s)-noeac(\s|$)/i.test(line) : null;
   } catch (e) {
     return null;
   }
@@ -164,6 +192,7 @@ async function collect(ctx, env, opts = {}) {
   const facts = {
     hub: !!(machine && typeof machine === "object"),
     rlRunning: await running(hub, "RocketLeague.exe"),
+    rlNoEac: null,
     rl: null,
     bm: { dir: null, exe: null, version: null, supportedBuilds: [], running: null },
     hubPart: null,
@@ -253,6 +282,7 @@ async function collect(ctx, env, opts = {}) {
     const owner = await env.portOwner(port);
     facts.rcon.owner = owner;
     facts.rcon.state = !owner ? "silent" : /^rocketleague\.exe$/i.test(owner) ? "listening" : "busy";
+    facts.rlNoEac = await noEac(env);
     const inGame = hub.fn("bakkesInGame");
     if (inGame) {
       try {
@@ -295,4 +325,4 @@ async function collect(ctx, env, opts = {}) {
   return facts;
 }
 
-module.exports = { hubApi, defaultEnv, collect, running, listeningPid, installRoot };
+module.exports = { hubApi, defaultEnv, collect, running, listeningPid, installRoot, noEac };

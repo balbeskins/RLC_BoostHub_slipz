@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Setup: BakkesMod's "injection was unsuccessful ... vc_redist" explained** *(built, not released; tests pass)*
+- Players kept sending BakkesMod's popup that blames a missing vc_redist.x64.exe. Almost always Rocket League was simply running with its anti-cheat (started normally from Epic or Steam), where BakkesMod cannot get in since April 2026. The setup page's "When a match does not start" step now says so, and what to do (choose "No", start the match from the hub, or start Rocket League without anti-cheat) (setup 0.2.2).
+- While Rocket League runs and BakkesMod is not in it, the setup check reads the game's command line (read only) to tell which case it is: started with anti-cheat (start it from the hub instead), or without it and still not in (then the Visual C++ package may really be missing).
+
 **Matches with Rocket League's own bots: the right name on every bot** *(built, not released; tests pass, the BakkesMod plugin's self test too; not seen in Rocket League yet)*
 - Without community bots RL Career Hub plays with Rocket League's built-in bots and hands its own plugin one list of names; the bots got them in Rocket League's order, whatever their team: opponents' names on your team, a team-mate on the other side, one bot keeping its own name ("Slider"). BoostHub now sends the names per side before each game, and its BakkesMod plugin puts the right one on every bot of each team (car-presets 0.4.14). With community bots the names are right already: nothing changes.
 - Once per match the plugin's log lists every player (name, team, bot, spectator, you), to find out why the scoreboard of such a match left out your own row.

@@ -334,7 +334,7 @@ function stepTrouble(facts) {
   if (facts.rlRunning === true) {
     s.items.push(
       r.injected === true ? { label: L("BakkesMod ist in Rocket League geladen", "BakkesMod is loaded in Rocket League"), state: "ok", text: null }
-      : r.injected === false ? { label: L("BakkesMod ist nicht in Rocket League geladen", "BakkesMod is not loaded in Rocket League"), state: "bad", text: L("Schliesse Rocket League. Der Hub startet BakkesMod vor dem nächsten Spiel selbst; läuft BakkesMod als Administrator, sag bei der Windows-Frage \"Ja\".", "Close Rocket League. The hub starts BakkesMod itself before the next match; if BakkesMod runs as administrator, answer \"Yes\" when Windows asks.") }
+      : r.injected === false ? { label: L("BakkesMod ist nicht in Rocket League geladen", "BakkesMod is not loaded in Rocket League"), state: "bad", text: notInjectedText(facts.rlNoEac) }
       : { label: L("BakkesMod in Rocket League", "BakkesMod in Rocket League"), state: "info", text: L("liess sich nicht prüfen", "could not be checked") }
     );
   } else {
@@ -380,6 +380,14 @@ function stepTrouble(facts) {
       text: fits ? null : L("Nach einem Rocket-League-Update braucht BakkesMod ein eigenes Update: öffne BakkesMod und lass es aktualisieren. Nach grossen Updates dauert das manchmal ein paar Stunden.", "After a Rocket League update BakkesMod needs its own update: open BakkesMod and let it update. After big updates this sometimes takes a few hours."),
     });
   }
+  // the popup players send most: BakkesMod's own message when it cannot get into a game with anti-cheat
+  s.notes.push({
+    kind: "",
+    text: L(
+      "Meldet BakkesMod \"injection was unsuccessful ... vc_redist.x64.exe\"? Fast immer lief Rocket League mit Anti-Cheat (normal über Epic oder Steam gestartet). Dort kann BakkesMod seit April 2026 nicht mehr hinein, das Windows-Paket fehlt meist gar nicht. Wähle \"No\", schliesse Rocket League und starte das Spiel aus dem Hub: Er öffnet Rocket League ohne Anti-Cheat. Startest du Rocket League selbst, dann mit der Option \"ohne Anti-Cheat\" (bei Epic das Startargument -noeac).",
+      "BakkesMod says \"injection was unsuccessful ... vc_redist.x64.exe\"? Almost always Rocket League was running with anti-cheat (started normally from Epic or Steam). Since April 2026 BakkesMod cannot get into that game; the Windows package is usually not missing at all. Choose \"No\", close Rocket League and start the match from the hub: it opens Rocket League without anti-cheat. If you start Rocket League yourself, use the \"without anti-cheat\" option (on Epic the launch argument -noeac)."
+    ),
+  });
   const bad = s.items.some((x) => x.state === "bad");
   const warn = s.items.some((x) => x.state === "warn");
   s.state = bad || warn ? "you" : "ok";
@@ -390,6 +398,26 @@ function stepTrouble(facts) {
 }
 
 // ------------------------------------------------------------------ helpers
+
+/**
+ * What to do when BakkesMod is not in the running game, by how the game was started (facts.rlNoEac): with its
+ * anti-cheat BakkesMod cannot get in (and BakkesMod blames a missing vc_redist); without it the usual causes stay.
+ */
+function notInjectedText(noEac) {
+  const restart = L("Der Hub startet BakkesMod vor dem nächsten Spiel selbst; läuft BakkesMod als Administrator, sag bei der Windows-Frage \"Ja\".", "The hub starts BakkesMod itself before the next match; if BakkesMod runs as administrator, answer \"Yes\" when Windows asks.");
+  const join = (a, b) => ({ de: a.de + " " + b.de, en: a.en + " " + b.en });
+  if (noEac === false)
+    return L(
+      "Rocket League läuft mit Anti-Cheat (normal über Epic oder Steam gestartet). Dort kann BakkesMod nicht hinein. Schliesse Rocket League und starte das Spiel aus dem Hub: Er öffnet Rocket League ohne Anti-Cheat. Die BakkesMod-Meldung \"injection was unsuccessful ... vc_redist\" kommt genau davon: dort \"No\" wählen.",
+      "Rocket League runs with anti-cheat (started normally from Epic or Steam). BakkesMod cannot get into it. Close Rocket League and start the match from the hub: it opens Rocket League without anti-cheat. BakkesMod's message \"injection was unsuccessful ... vc_redist\" comes from exactly this: choose \"No\" there."
+    );
+  if (noEac === true)
+    return join(
+      L("Rocket League läuft ohne Anti-Cheat, trotzdem ist BakkesMod nicht drin. Schliesse Rocket League.", "Rocket League runs without anti-cheat, still BakkesMod is not in it. Close Rocket League."),
+      join(restart, L("Meldet BakkesMod dabei \"injection was unsuccessful ... vc_redist\", fehlt wirklich ein Windows-Paket: installiere \"Microsoft Visual C++ Redistributable\" (x64) von Microsoft und starte den PC neu.", "If BakkesMod then says \"injection was unsuccessful ... vc_redist\", a Windows package really is missing: install \"Microsoft Visual C++ Redistributable\" (x64) from Microsoft and restart the PC."))
+    );
+  return join(join(L("Schliesse Rocket League.", "Close Rocket League."), restart), L("Lief Rocket League mit Anti-Cheat (normal über Epic oder Steam gestartet), kann BakkesMod nicht hinein: starte das Spiel aus dem Hub, er öffnet Rocket League ohne Anti-Cheat.", "If Rocket League ran with anti-cheat (started normally from Epic or Steam), BakkesMod cannot get in: start the match from the hub, it opens Rocket League without anti-cheat."));
+}
 
 function base(id, title, what) {
   return { id, title, what, state: "info", headline: null, lines: [], items: [], notes: [], fix: null, actions: [], toggles: [] };

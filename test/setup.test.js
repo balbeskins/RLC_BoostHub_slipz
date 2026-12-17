@@ -513,3 +513,34 @@ test("setup checks: the updates step switches BoostHub's automatic updates right
   assert.equal(unknown.updates.state, "info");
   assert.equal(checks.view(goodFacts({ updates: { auto: false } })).summary.ready, true, "off is a choice, not a problem");
 });
+
+test("setup checks: BakkesMod not in the game, by how Rocket League was started (anti-cheat or not)", async () => {
+  const notIn = (rlNoEac) => byId(checks.view(goodFacts({ rlRunning: true, rlNoEac, rcon: { port: 9002, state: "silent", owner: null, injected: false } }))).trouble;
+  // started normally: anti-cheat, BakkesMod cannot get in; its vc_redist message is no missing package
+  const eac = notIn(false).items[0];
+  assert.equal(eac.state, "bad");
+  assert.match(eac.text.en, /with anti-cheat/);
+  assert.match(eac.text.en, /start the match from the hub/);
+  assert.match(eac.text.de, /mit Anti-Cheat/);
+  assert.doesNotMatch(eac.text.de, /ß/);
+  // without anti-cheat and still not in: then the package may really be missing
+  const free = notIn(true).items[0];
+  assert.match(free.text.en, /without anti-cheat, still/);
+  assert.match(free.text.en, /Visual C\+\+ Redistributable/);
+  // not known: the usual steps and the anti-cheat hint
+  const unk = notIn(null).items[0];
+  assert.match(unk.text.en, /Close Rocket League/);
+  assert.match(unk.text.en, /anti-cheat/);
+  // the popup players send, always explained
+  const t = byId(checks.view(goodFacts())).trouble;
+  assert.ok(t.notes.some((n) => /injection was unsuccessful/.test(n.text.en) && /-noeac/.test(n.text.en)));
+  assert.ok(t.notes.every((n) => !/ß/.test(n.text.de)));
+  assert.equal(t.state, "ok", "a note alone asks nothing of the player");
+
+  // the probe: -noeac on the game's command line
+  assert.equal(await probe.noEac({ rlCommandLine: async () => '"C:\\RL\\RocketLeague.exe" -noeac -EpicPortal' }), true);
+  assert.equal(await probe.noEac({ rlCommandLine: async () => '"C:\\RL\\RocketLeague.exe" -EpicPortal -epicusername=x' }), false);
+  assert.equal(await probe.noEac({ rlCommandLine: async () => null }), null);
+  assert.equal(await probe.noEac({}), null);
+  assert.equal(await probe.defaultEnv().rlCommandLine(), null, "never asks the PC under node --test");
+});
