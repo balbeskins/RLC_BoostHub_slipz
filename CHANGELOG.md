@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**BoostHub's game plugin updates while Rocket League runs; co-op checks it before every match** *(not released; tests pass; checked live: unloaded, swapped and loaded again in a running Rocket League)*
+**BoostHub's game plugin updates while Rocket League runs; co-op checks it before every match** *(released in v0.2.0-beta.56; tests pass; checked live: unloaded, swapped and loaded again in a running Rocket League)*
 - With Keep RL Open the game never closes, so a new RLCareerCore.dll waited forever ("waiting until Rocket League is closed") and players ran an old plugin after an update. In a co-op party that means host and friends on different plugins (a likely cause of "Password does not match" for one party while others play fine). Now the hub swaps it in the menu: BakkesMod unloads the plugin, the new file goes in, BakkesMod loads it again (car presets 0.4.18). Never during a match; a file that stays locked keeps the old one loaded.
 - Co-op checks the plugin right before hosting or joining a match (co-op 0.3.5).
 - The host's lobby also carries the password as the server's game password (`GamePassword`), so a password of the host's own (a private match's) cannot stand in the way.
@@ -540,6 +540,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.56] – The game plugin updates while Rocket League stays open (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). Rocket League can stay open: the hub swaps its game plugin in the menu.
+
+- **BoostHub's game plugin updates while Rocket League runs.** With Keep RL Open the game never closed, so a new plugin waited forever and players kept an old one after an update. Now the hub swaps it in the menu (BakkesMod unloads it, the new one goes in, BakkesMod loads it again), never during a match.
+- **Co-op:** the hub checks the plugin right before hosting or joining, so host and friends run the same one. The host's lobby also sets its password as the server's game password.
 
 ---
 
