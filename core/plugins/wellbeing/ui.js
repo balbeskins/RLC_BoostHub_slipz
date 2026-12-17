@@ -141,7 +141,7 @@ module.exports = function activate(ctx) {
     "praised by the user": L("Von dir gelobt", "Praised by you"),
   };
   /** where a reason comes from: the prefix other plugins put in front ("y: ...", "rivals: ...") */
-  const FROM = { y: "Y", rivals: L("Rivalen", "Rivals"), tournaments: L("Turniere", "Tournaments"), ranked: "Ranked", training: L("Training", "Training"), "creator-hub": L("Socials", "Socials"), "player-staff": L("Staff", "Staff") };
+  const FROM = { y: "Y", rivals: L("Rivalen", "Rivals"), tournaments: L("Turniere", "Tournaments"), ranked: "Ranked", training: L("Training", "Training"), "creator-hub": L("Socials", "Socials"), "player-staff": L("Staff", "Staff"), editor: L("Editor", "Editor") };
   /** what other plugins write after their prefix, in plain words */
   const FROM_WHAT = {
     "training: Heatseeker": L("Heatseeker", "Heatseeker"),
@@ -153,6 +153,7 @@ module.exports = function activate(ctx) {
     "tournaments: won the own tournament": L("Eigenes Turnier gewonnen", "Won your own tournament"),
     "ranked: tilted in a party": L("In der Party getiltet", "Tilted in a party"),
     "player-staff: physio and mental coach": L("Physio und Mentalcoach", "Physio and mental coach"),
+    "editor: set by hand": L("Von Hand gesetzt", "Set by hand"),
   };
   const Y_TONE = { warm: L("freundlich", "friendly"), neutral: L("neutral", "neutral"), salty: L("spitz", "salty"), hostile: L("feindselig", "hostile") };
   function why(text, by, n) {

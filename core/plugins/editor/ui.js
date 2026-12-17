@@ -94,6 +94,7 @@ module.exports = function activate(ctx) {
       }
       if (r.team && st.teams) st.teams.teams = st.teams.teams.map((x) => (x.id === r.team.id ? r.team : x));
       if (r.wallet != null && st.teams) st.teams.wallet = r.wallet;
+      if (r.mate && st.teams && st.teams.mates) st.teams.mates = st.teams.mates.map((m) => (m.id === r.mate.id ? r.mate : m));
       gameLater();
       ctx.ui.refresh();
     } catch (e) {
@@ -135,6 +136,31 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** chemistry words, the same steps as squad cards and bot-tuning */
+  const CHEM = { close: L("Eng", "Close"), good: L("Gut", "Good"), neutral: L("Neutral", "Neutral"), tense: L("Angespannt", "Tense"), broken: L("Zerrüttet", "Broken") };
+  const chemTier = (c) => (c >= 50 ? "close" : c >= 20 ? "good" : c > -20 ? "neutral" : c > -50 ? "tense" : "broken");
+  const signed = (v) => (v > 0 ? `+${v}` : v < 0 ? `\u2212${Math.abs(v)}` : "0");
+
+  /** chemistry with each team-mate: one slider per mate (-100..100), saved as the relations both ways */
+  function chemCard(mates) {
+    const rows = mates.map((m) => {
+      const c = Math.round(m.chem);
+      return kit.field({
+        label: m.name,
+        text: t("Rating {r} · {w}", "Rating {r} · {w}", { r: m.rating, w: ctx.t(CHEM[chemTier(c)]) }),
+        control: kit.slider({ value: c, min: -100, max: 100, step: 1, key: `ed/chem/${m.id}`, format: signed, onChange: (v) => set("chem", m.id, "chemistry", v) }),
+      });
+    });
+    return kit.card({
+      title: t("Chemie mit deinen Mitspielern", "Chemistry with your team-mates"),
+      icon: "users",
+      body: [
+        h("p", { class: "ed-note" }, t("Wie gut ihr zusammen spielt: Bots, Form und Stimmung im Team lesen diesen Wert.", "How well you play together: the bots, form and the team's mood read this value.")),
+        rows.length ? h("div", null, rows) : kit.empty({ size: "inline", text: L("Ohne Team hast du keine Mitspieler.", "Without a team you have no team-mates.") }),
+      ],
+    });
+  }
+
   function playerCard(p, manager, title) {
     const top = manager ? 95 : 99;
     return kit.card({
@@ -164,6 +190,8 @@ module.exports = function activate(ctx) {
     // three columns: find a player (search or team) | the picked player (your own until you pick one) | your money and the team
     const side = [];
     if (v.wallet != null) side.push(kit.card({ title: t("Dein Geld", "Your money"), icon: "coin", body: [amount("wallet", 0, "balance", t("Kontostand", "Balance"), v.wallet, [1000, 10000, 100000], true)] }));
+    // your chemistry with each team-mate (a player career)
+    if (!v.manager && Array.isArray(v.mates)) side.push(chemCard(v.mates));
     // a team: pick it, its budget and followers, its players
     const options = [{ value: -1, label: t("Free Agents ({n})", "Free agents ({n})", { n: v.free }) }].concat(v.teams.map((x) => ({ value: x.id, label: `${x.name}${x.id === v.own ? " ★" : ""}` })));
     const team = v.teams.find((x) => x.id === st.teamId) || null;
@@ -258,6 +286,7 @@ module.exports = function activate(ctx) {
     .ed-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
     .ed-list .rlc-row.active { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
     .ed .rlc-grid { align-items: start; }
+    .ed-note { margin: 0 0 4px; color: var(--rlc-text-dim); font-size: 13px; }
     .ed-amount { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-top: 1px solid var(--rlc-line); }
     .ed-amount-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .ed-amount-top .label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

@@ -93,10 +93,54 @@ test("editor: the actions change the career and save it", async () => {
   assert.equal(state.teams[1].budget, 2500000);
   r = await inv("set", { kind: "wallet", value: 99999 });
   assert.equal(state.wallet.balance, 99999);
-  assert.equal(saves, 4, "every change saved");
+  // chemistry with a team-mate: the relations both ways in the shared career, what every plugin reads
+  assert.deepEqual(t.mates.map((m) => [m.name, m.chem]), [["Hyderr", 0]], "only the user's team-mates");
+  kernel.career.relate(1, 2, 30, "test");
+  kernel.career.relate(2, 1, 10, "test");
+  r = await inv("set", { kind: "chem", id: 2, field: "chemistry", value: 75 });
+  assert.equal(r.ok, true);
+  assert.equal(r.mate.chem, 75);
+  assert.deepEqual([kernel.career.score(1, 2), kernel.career.score(2, 1)], [85, 65], "both sides moved, the gap kept");
+  assert.equal(kernel.career.relation(2, 1).why[0].why, "editor: set by hand");
+  assert.equal((await inv("teams")).mates[0].chem, 75, "read back as the editor shows it");
+  r = await inv("set", { kind: "chem", id: 2, field: "chemistry", value: -400 });
+  assert.equal(r.mate.chem, -100, "clamped to the range");
+  assert.equal((await inv("set", { kind: "chem", id: 3, field: "chemistry", value: 50 })).ok, false, "a player of another team is no mate");
+  assert.equal((await inv("set", { kind: "chem", id: 1, field: "chemistry", value: 50 })).ok, false, "not with himself");
+  assert.equal(saves, 6, "every change saved");
+
   assert.equal((await inv("set", { kind: "player", id: 99, field: "rating", value: 80 })).ok, false);
   assert.equal((await inv("set", { kind: "player", id: 2, field: "wage", value: 80 })).ok, false);
   kernel.settings.set("editor", "enabled", false);
   await assert.rejects(() => inv("teams"), /editor:career/);
   kernel.stop();
+});
+
+test("editor: chemistry with a team-mate stays inside -100..100 and keeps each side's view", () => {
+  assert.equal(E.valueFor("chem", "chemistry", 150), 100);
+  assert.equal(E.valueFor("chem", "chemistry", -180), -100);
+  assert.equal(E.valueFor("chem", "chemistry", 33.6), 34);
+  assert.equal(E.valueFor("chem", "chemistry", "x"), null);
+  assert.equal(E.valueFor("chem", "rating", 50), null, "only the chemistry");
+  assert.equal(E.chemistry(30, 10), 20);
+  // both sides move by the same amount: the gap between what each one thinks stays
+  assert.deepEqual(E.chemSplit(30, 10, 50), [60, 40]);
+  assert.deepEqual(E.chemSplit(0, 0, -40), [-40, -40]);
+  // a side at its limit: the other takes the rest, the average is still the target
+  for (const [a, b, want] of [[100, 0, 100], [100, -100, -100], [-100, 100, 100], [90, -20, 80], [10.1, 0, 50], [-35.3, 60, -99], [undefined, null, 25]]) {
+    const [na, nb] = E.chemSplit(a, b, want);
+    assert.ok(na >= -100 && na <= 100 && nb >= -100 && nb <= 100, `${a}/${b} -> ${want}`);
+    assert.equal(E.chemistry(na, nb), want, `${a}/${b} -> ${want}: ${na}/${nb}`);
+  }
+  // the user's team-mates: his club, not him, not retired; none without a club or a player of his own
+  const players = [
+    { id: 1, isUser: true, teamId: 10 },
+    { id: 2, teamId: 10 },
+    { id: 3, teamId: 10, retired: true },
+    { id: 4, teamId: 20 },
+    { id: 5, teamId: -1 },
+  ];
+  assert.deepEqual(E.matesOf({ userPlayerId: 1, players }).map((p) => p.id), [2]);
+  assert.deepEqual(E.matesOf({ userPlayerId: 1, players: [{ id: 1, teamId: -1 }, { id: 5, teamId: -1 }] }), [], "a free agent has no mates");
+  assert.deepEqual(E.matesOf({ players }), [], "a manager career has no player of the user's own");
 });

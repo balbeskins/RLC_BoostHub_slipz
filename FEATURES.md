@@ -55,7 +55,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 🛠️ **Update logs and credits in the main menu.** Every version, what is in the works and planned, all features with their marks, and the credits: the crew, the testers, the thanks and the parts BoostHub uses.
 - ✅ **L1/R1 and L2/R2.** Sections and tabs, in game windows too (tournaments, events, tables).
 - ✅ **Quick navigation.** Holding L2 shows every page of the career in one list (on the left).
-- ✅ **Editor.** Settings → Editor: every player's rating, potential, age, form, morale and followers, the teams' budget and followers, your money; saved at once, inside the game's own limits.
+- ✅ **Editor.** Settings → Editor: every player's rating, potential, age, form, morale and followers, your chemistry with each team-mate, the teams' budget and followers, your money; saved at once, inside the game's own limits.
   - search players by name over every team and the free agents (case and accents don't matter), or pick a team and its players;
   - sliders move with left/right on a controller, big numbers have steps and a field for the exact value.
 - ✅ **Social panel.** Holding △ opens friends, messages, invites, Y and the inbox on the right; L1/R1 switch its tabs. Both held buttons sit in the header with a ring that fills while you hold, so you see they are there.
