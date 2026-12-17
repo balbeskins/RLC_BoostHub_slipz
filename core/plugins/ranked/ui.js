@@ -661,6 +661,17 @@ module.exports = function activate(ctx) {
       h("div", { class: "rk-fp-list" }, (fp.mates || []).map(row)),
       h("small", { class: "rk-why" }, t(PH[fp.phase] || PH.idle, { host: fp.host || "?" })),
       h("small", { class: "rk-faint" }, t(L("Nur {host} startet die Suche. Die MMR zählt in der Karriere von {host}: beide Bildschirme zeigen dieselben Zahlen.", "Only {host} starts the search. The MMR counts in {host}'s career: both screens show the same numbers."), { host: fp.host || "?" })),
+      // your own Rocket League: the host's search waits for it; opened by the hub when you joined, else from here
+      (fp.game && fp.game.state) !== "ready"
+        ? h(
+            "button",
+            { class: "rk-go", "data-focus-key": "ranked/fp/game", disabled: (fp.game && fp.game.state) === "starting" || null, onclick: async () => (await ctx.invoke("coopGame").catch(() => null), refresh()) },
+            ctx.icon ? ctx.icon("play", 18) : null,
+            (fp.game && fp.game.state) === "starting" ? t(L("Rocket League startet …", "Rocket League is starting …")) : (fp.game && fp.game.state) === "failed" ? t(L("Rocket League nochmals öffnen", "Open Rocket League again")) : t(L("Rocket League öffnen", "Open Rocket League"))
+          )
+        : null,
+      fp.game && fp.game.state === "failed" && fp.game.why ? h("small", { class: "rk-why" }, t(COOP_WHY[fp.game.why] || L("Rocket League ging nicht auf: {why}", "Rocket League did not open: {why}"), { why: fp.game.why })) : null,
+      fp.game && fp.game.state === "busy" ? h("small", { class: "rk-why" }, t(L("Dein Rocket League ist noch in einem Spiel: geh ins Hauptmenü.", "Your Rocket League is still in a game: go to the main menu."))) : null,
       h("button", { class: "rk-sim", "data-focus-key": "ranked/fp/leave", onclick: async () => (await ctx.invoke("coopLeave").catch(() => null), refresh()) }, t(L("Party verlassen", "Leave the party")))
     );
   }

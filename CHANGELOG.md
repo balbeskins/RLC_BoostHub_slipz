@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: "Open Rocket League" on the friend's Play page** *(not released; tests pass; from a player: "my game didn't auto open like my friends … says it needs mine open to start")*
+- The friend's hub opens Rocket League when they join the party; when that did not happen (the hub restarted, Rocket League closed, it failed), only the Social panel's Co-op tab had a way to open it again. The friend's Play page now has "Open Rocket League" ("Open Rocket League again" after a failure, with the reason), until their game is ready (ranked 0.5.22, co-op 0.3.3).
+
 **Two new testers** *(not released; tests pass)*
 - **chvmp1on | Tester** and **me.nezrl | Tester** join the crew (crew 0.3.8). Thanks for testing!
 

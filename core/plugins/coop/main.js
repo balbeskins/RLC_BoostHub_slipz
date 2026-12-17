@@ -936,6 +936,15 @@ module.exports = function activate(ctx) {
       const st = friend.state || {};
       return { id: friend.party, host: ((e && e.host) || {}).name || "", mode: st.mode || 2, kind: st.kind || "ranked", phase: st.phase || "idle", mates: st.mates || [], game: friend.game, match: friend.match ? { stage: friend.match.stage } : null };
     },
+    /** the friend: open (or try again to open) Rocket League for the host's party, the hub's own way */
+    prepareGame: () => {
+      if (!friend.party) return false;
+      if (friend.game.state !== "ready") {
+        friend.game = { state: "off", why: "" };
+        prepareFriendGame().catch(() => {});
+      }
+      return true;
+    },
     /** the friend leaves the party they are in */
     leaveParty: () => {
       if (!friend.party) return false;

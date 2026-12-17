@@ -2991,13 +2991,16 @@ test("ranked: in a friend's co-op party only the host searches; the friend sees 
   let fp = { id: "pair9", host: "champ", mode: 2, kind: "ranked", phase: "idle", mates: [{ name: "champ", host: true, mmr: 1477, tier: 9, div: 2, game: "ready" }, { name: "me", you: true, mmr: 1664, tier: 10, div: 1, game: "ready" }] };
   let lend = null;
   let left = 0;
-  kernel.services.provide("coop", "coop", { version: 2, friends: () => [], friendOfPlayer: () => null, friendParty: () => fp, leaveParty: () => ((left += 1), (fp = null), true), useMateInfo: (fn) => (lend = fn) });
+  let opened = 0;
+  kernel.services.provide("coop", "coop", { version: 2, friends: () => [], friendOfPlayer: () => null, friendParty: () => fp, leaveParty: () => ((left += 1), (fp = null), true), useMateInfo: (fn) => (lend = fn), prepareGame: () => ((opened += 1), true) });
   kernel.events.emit("services:provided", { name: "coop" });
   assert.ok((await inv("start", { tier: R.CHAMP1 })).ok);
   assert.equal((await inv("queue", { mode: 2 })).error, "coopFriend", "a search of our own would be a game alone with a bot");
   const v = await inv("view");
   assert.equal(v.coopFriend.host, "champ");
   assert.equal(v.coopFriend.mates[1].mmr, 1664, "the host's numbers, the same on both screens");
+  assert.ok((await inv("coopGame")).ok, "the friend opens Rocket League from the Play page");
+  assert.equal(opened, 1);
   assert.ok((await inv("coopLeave")).ok);
   assert.equal(left, 1);
   assert.ok((await inv("queue", { mode: 2 })).ok, "out of the party: the own ranked again");

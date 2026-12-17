@@ -3670,6 +3670,11 @@ module.exports = function activate(ctx) {
     return saved({ ok: true, start });
   });
   ctx.actions.register("queue", (q) => queue(current(), q));
+  /** the friend opens Rocket League for the host's party (the Play page's button) */
+  ctx.actions.register("coopGame", () => {
+    const s = CO().svc();
+    return { ok: !!(s && typeof s.prepareGame === "function" && s.prepareGame()) };
+  });
   /** the friend leaves the co-op party they are in (the Play page's button) */
   ctx.actions.register("coopLeave", () => {
     const s = CO().svc();
