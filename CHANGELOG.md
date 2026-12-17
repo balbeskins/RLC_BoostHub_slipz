@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**A full season calendar from day one, like real Rocket League, and a month card you can read** *(not released; tests pass; checked in a second hub with a copy of a 2026 save and a new 2027 career; from players' feedback: "the calendar is empty, we start by making our own tournaments"; the plan: [docs/plans/calendar.md](docs/plans/calendar.md))*
+**A full season calendar from day one, like real Rocket League, and a month card you can read** *(released in v0.2.0-beta.51; tests pass; checked in a second hub with a copy of a 2026 save and a new 2027 career; from players' feedback: "the calendar is empty, we start by making our own tournaments"; the plan: [docs/plans/calendar.md](docs/plans/calendar.md))*
 - **A season circuit around the game's RLCS** (tournaments 0.2.0): next to the Opens, Majors, LCQ and Worlds the calendar now holds what the real scene has, planned when the season starts and on the calendar at once. **2026**: the RLCS Kick-Off in Copenhagen (5–7 December, the world's 12 best), the Winter Cup, the Spring Clash (a LAN in your region in the March gap), the Solo Showdown (1v1), the Summer Invitational and the Autumn Arena (international LANs). **2027, the new RLCS Club Championship**: the Club Open in November (sign up if your club is no partner: the winner goes to the Kick-Off, the best get Club League places), the **Kick-Off in London** (9–13 December, 20 partner clubs and 4 qualifiers, double elimination), the **Club League** (your region online, one match day a week through January and February, a final day), and the **Club Finale** (16 teams on LAN in the USA in March, Swiss and playoffs; your region's places from the league table).
 - **Every season after that is a bit different**: the Kick-Off and the Finale move city every year, the third-party series rotate (some take a year off, formats and host cities change), and from 2028 a new series debuts every season (Duo Masters, Midseason Invitational, Solo Masters, Region Masters).
 - **Free weeks stay free**: three or four Monday-to-Sunday weeks a season, marked on the calendar ("free for your tournament"), for your own tournaments. Nothing is ever planned on the game's events or the EWC.
@@ -17,11 +17,11 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Easy to follow**: a season mail lists every event with its date and place and the free weeks; "Qualified", "Invitation" and "Sign-up open" mails say what to do; news when a big field is set and when an event is won. Circuit events are ordinary tournaments: real match days, prize money, titles for the winners, the Tournaments page lists them ("On the season circuit").
 - **The home calendar, redrawn** (career-ui 0.1.17): every event is a bar across its days with its name ("Open 4", "Spring Clash", "RLCS Kick-Off London"), two lanes when events run at once, the Club League on its match days, your match days with the opponent's crest, today with the gold ring. The transfer window is one thin line instead of a "⇆" on every day; no more codes overlapping the line. Gold in four strengths tells RLCS LANs, RLCS online, international events and your region's cups apart; a legend under the month names what is on it, next to the next event ("Next: Spring Clash · in 4 days"). Switch: Career UI → "New month calendar on the home screen".
 
-**Setup: BakkesMod's "injection was unsuccessful ... vc_redist" explained** *(built, not released; tests pass)*
+**Setup: BakkesMod's "injection was unsuccessful ... vc_redist" explained** *(released in v0.2.0-beta.51; tests pass)*
 - Players kept sending BakkesMod's popup that blames a missing vc_redist.x64.exe. Almost always Rocket League was simply running with its anti-cheat (started normally from Epic or Steam), where BakkesMod cannot get in since April 2026. The setup page's "When a match does not start" step now says so, and what to do (choose "No", start the match from the hub, or start Rocket League without anti-cheat) (setup 0.2.2).
 - While Rocket League runs and BakkesMod is not in it, the setup check reads the game's command line (read only) to tell which case it is: started with anti-cheat (start it from the hub instead), or without it and still not in (then the Visual C++ package may really be missing).
 
-**Matches with Rocket League's own bots: the right name on every bot** *(built, not released; tests pass, the BakkesMod plugin's self test too; seen in Rocket League)*
+**Matches with Rocket League's own bots: the right name on every bot** *(released in v0.2.0-beta.51; tests pass, the BakkesMod plugin's self test too; seen in Rocket League)*
 - Without community bots RL Career Hub plays with Rocket League's built-in bots and hands its own plugin one list of names; the bots got them in Rocket League's order, whatever their team: opponents' names on your team, a team-mate on the other side, one bot keeping its own name ("Slider"). BoostHub now sends the names per side before each game, and its BakkesMod plugin puts the right one on every bot of each team (car-presets 0.4.14). With community bots the names are right already: nothing changes.
 - Names are set as plain letters ("Kerian", not "K" and two boxes): BakkesMod sets names byte by byte and breaks every accent, as RL Career Hub's own plugin does. A bot that already carries the broken form of its name gets the plain one; two bots never carry the same name, not even for a moment while they swap.
 - Whenever the players change (up to a dozen times a match) the plugin's log lists them all with the team sizes.
@@ -29,10 +29,10 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Every bot wears its own title** (titles 0.3.6): RL Career Hub's plugin finds a title by a key made from the name, and "Kerian" (key "kerian") is not "Kérian" (key "krian"), so a renamed bot kept the title of its old name. The title lines now also carry the plain-letter key of such a player.
 - Seen in Rocket League (Open 4, GHT-TKS, built-in bots, signed in): your row, all five bots on the right side under the right name, each with its own title.
 
-**The new tester's right name** *(built, not released)*
+**The new tester's right name** *(released in v0.2.0-beta.51)*
 - The tester added in v0.2.0-beta.50 is **Frantickzz**, not "Wingzxyy" (crew 0.3.7). In a career where he already plays, the same player takes the right name: nothing is added twice.
 
-**Chemistry with each team-mate in the editor** *(not released yet; tests pass; checked in a second hub with a copy of the save; from the user's wish)*
+**Chemistry with each team-mate in the editor** *(released in v0.2.0-beta.51; tests pass; checked in a second hub with a copy of the save; from the user's wish)*
 - **Settings → Editor** has a new card "Chemistry with your team-mates" in a player career: one slider per team-mate of your club, from −100 to +100, with its word (Broken, Tense, Neutral, Good, Close) (editor 0.1.4).
 - It changes the same thing the career builds from games together: what you think of the mate and what the mate thinks of you. Both sides move by the same amount, so their gap stays, and the average is the value you set. The bots in Rocket League, the squad cards, the condition page, ranked parties and the coach's line-up all read it at once; it is saved with the career.
 - The condition page names the reason "Editor: Set by hand" (wellbeing 0.1.4).
@@ -474,6 +474,20 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.51] – A full season calendar, chemistry in the editor, basic bots on the right side (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **A full season calendar from day one**, around the real RLCS: the Kick-Off, third-party cups and LANs in the gaps (Winter Cup, Spring Clash, Solo Showdown 1v1, Summer Invitational, Autumn Arena), and in **2027 the new RLCS Club Championship** (Club Open, Kick-Off London, a weekly Club League, the Finale). Later seasons rotate cities and formats and bring a new series each year. Three or four weeks a season stay free for your own tournaments.
+- **"Realistic" or "Advanced" calendar** when you start a career (Advanced: more events, higher prize pools); existing careers get Realistic, changeable in the settings.
+- **A calendar you can read**: every event a named bar across its days, your match days with the opponent's crest, a legend and "Next: … in 4 days".
+- **Chemistry with each team-mate** in Settings → Editor: one slider per mate, from −100 to +100.
+- **Matches with Rocket League's own bots**: every bot on the right team under the right name and with its own title, names without broken accents ("Kerian"), and **your own row back on the scoreboard** (the hub now opens Rocket League signed in through Epic first; the teams then play in Rocket League's blue and orange, as in normal Rocket League. Keep RL Open → "Signed in with basic bots" turns it off).
+- **Setup explains BakkesMod's "injection was unsuccessful … vc_redist" popup**: it almost always means Rocket League was started normally with anti-cheat. Start the match from the hub instead.
+- **The new tester's right name**: Frantickzz (was added as Wingzxyy).
 
 ---
 
