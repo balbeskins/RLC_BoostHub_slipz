@@ -9,11 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op: straight into the match, it starts when everyone is in** *(not released; checked live on the host: no team menu, the lobby stands at kickoff with the clock at 5:00, the start lets it go; the friend's side runs the same command, not yet played with two PCs)*
+**Co-op: straight into the match, it starts when everyone is in** *(released in v0.2.0-beta.58; checked live on the host: no team menu, the lobby stands at kickoff with the clock at 5:00, the start lets it go; the friend's side runs the same command, not yet played with two PCs)*
 - No "Choose team" menu any more: the host and the friends are put on blue at once (the game's own team command, as clicking the team does), like Rocket League's ranked puts you in your team. Only until your first car, so a demolition or a goal never touches it.
 - The lobby waits for everyone: until all friends and bots are in, the match stands still at a kickoff (the game's own pause, the clock does not run, nobody drives around alone). Then 0:0, the full clock and a normal kickoff. A lobby on hold is never left paused (start, stop, failure end it) (car presets 0.4.20).
 
-**Co-op: Wingzxyy's list (orange team, a stuck queue, your own MMR, the bots' chat, forfeits)** *(not released; tests pass; the in-game parts are built and self-tested, not yet played with two PCs)*
+**Co-op: Wingzxyy's list (orange team, a stuck queue, your own MMR, the bots' chat, forfeits)** *(released in v0.2.0-beta.58; tests pass; the in-game parts are built and self-tested, not yet played with two PCs)*
 - **Joining orange:** the host's plugin moved the friend to blue, but their car stayed an orange car (the bots passed to them, the team chat went to orange). The car now respawns on blue right after the move, like leaving and joining blue by hand (car presets 0.4.19).
 - **A stuck queue after a restart:** a hub closed while queuing with a co-op friend came back with the friend still in its ranked party, the friend saw nothing and every search failed. Now the friend leaves the party with the restart (invite again, like a Rocket League party after a game restart), and two hubs sort out a party that only one of them remembers as soon as they see each other online (ranked 0.5.23, co-op 0.4.1).
 - **Your own MMR:** a co-op ranked game in a friend's party now counts in your own save too (your MMR against the match's sides as the host saw them), once per match.
@@ -21,7 +21,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Forfeits in co-op:** the opponents may give up in a co-op ranked match too, as in every solo ranked match (they never did: 7:1 and they played on).
 - Not yet: titles in a co-op match. The game's own plugin shows them only in its own matches; that needs its own work and a test with two PCs.
 
-**An update can no longer leave BoostHub unable to start** *(not released; tests pass; from a real case: after the beta.57 update core\package.json and install.json were all zero bytes, the hub started without BoostHub and the repair stopped on "is not valid JSON")*
+**An update can no longer leave BoostHub unable to start** *(released in v0.2.0-beta.58; tests pass; from a real case: after the beta.57 update core\package.json and install.json were all zero bytes, the hub started without BoostHub and the repair stopped on "is not valid JSON")*
 - Updates and the installer write each file to the disk before it replaces the old one (fsync, then rename), so a PC that goes off right after cannot leave zero bytes behind.
 - The game's hook repairs a damaged core\package.json itself: a plain one goes in (version 0.0.0, so the updater brings the right one back) and BoostHub starts. Comes with the next install or repair.
 - The installer no longer stops on a damaged core\package.json.
@@ -568,6 +568,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.58] – Co-op like ranked: straight into the match, Wingzxyy's list, safer updates (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates; Rocket League can stay open (the hub swaps its plugin in the menu).
+
+- **Co-op straight into the match:** no "Choose team" menu, everyone is on blue at once; the lobby stands still at kickoff until all friends and bots are in, then 0:0, the full clock and a kickoff.
+- **Co-op fixes (Wingzxyy's list):** a car moved from orange respawns on blue; a party only one hub remembers after a restart is sorted out (no more stuck "queuing together"); a co-op ranked game counts in every player's own save; the bots' chat reaches the friends' games (and comes in calmer); the opponents may give up in co-op too.
+- **Safer updates:** files are written to the disk before they replace the old ones, the game's hook repairs a damaged core package file itself, and the installer no longer stops on one.
 
 ---
 
