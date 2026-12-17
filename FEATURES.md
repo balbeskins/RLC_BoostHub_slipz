@@ -87,6 +87,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **1v1 & 2v2 titles.** Winners of the 1v1/2v2 events get real RL titles (Regional and World Champion), retroactively too.
 - ✅ **Multiple world champions.** "2x RLCS World Champion", "3x …" for players with several Worlds titles.
 - 🛠️ **Titles you earn.** Ranked season rewards (S{n} Champion, Grand Champion, Supersonic Legend, top 100, #1), tracker titles like Rocket League's that count over the car (TORE / GOALS: 1'234, MVPS, SAVES, SHOTS ON TARGET, WINS, MATCHES, RANKED WINS) and wins of your own tournaments and the EWC. Ranked → Play shows what this season gives. Pros earn them too.
+- 🛠️ **Titles in the ranked lobby.** The other players of a ranked match wear titles that fit their rank, always the same per player: high lobbies glow (Grand Champion red, Supersonic Legend, tournament wins, coloured trackers), low ones are mostly plain.
+- 🛠️ **Tournament placings.** Every finished tournament (yours, an organizer's, a club's) gives "<NAME> Champion"; bigger ones also "<NAME> Finalist" and, at Major / Worlds size, "<NAME> Semifinalist".
 - ✅ **Every Rocket League title** (can be switched off for earned titles only). All 1,542 titles of the game to choose from, with a search, groups and their real colours.
 - ✅ **Your own titles.** Your text in one of Rocket League's 27 title colours (gold, purple, pink, ice blue …), for every player of your club.
 - 📋 **Earned custom titles** for records, awards, achievements, ranked ranks and rivalries, e.g. "Nemesis Slayer".
@@ -381,7 +383,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **The crew in your world.** The people behind BoostHub, RL Career Hub and its add-ons, and the testers, as real players in every career: in ranked, cups, on Y, in transfers. In Rocket League their role in the name ("ikwy | Developer"), in the hub their role's icon next to the name on Y and in ranked; not a title, only the crew list gives it.
 
 ### 🧪 Testers
-Thanks to everyone who tests BoostHub, reports bugs and sends ideas: **quindub**, **vouvent**, **Mr Figg**, **Paskii**, **patsoniccc**, **axalt**, **riesxzz**, **riptide**, **Mercury**, **super_shad**, **qieson**, **jdace**, **CN**, **mafe** and **mintrivis**.
+Thanks to everyone who tests BoostHub, reports bugs and sends ideas: **quindub**, **vouvent**, **Mr Figg**, **Paskii**, **patsoniccc**, **axalt**, **riesxzz**, **riptide**, **Mercury**, **super_shad**, **qieson**, **jdace**, **CN**, **mafe**, **mintrivis** and **Wingzxyy**.
 
 ### 🙏 Inspiration & Thanks
 Many ideas come from the community. They are built here independently and from scratch.

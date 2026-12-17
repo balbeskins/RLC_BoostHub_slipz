@@ -117,7 +117,7 @@ test("titles: plugin.json is valid and has its switches", () => {
   const { manifest, errors } = validateManifest(raw);
   assert.deepEqual(errors, []);
   assert.equal(manifest.id, "titles");
-  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["all", "custom", "duels", "earned", "multi", "pick", "trackers"]);
+  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["all", "custom", "duels", "earned", "lobby", "multi", "pick", "trackers"]);
   for (const s of manifest.settings) assert.ok(s.label.de && s.label.en, `${s.key} has German and English labels`);
 });
 
@@ -385,6 +385,24 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   assert.deepEqual(svc.seasonPreview(2, 6, {}), []);
   kernel.settings.set("titles", "earned", true);
   await kernel.invoke("titles", "pick", { playerId: mate.id, key: null });
+
+  // a ranked match: a random player without a title of his own wears one that fits his rank (ranked gives the ranks)
+  const R = require("../core/plugins/titles/rewards");
+  const pools = R.lobbyPools(logic.indexCatalog(require("../core/plugins/titles/rl-titles.json")));
+  let gname = "lobby0";
+  for (let i = 0; i < 50 && !R.lobbyTitle(gname, 21, pools, "en"); i++) gname = `lobby${i + 1}`;
+  const ghost = { id: 2000001, name: gname, titles: [] };
+  st.players.push(ghost);
+  st.fixtures = (st.fixtures || []).concat([{ id: 999999, rlcRanked: { tiers: { [ghost.id]: 21 }, done: false } }]);
+  const want = R.lobbyTitle(gname, 21, pools, kernel.language ? kernel.language() : "en");
+  const lobby = engine.matchTitleLines({ ...st, locker: null }, [ghost.id]).find((l) => l.startsWith(T.keyOf(gname) + "\t"));
+  assert.ok(lobby, "the random player wears a title");
+  assert.equal(lobby.split("\t")[1], want.id);
+  kernel.settings.set("titles", "lobby", false);
+  assert.ok(!engine.matchTitleLines({ ...st, locker: null }, [ghost.id]).some((l) => l.startsWith(T.keyOf(gname) + "\t")), "switched off: none");
+  kernel.settings.set("titles", "lobby", true);
+  st.fixtures = st.fixtures.filter((f) => f.id !== 999999);
+  st.players = st.players.filter((p) => p !== ghost);
 
   // switched off: the duel kinds leave the game's tables
   kernel.settings.set("titles", "duels", false);

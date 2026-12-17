@@ -2700,14 +2700,18 @@ module.exports = function activate(ctx) {
     const top = topAnchor(state, w, p.mode);
     const gs = [];
     const bots = {};
+    // every player's rank (ranked tier index): the titles plugin dresses the lobby by it
+    const tiers = {};
     const idOf = (e, k) => {
       const want = R.botRatingFor(e.mmr, p.mode, top, w.top) + (Number(e.form) || 0);
       if (e.kind === "p" && playerOf(state, e.id)) {
         bots[e.id] = Math.round(want * 10) / 10;
+        tiers[e.id] = R.rankOf(e.mmr, p.mode).i;
         return e.id;
       }
       const id = e.kind === "r" ? e.id : 2000000 + (W.hash(`${p.id}:${k}`) % 900000);
       bots[id] = Math.round(want * 10) / 10;
+      tiers[id] = R.rankOf(e.mmr, p.mode).i;
       const row = e.kind === "r" ? W.findRandom(w, e.id) : null;
       gs.push({ id, name: String(e.name || "Player").slice(0, 20), rating: Math.round(R.clamp(want, 40, 99)), age: row ? Math.floor(W.ageOf(row[3], state.currentDate)) : 19 });
       return id;
@@ -2747,7 +2751,7 @@ module.exports = function activate(ctx) {
       round: 0,
       botShift: { mine: shiftOf(mates), opp: shiftOf(opps) },
       // for the scoreboard in Rocket League (car-presets board.js): your rank with its division, the opponents' average
-      rlcRanked: { id: p.id, mode: p.mode, ghosts: gs, bots, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p) },
+      rlcRanked: { id: p.id, mode: p.mode, ghosts: gs, bots, tiers, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p) },
     };
     state.fixtures.push(fx);
     if (!installLive()) {

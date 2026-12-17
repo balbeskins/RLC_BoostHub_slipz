@@ -1,7 +1,7 @@
 {
   "id": "titles",
   "name": "Titel",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": {
     "de": "Titel über dem Auto in Rocket League: selbst wählen, jeder echte Rocket-League-Titel, eigene Titel mit Text und Farbe, 1v1- und 2v2-Titel für die Sieger, \"Nx RLCS World Champion\" für mehrfache Weltmeister.",
     "en": "Titles above your car in Rocket League: pick your own, every real Rocket League title, your own titles with text and colour, 1v1 and 2v2 titles for the winners, \"Nx RLCS World Champion\" for multiple world champions."
@@ -26,6 +26,14 @@
     {
       "de": "«Nx RLCS World Champion» für mehrfache Weltmeister",
       "en": "\"Nx RLCS World Champion\" for multiple world champions"
+    },
+    {
+      "de": "Titel für die Spieler in Ranked, passend zum Rang: hohe Lobbys sind farbig",
+      "en": "Titles for the players in ranked, fitting their rank: high lobbies are colourful"
+    },
+    {
+      "de": "Turniere: Champion, Finalist und Halbfinalisten bekommen Titel, in Farben nach der Grösse des Turniers",
+      "en": "Tournaments: champion, finalist and semi-finalists get titles, in colours by the event's size"
     }
   ],
   "author": "BoostHub",
@@ -89,6 +97,19 @@
         "en": "Titles that count, like Rocket League's trackers: GOALS, ASSISTS, SAVES, SHOTS ON TARGET, MVPS, WINS, MATCHES, RANKED WINS. A tracker becomes a title once it has a colour: from its milestones or a ranked season. The number is current before every match (career and ranked games)."
       },
       "section": "New titles"
+    },
+    {
+      "key": "lobby",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Titel für die Spieler in Ranked",
+        "en": "Titles for the players in ranked"
+      },
+      "description": {
+        "de": "Die anderen Spieler eines Ranked-Matches tragen Titel wie in Rocket League, passend zu ihrem Rang: je höher die Lobby, desto farbiger (Season-Titel, Turniersiege, Esports, farbige Zähler). Jeder Spieler trägt immer denselben. Spieler mit eigenem Titel behalten ihn.",
+        "en": "The other players of a ranked match wear titles as in Rocket League, fitting their rank: the higher the lobby, the more colour (season titles, tournament wins, esports, coloured trackers). Each player always wears the same one. Players with a title of their own keep it."
+      }
     },
     {
       "key": "all",

@@ -25,6 +25,9 @@ const R = require("./rewards");
 const EARN_PREFIX = "earn:";
 
 let catalogCache = null;
+let lobbyCache = null;
+/** the catalog's titles a ranked lobby draws from (rewards.js lobbyPools), once */
+const lobbyPools = () => lobbyCache || (lobbyCache = R.lobbyPools(catalog()));
 /** every Rocket League title (loaded once, the first time it is needed) */
 function catalog() {
   if (!catalogCache) {
@@ -206,7 +209,7 @@ module.exports = function activate(ctx) {
       const state = ctx.game.state() || args[0];
       if (!state || !store.has(state)) return lines;
       const view = args[0] || state;
-      return logic.applyPicks(lines, args[1], {
+      const picked = logic.applyPicks(lines, args[1], {
         state: view,
         lookup: (id) => playerById(view, id),
         picks: picksOf(state),
@@ -215,9 +218,39 @@ module.exports = function activate(ctx) {
         extra: extraFor(state),
         best: (p) => bestEarned(state, p),
       });
+      return on("lobby") ? lobbyLines(picked, args[1], view, state) : picked;
     });
   } else {
     ctx.log.warn("engine:matchTitleLines not found: picked titles do not reach Rocket League");
+  }
+
+  /**
+   * A ranked match: the players who wear nothing yet (the random players, pros without a title) get a title that
+   * fits their rank (rewards.js lobbyTitle), so a high lobby is as colourful as in Rocket League. Ranked gives every
+   * player's rank with the match (fixture.rlcRanked.tiers). The user and players with a title keep theirs.
+   */
+  function lobbyLines(lines, ids, view, state) {
+    if (!Array.isArray(lines) || !Array.isArray(ids) || !ids.length) return lines;
+    const fixtures = (view && view.fixtures) || (state && state.fixtures) || [];
+    const fx = fixtures.find((f) => f && f.rlcRanked && !f.rlcRanked.done && f.rlcRanked.tiers && ids.some((id) => f.rlcRanked.tiers[id] != null));
+    if (!fx) return lines;
+    const tiers = fx.rlcRanked.tiers;
+    const out = lines.slice();
+    const has = (who) => out.some((l) => typeof l === "string" && l.split("\t")[0] === who);
+    let n = 0;
+    for (const id of ids) {
+      if (tiers[id] == null) continue;
+      const p = playerById(view, id);
+      if (!p || p.isUser || id === (state && state.userPlayerId)) continue;
+      const who = logic.lineKey(p, game.keyOf);
+      if (!who || has(who)) continue;
+      const t = R.lobbyTitle(p.name, tiers[id], lobbyPools(), lang());
+      if (!t || !t.id) continue;
+      out.push(`${who}\t${t.id}\t${t.text || ""}`);
+      n++;
+    }
+    if (n) ctx.log.info(`ranked lobby: ${n} player(s) wear a title`);
+    return out;
   }
 
   ctx.actions.register("view", () => {
@@ -300,13 +333,24 @@ module.exports = function activate(ctx) {
   });
   // an event the game gives no title for, won: its winners get "<NAME> Champion" (hosted tournaments; the EWC
   // and others call the service below)
+  // and for a bigger event the finalist and the semi-finalists too (tournaments: hosted, an organizer's or a club's)
   ctx.events.on("career:remember", (item) => {
     try {
-      if (!item || item.type !== "tournament:hosted" || !item.data) return;
+      if (!item || !item.data || !item.data.name) return;
+      const state = ctx.game.state();
+      if (item.type === "tournament:placings") {
+        for (const x of R.eventPlacingTitles("tournaments", item.data.id, item.data.name, item.data.prestige, item.data.places)) {
+          const team = Number(x.team);
+          if (Number.isFinite(team) && team < 90000) awardTeam(state, team, x.title); // a national team has no roster here
+        }
+        return;
+      }
+      // an older event without its placings (remembered before this version): the champion's title as before
+      if (item.type !== "tournament:hosted") return;
       const champ = Number(item.data.champion);
-      if (!Number.isFinite(champ) || champ >= 90000 || !item.data.name) return; // a national team has no roster here
+      if (!Number.isFinite(champ) || champ >= 90000) return;
       const t = R.eventTitle("tournaments", item.data.id, item.data.name);
-      if (t) awardTeam(ctx.game.state(), champ, t);
+      if (t) awardTeam(state, champ, t);
     } catch (e) {
       ctx.log.warn("event title: " + e.message);
     }

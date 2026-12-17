@@ -91,3 +91,46 @@ test("match lines: a pick of an earned title, and the best earned title for a pl
   assert.ok(out.includes("vatira\tRLCS_2026_World_Champion\t"), "the game's own title stays");
   assert.ok(!out.some((l) => l.startsWith("mate\t")), "nothing earned, nothing added");
 });
+
+test("lobby titles: the same name wears the same title; high lobbies are colourful, low ones mostly plain", () => {
+  const cat = logic.indexCatalog(require("../core/plugins/titles/rl-titles.json"));
+  const pools = R.lobbyPools(cat);
+  assert.ok(pools.gc.length > 10 && pools.ssl.length > 10, "Rocket League's season titles");
+  assert.ok(pools.tour.GrandChampion.length && pools.tour.SuperSonicLegend.length && pools.tour.Bronze.length, "tournament wins per rank");
+  // always the same for the same player
+  assert.deepEqual(R.lobbyTitle("zen", 19, pools, "en"), R.lobbyTitle("zen", 19, pools, "en"));
+  const names = Array.from({ length: 300 }, (_, i) => `player${i}`);
+  const look = (t) => (t ? cat.colors[cat.byId.get(t.id)[2]] || {} : null);
+  const colourful = (tier) => names.map((n) => look(R.lobbyTitle(n, tier, pools, "en"))).filter((c) => c && c.g).length / names.length;
+  const shown = (tier) => names.filter((n) => R.lobbyTitle(n, tier, pools, "en")).length / names.length;
+  assert.ok(shown(21) > 0.9 && shown(0) < 0.5, "nearly everyone wears one at the top, few at the bottom");
+  assert.ok(colourful(21) > 0.6, `an SSL lobby glows (${colourful(21)})`);
+  assert.ok(colourful(19) > colourful(10) && colourful(10) >= colourful(1), "the higher the lobby, the more glow");
+  // every title is a real one of the catalog; words only for our trackers and Champion season titles
+  for (const tier of [0, 5, 10, 16, 19, 21]) {
+    for (const n of names.slice(0, 60)) {
+      const t = R.lobbyTitle(n, tier, pools, "de");
+      if (!t) continue;
+      assert.ok(cat.byId.has(t.id), `${t.id} is a Rocket League title`);
+      if (t.text) assert.match(t.text, /^(S\d+ CHAMPION|[A-ZÄÖÜ -]+: [\d']+)$/, t.text);
+    }
+  }
+  // no Grand Champion season title below Grand Champion
+  const gc = new Set(pools.gc.concat(pools.ssl));
+  assert.ok(names.every((n) => !gc.has((R.lobbyTitle(n, 14, pools, "en") || {}).id)), "a Diamond wears no GC/SSL season title");
+});
+
+test("event placings: champion always; finalist from mid-size events; semi-finalists only at big ones", () => {
+  const big = R.eventPlacingTitles("tournaments", 7, "Boost Major", 1.3, [10, 20, 30, 40]);
+  assert.deepEqual(big.map((x) => [x.place, x.team]), [[1, 10], [2, 20], [3, 30], [4, 40]]);
+  assert.equal(big[0].title.code, "ev:tournaments:7", "the champion's title keeps its old code");
+  assert.equal(big[0].title.text, "Boost Major Champion");
+  assert.equal(big[0].title.look, "gold");
+  assert.equal(big[1].title.text, "Boost Major Finalist");
+  assert.equal(big[2].title.text, "Boost Major Semifinalist");
+  const open = R.eventPlacingTitles("tournaments", 8, "Weekend Open", 0.85, [10, 20, 30, 40]);
+  assert.deepEqual(open.map((x) => x.place), [1], "a small Open: the champion only");
+  const mid = R.eventPlacingTitles("tournaments", 9, "Invitational", 1.0, [10, 20, null, null]);
+  assert.deepEqual(mid.map((x) => x.place), [1, 2]);
+  assert.deepEqual(R.eventPlacingTitles("tournaments", 9, "  ", 1.3, [1, 2]), [], "no name, no title");
+});

@@ -1901,6 +1901,12 @@ function finish(state, data, t, env) {
   const mineP = pays.find((p) => p.teamId === own) || null;
   t.result = { champion: champ, runnerUp: runner, score, placings: pays, own: mineP };
   const vars = { name: t.name, champ: info.name(champ), runner: info.name(runner), score, prize: fx.money((pays[0] || {}).prize || 0), host: t.funder ? t.funder.name : t.host.name };
+  // the final placings for every kind of event (hosted, an organizer's, a club's): the titles plugin gives the
+  // champion, the finalist and, at a big event, the semi-finalists a title of the event
+  if (champ != null) {
+    const places = ev.placings.slice(0, 4).map((p) => (p ? p.teamId : null));
+    fx.remember({ type: "tournament:placings", text: `${t.name}: won by ${info.name(champ)}${runner != null ? `, ${info.name(runner)} second` : ""}`, teams: places.filter((x) => x != null), data: { id: t.id, name: t.name, preset: t.cfg.preset || "custom", prestige: (PRESETS[t.cfg.preset] || PRESETS.custom).prestige, size: n, lan: !!t.cfg.lan, places } });
+  }
   if (organized(t)) {
     if (mineP) fx.mail(fx.say(TEXT.aiDoneTitle, vars), fx.say(TEXT.organizer.doneBody, Object.assign({}, vars, { place: fx.ordinal(mineP.place), prize: mineP.prize ? ` (${fx.money(mineP.prize)})` : "" })));
     if (champ != null) fx.news({ headline: fx.say(TEXT.newsDoneHead, vars), body: fx.say(TEXT.newsDoneBody, vars), teamId: champ < 90000 ? champ : own });

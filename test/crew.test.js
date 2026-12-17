@@ -24,7 +24,7 @@ test("crew: the list is read and checked; the manifest is valid; texts without t
   assert.ok(c.people.length >= 10);
   assert.ok(c.people.some((x) => x.name === "ikwy" && x.role === "founder"));
   assert.ok(c.people.some((x) => x.name === "quindub" && x.role === "vanguard"));
-  assert.ok(["vouvent", "Mr Figg", "Paskii", "patsoniccc", "axalt", "riesxzz", "riptide", "Mercury", "super_shad", "qieson", "jdace", "CN", "mafe", "mintrivis"].every((n) => c.people.some((x) => x.name === n && x.role === "vanguard")), "the testers");
+  assert.ok(["vouvent", "Mr Figg", "Paskii", "patsoniccc", "axalt", "riesxzz", "riptide", "Mercury", "super_shad", "qieson", "jdace", "CN", "mafe", "mintrivis", "Wingzxyy"].every((n) => c.people.some((x) => x.name === n && x.role === "vanguard")), "the testers");
   for (const k of C.ROLE_KEYS) {
     assert.ok(c.roles[k].tag && c.roles[k].de && c.roles[k].en && /^#[0-9a-f]{6}$/i.test(c.roles[k].color), k);
     assert.ok(C.ICONS[k].startsWith("<svg"), k);

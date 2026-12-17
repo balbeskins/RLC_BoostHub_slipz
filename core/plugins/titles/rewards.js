@@ -181,6 +181,148 @@ function eventTitle(source, id, name) {
   return { code: `ev:${source}:${id}`, text, look: "gold", rank: 45, src: { de: `Sieg: ${n}`, en: `Won: ${n}` } };
 }
 
+/**
+ * Placings of an event the game gives no title for (a hosted or an organizer's tournament): the champion's title
+ * as before ("<NAME> Champion", code ev:<source>:<id>), and for bigger events a title for the runner-up and the
+ * semi-finalists too. prestige: the event's weight (tournaments' presets: an Open 0.85, a Major 1.3, Worlds 1.3);
+ * the colour follows it: the bigger the event, the brighter the title.
+ * places: [championTeam, runnerUp, third, fourth] -> [{ place, title }]
+ */
+function eventPlacingTitles(source, id, name, prestige, places) {
+  const n = String(name || "")
+    .replace(/[\u0000-\u001f\u007f\t|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!n) return [];
+  const p = Number(prestige) || 1;
+  const big = p >= 1.25;
+  const mid = p >= 1;
+  const out = [];
+  const list = Array.isArray(places) ? places : [];
+  const champ = eventTitle(source, id, name);
+  if (list[0] != null && champ) out.push({ place: 1, team: list[0], title: { ...champ, look: big ? "gold" : mid ? "gold" : "ice" } });
+  if (list[1] != null && mid) out.push({ place: 2, team: list[1], title: { code: `ev:${source}:${id}:2`, text: `${n} Finalist`.slice(0, 40), look: big ? "ice" : "purple", rank: big ? 35 : 25, src: { de: `Finale: ${n}`, en: `Final: ${n}` } } });
+  if (big) {
+    for (const k of [2, 3]) {
+      if (list[k] == null) continue;
+      out.push({ place: k + 1, team: list[k], title: { code: `ev:${source}:${id}:${k + 1}`, text: `${n} Semifinalist`.slice(0, 40), look: "purple", rank: 20, src: { de: `Halbfinale: ${n}`, en: `Semi-final: ${n}` } } });
+    }
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ the titles of the other players in ranked
+//
+// In a ranked lobby every player wears something, and the higher the lobby the more colour: a Grand Champion
+// lobby is full of red season titles, glowing tournament wins and coloured trackers. The players of a ranked match
+// that have no title of their own (the random players, and pros without one) get one here: real Rocket League
+// titles of the catalog (their season titles, tournament wins, esports, community) and our coloured trackers, picked
+// by their rank and always the same for the same name.
+
+const TOUR_RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion", "GrandChampion", "SuperSonicLegend"];
+/** a ranked tier index (ranked rating.js TIERS: 0 Bronze I … 21 Supersonic Legend) as its rank group 0-7 */
+const groupOfTier = (tier) => (Number(tier) >= 21 ? 7 : Math.max(0, Math.min(6, Math.floor((Number(tier) || 0) / 3))));
+
+/** the catalog's titles the lobby draws from (once per catalog) */
+function lobbyPools(cat) {
+  const titles = (cat && cat.titles) || [];
+  const ids = (re) => titles.filter((t) => re.test(t[0])).map((t) => t[0]);
+  const tour = {};
+  for (const t of titles) {
+    const m = /^AutoTour_\d+_([A-Za-z]+)_[12]$/.exec(t[0]);
+    if (m && TOUR_RANKS.includes(m[1])) (tour[m[1]] = tour[m[1]] || []).push(t[0]);
+  }
+  return {
+    gc: ids(/^(Season\d+GrandChampion|S\d+_Grand_Champion)$/),
+    ssl: ids(/^S\d+_Super[Ss]onic_Legend$/),
+    tour,
+    esports: titles.filter((t) => t[3] === "esports" && /Contender|Elite|Finalist/.test(t[0])).map((t) => t[0]),
+    plain: ids(/^XP_/),
+    community: titles.filter((t) => t[3] === "community" && !/_Creator$/.test(t[0])).map((t) => t[0]),
+  };
+}
+
+/** a number from a text (FNV-1a), and a small random generator on it: the same name, the same title */
+function seedOf(text) {
+  let h = 2166136261;
+  for (const ch of String(text || "")) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+function rng(seed) {
+  let a = seed >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const pickOne = (r, list) => (list && list.length ? list[Math.floor(r() * list.length)] : null);
+function weighted(r, table) {
+  const live = table.filter(([, w]) => w > 0);
+  const sum = live.reduce((a, [, w]) => a + w, 0);
+  let x = r() * sum;
+  for (const [k, w] of live) {
+    x -= w;
+    if (x < 0) return k;
+  }
+  return live.length ? live[live.length - 1][0] : null;
+}
+
+/** how likely a player of a rank group shows a title at all, and what kind (weights per group 0 Bronze … 7 SSL) */
+const LOBBY = [
+  { show: 0.35, w: { plain: 55, tracker: 25, tour: 20 } },
+  { show: 0.4, w: { plain: 50, tracker: 28, tour: 22 } },
+  { show: 0.45, w: { plain: 40, tracker: 30, tour: 25, community: 5 } },
+  { show: 0.55, w: { plain: 25, tracker: 30, tour: 35, community: 10 } },
+  { show: 0.65, w: { plain: 15, tracker: 30, tour: 40, community: 10, season: 5 } },
+  { show: 0.78, w: { plain: 8, tracker: 25, tour: 32, community: 7, season: 23, esports: 5 } },
+  { show: 0.9, w: { plain: 3, tracker: 20, tour: 30, community: 5, season: 35, esports: 7 } },
+  { show: 0.96, w: { tracker: 15, tour: 25, community: 4, season: 44, esports: 12 } },
+];
+
+/**
+ * The title a player of a ranked lobby wears: { id, text } (text "" = the title's own words) or null (none).
+ * seed: the player's name; tier: his ranked tier index; pools: lobbyPools(catalog); lang for the trackers' words.
+ */
+function lobbyTitle(seed, tier, pools, lang) {
+  if (!pools) return null;
+  const g = groupOfTier(tier);
+  const r = rng(seedOf(`lobby:${seed}`));
+  const row = LOBBY[g];
+  if (r() >= row.show) return null;
+  const kind = weighted(r, Object.entries(row.w));
+  const de = lang === "de";
+  if (kind === "season") {
+    // a season title of a rank he reached: SSL players mostly carry SSL or GC titles, GCs red ones, Champions ours
+    if (g >= 7 && r() < 0.55 && pools.ssl.length) return { id: pickOne(r, pools.ssl), text: "" };
+    if (g >= 6 && pools.gc.length) return { id: pickOne(r, pools.gc), text: "" };
+    return { id: LOOK.purple, text: `S${1 + Math.floor(r() * 16)} CHAMPION` };
+  }
+  if (kind === "tour") {
+    // a tournament won at his rank or a bit below (the _2 versions glow brighter at the top)
+    const at = Math.max(0, g - (r() < 0.65 ? 0 : 1));
+    const list = pools.tour[TOUR_RANKS[at]] || [];
+    const top = list.filter((id) => /_2$/.test(id));
+    const id = pickOne(r, g >= 5 && top.length && r() < 0.6 ? top : list);
+    return id ? { id, text: "" } : null;
+  }
+  if (kind === "esports") return pools.esports.length ? { id: pickOne(r, pools.esports), text: "" } : null;
+  if (kind === "community") return pools.community.length ? { id: pickOne(r, pools.community), text: "" } : null;
+  if (kind === "plain") return pools.plain.length ? { id: pickOne(r, pools.plain), text: "" } : null;
+  // a tracker in a colour that fits the rank, with a number that fits too
+  const t = pickOne(r, TRACKERS.filter((x) => x.id !== "ranked")) || TRACKERS[0];
+  const looks = g >= 7 ? ["gold", "pink", "ssl", "red"] : g >= 6 ? ["red", "gold", "ice", "purple"] : g >= 4 ? ["ice", "purple", "gold", "lime"] : ["lime", "ice", "tracker"];
+  const look = pickOne(r, looks);
+  const top = t.steps[Math.min(t.steps.length - 1, Math.max(0, g - 3))] * (1.2 + g * 0.35);
+  const v = Math.round(t.steps[0] * 0.5 + r() * top);
+  return { id: LOOK[look] || LOOK.tracker, text: `${de ? t.de : t.en}: ${num(v, de ? "de" : "en")}` };
+}
+
 /** keep a stored title list tidy: one per code (the newest), at most 200 */
 function addTo(list, t, at) {
   const out = Array.isArray(list) ? list.filter((x) => x && x.code !== t.code) : [];
@@ -188,4 +330,4 @@ function addTo(list, t, at) {
   return out.slice(-200);
 }
 
-module.exports = { LOOK, BRIGHT, LEVELS, TOP, TRACKERS, MILESTONE_LOOKS, seasonTitles, seasonRewards, seasonPreview, trackerTitles, trackerSample, eventTitle, addTo, MODE };
+module.exports = { LOOK, BRIGHT, LEVELS, TOP, TRACKERS, MILESTONE_LOOKS, seasonTitles, seasonRewards, seasonPreview, trackerTitles, trackerSample, eventTitle, eventPlacingTitles, lobbyPools, lobbyTitle, groupOfTier, seedOf, addTo, MODE };
