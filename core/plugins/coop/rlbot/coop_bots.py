@@ -71,9 +71,57 @@ def main():
     )
     names = ", ".join(f"{c.get('name')} ({'blue' if int(c.get('team', 1)) == 0 else 'orange'})" for c in spec.get("cars", []))
     print(f"[co-op] bringing {len(players) - 1} bot(s): {names}", flush=True)
-    sm.start_managed_match(Path(spec["serverPath"]), config)
+    start_in_running_lobby(sm, Path(spec["serverPath"]), config)
     print("[co-op] the bots are in", flush=True)
     return 0
+
+
+def start_in_running_lobby(sm, server_path, config, wait_s=30.0):
+    """The bots into the lobby that runs now, never a new match over it.
+
+    RLBot's ContinueAndSpawn loads a new map when it sees no running match: champ's lobby (4 s old, the match not
+    under way yet) was replaced and the friend in it was thrown out ("Connection to the game lost", Error 42). So
+    first wait until RLBot sees the lobby as a running match (its phase not Inactive or Ended); if it never does,
+    stop with that reason instead of starting one.
+    """
+    import time
+
+    import rlbot.flat as flat
+    from rlbot.interface import MsgHandlingResult
+    from rlbot.managers import MatchManager
+
+    port = sm.start_server_ourselves(server_path)
+    mm = MatchManager(server_path)
+    mm.rlbot_server_port = port
+    idle = {flat.MatchPhase.Inactive, flat.MatchPhase.Ended}
+    try:
+        mm.connect(wants_match_communications=False, wants_ball_predictions=False, close_between_matches=False)
+        relay = mm.rlbot_interface
+        end = time.monotonic() + wait_s
+        seen = None
+        while mm.packet is None or mm.packet.match_info.match_phase in idle:
+            if mm.packet is not None and seen is None:
+                seen = str(mm.packet.match_info.match_phase).removeprefix("MatchPhase.")
+                print(f"[co-op] the lobby is not under way yet ({seen}): waiting for it", flush=True)
+            if time.monotonic() > end:
+                phase = "none" if mm.packet is None else str(mm.packet.match_info.match_phase).removeprefix("MatchPhase.")
+                raise RuntimeError(f"the lobby is no running match for RLBot after {wait_s:.0f}s (phase {phase}); not starting one over it")
+            if relay.handle_incoming_messages(blocking=False) == MsgHandlingResult.TERMINATED:
+                raise ConnectionError("RLBot disconnected before it saw the lobby")
+            time.sleep(0.02)
+        if seen is not None:
+            print("[co-op] the lobby runs now", flush=True)
+        mm.start_match(config, wait_for_start=False, ensure_server_started=False)
+        sm.wait_for_match(mm)
+        print("[career] match started", flush=True)
+    finally:
+        try:
+            mm.disconnect()
+        except OSError:
+            pass
+        finally:
+            if mm.rlbot_interface.socket is not None:
+                mm.rlbot_interface.socket.close()
 
 
 if __name__ == "__main__":

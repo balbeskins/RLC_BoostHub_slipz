@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: the bots never replace the lobby** *(not released; from ikwy and champ's next try: in the match for a moment, then "Connection to the game lost (Error 42)")*
+- RLBot did not yet see the 4-second-old lobby as a running match, so instead of adding its bots it loaded a new map of its own: the lobby was gone and the friend thrown out. The bots now wait until RLBot sees the lobby as a running match (up to 30 s) and never start one over it; if it never does, the start gives up with that reason instead of kicking everyone (co-op 0.4.4).
+
 **Co-op: the frozen match, the shaky link, a party that lost its friend; a backup lobby; the daily limits in the editor** *(released in v0.2.0-beta.60; tests pass; from ikwy and champ's evening: logs of both sides, then checked with two Rocket Leagues on one PC)*
 - **The frozen match:** two pauses kept it still. Our lobby pause (beta.58) could stay on, so it is gone again (the match begins with everyone anyway: 0:0, full clock, a fresh kickoff). And RLBot pauses the game while its bots load and in the co-op lobby never let go: the bots stood at kickoff. The start now ends any pause, and a paused game no longer counts as running (it stood at 4:59 and did). **Checked live like a normal match:** the co-op lobby, three bots brought the hub's way, the hub's start: the bots play, the clock runs, the bots' chat shows; the same through the backup lobby below.
 - **The shaky link:** every state of the other side punched all its addresses again, so a friend with IPv4 and IPv6 heard the host on both and swapped paths every few seconds (dozens of "now via" a minute, game packets lost). Now punching stops once linked, the friend moves to the other path only after 4 s of silence on its own, and game data comes in on any path the peer has proven.
