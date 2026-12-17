@@ -1111,6 +1111,46 @@ test("hosts: a no starts the cooldown; a counter-offer accepted announces the ch
   assert.equal(data.asks[data.asks.length - 1].status, "withdrawn");
 });
 
+test("organizers: an organizer's event costs the user nothing, his team plays, three a season", () => {
+  const state = career({ mode: "player", wallet: 0 });
+  const data = T.newData();
+  const h = harness(state);
+  const cfg = { preset: "custom", size: 8, prize: 10000, production: "basic", includeOwn: false, startDate: addDays(state.currentDate, 20) };
+  const r = T.announceOrganized(state, data, cfg, planCtx(state), h.env, "Northern Series");
+  assert.equal(r.ok, true, r.error);
+  const t = r.tournament;
+  assert.equal(t.funder.kind, "organizer");
+  assert.equal(t.funder.name, "Northern Series");
+  assert.equal(t.cfg.includeOwn, true, "the user's team is always in it");
+  assert.ok(t.invites.some((row) => row.why === "own" && row.status === "accepted"));
+  assert.deepEqual(t.sponsors, [], "the organizer finds its own sponsors");
+  assert.equal(state.wallet.balance, 0);
+  assert.ok(h.log.mails.some((m) => m.body.includes("Northern Series") && m.body.includes("pays for everything")));
+  assert.equal(T.detail(state, data, t.id, h.env).budget, null, "no money sheet for the user");
+  assert.equal(T.view(state, data, h.env).list.find((c) => c.id === t.id).organized, true);
+  runDays(state, data, h.env, 40);
+  assert.equal(t.status, "done");
+  assert.equal(state.wallet.balance, 0);
+  assert.equal(h.log.paid.length, 0, "no cost, no income, no fee for the user");
+  assert.equal(h.log.fame.length, 0, "no fame as a host");
+  assert.ok(h.log.prizes.length > 0, "the prize money is paid");
+  assert.ok(h.log.memory.some((m) => m.type === "tournament:played"));
+  assert.ok(!h.log.memory.some((m) => m.type === "tournament:hosted"));
+  assert.equal(T.hostTrack(data, state.currentDate).last, null, "it says nothing about the user as a host");
+  // three a season: two more, then no
+  const later = (d) => Object.assign({}, cfg, { startDate: addDays(state.currentDate, d) });
+  assert.equal(T.announceOrganized(state, data, later(10), planCtx(state), h.env, "").ok, true);
+  assert.equal(T.announceOrganized(state, data, later(30), planCtx(state), h.env, "").ok, true);
+  assert.equal(T.organizedIn(data, state.season), 3);
+  assert.equal(T.announceOrganized(state, data, later(50), planCtx(state), h.env, "").error, "organizedMany");
+  // taking one off the calendar costs nothing and frees its place
+  const open = data.list.find((x) => x.status === "announced");
+  assert.equal(T.cancel(state, data, open.id, "user", h.env).ok, true);
+  assert.equal(state.wallet.balance, 0);
+  assert.equal(T.organizedIn(data, state.season), 2);
+  assert.ok(h.log.mails[h.log.mails.length - 1].body.includes("costs you nothing"));
+});
+
 test("tournaments: the plugin manifest is valid", () => {
   const file = path.join(__dirname, "..", "core", "plugins", "tournaments", "plugin.json");
   const m = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -1155,6 +1195,14 @@ function bootGame(state) {
     function progressEvents(state) { return null; }
     function fmtMoney(v) { return "$" + v; }
     function realMoney() { return true; }
+    var ev = {
+      prizeFor: function (kind, place, o) {
+        var T = { major: [[1, 102000], [2, 51000], [4, 36000], [6, 22500], [8, 15000], [12, 9000], [16, 4500]], worlds: [[1, 300000], [2, 150000], [4, 100000], [6, 70000], [8, 40000], [12, 25000], [16, 15000]], big: [[1, 21000], [2, 12000], [4, 8100], [6, 4800], [8, 3600], [12, 2400], [16, 1800]] };
+        var rows = kind === "open" ? T.big : T[kind];
+        for (var i = 0; i < rows.length; i++) if (place <= rows[i][0]) return rows[i][1];
+        return 0;
+      },
+    };
     function pushInbox(s, m) { s.inbox.push(m); }
     function pushNews(s, r, n) { (s.news = s.news || []).push(n); }
     function ledgerMine(s, team, kind, amount, note) { (s.ledgerLog = s.ledgerLog || []).push({ kind, amount, note }); }
@@ -1194,6 +1242,14 @@ test("tournaments: in the game: setup, preview, announce, days, 1v1 hooks, snaps
   assert.equal(setup.presetKeys.length, T.PRESET_KEYS.length);
   assert.ok(setup.clubs.length > 50 && setup.regions.length === 5);
   assert.equal(setup.presets.worldcup.off, false);
+  // the RLCS-like templates take the career's own RLCS pots (the game's prize table)
+  assert.equal(setup.presets.major.cfg.prize, 354000);
+  assert.equal(setup.presets.major.rlcs, "major");
+  assert.equal(setup.presets.worlds.cfg.prize, 1030000);
+  assert.equal(setup.presets.open.cfg.prize, 82800);
+  assert.equal(setup.presets.invitational.cfg.prize, T.PRESETS.invitational.cfg.prize);
+  assert.equal(setup.presets.invitational.rlcs, null);
+  assert.deepEqual(setup.organized, { used: 0, max: 3 });
 
   const cfg = Object.assign({}, setup.presets.invitational.cfg, { size: 8, includeOwn: true, startDate: addDays(state.currentDate, 12) });
   const pv = await kernel.invoke("tournaments", "preview", { cfg });
@@ -1264,6 +1320,13 @@ test("tournaments: in the game: setup, preview, announce, days, 1v1 hooks, snaps
   const twice = await kernel.invoke("tournaments", "askHost", { cfg: pcfg, host: "club" });
   assert.equal(twice.ok, false);
   assert.match(twice.text, /already open/);
+  // an organizer's event: added with 10 in the wallet, nothing paid
+  const byOrg = await kernel.invoke("tournaments", "announce", { cfg: pcfg, organizer: "Northern Series" });
+  assert.equal(byOrg.ok, true, byOrg.text);
+  assert.equal(main.state.wallet.balance, 10);
+  assert.match(main.state.inbox[main.state.inbox.length - 1].body, /Northern Series runs/);
+  const orgSetup = await kernel.invoke("tournaments", "setup");
+  assert.deepEqual(orgSetup.organized, { used: 1, max: 3 });
   kernel.stop();
 });
 
@@ -1435,9 +1498,17 @@ test("tournaments ui: the list, the whole wizard to the announcement, a tourname
     // who hosts it: paying yourself is picked; picking a host shows who pays what and turns the button into a request
     assert.match(el.textContent, /Who hosts it/);
     const hostCards = el.find("tour/hst/");
-    assert.ok(hostCards.length >= 3, "yourself and at least two hosts");
+    assert.ok(hostCards.length >= 4, "yourself, an organizer and at least two hosts");
     assert.match(el.textContent, /Chance: /);
-    hostCards[1].fire("click");
+    // an organizer: nothing to pay, the button adds it to the calendar
+    el.find("tour/hst/organizer")[0].fire("click");
+    el = await page();
+    assert.match(el.textContent, /This season0 \/ 3/);
+    assert.match(el.textContent, /you only get the prize money/);
+    assert.ok(!/Who pays what/.test(el.textContent));
+    assert.equal(el.find("tour/wiz/go")[0].textContent, "Add");
+    assert.equal(el.find("tour/organizer").length, 1);
+    hostCards[2].fire("click");
     el = await page();
     assert.match(el.textContent, /Who pays what/);
     assert.match(el.textContent, /You pay/);

@@ -163,6 +163,30 @@ module.exports = function activate(ctx) {
     return state && state.economy === "real" ? 1 : 100;
   }
 
+  /** the templates that play like one of the game's RLCS events: their prize pool is that event's in this career */
+  const RLCS_OF = { worlds: "worlds", major: "major", open: "open" };
+  /**
+   * The prize pool of the career's own RLCS event of this kind (the game's prize table, places 1 to 16; an Open by
+   * the region's size), or 0 when the game has no such table.
+   */
+  function rlcsPot(state, kind) {
+    const ev = G("ev") && typeof G("ev") === "object" ? G("ev") : null;
+    const prizeFor = (ev && ev.prizeFor) || ctx.game.get("events", "prizeFor");
+    if (typeof prizeFor !== "function") return 0;
+    const real = moneyScale(state) === 1;
+    const region = hostOf(state).region;
+    let sum = 0;
+    for (let place = 1; place <= 16; place++) sum += Number(safe("prizeFor", () => prizeFor(kind, place, { real, region }), 0)) || 0;
+    return Math.round(sum);
+  }
+  /** a template's config in this career: RLCS-like templates take the game's RLCS pot */
+  function presetFor(state, key, scale) {
+    const cfg = T.presetConfig(key, scale);
+    const pot = RLCS_OF[key] ? rlcsPot(state, RLCS_OF[key]) : 0;
+    if (pot > 0) cfg.prize = pot;
+    return cfg;
+  }
+
   const smallHooks = ["league:teamSizeOf", "league:lineupFor", "league:sideLineup", "league:teamStrength"].every((id) => ctx.hooks.has(id));
   if (!smallHooks) ctx.log.warn("1v1/2v2: a game function for team sizes is missing, such tournaments are simulated");
 
@@ -691,7 +715,7 @@ module.exports = function activate(ctx) {
     const cal = T.seasonCalendar(state, pluginEvents(state));
     const ownTeam = userTeam(state);
     const presets = {};
-    for (const k of T.PRESET_KEYS) presets[k] = { name: T.PRESETS[k].name, about: T.PRESETS[k].about, prestige: T.PRESETS[k].prestige, cfg: T.presetConfig(k, scale), off: k === "worldcup" && !(nations && nations.length >= 8) };
+    for (const k of T.PRESET_KEYS) presets[k] = { name: T.PRESETS[k].name, about: T.PRESETS[k].about, prestige: T.PRESETS[k].prestige, rlcs: RLCS_OF[k] && rlcsPot(state, RLCS_OF[k]) > 0 ? RLCS_OF[k] : null, cfg: presetFor(state, k, scale), off: k === "worldcup" && !(nations && nations.length >= 8) };
     return {
       today: state.currentDate,
       season: state.season,
@@ -716,6 +740,7 @@ module.exports = function activate(ctx) {
       roster: ownTeam ? (ownTeam.playerIds || []).map((id) => playerOf(state, id)).filter((p) => p && !p.retired).map((p) => ({ id: p.id, name: p.name, rating: Math.round(Number(p.rating) || 0), user: p.id === state.userPlayerId })) : [],
       templates: templates().list,
       names: { de: T.defaultName({ preset: "custom" }, h.name, state.season) },
+      organized: { used: T.organizedIn(data, state.season), max: T.ORGANIZED_PER_SEASON },
     };
   });
 
@@ -752,6 +777,7 @@ module.exports = function activate(ctx) {
       hostLead: pv.lead != null && pv.lead < T.HOST_K.lead ? checkText("hostLead", { lead: T.HOST_K.lead }) : null,
       asksOpen: (data.asks || []).filter((a) => a.status === "pending" || a.status === "counter").length,
       asksMax: T.HOST_K.maxOpen,
+      organized: { used: T.organizedIn(data, state.season), max: T.ORGANIZED_PER_SEASON },
     };
   });
 
@@ -782,9 +808,10 @@ module.exports = function activate(ctx) {
     if (!state) return ERR("off");
     const data = store.get(state);
     const pctx = planCtx(state, data, p && p.cfg);
-    const r = T.announce(state, data, (p && p.cfg) || {}, pctx, env(state, data));
+    // an organizer's event: it pays everything, the user's team plays it
+    const r = p && p.organizer != null ? T.announceOrganized(state, data, p.cfg || {}, pctx, env(state, data), p.organizer) : T.announce(state, data, (p && p.cfg) || {}, pctx, env(state, data));
     if (!r.ok) return ERR(r.error, { text: checkText(r.error, Object.assign({}, r.vars || {}, { min: money((r.vars && r.vars.min) || 0) })) });
-    ctx.log.info(`${r.tournament.name} announced (${r.tournament.cfg.size} teams, ${r.tournament.cfg.prize})`);
+    ctx.log.info(`${r.tournament.name} announced${r.tournament.funder && r.tournament.funder.kind === "organizer" ? ` (run by ${r.tournament.funder.name})` : ""} (${r.tournament.cfg.size} teams, ${r.tournament.cfg.prize})`);
     return { ok: true, id: r.id };
   });
 

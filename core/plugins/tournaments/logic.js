@@ -1103,8 +1103,8 @@ const chanceBand = (p) => HOST_BANDS.filter((b) => p >= b).length;
 function hostTrack(data, today) {
   const out = { last: null, byHost: {} };
   const rows = []
-    .concat((data.list || []).filter((t) => !t.ai && (t.status === "done" || t.status === "cancelled")).map((t) => ({ date: t.finished || (t.cancelled && t.cancelled.date) || t.endDate, flop: t.status === "cancelled" || !!(t.result && t.result.flop), funder: t.funder ? t.funder.id : null })))
-    .concat((data.archive || []).filter((a) => !a.ai).map((a) => ({ date: a.endDate, flop: a.status === "cancelled" || !!(a.result && a.result.flop), funder: a.funder ? a.funder.id : null })))
+    .concat((data.list || []).filter((t) => !t.ai && !organized(t) && (t.status === "done" || t.status === "cancelled")).map((t) => ({ date: t.finished || (t.cancelled && t.cancelled.date) || t.endDate, flop: t.status === "cancelled" || !!(t.result && t.result.flop), funder: t.funder ? t.funder.id : null })))
+    .concat((data.archive || []).filter((a) => !a.ai && !(a.funder && a.funder.kind === "organizer")).map((a) => ({ date: a.endDate, flop: a.status === "cancelled" || !!(a.result && a.result.flop), funder: a.funder ? a.funder.id : null })))
     .filter((r) => r.date && (!today || daysBetween(r.date, today) <= 365))
     .sort((a, b) => cmpDate(a.date, b.date));
   for (const r of rows) {
@@ -1333,6 +1333,7 @@ const TEXT = {
     money: L("Für die Anzahlung von {money} reicht dein Geld nicht.", "You cannot pay the deposit of {money}."),
     field: L("Es gibt nicht genug Teams für dieses Feld.", "There are not enough teams for this field."),
     nations: L("Diese Karriere hat (noch) keine Nationalteams mit genug Spielern.", "This career has no national teams with enough players (yet)."),
+    organizedMany: L("Diese Saison sind schon {n} Turniere von Veranstaltern eingetragen.", "{n} organizer events are already on this season's calendar."),
     many: L("Es laufen schon zwei deiner Turniere: erst eines beenden.", "Two of your tournaments are already planned: finish one first."),
     noStart: L("Wähle zuerst einen Starttag.", "Pick a start day first."),
     hostLead: L("Für eine Anfrage muss der Start mindestens {lead} Tage in der Zukunft liegen: die Antwort braucht ein paar Tage.", "For a request the start must be at least {lead} days ahead: the answer takes a few days."),
@@ -1396,6 +1397,14 @@ const TEXT = {
     ),
     reminderBody: L("Am {date} geht es los. {host} bezahlt den Rest ({rest}). Zusagen bisher: {have} von {want} Teams.", "It starts on {date}. {host} pays the rest ({rest}). Accepted so far: {have} of {want} teams."),
     feePaid: L("Deine Gage von {host}: {fee}.", "Your fee from {host}: {fee}."),
+  },
+  organizer: {
+    announceBody: L(
+      "{host} richtet {name} aus und bezahlt alles: {teams} Teams, {prize} Preisgeld, {from} bis {to}. Dein Team ist dabei; für dich gibt es nur das Preisgeld.",
+      "{host} runs {name} and pays for everything: {teams} teams, a {prize} prize pool, {from} to {to}. Your team is in; for you there is only the prize money."
+    ),
+    cancelBody: L("{name} fällt aus. Es kostet dich nichts.", "{name} is off. It costs you nothing."),
+    doneBody: L("{champ} gewinnt {name} ({host}). Dein Team wird {place}{prize}.", "{champ} win {name} ({host}). Your team finishes {place}{prize}."),
   },
   announceTitle: L("{name}: angekündigt", "{name}: announced"),
   announceBody: L(
@@ -1479,6 +1488,12 @@ function payerOf(t, fx) {
     },
   };
 }
+
+/** an event an organizer pays and runs: the user only put it on his calendar and plays it */
+const organized = (t) => !!(t && t.funder && t.funder.kind === "organizer");
+/** organizer events a season can have (real RL: a few third-party events next to the RLCS) */
+const ORGANIZED_PER_SEASON = 3;
+const organizedIn = (data, season) => (data.list || []).filter((t) => organized(t) && t.season === season && t.status !== "cancelled").length + (data.archive || []).filter((a) => a.funder && a.funder.kind === "organizer" && a.season === season && a.status !== "cancelled").length;
 
 const OPEN = new Set(["announced", "running"]);
 const byId = (data, id) => (data.list || []).find((t) => t && t.id === id) || null;
@@ -1595,17 +1610,35 @@ function announce(state, data, cfgIn, ctx, env) {
     to: fx.date(t.endDate),
     deposit: fx.money(eco.deposit),
     rest: fx.money(eco.rest),
-    host: ctx.hostName,
+    host: funder && funder.kind === "organizer" ? funder.name : ctx.hostName,
     date: fx.date(t.startDate),
     where: cfg.lan ? fx.say(TEXT.lanAt[cfg.venue]) : fx.say(TEXT.online),
   };
   // a host's yes says it in its own mail
-  if (funder && !funder.ask) fx.mail(fx.say(TEXT.announceTitle, vars), fx.say(TEXT.host.announceBody, Object.assign({}, vars, { host: funder.name })));
+  if (funder && funder.kind === "organizer") fx.mail(fx.say(TEXT.announceTitle, vars), fx.say(TEXT.organizer.announceBody, vars));
+  else if (funder && !funder.ask) fx.mail(fx.say(TEXT.announceTitle, vars), fx.say(TEXT.host.announceBody, Object.assign({}, vars, { host: funder.name })));
   else if (!funder) fx.mail(fx.say(TEXT.announceTitle, vars), fx.say(TEXT.announceBody, vars));
   fx.news({ headline: fx.say(TEXT.newsAnnounceHead, vars), body: fx.say(TEXT.newsAnnounceBody, vars), teamId: ctx.ownId });
   fx.post({ media: true, text: TEXT.postAnnounce, vars });
-  fx.remember({ type: "tournament:announced", text: funder ? `${funder.name} hosts ${ctx.hostName}'s ${name}` : `${ctx.hostName} announces ${name}`, teams: ctx.ownId != null ? [ctx.ownId] : [], data: { id, size: cfg.size, prize: cfg.prize, preset: cfg.preset, start: t.startDate, funder: funder ? funder.id : null } });
+  fx.remember({ type: "tournament:announced", text: funder && funder.kind === "organizer" ? `${ctx.hostName} plays ${name} (run by ${funder.name})` : funder ? `${funder.name} hosts ${ctx.hostName}'s ${name}` : `${ctx.hostName} announces ${name}`, teams: ctx.ownId != null ? [ctx.ownId] : [], data: { id, size: cfg.size, prize: cfg.prize, preset: cfg.preset, start: t.startDate, funder: funder ? funder.id : null } });
   return { ok: true, id, tournament: t };
+}
+
+/**
+ * An organizer's event on the user's calendar: the organizer pays the prize pool and every cost and keeps the
+ * income, the user's team plays it, the user gets the prize money and nothing else (no costs, no income, no
+ * fame as a host). At most ORGANIZED_PER_SEASON a season. organizer: its name (empty: the event's name).
+ */
+function announceOrganized(state, data, cfgIn, ctx, env, organizer) {
+  const n = organizedIn(data, state.season);
+  if (n >= ORGANIZED_PER_SEASON) return { ok: false, error: "organizedMany", vars: { n } };
+  const cfg = Object.assign({}, cfgIn || {}, { includeOwn: true });
+  const name = String(organizer || "").trim().slice(0, 40) || String(cfg.name || "").trim() || defaultName(normalize(cfg).cfg, ctx.hostName, state.season);
+  const funder = { id: "organizer", kind: "organizer", name, relKey: null, userKey: null, teamId: null, reach: 0, fee: 0, titled: false };
+  const r = announce(state, data, cfg, Object.assign({}, ctx, { funder }), env);
+  // the organizer finds its own sponsors
+  if (r.ok) r.tournament.sponsors = [];
+  return r;
 }
 
 function inviteRow(teamId, why, today, rand, start) {
@@ -1631,7 +1664,8 @@ function cancel(state, data, id, reason, env) {
   t.status = "cancelled";
   t.cancelled = { date: state.currentDate, reason, refund };
   const vars = { name: t.name, refund: fx.money(refund), have: accepted(t).length, need: fx.money(t.cancelNeed || 0) };
-  if (!t.ai) {
+  if (organized(t)) fx.mail(fx.say(TEXT.cancelTitle, vars), fx.say(TEXT.organizer.cancelBody, vars));
+  else if (!t.ai) {
     fx.mail(fx.say(TEXT.cancelTitle, vars), fx.say(TEXT.cancelBody[reason] || TEXT.cancelBody.user, vars));
     for (const row of t.invites) if (row.status === "accepted" && row.why !== "own") fx.relate(`club:${row.teamId}`, hostKey(t), -1.5, `tournaments: ${t.name} cancelled`);
     fx.fans(hostKey(t), -2, `tournaments: ${t.name} cancelled`);
@@ -1867,6 +1901,14 @@ function finish(state, data, t, env) {
   const mineP = pays.find((p) => p.teamId === own) || null;
   t.result = { champion: champ, runnerUp: runner, score, placings: pays, own: mineP };
   const vars = { name: t.name, champ: info.name(champ), runner: info.name(runner), score, prize: fx.money((pays[0] || {}).prize || 0), host: t.funder ? t.funder.name : t.host.name };
+  if (organized(t)) {
+    if (mineP) fx.mail(fx.say(TEXT.aiDoneTitle, vars), fx.say(TEXT.organizer.doneBody, Object.assign({}, vars, { place: fx.ordinal(mineP.place), prize: mineP.prize ? ` (${fx.money(mineP.prize)})` : "" })));
+    if (champ != null) fx.news({ headline: fx.say(TEXT.newsDoneHead, vars), body: fx.say(TEXT.newsDoneBody, vars), teamId: champ < 90000 ? champ : own });
+    fx.remember({ type: "tournament:played", text: `${t.host.name} played ${t.name} (${t.funder.name}): ${mineP ? "place " + mineP.place : "out"}`, teams: [own, champ].filter((x) => x != null), data: { id: t.id, name: t.name, prize: t.cfg.prize, own: mineP ? mineP.place : null, champion: champ, organizer: t.funder.name } });
+    t.budget.ownPrize = mineP ? mineP.prize : 0;
+    archive(data, t);
+    return;
+  }
   if (t.ai) {
     if (mineP) fx.mail(fx.say(TEXT.aiDoneTitle, vars), fx.say(TEXT.aiDoneBody, Object.assign({}, vars, { place: fx.ordinal(mineP.place), prize: mineP.prize ? ` (${fx.money(mineP.prize)})` : "" })));
     if (mineP && t.host.teamId != null) fx.relate(`club:${t.host.teamId}`, `club:${state.userTeamId}`, 1, `tournaments: played ${t.name}`);
@@ -2418,6 +2460,7 @@ function cardOf(state, t, info) {
     net: t.budget && t.budget.net != null ? t.budget.net : null,
     flop: t.result ? !!t.result.flop : false,
     funder: t.funder ? t.funder.name : null,
+    organized: organized(t),
   };
 }
 
@@ -2468,7 +2511,7 @@ function detail(state, data, id, env) {
     names,
     invites: t.invites.map((r) => ({ teamId: r.teamId, why: r.why, status: r.status, answerOn: r.answerOn, answered: r.answered || null, chance: r.chance != null ? r.chance : null, userInvite: !!r.userInvite })),
     sponsors: t.sponsors.map((s) => ({ id: s.id, name: s.name, tier: s.tier, amount: s.amount, status: s.status, until: s.until || null, arriveOn: s.arriveOn })),
-    budget: t.ai ? null : { forecast: t.budget.forecast, lines: t.budget.lines, paid: t.budget.paid, received: t.budget.received, actual: t.budget.actual || null, net: t.budget.net != null ? t.budget.net : null, sponsors: t.budget.sponsors || 0, entry: t.budget.entry || 0, ownPrize: t.budget.ownPrize || 0, refundNow: t.status === "announced" ? refundOf(t, daysBetween(state.currentDate, t.startDate)) : 0, startPayment: t.status === "announced" ? startPayment(t) : null },
+    budget: t.ai || organized(t) ? null : { forecast: t.budget.forecast, lines: t.budget.lines, paid: t.budget.paid, received: t.budget.received, actual: t.budget.actual || null, net: t.budget.net != null ? t.budget.net : null, sponsors: t.budget.sponsors || 0, entry: t.budget.entry || 0, ownPrize: t.budget.ownPrize || 0, refundNow: t.status === "announced" ? refundOf(t, daysBetween(state.currentDate, t.startDate)) : 0, startPayment: t.status === "announced" ? startPayment(t) : null },
     prizes: prizeTable(t.cfg.prize, bandsOf(t.cfg, ev ? ev.field.length : t.cfg.size), ev ? ev.field.length : t.cfg.size),
     placings: ev && ev.stage === "done" ? (t.result ? t.result.placings : []) : [],
     stages,
@@ -2495,6 +2538,9 @@ const MIGRATIONS = {};
 
 module.exports = {
   STORE_VERSION,
+  ORGANIZED_PER_SEASON,
+  organizedIn,
+  announceOrganized,
   MIGRATIONS,
   PRESETS,
   PRESET_KEYS,

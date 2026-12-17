@@ -63,6 +63,12 @@ module.exports = function activate(ctx) {
   };
   /** the trophy of a kind of event (core/assets/misc/trophy-*.png) */
   const PRESET_TROPHY = { worldcup: "worldcup", worlds: "worlds", major: "major", open: "regional", invitational: "regional" };
+  /** the templates whose prize pool is the career's own RLCS event's */
+  const RLCS_NOTE = {
+    open: L("Preisgeld wie bei einem RLCS-Open dieser Karriere.", "Prize pool like an RLCS Open in this career."),
+    major: L("Preisgeld wie bei einem RLCS-Major dieser Karriere.", "Prize pool like an RLCS Major in this career."),
+    worlds: L("Preisgeld wie bei der RLCS-Weltmeisterschaft dieser Karriere.", "Prize pool like the RLCS World Championship in this career."),
+  };
   const PRESET_ICON = { ewc: "EWC", worldcup: "WC", worlds: "W", major: "M", open: "O", invitational: "INV", duel1: "1v1", duel2: "2v2", custom: "+", random: "?" };
   const FORMAT = {
     se: L("K.-o.", "Knockout"),
@@ -336,7 +342,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "tour-card-main" },
-        h("div", { class: "tour-card-kicker" }, c.ai ? t(L("Gastgeber: {h}", "Host: {h}"), { h: c.host }) : c.funder ? t(L("Dein Turnier · bezahlt von {h}", "Your tournament · paid by {h}"), { h: c.funder }) : t(L("Dein Turnier", "Your tournament"))),
+        h("div", { class: "tour-card-kicker" }, c.ai ? t(L("Gastgeber: {h}", "Host: {h}"), { h: c.host }) : c.organized ? t(L("Veranstaltet von {h}", "Run by {h}"), { h: c.funder }) : c.funder ? t(L("Dein Turnier · bezahlt von {h}", "Your tournament · paid by {h}"), { h: c.funder }) : t(L("Dein Turnier", "Your tournament"))),
         h("div", { class: "tour-card-name" }, c.name),
         h(
           "div",
@@ -369,7 +375,7 @@ module.exports = function activate(ctx) {
         "div",
         null,
         // the page title "Tournaments" comes from the frame; no second title here
-        h("div", { class: "tour-dim tour-lead" }, t(L("Richte dein eigenes Turnier aus: Feld, Format, Termin, Preisgeld und Budget bestimmst du.", "Host your own tournament: you set the field, format, dates, prize pool and budget.")))
+        h("div", { class: "tour-dim tour-lead" }, t(L("Richte dein eigenes Turnier aus oder trag eines ein, das ein Veranstalter bezahlt: Feld, Format, Termin und Preisgeld bestimmst du.", "Host your own tournament or add one an organizer pays for: you set the field, format, dates and prize pool.")))
       ),
       h("div", { class: "tour-head-r" }, v ? fact(v.career === "manager" ? t(L("Clubbudget", "Club budget")) : t(L("Dein Geld", "Your money")), money(v.funds)) : null, btn(t(L("Turnier hosten", "Host a tournament")), startWizard, { kind: "gold", key: "tour/host" }))
     );
@@ -571,7 +577,7 @@ module.exports = function activate(ctx) {
         badge
       ),
       h("span", { class: "tour-car-facts" }, facts),
-      h("span", { class: "tour-car-about" }, p ? (off ? t(L("Diese Karriere hat (noch) zu wenige Nationalteams.", "This career has too few national teams (yet).")) : t(p.about)) : t(L("Ein passendes Turnier, zufällig zusammengestellt.", "A fitting tournament, put together at random.")))
+      h("span", { class: "tour-car-about" }, p ? (off ? t(L("Diese Karriere hat (noch) zu wenige Nationalteams.", "This career has too few national teams (yet).")) : t(p.about) + (p.rlcs ? " " + t(RLCS_NOTE[p.rlcs]) : "")) : t(L("Ein passendes Turnier, zufällig zusammengestellt.", "A fitting tournament, put together at random.")))
     );
   }
 
@@ -1256,7 +1262,7 @@ module.exports = function activate(ctx) {
         )
       ),
       hostSection(),
-      cols(
+      W.host === "organizer" ? organizerSection() : cols(
         section(t(L("Budget", "Budget")), ecoSheet(eco)),
         h(
           "div",
@@ -1285,9 +1291,26 @@ module.exports = function activate(ctx) {
       )
     );
   }
+  /** an organizer's event: who runs it, what the user pays (nothing) and gets (the prize money) */
+  function organizerSection() {
+    const pv = W.pv;
+    const org = pv.organized || { used: 0, max: 3 };
+    return section(
+      t(L("Veranstalter", "Organizer")),
+      h("input", { class: "rlc-input tour-name", "data-focus-key": "tour/organizer", value: W.organizer || "", placeholder: t(L("Name des Veranstalters (leer: wie das Turnier)", "The organizer's name (empty: like the tournament)")), maxlength: 40, oninput: (e) => (W.organizer = e.target.value) }),
+      h(
+        "div",
+        { class: "tour-facts" },
+        fact(t(L("Du zahlst", "You pay")), money(0)),
+        fact(t(L("Preisgeld bezahlt", "Prize pool paid by")), t(L("Veranstalter", "Organizer"))),
+        fact(t(L("Diese Saison", "This season")), `${org.used} / ${org.max}`)
+      ),
+      h("div", { class: "tour-dim" }, t(L("Das Turnier kommt in deinen Kalender und dein Team ist im Feld. Kosten, Sponsoren und Einnahmen gehören dem Veranstalter; du bekommst nur das Preisgeld deines Platzes. Höchstens {m} solche Turniere pro Saison.", "The tournament goes on your calendar and your team is in the field. Costs, sponsors and income are the organizer's; you only get the prize money of your place. At most {m} such events a season."), { m: org.max }))
+    );
+  }
   // ------------------------------------------------------------------ asking a host (someone else pays)
 
-  /** the host picked in the wizard (null: the user pays himself) */
+  /** the host picked in the wizard (null: the user pays himself or an organizer runs it) */
   function pickedHost() {
     const pv = W.pv;
     if (!pv || !pv.hosts || W.host === "self") return null;
@@ -1305,8 +1328,8 @@ module.exports = function activate(ctx) {
   }
   function hostSection() {
     const pv = W.pv;
-    if (!pv || !pv.hosts) return null;
-    if (W.host !== "self" && !pickedHost()) W.host = "self";
+    if (!pv) return null;
+    if (W.host !== "self" && W.host !== "organizer" && !pickedHost()) W.host = "self";
     const canSelf = pv.funds >= pv.eco.deposit;
     const self = h(
       "button",
@@ -1316,7 +1339,17 @@ module.exports = function activate(ctx) {
       h("span", { class: "tour-dim" }, t(L("Du trägst Kosten und Risiko, die Einnahmen gehören dir.", "You carry the costs and the risk, the income is yours."))),
       h("span", { class: "tour-host-foot" }, chip(canSelf ? t(L("Anzahlung {m}", "Deposit {m}"), { m: money(pv.eco.deposit) }) : t(L("Zu wenig Geld ({m})", "Not enough money ({m})"), { m: money(pv.funds) }), canSelf ? "" : "bad"))
     );
-    const cards = pv.hosts.map((o) =>
+    const org = pv.organized || { used: 0, max: 3 };
+    const orgFull = org.used >= org.max;
+    const organizer = h(
+      "button",
+      { class: ["tour-host", W.host === "organizer" && "active", orgFull && "off"], "data-focus-key": "tour/hst/organizer", onclick: () => ((W.host = "organizer"), ui.refresh()) },
+      h("span", { class: "tour-card-kicker" }, t(L("Veranstalter", "Organizer"))),
+      h("b", null, t(L("Ein Veranstalter richtet es aus", "An organizer runs it"))),
+      h("span", { class: "tour-dim" }, t(L("Wie ein Event im echten RL: der Veranstalter bezahlt Preisgeld und Kosten, dein Team spielt mit.", "Like an event in real RL: the organizer pays the prize pool and the costs, your team plays."))),
+      h("span", { class: "tour-host-foot" }, chip(t(L("Diese Saison {n} von {m}", "This season {n} of {m}"), { n: org.used, m: org.max }), orgFull ? "bad" : ""))
+    );
+    const cards = (pv.hosts || []).map((o) =>
       h(
         "button",
         { class: ["tour-host", W.host === o.id && "active", o.blocked && "off"], "data-focus-key": `tour/hst/${o.id}`, onclick: () => ((W.host = o.id), ui.refresh()) },
@@ -1334,8 +1367,8 @@ module.exports = function activate(ctx) {
     );
     return section(
       t(L("Wer richtet aus?", "Who hosts it?")),
-      h("div", { class: "tour-dim" }, t(L("Du musst nicht alles selbst bezahlen: frag deinen Club, deinen Coach, Sponsoren oder befreundete Orgs. Sie tragen die Kosten und behalten die Einnahmen; du bekommst Ruhm, Follower und bessere Beziehungen. Die Chance ist eine Schätzung, die Antwort kommt nach ein paar Tagen per Mail.", "You do not have to pay for everything yourself: ask your club, your coach, sponsors or friendly orgs. They carry the costs and keep the income; you get fame, followers and better relations. The chance is an estimate; the answer comes by mail after a few days."))),
-      h("div", { class: "tour-hosts" }, self, cards)
+      pv.hosts ? h("div", { class: "tour-dim" }, t(L("Du musst nicht alles selbst bezahlen: frag deinen Club, deinen Coach, Sponsoren oder befreundete Orgs. Sie tragen die Kosten und behalten die Einnahmen; du bekommst Ruhm, Follower und bessere Beziehungen. Die Chance ist eine Schätzung, die Antwort kommt nach ein paar Tagen per Mail.", "You do not have to pay for everything yourself: ask your club, your coach, sponsors or friendly orgs. They carry the costs and keep the income; you get fame, followers and better relations. The chance is an estimate; the answer comes by mail after a few days."))) : null,
+      h("div", { class: "tour-hosts" }, self, organizer, cards)
     );
   }
   function hostPayments(o) {
@@ -1462,22 +1495,23 @@ module.exports = function activate(ctx) {
   function announce() {
     if (W.busy || !W.pv) return;
     const eco = W.pv.eco;
+    const byOrganizer = W.host === "organizer";
     ui.choice({
-      kicker: t(L("Turnier ankündigen", "Announce the tournament")),
+      kicker: byOrganizer ? t(L("Turnier eintragen", "Add the tournament")) : t(L("Turnier ankündigen", "Announce the tournament")),
       title: W.cfg.name || W.pv.name,
-      text: t(L("Jetzt werden {d} als Anzahlung fällig, am ersten Tag {r}. Die Einladungen gehen sofort raus.", "{d} is due now as the deposit, {r} on the first day. The invitations go out right away."), { d: money(eco.deposit), r: money(eco.rest) }),
+      text: byOrganizer ? t(L("Der Veranstalter bezahlt alles, die Einladungen gehen sofort raus. Dein Team ist dabei.", "The organizer pays for everything, the invitations go out right away. Your team is in.")) : t(L("Jetzt werden {d} als Anzahlung fällig, am ersten Tag {r}. Die Einladungen gehen sofort raus.", "{d} is due now as the deposit, {r} on the first day. The invitations go out right away."), { d: money(eco.deposit), r: money(eco.rest) }),
       options: [
-        { label: t(L("Ankündigen", "Announce")), value: true, kind: "gold" },
+        { label: byOrganizer ? t(L("Eintragen", "Add")) : t(L("Ankündigen", "Announce")), value: true, kind: "gold" },
         { label: t(L("Zurück", "Back")), value: false },
       ],
     }).then((yes) => {
       if (!yes) return;
       W.busy = true;
       ctx
-        .invoke("announce", { cfg: W.cfg })
+        .invoke("announce", byOrganizer ? { cfg: W.cfg, organizer: W.organizer || "" } : { cfg: W.cfg })
         .then((r) => {
           if (r && r.ok) {
-            ui.toast(t(L("Angekündigt: die Einladungen sind raus", "Announced: the invitations are out")));
+            ui.toast(byOrganizer ? t(L("Eingetragen: die Einladungen sind raus", "Added: the invitations are out")) : t(L("Angekündigt: die Einladungen sind raus", "Announced: the invitations are out")));
             open(r.id);
           } else W.msg = (r && r.text) || t(L("Das ging nicht.", "That did not work."));
         })
@@ -1590,7 +1624,7 @@ module.exports = function activate(ctx) {
         : last
           ? pickedHost()
             ? btn(W.busy ? t(L("Einen Moment …", "One moment …")) : t(L("Anfrage senden", "Send request")), askHost, { kind: "gold", key: "tour/wiz/go", disabled: W.busy || !W.pv || W.pv.errors.length > 0 || !!askBlock(pickedHost()) })
-            : btn(W.busy ? t(L("Einen Moment …", "One moment …")) : t(L("Ankündigen", "Announce")), announce, { kind: "gold", key: "tour/wiz/go", disabled: W.busy || !W.pv || W.pv.errors.length > 0 })
+            : btn(W.busy ? t(L("Einen Moment …", "One moment …")) : W.host === "organizer" ? t(L("Eintragen", "Add")) : t(L("Ankündigen", "Announce")), announce, { kind: "gold", key: "tour/wiz/go", disabled: W.busy || !W.pv || W.pv.errors.length > 0 || (W.host === "organizer" && !!W.pv.organized && W.pv.organized.used >= W.pv.organized.max) })
           : btn([t(L("Weiter", "Next")), icon("chevron", 16)], () => ((W.step += 1), ui.refresh()), { kind: "primary", key: "tour/wiz/next", disabled: !W.cfg })
     );
     const side = !first && W.cfg ? sideSheet() : null;
@@ -1844,7 +1878,16 @@ module.exports = function activate(ctx) {
         )
       );
     }
-    if (!c.ai && c.status === "announced") {
+    if (!c.ai && c.status === "announced" && !d.budget) {
+      // an organizer's event: nothing to pay, it can only come off the calendar
+      out.push(
+        section(
+          t(L("Bis zum Start", "Until the start")),
+          h("div", { class: "tour-facts" }, fact(t(L("Zusagen", "Accepted")), `${c.accepted} / ${c.planned}`), fact(t(L("Antworten offen", "Answers open")), String(c.pending))),
+          h("div", { class: "tour-row" }, btn(t(L("Aus dem Kalender nehmen", "Take it off the calendar")), () => cancelTour(d), { key: "tour/cancel" }), h("span", { class: "tour-dim" }, t(L("Kostet dich nichts.", "Costs you nothing."))))
+        )
+      );
+    } else if (!c.ai && c.status === "announced") {
       const b = d.budget;
       out.push(
         section(
@@ -1873,8 +1916,8 @@ module.exports = function activate(ctx) {
   function cancelTour(d) {
     ui.choice({
       kicker: d.card.name,
-      title: t(L("Turnier absagen?", "Cancel the tournament?")),
-      text: t(L("Zurück kommen {m}. Eingeladene Teams und Fans nehmen es dir übel.", "{m} comes back. Invited teams and fans will hold it against you."), { m: money(d.budget.refundNow) }),
+      title: d.budget ? t(L("Turnier absagen?", "Cancel the tournament?")) : t(L("Aus dem Kalender nehmen?", "Take it off the calendar?")),
+      text: d.budget ? t(L("Zurück kommen {m}. Eingeladene Teams und Fans nehmen es dir übel.", "{m} comes back. Invited teams and fans will hold it against you."), { m: money(d.budget.refundNow) }) : t(L("Das Turnier fällt aus. Es kostet dich nichts.", "The tournament is off. It costs you nothing.")),
       options: [
         { label: t(L("Absagen", "Cancel it")), value: true, kind: "danger" },
         { label: t(L("Weiter planen", "Keep planning")), value: false },
@@ -1937,7 +1980,7 @@ module.exports = function activate(ctx) {
   }
   function moneyTab(d) {
     const b = d.budget;
-    if (!b) return h("div", { class: "tour-dim" }, t(L("Ein Turnier einer anderen Org.", "Another org's tournament.")));
+    if (!b) return h("div", { class: "tour-dim" }, d.funder && d.funder.kind === "organizer" ? t(L("{h} trägt Kosten und Einnahmen. Für dich zählt nur das Preisgeld deines Platzes.", "{h} carries the costs and the income. For you only your place's prize money counts."), { h: d.funder.name }) : t(L("Ein Turnier einer anderen Org.", "Another org's tournament.")));
     return h(
       "div",
       null,

@@ -14,6 +14,10 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Posting in a manager career** (y-social 0.1.8): Y keeps the game's own Post button there (Y's own composer runs in player careers only, so its button said "Posting is not possible right now"); "Create post" on the Socials page opens the game's own.
 - **Home: no scrollbars when a small icon is selected** (career-ui): the tip under the icons opens to the left instead of past the window's edge.
 
+**Tournaments: organizer events and RLCS prize pools** *(built, not released; tests pass; from a tester's feedback)*
+- **An organizer runs it** (tournaments 0.1.3): in the last step of "Host a tournament", next to paying yourself and asking a host, you can add an event an organizer pays for, as in real Rocket League, where organizers fund third-party events. The organizer pays the prize pool and every cost and keeps sponsors and income; your team is in the field and gets its place's prize money. No deposit, no money sheet, no fame as a host; taking it off the calendar costs nothing. At most 3 a season; you can give the organizer a name.
+- **RLCS prize pools in the templates**: Open, Major style and Worlds style take the prize pool of the career's own RLCS event from the game's prize table (real money: an Open $27,300 to $82,800 by region, a Major $354,000, Worlds $1,040,000; game money the game's own amounts). The template card says so.
+
 **Update logs in the main menu** *(built, not released; tests pass)*
 - New plugin **Update-Logs** (changelog 0.1.0): a button next to **Setup & community bots** opens every BoostHub version (newest first: the list left, the chosen one right), what is in the works, what is planned, and **all features** by area with their marks (✅ done, 🛠️ built and still being tested, 📋 planned, 👤 / 🧠 the career). The release now puts CHANGELOG.md and FEATURES.md into core\, so updates bring them along.
 
