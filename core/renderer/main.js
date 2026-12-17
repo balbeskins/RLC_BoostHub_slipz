@@ -428,6 +428,8 @@ function uiApi(shell, overlays, game, i18n, boot) {
     addSideTab: (def) => shell.addSideTab(def),
     /** a row at the foot of the quick navigation (hold L2): { id, order, render(el, api) } */
     addQuickFoot: (def) => shell.addQuickFoot(def),
+    /** a small live sign on the Navigation chip (hold L2), e.g. music playing: { kind: "music", title } or null */
+    setNavNote: (note) => shell.setNavNote(note),
     /** open the side panel, on one of its tabs */
     openSide: (id) => {
       const first = shell.openSide(id);

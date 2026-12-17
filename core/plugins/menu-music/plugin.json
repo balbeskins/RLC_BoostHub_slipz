@@ -1,7 +1,7 @@
 {
   "id": "menu-music",
   "name": "Menü-Musik",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": {
     "de": "Spielt deine eigene Musik im Menü: leg Musikdateien in den Ordner «music» von RL Career Core. BoostHub bringt selbst keine Musik mit.",
     "en": "Plays your own music in the menu: put music files into the \"music\" folder of RL Career Core. BoostHub brings no music of its own."
@@ -9,8 +9,9 @@
   "features": [
     { "de": "Deine Dateien aus Documents\\RL Career Core\\music (MP3, OGG, WAV, M4A, FLAC, OPUS)", "en": "Your files from Documents\\RL Career Core\\music (MP3, OGG, WAV, M4A, FLAC, OPUS)" },
     { "de": "Pause, solange du spielst und wenn das Fenster im Hintergrund ist; beides abschaltbar", "en": "Pauses while you play and when the window is in the background; both can be switched off" },
-    { "de": "An und aus im L2-Haltemenü, mit dem laufenden Lied", "en": "On and off in the hold-L2 menu, with the track playing" },
-    { "de": "Lautstärke, Zufall und ein kleiner Player im Hauptmenü", "en": "Volume, shuffle and a small player in the main menu" }
+    { "de": "Im Hauptmenü öffnet ein Lautsprecher oben rechts eine kleine Karte: Zurück, Play/Pause, Vor und die Lautstärke", "en": "In the main menu a speaker top right opens a small card: back, play/pause, next and the volume" },
+    { "de": "Dieselben Knöpfe im L2-Haltemenü; läuft ein Lied, bewegen sich kleine Balken am Navigations-Chip", "en": "The same controls in the hold-L2 menu; while a track plays, small bars move on the Navigation chip" },
+    { "de": "Zufällige Reihenfolge, Lautstärke und Musikordner in den Einstellungen", "en": "Shuffle, volume and the music folder in the settings" }
   ],
   "author": "BoostHub",
   "license": "BoostHub License",

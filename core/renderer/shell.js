@@ -266,6 +266,14 @@ class Shell {
    * A row at the foot of the quick navigation (hold L2), e.g. a music switch: { id, order, render(el, api) }.
    * api: { h, icon, t, refresh, close }; refresh draws the rows again. Returns a function that takes it away.
    */
+  /** a small live sign on the Navigation chip: { kind: "music", title } (three moving bars, the title as its tip) or null */
+  setNavNote(note) {
+    const next = note && note.kind ? { kind: String(note.kind), title: note.title ? String(note.title) : "" } : null;
+    if (JSON.stringify(next) === JSON.stringify(this.navNote || null)) return;
+    this.navNote = next;
+    this.update();
+  }
+
   addQuickFoot(def) {
     need(def, "id");
     if (typeof def.render !== "function") throw new Error('"render" is required');
@@ -747,7 +755,7 @@ class Shell {
     // the held buttons: L2 when there are sections to jump to, △ when a plugin gave the side panel tabs
     const navOn = this.chrome && this.navSections().length > 0;
     const sideOn = this.sideAvailable;
-    this.holdNav.draw(this.mode, navOn, { key: keys(this.mode, "tabs")[0], label: this.t("hold.nav"), cap: this.t("hold.hold"), tip: this.t("hold.navTip"), icon: "menu" });
+    this.holdNav.draw(this.mode, navOn, { key: keys(this.mode, "tabs")[0], label: this.t("hold.nav"), cap: this.t("hold.hold"), tip: this.t("hold.navTip"), icon: "menu", note: this.navNote });
     this.holdSocial.draw(this.mode, sideOn, {
       key: keys(this.mode, "aux2")[0],
       label: this.t("hold.social"),
@@ -1321,7 +1329,8 @@ function holdChip(kind, onClick) {
       el.classList.toggle("hidden", !on);
       if (!on) return;
       const badge = o.badge || 0;
-      const next = [mode, o.label, o.cap, o.tip, badge].join("|");
+      const note = o.note || null;
+      const next = [mode, o.label, o.cap, o.tip, badge, note ? note.kind + ":" + note.title : ""].join("|");
       if (next === sig) return; // the same: keep the element as it is (a ring that fills goes on filling)
       sig = next;
       el.title = o.tip;
@@ -1334,6 +1343,11 @@ function holdChip(kind, onClick) {
       );
       const b = badgeEl(badge);
       if (b) el.append(b);
+      // something live behind the quick navigation (music playing): three small bars that move
+      if (note) {
+        el.append(h("span", { class: ["rlc-hold-note", note.kind], title: note.title || null, "aria-hidden": "true" }, h("i"), h("i"), h("i")));
+        if (note.title) el.title = `${o.tip} · ${note.title}`;
+      }
     },
   };
 }

@@ -630,6 +630,8 @@ export interface WindowUi {
    */
   addSideTab(def: SideTabDef): Off;
   /** a row at the foot of the quick navigation (hold L2), e.g. a switch; api: { h, icon, t, refresh, close } */
+  /** a small live sign on the Navigation chip (hold L2), e.g. music playing; null takes it away */
+  setNavNote(note: { kind: string; title?: string } | null): void;
   addQuickFoot(def: { id: string; order?: number; render(el: HTMLElement, api: { h: any; icon: any; t: any; refresh(): void; close(): void }): void }): Off;
   /** open the side panel (on one of its tabs); false when there is none now */
   openSide(tabId?: string): boolean;

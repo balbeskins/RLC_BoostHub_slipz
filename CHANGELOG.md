@@ -9,6 +9,12 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Menu music: a small player card, and a sign on the Navigation chip** *(built, not released; tests pass; checked in a second hub; from the user's feedback: the big play button in the main menu)*
+- The music player in the main menu showed a huge pause button (its styles never reached the game's page). It is gone; on the start screens a **speaker top right** opens a **small card** like a music app: the track, **back · play/pause · next**, and a **volume slider** under them. A click outside or Esc closes it (menu-music 0.2.0).
+- In the career the top bar stays as it is: the **quick navigation (hold L2)** has the same controls at its foot, and while a track plays its chip **"HOLD Navigation" shows three small moving bars** (the track's name in its tip).
+- Back starts the track again after its first three seconds, else plays the one before. A press on the player switches the music on when it was off.
+- For plugin authors: `ctx.ui.setNavNote({ kind, title })` puts such a live sign on the Navigation chip (`null` takes it away).
+
 **Mark all as read, and the chat list fixed** *(released in v0.2.0-beta.48; tests pass; checked in a second hub with a copy of the saves; from two players' reports)*
 - **Mark all as read**: after skipping a week of days twenty messages could wait, each to be opened on its own. The Inbox, Messages and Y tabs of the Social panel (△ / Tab) and the game's own inbox window (next to Inbox and Chats) now have one quiet button "Mark all as read (n)" while something is unread. It reads every mail, every chat (players, your staff, coach, agent, creators) or every Y mention and new follower; nothing is deleted. A Y mention you mark read leaves "Waiting for your answer" but can still be answered on Y (social 0.1.5, y-social 0.1.9).
 - **Inbox → Chats: no more giant photos**: the players, staff and friends BoostHub adds to the game's chat list showed a player's photo at its full size and plain section heads, because their styles never reached the game's page. They are round 40px pictures with clean heads now (social's own sheet for the game's page, `office.css`).

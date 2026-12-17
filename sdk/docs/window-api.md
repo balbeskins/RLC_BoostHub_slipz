@@ -217,6 +217,10 @@ ctx.ui.addQuickFoot({
 
 `api`: `{ h, icon, t, refresh, close }`. A row that draws nothing is left out.
 
+Something live behind the quick navigation (music playing) can show on its chip in the top bar:
+`ctx.ui.setNavNote({ kind: "music", title: "Track name" })` draws three small moving bars there (the title in its
+tip); `ctx.ui.setNavNote(null)` takes them away.
+
 ## Data from the main part
 
 | Need | Use |

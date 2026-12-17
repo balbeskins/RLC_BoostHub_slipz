@@ -191,6 +191,13 @@ button { cursor: pointer; }
   border: 1px solid transparent; border-radius: 999px; background: none; color: var(--rlc-text-dim); text-align: left;
   transition: background var(--rlc-speed), border-color var(--rlc-speed), color var(--rlc-speed); }
 .rlc-hold.hidden { display: none; }
+/* a live sign on the Navigation chip (music playing): three gold bars that move like a level meter */
+.rlc-hold-note { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; margin-left: 2px; }
+.rlc-hold-note i { display: block; width: 3px; height: 4px; border-radius: 2px; background: var(--rlc-gold); animation: rlc-eq 1.1s ease-in-out infinite; }
+.rlc-hold-note i:nth-child(2) { animation-delay: -.35s; }
+.rlc-hold-note i:nth-child(3) { animation-delay: -.7s; }
+@keyframes rlc-eq { 0%, 100% { height: 4px; } 40% { height: 14px; } 70% { height: 8px; } }
+:host(.lite) .rlc-hold-note i { height: 9px; }
 .rlc-hold:hover { color: var(--rlc-text); background: rgba(255,255,255,.04); border-color: var(--rlc-line); }
 .rlc-ident-slot { flex: none; }
 .rlc-header .rlc-hold.nav { margin-left: -14px; }
