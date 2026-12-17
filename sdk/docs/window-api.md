@@ -90,7 +90,10 @@ See [ui-patterns.md](ui-patterns.md).
 
 ## Home cards
 
-The career home shows a row of quick cards; one press opens a card as a popup.
+The career home shows a plugin's card as a small round button **while it has something new** (a badge); one press
+opens the card as a popup. A card that is one of the things players use most can ask for a **tile** in Home's row
+instead (next to Training and the inbox): `tile: { open() { ... }, art }` (`art`: a picture URL, e.g.
+`ctx.ui.asset("sections/ranked.jpg")`); the tile shows the title and the `hint`, a press calls `open()`.
 
 ```js
 ctx.ui.addHomeCard({

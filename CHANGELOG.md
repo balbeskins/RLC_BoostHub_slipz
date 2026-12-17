@@ -9,6 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Everything easier to find** *(built, not released; tests pass; checked in a second hub with a copy of the saves)*
+- **The top bar names every section**: each icon has its name under it (Home, Career, Wealth, Team, Garage, Competitions, Ranked, Stats), like Rocket League's own top bar. Before, only the section you were in had a name.
+- **Ranked is one press from Home**: a Ranked tile next to Training and the inbox, with your ranks on it (1v1, 2v2, 3v3); it opens Ranked → Play (in a manager career the leaderboards).
+- **Training has its own tab**: Team → Training opens the Training Center. Before, it was only reachable from a tile on Home or the squad's side card.
+- **The quick navigation (hold L2 / 1) lists every page**, Settings included.
+- DESIGN.md checked against the running Ranked page (sizes, colours, corners measured at 1920×1080): it was right; the Rewards button, the big ghost button and the Leaderboards head are added, plus a new section "Finding things". The kit's card, switch and rows now use Ranked's exact sizes.
+
 **One look for the whole menu, like the Ranked page** *(built, not released; tests pass; every page of a player and a manager career checked at 1920×1080 in a second hub with a copy of the saves; the plan: [docs/plans/ui-unify.md](docs/plans/ui-unify.md))*
 - **Every page starts the same way**: the area as a small gold word, the page's name big, one line with its state, a switch in the middle when the page has views, and at most one button on the right (History, Chat, Host a tournament, Challenge someone). The core draws this head for every page and plugin (`api.head` for plugins); the game's own screens (Objectives, Agency, Squad, Season, Office, Transfers, Game) and the Training Center get the same head.
 - **One gold button per page at most**, for what the page is for (Advance, Start matchmaking, Activate). Buy, Rent, Answer, Start training, New preset and the like are quiet buttons now; a list of offers no longer has a gold button on every card.

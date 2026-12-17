@@ -16,7 +16,7 @@
 /* ---- head ---- */
 .rtr-head { padding: 2px 2px 0; }
 /* the head of every BoostHub page (DESIGN.md): gold kicker, big title, one line */
-.rtr-kicker { font-size: 13px !important; font-weight: 650; letter-spacing: 0.28em !important; text-transform: uppercase !important; color: var(--rtr-gold); }
+#office-root .rtr-kicker, #app .rtr-kicker, .rtr-kicker { font-size: 13px !important; font-weight: 650; letter-spacing: 0.28em !important; text-transform: uppercase !important; color: var(--rtr-gold); }
 .rtr-title { font-size: clamp(40px, 5.4vh, 58px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; margin: 4px 0 6px; color: var(--rtr-text) !important; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); }
 .rtr-head p { margin: 0; font-size: 15px; color: var(--rtr-dim); }
 

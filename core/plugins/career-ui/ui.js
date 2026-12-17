@@ -221,6 +221,37 @@ module.exports = function activate(ctx) {
     render: (el) => renderHome(el),
   });
 
+  // ------------------------------------------------------------------ Team → Training
+
+  // The game opens its training (the Training Center) only from a tile on its home screen, so it had no place in
+  // the menu: players could only find it on Home or in the squad's side card. It is a tab of Team now, like the
+  // squad and the staff: the tab goes to the game's home and presses that tile.
+  const trainingShown = () => !!$("#app .office-window.ow-training");
+  let trainingTry = 0;
+  function openTraining() {
+    if (trainingShown()) return;
+    if (activeHubTab() !== "home") pressTab("home");
+    const t0 = ++trainingTry;
+    let n = 0;
+    const tryIt = () => {
+      if (t0 !== trainingTry) return;
+      const tile = $("#app .grid-home .tile[data-key='training']");
+      if (tile) return tile.click();
+      if (++n < 30) setTimeout(tryIt, 50);
+      else ctx.log.warn("training: the game's training tile was not found");
+    };
+    tryIt();
+  }
+  ui.addTab({
+    id: "career-ui.training",
+    section: "team",
+    title: L("Training", "Training"),
+    order: 12,
+    visible: () => inCareer(),
+    activate: openTraining,
+    isActive: trainingShown,
+  });
+
   function readHome() {
     const home = $("#app .grid-home");
     if (!home) return null;
@@ -687,7 +718,8 @@ module.exports = function activate(ctx) {
     }
 
     const cards = h("div", { class: "cu-cards" }, (seasonOver && !(data.choices || []).length ? seasonEndCard() : matchCard(data, id)), seasonCard(), standCard(data.stand));
-    const tiles = h("div", { class: "cu-tiles" }, quickTiles(data));
+    const tileList = quickTiles(data);
+    const tiles = h("div", { class: "cu-tiles", style: { gridTemplateColumns: `repeat(${Math.max(3, tileList.length)}, minmax(0, 1fr))` } }, tileList);
     el.append(h("div", { class: "cu-home" }, hero, quickRow(), cards, tiles));
     watchQuick(el);
   }
@@ -709,8 +741,9 @@ module.exports = function activate(ctx) {
     return b === "dot" || (typeof b === "number" && b > 0) ? b : 0;
   };
   function quickRow() {
-    // the bar already leads to every page: a plugin's card shows here only while it has something new (a badge)
-    const list = (ui.homeCards ? ui.homeCards() : []).filter((c) => quickBadge(c));
+    // the bar already leads to every page: a plugin's card shows here only while it has something new (a badge);
+    // a card that has its own tile in the row below is not repeated here
+    const list = (ui.homeCards ? ui.homeCards() : []).filter((c) => quickBadge(c) && !c.tile);
     if (!list.length) return null;
     return h(
       "div",
@@ -994,6 +1027,19 @@ module.exports = function activate(ctx) {
         art: "art/modes/agents-cars.webp",
         run: () => press(".grid-home .tile[data-action]"),
       },
+      // a plugin's home card that asks for a tile (ctx.ui.addHomeCard({ tile: { open } })): Ranked, so the most
+      // played mode is one press from Home, with your ranks on it
+      ...(ui.homeCards ? ui.homeCards() : [])
+        .filter((c) => c.tile && typeof c.tile.open === "function")
+        .map((c) => ({
+          key: c.id,
+          icon: c.icon || "star",
+          title: c.title || c.id,
+          desc: String(valueOf(c.hint) || ""),
+          pill: quickBadge(c) && quickBadge(c) !== "dot" ? { text: String(quickBadge(c)), now: true } : null,
+          art: c.tile.art || null,
+          run: () => c.tile.open(),
+        })),
       {
         key: "inbox",
         icon: "inbox",
@@ -1914,6 +1960,7 @@ const CSS = `
 .cu-tile:hover, .cu-tile.gp-focus { border-color: rgba(229,180,83,.6); }
 .cu-tile-art { position: absolute; inset: 0; background: right 30% center / auto 115% no-repeat; opacity: .5; filter: grayscale(.55) brightness(.75); -webkit-mask: linear-gradient(90deg, transparent 18%, #000 75%); }
 .cu-tile-art[style*="art/events"] { background-size: cover; background-position: center; opacity: .35; filter: grayscale(.4) brightness(.6); -webkit-mask: linear-gradient(90deg, transparent 0%, #000 70%); }
+.cu-tile-art[style*="sections/"] { background-size: cover; background-position: right center; opacity: .5; filter: saturate(.8) brightness(.8); -webkit-mask: linear-gradient(90deg, transparent 10%, #000 70%); }
 .cu-tile-body { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 44px 18px 20px; min-width: 0; }
 .cu-tile-body .rlc-icon { margin-bottom: 12px; color: #e8e9ec; }
 .cu-tile-body b { font-size: 17px; font-weight: 700; }

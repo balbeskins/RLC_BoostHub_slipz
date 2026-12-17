@@ -2534,6 +2534,17 @@ module.exports = function activate(ctx) {
     order: 32,
     title: L("Ranked", "Ranked"),
     icon: "medal",
+    // a tile on Home (next to Training and the inbox): Ranked one press away, your ranks on it
+    tile: {
+      open: () => {
+        const c = compact();
+        ctx.ui.select(c && c.player ? TAB_PLAY : TAB_BOARDS);
+      },
+      // the Ranked page's own picture (the car on the podium), as on its page head
+      get art() {
+        return ctx.ui.asset ? ctx.ui.asset("sections/ranked.jpg") : null;
+      },
+    },
     visible: () => !!compact(),
     badge: () => {
       const c = compact();

@@ -8,6 +8,11 @@ add it here.
 The shell's tokens live in `core/renderer/theme.js` (`--rlc-*`), the dialog in `core/renderer/overlay.js`. Use the
 tokens, not hex values, wherever a token exists.
 
+**Checked against the real page** (17 Dec 2026, 1920×1080, computed styles of the running Ranked page): the sizes,
+colours, corners and spacings below are the ones the Ranked page draws. Where Ranked has a part this file did not
+name yet (the Rewards button in a card head, the big ghost button, the head of the Leaderboards), it is added below.
+When the Ranked page changes, measure it again and change this file with it.
+
 ---
 
 ## 1. The idea: modern, clean, minimal
@@ -160,8 +165,11 @@ Subtitle (one line)
 - **Stage** (`.rk-stage`): three columns `minmax(0,1fr) minmax(360px,1.15fr) minmax(0,1fr)`. The middle holds the
   hero; the sides hold at most one card each (`max-width: 430px`). A page without a hero uses one or two columns.
 - **Bar** (`.rk-friends`): one optional full-width strip for a social or secondary action.
-- **Lists** (leaderboard): head, controls in one row, an optional "your position" banner, then **one** table card
-  whose rows scroll inside it.
+- **Lists** (leaderboard, a second view): the kicker (12.5px, `.12em`) and a smaller title
+  (`clamp(36px, 4.6vh, 50px)`) **in one row with the controls** (mode switch, a thin divider, region switch, the
+  dropdown on the right), an optional "your position" banner, then **one** table card whose rows scroll inside it.
+- Measured on Play at 1920×1080: the head ends at 293px, the stage starts at 399px (the gold arc sits in between),
+  the cards are 430px wide, the main button 420×66, the bar 92px high.
 - Under 1300px the side cards go two by two and the hero moves to the top; under 1100px everything stacks.
 
 ---
@@ -201,13 +209,18 @@ behind it. Under it: the name (800), the number (Bahnschrift), progress pips, th
 |---|---|---|
 | **Main** (`.rk-go`) | gold gradient, `#17130a` text, 21px 750, height 66px, `min-width: 420px`, radius 16px, gold glow; lifts 1px on hover | **one per page** |
 | **Secondary** (`.rk-hist-b`) | pill, height 52px, `padding: 0 26px`, `background: rgba(12,14,20,.88)`, border `rgba(240,199,104,.55)`, gold icon, 17px 650 | one per page, top right |
-| **Ghost** (`.rk-ghost`) | pill, `padding: 9px 16px`, border `rgba(255,255,255,.14)`, `background: rgba(12,14,20,.55)`, 14px | small actions (Create a group, Leave) |
+| **Ghost** (`.rk-ghost`) | pill, `padding: 9px 16px`, border `rgba(255,255,255,.14)`, `background: rgba(12,14,20,.55)`, 14px | small actions (Leave) |
+| **Ghost, big** (`.rk-ghost.big`) | the same, `padding: 14px 30px`, 16px, with an 17px icon | the bar's action (Create a group) |
+| **Card-head button** (`.rk-rw-btn`) | a gold pill in the card head, right: `padding: 7px 14px`, border `rgba(240,199,104,.45)`, background `rgba(240,199,104,.12)`, gold 13.5px 700, a 16px icon | opens a card's detail (Rewards) |
 | **Link** (`.rk-sim`) | no border, faint 13.5px, a soft background on hover | an alternative under the main button (Simulate) |
 | **Round** (`.rk-round`) | 54px circle, thin border, a `+` 26px light | add something (invite) |
 | **Close** (`.rlc-ov-x`) | 34px circle, `--rlc-line-2` border, gold border on hover | dialogs |
 
 Disabled: `opacity: .45`, no glow, no pointer. Focus with a controller looks like hover (`:focus-visible`,
 `.gp-focus`).
+
+One exception Ranked makes on purpose: in a dialog whose only job is to pick someone (Who do you invite?), every row
+has its small gold **Invite**. On a page, a list of offers never has a gold button per row.
 
 ### Switch (`.rk-switch`)
 
@@ -326,3 +339,22 @@ with an ellipsis), then on the right: round buttons and avatars, a thin divider,
 10. Real data only; an empty state in one sentence.
 11. German with "ss", English through `L(de, en)`.
 12. Checked in a preview at 1920×1080 next to the Ranked page.
+13. **Reachable**: the page has a tab (a place in the bar and in the quick navigation), not only a tile or a button
+    somewhere else. See section 10.
+
+---
+
+## 10. Finding things
+
+Players complained that they could not find things. The menu follows these rules so that everything is easy to reach:
+
+- **Every section names itself** in the top bar: its icon with its name under it (11.5px), like Rocket League's own
+  top bar. The section you are in is gold with the bar under it.
+- **Every page is a tab.** A screen that the game only opens from a tile (its Training) gets a tab too (Team →
+  Training). A tile or a card on Home is a shortcut, never the only way.
+- **The quick navigation (hold L2 / 1) lists every page**, Settings included, so a controller reaches anything in
+  two presses.
+- **The most played things are one press from Home**: Advance (the hero), Ranked and Training (tiles), the inbox.
+  A plugin asks for a Home tile with `ctx.ui.addHomeCard({ ..., tile: { open, art } })`.
+- **One place per thing** (see the table in `docs/plans/ui-unify.md`): a shortcut opens the real page, it never
+  copies it.

@@ -97,20 +97,16 @@ button { cursor: pointer; }
   background: var(--rlc-gold); box-shadow: 0 0 14px rgba(229, 180, 83, .55);
 }
 .rlc-nav-item:focus-visible { box-shadow: none !important; outline: none; background: none; }
-/* icons only; the section you are in also shows its name, the others name themselves in a tip on hover or pad focus */
-.rlc-nav-item { gap: 0; padding: 0 15px; }
-.rlc-nav-item.active { padding: 0 18px 0 15px; }
-.rlc-nav-label { display: inline-block; max-width: 0; margin-left: 0; overflow: hidden; opacity: 0; white-space: nowrap;
-  transition: max-width .22s ease, margin-left .22s ease, opacity .18s ease; }
-.rlc-nav-item.active .rlc-nav-label { max-width: 240px; margin-left: 10px; opacity: 1; }
+/* every section names itself: the icon with its name under it, like the top bar of Rocket League (players could not
+   tell the icons apart); the section you are in is gold with the bar under it */
+.rlc-nav { gap: 2px; }
+.rlc-nav-item { flex-direction: column; justify-content: center; gap: 3px; padding: 0 12px; min-width: 64px; }
+.rlc-nav-item.active { padding: 0 12px; }
+.rlc-nav-label { display: block; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; line-height: 1; white-space: nowrap; }
+.rlc-nav-item.active .rlc-nav-label { color: var(--rlc-text); font-weight: 700; }
 .rlc-nav-item.active::after { left: 10px; right: 10px; }
-.rlc-nav-item:not(.active) .badge { position: absolute; top: 50%; left: 50%; margin: -21px 0 0 3px; transform: scale(.85); transform-origin: left center; }
-.rlc-nav-item.active .badge { margin-left: 8px; }
-.rlc-nav-tip { position: absolute; top: calc(100% + 6px); left: 50%; transform: translate(-50%, -4px); padding: 6px 11px; border-radius: 8px;
-  background: var(--rlc-surface-solid, #1b1e24); border: 1px solid var(--rlc-line, rgba(255,255,255,.08)); color: var(--rlc-text);
-  font-size: 13px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; z-index: 60;
-  box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: opacity .12s ease, transform .12s ease; }
-.rlc-nav-item:not(.active):hover .rlc-nav-tip, :host(.keys) .rlc-nav-item:not(.active).gp-focus .rlc-nav-tip { opacity: 1; transform: translate(-50%, 0); }
+.rlc-nav-item .badge { position: absolute; top: 50%; left: 50%; margin: -24px 0 0 4px; transform: scale(.85); transform-origin: left center; }
+.rlc-nav-tip { display: none; }
 :host(:not(.keys)) .rlc-nav-item.gp-focus:not(.active)::after { display: none; }
 
 .rlc-head-right { margin-left: auto; display: flex; align-items: center; gap: 18px; }
@@ -143,7 +139,6 @@ button { cursor: pointer; }
 .rlc-tab:hover { color: var(--rlc-text); background: rgba(255,255,255,.04); }
 .rlc-tab.active { background: linear-gradient(180deg, #f0c773, #dca947); color: var(--rlc-gold-ink); font-weight: 700; box-shadow: 0 4px 18px rgba(229,180,83,.25); }
 .rlc-tab .badge, .rlc-nav-item .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 8px; padding: 0 6px; border-radius: 10px; background: var(--rlc-gold); color: var(--rlc-gold-ink); font-size: 12px; font-weight: 800; vertical-align: 1px; box-shadow: 0 0 0 3px rgba(229,180,83,.16); }
-.rlc-nav-item .badge { margin-left: 2px; }
 .rlc-tab.active .badge { background: var(--rlc-gold-ink); color: var(--rlc-gold-2); box-shadow: none; }
 .rlc-tab .badge.dot, .rlc-nav-item .badge.dot, .rlc-quick-item .badge.dot { min-width: 9px; width: 9px; height: 9px; padding: 0; }
 .rlc-tab-hint { display: flex; gap: 6px; opacity: .8; }
@@ -371,8 +366,8 @@ button { cursor: pointer; }
 .rlc-picker-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 4px; }
 
 /* ---------- building blocks (core and plugin pages) ---------- */
-.rlc-card { position: relative; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); border-radius: 22px; padding: 22px 26px 18px; margin-bottom: var(--rlc-gap); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
-.rlc-card h3 { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+.rlc-card { position: relative; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); border-radius: 22px; padding: 22px 30px 16px; margin-bottom: var(--rlc-gap); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+.rlc-card h3 { margin: 0 0 4px; font-size: 19px; font-weight: 700; }
 .rlc-card .meta, .meta { color: var(--rlc-text-faint); font-size: 13px; }
 .rlc-section-title { margin: 26px 0 10px; font-size: 12.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--rlc-text-dim); }
 .rlc-row { display: flex; align-items: center; gap: 18px; padding: 14px 0; border-top: 1px solid var(--rlc-line); }
@@ -497,10 +492,10 @@ button { cursor: pointer; }
 .rlc-pl-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--rlc-line); }
 
 /* label / value rows with a thin line between them, like Ranked's (.rk-kv) */
-.rlc-kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin: 0; font-size: 15px; }
-.rlc-kv dt, .rlc-kv dd { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.rlc-kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin: 0; font-size: 16px; }
+.rlc-kv dt, .rlc-kv dd { padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
 .rlc-kv dt { color: var(--rlc-text-dim); }
-.rlc-kv dd { margin: 0; text-align: right; font: 700 16px var(--rlc-font-num); font-variant-numeric: tabular-nums; color: var(--rlc-text); }
+.rlc-kv dd { margin: 0; text-align: right; font: 700 18px var(--rlc-font-num); font-variant-numeric: tabular-nums; color: var(--rlc-text); }
 .rlc-kv dt:nth-last-of-type(1), .rlc-kv dd:last-of-type { border-bottom: 0; }
 .rlc-log { max-height: 360px; overflow: auto; padding: 14px; border-radius: 12px; background: #08090c; border: 1px solid var(--rlc-line); font: 12px/1.6 Consolas, monospace; color: var(--rlc-text-dim); white-space: pre-wrap; word-break: break-word; }
 .rlc-log .error { color: var(--rlc-bad); } .rlc-log .warn { color: var(--rlc-gold-2); }
@@ -538,10 +533,10 @@ button { cursor: pointer; }
 .rlc-field-control { display: flex; align-items: center; gap: 10px; flex: none; }
 /* sub-tabs and filters: the switch of the Ranked page (small), one dark pill with the options inside */
 .rlc-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin-bottom: var(--rlc-gap); border-radius: 999px; background: rgba(12,14,20,.72); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(6px); }
-.rlc-pill { position: relative; min-width: 84px; height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent;
-  color: var(--rlc-text-dim); font-size: 15px; font-weight: 650; white-space: nowrap; transition: color var(--rlc-speed), background var(--rlc-speed); }
+.rlc-pill { position: relative; min-width: 84px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent;
+  color: var(--rlc-text); font-size: 16px; font-weight: 650; white-space: nowrap; transition: color var(--rlc-speed), background var(--rlc-speed); }
 .rlc-pill:hover, .rlc-pill.gp-focus { color: var(--rlc-text); background: rgba(255,255,255,.06); }
-.rlc-pill.active { background: linear-gradient(180deg, #f0c768, #d9a943); color: #17130a; font-weight: 700; box-shadow: 0 6px 22px rgba(229,180,83,.28); }
+.rlc-pill.active { background: linear-gradient(180deg, #f0c768, #d9a943); color: #17130a; font-weight: 650; box-shadow: 0 6px 22px rgba(229,180,83,.28); }
 .rlc-pill .badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 8px; padding: 0 5px; border-radius: 9px; background: var(--rlc-gold); color: var(--rlc-gold-ink); font-size: 11.5px; font-weight: 800; vertical-align: 1px; }
 .rlc-pill .badge.dot { min-width: 8px; width: 8px; height: 8px; padding: 0; }
 .rlc-pill.active .badge { background: var(--rlc-gold-ink); color: var(--rlc-gold-2); }

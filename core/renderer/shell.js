@@ -1074,8 +1074,11 @@ class Shell {
 
   /** true when it opened (only with sections to go to, i.e. in a career) */
   openQuick() {
-    const sections = this.navSections();
-    if (!sections.length || !this.chrome) return false;
+    const inBar = this.navSections();
+    if (!inBar.length || !this.chrome) return false;
+    // every place of the menu, the ones that stay out of the bar too (Settings, behind the avatar): one list to
+    // reach anything with the controller
+    const sections = [...inBar, ...this.visibleSections().filter((s) => !inBar.includes(s))];
     this.dropdown.classList.add("hidden");
     this.closeSide();
     const t = this.t;

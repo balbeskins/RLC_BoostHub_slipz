@@ -449,6 +449,8 @@ export interface HomeCardDef {
   hint?: string | (() => string | null);
   /** draws the card's popup; o.close() closes it */
   render(el: HTMLElement, o: { close(): void }): void;
+  /** a tile in Home's row instead of the small round button: a press calls open(); art is a picture URL */
+  tile?: { open(): void; art?: string | null };
 }
 
 export interface OverlayButton {
