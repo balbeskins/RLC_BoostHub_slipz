@@ -768,18 +768,20 @@ const REWARD = { wins: 10, groups: ["bronze", "silver", "gold", "platinum", "dia
 const rewardGroup = (tier) => Math.min(REWARD.groups.length - 1, Math.floor(Math.max(0, Number(tier) || 0) / 3));
 /** the first rank of a reward level (for its emblem) */
 const rewardTier = (level) => (level >= REWARD.groups.length - 1 ? R.SSL : Math.max(0, level) * 3);
-function rewardOf(u) {
+/** the wins a reward level takes: Rocket League's 10, or what the setting "rewardWins" says (1 to 10) */
+const winsNeed = (need) => R.clamp(Math.round(Number(need) || REWARD.wins), 1, REWARD.wins);
+function rewardOf(u, need) {
   const r = u && u.reward && typeof u.reward === "object" ? u.reward : null;
   const level = r && Number.isFinite(Number(r.level)) ? R.clamp(Math.round(Number(r.level)), -1, REWARD.groups.length - 1) : -1;
-  const wins = r && Number.isFinite(Number(r.wins)) ? R.clamp(Math.round(Number(r.wins)), 0, REWARD.wins - 1) : 0;
+  const wins = r && Number.isFinite(Number(r.wins)) ? R.clamp(Math.round(Number(r.wins)), 0, winsNeed(need) - 1) : 0;
   return { level, wins };
 }
 /** a placed win at rank `tier`: one step on the reward level (returns the new level when one was reached, else null) */
-function rewardWin(u, tier) {
-  const r = (u.reward = rewardOf(u));
+function rewardWin(u, tier, need) {
+  const r = (u.reward = rewardOf(u, need));
   if (rewardGroup(tier) <= r.level) return null;
   r.wins++;
-  if (r.wins < REWARD.wins) return null;
+  if (r.wins < winsNeed(need)) return null;
   r.level++;
   r.wins = 0;
   return r.level;
@@ -1515,7 +1517,7 @@ function nextStreakBonus(u, mode, placements, level) {
  * Apply one of the user's games to his data: MMR change (his own K), the win streak bonus, streaks, placements, peak.
  * Returns { delta, bonus, before, after, placedNow (placements just finished), rankBefore, rankAfter }.
  */
-function applyUserGame(u, mode, { won, teamMmr, oppMmr, placements, air, streak }) {
+function applyUserGame(u, mode, { won, teamMmr, oppMmr, placements, air, streak, rewardWins }) {
   const m = userMode(u, mode);
   const before = m.mmr;
   // near the top (rating.topAir): smaller gains, bigger losses
@@ -1537,7 +1539,7 @@ function applyUserGame(u, mode, { won, teamMmr, oppMmr, placements, air, streak 
     m.seasonPeak = Math.max(m.seasonPeak == null ? m.mmr : m.seasonPeak, m.mmr);
   }
   // a win once placed counts for the season reward level at the rank it came at (placement wins do not: unranked)
-  const rewardLevel = won && wasPlaced ? rewardWin(u, R.rankOf(before, mode).i) : null;
+  const rewardLevel = won && wasPlaced ? rewardWin(u, R.rankOf(before, mode).i, rewardWins) : null;
   pruneUser(u);
   return { delta: m.mmr - before, bonus, rewardLevel, before, after: m.mmr, placedNow, rankBefore: R.rankOf(before, mode), rankAfter: R.rankOf(m.mmr, mode) };
 }

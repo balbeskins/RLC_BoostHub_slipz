@@ -67,6 +67,18 @@ module.exports = function activate(ctx) {
       worldPlus: !!ctx.services.get("world-plus"),
     };
   });
+  // ranked (player careers): your MMR per mode, set by hand (ranked's service does it, its data stays its own)
+  const rankedSvc = () => (ctx.services.has("ranked") ? ctx.services.get("ranked") : null);
+  ctx.actions.register("ranked", () => {
+    const r = rankedSvc();
+    return r && typeof r.userMmrs === "function" ? r.userMmrs() : null;
+  });
+  ctx.actions.register("rankedSet", (q) => {
+    const r = rankedSvc();
+    if (!r || typeof r.setUserMmr !== "function") return { ok: false };
+    const out = r.setUserMmr(Number(q && q.mode), Number(q && q.mmr));
+    return out ? { ok: true, ...out } : { ok: false };
+  });
   ctx.actions.register("players", (q) => {
     const state = current();
     const id = Number(q && q.teamId);

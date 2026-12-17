@@ -366,7 +366,7 @@ module.exports = function activate(ctx) {
 
   /**
    * The ranked season like in Rocket League: its number, when it ends (the in-game calendar) and the season reward
-   * level with the wins towards the next one (10 wins at a rank).
+   * level with the wins towards the next one (setting rewardWins, 10 like Rocket League).
    */
   function seasonBar(v) {
     const s = v.ranked;
@@ -382,7 +382,7 @@ module.exports = function activate(ctx) {
       v.career === "player" && r
         ? h(
             "div",
-            { class: "rk-sb-reward", title: t(L("Wie in Rocket League: 10 Siege in einem Rang (nach den Platzierungsspielen) bringen seine Belohnungsstufe. Am Saisonende bekommst du die erreichte Stufe.", "Like Rocket League: 10 wins at a rank (after the placement matches) earn its reward level. At the season end you get the level you reached.")) },
+            { class: "rk-sb-reward", title: t(L("Wie in Rocket League: Siege in einem Rang (nach den Platzierungsspielen) bringen seine Belohnungsstufe. Am Saisonende bekommst du die erreichte Stufe.", "Like Rocket League: wins at a rank (after the placement matches) earn its reward level. At the season end you get the level you reached.")) },
             r.tier != null ? emblem(r.tier, 30) : emblem(-1, 30),
             h(
               "div",
@@ -415,7 +415,7 @@ module.exports = function activate(ctx) {
       : s.left === 0
       ? t(L("endet heute", "ends today"))
       : t(s.left === 1 ? L("endet morgen", "ends tomorrow") : L("endet in {n} Tagen", "ends in {n} days"), { n: s.left });
-  const REWARD_HOW = L("Wie in Rocket League: 10 Siege in einem Rang (nach den Platzierungsspielen) bringen seine Belohnungsstufe. Am Saisonende bekommst du die erreichte Stufe.", "Like Rocket League: 10 wins at a rank (after the placement matches) earn its reward level. At the season end you get the level you reached.");
+  const REWARD_HOW = L("Wie in Rocket League: Siege in einem Rang (nach den Platzierungsspielen) bringen seine Belohnungsstufe. Am Saisonende bekommst du die erreichte Stufe.", "Like Rocket League: wins at a rank (after the placement matches) earn its reward level. At the season end you get the level you reached.");
 
   // ------------------------------------------------------------------ the ranked home (Play)
   //
@@ -619,7 +619,7 @@ module.exports = function activate(ctx) {
             h(
               "p",
               { class: "rk-note" },
-              t(L("Wie in Rocket League: 10 Siege in einem Rang bringen seine Stufe. Am Saisonende gibt es die Belohnungen der erreichten Stufe und deines Platzes: einen Titel und eine Farbe für alle deine Zähler-Titel. Danach Soft Reset.", "Like Rocket League: 10 wins at a rank earn its level. At the season's end you get the rewards of the level you reached and of your place: a title and a colour for all your tracker titles. Then a soft reset."))
+              t(L("Wie in Rocket League: Siege in einem Rang bringen seine Stufe. Am Saisonende gibt es die Belohnungen der erreichten Stufe und deines Platzes: einen Titel und eine Farbe für alle deine Zähler-Titel. Danach Soft Reset.", "Like Rocket League: wins at a rank earn its level. At the season's end you get the rewards of the level you reached and of your place: a title and a colour for all your tracker titles. Then a soft reset."))
             ),
             h("div", { class: "rk-rw-list" }, rw.rows.map(row))
           )
@@ -2750,7 +2750,7 @@ module.exports = function activate(ctx) {
     scrim: { title: L("{name} fragt nach einem Scrim", "{name} asks for a scrim"), text: L("{club} gegen dein Team, {bo}. Antworte im Ranked-Bereich.", "{club} against your team, {bo}. Answer in Ranked."), action: L("Ansehen", "View"), tab: TAB_PLAY },
     partyEnd: { title: L("{name} verlässt die Party", "{name} leaves the party"), text: L("{why} Heute zusammen: {w}-{l}.", "{why} Together today: {w}-{l}."), action: L("Ansehen", "View"), tab: TAB_PLAY },
     season: { title: L("Ranked-Saison {s} vorbei", "Ranked season {s} over"), text: L("Saison {next} beginnt mit neuen Platzierungsspielen. Endränge und Belohnungen sind im Verlauf.", "Season {next} starts with new placement matches. Final ranks and rewards are in the history."), action: L("Ansehen", "View"), tab: TAB_PLAY },
-    reward: { title: L("Saison-Belohnungsstufe {lvl}", "Season reward level {lvl}"), text: L("10 Siege in diesem Rang. Am Saisonende gehört die Stufe dir.", "10 wins at this rank. At the season end the level is yours."), action: L("Ansehen", "View"), tab: TAB_PLAY },
+    reward: { title: L("Saison-Belohnungsstufe {lvl}", "Season reward level {lvl}"), text: L("Genug Siege in diesem Rang. Am Saisonende gehört die Stufe dir.", "Enough wins at this rank. At the season end the level is yours."), action: L("Ansehen", "View"), tab: TAB_PLAY },
   };
   const shown = new Set();
   function notify(list) {

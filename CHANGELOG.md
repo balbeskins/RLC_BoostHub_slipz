@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Ranked: your MMR in the editor, the wins per reward level as a setting** *(not released; tests pass; from a tester's friends: "my friend accidentally picked Diamond", "season rewards should be 5 games per rank or adjustable")*
+- **Settings → Editor → "Ranked MMR"** (editor 0.1.6, ranked 0.5.21): one slider per mode (1v1, 2v2, 3v3) with the rank beside it. The placement matches then count as played and the rank shows at once; opponents and team-mates follow it from the next game.
+- **Settings → Ranked → "Wins per reward level"**: 1 to 10 wins at a rank earn its season reward level (Rocket League: 10, the default), per career.
+
 **Co-op ranked fixed, training you can reach, matches with bite, real players by default** *(released in v0.2.0-beta.52; tests pass; from players' reports on the Discord)*
 - **Co-op ranked: only the host searches** (ranked 0.5.20, co-op 0.3.1): a friend in a party who pressed "Start matchmaking" in their own hub played a ranked game of their own career, alone with a bot ("he's in a game with a random AI and I didn't get in"). In a friend's party the Play page now shows the host's party instead: every mate with their rank and MMR, what the host is doing ("waiting for the host to start the search", "match found", "Rocket League opens for both of you"), the friend's Rocket League state and "Leave the party". A search of their own is refused while they are in it.
 - **The same MMR on both screens**: each hub showed the numbers of its own career. The host's career is the one truth; the party now carries every mate's rank and MMR from the host, so the friend sees exactly what the host sees.

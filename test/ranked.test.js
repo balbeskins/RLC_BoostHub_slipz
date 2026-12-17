@@ -3008,3 +3008,26 @@ test("ranked: in a friend's co-op party only the host searches; the friend sees 
   assert.ok(mine && mine.mmr > 0 && mine.tier >= 0);
   kernel.stop();
 });
+
+test("ranked: the editor sets your MMR per mode; the wins per reward level are a setting", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { placements: 10 });
+  assert.ok((await inv("start", { tier: R.CHAMP1 - 3 })).ok, "a diamond start, picked by mistake");
+  const svc = kernel.services.get("ranked");
+  const r = svc.setUserMmr(2, 1900);
+  assert.equal(r.tier, R.SSL);
+  const v = await inv("view");
+  assert.equal(v.modes[2].mmr, 1900);
+  assert.ok(v.modes[2].placement.done, "the placements count as played: the rank shows at once");
+  assert.equal(svc.userMmrs().modes[2].tier, R.SSL);
+  assert.equal(svc.setUserMmr(7, 100), null, "no such mode");
+  assert.equal(svc.setUserMmr(1, 99999).mmr, R.RULES.maxMmr, "bounded");
+  kernel.stop();
+  // the wins per reward level
+  const u = { reward: { level: -1, wins: 0 } };
+  for (let k = 0; k < 4; k++) assert.equal(W.rewardWin(u, R.CHAMP1, 5), null);
+  assert.equal(W.rewardWin(u, R.CHAMP1, 5), 0, "five wins: the first level");
+  const v10 = { reward: { level: -1, wins: 0 } };
+  for (let k = 0; k < 9; k++) W.rewardWin(v10, R.CHAMP1);
+  assert.equal(W.rewardWin(v10, R.CHAMP1), 0, "without the setting: Rocket League's 10");
+});

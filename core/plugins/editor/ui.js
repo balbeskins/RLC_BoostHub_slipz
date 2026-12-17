@@ -57,6 +57,7 @@ module.exports = function activate(ctx) {
     st.loading = true;
     try {
       const r = await ctx.invoke("teams");
+      st.ranked = !r || r.manager ? null : await ctx.invoke("ranked").catch(() => null);
       if (r && r.ok) {
         st.teams = r;
         if (st.teamId == null) st.teamId = r.own != null ? r.own : r.teams[0] ? r.teams[0].id : -1;
@@ -161,6 +162,38 @@ module.exports = function activate(ctx) {
     });
   }
 
+  /** ranked: your MMR in 1v1, 2v2 and 3v3, set by hand (a start rank picked by mistake); the rank shows beside it */
+  const RANKS = ["Bronze I", "Bronze II", "Bronze III", "Silver I", "Silver II", "Silver III", "Gold I", "Gold II", "Gold III", "Platinum I", "Platinum II", "Platinum III", "Diamond I", "Diamond II", "Diamond III", "Champion I", "Champion II", "Champion III", "Grand Champion I", "Grand Champion II", "Grand Champion III", "Supersonic Legend"];
+  function rankedCard(rk) {
+    const rows = [1, 2, 3].map((mode) => {
+      const m = rk.modes[mode] || {};
+      const rank = m.tier >= 0 ? `${RANKS[m.tier] || ""}${m.tier < 21 && m.div ? ` · Div ${["I", "II", "III", "IV"][m.div - 1]}` : ""}` : t("Noch kein Rang", "No rank yet");
+      return kit.field({
+        label: `${mode}v${mode}`,
+        text: rank,
+        control: kit.slider({
+          value: m.mmr == null ? 600 : m.mmr,
+          min: 0,
+          max: Math.min(rk.max || 2400, 2400),
+          step: 5,
+          key: `ed/mmr/${mode}`,
+          format: (x) => `${x} MMR`,
+          onChange: async (x) => {
+            const r = await ctx.invoke("rankedSet", { mode, mmr: x }).catch(() => null);
+            if (!r || !r.ok) return ctx.ui.toast(t("Das ging nicht.", "That did not work."), "error");
+            st.ranked = await ctx.invoke("ranked").catch(() => st.ranked);
+            ctx.ui.refresh();
+          },
+        }),
+      });
+    });
+    return kit.card({
+      title: t("Ranked-MMR", "Ranked MMR"),
+      icon: "medal",
+      body: [h("p", { class: "ed-note" }, t("Dein MMR pro Modus, z. B. wenn du beim Start den falschen Rang gewählt hast. Die Platzierungsspiele gelten dann als gespielt; Gegner und Mitspieler richten sich ab dem nächsten Spiel danach.", "Your MMR per mode, e.g. when you picked the wrong start rank. The placement matches then count as played; opponents and team-mates follow it from the next game.")), h("div", null, rows)],
+    });
+  }
+
   function playerCard(p, manager, title) {
     const top = manager ? 95 : 99;
     return kit.card({
@@ -192,6 +225,8 @@ module.exports = function activate(ctx) {
     if (v.wallet != null) side.push(kit.card({ title: t("Dein Geld", "Your money"), icon: "coin", body: [amount("wallet", 0, "balance", t("Kontostand", "Balance"), v.wallet, [1000, 10000, 100000], true)] }));
     // your chemistry with each team-mate (a player career)
     if (!v.manager && Array.isArray(v.mates)) side.push(chemCard(v.mates));
+    // your ranked MMR per mode (a player career with ranked)
+    if (!v.manager && st.ranked && st.ranked.modes) side.push(rankedCard(st.ranked));
     // your own orgs and staff for new careers (World plus → My world)
     side.push(
       kit.card({

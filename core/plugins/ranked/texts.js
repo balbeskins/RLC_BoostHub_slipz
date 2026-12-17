@@ -23,7 +23,7 @@ const T = {
     de: "Die Ranked-Saison {s} ist vorbei. Deine Endränge:\n{lines}\n\n{level}\nBelohnungen: {n}.\n\nSaison {next} beginnt: Dein MMR bleibt, du spielst die Platzierungsspiele neu.",
   },
   rewardLevelLine: { en: "Season reward level: {rank}.", de: "Saison-Belohnungsstufe: {rank}." },
-  rewardLevelNone: { en: "No season reward level (10 wins at a rank once placed earn its level).", de: "Keine Saison-Belohnungsstufe (10 Siege in einem Rang nach den Platzierungsspielen bringen seine Stufe)." },
+  rewardLevelNone: { en: "No season reward level (wins at a rank once placed earn its level).", de: "Keine Saison-Belohnungsstufe (Siege in einem Rang nach den Platzierungsspielen bringen seine Stufe)." },
   no1Pro: { en: "{name} is the new #1 in {mode} ranked", de: "{name} ist neue Nummer 1 im {mode}-Ranked" },
   no1Unknown: { en: "Unknown player {name} takes #1 in {mode} ranked", de: "Unbekannter Spieler {name} übernimmt Platz 1 im {mode}-Ranked" },
   no1Body: {

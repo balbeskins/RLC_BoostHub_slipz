@@ -123,6 +123,8 @@ module.exports = function activate(ctx) {
     return v === "off" || v === "light" ? v : "normal";
   };
   const placements = (state) => R.clamp(Math.round(Number(setting("placements", state)) || R.RULES.placements), 1, 10);
+  /** wins at a rank for its season reward level: Rocket League's 10, or less (setting "rewardWins") */
+  const rewardWins = (state) => R.clamp(Math.round(Number(setting("rewardWins", state)) || W.REWARD.wins), 1, W.REWARD.wins);
   const grindLimit = (state) => R.clamp(Math.round(Number(setting("grindLimit", state)) || 8), 2, 30);
   const simCap = (state) => R.clamp(Math.round(Number(setting("quickSims", state)) || 5), 0, 30);
   /** the quick sims used today */
@@ -557,14 +559,14 @@ module.exports = function activate(ctx) {
     const s = seasonOf(state, d, w);
     const end = seasonEnd(state, s);
     const c = cycleOf(state);
-    const r = W.rewardOf(d.me);
+    const r = W.rewardOf(d.me, rewardWins(state));
     return {
       n: s.n,
       start: s.start,
       end,
       left: end ? Math.max(0, W.daysBetween(state.currentDate, end)) : null,
       cycle: typeof c === "object" ? "days" : c,
-      reward: { level: r.level, wins: r.wins, of: W.REWARD.wins, tier: r.level >= 0 ? W.rewardTier(r.level) : null, next: r.level < W.REWARD.groups.length - 1 ? W.rewardTier(r.level + 1) : null },
+      reward: { level: r.level, wins: r.wins, of: rewardWins(state), tier: r.level >= 0 ? W.rewardTier(r.level) : null, next: r.level < W.REWARD.groups.length - 1 ? W.rewardTier(r.level + 1) : null },
       // the titles this season gives (titles plugin), what is reached already marked: the reward level and the
       // places as they stand now
       titles: safe(
@@ -1306,7 +1308,7 @@ module.exports = function activate(ctx) {
     const oppMmr = R.avg(p.opps.map((e) => e.mmr));
     const posBefore = userPosition(state, d, w, mode, null);
     const air = airFor(state, posBefore);
-    const out = W.applyUserGame(m, mode, { won: res.won, teamMmr, oppMmr, placements: placements(state), air, streak: streakLevel(state) });
+    const out = W.applyUserGame(m, mode, { won: res.won, teamMmr, oppMmr, placements: placements(state), air, streak: streakLevel(state), rewardWins: rewardWins(state) });
     // the world players of the match move too (their own uncertainty)
     const moveWorld = (list, mates) => {
       for (const e of list) {
@@ -1402,7 +1404,7 @@ module.exports = function activate(ctx) {
       effects: fx,
       milestones,
       // the season reward level: the wins towards the next one, and the level this win reached (else null)
-      reward: { ...W.rewardOf(m), of: W.REWARD.wins, reached: out.rewardLevel == null ? null : out.rewardLevel },
+      reward: { ...W.rewardOf(m, rewardWins(state)), of: rewardWins(state), reached: out.rewardLevel == null ? null : out.rewardLevel },
       party,
       today: m.today.games,
       limit: grindLimit(state),
@@ -3888,6 +3890,54 @@ module.exports = function activate(ctx) {
           const state = ctx.game.state();
           if (!on(state) || Number(pid) !== state.userPlayerId) return null;
           return { ...totalsOf(data(state).me) };
+        },
+        null
+      ),
+    /**
+     * The editor (Settings → Editor): the user's MMR in a mode set by hand, e.g. a start rank picked by mistake. The
+     * placements count as played (the rank shows at once), the peaks follow; the match history stays. Returns the new
+     * { mmr, tier, div } or null.
+     */
+    setUserMmr: (mode, mmr) =>
+      safe(
+        "service setUserMmr",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state)) return null;
+          const m = Number(mode);
+          if (!R.MODES.includes(m) || !Number.isFinite(Number(mmr))) return null;
+          const d = data(state);
+          const v = Math.round(R.clamp(Number(mmr), R.RULES.minMmr, R.RULES.maxMmr));
+          if (!d.me.start) d.me.start = {};
+          for (const x of R.MODES) if (d.me.start[x] == null) d.me.start[x] = x === m ? v : suggestedStart(state, x);
+          const mm = W.userMode(d.me, m);
+          mm.mmr = v;
+          mm.placed = Math.max(Number(mm.placed) || 0, placements(state));
+          mm.peak = Math.max(mm.peak == null ? v : mm.peak, v);
+          mm.seasonPeak = v;
+          ctx.log.info(`editor: ${R.MODE_KEYS[m]} MMR set to ${v}`);
+          safe("push", () => ctx.ui.push("party", { kind: "editor" }));
+          const r = R.rankOf(v, m);
+          return { mmr: v, tier: r.i, div: r.div };
+        },
+        null
+      ),
+    /** the user's MMR in every mode for the editor: { [mode]: { mmr, tier, div, placed } }, max */
+    userMmrs: () =>
+      safe(
+        "service userMmrs",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state)) return null;
+          const d = data(state);
+          const out = {};
+          for (const m of R.MODES) {
+            const mm = (d.me.modes || {})[m] || {};
+            const mmr = mm.mmr != null ? mm.mmr : d.me.start && d.me.start[m] != null ? d.me.start[m] : null;
+            const r = mmr != null ? R.rankOf(mmr, m) : null;
+            out[m] = { mmr, tier: r ? r.i : -1, div: r ? r.div : 0, placed: R.placement(mm.placed, placements(state)).done };
+          }
+          return { modes: out, max: R.RULES.maxMmr };
         },
         null
       ),
