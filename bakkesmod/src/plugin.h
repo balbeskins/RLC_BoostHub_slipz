@@ -314,6 +314,15 @@ private:
 	void coopPassword(const std::string& pw);            // another plugin's LAN password (LanMod's sv_password) for the match
 	void coopPasswordBack();                             // ... and its own value again after
 	bool coopPwSaved_ = false;
+	bool coopHadCar_ = false;                            // our game had a car in this co-op match (no team menu any more)
+	int coopBlueTries_ = 0;                              // "ChangeTeam 0" sent while the team menu was up
+	int64_t coopBlueAt_ = 0;
+	void coopTakeBlue(int64_t now);
+	bool coopHolding_ = false;                           // the lobby's cars stand at kickoff until everyone is in
+	int64_t coopHoldAt_ = 0;
+	int coopHoldTries_ = 0;
+	void coopHoldLobby(ServerWrapper sw);
+	void coopLobbyRelease();
 	std::string coopPwWas_;
 	std::string coopPhase_ = "idle";
 	std::string coopWhy_;

@@ -76,6 +76,7 @@ int teamScore(ServerWrapper sw, int num) {
 
 void RLCareerCore::coopPhase(const std::string& phase, const std::string& why) {
 	if (phase == coopPhase_ && why == coopWhy_) return;
+	if (phase != "listening") coopLobbyRelease();  // a lobby on hold never stays paused: started, failed, stopped
 	coopPhase_ = phase;
 	coopWhy_ = why;
 	coopSince_ = nowMs();
@@ -138,6 +139,11 @@ void RLCareerCore::handleCoop(const Json& c) {
 	coopServer_ = 0;
 	coopBase_.clear();
 	coopBotsReady_.clear();
+	coopHadCar_ = false;
+	coopHolding_ = false;
+	coopHoldTries_ = 0;
+	coopBlueTries_ = 0;
+	coopBlueAt_ = 0;
 	coopStartedAt_ = 0;
 	coopNudges_ = 0;
 	coopTries_ = 0;
@@ -152,6 +158,7 @@ void RLCareerCore::coopStart(const coop::Order& o) {
 		coopPhase("failed", "no server to start");
 		return;
 	}
+	coopLobbyRelease();
 	// every player's numbers from before the start (the host drove alone while the others came) are not the match's
 	coopBase_.clear();
 	for (const coop::Line& l : linesOf(sw)) coopBase_[l.name] = l;
@@ -246,6 +253,7 @@ void RLCareerCore::coopTick() {
 				}
 			}
 		} else if (coopPhase_ == "joined") {
+			coopTakeBlue(now);
 			if (where_ == Where::Online) coopGoneAt_ = 0;
 			else if (!coopGoneAt_) coopGoneAt_ = now;
 			else if (now - coopGoneAt_ > kGoneMs) coopPhase("left", where);
@@ -278,6 +286,7 @@ void RLCareerCore::coopTick() {
 		if (addr && addr != coopPrev_) {
 			coopServer_ = addr;
 			sw.SetbFillWithAI(0);
+			// nobody drives around alone in the lobby: the cars stand at kickoff until everyone is in (coopHoldLobby)
 			coopDeadline_ = now + static_cast<int64_t>(coop_.timeoutS) * 1000;
 			coopPhase("listening", "");
 		} else if (now > coopDeadline_) {
@@ -286,11 +295,13 @@ void RLCareerCore::coopTick() {
 		return;
 	}
 	if (coopPhase_ != "listening" && coopPhase_ != "playing") return;
+	coopTakeBlue(now);
 	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
 	if (sw.IsNull() || static_cast<uintptr_t>(sw.memory_address) != coopServer_) {
 		coopPhase(coopPhase_ == "playing" ? "left" : "failed", "the match is gone");
 		return;
 	}
+	coopHoldLobby(sw);
 	if (sw.GetbFillWithAI()) sw.SetbFillWithAI(0);  // the game may put it back on a new round
 	std::vector<coop::Line> lines = linesOf(sw);
 	coopCount_ = coop::count(lines);
@@ -332,6 +343,70 @@ void RLCareerCore::coopTick() {
 		if (!car.IsNull()) car.Demolish();
 	}
 	if (coopPhase_ == "listening" && now > coopDeadline_) coopPhase("failed", "not everyone came");
+}
+
+/**
+ * Straight onto blue, no team menu (Rocket League's ranked puts you in a team; the LAN lobby shows "Choose team"
+ * first): while our game has no car of its own yet, the game's own team command for us (as clicking the first team
+ * does). Only until our first car: later a missing car is a demolition or a goal, not the menu. Checked live: the
+ * host's menu closes and the car is on blue.
+ */
+/**
+ * While the lobby waits for the others (listening): the match stands still at a kickoff, paused with the game's own
+ * pause (as the first kickoff's hold does: the world, the clock and every car stand, bots load as they do there), so
+ * nobody drives around alone in the lobby. As in Rocket League's ranked the match only goes once everyone is in: the
+ * core's "start" (all humans and bots there) ends the hold, then 0:0, the full clock, a normal kickoff.
+ */
+void RLCareerCore::coopHoldLobby(ServerWrapper sw) {
+	const int64_t now = nowMs();
+	if (coopPhase_ == "listening") {
+		if (!coopHadCar_) return;  // first onto blue, then the hold
+		if (!coopHolding_) {
+			coopHolding_ = true;
+			sw.StartNewRound();  // every car to its kickoff spot
+			logLine("coop: the lobby waits: everyone at kickoff, paused until all are in");
+		}
+		// the game's pause, else the match admin's (as the first kickoff's hold): one way, a moment later the other
+		if (!gamePausedNow() && now - coopHoldAt_ > 1000) {
+			coopHoldAt_ = now;
+			const bool admin = (coopHoldTries_++ % 2) == 1;
+			setGamePaused(true, admin);
+			if (coopHoldTries_ <= 4) logLine(std::string("coop: lobby pause through ") + (admin ? "the match admin" : "the game"));
+		}
+	} else if (coopHolding_) {
+		coopLobbyRelease();
+	}
+}
+
+/** the lobby's hold ends (the start, the match gone, a stop): never left paused by us */
+void RLCareerCore::coopLobbyRelease() {
+	if (!coopHolding_) return;
+	coopHolding_ = false;
+	if (gamePausedNow()) {
+		setGamePaused(false, false);
+		setGamePaused(false, true);
+	}
+	logLine("coop: the lobby's hold ends");
+}
+
+void RLCareerCore::coopTakeBlue(int64_t now) {
+	if (coopHadCar_ || !(where_ == Where::Online || where_ == Where::Offline)) return;
+	// in a match the controller's player info is valid (only in the menu it is not: beta.36)
+	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
+	if (pc.IsNull()) return;
+	PriWrapper pri = pc.GetPRI();
+	if (pri.IsNull()) return;
+	const int team = pri.GetTeamNum();
+	const bool picking = pri.IsSpectator() || (team != 0 && team != 1);
+	if (!picking) {
+		if (!gameWrapper->GetLocalCar().IsNull()) coopHadCar_ = true;  // on a team with a car: done
+		return;
+	}
+	if (coopBlueTries_ >= 8 || now - coopBlueAt_ < 1500) return;
+	coopBlueAt_ = now;
+	coopBlueTries_++;
+	if (coopBlueTries_ == 1) logLine("coop: in the team menu: onto blue");
+	gameWrapper->ExecuteUnrealCommand("ChangeTeam 0");
 }
 
 void RLCareerCore::coopMatchEnded() {

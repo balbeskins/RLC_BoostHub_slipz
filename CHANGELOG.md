@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: straight into the match, it starts when everyone is in** *(not released; checked live on the host: no team menu, the lobby stands at kickoff with the clock at 5:00, the start lets it go; the friend's side runs the same command, not yet played with two PCs)*
+- No "Choose team" menu any more: the host and the friends are put on blue at once (the game's own team command, as clicking the team does), like Rocket League's ranked puts you in your team. Only until your first car, so a demolition or a goal never touches it.
+- The lobby waits for everyone: until all friends and bots are in, the match stands still at a kickoff (the game's own pause, the clock does not run, nobody drives around alone). Then 0:0, the full clock and a normal kickoff. A lobby on hold is never left paused (start, stop, failure end it) (car presets 0.4.20).
+
 **Co-op: Wingzxyy's list (orange team, a stuck queue, your own MMR, the bots' chat, forfeits)** *(not released; tests pass; the in-game parts are built and self-tested, not yet played with two PCs)*
 - **Joining orange:** the host's plugin moved the friend to blue, but their car stayed an orange car (the bots passed to them, the team chat went to orange). The car now respawns on blue right after the move, like leaving and joining blue by hand (car presets 0.4.19).
 - **A stuck queue after a restart:** a hub closed while queuing with a co-op friend came back with the friend still in its ranked party, the friend saw nothing and every search failed. Now the friend leaves the party with the restart (invite again, like a Rocket League party after a game restart), and two hubs sort out a party that only one of them remembers as soon as they see each other online (ranked 0.5.23, co-op 0.4.1).
