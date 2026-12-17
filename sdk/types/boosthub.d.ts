@@ -324,6 +324,8 @@ export interface Career {
   post(item: { name?: string; handle?: string; text: string; kind?: string; authorId?: any }, state?: any): boolean;
   /** positive earns, negative pays; false when the user can't pay */
   money(amount: number, note: string, state?: any): boolean;
+  /** the player's wallet book, newest first: every money() of every plugin in a player career */
+  walletBook(q?: { by?: string; not?: string; since?: string; limit?: number }, state?: any): { d: string; a: number; note: string; by: string }[];
   morale(player: any, delta: number): void;
   /** a repeatable random source for a key */
   rand(key: string): () => number;

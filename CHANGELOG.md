@@ -9,6 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Everything connected: the social media manager is staff, one wallet book** *(Staff (player) 0.3.0, Social Hub 0.6.0, Money & life 0.1.2, Staff 0.2.1; the audit: [docs/plans/connect-audit.md](docs/plans/connect-audit.md))*
+- **The social media manager is one of your staff** in a player career: hired, paid, talked to and let go under Team → Staff like your coach, mental coach, physio and analyst (tiers I–III, weekly wage, his opinion of you, the staff chat, back on the list after leaving). Career → Socials no longer hires its own; it shows who works for you, links to the staff and keeps the switches for what he posts. His page in the staff shows his last posts.
+- How well he works counts like the others: the staff's effect setting and his opinion of you change how much faster your channels grow.
+- A social media manager hired under Socials before moves to the staff by himself (same name, tier and start); from then on he is paid weekly like the others instead of his old monthly fee.
+- **All your money in one list**: Wealth → Overview → Transactions now shows every payment of a player career, not only homes, investments, bets and luxury: staff wages and signing fees, YouTube and Twitch payouts, physio and mental sessions, tournament money. The core keeps one wallet book for every plugin (`ctx.career.walletBook`).
+- Manager careers: hiring, promoting and letting go of club staff go into the career memory, like the player's own staff.
+
 **Fixes from the testers** *(released in v0.2.0-beta.46; tests pass, the controller checked in a copy of the hub)*
 - **Controller and arrow keys in the menu** (core): a press goes only to what really lies that way. Left and right stay in the row (no more jumps from the last card up to the small icons on the home screen); up takes what is straight above, the top bar too, and the nearest when nothing is.
 - **Posting in a manager career** (y-social 0.1.8): Y keeps the game's own Post button there (Y's own composer runs in player careers only, so its button said "Posting is not possible right now"); "Create post" on the Socials page opens the game's own.

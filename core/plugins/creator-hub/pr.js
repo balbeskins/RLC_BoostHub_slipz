@@ -3,8 +3,8 @@
 /**
  * Creator hub: the social media manager. Pure data and helpers (main.js does the posting, the tests call these).
  *
- * In a manager career he is a member of the staff (staff plugin, role "social_media"); in a player career the
- * player hires one in the Social Hub, paid every month from the wallet. Both have the same three tiers:
+ * He is a member of the user's staff: the club's in a manager career (staff plugin, role "social_media"), the
+ * player's own in a player career (player-staff plugin, role "social"). Both have the same three tiers:
  *   I   posts results, titles, MVPs and follower milestones; the channels grow 5 % faster
  *   II  also announces new videos and streams; 10 %
  *   III also calms the fans after a lost series; 18 %
@@ -21,10 +21,6 @@ const TIERS = [
   { reach: 0.1, announce: true, calm: false },
   { reach: 0.18, announce: true, calm: true },
 ];
-/** a player's own manager: monthly fee and the fee to sign him */
-const FEE = [250, 600, 1300];
-const SIGN = [0, 400, 1500];
-
 const KINDS = [
   { id: "results", tier: 1, name: L("Ergebnisse", "Results") },
   { id: "titles", tier: 1, name: L("Titel und MVPs", "Titles and MVPs") },
@@ -40,21 +36,6 @@ function milestonePassed(before, after) {
   let hit = 0;
   for (const m of FOLLOWER_MILESTONES) if (before < m && after >= m) hit = m;
   return hit;
-}
-
-// first and last names (made up for this plugin; the staff plugin has its own list)
-const FIRST = ["Mila", "Finn", "Lou", "Aaron", "Jana", "Kian", "Romy", "Levi", "Nina", "Joel", "Livia", "Remo", "Ayla", "Fabio", "Tara", "Mats"];
-const LAST = ["Schneider", "Gerber", "Wyss", "Kaufmann", "Zimmermann", "Hofer", "Ricci", "Duarte", "Berg", "Lund", "Petrov", "Mendes", "Akin", "Varga", "Dubois", "Kovac"];
-
-/** three candidates, one per tier (seeded) */
-function candidates(rand) {
-  const used = new Set();
-  return TIERS.map((_, i) => {
-    let name = "";
-    for (let k = 0; k < 20 && (!name || used.has(name)); k++) name = `${FIRST[Math.floor(rand() * FIRST.length) % FIRST.length]} ${LAST[Math.floor(rand() * LAST.length) % LAST.length]}`;
-    used.add(name);
-    return { tier: i + 1, name, fee: FEE[i], sign: SIGN[i] };
-  });
 }
 
 /** what the manager does at a tier, with the kinds the user left on */
@@ -111,4 +92,4 @@ function postText(kind, lang, rand, vars) {
   return T.fill(list[Math.floor(rand() * list.length) % list.length], vars || {});
 }
 
-module.exports = { TIERS, FEE, SIGN, KINDS, FOLLOWER_MILESTONES, milestonePassed, candidates, effectOf, postText, POSTS, L };
+module.exports = { TIERS, KINDS, FOLLOWER_MILESTONES, milestonePassed, effectOf, postText, POSTS, L };

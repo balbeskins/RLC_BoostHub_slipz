@@ -3,8 +3,10 @@
 /**
  * Personal staff (game window): Team → Staff (where the manager's club staff is too).
  *  - Home: open decisions (the personal coach against the club coach), what the staff costs a week in one line,
- *    one even card per role (who, tier, manner, what they think of you, what they do), the social media manager.
- *  - One page per role: who they are and letting them go (left), the candidates (right).
+ *    one even card per role (who, tier, manner, what they think of you, what they do), the social media manager too.
+ *  - One page per role: who they are and letting them go (left), the candidates (right). The social media manager's
+ *    page also shows his last posts and leads to Career → Socials, where you switch what he posts.
+ *  - Other plugins open a role's page with ctx.events.emit("player-staff:open", { role }).
  *  - Talking to them is a chat in the △ panel (plugin social, Messages), like with everyone else.
  */
 module.exports = function activate(ctx) {
@@ -13,21 +15,23 @@ module.exports = function activate(ctx) {
   const t = ctx.t;
   const L = (de, en) => ({ de, en });
   const TAB = "player-staff.staff";
-  const ROLES = ["coach", "mental", "physio", "analyst"];
+  const ROLES = ["coach", "mental", "physio", "analyst", "social"];
 
   const ROLE = {
     coach: L("Persönlicher Coach", "Personal coach"),
     mental: L("Mentalcoach", "Mental coach"),
     physio: L("Physio", "Physio"),
     analyst: L("Analyst", "Analyst"),
+    social: L("Social-Media-Manager", "Social media manager"),
   };
   const ROLE_TEXT = {
     coach: L("Holt mehr aus deinem Training und trainiert mit deinen Mitspielern.", "Gets more out of your training and trains with your team-mates."),
     mental: L("Hält deinen Kopf ruhig, Niederlagen treffen dich weniger.", "Keeps your head calm, defeats hurt you less."),
     physio: L("Weniger Belastung, fitterer Körper, kürzere Verletzungen.", "Less load, a fitter body, shorter injuries."),
     analyst: L("Bericht vor jeder Serie, an Spieltagen etwas schärfer.", "A report before every series, a little sharper on match days."),
+    social: L("Postet für dich auf Y, deine Kanäle wachsen schneller; ab Stufe II kündigt er Videos und Streams an, ab III beruhigt er die Fans.", "Posts for you on Y and your channels grow faster; from tier II he announces videos and streams, from III he calms the fans."),
   };
-  const ICON = { coach: "dumbbell", mental: "pulse", physio: "check", analyst: "chart" };
+  const ICON = { coach: "dumbbell", mental: "pulse", physio: "check", analyst: "chart", social: "chat" };
   const MANNER = { calm: L("ruhig", "calm"), demanding: L("fordernd", "demanding"), easy: L("locker", "easy-going"), analytical: L("analytisch", "analytical") };
   const TIER = ["", "I", "II", "III"];
 
@@ -45,7 +49,7 @@ module.exports = function activate(ctx) {
     .ps-chat-b { flex: none; display: inline-flex; gap: 10px; align-items: center; height: 48px; padding: 0 24px; border-radius: 999px; border: 1px solid rgba(240,199,104,.55); background: rgba(12,14,20,.88); color: var(--rlc-text); font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
     .ps-chat-b .rlc-icon { color: var(--rlc-gold); }
     .ps-chat-b:hover, .ps-chat-b:focus-visible, .ps-chat-b.gp-focus { border-color: var(--rlc-gold); background: rgba(30,26,16,.92); }
-    .ps-roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
+    .ps-roles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; }
     .ps-role, .ps-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 22px 26px 20px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); color: var(--rlc-text); text-align: left; font: inherit; }
     .ps-role { cursor: pointer; min-height: 250px; transition: border-color var(--rlc-speed), background var(--rlc-speed); }
     .ps-role { align-items: stretch; justify-content: flex-start; }
@@ -64,7 +68,10 @@ module.exports = function activate(ctx) {
     .ps-go { margin-top: auto; color: var(--rlc-gold); font-size: 14px; font-weight: 650; }
     .ps-foot { margin: 16px 0 0; color: var(--rlc-text-faint); font-size: 13px; }
     .ps-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 22px; align-items: start; }
+    @media (max-width: 1500px) { .ps-roles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 1300px) { .ps-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ps-cols { grid-template-columns: 1fr; } }
+    .ps-posts { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.07); }
+    .ps-posts b { display: block; margin-bottom: 6px; font-size: 13px; color: var(--rlc-text-dim); }
     .ps-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
   `);
 
@@ -130,6 +137,7 @@ module.exports = function activate(ctx) {
     const e = p.effects || {};
     if (p.role === "coach") return t(L("+{x} aus dem Training", "+{x} from training"), { x: pct(e.training || 0) });
     if (p.role === "mental") return t(L("Kopf +{m} pro Tag, Moral-Verluste −{s}", "Head +{m} a day, morale losses −{s}"), { m: (e.mind || 0).toFixed(1), s: pct(e.soften || 0) });
+    if (p.role === "social") return t(L("Kanäle +{x} schneller, postet für dich", "Channels +{x} faster, posts for you"), { x: pct(e.reach || 0) });
     if (p.role === "physio") return t(L("Belastung −{f}, Körper +{b} pro Tag, Verletzungen −{s}", "Load −{f}, body +{b} a day, injuries −{s}"), { f: (e.fatigue || 0).toFixed(1), b: (e.fitness || 0).toFixed(1), s: pct(e.shorten || 0) });
     return t(L("+{r} Wertung an Spieltagen, Bericht vor jeder Serie", "+{r} rating on match days, a report before every series"), { r: (e.rating || 0).toFixed(1) });
   }
@@ -160,7 +168,7 @@ module.exports = function activate(ctx) {
     section: "team",
     order: 30,
     title: L("Staff", "Staff"),
-    subtitle: L("Deine eigenen Leute: Coach, Mentalcoach, Physio, Analyst", "Your own people: coach, mental coach, physio, analyst"),
+    subtitle: L("Deine eigenen Leute: Coach, Mentalcoach, Physio, Analyst, Social-Media-Manager", "Your own people: coach, mental coach, physio, analyst, social media manager"),
     visible: () => !!snap(),
     badge: () => {
       const s = snap();
@@ -201,7 +209,7 @@ module.exports = function activate(ctx) {
         h(
           "p",
           { class: "ps-meta" },
-          h("b", null, `${n}/4`),
+          h("b", null, `${n}/${ROLES.length}`),
           ` ${t(L("im Staff", "on your staff"))} · `,
           h("b", null, money(data.weekly)),
           ` ${t(L("pro Woche", "a week"))} · ${t(L("dein Lohn", "your wage"))} `,
@@ -235,15 +243,6 @@ module.exports = function activate(ctx) {
         })
       )
     );
-    body.append(
-      h(
-        "p",
-        { class: "ps-foot" },
-        data.smm
-          ? t(L("Social-Media-Manager: {name} (Stufe {tier}), angestellt im Social Hub.", "Social media manager: {name} (tier {tier}), hired in the Social Hub."), { name: data.smm.name, tier: TIER[data.smm.tier] || data.smm.tier })
-          : t(L("Einen Social-Media-Manager stellst du im Social Hub an.", "You hire a social media manager in the Social Hub."))
-      )
-    );
   }
 
   function rolePage(body, role) {
@@ -264,6 +263,7 @@ module.exports = function activate(ctx) {
           "div",
           { class: "ps-actions" },
           h("button", { class: "ps-chat-b", "data-focus-key": `ps/chat/${role}`, onclick: () => openChat(role) }, ctx.icon ? ctx.icon("chat", 18) : null, t(L("Im Chat schreiben", "Write in the chat"))),
+          role === "social" && data.socials ? kit.button(L("Was er postet", "What he posts"), { key: "ps/socials", onClick: () => ctx.events.emit("creator-hub:open", { page: "pr" }) }) : null,
           kit.button(t(L("Entlassen ({cost})", "Let go ({cost})"), { cost: money(p.wage) }), {
             icon: "exit",
             key: `ps/fire/${role}`,
@@ -279,6 +279,9 @@ module.exports = function activate(ctx) {
           })
         )
       );
+      if (role === "social" && data.posts && data.posts.length) {
+        left.append(h("div", { class: "ps-posts" }, h("b", null, t(L("Seine letzten Posts", "His last posts"))), data.posts.map((x) => h("span", { class: "ps-line" }, `${x.date} · ${x.text}`))));
+      }
     } else {
       left.append(
         h("div", { class: "ps-card-h" }, ctx.icon ? ctx.icon(ICON[role], 18) : null, h("b", null, t(ROLE[role])), h("em", { class: "free" }, t(L("Frei", "Open")))),
@@ -315,6 +318,15 @@ module.exports = function activate(ctx) {
     );
     body.append(h("div", { class: "ps-cols" }, left, right));
   }
+
+  // another plugin opens a role's page (the Social Hub: the social media manager)
+  ctx.events.on("player-staff:open", (e) => {
+    const role = e && ROLES.includes(e.role) ? e.role : null;
+    load(true).then(
+      () => (role ? nav.open("role", { role }) : ctx.ui.select(TAB)),
+      () => ctx.ui.select(TAB)
+    );
+  });
 
   // ------------------------------------------------------------------ messages that need you
 

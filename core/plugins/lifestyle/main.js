@@ -14,7 +14,9 @@ const M = require("./model");
  *  - Wetten: single bets on other clubs' series, odds from the game's team strength, paid out once the series is
  *    played; never on the user's own club. Weekly limit, a pause, streaks touch the head a little.
  *  - Luxus: a car, a watch, trips, donations.
- * Every payment goes through ctx.career.money; the plugin never writes the wallet itself.
+ * Every payment goes through ctx.career.money; the plugin never writes the wallet itself. The Overview's
+ * transactions are the whole wallet: this plugin's book plus everything other plugins paid or earned through the
+ * core (ctx.career.walletBook: the own staff, YouTube and Twitch, wellbeing bookings, tournaments …).
  */
 module.exports = function activate(ctx) {
   const store = ctx.store.define({
@@ -107,6 +109,24 @@ module.exports = function activate(ctx) {
   function addLog(/** @type {any} */ d, /** @type {string} */ date, /** @type {string} */ k, /** @type {number} */ a, /** @type {any} */ x) {
     d.log.unshift({ d: date, k, a, ...(x ? { x } : null) });
     if (d.log.length > 40) d.log.length = 40;
+  }
+  /** this plugin's book and the other plugins' money (core wallet book), newest first */
+  function walletLog(/** @type {any} */ state, /** @type {any} */ d, /** @type {number} */ n) {
+    /** @type {any[]} */
+    let ext = [];
+    try {
+      ext = typeof ctx.career.walletBook === "function" ? ctx.career.walletBook({ not: "lifestyle", limit: n }, state) || [] : [];
+    } catch (e) {
+      ext = [];
+    }
+    const mine = d.log.slice(0, n).map((/** @type {any} */ e, /** @type {number} */ i) => ({ e, i }));
+    const other = ext.map((x, i) => ({ e: { d: x.d, k: "ext", a: x.a, x: { t: x.note, by: x.by } }, i: i + 0.5 }));
+    // newest first; on the same day the order each book has
+    return mine
+      .concat(other)
+      .sort((a, b) => (String(a.e.d) < String(b.e.d) ? 1 : String(a.e.d) > String(b.e.d) ? -1 : a.i - b.i))
+      .slice(0, n)
+      .map((x) => x.e);
   }
   /** money through the core; logged when it went through. false when the user cannot pay */
   function pay(/** @type {any} */ state, /** @type {any} */ d, /** @type {number} */ amount, /** @type {string} */ k, /** @type {any} */ x) {
@@ -909,7 +929,7 @@ module.exports = function activate(ctx) {
         donated: d.lux.donated || 0,
         giftLeft: d.lux.lastGift ? Math.max(0, M.DONATION_COOLDOWN - M.daysBetween(d.lux.lastGift, today)) : 0,
       },
-      log: d.log.slice(0, 25),
+      log: walletLog(state, d, 25),
       settings: { strength: setting("strength", state) || "normal", upkeep: upkeepOn(state), events: eventsOn(state) },
     };
   }

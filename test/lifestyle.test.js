@@ -558,3 +558,22 @@ test("lifestyle: the real player save (copy)", { skip: fs.existsSync(SAVE) ? fal
   assert.ok(JSON.stringify(data(game)).length < 12000, "the store stays small");
   kernel.stop();
 });
+
+test("lifestyle: the Overview's transactions are the whole wallet, other plugins' money included", async () => {
+  const game = fakeGame(playerCareer(60000));
+  const { kernel } = boot(game);
+  kernel.events.emit("game:career-loaded", { state: game.state(), type: "player" });
+  const staff = kernel.career.forPlugin("player-staff", () => true);
+  game.run("state.currentDate = '2026-01-13'");
+  staff.money(-300, "Staff: Finn Kovac");
+  game.run("state.currentDate = '2026-01-14'");
+  await kernel.invoke("lifestyle", "home.take", { id: "flat", mode: "own" });
+  kernel.career.forPlugin("creator-hub", () => true).money(250, "YouTube");
+  const v = await kernel.invoke("lifestyle", "view", {});
+  const own = v.log.filter((e) => e.k !== "ext");
+  const ext = v.log.filter((e) => e.k === "ext");
+  assert.equal(own.length, 1, "the home, once (not again from the core's book)");
+  assert.deepEqual(ext.map((e) => [e.a, e.x.t, e.x.by]), [[250, "YouTube", "creator-hub"], [-300, "Staff: Finn Kovac", "player-staff"]]);
+  assert.equal(v.log[v.log.length - 1].x.t, "Staff: Finn Kovac", "older days last");
+  kernel.stop();
+});

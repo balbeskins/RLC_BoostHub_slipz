@@ -141,7 +141,28 @@ module.exports = function activate(ctx) {
     trip: L("Reise", "Trip"),
     donation: L("Spende", "Donation"),
   };
+  /** a line of another plugin's money (its note is English): the common ones in the user's language */
+  const EXT = [
+    [/^Staff: (.+) signs$/, L("Staff: {a}, Einstand", "Staff: {a}, signing")],
+    [/^Staff: (.+) leaves$/, L("Staff: {a}, Abfindung", "Staff: {a}, severance")],
+    [/^Staff: (.+) works with (.+)$/, L("Staff: {a} arbeitet mit {b}", "Staff: {a} works with {b}")],
+    [/^Staff: (.+)$/, L("Lohn: {a}", "Wage: {a}")],
+    [/^YouTube$/, L("YouTube-Auszahlung", "YouTube payout")],
+    [/^Twitch$/, L("Twitch-Auszahlung", "Twitch payout")],
+    [/^wellbeing: physio$/, L("Physio-Termin", "Physio session")],
+    [/^wellbeing: psych$/, L("Mentaltraining", "Mental session")],
+    [/^wellbeing: holiday$/, L("Kurzurlaub", "Short holiday")],
+    [/^wellbeing: (.+)$/, L("Wohlbefinden: {a}", "Wellbeing: {a}")],
+  ];
+  function extText(/** @type {string} */ note) {
+    for (const [re, text] of EXT) {
+      const m = String(note || "").match(/** @type {RegExp} */ (re));
+      if (m) return t(/** @type {any} */ (text), { a: m[1], b: m[2] || "" });
+    }
+    return String(note || "");
+  }
   function logText(e) {
+    if (e.k === "ext") return extText(e.x && e.x.t);
     const base = LOG[e.k] ? t(LOG[e.k]) : e.k;
     const x = e.x || {};
     if (x.h && HOMES[x.h]) return `${base} · ${t(HOMES[x.h].name)}`;

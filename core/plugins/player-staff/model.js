@@ -8,13 +8,15 @@
  *   mental   mental coach: a steadier head (condition "mind"), losses hurt morale less
  *   physio   physio: less load and a fitter body day by day, shorter injuries, the physio booking is free
  *   analyst  analyst: a report before every series, a little sharper on match days (rating), a monthly review
+ *   social   social media manager: posts on Y for the user and grows the channels (creator-hub does the posting and
+ *            reads him through the service "player-staff"; what he posts is switched in Career → Socials)
  * Each one is a person with a name, a tier, a manner and a weekly wage from the user's wallet, and an opinion of the
  * user (the shared relation "staff:<id>" -> user): paid on time, listened to and praised he works a little better;
  * unpaid or treated badly a little worse, and in the end he quits. All effects are small next to the player's own
  * skill (see the systems-as-one rule: bought things are a small extra).
  */
 
-const ROLES = ["coach", "mental", "physio", "analyst"];
+const ROLES = ["coach", "mental", "physio", "analyst", "social"];
 const TIERS = [1, 2, 3];
 const MANNERS = ["calm", "demanding", "easy", "analytical"];
 
@@ -24,6 +26,7 @@ const EFFECT = {
   mental: { mind: [0.25, 0.45, 0.7], soften: [0.1, 0.2, 0.3] }, // mind a day; share of a morale loss taken away
   physio: { fatigue: [0.4, 0.8, 1.2], fitness: [0.2, 0.4, 0.6], shorten: [0.15, 0.3, 0.45] }, // a day; share of an absence
   analyst: { rating: [0.5, 1, 1.5] }, // match rating points on match days (not in ranked; the game rounds the rating)
+  social: { reach: [0.05, 0.1, 0.18] }, // share faster channel growth (creator-hub/pr.js has the same tiers)
 };
 const STRENGTH = { low: 0.5, normal: 1, high: 1.5 };
 /** weekly wage: a share of the user's weekly wage, at least `min` (rounded to 50) */
@@ -171,6 +174,10 @@ function adviceFor(role, c, next, form) {
     if (next != null && next <= 2) return { key: "mental.match", vars: { days: next } };
     return { key: "mental.fine", vars: {} };
   }
+  if (role === "social") {
+    if (next != null && next <= 2) return { key: "social.match", vars: { days: next } };
+    return { key: num(form) < 0 ? "social.low" : "social.fine", vars: {} };
+  }
   if (role === "analyst") {
     if (next != null && next <= 3) return { key: "analyst.next", vars: { days: next } };
     return { key: "analyst.form", vars: { form: num(form) >= 0 ? `+${num(form)}` : String(num(form)) } };
@@ -188,6 +195,7 @@ function workWith(role, tier) {
   if (role === "physio") return { nudge: { fatigue: -6 - 2 * t, fitness: 3 + t }, bond: 2 };
   if (role === "mental") return { nudge: { mind: 3 + 2 * t }, bond: 2, morale: 1 + t };
   if (role === "coach") return { nudge: {}, bond: 3 + t };
+  if (role === "social") return null; // he works for the user's channels, not with team-mates
   return { nudge: {}, bond: 2, morale: t };
 }
 

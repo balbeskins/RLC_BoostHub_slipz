@@ -1,13 +1,14 @@
 {
   "id": "player-staff",
   "name": "Staff (Spieler)",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": {
-    "de": "Dein eigener Staff als Spieler: persönlicher Coach, Mentalcoach, Physio und Analyst. Du stellst sie ein und bezahlst sie aus deinem Konto, sie helfen dir und deinen Mitspielern, haben eine Meinung von dir und reden mit dir.",
-    "en": "Your own staff as a player: a personal coach, a mental coach, a physio and an analyst. You hire them and pay them from your wallet; they help you and your team-mates, have an opinion of you and talk to you."
+    "de": "Dein eigener Staff als Spieler: persönlicher Coach, Mentalcoach, Physio, Analyst und Social-Media-Manager. Du stellst sie ein und bezahlst sie aus deinem Konto, sie helfen dir und deinen Mitspielern, haben eine Meinung von dir und reden mit dir.",
+    "en": "Your own staff as a player: a personal coach, a mental coach, a physio, an analyst and a social media manager. You hire them and pay them from your wallet; they help you and your team-mates, have an opinion of you and talk to you."
   },
   "features": [
-    { "de": "Vier Rollen in drei Stufen, Kandidaten jeden Monat neu, Wochenlohn aus deinem Konto", "en": "Four roles in three tiers, new candidates every month, a weekly wage from your wallet" },
+    { "de": "Fünf Rollen in drei Stufen, Kandidaten jeden Monat neu, Wochenlohn aus deinem Konto", "en": "Five roles in three tiers, new candidates every month, a weekly wage from your wallet" },
+    { "de": "Social-Media-Manager: postet für dich auf Y, deine Kanäle wachsen schneller; was er postet, stellst du unter Socials ein", "en": "Social media manager: posts for you on Y and your channels grow faster; what he posts is set under Socials" },
     { "de": "Coach: mehr aus dem Training; Mentalcoach: ruhigerer Kopf, Niederlagen treffen weniger", "en": "Coach: more from training; mental coach: a calmer head, defeats hurt less" },
     { "de": "Physio: weniger Belastung, kürzere Verletzungen, Physio-Termine gratis; Analyst: Gegner-Bericht vor jeder Serie", "en": "Physio: less load, shorter injuries, free physio bookings; analyst: an opponent report before every series" },
     { "de": "Gespräche: um Rat fragen, loben, klare Worte, Gehaltserhöhung, mit einem Mitspieler arbeiten lassen", "en": "Talks: ask for advice, praise, a hard word, a raise, send them to work with a team-mate" },

@@ -213,7 +213,7 @@ function loadMain(dir, opts = {}) {
       language: () => opts.language || "de",
       matchRunning: () => false,
     },
-    career: fakeCareer(() => current, career, core),
+    career: fakeCareer(() => current, career, core, id),
   };
 
   const file = m.main ? path.join(dir, m.main) : null;
@@ -282,7 +282,7 @@ function loadMain(dir, opts = {}) {
 }
 
 /** ctx.career that records what a plugin writes, on a fake career */
-function fakeCareer(/** @type {() => any} */ cur, /** @type {Record<string, any[]>} */ rec, /** @type {any} */ core) {
+function fakeCareer(/** @type {() => any} */ cur, /** @type {Record<string, any[]>} */ rec, /** @type {any} */ core, /** @type {string} */ owner = "") {
   const st = (/** @type {any} */ s) => s || cur();
   /** @type {Record<string, any>} */
   const cond = {};
@@ -290,6 +290,8 @@ function fakeCareer(/** @type {() => any} */ cur, /** @type {Record<string, any[
   const rel = {};
   /** @type {any[]} */
   const timeline = [];
+  /** @type {any[]} the wallet book (a player career's money of every plugin; here: this plugin's) */
+  const book = [];
   const c = {
     isPlayer: (/** @type {any} */ s) => !!st(s) && st(s).mode === "player",
     team: (/** @type {any} */ s, /** @type {any} */ i) => ((st(s) || {}).teams || []).find((/** @type {any} */ x) => x.id === (i == null ? st(s).userTeamId : i)) || null,
@@ -305,8 +307,10 @@ function fakeCareer(/** @type {() => any} */ cur, /** @type {Record<string, any[
       if (amount < 0 && state.wallet.balance + amount < 0) return false;
       state.wallet.balance += amount;
       rec.money.push({ amount, note });
+      if (state.mode === "player") book.unshift({ d: state.currentDate || null, a: amount, note: String(note || ""), by: owner });
       return true;
     },
+    walletBook: (/** @type {any} */ q = {}) => book.filter((e) => (q.by == null || e.by === q.by) && (q.not == null || e.by !== q.not)).slice(0, q.limit || undefined),
     morale: (/** @type {any} */ p, /** @type {number} */ d) => {
       if (p) p.morale = Math.max(0, Math.min(100, (p.morale ?? 72) + d));
     },

@@ -268,9 +268,9 @@ test("pr: tiers, kinds and texts", () => {
   assert.deepEqual(staffRole.tiers.map((x) => x.reach), PR.TIERS.map((x) => x.reach), "staff and Social Hub agree");
   assert.equal(PR.milestonePassed(9000, 26000), 25000);
   assert.equal(PR.milestonePassed(26000, 27000), 0);
-  const c = PR.candidates(seq(0.1, 0.5, 0.9, 0.3, 0.7, 0.2));
-  assert.deepEqual(c.map((x) => x.tier), [1, 2, 3]);
-  assert.equal(new Set(c.map((x) => x.name)).size, 3);
+  assert.equal(PR.candidates, undefined, "no own hiring here: he is hired in the staff");
+  const ps = require("../core/plugins/player-staff/model");
+  assert.deepEqual(ps.EFFECT.social.reach, PR.TIERS.map((x) => x.reach), "player staff and Social Hub agree");
   const text = PR.postText("win", "de", seq(0), { opp: "NiP", score: "3:1" });
   assert.ok(/NiP/.test(text) && /3:1/.test(text), text);
   assert.ok(!/\{/.test(PR.postText("title", "en", seq(0.5), { event: "Worlds" })));
@@ -452,7 +452,7 @@ test("main: LIVE in Rocket League: live goals make the chat react, the game is n
   api.deactivate();
 });
 
-test("main: a player hires a social media manager; he posts results, announces videos and is paid", async () => {
+test("main: a player's social media manager comes from the player staff; he posts results, announces videos", async () => {
   const main = loadMain(DIR);
   const state = main.newCareer({ currentDate: "2026-03-10" });
   state.wallet = { balance: 5000 };
@@ -460,11 +460,24 @@ test("main: a player hires a social media manager; he posts results, announces v
   state.fixtures = [{ id: 1, eventId: 7, stage: "group", homeId: 1, awayId: 2, date: "2026-03-01", played: true, homeWins: 2, awayWins: 0, games: [] }];
   let v = await main.invoke("view", {});
   assert.equal(v.pr.who, null);
-  assert.equal(v.pr.candidates.length, 3);
-  const hire = await main.invoke("pr.hire", { tier: 2 });
-  assert.equal(hire.ok, true, hire.error);
-  assert.equal(state.wallet.balance, 5000 - PR.SIGN[1], "signing fee");
-  assert.equal((await main.invoke("pr.hire", { tier: 1 })).ok, false, "one at a time");
+  assert.equal(v.pr.staff, false, "no player staff: nothing to hire him with");
+  assert.deepEqual(main.actions().filter((a) => /^pr\.(hire|fire)$/.test(a)), [], "no hiring here");
+  // the player staff (Team → Staff) has him: one system
+  let member = null;
+  main.services.set("player-staff", {
+    member: (role) => (role === "social" ? member : null),
+    effect: (role, which) => (role === "social" && which === "reach" && member ? 0.12 : 0),
+    adopt: () => false,
+  });
+  v = await main.invoke("view", {});
+  assert.equal(v.pr.staff, true);
+  assert.equal(v.pr.tiers.length, 3, "what each tier does, for the hint to the staff");
+  member = { name: "Livia Duarte", tier: 2, role: "social", wage: 300, since: "2026-03-10" };
+  v = await main.invoke("view", {});
+  assert.equal(v.pr.who.name, "Livia Duarte");
+  assert.equal(v.pr.who.reach, 0.12, "his reach is the staff's effect (strength setting and his mood)");
+  assert.equal(v.pr.who.wage, 300);
+  main.emit("game:day-advanced", { state });
   // an old series is not posted; a new one is
   const posts = main.career.post.length;
   state.fixtures.push({ id: 2, eventId: 7, stage: "final", homeId: 2, awayId: 1, date: "2026-03-10", played: true, homeWins: 1, awayWins: 3, games: [] });
@@ -474,7 +487,7 @@ test("main: a player hires a social media manager; he posts results, announces v
   assert.ok(/Open 4/.test(main.career.post[main.career.post.length - 1].text), "a won final is a title post");
   main.emit("game:match-finished", { state, ok: true });
   assert.equal(main.career.post.length, posts + 1, "never twice");
-  // a video is announced by him (tier II), with the bonus
+  // a video is announced by him (tier II)
   const up = await main.invoke("yt.upload", { preset: "qa" });
   assert.equal(up.ok, true, up.error);
   assert.equal(main.career.post.length, posts + 2, "the video announced");
@@ -483,19 +496,49 @@ test("main: a player hires a social media manager; he posts results, announces v
   state.currentDate = "2026-03-11";
   main.emit("game:day-advanced", { state });
   assert.ok(main.career.post.some((x) => /25K/.test(x.text)), "25K milestone");
-  // the 1st: he is paid; can't be paid: he quits
+  // his wage is the staff's: nothing paid here on the 1st
   state.currentDate = "2026-04-01";
   main.emit("game:day-advanced", { state });
-  assert.ok(main.career.money.some((m) => m.amount === -PR.FEE[1]), "his monthly fee");
-  state.wallet.balance = 10;
-  state.currentDate = "2026-05-01";
-  main.emit("game:day-advanced", { state });
-  v = await main.invoke("view", {});
-  assert.equal(v.pr.who, null, "unpaid, he quit");
-  assert.ok(main.career.mail.some((m) => /quits|hört auf/.test(m.title)));
+  assert.ok(!main.career.money.some((m) => /social media/i.test(m.note)), "no second wage");
+  // the staff page shows his posts
+  const sm = main.services.get("creator-hub").socialManager(state);
+  assert.equal(sm.name, "Livia Duarte");
+  assert.ok(sm.log.length >= 3 && sm.log[0].text);
+  // let go in the staff: he stops
+  member = null;
+  assert.equal((await main.invoke("view", {})).pr.who, null);
   // switching a kind off
   assert.equal((await main.invoke("pr.prefs", { id: "videos", on: false })).ok, true);
   assert.equal((await main.invoke("view", {})).pr.kinds.find((k) => k.id === "videos").on, false);
+});
+
+test("main: a manager hired in the Social Hub before 0.3.0 moves to the player staff once", async () => {
+  const main = loadMain(DIR);
+  const state = main.newCareer({ currentDate: "2026-03-10" });
+  await main.invoke("view", {});
+  main.ctx.store.get(state).pr.own = { name: "Finn Kovac", tier: 3, since: "2026-01-04", paidMonth: "2026-03" };
+  const adopted = [];
+  let member = null;
+  let open = false;
+  main.services.set("player-staff", {
+    member: (role) => (role === "social" ? member : null),
+    effect: () => 0,
+    adopt: (q) => {
+      if (!open) return false;
+      adopted.push(q);
+      member = { name: q.name, tier: q.tier, role: q.role, wage: 600, since: q.since };
+      return true;
+    },
+  });
+  let v = await main.invoke("view", {});
+  assert.equal(v.pr.who, null, "the player staff is off: he waits in the save");
+  open = true;
+  v = await main.invoke("view", {});
+  assert.deepEqual(adopted, [{ role: "social", name: "Finn Kovac", tier: 3, since: "2026-01-04" }]);
+  assert.equal(v.pr.who.name, "Finn Kovac");
+  assert.equal(v.pr.who.reach, PR.TIERS[2].reach, "the tier's reach when the staff gives none");
+  await main.invoke("view", {});
+  assert.equal(adopted.length, 1, "once");
 });
 
 // ---------------------------------------------------------------- the page
@@ -512,7 +555,7 @@ function viewData() {
     y: { followers: 5000, posts: 3, feed: [{ id: 1, kind: "player", authorId: 20, name: "Other", handle: "other", text: "gg ez", date: "2026-01-09", likes: 3, reposts: 1, replies: 0, views: 40 }] },
     youtube: { subs: 900, views: 0, videos: 0, earned: 0, unpaid: 0, canUpload: true, list: [], presets: [{ id: "recent", name: "My latest games", ok: true, need: "", pick: null, cat: "gameplay", icon: "play" }, { id: "custom", name: "Your own video", ok: true, need: "", pick: null, cat: "gameplay", icon: "play" }] },
     twitch: { followers: 400, subs: 0, streams: 0, earned: 0, unpaid: 0, live: null, last: [], raidTargets: [] },
-    pr: { who: null, kinds: [], log: [], candidates: [], staff: null },
+    pr: { who: null, kinds: [], log: [], tiers: [], staff: null },
     ranking: { players: set, clubs: { ...set, rows: [] }, creators: { ...set, rows: [] } },
     top: { youtube: [row(1, "Tuber")], twitch: [row(1, "Streamer")] },
   };

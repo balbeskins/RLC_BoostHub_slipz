@@ -24,9 +24,12 @@ const PR = require("./pr");
  *    our BakkesMod plugin every few seconds ("stream"); in the hub's match it sends the score back on every change
  *    ("bm:stream-score", car-presets) and the chat reacts at once. A game seen live is not gone through again when
  *    its result comes in (the live games are kept in memory: rlDone).
- *  - The social media manager (pr.js): a staff member in a manager career (staff role "social_media"), hired in
- *    the Social Hub in a player career. He posts on Y for the user (results, titles, MVPs, milestones, from tier II
- *    videos and streams), makes the channels grow faster and from tier III calms the fans after a defeat.
+ *  - The social media manager (pr.js): a member of the user's staff, hired, paid and let go there like everybody
+ *    else: the club staff in a manager career (staff role "social_media"), the user's own staff in a player career
+ *    (player-staff role "social"). This plugin only does his work: he posts on Y for the user (results, titles,
+ *    MVPs, milestones, from tier II videos and streams), makes the channels grow faster and from tier III calms the
+ *    fans after a defeat. What he posts is switched here. A manager hired here before 0.3.0 (pr.own) moves to the
+ *    player staff once.
  *  - Y stays the game's: followers and posts are read, never written here (y-social makes Y alive).
  *  - Everybody else's YouTube and Twitch are derived, fixed per person (model.playerReach / clubReach /
  *    creatorReach), so "All channels" can rank players, clubs and the scene's creators.
@@ -371,7 +374,8 @@ module.exports = function activate(ctx) {
 
   const PR_LOG_KEPT = 12;
   const staffSvc = () => safe("staff", () => ctx.services.get("staff"), null);
-  /** the manager's data in the save: the player's own manager, what he posts, what he did */
+  const playerStaff = () => safe("player-staff", () => ctx.services.get("player-staff"), null);
+  /** the manager's data in the save: what he posts, what he did (and `own`, a manager hired here before 0.3.0) */
   function prData(state) {
     const d = store.get(state);
     if (!d.pr || typeof d.pr !== "object") d.pr = {};
@@ -393,8 +397,23 @@ module.exports = function activate(ctx) {
       const e = typeof st.effect === "function" ? st.effect(state, "social_media") : null;
       return { name: m.name, tier: m.tier, kind: "staff", reach: e && Number.isFinite(e.reach) ? e.reach : PR.TIERS[m.tier - 1].reach };
     }
-    const own = prData(state).own;
-    return own && own.tier ? { name: own.name, tier: own.tier, kind: "own", reach: PR.TIERS[own.tier - 1].reach, fee: PR.FEE[own.tier - 1], since: own.since } : null;
+    const ps = playerStaff();
+    if (!ps || typeof ps.member !== "function") return null;
+    moveOwn(state, ps);
+    const m = ps.member("social", state);
+    if (!m || !m.tier) return null;
+    const reach = typeof ps.effect === "function" ? Number(ps.effect("social", "reach", state)) : NaN;
+    return { name: m.name, tier: m.tier, kind: "staff", reach: Number.isFinite(reach) && reach > 0 ? reach : PR.TIERS[m.tier - 1].reach, wage: m.wage };
+  }
+  /** a manager the player hired here before 0.3.0: he joins the player's staff (once; kept while it cannot) */
+  function moveOwn(state, ps) {
+    const pr = prData(state);
+    const own = pr.own;
+    if (!own || !own.tier || typeof ps.adopt !== "function") return;
+    if (ps.adopt({ role: "social", name: own.name, tier: own.tier, since: own.since }, state)) {
+      pr.own = null;
+      log.info(`social media manager ${own.name} moved to the player staff`);
+    }
   }
   function prEffect(state) {
     const who = prWho(state);
@@ -477,19 +496,7 @@ module.exports = function activate(ctx) {
     const hit = PR.milestonePassed(Number(pr.lastFollowers) || 0, me.followers);
     pr.lastFollowers = me.followers;
     if (hit && e.kinds.milestones) prPost(state, me, "milestone", { n: compactNum(hit) });
-    // the player's own manager is paid on the 1st; he leaves when the wallet is empty
-    if (who.kind === "own") {
-      const month = String(state.currentDate || "").slice(0, 7);
-      if (!pr.own.paidMonth) pr.own.paidMonth = month;
-      if (pr.own.paidMonth !== month) {
-        pr.own.paidMonth = month;
-        if (!ctx.career.money(-who.fee, "Social media manager", state)) {
-          ctx.career.mail({ title: tr(`${who.name} hört auf`, `${who.name} quits`), body: tr("Dein Social-Media-Manager wurde nicht bezahlt und hat gekündigt.", "Your social media manager was not paid and quit.") }, state);
-          pr.own = null;
-          pr.since = null;
-        }
-      }
-    }
+    // his wage, his mood and his leaving are the staff's (staff / player-staff)
   }
   ctx.events.on("game:match-finished", () =>
     safe(
@@ -511,49 +518,22 @@ module.exports = function activate(ctx) {
     const me = owner(state);
     const pr = prData(state);
     const who = prWho(state);
-    const rand = ctx.career.rand(`pr:cands:${me.kind}:${me.id}:${String(state.currentDate || "").slice(0, 7)}`);
     return {
-      who: who ? { name: who.name, tier: who.tier, kind: who.kind, fee: who.fee || 0, reach: who.reach } : null,
+      who: who ? { name: who.name, tier: who.tier, kind: who.kind, wage: who.wage || 0, reach: who.reach } : null,
       kinds: PR.KINDS.map((k) => ({ id: k.id, name: k.name[lang()] || k.name.en, tier: k.tier, on: pr.prefs[k.id] !== false, works: !!(who && who.tier >= k.tier) })),
       log: pr.log.slice(0, 8),
-      // a player hires his own; a manager hires in the staff
-      candidates: me.kind === "player" && !who ? PR.candidates(rand).map((c) => ({ ...c, effect: PR.effectOf(c.tier, {}) })) : [],
-      staff: me.kind === "club" ? !!staffSvc() : null,
+      tiers: PR.TIERS.map((x, i) => PR.effectOf(i + 1, {})),
+      // he is hired in the staff: the club's (manager) or the player's own (Team → Staff); false when it is off
+      staff: me.kind === "club" ? !!staffSvc() : !!playerStaff(),
     };
   }
 
-  function prHire(state, p) {
-    const me = owner(state);
-    if (!me || me.kind !== "player") return ERR(tr("Im Manager-Modus stellst du ihn im Staff an.", "In a manager career you hire him in the staff."));
-    const pr = prData(state);
-    if (pr.own) return ERR(tr("Du hast schon einen Social-Media-Manager.", "You already have a social media manager."));
-    const rand = ctx.career.rand(`pr:cands:${me.kind}:${me.id}:${String(state.currentDate || "").slice(0, 7)}`);
-    const c = PR.candidates(rand).find((x) => x.tier === Number(p && p.tier));
-    if (!c) return ERR(tr("Diesen Kandidaten gibt es nicht.", "There is no such candidate."));
-    if (c.sign && !ctx.career.money(-c.sign, "Social media manager: signing fee", state)) return ERR(tr(`Dafür reicht dein Geld nicht (${money(c.sign)}).`, `You cannot afford that (${money(c.sign)}).`));
-    pr.own = { name: c.name, tier: c.tier, since: state.currentDate, paidMonth: String(state.currentDate || "").slice(0, 7) };
-    pr.since = state.currentDate;
-    pr.lastFollowers = me.followers;
-    log.info(`social media manager hired: ${c.name} (tier ${c.tier})`);
-    return { ok: true, name: c.name };
-  }
-  function prFire(state) {
-    const pr = prData(state);
-    if (!pr.own) return ERR(tr("Du hast keinen Social-Media-Manager.", "You have no social media manager."));
-    const name = pr.own.name;
-    pr.own = null;
-    pr.since = null;
-    log.info(`social media manager let go: ${name}`);
-    return { ok: true };
-  }
   function prPrefs(state, p) {
     const k = PR.KINDS.find((x) => x.id === (p && p.id));
     if (!k) return ERR("unknown kind");
     prData(state).prefs[k.id] = !!(p && p.on);
     return { ok: true };
   }
-  ctx.actions.register("pr.hire", (p) => safe("pr hire", () => prHire(ctx.game.state(), p || {}), ERR("error")));
-  ctx.actions.register("pr.fire", () => safe("pr fire", () => prFire(ctx.game.state()), ERR("error")));
   ctx.actions.register("pr.prefs", (p) => safe("pr prefs", () => prPrefs(ctx.game.state(), p || {}), ERR("error")));
 
   // ------------------------------------------------------------------ Twitch: the stream
@@ -1152,14 +1132,15 @@ module.exports = function activate(ctx) {
         () => (x && x.kind === "club" ? M.clubReach(x) : x && x.platform ? M.creatorReach(x) : M.playerReach(x)),
         null
       ),
-    /** the social media manager working for the user ({ name, tier, kind: "own" | "staff", fee }), or null; the
-     *  player staff page shows him next to the user's own staff */
+    /** the social media manager working for the user ({ name, tier, reach, log }: his last posts, newest first), or
+     *  null; the staff pages show his posts */
     socialManager: (state) =>
       safe(
         "socialManager",
         () => {
-          const w = prWho(state || ctx.game.state());
-          return w ? { name: w.name, tier: w.tier, kind: w.kind, fee: w.fee == null ? null : w.fee } : null;
+          const st = state || ctx.game.state();
+          const w = prWho(st);
+          return w ? { name: w.name, tier: w.tier, reach: w.reach, log: prData(st).log.slice(0, 8).map((x) => ({ date: x.date, text: x.text })) } : null;
         },
         null
       ),

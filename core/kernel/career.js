@@ -19,6 +19,8 @@ const { coreBox } = require("./storage");
 const { Roster, loadRoster } = require("./creators");
 
 const TIMELINE_MAX = 600;
+/** entries kept in the player's wallet book */
+const WALLET_MAX = 200;
 
 const KINDS = {
   rating: "league:matchRating",
@@ -141,9 +143,10 @@ class Career {
    * @param {number} amount positive earns, negative pays
    * @param {string} note shown in the ledger
    * @param {any} [s]
+   * @param {string} [owner] the plugin that moved it (the wallet book keeps it)
    * @returns {boolean} false when the user cannot pay it
    */
-  money(amount, note, s) {
+  money(amount, note, s, owner) {
     const state = this.state(s);
     const n = Math.round(Number(amount) || 0);
     if (!state || !n) return false;
@@ -152,6 +155,13 @@ class Career {
       const now = Number(state.wallet.balance) || 0;
       if (n < 0 && now + n < 0) return false;
       state.wallet.balance = now + n;
+      // the game keeps no history of the wallet: one book for every plugin's money (Wealth → Overview shows it)
+      const w = this.world(state);
+      if (w) {
+        if (!Array.isArray(w.wallet)) w.wallet = [];
+        w.wallet.unshift({ d: state.currentDate || null, a: n, note: String(note || ""), by: owner || "" });
+        if (w.wallet.length > WALLET_MAX) w.wallet.length = WALLET_MAX;
+      }
       return true;
     }
     const team = this.team(state);
@@ -272,6 +282,24 @@ class Career {
     if (w.timeline.length > TIMELINE_MAX) w.timeline.length = TIMELINE_MAX;
     this.kernel.events.emit("career:remember", item);
     return item;
+  }
+
+  /**
+   * The player's wallet book (newest first): every payment a plugin made through money() in a player career,
+   * { d: date, a: amount, note, by: plugin }. walletBook({ by, not, since, limit }).
+   */
+  walletBook(/** @type {{ by?: string, not?: string, since?: string, limit?: number }} */ q = {}, /** @type {any} */ s) {
+    const box = coreBox(this.state(s), false);
+    const list = box && box.world && Array.isArray(box.world.wallet) ? box.world.wallet : [];
+    const out = [];
+    for (const e of list) {
+      if (q.by != null && e.by !== q.by) continue;
+      if (q.not != null && e.by === q.not) continue;
+      if (q.since && String(e.d) < q.since) break;
+      out.push({ ...e });
+      if (q.limit && out.length >= q.limit) break;
+    }
+    return out;
   }
 
   /** look back: memory({ type, player, team, since, limit }) */
@@ -505,7 +533,8 @@ class Career {
       mail: (/** @type {any} */ m, /** @type {any} */ s) => c.mail(m, s),
       news: (/** @type {any} */ n, /** @type {any} */ s) => c.news(n, s),
       post: (/** @type {any} */ p, /** @type {any} */ s) => c.post(p, s),
-      money: (/** @type {number} */ a, /** @type {string} */ note, /** @type {any} */ s) => c.money(a, note, s),
+      money: (/** @type {number} */ a, /** @type {string} */ note, /** @type {any} */ s) => c.money(a, note, s, owner),
+      walletBook: (/** @type {any} */ q, /** @type {any} */ s) => c.walletBook(q, s),
       morale: (/** @type {any} */ p, /** @type {number} */ d) => c.morale(p, d),
       rand: (/** @type {string} */ key) => c.rand(key),
       condition: (/** @type {any} */ p) => c.condition(p),
