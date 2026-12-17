@@ -11,9 +11,11 @@ const path = require("path");
 const F = require("./files");
 
 module.exports = function activate(ctx) {
-  // ctx.filesDir is <install>\data\plugins\menu-music: the install is three folders up
+  // the install (Documents\RL Career Core): the game sits in game\, its resources two folders below; without them
+  // (a test) the data folder's grandparent (data\rlc-core\plugins\menu-music)
+  const root = () => (process.resourcesPath ? path.resolve(process.resourcesPath, "..", "..") : path.resolve(ctx.filesDir, "..", "..", "..", ".."));
   const folder = () => {
-    const dir = path.resolve(ctx.filesDir, "..", "..", "..", "music");
+    const dir = path.join(root(), "music");
     try {
       fs.mkdirSync(dir, { recursive: true });
     } catch (e) {
