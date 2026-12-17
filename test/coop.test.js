@@ -570,3 +570,37 @@ test("co-op: other plugins hear of the friend's party only when it changes, not 
     await relay.close();
   }
 });
+
+test("link: each side first picked another of the other's addresses (IPv6 one way, IPv4 the other): they meet on one path and the game data goes through", async () => {
+  const server = dgram.createSocket("udp4");
+  await new Promise((r) => server.bind(0, "127.0.0.1", r));
+  server.on("message", (m, r) => server.send(Buffer.concat([Buffer.from("echo:"), m]), r.port, r.address));
+  const joinPort = await freePort();
+  const id = crypto.randomBytes(6).toString("hex");
+  const key = C.deriveKey(crypto.randomBytes(16), "link");
+  const host = new Link({ port: 0, gamePort: server.address().port });
+  const friend = new Link({ port: 0, gamePort: joinPort });
+  const hp = await host.start();
+  const fp = await friend.start();
+  // the host knows the friend only by IPv4, the friend the host only by IPv6: each hears the other first on a different path
+  let client = null;
+  try {
+  host.connect(id, key, "host", [`127.0.0.1:${fp}`]);
+  friend.connect(id, key, "friend", [`[::1]:${hp}`]);
+  await until(() => host.linked(id) && friend.linked(id), 4000);
+  await wait(2500); // a ping each way: both settle on the path the other uses
+  assert.equal(await friend.openJoin(id), true);
+  client = dgram.createSocket("udp4");
+  await new Promise((r) => client.bind(0, "127.0.0.1", r));
+  const back = [];
+  client.on("message", (m) => back.push(m.toString()));
+  for (let i = 0; i < 3; i++) client.send(Buffer.from("pkt" + i), joinPort, "127.0.0.1");
+  await until(() => back.length === 3, 3000);
+  assert.deepEqual(back.sort(), ["echo:pkt0", "echo:pkt1", "echo:pkt2"], "the game's packets reach the host's game and come back");
+  } finally {
+    if (client) client.close();
+    server.close();
+    host.stop();
+    friend.stop();
+  }
+});

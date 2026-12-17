@@ -9,14 +9,17 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: the friends reach the host's match ("no answer from the host" fixed)** *(not released; tests pass; from three players' BakkesMod logs: the host's lobby was open, both friends tried four times and got no answer, the hubs' link went "gone" every 20 s)*
+- The direct link picked the other side's first address it heard from. With IPv4 and IPv6 on both PCs the two sides could pick different paths (one IPv6, one IPv4); each then dropped the other's packets as "from a wrong address", the link went "gone" every 20 seconds and the game's packets never reached the host. Now a sealed (proven) packet from another of the peer's addresses keeps the link alive, the friend follows the path the host uses, and game data from the proven address goes through (co-op 0.3.4). Checked on one PC with IPv4 one way and IPv6 the other.
+
 **Co-op with LanMod installed: its LAN password no longer blocks the join** *(not released; BakkesMod plugin self test passes; from a player's BakkesMod log: the LanMod plugin with its own "sv_password")*
 - Another BakkesMod plugin, LanMod, keeps a LAN server password of its own (`sv_password`). A host with it set asked the friend for that password ("Cannot join game. Password does not match."). For a co-op match BoostHub's plugin sets it to the match's password on both sides and puts its own value back afterwards (car-presets 0.4.17). Not seen in a live co-op match yet.
 
 **Co-op: "Open Rocket League" on the friend's Play page** *(not released; tests pass; from a player: "my game didn't auto open like my friends … says it needs mine open to start")*
 - The friend's hub opens Rocket League when they join the party; when that did not happen (the hub restarted, Rocket League closed, it failed), only the Social panel's Co-op tab had a way to open it again. The friend's Play page now has "Open Rocket League" ("Open Rocket League again" after a failure, with the reason), until their game is ready (ranked 0.5.22, co-op 0.3.3).
 
-**Two new testers** *(not released; tests pass)*
-- **chvmp1on | Tester** and **me.nezrl | Tester** join the crew (crew 0.3.8). Thanks for testing!
+**Four new testers** *(not released; tests pass)*
+- **chvmp1on | Tester**, **me.nezrl | Tester**, **vexxen | Tester** and **shaql | Tester** join the crew (crew 0.3.8). Thanks for testing!
 
 **Co-op: the same LAN password on both sides** *(released in v0.2.0-beta.54; BakkesMod plugin self test passes; from a player: "Cannot join game. Password does not match.")*
 - The host's lobby (`open …?Lan?Password=…?Listen`) and the friend's join (`start 127.0.0.1:7777/?Lan?Password=…`) now carry the same password, made from the match's number both hubs know (car-presets 0.4.16). Without one Rocket League could use the last private match's password on one side. Not seen in a live co-op match yet.

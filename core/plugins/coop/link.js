@@ -178,7 +178,10 @@ class Link extends EventEmitter {
     const from = { ip: String(rinfo.address).replace(/^::ffff:/i, ""), port: rinfo.port };
     const same = p.addr && p.addr.ip === from.ip && p.addr.port === from.port;
     if (type === T.DATA) {
-      if (!same) return;
+      // game data is not sealed: only from the address the peer proved with a sealed packet lately
+      const proved = p.proved && p.proved.ip === from.ip && p.proved.port === from.port && this.now() - p.provedAt < GONE_MS;
+      if (!same && !proved) return;
+      if (!same) p.addr = from;
       p.heard = this.now();
       this.toGame(p, buf.subarray(9));
       return;
@@ -192,13 +195,22 @@ class Link extends EventEmitter {
       return;
     }
     if (!m || Math.abs(this.now() - Number(m.at)) > FRESH_MS) return;
+    // a sealed packet proves the sender: its address is the peer's (the key only it and we have)
+    p.proved = from;
+    p.provedAt = this.now();
     if (!p.addr || (!same && this.now() - p.heard > GONE_MS)) {
       p.addr = from;
       this.log.info(`link ${p.id}: up via ${NET.fmtAddr(from.ip, from.port)}`);
       p.heard = this.now();
       this.emit("up", p.id, NET.fmtAddr(from.ip, from.port));
+    } else if (!same && p.role === "friend") {
+      // the host talks to us from another of its addresses (e.g. it picked our IPv6, we picked its IPv4): the friend
+      // takes the one the host uses, so both send on the same path. Before, each kept its first pick, ignored the
+      // other's packets, and the link went "gone" every 20 s ("no answer from the host" for the game). Only the friend
+      // moves: if both did, their pings crossed and they swapped paths forever.
+      this.log.info(`link ${p.id}: now via ${NET.fmtAddr(from.ip, from.port)} (the host's path)`);
+      p.addr = from;
     }
-    if (!same && p.addr && !(p.addr.ip === from.ip && p.addr.port === from.port)) return;
     p.heard = this.now();
     if (type === T.HELLO) this.sendTo(this.sealed(p, T.ACK, { at: this.now() }), from);
   }

@@ -209,6 +209,22 @@
       "home": "eu"
     },
     {
+      "name": "vexxen",
+      "role": "vanguard",
+      "rating": 80,
+      "age": 20,
+      "followers": 8000,
+      "home": "na"
+    },
+    {
+      "name": "shaql",
+      "role": "vanguard",
+      "rating": 80,
+      "age": 20,
+      "followers": 8000,
+      "home": "na"
+    },
+    {
       "name": "Milan",
       "role": "modsmith",
       "rating": 85,
