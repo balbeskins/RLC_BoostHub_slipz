@@ -138,7 +138,35 @@ module.exports = function activate(ctx) {
     ctx.log.warn("closeGameAfterSeries not found in this game version: Rocket League still closes after a series");
   }
 
-  // ---- the next match with another team size: a fresh start ----
+  // ---- a match with Rocket League's own bots: the game signed in ----
+  // Without community bots the game starts Rocket League itself as "RocketLeague.exe -noeac -EpicPortal": offline,
+  // not signed in to Epic. Such a game has no account for your player, and the scoreboard leaves your own row out
+  // (RL Career Hub's plugin logs "account_ready=0" and cannot restore it). An open Rocket League is used as it is, so
+  // before that start we open the game the way the community bots get it (openGameInMenu: through Epic, signed in,
+  // then again without anti-cheat, BakkesMod in it). If that fails the game starts it its own way, as before.
+  if (mainFn("prepareCareerLaunch")) {
+    ctx.hooks.around("main:prepareCareerLaunch", async (/** @type {Function} */ next, /** @type {any[]} */ ...args) => {
+      const ok = await next(...args);
+      if (!ok || !setting("enabled") || !setting("signedIn")) return ok;
+      const current = typeof args[0] === "function" ? args[0] : () => true;
+      try {
+        const state = ctx.game.state();
+        const bots = mainFn("rlbotAvailable");
+        const machine = ctx.game.get("main", "machine");
+        const open = mainFn("openGameInMenu");
+        if (!state || state.pendingMatch == null || !open || (bots && bots()) || !machine || !machine.rl || machine.rl.platform !== "epic") return ok;
+        if (module.exports.rlRunning()) return ok;
+        ctx.log.info("a match with Rocket League's own bots: Rocket League opens through Epic first (signed in, so your row is on the scoreboard)");
+        const opened = await open(() => current(), { steam: false, plugin: true });
+        ctx.log.info(opened ? "Rocket League is open and signed in: the match starts in it" : "Rocket League did not open through Epic: the game starts it its own way");
+      } catch (e) {
+        ctx.log.warn("opening Rocket League through Epic failed:", e);
+      }
+      return ok;
+    });
+  }
+
+
   // An open Rocket League with RLBot running keeps the match it has: after a 3v3 series the next 2v2 or 1v1 (a ranked
   // game) would load into the old 3v3 lobby with the club's players (the loading screen already showing the new
   // match). So when the team size changes we close Rocket League and RLBot first, the way the game would have after

@@ -474,3 +474,20 @@ test("your own titles: clean text, a real colour, at most 30, and they reach the
   assert.equal(v.pick, "my:1");
   assert.equal(v.picked.display, "Purple Rain");
 });
+
+test("titles: a bot's plain-letter name (BakkesMod breaks accents) finds its title too", () => {
+  const L = require("../core/plugins/titles/logic");
+  assert.equal(L.plainName("Kérian"), "Kerian");
+  assert.equal(L.plainName("Łukasz Żak"), "Lukasz Zak");
+  assert.equal(L.plainName("Straße  ★ x"), "Strasse x");
+  assert.equal(L.plainName("日本"), "");
+  // the game's key: lower case, letters and digits only ("Kérian" -> "krian")
+  const keyOf = (n) => String(n).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const players = { 1: { id: 1, name: "Kérian" }, 2: { id: 2, name: "Gramma" }, 3: { id: 3, name: "ikwy", isUser: true }, 4: { id: 4, name: "Éric" } };
+  const lines = ["krian\tRLCS_2026_Contender\tRLCS 2026 Contender", "gramma\tCARTOGRAPHER_Creator\t", "@you\tX\t"];
+  const out = L.plainAliases(lines, [1, 2, 3, 4], (id) => players[id], keyOf);
+  assert.deepEqual(out.slice(0, 3), lines, "the game's lines stay");
+  assert.ok(out.includes("kerian\tRLCS_2026_Contender\tRLCS 2026 Contender"), "the plain key wears the same title");
+  assert.equal(out.length, 4, "nothing for plain names, the user, or a player without a line");
+  assert.equal(L.plainAliases(out, [1], (id) => players[id], keyOf).length, 4, "no line twice");
+});

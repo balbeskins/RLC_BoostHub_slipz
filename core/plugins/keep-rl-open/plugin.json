@@ -1,7 +1,7 @@
 {
   "id": "keep-rl-open",
   "name": "Rocket League offen lassen",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": {
     "de": "Rocket League bleibt nach einer Serie und nach dem Training offen; das nächste Match oder Training startet im schon offenen Spiel.",
     "en": "Rocket League stays open after a series and after training; the next match or drill starts in the game that is already open."
@@ -118,6 +118,19 @@
       "description": {
         "de": "Nach einer Übung kommt der Hub sofort zurück, Rocket League bleibt für die nächste Übung oder das nächste Spiel offen.",
         "en": "After a drill the hub comes back at once; Rocket League stays open for the next drill or match."
+      }
+    },
+    {
+      "key": "signedIn",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Mit Basis-Bots angemeldet starten",
+        "en": "Signed in with basic bots"
+      },
+      "description": {
+        "de": "Vor einem Spiel mit den eingebauten Bots von Rocket League öffnet der Hub das Spiel über Epic (angemeldet, ohne Anti-Cheat). Sonst startet RL Career Hub es offline, und deine eigene Zeile fehlt im Scoreboard.",
+        "en": "Before a match with Rocket League's own bots the hub opens the game through Epic (signed in, without anti-cheat). Otherwise RL Career Hub starts it offline and your own row is missing from the scoreboard."
       }
     }
   ]

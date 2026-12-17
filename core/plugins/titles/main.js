@@ -204,24 +204,32 @@ module.exports = function activate(ctx) {
 
   if (ctx.hooks.has("engine:matchTitleLines")) {
     ctx.hooks.after("engine:matchTitleLines", (lines, args) => {
-      if (!on("pick")) return lines;
-      // the game passes a copy of the career ({ ...state, locker: null }): the picks live in the real one
-      const state = ctx.game.state() || args[0];
-      if (!state || !store.has(state)) return lines;
-      const view = args[0] || state;
-      const picked = logic.applyPicks(lines, args[1], {
-        state: view,
-        lookup: (id) => playerById(view, id),
-        picks: picksOf(state),
-        chosen: game.chosen,
-        keyOf: game.keyOf,
-        extra: extraFor(state),
-        best: (p) => bestEarned(state, p),
-      });
-      return on("lobby") ? lobbyLines(picked, args[1], view, state) : picked;
+      const view0 = args[0] || ctx.game.state();
+      // last: the plain-letter names of the bots get their titles too (logic.plainAliases)
+      const plain = (out) => logic.plainAliases(out, args[1], (id) => playerById(view0, id), game.keyOf);
+      return plain(picks(lines, args));
     });
   } else {
     ctx.log.warn("engine:matchTitleLines not found: picked titles do not reach Rocket League");
+  }
+
+  /** the picked titles in place of the game's choice (and the ranked lobby's) */
+  function picks(lines, args) {
+    if (!on("pick")) return lines;
+    // the game passes a copy of the career ({ ...state, locker: null }): the picks live in the real one
+    const state = ctx.game.state() || args[0];
+    if (!state || !store.has(state)) return lines;
+    const view = args[0] || state;
+    const picked = logic.applyPicks(lines, args[1], {
+      state: view,
+      lookup: (id) => playerById(view, id),
+      picks: picksOf(state),
+      chosen: game.chosen,
+      keyOf: game.keyOf,
+      extra: extraFor(state),
+      best: (p) => bestEarned(state, p),
+    });
+    return on("lobby") ? lobbyLines(picked, args[1], view, state) : picked;
   }
 
   /**

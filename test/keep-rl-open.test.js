@@ -393,3 +393,41 @@ test("keep-rl-open: a match of another team size after a series restarts the ope
     kernel.stop();
   }
 });
+
+test("keep-rl-open: a match with Rocket League's own bots opens the game through Epic first (signed in: your row on the scoreboard)", async () => {
+  const game = fakeGame();
+  game.run(`var bots = false; var platform = "epic";
+            var machine = { rl: { platform: "epic", exe: "RocketLeague.exe" } };
+            function rlbotAvailable() { return bots; }
+            async function openGameInMenu(current, o) { calls.push("open " + (o.steam ? "steam" : "epic") + " " + current()); return { rconReady: true }; }
+            async function prepareCareerLaunch(current) { calls.push("prepare"); return true; }
+            async function basicMatch() { if (!await prepareCareerLaunch(() => true)) return; calls.push("start"); }`);
+  const kernel = start(game);
+  process.env.RLC_KEEP_RL_RUNNING = "0";
+  try {
+    game.run("state.pendingMatch = 7");
+    await game.run(`basicMatch()`);
+    assert.deepEqual([...game.sandbox.calls], ["prepare", "open epic true", "start"], "closed, basic bots, Epic: opened signed in before the start");
+    // community bots, Steam, an open game, no match waiting, or switched off: the game's own way
+    const only = async (setup, why) => {
+      game.run("calls.length = 0");
+      game.run(setup);
+      await game.run(`basicMatch()`);
+      assert.deepEqual([...game.sandbox.calls], ["prepare", "start"], why);
+      game.run(`bots = false; machine.rl.platform = "epic"`);
+    };
+    await only(`bots = true`, "community bots: RLBot opens it through Epic itself");
+    await only(`machine.rl.platform = "steam"`, "Steam signs in on its own");
+    process.env.RLC_KEEP_RL_RUNNING = "1";
+    await only(``, "an open game is used as it is");
+    process.env.RLC_KEEP_RL_RUNNING = "0";
+    game.run("state.pendingMatch = null");
+    await only(``, "no match waiting");
+    game.run("state.pendingMatch = 7");
+    kernel.settings.set("keep-rl-open", "signedIn", false);
+    await only(``, "switched off");
+  } finally {
+    delete process.env.RLC_KEEP_RL_RUNNING;
+    kernel.stop();
+  }
+});

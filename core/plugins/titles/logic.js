@@ -353,7 +353,57 @@ function playerView(p, { choices, chosen, pick, extra, earned }) {
   };
 }
 
+// U+00C0..U+00FF and U+0100..U+017F as ASCII: the same table as BoostHub's BakkesMod plugin (botnames.cpp plain())
+const LATIN1 = ["A", "A", "A", "A", "A", "A", "AE", "C", "E", "E", "E", "E", "I", "I", "I", "I", "D", "N", "O", "O", "O", "O", "O", "x", "O", "U", "U", "U", "U", "Y", "Th", "ss",
+  "a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i", "d", "n", "o", "o", "o", "o", "o", "", "o", "u", "u", "u", "u", "y", "th", "y"];
+const EXT_A = "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+
+/**
+ * A name as BoostHub's BakkesMod plugin writes it on a bot of a match with Rocket League's own bots: plain ASCII
+ * ("Kérian" -> "Kerian"), because BakkesMod breaks every accent. Kept in step with botnames.cpp plain().
+ */
+function plainName(name) {
+  let raw = "";
+  for (const ch of String(name == null ? "" : name)) {
+    const cp = ch.codePointAt(0);
+    if (cp >= 0x20 && cp < 0x7f) raw += ch;
+    else if (cp >= 0xc0 && cp <= 0xff) raw += LATIN1[cp - 0xc0];
+    else if (cp >= 0x100 && cp <= 0x17f) raw += EXT_A[cp - 0x100];
+    else if (cp === 0xa0 || cp === 9) raw += " ";
+  }
+  return raw.replace(/ +/g, " ").trim();
+}
+
+/**
+ * The game's plugin finds a player's title by a key made from the name on the scoreboard (keyOf). A bot of a match
+ * with Rocket League's own bots shows its name in plain letters ("Kerian": key "kerian", while "Kérian" gives
+ * "krian"), so it found no title and kept the one it had. Each such player gets a second line under the plain key.
+ */
+function plainAliases(lines, ids, lookup, keyOf) {
+  if (!Array.isArray(lines) || !Array.isArray(ids)) return lines;
+  const out = lines.slice();
+  const keys = new Set(out.map((l) => (typeof l === "string" ? l.split("\t")[0] : "")));
+  for (const id of ids) {
+    const p = lookup(id);
+    if (!p || p.isUser || !p.name) continue;
+    let key, plainKey;
+    try {
+      key = keyOf(p.name);
+      plainKey = keyOf(plainName(p.name));
+    } catch (e) {
+      continue;
+    }
+    if (!key || !plainKey || key === plainKey || keys.has(plainKey) || !keys.has(key)) continue;
+    const line = out.find((l) => typeof l === "string" && l.split("\t")[0] === key);
+    out.push(plainKey + line.slice(key.length));
+    keys.add(plainKey);
+  }
+  return out;
+}
+
 module.exports = {
+  plainName,
+  plainAliases,
   DUEL_KINDS,
   duelKind,
   duelYear,
