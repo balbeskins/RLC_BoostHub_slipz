@@ -57,6 +57,8 @@ class Shell {
     this.backHandlers = new Set();
     /** the side panel: its tabs, the tab on screen, what that tab cleans up and takes "back" with */
     this.sideTabs = new Map();
+    /** rows at the foot of the quick navigation (hold L2): id -> { order, render(el, api) } */
+    this.quickFoots = new Map();
     this.sideTab = null;
     this.sideCleanup = null;
     this.sideBack = null;
@@ -110,10 +112,11 @@ class Shell {
     this.quickList = h("div", { class: "rlc-quick-list" });
     this.quickKey = h("div", { class: "rlc-quick-key" });
     this.quickTitle = h("div", { class: "rlc-quick-title" });
+    this.quickFoot = h("div", { class: "rlc-quick-foot" });
     this.quick = h(
       "div",
       { class: "rlc-quick hidden", onclick: (e) => e.target === this.quick && this.closeMenu() },
-      h("aside", { class: "rlc-quick-panel" }, h("div", { class: "rlc-quick-head" }, this.quickTitle, this.quickKey), this.quickList)
+      h("aside", { class: "rlc-quick-panel" }, h("div", { class: "rlc-quick-head" }, this.quickTitle, this.quickKey), this.quickList, this.quickFoot)
     );
     // a list for <select> boxes: the controller picks with up/down and ✕ instead of changing the value with left/right
     this.picker = h("div", { class: "rlc-picker hidden", onclick: (e) => e.target === this.picker && this.closeMenu() });
@@ -255,6 +258,39 @@ class Shell {
       el.remove();
       if (hud) hud.remove();
     };
+  }
+
+  // ---------------------------------------------------------------- quick navigation: rows at its foot
+
+  /**
+   * A row at the foot of the quick navigation (hold L2), e.g. a music switch: { id, order, render(el, api) }.
+   * api: { h, icon, t, refresh, close }; refresh draws the rows again. Returns a function that takes it away.
+   */
+  addQuickFoot(def) {
+    need(def, "id");
+    if (typeof def.render !== "function") throw new Error('"render" is required');
+    this.quickFoots.set(def.id, { order: 100, ...def });
+    if (this.quickOpen) this.drawQuickFoot();
+    return () => {
+      this.quickFoots.delete(def.id);
+      if (this.quickOpen) this.drawQuickFoot();
+    };
+  }
+
+  drawQuickFoot() {
+    // a redraw keeps the controller's focus on the same row
+    const was = this.quickFoot.querySelector(".gp-focus, :focus");
+    const key = was && was.getAttribute("data-focus-key");
+    clear(this.quickFoot);
+    const api = { h, icon, t: this.t, refresh: () => this.drawQuickFoot(), close: () => this.closeMenu() };
+    for (const def of [...this.quickFoots.values()].sort((a, b) => a.order - b.order)) {
+      const el = h("div", { class: "rlc-quick-foot-row", "data-quick-foot": def.id });
+      safe(() => def.render(el, api), null);
+      if (el.childNodes.length) this.quickFoot.append(el);
+    }
+    this.quickFoot.classList.toggle("hidden", !this.quickFoot.childNodes.length);
+    const again = key && [...this.quickFoot.querySelectorAll("[data-focus-key]")].find((x) => x.getAttribute("data-focus-key") === key);
+    if (again && this.onSideFocus) safe(() => this.onSideFocus(again), null);
   }
 
   // ---------------------------------------------------------------- side panel (hold △)
@@ -1063,6 +1099,7 @@ class Shell {
         this.quickList.append(b);
       }
     }
+    this.drawQuickFoot();
     this.quick.classList.remove("hidden");
     this.emitChange();
     return focusEl || this.quickList.querySelector("button");

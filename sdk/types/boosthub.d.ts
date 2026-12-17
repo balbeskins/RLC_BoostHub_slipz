@@ -618,6 +618,8 @@ export interface WindowUi {
    * or two letters, sits in the panel's tab row with its badge; the badges of all tabs add up on the △ key in the header.
    */
   addSideTab(def: SideTabDef): Off;
+  /** a row at the foot of the quick navigation (hold L2), e.g. a switch; api: { h, icon, t, refresh, close } */
+  addQuickFoot(def: { id: string; order?: number; render(el: HTMLElement, api: { h: any; icon: any; t: any; refresh(): void; close(): void }): void }): Off;
   /** open the side panel (on one of its tabs); false when there is none now */
   openSide(tabId?: string): boolean;
   /** close the side panel (before you open a window of the game from it) */

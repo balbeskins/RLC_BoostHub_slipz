@@ -176,6 +176,8 @@ button { cursor: pointer; }
 .rlc-quick-title b { display: block; font-size: 20px; font-weight: 700; }
 .rlc-quick-title span { display: block; margin-top: 2px; color: var(--rlc-text-dim); font-size: 13px; }
 .rlc-quick-list { flex: 1; overflow: auto; margin: 0 -6px; padding: 0 6px; }
+.rlc-quick-foot { margin: 14px -6px 0; padding: 14px 6px 0; border-top: 1px solid var(--rlc-line); display: grid; gap: 6px; }
+.rlc-quick-foot.hidden { display: none; }
 .rlc-quick-sec { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .rlc-quick-sec:first-child { margin-top: 0; }
 .rlc-quick-item {

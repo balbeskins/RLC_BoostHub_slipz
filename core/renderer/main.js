@@ -426,6 +426,8 @@ function uiApi(shell, overlays, game, i18n, boot) {
     addMenuItem: (def) => shell.addMenuItem(def),
     /** a tab of the side panel (hold △ / Tab): { id, icon, title, order, badge(), visible(), render(el, api) } */
     addSideTab: (def) => shell.addSideTab(def),
+    /** a row at the foot of the quick navigation (hold L2): { id, order, render(el, api) } */
+    addQuickFoot: (def) => shell.addQuickFoot(def),
     /** open the side panel, on one of its tabs */
     openSide: (id) => {
       const first = shell.openSide(id);

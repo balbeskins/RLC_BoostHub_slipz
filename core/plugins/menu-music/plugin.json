@@ -1,0 +1,31 @@
+{
+  "id": "menu-music",
+  "name": "Menü-Musik",
+  "version": "0.1.0",
+  "description": {
+    "de": "Spielt deine eigene Musik im Menü: leg Musikdateien in den Ordner «music» von RL Career Core. BoostHub bringt selbst keine Musik mit.",
+    "en": "Plays your own music in the menu: put music files into the \"music\" folder of RL Career Core. BoostHub brings no music of its own."
+  },
+  "features": [
+    { "de": "Deine Dateien aus Documents\\RL Career Core\\music (MP3, OGG, WAV, M4A, FLAC, OPUS)", "en": "Your files from Documents\\RL Career Core\\music (MP3, OGG, WAV, M4A, FLAC, OPUS)" },
+    { "de": "Pause, solange du spielst und wenn das Fenster im Hintergrund ist; beides abschaltbar", "en": "Pauses while you play and when the window is in the background; both can be switched off" },
+    { "de": "An und aus im L2-Haltemenü, mit dem laufenden Lied", "en": "On and off in the hold-L2 menu, with the track playing" },
+    { "de": "Lautstärke, Zufall und ein kleiner Player im Hauptmenü", "en": "Volume, shuffle and a small player in the main menu" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    { "key": "play", "type": "boolean", "default": true, "label": { "de": "Musik abspielen", "en": "Play music" } },
+    { "key": "volume", "type": "number", "min": 0, "max": 100, "step": 5, "default": 35, "label": { "de": "Lautstärke", "en": "Volume" } },
+    { "key": "shuffle", "type": "boolean", "default": true, "label": { "de": "Zufällige Reihenfolge", "en": "Shuffle" } },
+    { "key": "inMatch", "type": "boolean", "default": false, "label": { "de": "Beim Spielen weiterhören", "en": "Keep listening while playing" } },
+    { "key": "background", "type": "boolean", "default": false, "label": { "de": "Im Hintergrund weiterspielen", "en": "Keep playing in the background" } },
+    { "key": "openFolder", "type": "action", "action": "openFolder", "label": { "de": "Musikordner", "en": "Music folder" }, "button": { "de": "Öffnen", "en": "Open" } }
+  ]
+}

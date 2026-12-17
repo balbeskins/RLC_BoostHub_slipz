@@ -191,6 +191,22 @@ ctx.ui.closeSide();                   // close it before you open a window of th
 Styles from `ctx.ui.addStyle` reach the panel too. The built-in tabs (friends, messages, invites, Y, inbox) come
 from the plugin `social`; another plugin opens a conversation there with `ctx.events.emit("social:open", { pid })`.
 
+## A row in the quick navigation (hold L2)
+
+Under the list of tabs, the quick navigation has a foot for small switches (the menu music's on/off is one):
+
+```js
+ctx.ui.addQuickFoot({
+  id: "my-plugin.switch",
+  order: 50,
+  render(el, api) {
+    el.append(api.h("button", { class: "rlc-quick-item", onclick: () => { toggle(); api.refresh(); } }, "On / off"));
+  },
+});
+```
+
+`api`: `{ h, icon, t, refresh, close }`. A row that draws nothing is left out.
+
 ## Data from the main part
 
 | Need | Use |
