@@ -9,6 +9,13 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: a career together, step 1: your own path, the party beside your friends** *(not released; tests pass; checked with two hubs on one PC; the plan: [docs/plans/coop-career.md](docs/plans/coop-career.md))*
+- **Your own path in a friend's career** (co-op 0.3.0): the host's hub sends each friend their part of the career (their player, rating and potential, stats, contract, titles, the club with its mates, the next match, the last results) when they come online and after every day. The Co-op tab shows it as "Your path", also while the host is offline; a new result is a notice.
+- **A career party**: the host brings friends into the party from the Co-op tab (a "Party" button beside each friend). One party for ranked and the career, at most you and two friends, like a team in Rocket League. Joining a career party does not open Rocket League yet.
+- **The party beside your friends**: the Co-op tab shows "Your party" on top, with every mate's Rocket League state and an "Out" button; friends see the host's party with all mates.
+- A friend without a career of their own picks the name their player gets in the host's career.
+- Next (step 2b): the career's matches played together in Rocket League, as ranked matches together are.
+
 **My world: your own orgs and staff, made in the app** *(not released; tests pass; checked in a second hub: an org and a mental coach made, the preview of a new career adds the org and moves the pro; from players' feedback: "add completely new organizations without having to replace existing ones", "custom coaches & advisors")*
 - **World plus → My world** (also from Settings → Editor, World plus 0.3.0, editor 0.1.5): make orgs (name, tag, region, colours, coach, 3 to 5 players) and staff in the app. A pro the game knows moves to your org; a new name becomes a new player with the rating you give.
 - Your orgs come **in addition**: they never replace an org, they get their region's free places first (up to 32 orgs a region, the opens then play a qualifier), and they take their players before another pack's roster keeps them. A name of one of the game's orgs is refused.

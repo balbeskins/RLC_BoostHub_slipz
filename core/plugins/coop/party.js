@@ -4,10 +4,11 @@
 /**
  * Ranked together: the messages between the host's hub and a friend's hub (pure; sent sealed over channel.js).
  *
- *   host -> friend   party:invite   { mode, host, career }                 "come and play ranked with me"
+ *   host -> friend   party:invite   { mode, host, career, kind }           "come and play with me": kind ranked (a
+ *                                                                          ranked queue) or career (the career's matches)
  *   friend -> host   party:answer   { yes }                               join the party (yes) or not
  *   friend -> host   party:leave    {}                                    the friend leaves the party
- *   host -> friend   party:state    { mode, phase, mates, kicked? }       the party as the host has it (on every change)
+ *   host -> friend   party:state    { mode, kind, phase, mates, kicked? } the party as the host has it (on every change)
  *   friend -> host   party:game     { state, why }                        the friend's Rocket League: off | starting |
  *                                                                          ready | busy | failed (why)
  *   host -> friend   match:join     { match, mode }                       the host's lobby is open: join it now
@@ -17,12 +18,16 @@
  *   host -> friend   match:stage    { match, stage }                      how far the start is (for the friend's screen)
  *   host -> friend   match:result   { match, won, score, ot, mmr, ... }  the counted result, the friend's MMR in it
  *   host -> friend   match:over     { match, why }                        the start was given up (no MMR change)
+ *   host -> friend   career:you     see career.js                         the friend's own path in the host's career
  *
  * The peer is paired and authenticated, yet every body is read through clean(): fixed fields, bounded strings and
  * numbers, nothing else. A message that does not fit is dropped.
  */
 
 const MODES = [2, 3];
+/** what the party is for: a ranked queue, or the career's own matches */
+const KINDS = ["ranked", "career"];
+const career = require("./career");
 /** the phases of the host's party, as the friend sees them */
 const PHASES = ["idle", "searching", "found", "starting", "playing", "result"];
 /** the friend's game, as the host sees it */
@@ -45,7 +50,7 @@ function clean(type, body) {
     case "party:invite": {
       const mode = Number(b.mode);
       if (!MODES.includes(mode)) return null;
-      return { mode, host: str(b.host, 32), career: str(b.career, 48) };
+      return { mode, host: str(b.host, 32), career: str(b.career, 48), kind: pick(b.kind, KINDS, "ranked") };
     }
     case "party:answer":
       return { yes: b.yes === true };
@@ -57,7 +62,7 @@ function clean(type, body) {
         const x = obj(m) || {};
         return { name: str(x.name, 32), game: pick(x.game, GAME, "off"), you: x.you === true, host: x.host === true };
       });
-      return { mode: MODES.includes(mode) ? mode : 2, phase: pick(b.phase, PHASES, "idle"), mates, kicked: b.kicked === true, closed: b.closed === true };
+      return { mode: MODES.includes(mode) ? mode : 2, kind: pick(b.kind, KINDS, "ranked"), phase: pick(b.phase, PHASES, "idle"), mates, kicked: b.kicked === true, closed: b.closed === true };
     }
     case "party:game":
       return { state: pick(b.state, GAME, "off"), why: str(b.why, 40) };
@@ -88,6 +93,8 @@ function clean(type, body) {
         lines,
       };
     }
+    case "career:you":
+      return career.clean(body);
     default:
       return null;
   }
@@ -104,4 +111,4 @@ function gameState(status, starting) {
   return starting ? "starting" : "off";
 }
 
-module.exports = { clean, gameState, MODES, PHASES, GAME, STAGES };
+module.exports = { clean, gameState, MODES, KINDS, PHASES, GAME, STAGES };

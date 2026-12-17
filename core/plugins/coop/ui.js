@@ -77,6 +77,7 @@ module.exports = function activate(ctx) {
   let v = null;
   let shownCode = null; // { id, code } the card open right now
   let codeInput = "";
+  let nameInput = null;
   let error = "";
   let busy = false;
 
@@ -180,6 +181,20 @@ module.exports = function activate(ctx) {
           )
         );
       }
+      // the party: who plays the career's matches with you now
+      const inParty = v.hosting.filter((x) => x.inParty);
+      if (v.hosting.some((x) => x.friend)) {
+        box.append(h("div", { class: "sx-sec" }, t("Deine Party", "Your party"), h("i", null, `${inParty.length + 1}/${((v.hostParty && v.hostParty.max) || 2) + 1}`)));
+        box.append(
+          h(
+            "div",
+            { class: "sx-list" },
+            h("div", { class: "sx-row" }, face(t("Du", "You")), h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, t("Du", "You")), h("small", null, "Host")), h("span", { class: "sx-sub" }, ctx.t(PHASE_HOST[(v.hostParty && v.hostParty.phase) || "idle"] || PHASE_HOST.idle))), h("span", { class: "sx-right" }, dot(true))),
+            inParty.map((x) => h("div", { class: "sx-row" }, face(x.friend && x.friend.name), h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, (x.friend && x.friend.name) || "?")), h("span", { class: "sx-sub" }, ctx.t(GAME[x.game] || GAME.off))), h("span", { class: "sx-right" }, dot(x.online), h("button", { class: "sx-btn", "data-focus-key": `coop/kick/${x.id}`, onclick: async () => (await ctx.invoke("partyRemove", { id: x.id }).catch(() => null), load(api)) }, t("Raus", "Out"))))),
+            inParty.length ? null : h("span", { class: "sx-tip" }, t("Hol Freunde in die Party: unten bei «In deiner Karriere». Wer in der Party ist, spielt eure Karriere-Spiele mit.", "Bring friends into the party below, under \"In your career\". Who is in the party plays your career's matches with you."))
+          )
+        );
+      }
       if (v.hosting.length) {
         box.append(h("div", { class: "sx-sec" }, t("In deiner Karriere", "In your career"), h("i", null, `${v.hosting.length}/${v.max}`)));
         box.append(
@@ -201,6 +216,23 @@ module.exports = function activate(ctx) {
                   "span",
                   { class: "sx-right" },
                   x.code ? h("button", { class: "sx-btn", "data-focus-key": `coop/show/${x.id}`, onclick: () => ((shownCode = { id: x.id, code: x.code }), api.refresh()) }, t("Code", "Code")) : dot(x.online),
+                  !x.code && x.friend && x.online && !x.inParty
+                    ? h(
+                        "button",
+                        {
+                          class: "sx-btn gold",
+                          "data-focus-key": `coop/party/${x.id}`,
+                          disabled: x.invited || null,
+                          onclick: async () => {
+                            const r = await ctx.invoke("partyInvite", { id: x.id }).catch(() => null);
+                            if (!r || !r.ok) ui.toast(ctx.t(PARTY_ERR[(r && r.error) || "offline"] || PARTY_ERR.offline), "error");
+                            else ui.toast(t("Einladung an {name} geschickt.", "Invite sent to {name}.", { name: (x.friend && x.friend.name) || "?" }), "ok");
+                            load(api);
+                          },
+                        },
+                        x.invited ? t("Eingeladen", "Invited") : t("Party", "Party")
+                      )
+                    : null,
                   h(
                     "button",
                     {
@@ -266,6 +298,32 @@ module.exports = function activate(ctx) {
         )
       );
     }
+    for (const x of v.joined) if (x.path) box.append(pathCard(x));
+    // your name in a friend's career: without a career of your own, pick one before (or after) entering a code
+    if (!v.inCareer) {
+      box.append(h("div", { class: "sx-sec" }, t("Dein Name bei Freunden", "Your name with friends")));
+      const nameIn = h("input", { class: "cp-input", style: { textTransform: "none", letterSpacing: "0" }, "data-focus-key": "coop/name", placeholder: t("Spielername", "Player name"), value: nameInput == null ? v.myName || "" : nameInput, maxlength: "24", oninput: (e) => (nameInput = e.target.value) });
+      box.append(
+        nameIn,
+        h(
+          "button",
+          {
+            class: "sx-btn wide",
+            "data-focus-key": "coop/setname",
+            onclick: async () => {
+              const r = await ctx.invoke("setName", { name: nameIn.value }).catch(() => null);
+              if (r && r.ok) {
+                nameInput = null;
+                ui.toast(t("Gespeichert: so heisst dein Spieler in der Karriere deines Freundes.", "Saved: that is your player's name in your friend's career."), "ok");
+              } else ui.toast(t("Mindestens 2 Zeichen.", "At least 2 characters."), "error");
+              load(api);
+            },
+          },
+          t("Namen speichern", "Save the name")
+        )
+      );
+      if (!v.myName) box.append(h("span", { class: "sx-tip" }, t("Ohne Namen kann dich der Host nicht in seine Karriere holen.", "Without a name the host cannot bring you into their career.")));
+    }
     box.append(h("div", { class: "sx-sec" }, t("Code von einem Freund", "A friend's code")));
     const input = h("input", {
       class: "cp-input",
@@ -318,6 +376,49 @@ module.exports = function activate(ctx) {
     el.append(box);
   }
 
+  const PHASE_HOST = {
+    idle: L("Bereit", "Ready"),
+    searching: L("Sucht Gegner …", "Looking for opponents …"),
+    found: L("Match gefunden", "Match found"),
+    starting: L("Das Match startet …", "The match is starting …"),
+    playing: L("Im Spiel", "In a match"),
+    result: L("Spiel vorbei", "Game over"),
+  };
+  const PARTY_ERR = {
+    offline: L("Der Freund ist nicht online.", "Your friend is not online."),
+    inParty: L("Schon in der Party.", "In the party already."),
+    partyFull: L("Die Party ist voll: du und zwei Freunde, wie ein Team in Rocket League.", "The party is full: you and two friends, like a team in Rocket League."),
+    career: L("Lade zuerst eine Karriere.", "Load a career first."),
+    stranger: L("Dieser Freund hat noch keinen Spieler in der Karriere.", "This friend has no player in the career yet."),
+  };
+  const fmtDate = (d) => (d ? d.slice(8, 10) + "." + d.slice(5, 7) + "." : "");
+
+  /** the friend: their own path in the host's career (career:you) */
+  function pathCard(x) {
+    const p = x.path;
+    const me = p.player || {};
+    const st = me.season || {};
+    const tm = p.team || null;
+    return h(
+      "div",
+      { class: "sx-card" },
+      h("span", { class: "sx-kicker" }, t("Deine Laufbahn · Karriere von {host}", "Your path · {host}'s career", { host: (x.host && x.host.name) || "?" })),
+      h("b", null, tm ? `${me.name} · ${tm.name}` : me.name),
+      h("span", { class: "sx-sub" }, t("Rating {r} · Potenzial {p} · {a} Jahre · Form {f} · Moral {m}", "Rating {r} · potential {p} · age {a} · form {f} · morale {m}", { r: me.rating, p: me.potential, a: me.age, f: me.form > 0 ? "+" + me.form : me.form, m: me.morale })),
+      h("span", { class: "sx-sub" }, t("Saison: {g} Spiele · {go} Tore · {as} Vorlagen · {sv} Paraden · {mvp} MVP", "Season: {g} games · {go} goals · {as} assists · {sv} saves · {mvp} MVP", { g: st.games || 0, go: st.goals || 0, as: st.assists || 0, sv: st.saves || 0, mvp: st.mvps || 0 })),
+      me.wage ? h("span", { class: "sx-sub" }, t("Lohn {w} pro Woche · Vertrag {c} Saisons", "Wage {w} a week · contract {c} seasons", { w: ctx.ui.money ? ctx.ui.money(me.wage) : me.wage, c: me.contract })) : null,
+      me.titles && me.titles.length ? h("span", { class: "sx-sub" }, t("Titel: {t}", "Titles: {t}", { t: me.titles.join(", ") })) : null,
+      p.next ? h("span", { class: "sx-tip" }, t("Nächstes Spiel: {d} gegen {o}{e}", "Next match: {d} against {o}{e}", { d: fmtDate(p.next.date), o: p.next.opp, e: p.next.event ? ` · ${p.next.event}` : "" })) : null,
+      p.last && p.last.length
+        ? h("span", { class: "sx-sub" }, t("Zuletzt: {l}", "Last: {l}", { l: p.last.map((r) => (r.score ? `${r.won ? t("S", "W") : t("N", "L")} ${r.score[0]}:${r.score[1]} ${r.opp}` : r.opp)).join(" · ") }))
+        : null,
+      tm && tm.mates && tm.mates.length
+        ? h("span", { class: "sx-sub" }, t("Team: {m}", "Team: {m}", { m: tm.mates.map((m) => `${m.name}${m.you ? " (" + t("du", "you") + ")" : m.human ? " ★" : ""} ${m.rating}`).join(", ") }))
+        : null,
+      h("span", { class: "cp-state" }, x.online ? t("Stand von heute ({d})", "As of today ({d})", { d: fmtDate(p.date) }) : t("Stand vom {d}: der Host ist offline", "As of {d}: the host is offline", { d: fmtDate(p.date) }))
+    );
+  }
+
   function inviteCard(inv, api) {
     const answer = async (yes) => {
       busy = true;
@@ -329,8 +430,12 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "sx-card hot" },
-      h("span", { class: "sx-kicker" }, t("Einladung · Ranked {m}", "Invite · Ranked {m}", { m: MODE[inv.mode] || "2v2" })),
-      h("b", null, t("{host} will mit dir Ranked spielen", "{host} wants to play ranked with you", { host: inv.host || "?" })),
+      inv.kind === "career"
+        ? h("span", { class: "sx-kicker" }, t("Einladung · Karriere", "Invite · Career"))
+        : h("span", { class: "sx-kicker" }, t("Einladung · Ranked {m}", "Invite · Ranked {m}", { m: MODE[inv.mode] || "2v2" })),
+      inv.kind === "career"
+        ? h("b", null, t("{host} will mit dir die Karriere spielen", "{host} wants to play the career with you", { host: inv.host || "?" }))
+        : h("b", null, t("{host} will mit dir Ranked spielen", "{host} wants to play ranked with you", { host: inv.host || "?" })),
       inv.career ? h("span", { class: "sx-tip" }, inv.career) : null,
       h(
         "div",
@@ -349,7 +454,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "sx-card" },
-      h("span", { class: "sx-kicker" }, t("Party · Ranked {m}", "Party · Ranked {m}", { m: MODE[p.mode] || "2v2" })),
+      p.kind === "career" ? h("span", { class: "sx-kicker" }, t("Party · Karriere von {host}", "Party · {host}'s career", { host: p.host || "?" })) : h("span", { class: "sx-kicker" }, t("Party · Ranked {m}", "Party · Ranked {m}", { m: MODE[p.mode] || "2v2" })),
       h("b", null, t("Mit {host}", "With {host}", { host: p.host || "?" })),
       p.mates.length
         ? h(
@@ -429,7 +534,7 @@ module.exports = function activate(ctx) {
       kicker: L("Co-op", "Co-op"),
       icon: icon("users", 16),
       title: t("{host} lädt dich ein", "{host} invites you", { host: (m && m.host) || "?" }),
-      text: t("Ranked {m} zusammen spielen", "Play ranked {m} together", { m: MODE[m && m.mode] || "2v2" }),
+      text: m && m.kind === "career" ? t("Eure Karriere zusammen spielen", "Play your career together") : t("Ranked {m} zusammen spielen", "Play ranked {m} together", { m: MODE[m && m.mode] || "2v2" }),
       action: { label: L("Ansehen", "View"), run: openTab },
       timeout: 20000,
     });
@@ -443,6 +548,20 @@ module.exports = function activate(ctx) {
       title: `${r.won ? t("Sieg", "Win") : t("Niederlage", "Loss")} ${r.score[0]}:${r.score[1]}`,
       text: r.mmr ? `${r.mmr.after} MMR (${r.mmr.delta >= 0 ? "+" : "−"}${Math.abs(r.mmr.delta)})` : "",
       kind: r.won ? "" : "bad",
+      action: { label: L("Ansehen", "View"), run: openTab },
+    });
+    load();
+  });
+  // the friend: a new result in the host's career
+  ctx.on("career", (m) => {
+    if (!m || !m.last) return;
+    const r = m.last;
+    ui.notify({
+      kicker: L("Co-op · Karriere", "Co-op · Career"),
+      icon: icon("medal", 16),
+      title: r.score ? `${r.won ? t("Sieg", "Win") : t("Niederlage", "Loss")} ${r.score[0]}:${r.score[1]}` : t("Neues Ergebnis", "New result"),
+      text: t("{team} gegen {opp}", "{team} against {opp}", { team: m.team || "", opp: r.opp || "" }),
+      kind: r.won === false ? "bad" : "",
       action: { label: L("Ansehen", "View"), run: openTab },
     });
     load();
