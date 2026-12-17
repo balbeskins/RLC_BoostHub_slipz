@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Menu music: a small player card, and a sign on the Navigation chip** *(built, not released; tests pass; checked in a second hub; from the user's feedback: the big play button in the main menu)*
+**Menu music: a small player card, and a sign on the Navigation chip** *(released in v0.2.0-beta.49; tests pass; checked in a second hub; from the user's feedback: the big play button in the main menu)*
 - The music player in the main menu showed a huge pause button (its styles never reached the game's page). It is gone; on the start screens a **speaker top right** opens a **small card** like a music app: the track, **back · play/pause · next**, and a **volume slider** under them. A click outside or Esc closes it (menu-music 0.2.0).
 - In the career the top bar stays as it is: the **quick navigation (hold L2)** has the same controls at its foot, and while a track plays its chip **"HOLD Navigation" shows three small moving bars** (the track's name in its tip).
 - Back starts the track again after its first three seconds, else plays the one before. A press on the player switches the music on when it was off.
@@ -441,6 +441,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.49] – Menu music: a small player card, a sign on the Navigation chip (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **No more huge play button in the main menu**: a speaker top right opens a small card with the track, back · play/pause · next and a volume slider.
+- **The same controls in the quick navigation** (hold L2).
+- **In the career** the top bar stays as it is: while a track plays, three small bars move on the "HOLD Navigation" chip.
 
 ---
 
