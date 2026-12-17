@@ -193,6 +193,22 @@
       "home": "eu"
     },
     {
+      "name": "chvmp1on",
+      "role": "vanguard",
+      "rating": 80,
+      "age": 20,
+      "followers": 8000,
+      "home": "na"
+    },
+    {
+      "name": "me.nezrl",
+      "role": "vanguard",
+      "rating": 80,
+      "age": 20,
+      "followers": 8000,
+      "home": "eu"
+    },
+    {
       "name": "Milan",
       "role": "modsmith",
       "rating": 85,

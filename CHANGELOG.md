@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Two new testers** *(not released; tests pass)*
+- **chvmp1on | Tester** and **me.nezrl | Tester** join the crew (crew 0.3.8). Thanks for testing!
+
 **Co-op: the same LAN password on both sides** *(released in v0.2.0-beta.54; BakkesMod plugin self test passes; from a player: "Cannot join game. Password does not match.")*
 - The host's lobby (`open …?Lan?Password=…?Listen`) and the friend's join (`start 127.0.0.1:7777/?Lan?Password=…`) now carry the same password, made from the match's number both hubs know (car-presets 0.4.16). Without one Rocket League could use the last private match's password on one side. Not seen in a live co-op match yet.
 
