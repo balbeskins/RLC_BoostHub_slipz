@@ -48,6 +48,7 @@ class Shell {
     this.page = null; // id of the open page tab
     this.cleanup = null;
     this.lastTabOf = new Map(); // section -> last tab used
+    this.navSeq = 0; // counts every select: a plugin can tell whether the player went somewhere since
     this.listeners = new Set();
     this.hintList = [];
     this.mode = "keyboard";
@@ -591,7 +592,10 @@ class Shell {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
     this.closeMenu();
-    this.lastTabOf.set(tab.section, tab.id);
+    this.navSeq++;
+    // a tab with remember: false (a screen reached from the section, e.g. Team → Training) is not what the section
+    // opens next time: Q/E and the top bar bring the section's own first screen
+    if (tab.remember !== false) this.lastTabOf.set(tab.section, tab.id);
     if (tab.render) {
       if (typeof tab.activate === "function") safe(() => tab.activate(), null);
       this.showPage(tab.id);

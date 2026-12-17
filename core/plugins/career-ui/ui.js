@@ -228,7 +228,10 @@ module.exports = function activate(ctx) {
   // squad and the staff: the tab goes to the game's home and presses that tile.
   const trainingShown = () => !!$("#app .office-window.ow-training");
   let trainingTry = 0;
+  /** the navigation count when Team → Training opened it: a close with nothing opened since was the way back */
+  let trainingFromTeam = null;
   function openTraining() {
+    trainingFromTeam = typeof ui.navSeq === "function" ? ui.navSeq() : null;
     if (trainingShown()) return;
     if (activeHubTab() !== "home") pressTab("home");
     const t0 = ++trainingTry;
@@ -250,6 +253,8 @@ module.exports = function activate(ctx) {
     visible: () => inCareer(),
     activate: openTraining,
     isActive: trainingShown,
+    // reached from Team: Q/E and the top bar open Team's own first screen, not the training again
+    remember: false,
   });
 
   function readHome() {
@@ -1236,6 +1241,12 @@ module.exports = function activate(ctx) {
       } catch (e) {
         ctx.log.warn("could not reset the training view: " + e.message);
       }
+    }
+    // opened from Team and closed with Esc or the back button (nothing else opened since): back to Team, not Home
+    if (trainingOpen && !open && trainingFromTeam != null) {
+      const seq = trainingFromTeam;
+      trainingFromTeam = null;
+      if (typeof ui.navSeq === "function" && ui.navSeq() === seq && inCareer()) setTimeout(() => ui.selectSection && ui.selectSection("team"), 0);
     }
     trainingOpen = open;
   }

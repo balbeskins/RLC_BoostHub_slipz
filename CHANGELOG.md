@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Team → Training no longer traps you** *(not released; tests pass; reported on the Discord: "every time you scroll over team it opens this screen and there is no way to get back to the team menu")*
+- Q/E, the controller and the top bar open Team's own first screen again after you visited the Training Center: a tab reached from a section (`remember: false`, core) is no longer what the section opens next time (career-ui 0.1.18).
+- Esc or the back button in a Training Center you opened from Team goes back to Team, not to Home (when nothing else was opened in between).
+
 **Co-op: a career together, step 1: your own path, the party beside your friends** *(not released; tests pass; checked with two hubs on one PC; the plan: [docs/plans/coop-career.md](docs/plans/coop-career.md))*
 - **Your own path in a friend's career** (co-op 0.3.0): the host's hub sends each friend their part of the career (their player, rating and potential, stats, contract, titles, the club with its mates, the next match, the last results) when they come online and after every day. The Co-op tab shows it as "Your path", also while the host is offline; a new result is a notice.
 - **A career party**: the host brings friends into the party from the Co-op tab (a "Party" button beside each friend). One party for ranked and the career, at most you and two friends, like a team in Rocket League. Joining a career party does not open Rocket League yet.
