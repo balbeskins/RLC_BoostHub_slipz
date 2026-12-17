@@ -51,9 +51,9 @@ module.exports = function activate(ctx) {
     .cl-entry > small { display: block; margin: 2px 0 4px; color: var(--rlc-text-faint); font-size: 12.5px; }
     .cl-count { display: flex; gap: 10px; color: var(--rlc-text-faint); font-size: 12px; }
     .cl-empty { color: var(--rlc-text-dim); font-size: 14px; padding: 12px 0; }
-    .cl-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-    .cl-role { display: grid; align-content: start; gap: 8px; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07); }
-    .cl-role.wide { grid-column: 1 / -1; }
+    .cl-roles { display: flex; flex-wrap: wrap; gap: 12px; }
+    .cl-role { flex: 1 1 260px; display: grid; align-content: start; gap: 8px; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07); }
+    .cl-role.wide { flex-basis: 100%; }
     .cl-role-head { display: flex; align-items: center; gap: 10px; }
     .cl-tag { white-space: nowrap; padding: 2px 10px; border-radius: 999px; font: 800 12px var(--rlc-font); letter-spacing: .04em; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
     .cl-role-head small { color: var(--rlc-text-faint); font-size: 12.5px; }
