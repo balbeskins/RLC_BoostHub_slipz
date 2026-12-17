@@ -224,4 +224,34 @@ function teamNames(state, fixtureId, opts = {}) {
   return out;
 }
 
-module.exports = { DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, profile, teamNames };
+/**
+ * The names of the bots on each side of a match (the "bot-names" command): { match, mine, theirs } or null.
+ * The same names, in the same order, as RL Career Hub gives the bots (its playMatch: the user's side without the user,
+ * then the other club's line-up; ";" and '"' become spaces). The plugin puts the right one on every bot of each team,
+ * which the game's own plugin does not do with Rocket League's built-in bots. g: the game's league functions
+ * { sideLineup, userSideId, teamById, lineupFor, playerById }.
+ */
+function botNames(state, fixtureId, g = {}) {
+  const id = Number(fixtureId);
+  const fixtures = state && Array.isArray(state.fixtures) ? state.fixtures : [];
+  const fx = Number.isFinite(id) ? fixtures.find((f) => f && f.id === id) : null;
+  if (!fx || !g || typeof g.sideLineup !== "function" || typeof g.userSideId !== "function" || typeof g.teamById !== "function" || typeof g.lineupFor !== "function" || typeof g.playerById !== "function") return null;
+  const clean = (n) => String(n == null ? "" : n).replace(/[;"]/g, " ").trim();
+  const nameOf = (pid) => {
+    const p = g.playerById(state, pid);
+    return p ? clean(p.name) : "";
+  };
+  try {
+    const side = g.userSideId(state, fx);
+    if (side == null) return null;
+    const mine = (g.sideLineup(state, fx) || []).filter((pid) => pid !== state.userPlayerId).map(nameOf).filter(Boolean);
+    const other = g.teamById(state, fx.homeId === side ? fx.awayId : fx.homeId);
+    const theirs = other ? (g.lineupFor(state, other, fx) || []).map(nameOf).filter(Boolean) : [];
+    if (!mine.length && !theirs.length) return null;
+    return { match: id, mine, theirs };
+  } catch (e) {
+    return null;
+  }
+}
+
+module.exports = { DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, profile, teamNames, botNames };

@@ -288,6 +288,13 @@ private:
 	std::string tnName_[2];                   // 0 blue, 1 orange (game thread)
 	int64_t tnSince_ = 0;                     // the command or the last tick with a match (game thread)
 	uintptr_t tnSaid_ = 0;                    // the match (server) the log line was written for (game thread)
+	void handleBotNames(const Json& c);       // the core's "bot-names" command (game thread)
+	void botNamesTick();                      // from tick(): the right name on every bot, per team (botnames_game.cpp)
+	bool bnOn_ = false;                       // game thread
+	std::vector<std::string> bnSide_[2];      // 0 the user's team-mates, 1 the opponents (game thread)
+	int64_t bnSince_ = 0;                     // the command or the last tick with a match (game thread)
+	uintptr_t bnSaid_ = 0;                    // the match the renames were logged for (game thread)
+	uintptr_t bnListed_ = 0;                  // the match whose players were listed in the log (game thread)
 
 	// ------------------------------------------------------------ coop_game.cpp: a friend in the user's match (core plugin "coop")
 	void handleCoop(const Json& c);                      // the core's "coop" command (game thread)

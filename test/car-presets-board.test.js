@@ -214,3 +214,35 @@ test("board: a ranked match shows your rank with its division and the rank emble
   fx.rlcRanked.rank.icon = "../../secret";
   assert.equal(board.profile({ fixtures: [fx] }, 7100, {}).blue.logo, undefined);
 });
+
+test("bot names per side: the user's mates and the other club's line-up, as the game names its bots", () => {
+  assert.ok(link.COMMANDS.includes("bot-names"));
+  const st = {
+    userPlayerId: 1,
+    userTeamId: 10,
+    players: [
+      { id: 1, name: "ikwy" },
+      { id: 2, name: "Hyderr" },
+      { id: 3, name: 'Gram;ma"' },
+      { id: 4, name: "snuckon" },
+      { id: 5, name: "Kérian" },
+      { id: 6, name: "Thyyder" },
+    ],
+    teams: [
+      { id: 10, name: "GHT", playerIds: [1, 2, 3] },
+      { id: 20, name: "TKS", playerIds: [4, 5, 6] },
+    ],
+    fixtures: [{ id: 1158, homeId: 10, awayId: 20 }],
+  };
+  const g = {
+    playerById: (s, id) => s.players.find((p) => p.id === id) || null,
+    userSideId: () => 10,
+    sideLineup: () => [1, 2, 3],
+    teamById: (s, id) => s.teams.find((t) => t.id === id) || null,
+    lineupFor: (s, t) => t.playerIds,
+  };
+  assert.deepEqual(board.botNames(st, 1158, g), { match: 1158, mine: ["Hyderr", "Gram ma"], theirs: ["snuckon", "Kérian", "Thyyder"] });
+  assert.equal(board.botNames(st, 999, g), null, "no such match");
+  assert.equal(board.botNames(st, 1158, {}), null, "without the game's functions: nothing");
+  assert.equal(board.botNames(st, 1158, { ...g, userSideId: () => null }), null, "not the user's match");
+});

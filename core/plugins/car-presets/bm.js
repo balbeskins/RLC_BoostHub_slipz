@@ -24,7 +24,7 @@ const notices = require("./notices");
 const board = require("./board");
 
 /** commands that belong to one match (payload.match): sent again when Rocket League restarted before it */
-const FOR_MATCH = new Set(["board", "match-length", "forfeit-profile", "team-names"]);
+const FOR_MATCH = new Set(["board", "match-length", "forfeit-profile", "team-names", "bot-names"]);
 
 /**
  * @param {any} ctx the plugin's ctx
@@ -430,6 +430,27 @@ module.exports = function bakkes(ctx, api) {
     if (p.match != null) sendForMatch(f, "team-names", p, p.match);
     else link.send(f, "team-names", p);
   }
+  let botsSent = "";
+  /**
+   * The names of the bots per side (board.botNames): without community bots RL Career Hub hands its plugin one list of
+   * names and the bots get them in Rocket League's order, mixing the teams; our plugin puts the right one on each.
+   */
+  function sendBotNames(f, st, fixtureId) {
+    const lg = (n) => {
+      try {
+        const fn = ctx.game.get("league", n);
+        return typeof fn === "function" ? fn : null;
+      } catch (e) {
+        return null;
+      }
+    };
+    const p = board.botNames(st, fixtureId, { sideLineup: lg("sideLineup"), userSideId: lg("userSideId"), teamById: lg("teamById"), lineupFor: lg("lineupFor"), playerById: lg("playerById") });
+    if (!p) return;
+    const sig = JSON.stringify(p);
+    if (sig === botsSent) return;
+    botsSent = sig;
+    sendForMatch(f, "bot-names", p, p.match);
+  }
   function sendForMatch(f, cmd, payload, match) {
     const st = link.readStatus(f);
     link.send(f, cmd, payload);
@@ -469,6 +490,7 @@ module.exports = function bakkes(ctx, api) {
     if (!f || !enabled() || !installed().dll) return;
     const st = state || ctx.game.state();
     sendTeamNames(f, st, fixtureId);
+    sendBotNames(f, st, fixtureId);
     const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang() });
     // the match start and the first game's locker both send: the same profile goes once
     const sig = JSON.stringify(p);

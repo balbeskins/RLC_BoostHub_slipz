@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Matches with Rocket League's own bots: the right name on every bot** *(built, not released; tests pass, the BakkesMod plugin's self test too; not seen in Rocket League yet)*
+- Without community bots RL Career Hub plays with Rocket League's built-in bots and hands its own plugin one list of names; the bots got them in Rocket League's order, whatever their team: opponents' names on your team, a team-mate on the other side, one bot keeping its own name ("Slider"). BoostHub now sends the names per side before each game, and its BakkesMod plugin puts the right one on every bot of each team (car-presets 0.4.14). With community bots the names are right already: nothing changes.
+- Once per match the plugin's log lists every player (name, team, bot, spectator, you), to find out why the scoreboard of such a match left out your own row.
+
 **The new tester's right name** *(built, not released)*
 - The tester added in v0.2.0-beta.50 is **Frantickzz**, not "Wingzxyy" (crew 0.3.7). In a career where he already plays, the same player takes the right name: nothing is added twice.
 

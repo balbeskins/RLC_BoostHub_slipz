@@ -266,6 +266,7 @@ void RLCareerCore::tick() {
 	boardTick();
 	streamTick();
 	teamNamesTick();
+	botNamesTick();
 	coopTick();
 
 	// a look waiting (the editor waits until the pointer rests a moment, so moving across tiles stays smooth)
@@ -366,6 +367,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBotLoad(c, cmd == "bot-ready");
 	} else if (cmd == "team-names") {
 		handleTeamNames(c);
+	} else if (cmd == "bot-names") {
+		handleBotNames(c);
 	} else if (cmd == "training") {
 		handleTraining(c);
 	} else if (cmd == "training-toast") {
