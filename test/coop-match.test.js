@@ -12,7 +12,7 @@ const makeCoop = require("../core/plugins/ranked/coop");
 test("party messages: only known types, fixed fields, bounded values", () => {
   assert.equal(P.clean("party:dance", {}), null);
   assert.equal(P.clean("party:invite", { mode: 1 }), null, "no 1v1 party");
-  assert.deepEqual(P.clean("party:invite", { mode: 3, host: "ikwy\u0000\n", career: "x".repeat(99), evil: 1 }), { mode: 3, host: "ikwy", career: "x".repeat(48) });
+  assert.deepEqual(P.clean("party:invite", { mode: 3, host: "ikwy\u0000\n", career: "x".repeat(99), evil: 1 }), { mode: 3, host: "ikwy", career: "x".repeat(48), kind: "ranked" }, "an invite without a kind is for ranked (older hubs)");
   assert.deepEqual(P.clean("party:answer", { yes: "true" }), { yes: false }, "only a real true is a yes");
   assert.deepEqual(P.clean("party:game", { state: "hacked", why: "x" }), { state: "off", why: "x" });
   const st = P.clean("party:state", { mode: 2, phase: "searching", mates: [{ name: "a", game: "ready", you: 1 }, {}, {}, {}, {}] });
