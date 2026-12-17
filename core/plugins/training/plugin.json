@@ -1,7 +1,7 @@
 {
   "id": "training",
   "name": "Training",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": {
     "de": "Das Training des Spiels, neu: Freeplay zählt, Heatseeker gegen einen Bot, Rekorde für jeden Drill, Wochenziele und Drills, die du dir durch Leistung erspielst. Alles auf der Trainingsseite des Spiels.",
     "en": "The game's training, renewed: free play counts, Heatseeker against a bot, records for every drill, weekly goals and drills you earn by playing. All on the game's Training page."
@@ -18,6 +18,10 @@
     {
       "de": "Rekordbuch für den Drill der Woche: Bestzeit, letzte Läufe, ein Bestwert bringt mehr",
       "en": "A record book for the drill of the week: best time, last runs, a personal best gives more"
+    },
+    {
+      "de": "Drills auf deiner Stufe: zuerst die leichte Map, die nächste, sobald du die Stufe darunter mit B oder besser spielst",
+      "en": "Drills at your level: the easy map first, the next one once you play the level below at B or better"
     },
     {
       "de": "Drills durch Leistung freischalten, Kaufen nur noch als günstige Abkürzung",
@@ -131,6 +135,21 @@
         "de": "Der erste Drill der Woche ist der Club-Drill (Form, Vertrauen des Trainers). Jeder weitere zählt als eigenes Training: weniger XP, im Tageslimit. Aus: ein Drill pro Woche wie im Spiel.",
         "en": "The first drill of the week is the club's (form, the coach's trust). Every one after it counts as your own training: less XP, within the daily limit. Off: one drill a week, as in the game."
       }
+    },
+    {
+      "key": "level",
+      "type": "select",
+      "default": "results",
+      "section": { "de": "Training", "en": "Training" },
+      "label": { "de": "Drill-Stufe", "en": "Drill level" },
+      "description": {
+        "de": "Welche Map ein Drill vorschlägt, wenn du keine gewählt hast. Nach deinen Ergebnissen: jeder Drill beginnt auf der leichten Map, die nächste Stufe kommt, sobald du die Stufe darunter mit B oder besser gespielt hast. Nach Bewertung: wie im Spiel, ab Bewertung 75 mittel und ab 85 schwer, egal wie du die Drills spielst. Eine Map, die du selbst wählst, bleibt immer.",
+        "en": "Which map a drill suggests when you have not picked one. By your results: every drill starts on its easy map, and the next level comes once you have played the level below at B or better. By rating: as in the game, medium from a rating of 75 and hard from 85, however you play the drills. A map you pick yourself always stays."
+      },
+      "options": [
+        { "value": "results", "label": { "de": "Nach deinen Ergebnissen", "en": "By your results" } },
+        { "value": "rating", "label": { "de": "Nach Bewertung (wie im Spiel)", "en": "By rating (as in the game)" } }
+      ]
     },
     {
       "key": "unlock",

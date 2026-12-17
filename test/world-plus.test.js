@@ -135,12 +135,12 @@ const names = (t) => t.players.map((p) => p.name);
 
 // ------------------------------------------------------------------------------------------------ plugin files
 
-test("plugin.json is a valid plugin with German and English texts, off by default", () => {
+test("plugin.json is a valid plugin with German and English texts, on by default", () => {
   const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN, "plugin.json"), "utf8"));
   const { errors } = validateManifest(raw);
   assert.deepEqual(errors, []);
   assert.equal(raw.id, "world-plus");
-  assert.equal(raw.defaultEnabled, false);
+  assert.equal(raw.defaultEnabled, true);
   assert.ok(raw.provides.includes("world-plus"));
   for (const s of raw.settings) {
     assert.ok(s.label && s.label.de && s.label.en, `label of ${s.key}`);

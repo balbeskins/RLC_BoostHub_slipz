@@ -511,7 +511,7 @@ module.exports = function activate(ctx) {
       );
     } else {
       sRows.push(
-        sl("offset", L("Stärke", "Strength"), L("Punkte auf der Bot-Skala dazu oder weg, etwa 3 sind spürbar.", "Points on the bot scale up or down, about 3 are noticeable."), p.offset, -20, 20, 1, (v) => signed(v), (v) => (p.offset = v)),
+        sl("offset", L("Stärke", "Strength"), L("Stufen dazu oder weg, auf jeder Stärke gleich spürbar, etwa 3 sind eine Rang-Division.", "Steps up or down, the same at every strength, about 3 are one rank division."), p.offset, -20, 20, 1, (v) => signed(v), (v) => (p.offset = v)),
         sel(
           "form",
           L("Tagesform", "Form of the day"),

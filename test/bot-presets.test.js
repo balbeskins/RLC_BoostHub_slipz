@@ -315,7 +315,7 @@ function start(game, settings = {}) {
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.main.run, league: game.league.run }, engine: game.engine, logger: logger.child("game") }).attach();
   kernel.start();
-  for (const [k, v] of Object.entries({ dayForm: "off", chemistry: false, rival: false, ...settings })) kernel.settings.set("bot-tuning", k, v);
+  for (const [k, v] of Object.entries({ dayForm: "off", chemistry: false, rival: false, strengthOpponents: 0, ...settings })) kernel.settings.set("bot-tuning", k, v);
   return { kernel, base };
 }
 const build = (game, idx, slot, diff = {}) => game.main.run(`calls.length = 0; botTomlFor(state.players[${idx}], 0, ${JSON.stringify(diff)}, "${slot}"); calls[0]`);

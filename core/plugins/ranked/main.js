@@ -1021,8 +1021,16 @@ module.exports = function activate(ctx) {
     return { c, post: id != null && id !== false ? id : null };
   }
 
+  /** this hub is a friend in a co-op party (another hub's career): { host, mode, mates, ... } or null */
+  const friendParty = () => {
+    const s = CO().svc();
+    return s && typeof s.friendParty === "function" ? safe("coop friend party", () => s.friendParty(), null) : null;
+  };
   function queue(state, o) {
     if (!isPlayer(state)) return X.ERR("career");
+    // in a friend's party only the host searches: a search here would be a game of this career alone, with a bot
+    const fp = friendParty();
+    if (fp && fp.kind !== "career") return X.ERR("coopFriend");
     const d = data(state);
     const w = world(state, d);
     const mode = Number(o && o.mode);
@@ -3041,6 +3049,27 @@ module.exports = function activate(ctx) {
 
   ctx.events.on("game:day-advanced", ({ state }) => daily(state));
   // co-op: a friend joined or left the party, their game changed, the start's steps, the result
+  // the friend's side: their party changed (joined, the host's numbers, the search) -> the Play page follows
+  ctx.events.on("coop:friend-party", () => safe("coop friend party", () => ctx.ui.push("party", { kind: "friend" })));
+  // the host's side: every mate's rank in the party's mode, for the friends' screens (the same numbers everywhere)
+  const lendRanks = () => {
+    const s = CO().svc();
+    if (!s || typeof s.useMateInfo !== "function") return;
+    s.useMateInfo((pid, mode) => {
+      const state = ctx.game.state();
+      if (!on(state) || !isPlayer(state)) return null;
+      const d = data(state);
+      const w = world(state, d);
+      const u = userOf(state);
+      const m = Number(mode) === 3 ? 3 : Number(mode) === 1 ? 1 : 2;
+      const mmr = u && pid === u.id ? W.userMode(d.me, m).mmr : (W.statsOf(w, "p" + pid, m) || {}).mmr;
+      if (mmr == null) return null;
+      const rk = R.rankOf(mmr, m);
+      return { mmr: Math.round(mmr), tier: rk.i, div: rk.div };
+    });
+  };
+  ctx.events.on("services:provided", ({ name }) => name === "coop" && lendRanks());
+  setTimeout(() => safe("coop ranks", lendRanks), 0);
   ctx.events.on("coop:party", (ev) =>
     safe("coop party", () => {
       const state = ctx.game.state();
@@ -3329,6 +3358,8 @@ module.exports = function activate(ctx) {
       parties: setting("parties", state) !== false,
       // co-op friends of this career (they are invited without the daily count)
       coopFriends: CO().svc() ? (safe("coop friends", () => CO().svc().friends(), []) || []).length : 0,
+      // in a friend's party: their search, their numbers (the host's career is the one truth)
+      coopFriend: friendParty(),
       scrims: scrimsOn(state)
         ? (() => {
             const sc = scrimsOf(d);
@@ -3637,6 +3668,11 @@ module.exports = function activate(ctx) {
     return saved({ ok: true, start });
   });
   ctx.actions.register("queue", (q) => queue(current(), q));
+  /** the friend leaves the co-op party they are in (the Play page's button) */
+  ctx.actions.register("coopLeave", () => {
+    const s = CO().svc();
+    return { ok: !!(s && typeof s.leaveParty === "function" && s.leaveParty()) };
+  });
   /**
    * Leave the queue: only while searching, like in the real game. Once a match is found it is played (in Rocket
    * League or simulated): a plain cancel is refused ("locked").

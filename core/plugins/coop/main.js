@@ -105,6 +105,8 @@ module.exports = function activate(ctx) {
 
   function pushView() {
     safe("push", () => ctx.ui.push("changed", { at: Date.now() }));
+    // other plugins (ranked: the friend's Play page) follow the party
+    safe("party event", () => ctx.events.emit("coop:friend-party", { in: !!friend.party }));
   }
 
   async function startNet() {
@@ -255,14 +257,20 @@ module.exports = function activate(ctx) {
     if (l) l.ch.send(type, body).catch(() => {});
   };
 
+  /** a mate's rank in the party's mode, from ranked (useMateInfo): { mmr, tier, div } or nothing */
+  let mateInfo = null;
+  const rankOf = (pid) => {
+    if (!mateInfo || pid == null) return {};
+    return safe("mate info", () => mateInfo(Number(pid), host.mode), null) || {};
+  };
   /** what the friends of the party see of it (sent on every change) */
   function partyTo(id, extra) {
     const s = state();
     const u = isCareer(s) ? userOf(s) : null;
-    const mates = [{ name: (u && u.name) || data().name || "", game: "ready", host: true, you: false }];
+    const mates = [{ name: (u && u.name) || data().name || "", game: "ready", host: true, you: false, ...rankOf(u && u.id) }];
     for (const m of host.members) {
       const e = data().hosting.find((x) => x.id === m);
-      if (e) mates.push({ name: (e.friend && e.friend.name) || "", game: (host.game.get(m) || {}).state || "off", you: m === id, host: false });
+      if (e) mates.push({ name: (e.friend && e.friend.name) || "", game: (host.game.get(m) || {}).state || "off", you: m === id, host: false, ...rankOf(e.friend && e.friend.playerId) });
     }
     tell(id, "party:state", { mode: host.mode, kind: host.kind, phase: host.phase, mates, ...(extra || {}) });
   }
@@ -907,6 +915,30 @@ module.exports = function activate(ctx) {
       return true;
     },
     running: () => (host.match ? { id: host.match.id, stage: host.match.stage } : null),
+    /** ranked: a player's rank in a mode for the party's screens ((pid, mode) -> { mmr, tier, div }) */
+    useMateInfo: (fn) => {
+      mateInfo = typeof fn === "function" ? fn : null;
+      partyToAll();
+    },
+    /**
+     * this hub is a friend in someone's party: { host, mode, kind, phase, mates, game, match } or null. In a party only
+     * the host searches; the friend's own ranked must not queue on its own (it would play alone, with a bot).
+     */
+    friendParty: () => {
+      if (!friend.party) return null;
+      const e = data().joined.find((x) => x.id === friend.party);
+      const st = friend.state || {};
+      return { id: friend.party, host: ((e && e.host) || {}).name || "", mode: st.mode || 2, kind: st.kind || "ranked", phase: st.phase || "idle", mates: st.mates || [], game: friend.game, match: friend.match ? { stage: friend.match.stage } : null };
+    },
+    /** the friend leaves the party they are in */
+    leaveParty: () => {
+      if (!friend.party) return false;
+      tell(friend.party, "party:leave", {});
+      friend.party = null;
+      friend.state = null;
+      pushView();
+      return true;
+    },
     /** host: the counted result to one friend (their MMR in it) */
     sendResult: (pid, body) => {
       const e = entryOfPlayer(pid);

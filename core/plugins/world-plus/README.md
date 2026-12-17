@@ -1,7 +1,7 @@
 # World plus (world-plus)
 
 Brings the whole scene into a new career: complete orgs, players with pictures and Y handles, corrected
-rosters and logos, from **world packs** (data files). Off by default.
+rosters and logos, from **world packs** (data files). On by default; it acts on new careers only.
 
 ## What it does
 

@@ -228,6 +228,7 @@ module.exports = function activate(ctx) {
     coopAway: L("Dein Co-op-Freund ist nicht mehr in der Party. Lade nochmals ein.", "Your co-op friend is not in the party any more. Invite again."),
     coopGone: L("Dein Co-op-Freund ist nicht mehr da: Das Match ist aufgelöst und zählt für niemanden.", "Your co-op friend is not there any more: the match is called off and counts for nobody."),
     coopGame: L("Warte, bis Rocket League bei deinem Freund bereit ist.", "Wait until Rocket League is ready on your friend's PC."),
+    coopFriend: L("Du bist in einer Co-op-Party: Nur der Host startet die Suche, ihr spielt dann zusammen.", "You are in a co-op party: only the host starts the search, then you play together."),
     coopSim: L("Mit einem Co-op-Freund spielt ihr in Rocket League, nicht in der Simulation.", "With a co-op friend you play in Rocket League, not in the sim."),
   };
   const errText = (code) => t(ERR[code] || L("Das ging nicht.", "That did not work.")) ;
@@ -626,7 +627,46 @@ module.exports = function activate(ctx) {
     });
   }
 
+  /**
+   * In a friend's co-op party (this hub is the friend): the host searches, the numbers are the host's career's (the one
+   * truth, so both screens show the same MMR). No search of our own here: it would be a game of this career alone.
+   */
+  function friendCenter(v) {
+    const fp = v.coopFriend;
+    const me = (fp.mates || []).find((x) => x.you) || null;
+    const PH = {
+      idle: L("Warte, bis {host} die Suche startet.", "Waiting for {host} to start the search."),
+      searching: L("{host} sucht Gegner …", "{host} is looking for opponents …"),
+      found: L("Match gefunden. Gleich geht es los.", "Match found. It starts in a moment."),
+      starting: L("Das Match startet: Rocket League öffnet bei euch beiden.", "The match is starting: Rocket League opens for both of you."),
+      playing: L("Ihr spielt in Rocket League.", "You are playing in Rocket League."),
+      result: L("Das Spiel ist vorbei. Warte auf das nächste.", "The game is over. Waiting for the next one."),
+    };
+    const row = (x) =>
+      h(
+        "div",
+        { class: ["rk-fp-row", x.you && "you"] },
+        emblem(x.tier != null ? x.tier : -1, 34),
+        h("b", null, x.name || "?"),
+        h("small", { class: "rk-faint" }, [x.host ? "Host" : x.you ? t(L("Du", "You")) : null, x.mmr != null ? `${rankLabel(x.tier, x.div)} · ${nf(x.mmr)} MMR` : null].filter(Boolean).join(" · ")),
+        h("span", { class: ["rk-fp-game", x.game === "ready" ? "ok" : ""] }, t(COOP_GAME[x.game] || COOP_GAME.off))
+      );
+    return h(
+      "div",
+      { class: "rk-center rk-fp" },
+      h("div", { class: "rk-arc", "aria-hidden": "true" }),
+      h("div", { class: "rk-center-e" }, emblem(me && me.tier != null ? me.tier : -1, 150)),
+      h("div", { class: "rk-center-r" }, t(L("Party von {host} · {m}", "{host}'s party · {m}"), { host: fp.host || "?", m: fp.mode === 3 ? "3v3" : "2v2" })),
+      me && me.mmr != null ? h("div", { class: "rk-center-m" }, h("b", null, nf(me.mmr)), " MMR") : null,
+      h("div", { class: "rk-fp-list" }, (fp.mates || []).map(row)),
+      h("small", { class: "rk-why" }, t(PH[fp.phase] || PH.idle, { host: fp.host || "?" })),
+      h("small", { class: "rk-faint" }, t(L("Nur {host} startet die Suche. Die MMR zählt in der Karriere von {host}: beide Bildschirme zeigen dieselben Zahlen.", "Only {host} starts the search. The MMR counts in {host}'s career: both screens show the same numbers."), { host: fp.host || "?" })),
+      h("button", { class: "rk-sim", "data-focus-key": "ranked/fp/leave", onclick: async () => (await ctx.invoke("coopLeave").catch(() => null), refresh()) }, t(L("Party verlassen", "Leave the party")))
+    );
+  }
+
   function stageCenter(v, mode) {
+    if (v.coopFriend && v.coopFriend.kind !== "career") return friendCenter(v);
     const m = v.modes[mode] || {};
     const placed = m.placement && m.placement.done;
     const tier = placed ? m.tier : -1;
@@ -2736,6 +2776,16 @@ module.exports = function activate(ctx) {
 };
 
 const CSS = `
+/* the friend's side of a co-op party: the host's party with the host's numbers */
+.rk-fp .rk-fp-list { display: grid; gap: 6px; width: min(420px, 100%); margin: 6px 0 4px; }
+.rk-fp .rk-fp-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 6px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06); text-align: left; }
+.rk-fp .rk-fp-row > :first-child { grid-row: 1 / 3; }
+.rk-fp .rk-fp-row b { font-size: 14px; }
+.rk-fp .rk-fp-row small { grid-column: 2; font-size: 12px; }
+.rk-fp .rk-fp-row.you { border-color: rgba(229, 180, 83, 0.45); background: rgba(229, 180, 83, 0.08); }
+.rk-fp .rk-fp-game { grid-column: 3; grid-row: 1 / 3; font-size: 11.5px; color: var(--rlc-text-faint, #8a8e96); }
+.rk-fp .rk-fp-game.ok { color: var(--rlc-ok, #4fc883); }
+
 /* full width and left-aligned, like every page of the shell */
 .rk-page { display: grid; gap: 22px; padding: 18px 0 32px; width: 100%; margin: 0; box-sizing: border-box; }
 /* the ranked home (Play): the shell's title steps aside, ours is drawn instead */

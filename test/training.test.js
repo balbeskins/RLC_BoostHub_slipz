@@ -125,7 +125,7 @@ test("training model: three goals a week, the same for the same week", () => {
 
 // ------------------------------------------------------------------ the plugin in a stand-in game
 
-function fakeGame(state) {
+function fakeGame(state, extra = "") {
   const sandbox = vm.createContext({});
   vm.runInContext(
     `
@@ -160,6 +160,8 @@ function fakeGame(state) {
   `,
     sandbox
   );
+  // more of the game for one test (its function declarations replace the ones above)
+  if (extra) vm.runInContext(extra, sandbox);
   const run = (code, v) => {
     sandbox.__v = v;
     return vm.runInContext(code, sandbox);
@@ -516,5 +518,94 @@ test("training: drills any day; the first of the week is the club's, more are yo
   assert.deepEqual(plain(game.run("simulateDrill(state, 'rings')")), { ok: false, error: "done" }, "simulating stays once a week");
   await kernel.settings.set("training", "anytime", false);
   assert.equal(game.run("drillWeek(state).done"), true, "setting off: one drill a week, as in the game");
+  kernel.stop();
+});
+
+test("training model: a drill's level by results, the easy map first, up after a B or better", () => {
+  assert.equal(M.drillLevel({}), "Easy", "nothing played yet: the easy map");
+  assert.equal(M.drillLevel(null), "Easy");
+  assert.equal(M.drillLevel({ Easy: "C" }), "Easy", "a C is not enough to move up");
+  assert.equal(M.drillLevel({ Easy: "B" }), "Medium");
+  assert.equal(M.drillLevel({ Easy: "A", Medium: "D" }), "Medium");
+  assert.equal(M.drillLevel({ Easy: "A", Medium: "A" }), "Hard");
+  assert.equal(M.drillLevel({ Hard: "B" }), "Hard", "mastered higher up: stays there");
+  assert.equal(M.drillLevel({ Medium: "B" }), "Hard", "a level mastered counts even if the one below was skipped");
+  assert.equal(M.betterGrade("C", "A"), "A");
+  assert.equal(M.betterGrade("B", "D"), "B");
+  assert.equal(M.betterGrade(null, "F"), "F");
+  assert.equal(M.betterGrade(undefined, undefined), null);
+});
+
+// the game's own level logic, as league.js has it: the career rating picks one level for every drill
+const LEVELS_GAME = `
+  MAPS = [
+    { id: "rings-13", kind: "rings", name: "Flight School", difficulty: "Easy" },
+    { id: "rings-14", kind: "rings", name: "Cloud Corners", difficulty: "Medium" },
+    { id: "rings-09", kind: "rings", name: "Spiral", difficulty: "Hard" },
+    { id: "saving-long", kind: "saving", name: "Long Range", difficulty: "Easy" },
+    { id: "saving-mixed", kind: "saving", name: "Full Repertoire", difficulty: "Medium" },
+    { id: "saving-close", kind: "saving", name: "Close Range", difficulty: "Hard" }
+  ];
+  function mapsFor(kind) { return MAPS.filter((m) => m.kind === kind); }
+  function suggestedLevel(s) {
+    const p = s.players.find((x) => x.id === s.userPlayerId);
+    const r = p ? p.rating : 70;
+    return r >= 85 ? "Hard" : r >= 75 ? "Medium" : "Easy";
+  }
+  function drillMapOf(s, kind) {
+    const picked = drillMap(s.drillMaps && s.drillMaps[kind]);
+    if (picked && picked.kind === kind) return picked;
+    const list = mapsFor(kind);
+    return list.find((m) => m.difficulty === suggestedLevel(s)) || list[0] || null;
+  }
+  function drillTrainingView(s) {
+    const owned = drillsOwned(s);
+    const level = suggestedLevel(s);
+    const map = {};
+    for (const k of DRILL_ORDER) map[k] = (drillMapOf(s, k) || {}).id || null;
+    return {
+      level,
+      drills: DRILL_ORDER.map((k) => ({ kind: k, owned: owned.includes(k), map: map[k] })),
+      maps: MAPS.map((m) => Object.assign({}, m, { available: owned.includes(m.kind), suggested: owned.includes(m.kind) && m.difficulty === level, chosen: map[m.kind] === m.id })),
+    };
+  }
+`;
+
+test("training: drills suggest their map by the player's results, not by his career rating", async () => {
+  const career = playerCareer();
+  career.players[0].rating = 88; // a top-club player: the game gives him "Hard" on every drill
+  career.drillsOwned = ["saving"];
+  const game = fakeGame(career, LEVELS_GAME);
+  const { kernel } = boot(game);
+  const mapOf = (kind) => game.run(`drillMapOf(state, ${JSON.stringify(kind)}).id`);
+  assert.equal(mapOf("rings"), "rings-13", "nothing played yet: the easy map, whatever the rating");
+  assert.equal(mapOf("saving"), "saving-long");
+  let view = plain(game.run("drillTrainingView(state)"));
+  assert.equal(view.level, "Easy");
+  assert.deepEqual(view.maps.filter((m) => m.suggested).map((m) => m.id), ["rings-13", "saving-long"]);
+  // a B on the easy rings map: rings move up, saving stays where it is
+  game.run("applyDrillSession(state, __v)", { kind: "rings", map: "rings-13", best: { grade: "B", seconds: 20, completed: true } });
+  assert.equal(mapOf("rings"), "rings-14", "the easy map at B: the medium one next");
+  assert.equal(mapOf("saving"), "saving-long", "each drill by its own results");
+  view = plain(game.run("drillTrainingView(state)"));
+  assert.deepEqual(view.maps.filter((m) => m.suggested).map((m) => m.id), ["rings-14", "saving-long"], "\"Suggested for you\" per drill");
+  assert.deepEqual(view.drills.slice(0, 2).map((d) => d.map), ["rings-14", "saving-long"]);
+  // the game's own drill log counts too (drills played before BoostHub)
+  game.run(`state.drillLog = [{ kind: "saving", map: "saving-long", grade: "A" }, { kind: "saving", map: "saving-mixed", grade: "A" }]`);
+  assert.equal(mapOf("saving"), "saving-close");
+  // a map the player picked himself stays
+  game.run(`state.drillMaps = { rings: "rings-09" }`);
+  assert.equal(mapOf("rings"), "rings-09");
+  game.run(`state.drillMaps = {}`);
+  // the setting back to the game's way: by the career rating
+  await kernel.settings.set("training", "level", "rating");
+  assert.equal(mapOf("rings"), "rings-09", "by rating: 88 is hard");
+  view = plain(game.run("drillTrainingView(state)"));
+  assert.equal(view.level, "Hard");
+  assert.ok(view.maps.filter((m) => m.suggested).every((m) => m.difficulty === "Hard"));
+  // the training plugin off: the game's own again
+  await kernel.settings.set("training", "level", "results");
+  await kernel.settings.set("training", "enabled", false);
+  assert.equal(mapOf("rings"), "rings-09");
   kernel.stop();
 });

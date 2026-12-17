@@ -10,7 +10,8 @@
  * the plugin's normal settings, as before.
  *
  * Strength has two ways, one switch ("ignoreSkill"):
- *  - off: the game's own strength (the player's rating, stats and the difficulty) plus an offset in bot-scale points,
+ *  - off: the game's own strength (the player's rating, stats and the difficulty) plus an offset in steps (tuning.js
+ *    withSteps: the same along the ladders' strength at every level),
  *    with the form of the day, team chemistry and rivals as the preset says;
  *  - on: a fixed strength from a Rocket League rank (Bronze I .. Supersonic Legend) plus a fine adjustment. The player
  *    behind the bot, his rating, form, chemistry and the difficulty do not count: the bot plays only by its own rules

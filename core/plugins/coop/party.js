@@ -8,7 +8,8 @@
  *                                                                          ranked queue) or career (the career's matches)
  *   friend -> host   party:answer   { yes }                               join the party (yes) or not
  *   friend -> host   party:leave    {}                                    the friend leaves the party
- *   host -> friend   party:state    { mode, kind, phase, mates, kicked? } the party as the host has it (on every change)
+ *   host -> friend   party:state    { mode, kind, phase, mates, kicked? } the party as the host has it (on every change);
+ *                                                                          mates: { name, game, you, host, mmr, tier, div }
  *   friend -> host   party:game     { state, why }                        the friend's Rocket League: off | starting |
  *                                                                          ready | busy | failed (why)
  *   host -> friend   match:join     { match, mode }                       the host's lobby is open: join it now
@@ -60,7 +61,9 @@ function clean(type, body) {
       const mode = Number(b.mode);
       const mates = (Array.isArray(b.mates) ? b.mates : []).slice(0, 3).map((m) => {
         const x = obj(m) || {};
-        return { name: str(x.name, 32), game: pick(x.game, GAME, "off"), you: x.you === true, host: x.host === true };
+        // the mate's rank as the host's career has it (the one truth: every screen shows these numbers)
+        const mmr = x.mmr == null ? null : int(x.mmr, 0, 5000, null);
+        return { name: str(x.name, 32), game: pick(x.game, GAME, "off"), you: x.you === true, host: x.host === true, mmr, tier: mmr == null ? -1 : int(x.tier, -1, 30, -1), div: mmr == null ? 0 : int(x.div, 0, 4, 0) };
       });
       return { mode: MODES.includes(mode) ? mode : 2, kind: pick(b.kind, KINDS, "ranked"), phase: pick(b.phase, PHASES, "idle"), mates, kicked: b.kicked === true, closed: b.closed === true };
     }

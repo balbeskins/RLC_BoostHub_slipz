@@ -298,12 +298,16 @@ module.exports = function activate(ctx) {
     const team = Number((/^t(\d+)/.exec(String(slot || "")) || [])[1]);
     const fx = state ? fixtureOf(state) : null;
     const mate = team === 0 && !(fx && fx.spectating);
+    // the strength settings are for the user's matches: not a match of two other clubs he watches, and not ranked
+    // (the ranked plugin brings its own strength, the MMR decides)
+    const own = !(fx && (fx.spectating || fx.rlcRanked));
     const out = {
       name: player.name || String(player.id),
       team,
       mate,
       s: cfg.steady ? cfg.amount : 0,
-      rating: mate ? cfg.mates : team === 1 ? cfg.opponents : 0,
+      rating: 0, // bot-scale points (chemistry, the rival)
+      steps: !own ? 0 : mate ? cfg.mates : team === 1 ? cfg.opponents : 0, // points of the strength settings (tuning.withSteps)
       form: 0,
       note: "",
       fixed: null, // a bot-scale rating that replaces the game's (a preset that ignores the player's strength)
@@ -320,7 +324,7 @@ module.exports = function activate(ctx) {
     const preset = team === 0 ? cfg.presets && cfg.presets.mates : team === 1 ? cfg.presets && cfg.presets.opponents : null;
     if (preset) {
       const pp = P.planOf(preset, { mate, ranked: !!(fx && fx.rlcRanked), scale: scaleNow() });
-      Object.assign(out, { s: pp.s, rating: pp.rating, fixed: pp.fixed, bot: pp.bot, teamOnly: pp.teamOnly, manual: pp.manual });
+      Object.assign(out, { s: pp.s, rating: 0, steps: pp.rating, fixed: pp.fixed, bot: pp.bot, teamOnly: pp.teamOnly, manual: pp.manual });
       if (pp.bot === "nexto") out.cap = T.NEXTO_NATIVE;
       dayForm = pp.form;
       chemOn = pp.chemistry;
@@ -645,7 +649,7 @@ module.exports = function activate(ctx) {
   let last = [];
   function record(p, slot) {
     if (!p) return;
-    const changed = p.rating || p.form || p.pick || p.relayed || p.preset || p.changes.some((c) => c.includes("->"));
+    const changed = p.rating || p.steps || p.form || p.pick || p.relayed || p.preset || p.changes.some((c) => c.includes("->"));
     if (!changed) return;
     const parts = [];
     if (p.preset) parts.push(p.preset);
@@ -653,6 +657,7 @@ module.exports = function activate(ctx) {
     if (p.fixed != null) parts.push(`fixed ${p.fixed}`);
     if (p.form) parts.push(`form ${p.form > 0 ? "+" : ""}${p.form.toFixed(2)}${T.formWord(p.form) ? ` (${T.formWord(p.form)})` : ""}`);
     if (p.pick) parts.push(p.pick);
+    if (p.steps) parts.push(`strength ${p.steps > 0 ? "+" : ""}${p.steps}`);
     if (p.rating) parts.push(`${p.rating > 0 ? "+" : ""}${p.rating} pts`);
     if (p.changes.length) parts.push(p.changes.join(", "));
     if (p.relayed) parts.push(p.relayed);
@@ -696,12 +701,17 @@ module.exports = function activate(ctx) {
     ctx.hooks.around("engine:botRating", (next, ...args) => {
       const r = next(...args);
       if (!current || current.rated || !Number.isFinite(r)) return r;
-      if (!current.rating && !current.form && current.fixed == null && current.cap == null) return r;
+      if (!current.rating && !current.steps && !current.form && current.fixed == null && current.cap == null) return r;
       current.rated = true; // once per bot
       // a preset that ignores the player's strength: its rank's rating, whatever the player, his form and the
       // difficulty make (and no form on top: the bot plays only by the preset)
       let out = current.fixed != null ? current.fixed : r + (current.rating || 0);
-      if (current.form && current.fixed == null) out = T.withForm(out, current.form, scaleNow());
+      if (current.fixed == null && (current.steps || current.form)) {
+        // the strength settings and the form of the day along the ladders' own strength (the same at every level)
+        const scale = scaleNow();
+        if (current.steps) out = T.withSteps(out, current.steps, scale);
+        if (current.form) out = T.withForm(out, current.form, scale);
+      }
       if (current.cap != null) out = Math.min(out, current.cap);
       return Math.round(out * 1000) / 1000;
     });
@@ -734,7 +744,7 @@ module.exports = function activate(ctx) {
       let result;
       try {
         // without the bot-scale hook: onto the player's rating (the game halves it onto the bot scale)
-        const extra = onBotScale ? 0 : p.rating + p.form * T.FORM_POINTS * 2;
+        const extra = onBotScale ? 0 : p.rating + p.steps + p.form * T.FORM_POINTS * 2;
         result = next(player, onBotScale ? points : (Number(points) || 0) + extra, diff, slot, ...rest);
       } finally {
         current = outer;

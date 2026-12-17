@@ -537,6 +537,25 @@ function withForm(rating, form, scale) {
   return round(clamp(r, lo, hi), 3);
 }
 
+/**
+ * Theta of one point of the strength settings ("Team-mates' strength", "Opponents' strength", a preset's strength):
+ * what one bot-scale point is where the scale is steep (60 to 68: 0.98 theta over 8 points), but the same at every
+ * level. Counted in bot-scale points, an offset did next to nothing between 75 and 82, where the scale is level: the
+ * best players at "Professional" (rated 92 to 95 land at 74.5 to 82.5) and most of a league from "World Class" up
+ * (rated 65 to 80 land at 74 to 88).
+ */
+const STEP_THETA = 0.12;
+
+/**
+ * A bot-scale rating moved by `steps` points of the strength settings: STEP_THETA a point along the ladders' scale
+ * (kept inside its ends), or plain bot-scale points when no scale is at hand.
+ */
+function withSteps(rating, steps, scale) {
+  if (!num(rating) || !num(steps) || !steps) return rating;
+  if (!goodScale(scale)) return round(rating + steps, 3);
+  return withForm(rating, steps * STEP_THETA, scale);
+}
+
 // ------------------------------------------------------------------ light bots
 
 /** the levels of the "Light bots" setting, lightest last (relay/light.py has what each does) */
@@ -588,6 +607,8 @@ module.exports = {
   thetaOn,
   ratingOn,
   withForm,
+  STEP_THETA,
+  withSteps,
   analyse,
   pooledSlope,
   costAt,

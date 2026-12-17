@@ -472,8 +472,8 @@ function start(game, settings = {}) {
   return kernel;
 }
 
-// the steady transform on its own: the bot picks left to the game
-const GAME_PICKS = { nativeFirst: false, teamBots: false, dayForm: "off" };
+// the steady transform on its own: the bot picks and the strength left to the game
+const GAME_PICKS = { nativeFirst: false, teamBots: false, dayForm: "off", strengthOpponents: 0 };
 
 test("bot-tuning: the player-bots module is wrapped while the plugin runs, and given back on stop", async () => {
   const game = fakeGame(packLadder());
@@ -747,7 +747,7 @@ test("bot-tuning: the form moves a bot along the ladder's own strength, inside t
 
 test("bot-tuning: every bot plays its form all match, it is in the log, a ranked match brings its own", async () => {
   const game = fakeGame(packLadder());
-  const kernel = start(game, { nativeFirst: false, teamBots: false, chemistry: false, rival: false, dayForm: "strong" });
+  const kernel = start(game, { nativeFirst: false, teamBots: false, chemistry: false, rival: false, dayForm: "strong", strengthOpponents: 0 });
   const run = (code) => game.main.run(code);
   run(`botTomlFor(state.players[1], 0, {}, "t0s0"); botTomlFor(state.players[4], 0, {}, "t1s1"); botTomlFor(state.players[5], 0, {}, "t1s2")`);
   // the next kickoff / game of the series: the bots are built again
@@ -769,5 +769,52 @@ test("bot-tuning: every bot plays its form all match, it is in the log, a ranked
   // ranked (plugin "ranked") rolls its own form into the points it hands over: nothing on top
   run(`calls.length = 0; state.fixtures[1].rlcRanked = { id: "rk1" }; botTomlFor(state.players[1], 0, {}, "t0s0")`);
   assert.equal(plainOf(run("calls"))[0].points, 0);
+  kernel.stop();
+});
+
+test("bot-tuning: the strength settings move a bot the same at every level; opponents +3 by default, not in ranked or a watched match", () => {
+  const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN, "plugin.json"), "utf8"));
+  assert.equal(raw.settings.find((s) => s.key === "strengthOpponents").default, 3, "matches a real challenge out of the box");
+  assert.equal(raw.settings.find((s) => s.key === "strengthMates").default, 0);
+  // along the ladders' own strength: STEP_THETA a step, where the scale is steep and where it is level alike
+  for (const r of [55, 63, 70, 74.5, 77, 80, 95]) {
+    for (const steps of [-3, 3]) {
+      const out = T.withSteps(r, steps, BOT_SCALE);
+      assert.ok(Math.abs(T.thetaOn(BOT_SCALE, out) - T.thetaOn(BOT_SCALE, r) - steps * T.STEP_THETA) < 1e-3, `${r} ${steps}`);
+    }
+  }
+  // the old bot-scale points did next to nothing between 75 and 82 (0.016 theta for the whole stretch)
+  assert.ok(T.thetaOn(BOT_SCALE, 77 + 3) - T.thetaOn(BOT_SCALE, 77) < 0.01);
+  assert.ok(T.withSteps(77, 3, BOT_SCALE) > 82, "3 steps there: out of the level stretch");
+  assert.ok(Math.abs(T.withSteps(64, 1, BOT_SCALE) - 65) < 0.05, "where the scale is steep, a step is about a point, as before");
+  assert.equal(T.withSteps(70, 0, BOT_SCALE), 70);
+  assert.equal(T.withSteps(70, 3, null), 73, "no scale at hand: bot-scale points");
+  assert.equal(T.withSteps(111, 3, BOT_SCALE), 112, "inside the scale's ends");
+  assert.equal(T.withSteps(45, -3, BOT_SCALE), 40);
+
+  const game = fakeGame(packLadder());
+  const load = game.pb.load;
+  game.pb.load = () => {
+    const d = load();
+    d.ladders.scale = BOT_SCALE;
+    return d;
+  };
+  const kernel = start(game, { chemistry: false, rival: false, dayForm: "off" }); // the strengths as they come
+  const run = (code) => game.main.run(code);
+  const opp = () => {
+    run(`calls.length = 0; botTomlFor(state.players[4], 0, {}, "t1s1")`);
+    return plainOf(run("calls"))[0].points;
+  };
+  run(`botTomlFor(state.players[1], 0, {}, "t0s0")`);
+  assert.equal(plainOf(run("calls"))[0].points, 0, "team-mates: the game's strength");
+  assert.ok(Math.abs(opp() - (T.withSteps(60, 3, BOT_SCALE) - 60)) < 0.01, "opponents: 3 steps up the ladder");
+  // a ranked match: the MMR decides; a match of two other clubs the user watches: neither side
+  run(`state.fixtures[0].rlcRanked = { id: "rk1" }`);
+  assert.equal(opp(), 0, "not in ranked");
+  run(`delete state.fixtures[0].rlcRanked; state.fixtures[0].spectating = true`);
+  assert.equal(opp(), 0, "not in a watched match");
+  run(`delete state.fixtures[0].spectating`);
+  kernel.settings.set("bot-tuning", "strengthOpponents", 0);
+  assert.equal(opp(), 0, "0: exactly the game's strength");
   kernel.stop();
 });

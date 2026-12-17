@@ -236,6 +236,33 @@ function unlockStep(/** @type {number} */ points, /** @type {string} */ grade, /
   return { points: p, open: null, next };
 }
 
+// ------------------------------------------------------------------ the drill level
+
+/** the levels of the game's drill maps, easiest first (every drill has one map of each) */
+const DRILL_LEVELS = ["Easy", "Medium", "Hard"];
+/** a level counts as mastered with one of these grades on its map */
+const LEVEL_UP = ["A", "B"];
+
+/** the better of two grades (either may be missing) */
+function betterGrade(/** @type {any} */ a, /** @type {any} */ b) {
+  const ra = GRADE_RANK[/** @type {keyof typeof GRADE_RANK} */ (a)] || 0;
+  const rb = GRADE_RANK[/** @type {keyof typeof GRADE_RANK} */ (b)] || 0;
+  return rb > ra ? b : ra ? a : null;
+}
+
+/**
+ * The map level a drill suggests by the player's own results, the way a training pack's next difficulty is picked in
+ * Rocket League: the easy map first, the next level once the one below was played at grade B or better.
+ * `best`: level ("Easy" / "Medium" / "Hard") -> the best grade played on that level's map, or nothing.
+ */
+function drillLevel(/** @type {any} */ best) {
+  let top = -1;
+  DRILL_LEVELS.forEach((l, i) => {
+    if (best && LEVEL_UP.includes(best[l])) top = i;
+  });
+  return DRILL_LEVELS[Math.min(top + 1, DRILL_LEVELS.length - 1)];
+}
+
 // ------------------------------------------------------------------ the week's goals
 
 /**
@@ -294,6 +321,9 @@ module.exports = {
   recordDrill,
   drillBonus,
   unlockStep,
+  DRILL_LEVELS,
+  betterGrade,
+  drillLevel,
   weekGoals,
   goalProgress,
 };

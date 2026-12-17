@@ -19,6 +19,8 @@ const M = require("./model");
  *   - the club's weekly drill (the game's own): every result goes into a record book, a personal best or a new map
  *     gives a little more (the "training" modifier while the game's applyDrillSession runs), and good grades open
  *     the next drill without paying for it (the game's own drillsOwned list).
+ *   - the drill level: a drill suggests its map by the player's own results (easy first, up after a B or better),
+ *     not by the career rating as the game does (league:suggestedLevel, league:drillMapOf).
  *   - three goals a week, a streak of days with training, and the career memory (ctx.career.remember).
  *
  * It never closes Rocket League or any process it did not start, and starts nothing in a test run.
@@ -563,6 +565,78 @@ module.exports = function activate(ctx) {
     if (m && m.kind === session.kind) return m;
     return typeof of === "function" ? safe("drillMapOf", () => of(state, session && session.kind), null) : null;
   }
+
+  // ---- the drill level: which map a drill suggests when the player picked none. The game goes by the career rating
+  // (league.js suggestedLevel: 85+ Hard, 75+ Medium), so a player at a top club got "Hard" on every drill however
+  // well he plays them. "By your results" (the setting "Drill level") starts each drill on its easy map and moves up
+  // once a level was played at B or better (model.drillLevel). A map the player picked himself always stays.
+  const byResults = (state) => on(state) && setting("level") !== "rating";
+  function mapsOfKind(kind) {
+    const f = league("mapsFor");
+    if (typeof f === "function") return safe("mapsFor", () => f(kind) || [], []);
+    const all = league("drillMaps");
+    const list = typeof all === "function" ? safe("drillMaps", () => all() || [], []) : [];
+    return list.filter((m) => m && m.kind === kind);
+  }
+  /** the best grade played on each level's map of a drill: the record book and the game's own drill log */
+  function bestByLevel(state, kind) {
+    const maps = mapsOfKind(kind);
+    const d = store.get(state);
+    const best = {};
+    const add = (mapId, grade) => {
+      const m = maps.find((x) => x && x.id === mapId);
+      if (m && m.difficulty) best[m.difficulty] = M.betterGrade(best[m.difficulty], grade);
+    };
+    for (const m of maps) {
+      const rec = m && d.book && d.book[m.id];
+      if (!rec) continue;
+      if (rec.best) add(m.id, rec.best.grade);
+      for (const e of rec.last || []) add(m.id, e && e.grade);
+    }
+    for (const e of Array.isArray(state.drillLog) ? state.drillLog : []) if (e && e.kind === kind) add(e.map, e.grade);
+    return best;
+  }
+  const levelOf = (state, kind) => M.drillLevel(bestByLevel(state, kind));
+  /** without a drill (the training view's one "level"): the lowest of the drills the player has */
+  function lowestLevel(state) {
+    const levels = owned(state).map((k) => M.DRILL_LEVELS.indexOf(levelOf(state, k)));
+    return M.DRILL_LEVELS[levels.length ? Math.max(0, Math.min(...levels)) : 0];
+  }
+  let levelKind = null; // the drill the game's drillMapOf asks about (its suggestedLevel has no drill of its own)
+  if (ctx.hooks.has("league:suggestedLevel")) {
+    if (ctx.hooks.has("league:drillMapOf")) {
+      ctx.hooks.around("league:drillMapOf", (next, state, kind, ...rest) => {
+        const outer = levelKind;
+        levelKind = kind;
+        try {
+          return next(state, kind, ...rest);
+        } finally {
+          levelKind = outer;
+        }
+      });
+    }
+    ctx.hooks.around("league:suggestedLevel", (next, state, ...rest) => {
+      const game = next(state, ...rest);
+      if (!byResults(state)) return game;
+      return safe("drill level", () => (levelKind ? levelOf(state, levelKind) : lowestLevel(state)), game);
+    });
+    // the map list's "Suggested for you": per drill, as drillMapOf picks it (the game marks one level for all)
+    if (ctx.hooks.has("league:drillTrainingView")) {
+      ctx.hooks.after("league:drillTrainingView", (view, args) => {
+        const state = args && args[0];
+        if (!view || !Array.isArray(view.maps) || !byResults(state)) return undefined;
+        return safe(
+          "suggested maps",
+          () => {
+            const level = {};
+            const of = (kind) => (level[kind] = level[kind] || levelOf(state, kind));
+            return { ...view, maps: view.maps.map((m) => (m && m.kind ? { ...m, suggested: !!m.available && m.difficulty === of(m.kind) } : m)) };
+          },
+          undefined
+        );
+      });
+    }
+  } else log.warn("the game has no suggestedLevel: drills keep the game's level");
 
   // ---- drills any day: the first of the week is the club's (the game's own rules: form, trust, the squad),
   // every one after it is your own training: a share of the XP, within the day's limit. The game's drillWeek says
