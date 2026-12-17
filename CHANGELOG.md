@@ -9,22 +9,22 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Fixes from the testers** *(built, not released; tests pass, the controller checked in a copy of the hub)*
+**Fixes from the testers** *(released in v0.2.0-beta.46; tests pass, the controller checked in a copy of the hub)*
 - **Controller and arrow keys in the menu** (core): a press goes only to what really lies that way. Left and right stay in the row (no more jumps from the last card up to the small icons on the home screen); up takes what is straight above, the top bar too, and the nearest when nothing is.
 - **Posting in a manager career** (y-social 0.1.8): Y keeps the game's own Post button there (Y's own composer runs in player careers only, so its button said "Posting is not possible right now"); "Create post" on the Socials page opens the game's own.
 - **Home: no scrollbars when a small icon is selected** (career-ui): the tip under the icons opens to the left instead of past the window's edge.
 
-**Menu music from your own folder** *(built, not released; tests pass; checked in a copy of the hub)*
+**Menu music from your own folder** *(released in v0.2.0-beta.46; tests pass; checked in a copy of the hub)*
 - New plugin **Menu music** (menu-music 0.1.0): put music files (MP3, OGG, WAV, M4A, FLAC, OPUS) into `Documents\RL Career Core\music` and the menus play them. BoostHub ships and downloads no music.
 - It pauses while you play (a match) and while the hub is in the background, e.g. with Rocket League in front; "Keep listening while playing" and "Keep playing in the background" switch that off. Volume, shuffle and a button that opens the folder are in the settings.
 - A small player in the main menu next to **Update logs** (pause/play, next track), and a **Music** row at the foot of the quick navigation (hold L2): the track playing and On/Off, switched with one press.
 - For plugins: the quick navigation has a foot for small rows (`ctx.ui.addQuickFoot`).
 
-**Tournaments: organizer events and RLCS prize pools** *(built, not released; tests pass; from a tester's feedback)*
+**Tournaments: organizer events and RLCS prize pools** *(released in v0.2.0-beta.46; tests pass; from a tester's feedback)*
 - **An organizer runs it** (tournaments 0.1.3): in the last step of "Host a tournament", next to paying yourself and asking a host, you can add an event an organizer pays for, as in real Rocket League, where organizers fund third-party events. The organizer pays the prize pool and every cost and keeps sponsors and income; your team is in the field and gets its place's prize money. No deposit, no money sheet, no fame as a host; taking it off the calendar costs nothing. At most 3 a season; you can give the organizer a name.
 - **RLCS prize pools in the templates**: Open, Major style and Worlds style take the prize pool of the career's own RLCS event from the game's prize table (real money: an Open $27,300 to $82,800 by region, a Major $354,000, Worlds $1,040,000; game money the game's own amounts). The template card says so.
 
-**Update logs in the main menu** *(built, not released; tests pass)*
+**Update logs in the main menu** *(released in v0.2.0-beta.46; tests pass)*
 - New plugin **Update-Logs** (changelog 0.1.0): a button next to **Setup & community bots** opens every BoostHub version (newest first: the list left, the chosen one right), what is in the works, what is planned, and **all features** by area with their marks (✅ done, 🛠️ built and still being tested, 📋 planned, 👤 / 🧠 the career). The release now puts CHANGELOG.md and FEATURES.md into core\, so updates bring them along.
 - **Credits** (changelog 0.1.1): a fifth view with the whole crew by role (Developer, RL Career Hub, Modder, Tester, each in its colour), the ideas and thanks, and the parts BoostHub uses (RL Career Hub, BakkesMod, RLBot, Liquipedia, OpenRLApi, Light Bots, Dear ImGui, the rank emblems).
 - The dialog keeps one size in every view; the lists scroll inside it.
@@ -401,6 +401,20 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.46] – Menu music, update logs with credits, organizer tournaments (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Menu music from your own folder** (new plugin menu-music): put music files (MP3, OGG, WAV, M4A, FLAC, OPUS) into `Documents\RL Career Core\music` and the menus play them. It pauses while you play and while the hub is in the background (both can be switched off); volume, shuffle and the folder are in the settings. A small player in the main menu and a **Music** on/off row in the hold-L2 menu. BoostHub ships no music.
+- **Update logs and credits** (new plugin changelog): a button in the main menu next to **Setup & community bots** opens every BoostHub version, what is in the works, what is planned, all features with their marks, and the **Credits**: the crew, every tester, the thanks and the parts BoostHub uses. The dialog keeps one size in every view.
+- **Tournaments: events an organizer pays for** (tournaments 0.1.3): in the last step of "Host a tournament" you can add an event an organizer runs, as with third-party events in real RL. The organizer pays the prize pool and the costs, your team plays and gets its place's prize money; up to 3 a season.
+- **RLCS prize pools in the templates**: Open, Major style and Worlds style take the prize pool of the career's own RLCS event (real money: an Open $27,300 to $82,800 by region, a Major $354,000, Worlds $1,040,000).
+- **Controller and arrow keys in the menu**: a press goes only to what really lies that way; left and right stay in the row.
+- **Posting in a manager career** (y-social 0.1.8): the game's own Post button works there again ("Posting is not possible right now" is gone).
+- **Home**: no scrollbars when a small icon is selected; its tip opens to the left.
 
 ---
 
