@@ -27,6 +27,15 @@ const X = require("./texts");
  * Messages keep keys (texts.js), so they show in the language the game has now.
  */
 module.exports = function activate(ctx) {
+  /** your own staff of a role (World plus → My world), when that plugin runs */
+  const ownStaff = (role, taken) => {
+    try {
+      const w = ctx.services.get("world-plus");
+      return w && typeof w.ownStaff === "function" ? w.ownStaff(role, taken).map((x) => x.name) : [];
+    } catch (e) {
+      return [];
+    }
+  };
   const log = ctx.log;
   const store = ctx.store.define({
     version: 1,
@@ -128,7 +137,7 @@ module.exports = function activate(ctx) {
     const taken = team(state).map((p) => p.name).concat(former(d).map((p) => p.name));
     d.market = { date: state.currentDate, list: {} };
     for (const role of M.ROLES) {
-      d.market.list[role] = M.market(role, `${state.currentDate}:${u ? u.id : 0}`, u ? u.wage : 0, wageScale(), taken);
+      d.market.list[role] = M.market(role, `${state.currentDate}:${u ? u.id : 0}`, u ? u.wage : 0, wageScale(), taken, ownStaff(role, taken));
       taken.push(...d.market.list[role].map((c) => c.name)); // nobody twice, across the roles too
     }
   }

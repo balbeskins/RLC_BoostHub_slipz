@@ -90,15 +90,18 @@ function wageFor(tier, userWage, scale = "normal") {
 
 /**
  * The candidates of a role for this market (one per tier where it can, a little spread in wage), named after a seed.
- * `taken`: names already in the user's staff, never offered twice.
+ * `taken`: names already in the user's staff, never offered twice. `own`: names of your own staff of this role (World
+ * plus → My world), offered first.
  */
-function market(role, seed, userWage, scale = "normal", taken = []) {
+function market(role, seed, userWage, scale = "normal", taken = [], own = []) {
   const rand = rng(`${seed}:${role}`);
   const out = [];
   const used = new Set(taken);
+  // staff you made yourself (World plus → My world) come first
+  const mine = (own || []).map((n) => String(n || "").trim()).filter((n) => n && !used.has(n));
   for (let i = 0; i < MARKET_SIZE; i++) {
     const tier = TIERS[i % TIERS.length];
-    let name = "";
+    let name = mine.length ? /** @type {string} */ (mine.shift()) : "";
     for (let k = 0; k < 20 && (!name || used.has(name)); k++) name = `${pick(rand, FIRST)} ${pick(rand, LAST)}`;
     used.add(name);
     const wage = round50(wageFor(tier, userWage, scale) * (0.9 + rand() * 0.25));

@@ -22,6 +22,24 @@ Clubs of your own world (the game's world editor) stay exactly as they are (sett
 Loaded careers are not changed: packs act on **new** careers. "Preview a new career" in the dialog shows
 what a new career would get (corrections, replacements, new orgs, creators, moves).
 
+## My world: your own orgs and staff
+
+"My world" (menu → My world, the packs dialog, or Settings → Editor → "Open my world") makes orgs and staff in the
+app and keeps them as one pack in your folder: `my-world.json` (`lib/mine.js`; category `custom`, priority 50). It is
+an ordinary pack, read and merged like any other, so one truth:
+
+- an org needs a new name (not one of the game's orgs), a region, 3 to 5 players; tag and colours are optional
+- a player name the game or a pack knows is that pro: he moves to your org in a new career (`merge.js`: your orgs
+  take their players before another pack's roster keeps them); a new name becomes a player of the pack with the
+  rating you give (40 to 99)
+- your orgs come in addition: they never stand in for an org that is gone, and they take the region's free
+  places first (`maxPerRegion`)
+- staff: `coach`, `manager`, `analyst`, `staff`, and the player's own staff `mental`, `physio`, `social`, `scout`; a
+  coach with one of your orgs is its coach, everyone else is offered first when a club hires (`staffName`) or you
+  hire your own staff in a player career (`ownStaff`, player-staff's market)
+
+Loaded careers stay as they are: My world, like every pack, is for new careers.
+
 ## Categories
 
 Every pack has one category; the settings show a switch only for categories that have a pack.
@@ -125,7 +143,7 @@ Read only: `main worlds()` (picture store: `materialize`, `artFile`), `main real
 `EVENT_FIELD`.
 
 Service `world-plus` (for other plugins): `staffName(used, rand)` (the staff plugin uses it for new staff
-names), `profileOf(name)`, `orgProfile(name)`, `packs()`, `report(state)`, `yHandle(socials)`.
+names; your own staff first), `ownStaff(role, used)` (player-staff's market), `profileOf(name)`, `orgProfile(name)`, `packs()`, `report(state)`, `yHandle(socials)`.
 
 ## The Liquipedia pack
 

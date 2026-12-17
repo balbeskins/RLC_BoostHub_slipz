@@ -192,6 +192,19 @@ module.exports = function activate(ctx) {
     if (v.wallet != null) side.push(kit.card({ title: t("Dein Geld", "Your money"), icon: "coin", body: [amount("wallet", 0, "balance", t("Kontostand", "Balance"), v.wallet, [1000, 10000, 100000], true)] }));
     // your chemistry with each team-mate (a player career)
     if (!v.manager && Array.isArray(v.mates)) side.push(chemCard(v.mates));
+    // your own orgs and staff for new careers (World plus → My world)
+    side.push(
+      kit.card({
+        title: t("Eigene Orgs und Staff", "Your own orgs and staff"),
+        icon: "globe",
+        body: [
+          h("p", { class: "ed-note" }, t("Neue Orgs (ohne eine zu ersetzen), Coaches und Berater für neue Karrieren.", "New orgs (without replacing one), coaches and advisors for new careers.")),
+          v.worldPlus
+            ? h("button", { class: "rlc-btn small gold", type: "button", "data-focus-key": "ed/mine", onclick: () => ctx.events.emit("world-plus:open-mine") }, t("Meine Welt öffnen", "Open my world"))
+            : h("p", { class: "ed-note" }, t("Schalte dafür unter Plugins «Welt erweitern» ein.", "Switch on \"World plus\" under Plugins for this.")),
+        ],
+      })
+    );
     // a team: pick it, its budget and followers, its players
     const options = [{ value: -1, label: t("Free Agents ({n})", "Free agents ({n})", { n: v.free }) }].concat(v.teams.map((x) => ({ value: x.id, label: `${x.name}${x.id === v.own ? " ★" : ""}` })));
     const team = v.teams.find((x) => x.id === st.teamId) || null;

@@ -63,6 +63,8 @@ module.exports = function activate(ctx) {
       wallet: state.wallet && typeof state.wallet.balance === "number" ? Math.round(state.wallet.balance) : null,
       user: user ? playerOut(user) : null,
       mates: matesOut(state),
+      // "World plus" runs: its "My world" (your own orgs and staff) opens from here
+      worldPlus: !!ctx.services.get("world-plus"),
     };
   });
   ctx.actions.register("players", (q) => {

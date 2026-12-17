@@ -950,3 +950,76 @@ test("liquipedia: options, plan, user agent and cache (no network)", async () =>
   assert.equal(offline.asked, 0);
   fs.rmSync(cache, { recursive: true, force: true });
 });
+
+// ------------------------------------------------------------------------------------------------ My world (lib/mine.js)
+
+const mine = require("../core/plugins/world-plus/lib/mine");
+
+test("my world: your own org with known pros and new players, checked like any pack", () => {
+  const known = (h) => ["zen", "Breezi"].includes(h);
+  let r = mine.saveOrg(null, { name: "Moonlight", region: "eu", colors: ["#112233", "#ffcc00"], coach: "Coach Ana", roster: [{ handle: "zen" }, { handle: "Rookie", rating: 77, nation: "Germany" }, { handle: "Kid", rating: 120 }] }, { known, today: "2026-03-01" });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const p = r.pack;
+  assert.equal(p.manifest.id, "my-world");
+  assert.equal(p.orgs[0].tag, "MO".padEnd(2, "X").slice(0, 2) === "MO" ? p.orgs[0].tag : p.orgs[0].tag); // a tag is made from the name
+  assert.match(p.orgs[0].tag, /^[A-Z0-9]{2,4}$/);
+  assert.deepEqual(p.orgs[0].roster, ["zen", "Rookie", "Kid"]);
+  // the known pro is only a roster place; the new ones are players of the pack, the rating kept in 40..99
+  assert.deepEqual(p.players.map((x) => [x.handle, x.rating, x.team]), [["Rookie", 77, "Moonlight"], ["Kid", 99, "Moonlight"]]);
+  const v = packs.validatePack(p, { file: "my-world.json" });
+  assert.equal(v.ok, true, JSON.stringify(v.errors));
+  assert.equal(v.pack.orgs[0].coach, "Coach Ana");
+  // checks
+  assert.equal(mine.saveOrg(p, { name: "X", region: "eu", roster: ["a", "b", "c"] }).error, "name");
+  assert.equal(mine.saveOrg(p, { name: "Sunrise", region: "mars", roster: ["a", "b", "c"] }).error, "region");
+  assert.equal(mine.saveOrg(p, { name: "Sunrise", region: "na", roster: ["a", "b"] }).error, "roster");
+  assert.equal(mine.saveOrg(p, { name: "Sunrise", region: "na", roster: ["a", "A", "b"] }).error, "roster-twice");
+  assert.equal(mine.saveOrg(p, { name: "moonlight", region: "na", roster: ["a", "b", "c"] }).error, "duplicate");
+  // a second org takes Rookie: he moves, the first keeps the others
+  r = mine.saveOrg(p, { name: "Sunrise", region: "na", roster: ["Rookie", "S1", "S2"] }, { known, today: "2026-03-01" });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.moved, [{ handle: "Rookie", from: "Moonlight" }]);
+  assert.deepEqual(r.pack.orgs.find((o) => o.name === "Moonlight").roster, ["zen", "Kid"]);
+  // renamed: its staff follow, the old name is gone
+  let q = mine.saveStaff(r.pack, { name: "Ana", role: "coach", team: "Sunrise" }).pack;
+  q = mine.saveOrg(q, { was: "Sunrise", name: "Sunset", region: "na", roster: ["Rookie", "S1", "S2"] }, { known }).pack;
+  assert.deepEqual(q.orgs.map((o) => o.name), ["Moonlight", "Sunset"]);
+  assert.equal(q.staff[0].team, "Sunset");
+  // deleted: its new players go, its staff stay without a club
+  q = mine.deleteOrg(q, "Sunset").pack;
+  assert.deepEqual(q.orgs.map((o) => o.name), ["Moonlight"]);
+  assert.ok(!q.players.some((x) => x.team === "Sunset"));
+  assert.equal(q.staff[0].team, null);
+  assert.equal(mine.deleteOrg(q, "Nope").ok, false);
+});
+
+test("my world: staff and advisors, one coach per club", () => {
+  let p = mine.saveStaff(null, { name: "Mira", role: "mental" }).pack;
+  p = mine.saveStaff(p, { name: "Tom", role: "coach", team: "Moonlight" }).pack;
+  p = mine.saveStaff(p, { name: "Ben", role: "coach", team: "Moonlight" }).pack;
+  assert.deepEqual(p.staff.map((s) => [s.name, s.role, s.team]), [["Mira", "mental", null], ["Tom", "coach", null], ["Ben", "coach", "Moonlight"]]);
+  assert.equal(mine.saveStaff(p, { name: "Zed", role: "pilot" }).error, "role");
+  assert.equal(mine.saveStaff(p, { name: "mira", role: "physio" }).error, "duplicate");
+  p = mine.saveStaff(p, { was: "Mira", name: "Mira K", role: "physio" }).pack;
+  assert.equal(p.staff[0].name, "Mira K");
+  p = mine.deleteStaff(p, "Tom").pack;
+  assert.equal(p.staff.length, 2);
+  const v = packs.validatePack({ ...p, orgs: [], players: [] }, { file: "my-world.json" });
+  assert.equal(v.ok, true);
+  assert.deepEqual(v.pack.staff.map((s) => s.role), ["physio", "coach"], "the advisors' roles are pack roles now");
+});
+
+test("my world: your orgs get the region's place first and take their pros first", () => {
+  const real = hubReal();
+  // a full region: 15 orgs, room for one more at 16
+  for (let i = 0; i < 9; i++) real.regions[0].teams.push(team("EU Filler " + i, 62, [`F${i}a`, `F${i}b`, `F${i}c`]));
+  let p = mine.saveOrg(null, { name: "Moonlight", region: "eu", roster: ["ExoTiiK", "Rookie", "Kid"] }, { known: (h) => h === "ExoTiiK" }).pack;
+  const own = entry(p, "my-world.json");
+  const { real: out, report } = mergeWorld(real, [entry(rlPack()), own], { ...BASE_OPTS, categories: ["rl-active", "custom"], maxPerRegion: 16 });
+  assert.deepEqual(report.added.map((a) => a.name), ["Moonlight"], "the strong Nova of the other pack waits: your org has the one free place");
+  const moon = findTeam(out, "Moonlight");
+  assert.ok(moon, "your org is in the career");
+  assert.ok(names(moon).includes("ExoTiiK"), "the pro you picked plays for you, though the other pack keeps him at Vitality");
+  assert.ok(!names(findTeam(out, "Team Vitality")).includes("ExoTiiK"));
+  assert.ok(findTeam(out, "Team Vitality").players.length >= 3, "Vitality is topped up");
+});

@@ -9,6 +9,12 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**My world: your own orgs and staff, made in the app** *(not released; tests pass; checked in a second hub: an org and a mental coach made, the preview of a new career adds the org and moves the pro; from players' feedback: "add completely new organizations without having to replace existing ones", "custom coaches & advisors")*
+- **World plus → My world** (also from Settings → Editor, World plus 0.3.0, editor 0.1.5): make orgs (name, tag, region, colours, coach, 3 to 5 players) and staff in the app. A pro the game knows moves to your org; a new name becomes a new player with the rating you give.
+- Your orgs come **in addition**: they never replace an org, they get their region's free places first (up to 32 orgs a region, the opens then play a qualifier), and they take their players before another pack's roster keeps them. A name of one of the game's orgs is refused.
+- **Your own staff and advisors**: a coach of one of your orgs is its coach; everyone else is offered first when a club hires staff (manager career) or you hire your own coach, mental coach, physio, analyst or social media manager (player career, player-staff 0.3.2).
+- Kept as one pack in your folder (`data\world-plus\my-world.json`): the same reader and merge as every pack. For new careers.
+
 **Fewer goals in simulated games, like the RLCS** *(not released; tests pass; checked in a second hub: the game asks the scaled rates; from players' feedback: "in even ovr matchups you rarely see game shutouts, and you'll regularly see games where both teams score 3+ goals each")*
 - The game's match model was fitted on the community bots' own matches: about 6.3 goals in five minutes between even sides. Bots score more than pros. Simulated games now play with the RLCS's level, about 2.5 goals a team (the game's rates x0.79, career-settings 0.2.3): between even sides a shutout in about one game of six instead of one of twelve, both teams on 3+ in about one game of five instead of more than one of three. Who wins stays as likely as before; whole simulated games, "Sim the rest" and the win chances use the same rates.
 - Settings → This career → "Goals in simulated games": "Like the RLCS" (default) or "As before".

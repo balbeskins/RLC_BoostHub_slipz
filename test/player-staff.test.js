@@ -506,3 +506,12 @@ test("player staff: the social media manager is one of the staff; the Social Hub
   assert.ok(kernel.career.memory({ type: "player-staff.hired" }).some((e) => e.data && e.data.role === "social"), "in the career memory");
   kernel.stop();
 });
+
+test("player staff: your own staff (World plus → My world) are offered first", () => {
+  const M = require("../core/plugins/player-staff/model");
+  const list = M.market("mental", "2026-03-01:1", 2000, "normal", ["Old Name"], ["Mira K", "Old Name", "Zoe"]);
+  assert.equal(list[0].name, "Mira K");
+  assert.equal(list[1].name, "Zoe");
+  assert.ok(!list.some((x) => x.name === "Old Name"), "a name already in your staff is never offered");
+  assert.equal(new Set(list.map((x) => x.name)).size, list.length);
+});

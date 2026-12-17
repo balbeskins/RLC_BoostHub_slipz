@@ -27,6 +27,7 @@ const { mergeWorld, buildIndex, yHandle } = require("./lib/merge");
 const { qualifierField, rememberedField, FIELD } = require("./lib/qualifier");
 const { ArtBank, PLACEHOLDER } = require("./lib/art");
 const { fold, hash32 } = require("./lib/util");
+const mine = require("./lib/mine");
 
 module.exports = function activate(ctx) {
   const store = ctx.store.define({
@@ -486,8 +487,19 @@ module.exports = function activate(ctx) {
     staffName(used, rand = Math.random) {
       if (S("staffNames", true) === false || !active()) return null;
       const taken = new Set([...(used || [])].map(fold));
+      // your own staff first (My world), then the packs' names
+      const own = ownStaffList().filter((x) => !x.team && !taken.has(fold(x.name)));
+      if (own.length) return own[Math.floor(rand() * own.length)].name;
       const free = idx().staff.filter((s) => !taken.has(fold(s.name)));
       return free.length ? free[Math.floor(rand() * free.length)].name : null;
+    },
+    /** your own staff of a role (My world) not taken yet: names the player's own staff market offers first */
+    ownStaff(role, used = []) {
+      if (!active()) return [];
+      const taken = new Set([...(used || [])].map(fold));
+      return ownStaffList()
+        .filter((x) => !x.team && x.role === role && !taken.has(fold(x.name)))
+        .map((x) => ({ name: x.name, role: x.role, nation: x.nation || null }));
     },
     /** what the packs know about a person: { handle, name, y, followers, status, category, pack } or null */
     profileOf(name) {
@@ -530,6 +542,126 @@ module.exports = function activate(ctx) {
     };
   }
   ctx.actions.register("overview", () => overview(), { duringMatch: true });
+
+  // ------------------------------------------------------------------ My world: your own orgs and staff (lib/mine.js)
+
+  function minePath() {
+    const dir = userDir();
+    return dir ? path.join(dir, mine.FILE) : null;
+  }
+  function readMine() {
+    const file = minePath();
+    let raw = null;
+    try {
+      raw = file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) : null;
+    } catch (e) {
+      ctx.log.warn("my world could not be read: " + e.message);
+    }
+    return mine.normalize(raw, today());
+  }
+  function writeMine(pack) {
+    const file = minePath();
+    if (!file) throw new Error("no folder for packs");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + "." + process.pid + ".tmp";
+    pack.manifest.date = today();
+    fs.writeFileSync(tmp, JSON.stringify(pack, null, 2) + "\n", "utf8");
+    fs.renameSync(tmp, file);
+    reload();
+  }
+  function today() {
+    const st = ctx.game.state();
+    const d = st && typeof st.currentDate === "string" ? st.currentDate : new Date().toISOString().slice(0, 10);
+    return d.slice(0, 10);
+  }
+  function ownStaffList() {
+    const e = loaded.packs.find(mine.isMine);
+    return e ? e.pack.staff : [];
+  }
+  /** the game's world for a new career (orgs and pros by name), for the checks of the editor */
+  function gameWorld() {
+    try {
+      const realFor = ctx.game.get("main", "realFor");
+      const year = ctx.game.get("main", "defaultRosterYear");
+      const real = typeof realFor === "function" ? realFor(typeof year === "function" ? year() : 2026) : null;
+      const orgs = new Set();
+      const pros = new Set();
+      for (const r of (real && real.regions) || []) for (const t of r.teams || []) {
+        orgs.add(fold(t.name));
+        for (const p of t.players || []) if (p && p.name) pros.add(fold(p.name));
+      }
+      for (const f of hubFreeAgents(real) || []) if (f && f.handle) pros.add(fold(f.handle));
+      return { orgs, pros };
+    } catch (e) {
+      return { orgs: new Set(), pros: new Set() };
+    }
+  }
+  /** does the game or a pack (not My world) know this player? */
+  function knownPlayer(world) {
+    const packs = new Set();
+    for (const e of loaded.packs) if (!mine.isMine(e)) for (const p of e.pack.players) packs.add(fold(p.handle));
+    return (h) => world.pros.has(fold(h)) || packs.has(fold(h));
+  }
+  function mineView(extra = {}) {
+    const p = readMine();
+    const world = gameWorld();
+    const known = knownPlayer(world);
+    const newOnes = new Map(p.players.map((x) => [fold(x.handle), x]));
+    return {
+      ok: true,
+      enabled: true,
+      on: categoriesOn().includes("custom"),
+      expand: S("mode", "expand") !== "fix",
+      maxPerRegion: S("maxPerRegion", 24),
+      folder: userDir(),
+      regions: mine.REGIONS,
+      roles: mine.STAFF_ROLES,
+      orgs: p.orgs.map((o) => ({
+        ...o,
+        roster: (o.roster || []).map((h) => {
+          const n = newOnes.get(fold(h));
+          return { handle: h, new: !!n || !known(h), rating: n ? n.rating : null, nation: n ? n.nation : null };
+        }),
+      })),
+      staff: p.staff,
+      career: !!(ctx.game.state() && ctx.game.state().userTeamId != null),
+      ...extra,
+    };
+  }
+  const mineResult = (r) => (r && r.ok ? (writeMine(r.pack), mineView({ moved: r.moved || [] })) : { ok: false, error: r.error, message: { de: r.de, en: r.en } });
+  ctx.actions.register("mine.get", () => mineView(), { duringMatch: true });
+  ctx.actions.register("mine.saveOrg", (q) => {
+    const world = gameWorld();
+    const name = String((q && q.name) || "");
+    if (world.orgs.has(fold(name)) && fold(name) !== fold((q && q.was) || "")) {
+      return { ok: false, error: "game-org", message: { de: `«${name.trim()}» gibt es im Spiel schon. Wähle einen anderen Namen: eigene Orgs kommen dazu, sie ersetzen keine.`, en: `"${name.trim()}" is already in the game. Pick another name: your orgs come in addition, they replace none.` } };
+    }
+    return mineResult(mine.saveOrg(readMine(), q, { known: knownPlayer(world), today: today() }));
+  });
+  ctx.actions.register("mine.deleteOrg", (q) => mineResult(mine.deleteOrg(readMine(), q && q.name, { today: today() })));
+  ctx.actions.register("mine.saveStaff", (q) => mineResult(mine.saveStaff(readMine(), q, { today: today() })));
+  ctx.actions.register("mine.deleteStaff", (q) => mineResult(mine.deleteStaff(readMine(), q && q.name, { today: today() })));
+  /** player names for the roster places: the game's pros and the packs' players that match a search */
+  ctx.actions.register(
+    "mine.players",
+    (q) => {
+      const needle = fold((q && q.q) || "");
+      if (needle.length < 2) return { ok: true, players: [] };
+      const out = [];
+      try {
+        const realFor = ctx.game.get("main", "realFor");
+        const year = ctx.game.get("main", "defaultRosterYear");
+        const real = typeof realFor === "function" ? realFor(typeof year === "function" ? year() : 2026) : null;
+        for (const r of (real && real.regions) || []) for (const t of r.teams || []) for (const p of t.players || []) if (p && p.name && fold(p.name).includes(needle)) out.push({ handle: p.name, org: t.name, rating: p.rating || null });
+        for (const f of hubFreeAgents(real) || []) if (f && f.handle && fold(f.handle).includes(needle)) out.push({ handle: f.handle, org: null, rating: f.rating || null });
+      } catch (e) {
+        /* the game's list only */
+      }
+      for (const e of loaded.packs) if (!mine.isMine(e)) for (const p of e.pack.players) if (fold(p.handle).includes(needle) && !out.some((x) => fold(x.handle) === fold(p.handle))) out.push({ handle: p.handle, org: p.team || null, rating: p.rating || null });
+      return { ok: true, players: out.slice(0, 12) };
+    },
+    { duringMatch: true }
+  );
   ctx.actions.register("reload", () => {
     reload();
     return overview();

@@ -32,7 +32,8 @@ const CATEGORY_IDS = new Set(CATEGORIES.map((c) => c.id));
 const PLAYER_STATUS = new Set(["active", "inactive", "retired", "creator"]);
 const PLAYER_ROLE = new Set(["player", "substitute", "coach", "creator"]);
 const ORG_STATUS = new Set(["active", "inactive", "disbanded", "fake"]);
-const STAFF_ROLE = new Set(["coach", "manager", "analyst", "staff"]);
+// a club's staff, and the player's own staff in a player career (mental coach, physio, social media manager)
+const STAFF_ROLE = new Set(["coach", "manager", "analyst", "staff", "mental", "physio", "social", "scout"]);
 const PACK_ID = /^[a-z0-9][a-z0-9.-]{1,63}$/;
 const HEX = /^#[0-9a-f]{6}$/i;
 const TAG = /^[A-Z0-9]{2,4}$/;
@@ -322,7 +323,7 @@ function validatePack(raw, info = {}) {
     const sname = s && typeof s === "object" ? text(s.name, 24) : null;
     const role = s && typeof s === "object" ? String(s.role || "coach").toLowerCase() : "";
     if (!sname || !STAFF_ROLE.has(role)) {
-      warn("staff", where, 'Staff braucht "name" und "role" (coach, manager, analyst, staff).', 'Staff needs "name" and "role" (coach, manager, analyst, staff).');
+      warn("staff", where, 'Staff braucht "name" und "role" (coach, manager, analyst, staff, mental, physio, social, scout).', 'Staff needs "name" and "role" (coach, manager, analyst, staff, mental, physio, social, scout).');
       continue;
     }
     pack.staff.push({ name: sname, role, team: text(s.team, 64), nation: text(s.nation, 48) });

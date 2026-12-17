@@ -22,6 +22,7 @@
 const { fold, regionId, ageOn, yearsBetween, clamp, clone } = require("./util");
 const { playerCategory } = require("./packs");
 const { deriveRating, teamStrength } = require("./rating");
+const { isMine } = require("./mine");
 
 const DEFAULTS = {
   categories: ["rl-active"],
@@ -157,10 +158,15 @@ function mergeWorld(real, packs, options = {}) {
     for (const p of s.original) if (p && p.name && !claims.has(fold(p.name))) claims.set(fold(p.name), s), s.claimed.push(p.name);
   }
 
+  // your own orgs (World plus → My world) take their players first: a pro you put on your org is not kept by the
+  // roster another pack gives his old club
+  const ownWanted = new Set();
+  for (const { o, entry } of O.values()) if (isMine(entry) && o.status === "active") for (const h of o.roster || []) ownWanted.add(fold(h));
+
   // 1. the game's orgs whose pack roster is known (an active org of the pack)
   for (const s of seats) {
     if (!s.po || DEFUNCT.has(s.po.o.status)) continue;
-    const list = s.po.o.roster.filter(resolvable);
+    const list = s.po.o.roster.filter(resolvable).filter((h) => !ownWanted.has(fold(h)) || isMine(s.po.entry));
     if (list.length >= 2) {
       for (const h of list) claim(s, h);
       s.packRoster = true;
@@ -185,7 +191,8 @@ function mergeWorld(real, packs, options = {}) {
     return rs.length ? teamStrength(rs) : 0;
   };
   for (const c of candidates) c.guess = guessRating(c);
-  candidates.sort((a, b) => (a.o.tier || 5) - (b.o.tier || 5) || b.guess - a.guess || a.name.localeCompare(b.name));
+  // your own orgs first (they always get a place while the region has room), then the strongest
+  candidates.sort((a, b) => isMine(b.entry) - isMine(a.entry) || (a.o.tier || 5) - (b.o.tier || 5) || b.guess - a.guess || a.name.localeCompare(b.name));
   for (const c of candidates) {
     for (const h of c.o.roster.filter(resolvable)) claim(c, h);
     if (c.claimed.length < MIN_SQUAD) {
@@ -196,8 +203,9 @@ function mergeWorld(real, packs, options = {}) {
   const pool = candidates.filter((c) => !c.dead);
   const takeCandidate = (region, wanted) => {
     let i = wanted ? pool.findIndex((c) => c.region === region && fold(c.o.replaces) === fold(wanted)) : -1;
-    if (i < 0) i = pool.findIndex((c) => c.region === region && !c.o.replaces);
-    if (i < 0) i = pool.findIndex((c) => c.region === region);
+    // your own orgs come in addition: they never stand in for an org that is gone
+    if (i < 0) i = pool.findIndex((c) => c.region === region && !c.o.replaces && !isMine(c.entry));
+    if (i < 0) i = pool.findIndex((c) => c.region === region && !isMine(c.entry));
     return i < 0 ? null : pool.splice(i, 1)[0];
   };
 
