@@ -15,6 +15,7 @@
 #include "kickoff.h"
 #include "notices.h"
 #include "board.h"
+#include "botnames.h"
 #include "stream.h"
 #include "match_length.h"
 #include "coop.h"
@@ -471,6 +472,58 @@ static void testKickoff() {
 	CHECK(!w.update(true, 5000, key) && !w.update(true, 5400, key));  // first frame only reads
 }
 
+static void testBotNames() {
+	using namespace botnames;
+	// accents to ASCII, other characters out, spaces tidied
+	CHECK(plain("K\xC3\xA9rian") == "Kerian");
+	CHECK(plain("Stra\xC3\x9F" "e") == "Strasse");
+	CHECK(plain("\xC5\x81ukasz \xC5\xBB") == "Lukasz Z");
+	CHECK(plain("  a\xE2\x98\x85  b ") == "a b");
+	CHECK(plain("\xE6\x97\xA5\xE6\x9C\xAC").empty());
+	CHECK(plain("snuckon") == "snuckon");
+	// how the game shows "Kérian" set byte by byte: U+FFC3 U+FFA9
+	CHECK(asGameReads("K\xC3\xA9rian") == "K\xEF\xBF\x83\xEF\xBE\xA9rian");
+	CHECK(asGameReads("abc") == "abc");
+
+	const std::vector<std::string> mine = {"Hyderr", "Gramma"};
+	const std::vector<std::string> theirs = {"snuckon", "K\xC3\xA9rian", "Thyyder"};
+	// the test match: mates and opponents mixed up, a broken name, one bot with Rocket League's own name
+	std::vector<Bot> bots = {{0, "snuckon"}, {0, "Gramma"}, {1, "Hyderr"}, {1, asGameReads("K\xC3\xA9rian")}, {1, "Slider"}};
+	std::vector<Rename> r = plan(bots, 0, mine, theirs);
+	std::vector<std::string> now;
+	for (const Bot& b : bots) now.push_back(b.name);
+	bool clash = false;
+	for (const Rename& x : r) {
+		now[x.bot] = x.name;
+		for (size_t i = 0; i < now.size(); i++)
+			for (size_t k = i + 1; k < now.size(); k++)
+				if (now[i] == now[k]) clash = true;
+	}
+	CHECK(!clash);  // never two bots with one name, not even for a moment
+	CHECK(now[0] == "Hyderr" && now[1] == "Gramma");
+	CHECK(now[3] == "Kerian");
+	CHECK((now[2] == "snuckon" && now[4] == "Thyyder") || (now[2] == "Thyyder" && now[4] == "snuckon"));
+	// right already: nothing to do
+	std::vector<Bot> fine = {{0, "Hyderr"}, {0, "Gramma"}, {1, "snuckon"}, {1, "Kerian"}, {1, "Thyyder"}};
+	CHECK(plan(fine, 0, mine, theirs).empty());
+	// the user on orange: the sides turn
+	std::vector<Bot> flip = {{1, "Hyderr"}, {1, "Gramma"}, {0, "snuckon"}, {0, "Kerian"}, {0, "Thyyder"}};
+	CHECK(plan(flip, 1, mine, theirs).empty());
+	// a straight swap between two bots goes over a passing name
+	std::vector<Bot> ring = {{0, "snuckon"}, {1, "Hyderr"}};
+	std::vector<Rename> rr = plan(ring, 0, {"Hyderr"}, {"snuckon"});
+	std::vector<std::string> rn = {"snuckon", "Hyderr"};
+	bool rclash = false;
+	for (const Rename& x : rr) {
+		rn[x.bot] = x.name;
+		if (rn[0] == rn[1]) rclash = true;
+	}
+	CHECK(!rclash && rn[0] == "Hyderr" && rn[1] == "snuckon" && rr.size() == 3);
+	// more bots than names: the rest keep theirs; no team of the user: nothing
+	CHECK(plan({{0, "A"}, {0, "B"}}, 0, {"Hyderr"}, {}).size() == 1);
+	CHECK(plan(bots, -1, mine, theirs).empty());
+}
+
 static void testMatchLength() {
 	using namespace matchlen;
 	Want w = parse(Json::parse(R"({"cmd":"match-length","seconds":120,"match":614})"));
@@ -797,6 +850,7 @@ int main(int argc, char** argv) {
 	testBoard();
 	testStream();
 	testMatchLength();
+	testBotNames();
 	testBinds();
 	testCoop();
 	{

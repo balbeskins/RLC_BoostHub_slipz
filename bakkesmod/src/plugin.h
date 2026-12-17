@@ -294,7 +294,9 @@ private:
 	std::vector<std::string> bnSide_[2];      // 0 the user's team-mates, 1 the opponents (game thread)
 	int64_t bnSince_ = 0;                     // the command or the last tick with a match (game thread)
 	uintptr_t bnSaid_ = 0;                    // the match the renames were logged for (game thread)
-	uintptr_t bnListed_ = 0;                  // the match whose players were listed in the log (game thread)
+	uintptr_t bnListMatch_ = 0;               // the match the player lists below belong to (game thread)
+	std::string bnListSig_;                   // the last player list written to the log (game thread)
+	int bnLists_ = 0;                         // player lists written for this match (game thread)
 
 	// ------------------------------------------------------------ coop_game.cpp: a friend in the user's match (core plugin "coop")
 	void handleCoop(const Json& c);                      // the core's "coop" command (game thread)

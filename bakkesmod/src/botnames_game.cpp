@@ -5,13 +5,13 @@
 // order Rocket League lists them, whatever team they stand in: opponents' names landed on the user's team and one
 // bot kept Rocket League's own name ("Slider"). The core sends "bot-names" before each game: { match, mine, theirs }
 // (the names as the game gives them). Here every bot whose name does not belong to its side takes the next free
-// name of its side; the user's side is the team of the local player. With community bots the names are right
-// already and nothing changes. Once per match the log lists every player (name, team, bot, spectator, local), so a
-// scoreboard that looks wrong can be read from the log.
+// name of its side (botnames.h: the rules, ASCII names, no two equal names at any moment); the user's side is the
+// team of the local player. With community bots the names are right already and nothing changes. Whenever the
+// players change (up to a dozen times a match) the log lists them all (name, team, bot, spectator, you) with the
+// team sizes, so a scoreboard that looks wrong can be read from the log.
 #include "plugin.h"
+#include "botnames.h"
 #include "util.h"
-
-#include <set>
 
 #include "bakkesmod/wrappers/includes.h"
 
@@ -20,6 +20,7 @@ namespace rlcc {
 namespace {
 constexpr int64_t kForgetAfterMs = 5 * 60 * 1000;
 constexpr size_t kNameMax = 32;
+constexpr int kListMax = 12;  // player lists in the log per match
 
 std::string cutName(const std::string& s) {
 	if (s.size() <= kNameMax) return s;
@@ -51,7 +52,9 @@ void RLCareerCore::handleBotNames(const Json& c) {
 	bnOn_ = !bnSide_[0].empty() || !bnSide_[1].empty();
 	bnSince_ = nowMs();
 	bnSaid_ = 0;
-	bnListed_ = 0;
+	bnListMatch_ = 0;
+	bnListSig_.clear();
+	bnLists_ = 0;
 	logLine("bot names: " + std::to_string(bnSide_[0].size()) + " mate(s), " + std::to_string(bnSide_[1].size()) + " opponent(s) for match " + std::to_string(c["match"].asInt(-1)));
 }
 
@@ -68,6 +71,11 @@ void RLCareerCore::botNamesTick() {
 	}
 	bnSince_ = now;
 	const uintptr_t addr = static_cast<uintptr_t>(sw.memory_address);
+	if (bnListMatch_ != addr) {
+		bnListMatch_ = addr;
+		bnListSig_.clear();
+		bnLists_ = 0;
+	}
 
 	// the user's team: the local player's (no local player in a team: nothing to go by)
 	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
@@ -75,48 +83,47 @@ void RLCareerCore::botNamesTick() {
 	const int myTeam = me.IsNull() ? -1 : me.GetTeamNum();
 
 	ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
-	// once per match: every player as Rocket League has him
-	if (bnListed_ != addr && pris.Count() > 0) {
-		bnListed_ = addr;
-		std::string line = "players:";
+	// the players as Rocket League has them, whenever they change
+	if (bnLists_ < kListMax) {
+		std::string line;
 		for (int i = 0; i < pris.Count(); i++) {
 			PriWrapper p = pris.Get(i);
 			if (p.IsNull()) continue;
 			line += " [" + nameOf(p) + " t" + std::to_string(p.GetTeamNum()) + (p.GetbBot() ? " bot" : "") + (p.IsSpectator() ? " spec" : "") +
 			        (!me.IsNull() && p.memory_address == me.memory_address ? " you" : "") + "]";
 		}
-		logLine(line);
+		ArrayWrapper<TeamWrapper> teams = sw.GetTeams();
+		for (int i = 0; i < teams.Count(); i++) {
+			TeamWrapper t = teams.Get(i);
+			if (!t.IsNull()) line += " team" + std::to_string(t.GetTeamNum()) + ":" + std::to_string(t.GetMembers().Count());
+		}
+		line += " max " + std::to_string(sw.GetMaxTeamSize()) + " bots " + std::to_string(sw.GetNumBots());
+		if (line != bnListSig_) {
+			bnListSig_ = line;
+			bnLists_++;
+			logLine("players (" + std::to_string(pris.Count()) + "):" + line);
+		}
 	}
 	if (myTeam != 0 && myTeam != 1) return;
 
-	for (int team = 0; team <= 1; team++) {
-		const std::vector<std::string>& want = bnSide_[team == myTeam ? 0 : 1];
-		if (want.empty()) continue;
-		std::set<std::string> wanted(want.begin(), want.end());
-		std::vector<PriWrapper> bots;
-		std::set<std::string> taken;
-		for (int i = 0; i < pris.Count(); i++) {
-			PriWrapper p = pris.Get(i);
-			if (p.IsNull() || !p.GetbBot() || p.IsSpectator() || p.GetTeamNum() != team) continue;
-			const std::string n = nameOf(p);
-			if (wanted.count(n) && !taken.count(n)) taken.insert(n);
-			else bots.push_back(p);
-		}
-		for (PriWrapper p : bots) {
-			std::string next;
-			for (const std::string& n : want)
-				if (!taken.count(n)) {
-					next = n;
-					break;
-				}
-			if (next.empty()) break;  // more bots than names: the rest keep theirs
-			const std::string was = nameOf(p);
-			p.eventSetPlayerName(next);
-			taken.insert(next);
-			if (bnSaid_ != addr) logLine("bot names: \"" + was + "\" is \"" + next + "\" (" + (team == myTeam ? "your team" : "opponents") + ")");
-		}
+	std::vector<botnames::Bot> bots;
+	std::vector<PriWrapper> their;
+	for (int i = 0; i < pris.Count(); i++) {
+		PriWrapper p = pris.Get(i);
+		if (p.IsNull() || !p.GetbBot() || p.IsSpectator()) continue;
+		const int team = p.GetTeamNum();
+		if (team != 0 && team != 1) continue;
+		bots.push_back({team, nameOf(p)});
+		their.push_back(p);
 	}
-	bnSaid_ = addr;
+	const std::vector<botnames::Rename> todo = botnames::plan(bots, myTeam, bnSide_[0], bnSide_[1]);
+	for (const botnames::Rename& r : todo) {
+		PriWrapper p = their[r.bot];
+		if (bnSaid_ != addr)
+			logLine("bot names: \"" + nameOf(p) + "\" is \"" + r.name + "\" (" + (bots[r.bot].team == myTeam ? "your team" : "opponents") + ")");
+		p.eventSetPlayerName(r.name);
+	}
+	if (!todo.empty()) bnSaid_ = addr;
 }
 
 }  // namespace rlcc

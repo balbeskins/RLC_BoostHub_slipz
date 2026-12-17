@@ -42,7 +42,8 @@ add_library(rlcc_core STATIC
   src/board.cpp
   src/stream.cpp
   src/match_length.cpp
-  src/coop.cpp)
+  src/coop.cpp
+  src/botnames.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
 add_executable(rlcc_selftest test/selftest.cpp)
