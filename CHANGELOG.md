@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Titles in the ranked lobby, more tournament titles, a new tester** *(built, not released; tests pass; from Wingzxyy's feedback; not seen in Rocket League yet)*
+**Titles in the ranked lobby, more tournament titles, a new tester** *(released in v0.2.0-beta.50; tests pass; from Wingzxyy's feedback; not seen in Rocket League yet)*
 - **The other players in ranked wear titles** (titles 0.3.5, ranked 0.5.19): the random players and pros without a title of their own get one that fits their rank, as in Rocket League: the higher the lobby, the more colour. A Bronze lobby is mostly plain (All-Star, Rocketeer, a white tracker), Champions wear tournament wins and their season titles, a Grand Champion lobby is full of red (S10 Grand Champion, S3 {GrandChampion} Tournament Winner, red trackers), Supersonic Legends glow (S8 Supersonic Legend, pink Legend tournament wins), now and then an esports or community title. Each player always wears the same one; players with a title keep theirs. Switch: Titles → "Titles for the players in ranked".
 - **Tournaments give more titles** (tournaments 0.1.5): every finished event, hosted by you, an organizer or another club, gives its champion "<NAME> Champion" (gold); events from Invitational size on also the runner-up "<NAME> Finalist"; big ones (Major, Worlds, EWC style) the semi-finalists "<NAME> Semifinalist". Before, only your own hosted events gave a champion's title.
 - **Wingzxyy | Tester** joins the crew (crew 0.3.6). Thanks for testing!
@@ -446,6 +446,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.50] – Titles in the ranked lobby, more tournament titles, a new tester (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **The other players in ranked wear titles** that fit their rank, as in Rocket League: low lobbies mostly plain, Grand Champion lobbies full of red season titles and tournament wins, Supersonic Legends glowing. Each player always wears the same one; players with a title keep theirs. Switch: Titles → "Titles for the players in ranked".
+- **Tournaments give more titles**: every finished event (yours, an organizer's, a club's) gives "<NAME> Champion"; from Invitational size on also "<NAME> Finalist"; at Major / Worlds / EWC size the semi-finalists "<NAME> Semifinalist".
+- **Wingzxyy | Tester** joins the crew. Thanks for testing!
 
 ---
 
