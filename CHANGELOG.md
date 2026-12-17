@@ -9,10 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op: a failed join brings Rocket League's own words into the log** *(not released; checked on one PC: a second Rocket League joined the host's lobby with our password, no team menu, the host's game logged the login it allowed)*
+**Co-op: a failed join brings Rocket League's own words into the log** *(released in v0.2.0-beta.59; checked on one PC: a second Rocket League joined the host's lobby with our password, no team menu, the host's game logged the login it allowed)*
 - When a friend cannot join, both hubs copy Rocket League's own lines about it (the login request and its options, the host's login check, failures) from Launch.log into their log (co-op 0.4.2). "Password does not match" so far left no trace in our logs; the next report shows what the game checked.
 
-**Ghost | Tester joins the crew** *(not released; tests pass)*
+**Ghost | Tester joins the crew** *(released in v0.2.0-beta.59; tests pass)*
 - Ghost is a tester now (crew 0.3.9). Thanks for testing!
 
 **Co-op: straight into the match, it starts when everyone is in** *(released in v0.2.0-beta.58; checked live on the host: no team menu, the lobby stands at kickoff with the clock at 5:00, the start lets it go; the friend's side runs the same command, not yet played with two PCs)*
@@ -574,6 +574,15 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.59] – Co-op join diagnosis, a new tester (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Co-op:** when a friend cannot join, both hubs now write Rocket League's own lines about it (the login request, the host's login check, the failure) into their log, so a "Password does not match" can be traced.
+- **Ghost** joins the crew as a tester. Thanks!
 
 ---
 
