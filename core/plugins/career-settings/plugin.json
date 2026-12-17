@@ -461,10 +461,11 @@
     {
       "key": "simGoals",
       "type": "select",
+      "scope": "save",
       "default": "real",
       "section": {
-        "de": "Simulation",
-        "en": "Simulation"
+        "de": "Diese Karriere",
+        "en": "This career"
       },
       "label": {
         "de": "Tore in simulierten Spielen",

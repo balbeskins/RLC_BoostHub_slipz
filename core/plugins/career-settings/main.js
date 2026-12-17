@@ -240,7 +240,7 @@ module.exports = function activate(ctx) {
     const original = simModel.rates;
     const mode = () => {
       try {
-        return ctx.settings.get("simGoals") === "game" ? "game" : "real";
+        return ctx.settings.get("simGoals", ctx.game.state()) === "game" ? "game" : "real";
       } catch (e) {
         return "real";
       }

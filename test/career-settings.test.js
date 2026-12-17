@@ -165,6 +165,7 @@ test("career settings: the manifest's choices are the hub's", () => {
   assert.deepEqual(opts("matchLength"), plugin.MINUTES);
   assert.deepEqual(opts("matchLengthRanked"), [0, ...plugin.MINUTES]);
   assert.deepEqual(opts("matchLengthTournaments"), [0, ...plugin.MINUTES]);
+  assert.deepEqual(opts("simGoals"), ["real", "game"]);
   for (const s of manifest.settings) assert.equal(s.scope, "save", `${s.key} belongs to the career`);
 });
 
