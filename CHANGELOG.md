@@ -9,37 +9,37 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op ranked fixed, training you can reach, matches with bite, real players by default** *(not released; tests pass; from players' reports on the Discord)*
+**Co-op ranked fixed, training you can reach, matches with bite, real players by default** *(released in v0.2.0-beta.52; tests pass; from players' reports on the Discord)*
 - **Co-op ranked: only the host searches** (ranked 0.5.20, co-op 0.3.1): a friend in a party who pressed "Start matchmaking" in their own hub played a ranked game of their own career, alone with a bot ("he's in a game with a random AI and I didn't get in"). In a friend's party the Play page now shows the host's party instead: every mate with their rank and MMR, what the host is doing ("waiting for the host to start the search", "match found", "Rocket League opens for both of you"), the friend's Rocket League state and "Leave the party". A search of their own is refused while they are in it.
 - **The same MMR on both screens**: each hub showed the numbers of its own career. The host's career is the one truth; the party now carries every mate's rank and MMR from the host, so the friend sees exactly what the host sees.
 - **Training you can reach** (training 0.2.2): the game picked every drill's map by career rating, so a player at a top club got "Hard" everywhere. Each drill now starts on its easy map and moves up once the level below was played at grade B or better (your record book and the game's drill log); a map you picked yourself stays. Setting "Drill level": "By your results" (default) or "By rating" (the game's way).
 - **Matches with bite** (bot-tuning 0.4.2): the strength settings for opponents and team-mates barely did anything where top clubs' bots play (the game's strength scale is almost flat there). They are now steps of the same size at every level, and the opponents' default is +3 (about one rank division): people outplay bots more easily than the bots their strength was measured against. 0 gives exactly the game's strength. Not in ranked (the MMR decides there) and not in matches you only watch. Not yet checked in a real match.
 - **Real players by default** (World Plus 0.3.1 on by default): new careers get the real Liquipedia players, corrected rosters and logos, and fuller leaderboards. Careers you already play stay as they are; anyone who switched it off keeps it off.
 
-**The big calendar like the small one, the new tournaments everywhere, no "BLUE / ORANGE" flash** *(not released; tests pass; the big calendar checked in a second hub; from the user's and players' feedback)*
+**The big calendar like the small one, the new tournaments everywhere, no "BLUE / ORANGE" flash** *(released in v0.2.0-beta.52; tests pass; the big calendar checked in a second hub; from the user's and players' feedback)*
 - **The big calendar** (Competitions → "Select event") draws the month as the home card does, larger and with a premium look: every event a named bar across its days (up to three at once, "+n" beyond), the free weeks, your match days with the opponent's crest and name, the transfer window as a line, today in gold, a legend and "Next: …". Its clicks stay the game's: a day opens it, a day or a bar of an event picks it on the right, the sim target shows (career-ui).
 - **The new tournaments in the archive** (Stats → Archive, archives 1.1.0): the season circuit's cups, LANs and invitationals, the Kick-Off, the Club Championship and your own tournaments are listed with the game's events, in your region or under International: dates, status, champion, final standings with prize money, host, LAN and city, and a button to the tournament.
 - **Their wins are titles in your career path** (career-history 0.1.3): a Kick-Off or Club Championship win counts like a Major, the circuit's cups and your own tournaments like the Opens ("only the big titles" leaves those out). The tournaments plugin tells other plugins its finished events (tournaments 0.2.1). The record book's "Most titles" stays RLCS titles.
 - **No more "BLUE / ORANGE" for a split second** (car-presets 0.4.15, reported by a player): Rocket League sets its own team names back now and then; BoostHub's BakkesMod plugin put the club names back 200 ms later, so the score line showed "BLUE" and "ORANGE" for a moment. It now puts them back in the same frame. Built and self-tested; not seen in Rocket League yet.
 
-**Team → Training no longer traps you** *(not released; tests pass; reported on the Discord: "every time you scroll over team it opens this screen and there is no way to get back to the team menu")*
+**Team → Training no longer traps you** *(released in v0.2.0-beta.52; tests pass; reported on the Discord: "every time you scroll over team it opens this screen and there is no way to get back to the team menu")*
 - Q/E, the controller and the top bar open Team's own first screen again after you visited the Training Center: a tab reached from a section (`remember: false`, core) is no longer what the section opens next time (career-ui 0.1.18).
 - Esc or the back button in a Training Center you opened from Team goes back to Team, not to Home (when nothing else was opened in between).
 
-**Co-op: a career together, step 1: your own path, the party beside your friends** *(not released; tests pass; checked with two hubs on one PC; the plan: [docs/plans/coop-career.md](docs/plans/coop-career.md))*
+**Co-op: a career together, step 1: your own path, the party beside your friends** *(released in v0.2.0-beta.52; tests pass; checked with two hubs on one PC; the plan: [docs/plans/coop-career.md](docs/plans/coop-career.md))*
 - **Your own path in a friend's career** (co-op 0.3.0): the host's hub sends each friend their part of the career (their player, rating and potential, stats, contract, titles, the club with its mates, the next match, the last results) when they come online and after every day. The Co-op tab shows it as "Your path", also while the host is offline; a new result is a notice.
 - **A career party**: the host brings friends into the party from the Co-op tab (a "Party" button beside each friend). One party for ranked and the career, at most you and two friends, like a team in Rocket League. Joining a career party does not open Rocket League yet.
 - **The party beside your friends**: the Co-op tab shows "Your party" on top, with every mate's Rocket League state and an "Out" button; friends see the host's party with all mates.
 - A friend without a career of their own picks the name their player gets in the host's career.
 - Next (step 2b): the career's matches played together in Rocket League, as ranked matches together are.
 
-**My world: your own orgs and staff, made in the app** *(not released; tests pass; checked in a second hub: an org and a mental coach made, the preview of a new career adds the org and moves the pro; from players' feedback: "add completely new organizations without having to replace existing ones", "custom coaches & advisors")*
+**My world: your own orgs and staff, made in the app** *(released in v0.2.0-beta.52; tests pass; checked in a second hub: an org and a mental coach made, the preview of a new career adds the org and moves the pro; from players' feedback: "add completely new organizations without having to replace existing ones", "custom coaches & advisors")*
 - **World plus → My world** (also from Settings → Editor, World plus 0.3.0, editor 0.1.5): make orgs (name, tag, region, colours, coach, 3 to 5 players) and staff in the app. A pro the game knows moves to your org; a new name becomes a new player with the rating you give.
 - Your orgs come **in addition**: they never replace an org, they get their region's free places first (up to 32 orgs a region, the opens then play a qualifier), and they take their players before another pack's roster keeps them. A name of one of the game's orgs is refused.
 - **Your own staff and advisors**: a coach of one of your orgs is its coach; everyone else is offered first when a club hires staff (manager career) or you hire your own coach, mental coach, physio, analyst or social media manager (player career, player-staff 0.3.2).
 - Kept as one pack in your folder (`data\world-plus\my-world.json`): the same reader and merge as every pack. For new careers.
 
-**Fewer goals in simulated games, like the RLCS** *(not released; tests pass; checked in a second hub: the game asks the scaled rates; from players' feedback: "in even ovr matchups you rarely see game shutouts, and you'll regularly see games where both teams score 3+ goals each")*
+**Fewer goals in simulated games, like the RLCS** *(released in v0.2.0-beta.52; tests pass; checked in a second hub: the game asks the scaled rates; from players' feedback: "in even ovr matchups you rarely see game shutouts, and you'll regularly see games where both teams score 3+ goals each")*
 - The game's match model was fitted on the community bots' own matches: about 6.3 goals in five minutes between even sides. Bots score more than pros. Simulated games now play with the RLCS's level, about 2.5 goals a team (the game's rates x0.79, career-settings 0.2.3): between even sides a shutout in about one game of six instead of one of twelve, both teams on 3+ in about one game of five instead of more than one of three. Who wins stays as likely as before; whole simulated games, "Sim the rest" and the win chances use the same rates.
 - Settings → This career → "Goals in simulated games": "Like the RLCS" (default) or "As before".
 
@@ -508,6 +508,24 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.52] – Co-op ranked fixed, a career together, your own orgs, fewer goals in the sim, the big calendar (2026-12-17)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Co-op ranked: only the host searches.** A friend in a party who pressed "Start matchmaking" in their own hub played alone with a bot. Their Play page now shows the host's party (every mate's rank and MMR, what the host is doing, Rocket League's state, "Leave the party"), and **both screens show the same MMR** (the host's career counts).
+- **A career together, step 1:** each co-op friend sees their own path in the host's career (their player, stats, contract, titles, the club, the next match, the last results); the host brings friends into a career party from the Co-op tab; "Your party" sits on top of the friend list.
+- **My world:** make your own orgs (name, tag, region, colours, coach, players: real pros move to you, new names become new players) and your own staff and advisors in the app (World plus → My world, or Settings → Editor). They come in addition for new careers, never in place of an org.
+- **Real players by default:** World plus is on by default (new careers get the real Liquipedia players, corrected rosters and logos, fuller leaderboards). Careers you play stay as they are.
+- **Fewer goals in simulated games**, like the RLCS (about 2.5 a team; more shutouts, rarely 3+ for both). Who wins stays as likely. Setting under "This career".
+- **Training you can reach:** every drill starts on its easy map and moves up with your grades (B or better), instead of "Hard" everywhere for players at top clubs.
+- **Matches with bite:** the opponents' strength setting now works at every level and defaults to +3 (about one rank division); 0 gives the game's own strength.
+- **The big calendar** ("Select event") looks like the home card, larger: named event bars, free weeks, your opponents, legend, "Next".
+- **The new tournaments everywhere:** the season circuit's cups, LANs, the Kick-Off, the Club Championship and your own tournaments are in Stats → Archive, and their wins are titles in your career path.
+- **Team → Training no longer traps you:** Q/E and the top bar open the team again, back goes to Team.
+- **No "BLUE / ORANGE" flash** on the score line: the club names are put back in the same frame.
 
 ---
 
