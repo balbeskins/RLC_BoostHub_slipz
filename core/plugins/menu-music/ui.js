@@ -36,8 +36,14 @@ module.exports = function activate(ctx) {
   let away = document.hidden || !document.hasFocus();
   let fading = null;
 
+  // the on/off just switched in the L2 row, until the stored setting reaches the window
+  let playLocal = null;
   const setting = (k, d) => {
     const v = ctx.settings.get(k);
+    if (k === "play" && playLocal !== null) {
+      if ((v !== false) === playLocal) playLocal = null;
+      else return playLocal;
+    }
     return v === undefined || v === null ? d : v;
   };
   const volume = () => Math.max(0, Math.min(1, Number(setting("volume", 35)) / 100));
@@ -240,11 +246,9 @@ module.exports = function activate(ctx) {
                   const nowOn = setting("play", true) !== false;
                   userPaused = false;
                   lastPlay = !nowOn;
-                  // the setting is stored first, then the row and the music follow it
-                  Promise.resolve(ctx.settings.set("play", !nowOn)).then(() => {
-                    lastSig = "";
-                    apply();
-                  });
+                  playLocal = !nowOn;
+                  ctx.settings.set("play", !nowOn);
+                  apply();
                 },
               },
               h("span", { class: "mm-q-note" }, "♪"),
