@@ -49,6 +49,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - no blue, no bar backgrounds.
 - ✅ **Controller, mouse and keyboard everywhere.** Something is always selected.
 - ✅ **Start where you want to go.** Every page starts on its main tile: the match preview on "Play match", the screen after a match on "Continue", Kick Off on "Play". Text fields (the settings search too) take every key, Q and E included.
+- 🛠️ **Update logs and credits in the main menu.** Every version, what is in the works and planned, all features with their marks, and the credits: the crew, the testers, the thanks and the parts BoostHub uses.
 - ✅ **L1/R1 and L2/R2.** Sections and tabs, in game windows too (tournaments, events, tables).
 - ✅ **Quick navigation.** Holding L2 shows every page of the career in one list (on the left).
 - ✅ **Editor.** Settings → Editor: every player's rating, potential, age, form, morale and followers, the teams' budget and followers, your money; saved at once, inside the game's own limits.

@@ -20,6 +20,8 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 
 **Update logs in the main menu** *(built, not released; tests pass)*
 - New plugin **Update-Logs** (changelog 0.1.0): a button next to **Setup & community bots** opens every BoostHub version (newest first: the list left, the chosen one right), what is in the works, what is planned, and **all features** by area with their marks (✅ done, 🛠️ built and still being tested, 📋 planned, 👤 / 🧠 the career). The release now puts CHANGELOG.md and FEATURES.md into core\, so updates bring them along.
+- **Credits** (changelog 0.1.1): a fifth view with the whole crew by role (Developer, RL Career Hub, Modder, Tester, each in its colour), the ideas and thanks, and the parts BoostHub uses (RL Career Hub, BakkesMod, RLBot, Liquipedia, OpenRLApi, Light Bots, Dear ImGui, the rank emblems).
+- The dialog keeps one size in every view; the lists scroll inside it.
 
 **Three more testers** *(released in v0.2.0-beta.45)*
 - **CN | Tester**, **mafe | Tester** and **mintrivis | Tester** join the crew (crew 0.3.5): real players in every career, with the tester icon in the hub and their role in the name in Rocket League. Thanks for testing!
