@@ -604,3 +604,21 @@ test("link: each side first picked another of the other's addresses (IPv6 one wa
     friend.stop();
   }
 });
+
+test("link: a friend paired with two hosts: joining the second host's match frees the port the first one's tunnel held", async () => {
+  const joinPort = await freePort();
+  const friend = new Link({ port: 0, gamePort: joinPort });
+  await friend.start();
+  try {
+    const a = crypto.randomBytes(6).toString("hex");
+    const b = crypto.randomBytes(6).toString("hex");
+    friend.connect(a, C.deriveKey(crypto.randomBytes(16), "link"), "friend", []);
+    friend.connect(b, C.deriveKey(crypto.randomBytes(16), "link"), "friend", []);
+    assert.equal(await friend.openJoin(a), true);
+    assert.equal(await friend.openJoin(b), true, "the second host's tunnel gets the port");
+    assert.equal(friend.peers.get(a).game, null);
+    assert.ok(friend.peers.get(b).game);
+  } finally {
+    friend.stop();
+  }
+});

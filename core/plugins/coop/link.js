@@ -221,6 +221,12 @@ class Link extends EventEmitter {
   openJoin(id) {
     const p = this.peers.get(id);
     if (!p || p.game) return Promise.resolve(!!p);
+    // one match at a time: a tunnel to another host (an earlier match) still holds the port; it goes, so the game
+    // reaches this host and not the last one
+    for (const o of this.peers.values()) if (o !== p && o.role === "friend" && o.game) {
+      this.log.info(`link ${o.id}: game port closed (now for ${id})`);
+      this.closeGame(o);
+    }
     return new Promise((resolve) => {
       const g = dgram.createSocket("udp4");
       g.once("error", (e) => {

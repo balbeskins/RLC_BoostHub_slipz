@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: a friend paired with several hosts joins the right one** *(not released; tests pass)*
+- The friend's game port (127.0.0.1:7777) stayed with the tunnel of the last match's host. Joining another host's match then could not open it. Now joining frees it from the older tunnel first (co-op 0.3.6).
+
 **BoostHub's game plugin updates while Rocket League runs; co-op checks it before every match** *(released in v0.2.0-beta.56; tests pass; checked live: unloaded, swapped and loaded again in a running Rocket League)*
 - With Keep RL Open the game never closes, so a new RLCareerCore.dll waited forever ("waiting until Rocket League is closed") and players ran an old plugin after an update. In a co-op party that means host and friends on different plugins (a likely cause of "Password does not match" for one party while others play fine). Now the hub swaps it in the menu: BakkesMod unloads the plugin, the new file goes in, BakkesMod loads it again (car presets 0.4.18). Never during a match; a file that stays locked keeps the old one loaded.
 - Co-op checks the plugin right before hosting or joining a match (co-op 0.3.5).
