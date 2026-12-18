@@ -1,7 +1,7 @@
 {
   "id": "keep-rl-open",
   "name": "Rocket League offen lassen",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": {
     "de": "Rocket League bleibt nach einer Serie und nach dem Training offen; das nächste Match oder Training startet im schon offenen Spiel.",
     "en": "Rocket League stays open after a series and after training; the next match or drill starts in the game that is already open."
@@ -53,6 +53,33 @@
       "description": {
         "de": "Das Spiel bleibt offen, wo es aufgehört hat, auch wenn die nächste Serie in einer anderen Arena oder bei einem anderen Event ist.",
         "en": "The game stays open where it ended, also when the next series is in another arena or at another event."
+      }
+    },
+    {
+      "key": "withHub",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Rocket League mit dem Hub starten",
+        "en": "Start Rocket League with the hub"
+      },
+      "description": {
+        "de": "Sobald der Hub läuft, öffnet er Rocket League so, wie jedes Match es braucht (angemeldet, mit den Bots, BakkesMod drin), und lässt es offen. Das erste Match, ein Training oder eine Co-op-Lobby startet dann ohne Wartezeit.",
+        "en": "As soon as the hub is up it opens Rocket League the way every match needs it (signed in, with the bots, BakkesMod in it) and keeps it open. The first match, a drill or a co-op lobby then starts without the wait."
+      }
+    },
+    {
+      "key": "sizeRestart",
+      "type": "boolean",
+      "default": false,
+      "hidden": true,
+      "label": {
+        "de": "Bei anderer Teamgrösse neu starten",
+        "en": "Restart for another team size"
+      },
+      "description": {
+        "de": "Statt zurück ins Menü zu gehen, startet Rocket League bei einer anderen Teamgrösse neu (der alte Weg).",
+        "en": "Instead of going back to the menu, Rocket League restarts for another team size (the old way)."
       }
     },
     {

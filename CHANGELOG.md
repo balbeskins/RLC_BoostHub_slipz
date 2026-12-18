@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Rocket League starts with the hub and stays open; another team size without a restart** *(not released; tests pass; not yet checked in the game: Rocket League's update of 2026-12-18 keeps BakkesMod out until BakkesMod has its update)*
+- **Start Rocket League with the hub** (Keep RL Open, on by default): as soon as the hub is up it opens Rocket League the way every match needs it (signed in through Epic, RLBot's link, no anti-cheat, BakkesMod in it) and keeps it open; the hub comes back to the front. The first match, a drill or a co-op lobby then starts in it without the launch. A Rocket League that was started for RLBot before (a hub restart while the game stays open) is used as it is; one started by hand is left alone. Only with the community bots installed and BakkesMod set up (keep-rl-open 0.4.0).
+- **Another team size without a restart:** a 2v2 after a 3v3 no longer closes and reopens Rocket League; the open game goes back to its menu and the new match starts in it. Only if that fails, the restart as before (hidden setting "sizeRestart" for the old way).
+- The map of every place the game starts and closes Rocket League is in docs/plans/rl-launch-map.md.
+
 **After a Rocket League update the hub says so, and the free play panel is new** *(not released; tests pass; Rocket League updated on 2026-12-18 to CL-537503, BakkesMod 231 knows CL-537469)*
 - When Rocket League is newer than BakkesMod knows, the hub says it once per version: BakkesMod needs its own update first, until then matches from the hub do not start properly (setup 0.2.3). The check reads BakkesMod's list for the player's platform: Epic versions have their own list, so an Epic install was always compared with Steam's numbers before (the setup page warned for everyone on Epic).
 - The free play panel in the game: one quiet panel with the block's time big, the ball touches on the right, a bar and the day's XP, instead of three loose lines of text (car presets).

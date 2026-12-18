@@ -167,6 +167,52 @@ module.exports = function activate(ctx) {
   }
 
 
+  // ---- Rocket League with the hub ----
+  // The hub opens Rocket League as soon as it is up, the way every match needs it (openGameInMenu: through Epic,
+  // signed in, RLBot's link on, no anti-cheat, BakkesMod in it), and it stays open: the first match, a drill or a
+  // co-op lobby start in it without the launch in between. The game only trusts an open Rocket League it opened
+  // itself in this run (rlbotSession, false at every hub start), so the hub marks it: one it opened now, or one
+  // that was started for RLBot before (its command line has -rlbot: a hub restart while the game stays open).
+  // Never in a test run; never a second copy; an open game started by hand (anti-cheat) is left alone.
+  const testRun = () => !!process.env.NODE_TEST_CONTEXT || process.env.RLC_KEEP_RL_RUNNING != null;
+  const trust = (why) => {
+    try {
+      ctx.game.set("main", "rlbotSession", true);
+      ctx.log.info(`Rocket League with the hub: ${why}`);
+    } catch (e) {
+      ctx.log.warn("Rocket League with the hub: the game's session flag could not be set:", e);
+    }
+  };
+  async function openWithHub() {
+    if (!setting("enabled") || setting("withHub") === false || testRun()) return;
+    const machine = ctx.game.get("main", "machine");
+    const open = mainFn("openGameInMenu");
+    if (!machine || !machine.rl || !open) return;
+    if (!machine.bmDir) return ctx.log.info("Rocket League with the hub: BakkesMod is not set up yet, the hub waits for the first match");
+    const bots = mainFn("rlbotAvailable");
+    if (bots && !bots()) return ctx.log.info("Rocket League with the hub: the community bots are not installed yet, the hub waits for the first match");
+    if (module.exports.rlRunning()) {
+      if (await module.exports.startedForRlbot()) trust("it is open already, started for RLBot: the hub uses it");
+      else ctx.log.info("Rocket League with the hub: it is open already without RLBot's link (started by hand or for basic bots): left as it is");
+      return;
+    }
+    const state = ctx.game.state();
+    if (state && state.pendingMatch != null) return; // a match is being started right now: the game opens it its way
+    ctx.log.info("Rocket League with the hub: opening it now (signed in, RLBot's link, BakkesMod)");
+    let ok = false;
+    try {
+      ok = await open(() => !(ctx.game.state() && ctx.game.state().pendingMatch != null), { steam: machine.rl.platform !== "epic", plugin: true });
+    } catch (e) {
+      ctx.log.warn("Rocket League with the hub: opening failed:", e);
+    }
+    if (!ok) return ctx.log.info("Rocket League with the hub: it did not open; the first match opens it as before");
+    trust("open and ready for every match");
+    // the hub is where the player is now: back in front of the game that just opened
+    if (setting("hubToFront") !== false) setTimeout(() => toHub(), 1500);
+  }
+  const startTimer = setTimeout(() => openWithHub().catch((e) => ctx.log.warn("Rocket League with the hub:", e)), 6000);
+  if (startTimer.unref) startTimer.unref();
+
   // An open Rocket League with RLBot running keeps the match it has: after a 3v3 series the next 2v2 or 1v1 (a ranked
   // game) would load into the old 3v3 lobby with the club's players (the loading screen already showing the new
   // match). So when the team size changes we close Rocket League and RLBot first, the way the game would have after
@@ -177,6 +223,25 @@ module.exports = function activate(ctx) {
       const size = module.exports.sizeOf(ctx.game.get("league", "teamSizeOf"), args[1]);
       const was = lastSize;
       lastSize = size;
+      if (was != null && size != null && size !== was && setting("enabled") && module.exports.rlRunning() && setting("sizeRestart") !== true) {
+        // without a restart: back to the menu first, then RLBot finds no match and starts one of the new size (its
+        // "Restart" only keeps the lobby it finds). Only when that fails, the restart as before.
+        const rcon = mainFn("rconSend");
+        let left = false;
+        if (typeof rcon === "function" && !testRun()) {
+          try {
+            await rcon(["rcon_refresh_allowed", 'unreal_command "disconnect"'], 3000);
+            left = true;
+          } catch (e) {
+            left = false;
+          }
+        }
+        if (left) {
+          ctx.log.info(`next match is ${size}v${size} after ${was}v${was}: the open game goes to its menu and the match starts in it (no restart)`);
+          await new Promise((r) => setTimeout(r, 3500));
+          return next(...args);
+        }
+      }
       if (was != null && size != null && size !== was && setting("enabled") && module.exports.rlRunning()) {
         ctx.log.info(`next match is ${size}v${size} after ${was}v${was}: Rocket League and RLBot restart for it`);
         const status = mainFn("sendStatus");
@@ -582,6 +647,19 @@ async function closeRocketLeague() {
   await new Promise((r) => setTimeout(r, 1500));
 }
 
+/** was the open Rocket League started with RLBot's link (-rlbot on its command line); null: unknown */
+function startedForRlbot() {
+  return new Promise((resolve) => {
+    if (process.platform !== "win32" || process.env.NODE_TEST_CONTEXT) return resolve(null);
+    require("child_process").execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_Process -Filter \"name='RocketLeague.exe'\" | Select-Object -First 1).CommandLine"],
+      { windowsHide: true, timeout: 8000 },
+      (err, out) => resolve(err ? null : /(^|\s)-rlbot(\s|$)/i.test(String(out || "")))
+    );
+  });
+}
+
 /** is Rocket League running (Windows; asked right now, so the answer is the moment's); the tests set the answer */
 function rlRunning() {
   const forced = process.env.RLC_KEEP_RL_RUNNING;
@@ -685,3 +763,4 @@ module.exports.focusWindow = focusWindow;
 module.exports.isMatchLoadedStatus = isMatchLoadedStatus;
 module.exports.keepPosters = keepPosters;
 module.exports.rlRunning = rlRunning;
+module.exports.startedForRlbot = startedForRlbot;
