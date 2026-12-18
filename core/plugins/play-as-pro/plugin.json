@@ -48,7 +48,7 @@
       "key": "avatar",
       "type": "boolean",
       "default": true,
-      "section": "New career",
+      "section": { "de": "Neue Karriere", "en": "New career" },
       "label": {
         "de": "Foto des Profis als Profilbild",
         "en": "The pro's photo as your profile picture"

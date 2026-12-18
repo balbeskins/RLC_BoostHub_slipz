@@ -32,7 +32,7 @@
       "key": "mode",
       "type": "select",
       "default": "expand",
-      "section": "World plus",
+      "section": { "de": "Welt erweitern", "en": "World plus" },
       "label": { "de": "Was die Packs tun", "en": "What the packs do" },
       "description": {
         "de": "Gilt für neue Karrieren. «Nur korrigieren» repariert die Welt des Spiels (Kader, Logos, Orgs, die es nicht mehr gibt) und fügt nichts hinzu.",
@@ -43,12 +43,12 @@
         { "value": "fix", "label": { "de": "Nur korrigieren", "en": "Only correct" } }
       ]
     },
-    { "key": "cat.rl-active", "type": "boolean", "default": true, "hidden": true, "section": "Categories", "label": { "de": "Echte RL-Pros (aktiv)", "en": "Real RL pros (active)" } },
-    { "key": "cat.rl-legends", "type": "boolean", "default": false, "hidden": true, "section": "Categories", "label": { "de": "RL-Pros (inaktiv/Legenden)", "en": "RL pros (inactive/legends)" } },
-    { "key": "cat.creators", "type": "boolean", "default": false, "hidden": true, "section": "Categories", "label": { "de": "Content Creator", "en": "Content creators" } },
-    { "key": "cat.fortnite", "type": "boolean", "default": false, "hidden": true, "section": "Categories", "label": { "de": "Fortnite-Pros", "en": "Fortnite pros" } },
-    { "key": "cat.football", "type": "boolean", "default": false, "hidden": true, "section": "Categories", "label": { "de": "Fussballer", "en": "Footballers" } },
-    { "key": "cat.custom", "type": "boolean", "default": true, "hidden": true, "section": "Categories", "label": { "de": "Eigene Packs", "en": "Own packs" } },
+    { "key": "cat.rl-active", "type": "boolean", "default": true, "hidden": true, "section": { "de": "Kategorien", "en": "Categories" }, "label": { "de": "Echte RL-Pros (aktiv)", "en": "Real RL pros (active)" } },
+    { "key": "cat.rl-legends", "type": "boolean", "default": false, "hidden": true, "section": { "de": "Kategorien", "en": "Categories" }, "label": { "de": "RL-Pros (inaktiv/Legenden)", "en": "RL pros (inactive/legends)" } },
+    { "key": "cat.creators", "type": "boolean", "default": false, "hidden": true, "section": { "de": "Kategorien", "en": "Categories" }, "label": { "de": "Content Creator", "en": "Content creators" } },
+    { "key": "cat.fortnite", "type": "boolean", "default": false, "hidden": true, "section": { "de": "Kategorien", "en": "Categories" }, "label": { "de": "Fortnite-Pros", "en": "Fortnite pros" } },
+    { "key": "cat.football", "type": "boolean", "default": false, "hidden": true, "section": { "de": "Kategorien", "en": "Categories" }, "label": { "de": "Fussballer", "en": "Footballers" } },
+    { "key": "cat.custom", "type": "boolean", "default": true, "hidden": true, "section": { "de": "Kategorien", "en": "Categories" }, "label": { "de": "Eigene Packs", "en": "Own packs" } },
     {
       "key": "maxPerRegion",
       "type": "number",
@@ -56,7 +56,7 @@
       "max": 32,
       "step": 1,
       "default": 24,
-      "section": "World plus",
+      "section": { "de": "Welt erweitern", "en": "World plus" },
       "label": { "de": "Orgs pro Region höchstens", "en": "Orgs per region at most" },
       "description": { "de": "Das Spiel hat 16. Mehr Orgs spielen eine Qualifikation für die Opens.", "en": "The game has 16. More orgs play a qualifier for the opens." }
     },
@@ -64,7 +64,7 @@
       "key": "freeAgents",
       "type": "boolean",
       "default": true,
-      "section": "World plus",
+      "section": { "de": "Welt erweitern", "en": "World plus" },
       "label": { "de": "Vereinslose Spieler aus den Packs", "en": "Free agents from the packs" }
     },
     {
@@ -74,7 +74,7 @@
       "max": 2000,
       "step": 50,
       "default": 400,
-      "section": "World plus",
+      "section": { "de": "Welt erweitern", "en": "World plus" },
       "label": { "de": "Vereinslose Spieler höchstens", "en": "Free agents at most" },
       "description": { "de": "Die besten zuerst. Viele Spieler machen Speicherstände grösser.", "en": "The best first. Many players make saves bigger." }
     },
@@ -82,14 +82,14 @@
       "key": "removeCreators",
       "type": "boolean",
       "default": true,
-      "section": "World plus",
+      "section": { "de": "Welt erweitern", "en": "World plus" },
       "label": { "de": "Content Creator aus Profi-Kadern nehmen", "en": "Take content creators off pro rosters" }
     },
     {
       "key": "dropped",
       "type": "select",
       "default": "free",
-      "section": "World plus",
+      "section": { "de": "Welt erweitern", "en": "World plus" },
       "label": { "de": "Spieler, die nicht mehr im Kader stehen", "en": "Players who are no longer on a roster" },
       "options": [
         { "value": "free", "label": { "de": "Bleiben als Vereinslose", "en": "Stay as free agents" } },
@@ -100,7 +100,7 @@
       "key": "respectWorlds",
       "type": "boolean",
       "default": true,
-      "section": "World plus",
+      "section": { "de": "Welt erweitern", "en": "World plus" },
       "label": { "de": "Clubs aus eigenen Welten nicht anfassen", "en": "Leave clubs of your own worlds alone" },
       "description": { "de": "Clubs, die du im Welt-Editor des Spiels geändert hast, bleiben genau so.", "en": "Clubs you changed in the game's world editor stay exactly as they are." }
     },
@@ -111,7 +111,7 @@
       "max": 8,
       "step": 1,
       "default": 4,
-      "section": "Events",
+      "section": { "de": "Turniere", "en": "Events" },
       "label": { "de": "Qualifikationsplätze pro Open", "en": "Qualifier places per open" },
       "description": {
         "de": "Bei mehr als 16 Orgs: die besten 16 minus diese Zahl nach Punkten sind dabei, der Rest spielt um diese Plätze (Stärke, +3 pro verpasstem Open in Folge, etwas Glück). Dein Club ist immer dabei.",
@@ -122,7 +122,7 @@
       "key": "photos",
       "type": "boolean",
       "default": true,
-      "section": "Pictures and Y",
+      "section": { "de": "Bilder und Y", "en": "Pictures and Y" },
       "label": { "de": "Logos und Fotos der Packs", "en": "Logos and photos of the packs" },
       "description": { "de": "Nur Bilder mit freier Lizenz; sonst Platzhalter.", "en": "Only pictures with a free licence; else placeholders." }
     },
@@ -130,14 +130,14 @@
       "key": "yProfiles",
       "type": "boolean",
       "default": true,
-      "section": "Pictures and Y",
+      "section": { "de": "Bilder und Y", "en": "Pictures and Y" },
       "label": { "de": "Y-Handles aus den Packs", "en": "Y handles from the packs" }
     },
     {
       "key": "staffNames",
       "type": "boolean",
       "default": true,
-      "section": "Pictures and Y",
+      "section": { "de": "Bilder und Y", "en": "Pictures and Y" },
       "label": { "de": "Coaches und Staff aus den Packs", "en": "Coaches and staff from the packs" }
     }
   ]

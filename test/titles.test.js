@@ -117,7 +117,7 @@ test("titles: plugin.json is valid and has its switches", () => {
   const { manifest, errors } = validateManifest(raw);
   assert.deepEqual(errors, []);
   assert.equal(manifest.id, "titles");
-  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["all", "custom", "duels", "earned", "fxInGame", "lobby", "multi", "pick", "trackers"]);
+  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["all", "custom", "duels", "earned", "fxInGame", "holdInGame", "lobby", "multi", "pick", "trackers"]);
   for (const s of manifest.settings) assert.ok(s.label.de && s.label.en, `${s.key} has German and English labels`);
 });
 
@@ -196,9 +196,9 @@ test("titles: world titles are counted once each", () => {
   assert.equal(logic.worldTitles(p).length, 4);
   const T = fakeTitles();
   const m = logic.multiTitle(p, T.describe);
-  assert.equal(m.text, "4x RLCS World Champion");
+  assert.equal(m.text, "4-Time World Champion", "as Rocket League names it");
   assert.equal(m.year, 2027);
-  assert.equal(m.id, "RLCS_2026_World_Champion");
+  assert.equal(m.id, "4Time_World_Champion", "Rocket League's own title (its colour)");
   assert.equal(m.key, logic.MULTI_KEY);
   assert.equal(logic.multiTitle({ titles: [{ k: "worlds_champion", y: 2025 }] }, T.describe), null, "one title is not a multiple title");
   assert.equal(logic.multiTitle({}, T.describe), null);
@@ -207,7 +207,7 @@ test("titles: world titles are counted once each", () => {
 test("titles: the multiple title goes on top of best and choices", () => {
   const T = fakeTitles();
   const p = { titles: [{ k: "worlds_champion", y: 2024, id: "RLCS_2024_World_Champion" }, { k: "worlds_champion", y: 2026 }, { k: "regional_champion", y: 2026 }] };
-  assert.equal(logic.bestWithMulti(p, T.best, T.describe).text, "2x RLCS World Champion");
+  assert.equal(logic.bestWithMulti(p, T.best, T.describe).text, "2-Time World Champion");
   const list = logic.choicesWithMulti(p, T.choices, T.describe);
   assert.equal(list[0].kind, logic.MULTI_KIND);
   assert.equal(list.length, 4);
@@ -226,7 +226,7 @@ test("titles: the multiple world champions of the save", (t) => {
   for (const [name, m] of multi) {
     const p = st.players.find((x) => x.name === name);
     assert.equal(m.count, logic.worldTitles(p).length);
-    assert.match(m.text, /^\dx RLCS World Champion$/);
+    assert.match(m.text, /^\d+-Time World Champion$/);
     assert.equal(m.year, Math.max(...logic.worldTitles(p).map((x) => x.y)));
   }
   const me = st.players.find((p) => p.id === st.userPlayerId);
@@ -357,9 +357,9 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   assert.equal((await kernel.invoke("titles", "pick", { playerId: -1, key: null })).ok, false);
   assert.equal((await kernel.invoke("titles", "pick", { playerId: mate.id, key: "id:not-his" })).ok, false);
 
-  // two world titles: "2x RLCS World Champion" in best, choices and the lines
+  // two world titles: "2-Time World Champion" in best, choices and the lines
   mate.titles.push({ k: "worlds_champion", y: 2020, id: "RLCS_X_World_Champion" }, { k: "worlds_champion", y: 2021, id: "RLCS_2021_World_Champion" });
-  assert.equal(T.best(mate).text, "2x RLCS World Champion");
+  assert.equal(T.best(mate).text, "2-Time World Champion");
   assert.equal(T.choices(mate)[0].kind, "multi_worlds");
   kernel.settings.set("titles", "multi", false);
   assert.equal(T.best(mate).kind, "worlds_champion");
@@ -404,6 +404,26 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
       await kernel.invoke("titles", "pick", { playerId: me.id, key: null });
     }
     me.isUser = wasUser;
+  }
+
+  // the game writes a match's title lines: every player's title goes to our BakkesMod plugin to be held there
+  // (Rocket League puts the equipped title back with the scoreboard: the titles flickered)
+  {
+    const sent = [];
+    kernel.services.provide("bm-plugin", "test", { send: (cmd, payload) => sent.push({ cmd, payload }) });
+    const ids = team.playerIds.slice(0, 3);
+    const lines = engine.matchTitleLines({ ...st, locker: null }, ids);
+    await new Promise((r) => setTimeout(r, 450));
+    const fxCmd = sent.filter((x) => x.cmd === "title-fx").pop();
+    assert.ok(fxCmd, "the titles went to the plugin");
+    const held = fxCmd.payload.list.filter((x) => x.fx === "hold");
+    assert.ok(held.length >= 1 && held.length <= lines.length, `${held.length} held of ${lines.length} lines`);
+    for (const x of held) assert.ok(x.text === x.text.toUpperCase() && /^#[0-9A-Fa-f]{6}$/.test(x.color), JSON.stringify(x));
+    kernel.settings.set("titles", "holdInGame", false);
+    engine.matchTitleLines({ ...st, locker: null }, ids);
+    await new Promise((r) => setTimeout(r, 450));
+    assert.ok(!sent.filter((x) => x.cmd === "title-fx").pop().payload.list.some((x) => x.fx === "hold"), "switched off: nothing held");
+    kernel.settings.set("titles", "holdInGame", true);
   }
 
   // a ranked match: a random player without a title of his own wears one that fits his rank (ranked gives the ranks)

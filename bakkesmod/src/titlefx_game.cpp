@@ -50,6 +50,8 @@ void RLCareerCore::handleTitleFx(const Json& c) {
 	tfxWear_ = list;
 	tfxFails_ = 0;
 	tfxLast_.clear();
+	tfxWrote_.clear();
+	tfxHeldSaid_ = 0;
 	logLine("title effects: " + std::to_string(list.size()) + " player(s)");
 }
 
@@ -138,7 +140,17 @@ void RLCareerCore::titleFxFrame(int64_t now) {
 		const titlefx::Frame f = titlefx::frame(*w, now, static_cast<uint32_t>(i * 7919));
 		const std::string sig = f.text + "|" + std::to_string(f.color) + "|" + std::to_string(f.glow);
 		auto& last = tfxLast_[row];
-		if (last == sig) continue;
+		auto& wrote = tfxWrote_[row];
+		// written again when the frame changed, when Rocket League put its own title back (opening the scoreboard
+		// does: the titles flickered between ours and the one equipped in Rocket League), and twice a second anyway
+		// (its colour can go back alone)
+		bool due = last != sig || now - wrote >= 500;
+		if (!due) {
+			const std::string shown = reflect_->string(row, "XPTitle");
+			due = !shown.empty() && shown != f.text;
+		}
+		if (!due) continue;
+		wrote = now;
 		// the row's table, its index, and the store
 		void* shell = reflect_->object(row, "Shell");
 		void* store = shell ? reflect_->object(shell, "DataStore") : nullptr;
@@ -165,10 +177,11 @@ void RLCareerCore::titleFxFrame(int64_t now) {
 			continue;
 		}
 		tfxFails_ = 0;
-		if (last.empty()) logLine(std::string("title effects: ") + titlefx::effectName(w->fx) + " on " + (key == "@you" ? "you" : key));
+		if (last.empty() && (w->fx != titlefx::Effect::None || ++tfxHeldSaid_ <= 2))
+			logLine(std::string("title effects: ") + (w->fx == titlefx::Effect::None ? "held" : titlefx::effectName(w->fx)) + " on " + (key == "@you" ? "you" : key));
 		last = sig;
 	}
-	if (tfxLast_.size() > 64) tfxLast_.clear();
+	if (tfxLast_.size() > 64) tfxLast_.clear(), tfxWrote_.clear();
 }
 
 }  // namespace rlcc

@@ -1,7 +1,10 @@
 {
   "id": "titles",
   "name": "Titel",
-  "title": { "de": "Titel", "en": "Titles" },
+  "title": {
+    "de": "Titel",
+    "en": "Titles"
+  },
   "version": "0.3.8",
   "description": {
     "de": "Titel über dem Auto in Rocket League: selbst wählen, jeder echte Rocket-League-Titel, eigene Titel mit Text und Farbe, 1v1- und 2v2-Titel für die Sieger, \"Nx RLCS World Champion\" für mehrfache Weltmeister.",
@@ -61,7 +64,10 @@
       "key": "pick",
       "type": "boolean",
       "default": true,
-      "section": "Your choice",
+      "section": {
+        "de": "Deine Wahl",
+        "en": "Your choice"
+      },
       "label": {
         "de": "Titel selbst wählen",
         "en": "Choose the titles yourself"
@@ -83,7 +89,10 @@
         "de": "Titel gibt es als Belohnung: Ranked-Saisons (Champion, Grand Champion, Supersonic Legend, Top 100, #1) und Siege eigener Turniere und des EWC. Auch Profis und Mitspieler verdienen sie.",
         "en": "Titles come as rewards: ranked seasons (Champion, Grand Champion, Supersonic Legend, top 100, #1) and wins of your own tournaments and the EWC. Pros and team-mates earn them too."
       },
-      "section": "New titles"
+      "section": {
+        "de": "Neue Titel",
+        "en": "New titles"
+      }
     },
     {
       "key": "trackers",
@@ -97,7 +106,10 @@
         "de": "Titel, die mitzählen, wie die Tracker in Rocket League: TORE, VORLAGEN, PARADEN, SCHÜSSE AUFS TOR, MVPS, SIEGE, SPIELE, RANKED-SIEGE. Ein Zähler wird zum Titel, sobald er eine Farbe hat: durch seine Meilensteine oder eine Ranked-Saison. Die Zahl ist vor jedem Match aktuell (Karriere- und Ranked-Spiele).",
         "en": "Titles that count, like Rocket League's trackers: GOALS, ASSISTS, SAVES, SHOTS ON TARGET, MVPS, WINS, MATCHES, RANKED WINS. A tracker becomes a title once it has a colour: from its milestones or a ranked season. The number is current before every match (career and ranked games)."
       },
-      "section": "New titles"
+      "section": {
+        "de": "Neue Titel",
+        "en": "New titles"
+      }
     },
     {
       "key": "lobby",
@@ -116,7 +128,10 @@
       "key": "all",
       "type": "boolean",
       "default": true,
-      "section": "Your choice",
+      "section": {
+        "de": "Deine Wahl",
+        "en": "Your choice"
+      },
       "label": {
         "de": "Alle Rocket-League-Titel",
         "en": "Every Rocket League title"
@@ -130,7 +145,10 @@
       "key": "custom",
       "type": "boolean",
       "default": true,
-      "section": "Your choice",
+      "section": {
+        "de": "Deine Wahl",
+        "en": "Your choice"
+      },
       "label": {
         "de": "Eigene Titel",
         "en": "Your own titles"
@@ -144,7 +162,10 @@
       "key": "fxInGame",
       "type": "boolean",
       "default": true,
-      "section": "Your choice",
+      "section": {
+        "de": "Deine Wahl",
+        "en": "Your choice"
+      },
       "label": {
         "de": "Titel-Effekte im Spiel",
         "en": "Title effects in the game"
@@ -155,10 +176,30 @@
       }
     },
     {
+      "key": "holdInGame",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Deine Wahl",
+        "en": "Your choice"
+      },
+      "label": {
+        "de": "Titel im Spiel festhalten",
+        "en": "Keep the titles in the game"
+      },
+      "description": {
+        "de": "Rocket League setzt ab und zu den Titel zurück, den du in Rocket League ausgerüstet hast (etwa beim Öffnen der Punktetafel): die Titel flackerten dann zwischen beiden hin und her. An: unser Plugin hält in jedem Hub-Match den Titel jedes Spielers fest, mit seiner Farbe.",
+        "en": "Rocket League now and then puts back the title you equipped in Rocket League (opening the scoreboard does): the titles then flickered between the two. On: our plugin holds every player's title in every hub match, with its colour."
+      }
+    },
+    {
       "key": "duels",
       "type": "boolean",
       "default": true,
-      "section": "New titles",
+      "section": {
+        "de": "Neue Titel",
+        "en": "New titles"
+      },
       "label": {
         "de": "Titel für 1v1 und 2v2",
         "en": "Titles for 1v1 and 2v2"
@@ -172,7 +213,10 @@
       "key": "multi",
       "type": "boolean",
       "default": true,
-      "section": "New titles",
+      "section": {
+        "de": "Neue Titel",
+        "en": "New titles"
+      },
       "label": {
         "de": "Mehrfacher Weltmeister",
         "en": "Multiple world champion"

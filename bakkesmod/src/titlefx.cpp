@@ -116,10 +116,12 @@ std::vector<Wear> parse(const Json& cmd) {
 		Wear w;
 		w.key = x["key"].str("");
 		w.text = x["text"].str("").substr(0, 60);
-		w.fx = effectOf(x["fx"].str(""));
+		const std::string fx = x["fx"].str("");
+		w.fx = effectOf(fx);
 		w.color = hexColor(x["color"].str(""), 0xffffff);
 		w.glow = hexColor(x["glow"].str(""), 0);
-		if (w.key.empty() || w.text.empty() || w.fx == Effect::None) continue;
+		// "hold": no effect, the title only held in place (Rocket League puts its own back, e.g. with the scoreboard)
+		if (w.key.empty() || w.text.empty() || (w.fx == Effect::None && fx != "hold")) continue;
 		if (w.key != "@you") w.key = keyOf(w.key);
 		out.push_back(w);
 	}

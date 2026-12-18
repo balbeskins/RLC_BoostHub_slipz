@@ -83,7 +83,7 @@ function installDuelKinds(TIER, KINDS) {
   };
 }
 
-// ------------------------------------------------------------------ "Nx RLCS World Champion"
+// ------------------------------------------------------------------ "2-Time World Champion"
 
 const MULTI_KIND = "multi_worlds";
 /** key of the multiple title (older picks wrote "k:multi_worlds:<n>": the same title) */
@@ -115,19 +115,20 @@ function worldTitles(p) {
   return out;
 }
 
-/** "Nx RLCS World Champion" for 2 or more world titles, in the game's title format; else null */
+/**
+ * "2-Time World Champion" for 2 or more world titles, as Rocket League has them (its esports titles
+ * 2Time_World_Champion .. 5Time_World_Champion, their colour with them; from 6 on the 5's look with its own number);
+ * else null
+ */
 function multiTitle(p, describe) {
   const won = worldTitles(p);
   if (won.length < 2) return null;
   const latest = won.reduce((a, b) => ((b.y || 0) > (a.y || 0) ? b : a));
-  let d = null;
-  try {
-    d = describe ? describe(latest) : null;
-  } catch (e) {
-    d = null;
-  }
-  const text = `${won.length}x RLCS World Champion`;
-  return { key: MULTI_KEY, id: (d && d.id) || "RLCS_2026_World_Champion", text, display: text, kind: MULTI_KIND, year: latest.y, count: won.length };
+  const n = won.length;
+  const id = `${Math.min(5, n)}Time_World_Champion`;
+  const text = `${n}-Time World Champion`;
+  void describe;
+  return { key: MULTI_KEY, id, text, display: text, kind: MULTI_KIND, year: latest.y, count: n };
 }
 
 /** best(p) with the multiple title on top */

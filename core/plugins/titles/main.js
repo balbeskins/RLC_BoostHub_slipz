@@ -5,7 +5,7 @@
  *
  *  - pick    your club's players and your own player show the title you chose (Garage → Title)
  *  - duels   winners of the game's own 1v1/2v2 events get 1v1/2v2 World / Regional Champion titles
- *  - multi   "Nx RLCS World Champion" for players with several 3v3 world titles
+ *  - multi   "2-Time World Champion" for players with several 3v3 world titles
  *
  * Game parts used (engine/titles.js unless noted):
  *   TIER, KINDS                      the title kinds (the duel kinds are added while "duels" is on)
@@ -94,7 +94,7 @@ module.exports = function activate(ctx) {
     ctx.log.warn("league:finishDuel not found: 1v1/2v2 titles are only given when a career is loaded");
   }
 
-  // ---------------------------------------------------------------- "Nx RLCS World Champion"
+  // ---------------------------------------------------------------- "2-Time World Champion"
 
   ctx.hooks.around("titles:best", (next, p, ...rest) => (on("multi") ? logic.bestWithMulti(p, (x) => next(x, ...rest), game.describe) : next(p, ...rest)));
   ctx.hooks.around("titles:choices", (next, p, ...rest) => (on("multi") ? logic.choicesWithMulti(p, (x) => next(x, ...rest), game.describe) : next(p, ...rest)));
@@ -207,7 +207,14 @@ module.exports = function activate(ctx) {
       const view0 = args[0] || ctx.game.state();
       // last: the plain-letter names of the bots get their titles too (logic.plainAliases)
       const plain = (out) => logic.plainAliases(out, args[1], (id) => playerById(view0, id), game.keyOf);
-      return plain(picks(lines, args));
+      const out = plain(picks(lines, args));
+      // the game's own export (a match about to start): Rocket League's rows hold these (sendFx)
+      try {
+        linesWritten(out);
+      } catch (e) {
+        /* only the holding in Rocket League */
+      }
+      return out;
     });
   } else {
     ctx.log.warn("engine:matchTitleLines not found: picked titles do not reach Rocket League");
@@ -474,11 +481,10 @@ module.exports = function activate(ctx) {
   });
   ctx.events.on("game:match-finished", ({ state }) => fxFromCareer(state || ctx.game.state()));
 
-  /** the user's own title as Rocket League shows it: { text, color, glow } (hex without #), or null */
-  function ownTitle() {
-    const line = linesFor([]).find((x) => x.startsWith("@you\t"));
-    if (!line) return null;
-    const [, id, text] = line.split("\t");
+  /** a title line ("key\ttitle id\ttext") as Rocket League shows it: { key, text, color, glow } (hex without #), or null */
+  function lookOfLine(line) {
+    const [key, id, text] = String(line || "").split("\t");
+    if (!key) return null;
     const cat = catalog();
     const x = cat.byId.get(id);
     const col = x ? cat.colors[x[2]] || {} : {};
@@ -487,7 +493,12 @@ module.exports = function activate(ctx) {
     // a custom title: its own colour (the "my:" entries carry it)
     const st = ctx.game.state();
     const mine = st ? customOf(st).map((c) => logic.myEntry(cat, c)).find((c) => c.display === shown) : null;
-    return { text: shown.toUpperCase(), color: (mine && mine.color) || col.c || "FFFFFF", glow: (mine && mine.glow) || col.g || "" };
+    return { key, text: shown.toUpperCase(), color: (mine && mine.color) || col.c || "FFFFFF", glow: (mine && mine.glow) || col.g || "" };
+  }
+  /** the user's own title as Rocket League shows it: { text, color, glow } (hex without #), or null */
+  function ownTitle() {
+    const line = linesFor([]).find((x) => x.startsWith("@you\t"));
+    return line ? lookOfLine(line) : null;
   }
   /** the effect of the title the user shows: an effect title (earned by a challenge) or an own title with one */
   function shownFx(t) {
@@ -502,24 +513,55 @@ module.exports = function activate(ctx) {
     return mine && mine.fx && mine.fx !== "none" && rec.unlocked.includes(mine.fx) ? mine.fx : null;
   }
   let fxSaid = null; // the title the log last said "no effect" for (once each)
-  /** the game wears the effect of the user's title: the "title-fx" command (before every match and on a pick) */
+  // the match's title lines as the game wrote them for Rocket League (its export goes through our hook)
+  let matchLines = [];
+  let ownCall = false;
+  let sendTimer = null;
+  /**
+   * What Rocket League's title rows get from our BakkesMod plugin (the "title-fx" command, before every match and
+   * on a pick): every player of the match with the title the hub gave him, held in place ("hold": Rocket League
+   * puts the title equipped in Rocket League back now and then, opening the scoreboard does, and the titles
+   * flickered between the two with the equipped one's colour), the user's own with its effect when it has one.
+   */
   function sendFx(why) {
     const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
     if (!bm || typeof bm.send !== "function") return false;
-    const t = on("fxInGame") ? ownTitle() : null;
-    const fx = shownFx(t);
-    const list = fx ? [{ key: "@you", text: t.text, fx, color: "#" + t.color, glow: t.glow ? "#" + t.glow : "" }] : [];
+    const lines = matchLines.length ? matchLines : linesFor([]);
+    const looks = lines.map(lookOfLine).filter(Boolean);
+    // the user first (at most 16 go)
+    looks.sort((a, b) => (a.key === "@you" ? -1 : b.key === "@you" ? 1 : 0));
+    const mine = looks.find((t) => t.key === "@you") || null;
+    const fx = on("fxInGame") ? shownFx(mine) : null;
+    const list = on("holdInGame")
+      ? looks.slice(0, 16).map((t) => ({ key: t.key, text: t.text, fx: t.key === "@you" && fx ? fx : "hold", color: "#" + t.color, glow: t.glow ? "#" + t.glow : "" }))
+      : fx
+        ? [{ key: "@you", text: mine.text, fx, color: "#" + mine.color, glow: mine.glow ? "#" + mine.glow : "" }]
+        : [];
     try {
       bm.send("title-fx", { on: list.length > 0, list });
-      if (list.length) ctx.log.info(`title effects: ${fx} on "${t.text}" (${why})`);
-      else if (on("fxInGame") && fxSaid !== (t ? t.text : "")) {
-        fxSaid = t ? t.text : "";
-        ctx.log.info(`title effects: none in Rocket League (${t ? `your title "${t.text}" has no effect` : "your title was not found"}; ${why})`);
+      if (fx) ctx.log.info(`title effects: ${fx} on "${mine.text}", ${list.length} title(s) held (${why})`);
+      else {
+        if (list.length) ctx.log.info(`titles in Rocket League: ${list.length} held (${why})`);
+        if (on("fxInGame") && fxSaid !== (mine ? mine.text : "")) {
+          fxSaid = mine ? mine.text : "";
+          ctx.log.info(`title effects: none in Rocket League (${mine ? `your title "${mine.text}" has no effect` : "your title was not found"}; ${why})`);
+        }
       }
       return true;
     } catch (e) {
       return false;
     }
+  }
+  /** the game wrote the match's title lines (main.js exportTitles, through our hook): sent a moment later */
+  function linesWritten(lines) {
+    if (ownCall || !Array.isArray(lines)) return;
+    matchLines = lines.filter((l) => typeof l === "string" && l.split("\t").length >= 2);
+    if (sendTimer) clearTimeout(sendTimer);
+    sendTimer = setTimeout(() => {
+      sendTimer = null;
+      sendFx("the match's titles");
+    }, 300);
+    if (sendTimer.unref) sendTimer.unref();
   }
   ctx.events.on("game:match-starting", () => sendFx("match"));
 
@@ -551,12 +593,15 @@ module.exports = function activate(ctx) {
     if (!state || typeof fn !== "function") return [];
     const list = (Array.isArray(ids) ? ids : []).map(Number).filter(Number.isFinite);
     if (!list.includes(state.userPlayerId)) list.push(state.userPlayerId);
+    ownCall = true; // not the game's export: the match's lines stay as the game wrote them
     try {
       const out = fn(state, list);
       return Array.isArray(out) ? out.filter((l) => typeof l === "string" && l.split("\t").length >= 2) : [];
     } catch (e) {
       ctx.log.warn("title lines failed:", e);
       return [];
+    } finally {
+      ownCall = false;
     }
   }
   /** the title file of the game's BakkesMod plugin, written like the game writes it (main.js exportTitles) */

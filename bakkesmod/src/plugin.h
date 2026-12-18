@@ -304,6 +304,8 @@ private:
 	int64_t tfxAt_ = 0;                        // game thread: the last frame written
 	int tfxFails_ = 0;                         // game thread: writes that failed in a row
 	std::map<void*, std::string> tfxLast_;     // game thread: row -> the frame last written
+	std::map<void*, int64_t> tfxWrote_;        // game thread: row -> when it was last written
+	int tfxHeldSaid_ = 0;                      // game thread: held titles said in the log (the first few)
 
 	// ------------------------------------------------------------ nextmatch_game.cpp: the next ranked match from in game
 	void handleNextMatch(const Json& c);  // the core's "next-match" command (game thread)

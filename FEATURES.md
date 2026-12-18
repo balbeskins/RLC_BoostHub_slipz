@@ -85,7 +85,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 ## 🏆 Titles & Prestige
 - ✅ **Title selection.** For each player of your club (and for yourself), choose which title is shown above the car, with a preview. "Automatic" leaves the choice to the game.
 - ✅ **1v1 & 2v2 titles.** Winners of the 1v1/2v2 events get real RL titles (Regional and World Champion), retroactively too.
-- ✅ **Multiple world champions.** "2x RLCS World Champion", "3x …" for players with several Worlds titles.
+- ✅ **Multiple world champions.** "2-Time World Champion", "3-Time …" (Rocket League's own titles) for players with several Worlds titles.
 - 🛠️ **Titles you earn.** Ranked season rewards (S{n} Champion, Grand Champion, Supersonic Legend, top 100, #1), tracker titles like Rocket League's that count over the car (TORE / GOALS: 1'234, MVPS, SAVES, SHOTS ON TARGET, WINS, MATCHES, RANKED WINS) and wins of your own tournaments and the EWC. Ranked → Play shows what this season gives. Pros earn them too.
 - 🛠️ **Titles in the ranked lobby.** The other players of a ranked match wear titles that fit their rank, always the same per player: high lobbies glow (Grand Champion red, Supersonic Legend, tournament wins, coloured trackers), low ones are mostly plain.
 - 🛠️ **Tournament placings.** Every finished tournament (yours, an organizer's, a club's) gives "<NAME> Champion"; bigger ones also "<NAME> Finalist" and, at Major / Worlds size, "<NAME> Semifinalist".

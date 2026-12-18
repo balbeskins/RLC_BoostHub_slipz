@@ -1159,6 +1159,10 @@ static void testTitleFx() {
 	CHECK(list.size() == 2 && list[0].key == "@you" && list[0].fx == Effect::Glitch && list[0].color == 0xe5b453 && list[0].glow == 0x8a5a10);
 	CHECK(list[1].key == "atow" && list[1].color == 0xffffff);  // the name as a key
 	CHECK(parse(Json::parse(R"({"on":false,"list":[{"key":"@you","text":"a","fx":"fire"}]})")).empty());
+	// "hold": a title without an effect, only held in place (its own text and colour every frame)
+	auto held = parse(Json::parse(R"({"list":[{"key":"zen","text":"RLCS 2026 PARIS MAJOR CHAMPION","fx":"hold","color":"#e5b453"},{"key":"x","text":"t"}]})"));
+	CHECK(held.size() == 1 && held[0].fx == Effect::None && held[0].key == "zen");
+	CHECK(frame(held[0], 0).text == "RLCS 2026 PARIS MAJOR CHAMPION" && frame(held[0], 777).color == 0xe5b453 && frame(held[0], 1234).text == frame(held[0], 0).text);
 	// glitch: calm most of the time, broken letters in its burst
 	Wear g = list[0];
 	CHECK(frame(g, 1000, 0).text == g.text && frame(g, 1000, 0).color == g.color);
