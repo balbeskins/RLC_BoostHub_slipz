@@ -114,7 +114,8 @@ async function hostMatch(m, io) {
 
     io.stage("bots");
     if (m.cars.length) {
-      const b = await io.spawnBots(m.cars);
+      // the lobby's map with them: RLBot keeps the running match only on its own map (else it loads one over it)
+      const b = await io.spawnBots(m.cars, typeof m.map === "string" && /^[A-Za-z0-9_]{3,40}$/.test(m.map) ? m.map : "Stadium_P");
       if (!b.ok) throw new Stop(b.why || "bots");
       await until(times.bots, () => {
         const { c } = coop();

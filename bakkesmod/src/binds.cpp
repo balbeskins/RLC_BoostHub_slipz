@@ -135,6 +135,7 @@ Plan planMatch(const Config& c, const Binds& user, const Binds& now, const Binds
 		auto kept = keep.find(k);
 		if (kept != keep.end()) p.restore[k] = kept->second;
 		else if (isHubKey(k) && !user.empty()) p.restore[k] = get(user, k);  // what the hub puts back at full time too
+		else if (isPadKey(k)) p.restore[k] = "";  // your D-pad binds not known: never the hub's buttons back on it
 		else p.restore[k] = get(now, k);
 		if (get(now, k) != kv.second) p.set.push_back({k, kv.second});
 	}

@@ -867,7 +867,7 @@ module.exports = function activate(ctx) {
     const r = await M.hostMatch(run, {
       lanLobby: setting("lanLobby") === true,
       prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
-      spawnBots: (cars) => game.spawnBots(cars, run.num),
+      spawnBots: (cars, map) => game.spawnBots(cars, run.num, map),
       bmSend,
       status: () => game.pluginStatus(),
       tell,

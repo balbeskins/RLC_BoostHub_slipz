@@ -15,13 +15,19 @@ module.exports = function activate(ctx) {
   const icon = (n, s) => (ctx.icon ? ctx.icon(n, s || 18) : null);
 
   ui.addStyle(`
-    .kro-rl { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 10px; border-radius: 999px;
-      border: 1px solid var(--rlc-line-2); background: rgba(0,0,0,.22); color: var(--rlc-text-2, var(--rlc-text)); font: inherit;
-      font-size: 12.5px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; cursor: default; }
+    /* a small round button: the car, its state as a dot on it; what happens in a card on hover / focus */
+    .kro-rl { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%;
+      border: 1px solid var(--rlc-line-2); background: rgba(0,0,0,.22); color: var(--rlc-text-dim); font: inherit; cursor: default; }
     .kro-rl.can { cursor: pointer; }
     .kro-rl.can:hover { border-color: var(--rlc-gold); color: var(--rlc-text); }
     .kro-rl:focus-visible { outline: 2px solid var(--rlc-gold); outline-offset: 2px; }
-    .kro-rl i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.32); flex: none; }
+    .kro-rl i { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.32); border: 2px solid #0b0d11; }
+    .kro-card { position: absolute; top: calc(100% + 10px); left: 50%; z-index: 30; width: max-content; max-width: 260px; transform: translate(-50%, -4px);
+      padding: 10px 12px; border-radius: 12px; background: var(--rlc-surface-2, #151a22); border: 1px solid var(--rlc-line-2);
+      box-shadow: 0 10px 30px rgba(0,0,0,.45); text-align: left; white-space: normal; opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s; }
+    .kro-card b { display: block; color: var(--rlc-text); font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+    .kro-card span { display: block; color: var(--rlc-text-dim); font-size: 12px; font-weight: 500; line-height: 1.4; }
+    .kro-rl:hover .kro-card, .kro-rl:focus-visible .kro-card { opacity: 1; transform: translate(-50%, 0); }
     .kro-rl.s-ready i, .kro-rl.s-open i { background: var(--rlc-ok); box-shadow: 0 0 8px var(--rlc-ok); }
     .kro-rl.s-starting i, .kro-rl.s-waiting i { background: var(--rlc-gold); animation: kro-pulse 1.1s ease-in-out infinite; }
     .kro-rl.s-match i { background: #ff5a5a; box-shadow: 0 0 8px #ff5a5a; }
@@ -84,7 +90,7 @@ module.exports = function activate(ctx) {
         {
           class: ["kro-rl", "s-" + v.state, can && "can"],
           "data-focus-key": "keep-rl-open/rl",
-          title: ctx.t(TIP[v.state] || TIP.closed),
+          "aria-label": `${ctx.t(label())}. ${ctx.t(TIP[v.state] || TIP.closed)}`,
           onclick: () => {
             if (!can) return;
             set({ state: "starting", step: "launching" });
@@ -95,9 +101,10 @@ module.exports = function activate(ctx) {
             );
           },
         },
+        icon("car", 17),
         h("i"),
-        icon("car", 16),
-        ctx.t(label())
+        // what happens now, in a small card on hover / focus (the header shows only the car and its dot)
+        h("span", { class: "kro-card", "aria-hidden": "true" }, h("b", null, ctx.t(label())), h("span", null, ctx.t(TIP[v.state] || TIP.closed)))
       );
     },
   });

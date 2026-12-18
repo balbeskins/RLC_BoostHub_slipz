@@ -140,14 +140,15 @@ function makeGame({ ctx, log, bm }) {
    * The host's bots into the running LAN match (RLBot's ContinueAndSpawn, rlbot/coop_bots.py with the hub's Python
    * and RLBot). cars: the game's own bot entries (botCarFor). Resolves { ok, why }.
    */
-  function spawnBots(cars, tag) {
+  function spawnBots(cars, tag, map) {
     if (testRun()) return Promise.resolve({ ok: false, why: "test" });
     const r = resources();
     if (!r.python || !r.rlbotDir || !r.server) return Promise.resolve({ ok: false, why: "rlbot" });
     const dir = path.join(os.tmpdir(), "boosthub-coop");
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `bots-${tag}.json`);
-    fs.writeFileSync(file, JSON.stringify({ rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), cars }, null, 1), "utf8");
+    // map: the lobby's (the script prefers the one RLBot reports it found the game on)
+    fs.writeFileSync(file, JSON.stringify({ rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), cars, map: map || "Stadium_P" }, null, 1), "utf8");
     const envFn = mainGet("rlbotEnv");
     let env = process.env;
     try {

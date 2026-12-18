@@ -22,12 +22,14 @@ module.exports = function activate(ctx) {
     .cp-select { margin-top: 6px; max-width: 100%; height: 30px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--rlc-line-2);
       background: rgba(0,0,0,.28); color: var(--rlc-text); font: inherit; font-size: 12.5px; }
     .cp-select:focus { outline: none; border-color: var(--rlc-gold); }
-    .cp-faces { display: flex; align-items: center; padding: 0 6px 0 2px; cursor: pointer; background: none; border: 0; }
+    /* the party behind your own picture (the menu button): smaller, a little to the side, your picture on top */
+    .cp-faces { position: relative; z-index: 0; display: flex; flex-direction: row-reverse; align-items: center; margin-right: -34px; padding: 0; cursor: pointer; background: none; border: 0; }
     .cp-faces:focus-visible { outline: 2px solid var(--rlc-gold); outline-offset: 3px; border-radius: 999px; }
-    .cp-face { position: relative; width: 38px; height: 38px; border-radius: 50%; margin-left: -10px; display: grid; place-items: center;
-      background: var(--rlc-surface-3) center / cover no-repeat; color: var(--rlc-text); font-size: 12.5px; font-weight: 800; letter-spacing: .03em;
+    .cp-faces:hover .cp-face { transform: translateX(-3px); }
+    .cp-face { position: relative; width: 34px; height: 34px; border-radius: 50%; margin-left: -14px; display: grid; place-items: center; transition: transform .15s ease;
+      background: var(--rlc-surface-3) center / cover no-repeat; color: var(--rlc-text); font-size: 11.5px; font-weight: 800; letter-spacing: .03em;
       border: 2px solid #0b0d11; box-shadow: 0 0 0 2px rgba(255,255,255,.14); }
-    .cp-face:first-child { margin-left: 0; }
+    .cp-face:last-child { margin-left: 0; }
     .cp-face.r-ready { box-shadow: 0 0 0 2px var(--rlc-ok); }
     .cp-face.r-training { box-shadow: 0 0 0 2px #4aa8ff; }
     .cp-face.r-match { box-shadow: 0 0 0 2px #ff5a5a; }
@@ -161,7 +163,7 @@ module.exports = function activate(ctx) {
   ui.addHeaderItem({
     id: "coop.party",
     order: 25,
-    separator: true,
+    // no line before it: the faces sit behind your own picture (the menu button), right after this
     render: () => {
       const list = headerParty().slice(0, 3);
       if (!list.length) return null;
@@ -169,8 +171,9 @@ module.exports = function activate(ctx) {
       return h(
         "button",
         { class: "cp-faces", "data-focus-key": "coop/faces", title: `${t("Deine Party", "Your party")}\n${tip}`, onclick: () => openTab() },
-        list.map((m) =>
-          h("span", { class: ["cp-face", "r-" + (m.ready || "ready"), !m.online && "off"], style: m.face ? { backgroundImage: `url("${m.face}")` } : null }, m.face ? null : initials(m.name), h("i"))
+        // the first right behind your picture, each next one behind that (like cards in a hand)
+        list.map((m, i) =>
+          h("span", { class: ["cp-face", "r-" + (m.ready || "ready"), !m.online && "off"], style: { zIndex: String(list.length - i), ...(m.face ? { backgroundImage: `url("${m.face}")` } : {}) } }, m.face ? null : initials(m.name), h("i"))
         )
       );
     },

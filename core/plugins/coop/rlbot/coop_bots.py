@@ -18,7 +18,11 @@ Exit code 0 once the bots are in, 1 on any trouble (the reason on stderr).
 """
 
 import json
+import re
+import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 
@@ -53,11 +57,19 @@ def main():
         print("[co-op] no bots to bring", flush=True)
         return 0
 
+    # RLBot's server first, reading what it says: it has to know the lobby's map before the bots are sent
+    server_path = Path(spec["serverPath"])
+    port, seen_map = start_server_watching(sm, server_path)
+    # the lobby's own map (the career game's arena): RLBot keeps a match only when the map is the one running,
+    # a different one it loads anew, over the lobby (champ's lobby was replaced: the script always said Stadium_P)
+    lobby_map = seen_map or str(spec.get("map") or "Stadium_P")
+    print(f"[co-op] the lobby's map for RLBot: {lobby_map}", flush=True)
+
     config = flat.MatchConfiguration(
         launcher=flat.Launcher.NoLaunch,
         auto_start_agents=True,
         wait_for_agents=True,
-        game_map_upk="Stadium_P",
+        game_map_upk=lobby_map,
         player_configurations=players,
         game_mode=flat.GameMode.Soccar,
         mutators=flat.MutatorSettings(),
@@ -71,46 +83,96 @@ def main():
     )
     names = ", ".join(f"{c.get('name')} ({'blue' if int(c.get('team', 1)) == 0 else 'orange'})" for c in spec.get("cars", []))
     print(f"[co-op] bringing {len(players) - 1} bot(s): {names}", flush=True)
-    start_in_running_lobby(sm, Path(spec["serverPath"]), config)
+    start_in_running_lobby(sm, server_path, port, config)
     print("[co-op] the bots are in", flush=True)
     return 0
 
 
-def start_in_running_lobby(sm, server_path, config, wait_s=30.0):
-    """The bots into the lobby that runs now, never a new match over it.
+MAP_INFO = re.compile(r"Got map info for (\S+)")
 
-    RLBot's ContinueAndSpawn loads a new map when it sees no running match: champ's lobby (4 s old, the match not
-    under way yet) was replaced and the friend in it was thrown out ("Connection to the game lost", Error 42). So
-    first wait until RLBot sees the lobby as a running match (its phase not Inactive or Ended); if it never does,
-    stop with that reason instead of starting one.
+
+def start_server_watching(sm, server_path, wait_s=20.0):
+    """RLBot's server, with its output read here: (port, the map it found the game on, or None).
+
+    A server that runs already (from an earlier match) is used as it is: it knows the game. One started here is
+    watched until it says it found the game's map ("Got map info for <map>"): sent before that, ContinueAndSpawn
+    takes the game for one without a match and loads a new map over the lobby. Beta.61 waited for a game packet
+    instead, but RLBot sends none to a connection before it started a match itself: the wait never ended and no
+    bot came (frankie's log: "phase none" after 30 s).
     """
-    import time
+    from rlbot.utils.gateway import find_open_server_port, find_server_process
+    from rlbot.utils.os_detector import RLBOT_SERVER_NAME
 
-    import rlbot.flat as flat
-    from rlbot.interface import MsgHandlingResult
+    existing, existing_port = find_server_process(RLBOT_SERVER_NAME)
+    if existing is not None:
+        for _ in range(8):
+            if sm.server_listening(existing_port):
+                print(f"[co-op] reusing RLBotServer on port {existing_port}", flush=True)
+                return existing_port, None
+            time.sleep(0.25)
+        print("[co-op] ignoring an RLBotServer without a listening port", flush=True)
+
+    port = find_open_server_port()
+    # its output into a file read from here: a pipe would break when this script ends (the server and the bots go
+    # on for the whole match), a file it can write into as long as it runs
+    log_dir = Path(tempfile.gettempdir()) / "boosthub-coop"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f"rlbotserver-{port}.log"
+    print(f"[co-op] starting RLBotServer on port {port} (its output: {log_path})", flush=True)
+    out = open(log_path, "w", encoding="utf-8", errors="replace")
+    process = subprocess.Popen(
+        [str(server_path), str(port)],
+        cwd=str(server_path.parent),
+        shell=False,
+        stdout=out,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+    )
+    out.close()  # the server has its own handle
+    for _ in range(40):
+        if process.poll() is not None:
+            raise RuntimeError(f"RLBotServer exited before opening port {port} (code {process.returncode})")
+        if sm.server_listening(port):
+            break
+        time.sleep(0.25)
+    else:
+        raise RuntimeError(f"RLBotServer did not open port {port}")
+    # what it says, until it found the game's map (each line on to our output, the hub's log)
+    end = time.monotonic() + wait_s
+    shown = 0
+    found = None
+    while found is None:
+        try:
+            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            lines = []
+        for line in lines[shown:]:
+            if line.strip():
+                print(line.rstrip(), flush=True)
+            m = MAP_INFO.search(line)
+            if m and found is None:
+                found = m.group(1)
+        shown = len(lines)
+        if found is not None:
+            break
+        if process.poll() is not None:
+            raise RuntimeError(f"RLBotServer ended (code {process.returncode}) before it found the game")
+        if time.monotonic() > end:
+            raise RuntimeError(f"RLBot did not find the game's map in {wait_s:.0f}s (is Rocket League open with RLBot's link?)")
+        time.sleep(0.2)
+    # a moment more: its state of the game comes with the map
+    time.sleep(1.5)
+    return port, found
+
+
+def start_in_running_lobby(sm, server_path, port, config):
+    """The bots into the lobby that runs now (ContinueAndSpawn on the lobby's own map, RLBot knowing the game)."""
     from rlbot.managers import MatchManager
 
-    port = sm.start_server_ourselves(server_path)
     mm = MatchManager(server_path)
     mm.rlbot_server_port = port
-    idle = {flat.MatchPhase.Inactive, flat.MatchPhase.Ended}
     try:
         mm.connect(wants_match_communications=False, wants_ball_predictions=False, close_between_matches=False)
-        relay = mm.rlbot_interface
-        end = time.monotonic() + wait_s
-        seen = None
-        while mm.packet is None or mm.packet.match_info.match_phase in idle:
-            if mm.packet is not None and seen is None:
-                seen = str(mm.packet.match_info.match_phase).removeprefix("MatchPhase.")
-                print(f"[co-op] the lobby is not under way yet ({seen}): waiting for it", flush=True)
-            if time.monotonic() > end:
-                phase = "none" if mm.packet is None else str(mm.packet.match_info.match_phase).removeprefix("MatchPhase.")
-                raise RuntimeError(f"the lobby is no running match for RLBot after {wait_s:.0f}s (phase {phase}); not starting one over it")
-            if relay.handle_incoming_messages(blocking=False) == MsgHandlingResult.TERMINATED:
-                raise ConnectionError("RLBot disconnected before it saw the lobby")
-            time.sleep(0.02)
-        if seen is not None:
-            print("[co-op] the lobby runs now", flush=True)
         mm.start_match(config, wait_for_start=False, ensure_server_started=False)
         sm.wait_for_match(mm)
         print("[career] match started", flush=True)

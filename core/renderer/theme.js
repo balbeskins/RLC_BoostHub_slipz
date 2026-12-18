@@ -116,7 +116,7 @@ button { cursor: pointer; }
 .rlc-coin { padding: 8px 16px 8px 12px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--rlc-line); }
 .rlc-coin .rlc-icon { color: var(--rlc-gold); }
 .rlc-avatar {
-  position: relative; width: 46px; height: 46px; border-radius: 50%; padding: 0; border: 1px solid var(--rlc-line-2);
+  position: relative; z-index: 1; width: 46px; height: 46px; border-radius: 50%; padding: 0; border: 1px solid var(--rlc-line-2);
   background: var(--rlc-surface-2) center/cover no-repeat; display: grid; place-items: center; color: var(--rlc-text-dim);
 }
 .rlc-avatar::after { content: ""; position: absolute; right: 0; bottom: 1px; width: 11px; height: 11px; border-radius: 50%; background: var(--rlc-ok); border: 2px solid #0b0d11; }
@@ -225,14 +225,11 @@ button { cursor: pointer; }
 .rlc-hold > .badge { position: absolute; top: -2px; left: 28px; display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px;
   border-radius: 10px; background: var(--rlc-gold); color: var(--rlc-gold-ink); font-size: 11.5px; font-weight: 800; box-shadow: 0 0 0 2px #0b0d11; z-index: 2; }
 .rlc-hold > .badge.dot { min-width: 10px; width: 10px; height: 10px; padding: 0; top: 2px; left: 32px; }
-/* narrower windows: the key in its ring and a small icon (the tip names it) */
-.rlc-hold-mini { display: none; color: var(--rlc-gold); }
-@media (max-width: 1799px) {
-  .rlc-hold-text { display: none; }
-  .rlc-hold { padding: 4px 8px 4px 4px; gap: 4px; }
-  .rlc-hold-mini { display: inline-flex; }
-  .rlc-header .rlc-hold.nav { margin-left: -20px; }
-}
+/* the key in its ring (it fills while held) and a small icon, no words: the header stays calm (the tip names it) */
+.rlc-hold-mini { display: inline-flex; color: var(--rlc-gold); }
+.rlc-hold-text { display: none; }
+.rlc-hold { padding: 4px 8px 4px 4px; gap: 4px; }
+.rlc-header .rlc-hold.nav { margin-left: -20px; }
 /* the ring on its own, near the edge where the panel opens (when the header is not on screen) */
 .rlc-hold-float { position: fixed; top: 50%; right: 34px; z-index: 5; transform: translateY(-50%); pointer-events: none;
   padding: 10px; border-radius: 50%; background: rgba(13,15,20,.88); border: 1px solid var(--rlc-line-2); box-shadow: var(--rlc-shadow); }
