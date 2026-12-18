@@ -375,12 +375,20 @@ void RLCareerCore::gameMenuFrame() {
 		g.me = p.IsLocalPlayerPRI();
 		g.bot = p.GetbBot() != 0;
 		if (g.me) snap.myTeam = team;
+		// the player's own match: their car's samples (report_game.cpp), the user's own from the report's
+		const report::Heat* h = g.me && heat_.samples() ? &heat_ : nullptr;
+		if (!h) {
+			auto it = heats_.find(g.name);
+			if (it != heats_.end()) h = &it->second;
+		}
+		if (h) {
+			g.heat = h->grid();
+			g.heatSamples = h->samples();
+			g.km = h->km(), g.kmh = h->kmh(), g.boostUsed = h->boostUsed(), g.airSecs = h->airSecs();
+		}
 		snap.players.push_back(g);
 	}
 	std::sort(snap.players.begin(), snap.players.end(), [](const gamemenu::Player& a, const gamemenu::Player& b) { return a.team != b.team ? a.team < b.team : a.score > b.score; });
-	snap.heat = heat_.grid();
-	snap.heatSamples = heat_.samples();
-	snap.km = heat_.km(), snap.kmh = heat_.kmh(), snap.boostUsed = heat_.boostUsed(), snap.airSecs = heat_.airSecs();
 	if (gmMarksServer_ == sw.memory_address) snap.marks = gmMarks_;
 	{
 		Lock lk(mx_);

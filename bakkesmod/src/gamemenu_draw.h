@@ -41,6 +41,7 @@ struct DrawOut {
 	int hoverFocus = -1;          // the action under the moving mouse
 	int clickedPage = -1;         // a page tab clicked
 	bool back = false;            // the pause's stats view clicked: back to the rows
+	int clickedPlayer = -1;       // a player chip of the end screen clicked
 };
 
 void draw(ImDrawList* dl, const DrawIn& in, DrawOut& out);

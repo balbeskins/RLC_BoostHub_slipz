@@ -87,14 +87,21 @@ gamemenu::Snap sampleSnap(bool ended) {
 	s.cols[0] = 0x2f6fe0, s.cols[1] = 0xf08a24;
 	s.players = {{"ikwy", 0, 642, 2, 1, 2, 5, true, false}, {"zen", 0, 455, 1, 1, 1, 3, false, true},
 	             {"Atow.", 1, 512, 1, 0, 3, 4, false, true}, {"vatira", 1, 388, 1, 1, 0, 2, false, true}};
-	s.heat.assign(report::kCols * report::kRows, 0);
-	for (int r = 0; r < report::kRows; r++)
-		for (int c = 0; c < report::kCols; c++) {
-			const float x = (c - 11.5f) / 12.f, y = (r - 10.f) / 16.f;
-			const float v = 60.f * std::exp(-(x * x * 3.f + y * y * 4.f)) + 25.f * std::exp(-((x - 0.5f) * (x - 0.5f) * 8.f + (y - 1.f) * (y - 1.f) * 6.f));
-			s.heat[static_cast<size_t>(r * report::kCols + c)] = static_cast<uint32_t>(v);
-		}
-	s.heatSamples = 600;
+	// every player's own match: a heatmap of their own (a blob where they mostly were) and their numbers
+	const float spots[4][2] = {{-0.2f, -0.35f}, {0.3f, 0.2f}, {0.1f, -0.1f}, {-0.4f, 0.45f}};
+	const float nums[4][4] = {{4.82f, 105.f, 1240.f, 48.f}, {4.31f, 98.f, 1060.f, 31.f}, {5.02f, 112.f, 1390.f, 55.f}, {3.96f, 91.f, 870.f, 22.f}};
+	for (size_t k = 0; k < s.players.size(); k++) {
+		gamemenu::Player& p = s.players[k];
+		p.heat.assign(report::kCols * report::kRows, 0);
+		for (int r = 0; r < report::kRows; r++)
+			for (int c = 0; c < report::kCols; c++) {
+				const float x = (c - 11.5f) / 12.f - spots[k][0], y = (r - 15.5f) / 16.f - spots[k][1];
+				const float v = 60.f * std::exp(-(x * x * 3.f + y * y * 4.f)) + 20.f * std::exp(-((x - 0.4f) * (x - 0.4f) * 8.f + (y - 0.6f) * (y - 0.6f) * 6.f));
+				p.heat[static_cast<size_t>(r * report::kCols + c)] = static_cast<uint32_t>(v);
+			}
+		p.heatSamples = 600;
+		p.km = nums[k][0], p.kmh = nums[k][1], p.boostUsed = nums[k][2], p.airSecs = nums[k][3];
+	}
 	// each mark with the ball's place and speed, as the game gives them (goalPoint: where on the goal)
 	auto mark = [&](gamemenu::Stat st, int team, float x, float y, float z, float vx, float vy, float vz, const char* who, float t) {
 		gamemenu::Mark m{st, team, x, y, who, t};
@@ -114,7 +121,6 @@ gamemenu::Snap sampleSnap(bool ended) {
 	mark(gamemenu::Stat::Shot, 0, 100.f, 3900.f, 200.f, 50.f, 2400.f, 380.f, "ikwy", 240.f);
 	mark(gamemenu::Stat::Goal, 0, 300.f, 5150.f, 560.f, 0, 0, 0, "ikwy", 286.f);
 	mark(gamemenu::Stat::Goal, 1, -400.f, -5150.f, 300.f, 0, 0, 0, "vatira", 266.f);
-	s.km = 4.82f, s.kmh = 105.f, s.boostUsed = 1240.f, s.airSecs = 48.f;
 	return s;
 }
 
@@ -176,7 +182,9 @@ int wmain(int argc, wchar_t** argv) {
 	                        {L"post-stats", gamemenu::Context::Post, gamemenu::Page::Stats, 0, 1},
 	                        {L"post-analysis", gamemenu::Context::Post, gamemenu::Page::Analysis, 0, 1},
 	                        {L"post-highlights", gamemenu::Context::Post, gamemenu::Page::Highlights, 1, 1},
-	                        {L"post-searching", gamemenu::Context::Post, gamemenu::Page::Analysis, 1, 3}};
+	                        {L"post-searching", gamemenu::Context::Post, gamemenu::Page::Analysis, 1, 3},
+	                        {L"post-analysis-other", gamemenu::Context::Post, gamemenu::Page::Analysis, 0, -2},
+	                        {L"post-stats-other", gamemenu::Context::Post, gamemenu::Page::Stats, 0, -2}};
 	for (const Scene& sc : scenes) {
 		gamemenu::Profile pr;
 		pr.on = true, pr.title = "Ranked 2v2", pr.kind = "ranked", pr.canSearch = true, pr.canForfeit = true;
@@ -185,6 +193,7 @@ int wmain(int argc, wchar_t** argv) {
 		st.page = sc.page, st.focus = sc.focus;
 		if (sc.next == 3) st.searching = true;
 		if (sc.next == -1) st.stats = true;
+		if (sc.next == -2) st.who = 2;  // another player picked (LT / RT)
 		gamemenu::Snap sn = sampleSnap(sc.c == gamemenu::Context::Post);
 		if (sc.c == gamemenu::Context::Pause) sn.score[0] = 1, sn.score[1] = 2;  // behind: the forfeit is open
 		gamemenu::Next nx;

@@ -1,5 +1,6 @@
 // The match report in the game (game thread): every 0.2 s of a running round the user's car is sampled (where,
-// how fast, on the ground or not, its boost) into report::Heat; at full time the scoreboard of every player and the
+// how fast, on the ground or not, its boost) into report::Heat, and every other car of the match into its own (the
+// end screen shows each player's heatmap and numbers); at full time the scoreboard of every player and the
 // heatmap go to the core as one "match-report" event. Any match the user plays in: the hub's offline matches, a
 // co-op lobby this game hosts, or one it joined (then the match is the online game). Replays and the time between
 // rounds are not counted.
@@ -29,9 +30,31 @@ void RLCareerCore::reportTick(int64_t now) {
 	if (addr != heatServer_) {  // a new match: a fresh report
 		heatServer_ = addr;
 		heat_.clear();
+		heats_.clear();
 		heatSent_ = false;
 	}
 	if (sw.GetbMatchEnded() || !sw.GetbRoundActive()) return;  // between rounds, replays, the podium
+	// every car of the match, by its player's name
+	ArrayWrapper<CarWrapper> cars = sw.GetCars();
+	for (int i = 0; i < cars.Count() && i < 16; i++) {
+		CarWrapper c = cars.Get(i);
+		if (c.IsNull()) continue;
+		PriWrapper p = c.GetPRI();
+		if (p.IsNull()) continue;
+		const int t = p.GetTeamNum();
+		if (t != 0 && t != 1) continue;
+		UnrealStringWrapper n = p.GetPlayerName();
+		if (n.IsNull()) continue;
+		report::Sample cs;
+		const Vector cl = c.GetLocation();
+		const Vector cv = c.GetVelocity();
+		cs.x = cl.X, cs.y = cl.Y;
+		cs.speed = std::sqrt(cv.X * cv.X + cv.Y * cv.Y + cv.Z * cv.Z);
+		cs.ground = c.IsOnGround() != 0;
+		BoostWrapper cb = c.GetBoostComponent();
+		if (!cb.IsNull()) cs.boost = cb.GetCurrentBoostAmount() * 100.f;
+		heats_[n.ToString()].add(cs, t);
+	}
 	CarWrapper car = gameWrapper->GetLocalCar();
 	if (car.IsNull()) return;
 	PriWrapper pri = car.GetPRI();

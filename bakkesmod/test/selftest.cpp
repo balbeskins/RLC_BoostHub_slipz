@@ -1014,6 +1014,18 @@ static void testGameMenu() {
 	s.stats = true;
 	open(s, Context::Pause, "PauseMenu", 1500);  // opened again: the rows, not the stats
 	CHECK(!s.stats && s.page == Page::Result);
+	// the end screen's player: the user first, LT / RT round
+	CHECK(shownPlayer(s, 4, 2) == 2 && shownPlayer(s, 4, -1) == 0 && shownPlayer(s, 0, 0) == -1);
+	pickPlayer(s, 4, 2, 1);
+	CHECK(s.who == 3);
+	pickPlayer(s, 4, 2, 1);
+	CHECK(s.who == 0);
+	pickPlayer(s, 4, 2, -1);
+	CHECK(s.who == 3 && shownPlayer(s, 4, 2) == 3);
+	CHECK(shownPlayer(s, 2, 0) == 0);  // a player gone (fewer now): the user again
+	open(s, Context::Post, "", 1600);
+	CHECK(s.who == -1);
+	open(s, Context::Pause, "PauseMenu", 1700);
 	// settings: ours steps aside, Rocket League's menus have the screen, back at the root: ours again
 	away(s, 2000);
 	CHECK(!visible(s) && !takesInput(s));

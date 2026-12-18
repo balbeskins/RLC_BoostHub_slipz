@@ -76,6 +76,22 @@ void RLCareerCore::gameMenuInput() {
 	// the pages (overview, heatmap, shots) are the end screen's; the pause is one small box
 	if (gms_.ctx == Context::Post && (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) || ImGui::IsKeyPressed('Q', false))) page(gms_, -1);
 	if (gms_.ctx == Context::Post && (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER) || ImGui::IsKeyPressed('E', false))) page(gms_, 1);
+	// the player of the per-player pages: LT / RT, the left and right arrows
+	if (gms_.ctx == Context::Post) {
+		const bool lt = found && xs.Gamepad.bLeftTrigger > 120, rt = found && xs.Gamepad.bRightTrigger > 120;
+		int pdir = 0;
+		if (lt && !gmPad_.lt) pdir = -1;
+		if (rt && !gmPad_.rt) pdir = 1;
+		gmPad_.lt = lt, gmPad_.rt = rt;
+		if (key(ImGuiKey_LeftArrow) || (pressed(XINPUT_GAMEPAD_DPAD_LEFT))) pdir = -1;
+		if (key(ImGuiKey_RightArrow) || (pressed(XINPUT_GAMEPAD_DPAD_RIGHT))) pdir = 1;
+		if (pdir) {
+			int me = -1;
+			for (size_t i = 0; i < gmSnap_.players.size(); i++)
+				if (gmSnap_.players[i].me) me = static_cast<int>(i);
+			pickPlayer(gms_, static_cast<int>(gmSnap_.players.size()), me, pdir);
+		}
+	}
 
 	const Action a = pick(gms_, list);
 	const bool aDown = (gmPad_.buttons & XINPUT_GAMEPAD_A) || ImGui::IsKeyDown(ImGui::GetKeyIndex(ImGuiKey_Enter));
@@ -169,6 +185,7 @@ void RLCareerCore::renderGameMenu() {
 	if (out.hoverFocus >= 0) gms_.focus = out.hoverFocus;
 	if (out.clickedPage >= 0) gms_.page = static_cast<gamemenu::Page>(out.clickedPage);
 	if (out.back) gms_.stats = false;
+	if (out.clickedPlayer >= 0) gms_.who = out.clickedPlayer;
 	for (auto a2 : out.clicked) {
 		if (a2 == Action::Stats) gms_.stats = true;
 		else gmQueue_.push_back(a2);

@@ -53,6 +53,7 @@ struct State {
 	int focus = 0;            // the action in focus
 	Page page = Page::Result;
 	bool stats = false;       // the pause shows the scoreboard instead of its rows ("Match stats")
+	int who = -1;             // the end screen's player (an index into Snap::players; -1: the user)
 	std::string root;         // Rocket League's top menu when ours opened (we come back when it is top again)
 	int64_t at = 0;           // when the current shown-state began
 	int64_t holdSince = 0;    // the forfeit is held since
@@ -68,6 +69,10 @@ void open(State& s, Context c, const std::string& top, int64_t now);
 void move(State& s, const std::vector<Item>& list, int dir);
 /** LB (-1) / RB (+1): the next page, round */
 void page(State& s, int dir);
+/** LT (-1) / RT (+1): the next player of the end screen's pages, round (from the user when none is picked yet) */
+void pickPlayer(State& s, int count, int me, int dir);
+/** the player shown: the one picked, else the user, else the first */
+int shownPlayer(const State& s, int count, int me);
 /** A on the action in focus: what to do (Cancel when nothing: a disabled one) */
 Action pick(const State& s, const std::vector<Item>& list);
 
@@ -118,6 +123,10 @@ struct Player {
 	std::string name;
 	int team = 0, score = 0, goals = 0, assists = 0, saves = 0, shots = 0;
 	bool me = false, bot = false;
+	// the player's own match (report::Heat of their car): where they drove, kilometres, km/h, boost used, air time
+	std::vector<uint32_t> heat;
+	int heatSamples = 0;
+	float km = 0.f, kmh = 0.f, boostUsed = 0.f, airSecs = 0.f;
 };
 struct Snap {
 	std::vector<Player> players;
@@ -125,13 +134,9 @@ struct Snap {
 	int secs = 0;
 	bool ot = false, ended = false;
 	int myTeam = 0;
-	std::vector<uint32_t> heat;  // report::kCols x report::kRows, row 0 at the user's goal
-	int heatSamples = 0;
 	std::vector<Mark> marks;
 	std::string names[2];
 	uint32_t cols[2] = {0x2f6fe0, 0xf08a24};
-	// the user's own match (report::Heat): kilometres driven, average speed, boost used (pads), seconds in the air
-	float km = 0.f, kmh = 0.f, boostUsed = 0.f, airSecs = 0.f;
 };
 /** the next ranked match as the menu shows it after the game (next_match.h's stage) */
 struct Next {

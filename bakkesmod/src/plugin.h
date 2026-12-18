@@ -265,6 +265,7 @@ private:
 		int lastDir = 0;
 		int64_t repeatAt = 0;
 		bool aHeld = false;
+		bool lt = false, rt = false;           // the triggers (the end screen's player)
 	} gmPad_;
 	float gmAnim_ = 0.f;                       // render thread: 0..1 as the menu fades in
 	float gmFocusY_ = -1.f;                    // render thread: the focus bar glides to its item
@@ -441,6 +442,7 @@ private:
 	void reportTick(int64_t now);  // a sample of the user's car every 0.2 s of a running round
 	void reportMatchEnded();       // full time: the report to the core ("match-report")
 	report::Heat heat_;
+	std::map<std::string, report::Heat> heats_;  // every player of the match by name (the end screen's per-player pages)
 	uintptr_t heatServer_ = 0;
 	int heatTeam_ = 0;
 	int64_t heatAt_ = 0;

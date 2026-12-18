@@ -35,6 +35,7 @@ void open(State& s, Context c, const std::string& top, int64_t now) {
 	s.focus = 0;
 	s.page = Page::Result;
 	s.stats = false;
+	s.who = -1;
 	s.root = top;
 	s.at = now;
 	s.holdSince = 0;
@@ -57,6 +58,18 @@ void page(State& s, int dir) {
 	int p = static_cast<int>(s.page) + (dir < 0 ? -1 : 1);
 	p = (p % kPages + kPages) % kPages;
 	s.page = static_cast<Page>(p);
+}
+
+int shownPlayer(const State& s, int count, int me) {
+	if (count <= 0) return -1;
+	if (s.who >= 0 && s.who < count) return s.who;
+	return me >= 0 && me < count ? me : 0;
+}
+
+void pickPlayer(State& s, int count, int me, int dir) {
+	if (count <= 0 || !dir) return;
+	const int at = shownPlayer(s, count, me);
+	s.who = ((at + (dir < 0 ? -1 : 1)) % count + count) % count;
 }
 
 Action pick(const State& s, const std::vector<Item>& list) {

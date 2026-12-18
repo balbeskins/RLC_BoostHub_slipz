@@ -335,8 +335,8 @@ void fieldLying(ImDrawList* dl, ImVec2 a, ImVec2 b, float s, float alpha, uint32
 	dl->AddRect(a, b, col(edge, 0.55f * alpha), r, ImDrawCornerFlags_All, 1.6f * s);
 }
 
-/** the user's heat on the lying field: smoothed, drawn finer than the grid, the low values fading out */
-void heatLying(ImDrawList* dl, const Snap& sn, ImVec2 fa, ImVec2 fb, float a) {
+/** a player's heat on the lying field: smoothed, drawn finer than the grid, the low values fading out */
+void heatLying(ImDrawList* dl, const Player& sn, ImVec2 fa, ImVec2 fb, float a) {
 	if (sn.heat.size() != static_cast<size_t>(report::kCols * report::kRows)) return;
 	const int C = report::kCols, R = report::kRows;
 	std::vector<float> sm(static_cast<size_t>(C * R), 0.f);
@@ -553,9 +553,8 @@ void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 
 // ------------------------------------------------------------------ after the match
 
-/** the user's numbers as four tiles (kilometres, speed, boost, air) */
-void tiles(ImDrawList* dl, const DrawIn& in, float x0, float y0, float x1, float h) {
-	const Snap& sn = *in.snap;
+/** a player's numbers as four tiles (kilometres, speed, boost, air) */
+void tiles(ImDrawList* dl, const DrawIn& in, const Player& sn, float x0, float y0, float x1, float h) {
 	const float s = in.H / 1080.f, a = in.anim;
 	const bool de = in.de;
 	ImFont* fSemi = in.fonts.semi ? in.fonts.semi : in.fonts.light;
@@ -582,6 +581,38 @@ void tiles(ImDrawList* dl, const DrawIn& in, float x0, float y0, float x1, float
 	}
 }
 
+/** the players of the match as chips in a row (blue, then orange), the one shown in gold; LT / RT at the ends */
+void playerChips(ImDrawList* dl, const DrawIn& in, DrawOut& out, int shown, float x0, float x1, float y, float h) {
+	const Snap& sn = *in.snap;
+	const float s = in.H / 1080.f, a = in.anim;
+	ImFont* fSemi = in.fonts.semi ? in.fonts.semi : in.fonts.light;
+	const float gw = glyphW(fSemi, 19.f * s, "LT");
+	glyph(dl, fSemi, 19.f * s, V(x0, y + (h - 19.f * s * 1.3f) * 0.5f), "LT", a);
+	glyph(dl, fSemi, 19.f * s, V(x1 - gw, y + (h - 19.f * s * 1.3f) * 0.5f), "RT", a);
+	const float lx = x0 + gw + 14.f * s, rx = x1 - gw - 14.f * s;
+	const int n = static_cast<int>(sn.players.size());
+	if (n <= 0) return;
+	const float gap = 10.f * s, w = std::min(220.f * s, (rx - lx - (n - 1) * gap) / n);
+	float x = (lx + rx) * 0.5f - (n * w + (n - 1) * gap) * 0.5f;
+	for (int i = 0; i < n; i++) {
+		const Player& p = sn.players[static_cast<size_t>(i)];
+		const bool on = i == shown;
+		const uint32_t tc = sn.cols[p.team == 1 ? 1 : 0];
+		if (on) {
+			for (int e = 1; e <= 3; e++) dl->AddRect(V(x - e * 2.f * s, y - e * 2.f * s), V(x + w + e * 2.f * s, y + h + e * 2.f * s), col(kGold, 0.09f * a / e), 10.f * s, ImDrawCornerFlags_All, 2.f * s);
+			dl->AddRectFilled(V(x, y), V(x + w, y + h), col(0x261f10, 0.95f * a), 9.f * s);
+			dl->AddRect(V(x, y), V(x + w, y + h), col(kGold, a), 9.f * s, ImDrawCornerFlags_All, 1.6f * s);
+		} else {
+			dl->AddRectFilled(V(x, y), V(x + w, y + h), col(0xffffff, 0.045f * a), 9.f * s);
+			dl->AddRect(V(x, y), V(x + w, y + h), col(0xffffff, 0.09f * a), 9.f * s, ImDrawCornerFlags_All, 1.f * s);
+		}
+		dl->AddRectFilled(V(x + 10.f * s, y + 9.f * s), V(x + 14.f * s, y + h - 9.f * s), col(tc, a), 2.f * s);
+		text(dl, fSemi, 18.f * s, V(x + 24.f * s, y + (h - 18.f * s * 1.33f) * 0.5f), col(on ? kGold2 : p.me ? kText : 0xc9ccd2, a), ellipsize(fSemi, 18.f * s, p.name, w - 34.f * s));
+		if (in.click && in.mouse.x >= x && in.mouse.x <= x + w && in.mouse.y >= y && in.mouse.y <= y + h) out.clickedPlayer = i;
+		x += w + gap;
+	}
+}
+
 void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 	const State& st = *in.st;
 	const Profile& pr = *in.profile;
@@ -599,10 +630,10 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 	const float ox = std::max(0.f, (W - 1920.f * s) * 0.5f);  // wider screens: the layout in the middle
 	const float slide = (1.f - a) * 26.f * s;
 
-	// the match dims (Rocket League's own end screen with it), darker on the left behind the title and the actions
-	dl->AddRectFilled(V(0, 0), V(W, H), col(0x04060a, 0.62f * a));
-	dl->AddRectFilledMultiColor(V(0, 0), V(W * 0.42f, H), col(0x000000, 0.45f * a), col(0x000000, 0.f), col(0x000000, 0.f), col(0x000000, 0.45f * a));
-	dl->AddRectFilledMultiColor(V(0, H * 0.7f), V(W, H), col(0x000000, 0.f), col(0x000000, 0.f), col(0x000000, 0.35f * a), col(0x000000, 0.35f * a));
+	// over the match, which stays in sight: only a light shade, a little more on the left behind the title and the
+	// actions (the panels carry their own glass)
+	dl->AddRectFilled(V(0, 0), V(W, H), col(0x04060a, 0.22f * a));
+	dl->AddRectFilledMultiColor(V(0, 0), V(W * 0.36f, H), col(0x000000, 0.42f * a), col(0x000000, 0.f), col(0x000000, 0.f), col(0x000000, 0.42f * a));
 
 	const int winner = sn.score[0] == sn.score[1] ? -1 : sn.score[0] > sn.score[1] ? 0 : 1;
 	const uint32_t wc = winner < 0 ? kGold : sn.cols[winner];
@@ -689,32 +720,6 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 		}
 	}
 
-	// ---- bottom left: the user's card
-	{
-		std::string me;
-		for (const Player& p : sn.players)
-			if (p.me) me = p.name;
-		std::string sub = !nx.sub.empty() && pr.kind == "ranked" ? nx.sub : pr.sub;
-		if (!sub.empty()) sub = board::upper(sub);
-		const float cx0 = ox + 26.f * s - slide, cy0 = H - 132.f * s, cw = 450.f * s, chh = 92.f * s, sk = 26.f * s;
-		quad(dl, V(cx0, cy0), V(cx0 + cw, cy0), V(cx0 + cw - sk, cy0 + chh), V(cx0, cy0 + chh), col(0x0d1015, 0.92f * a));
-		const ImVec2 edge[5] = {V(cx0, cy0), V(cx0 + cw, cy0), V(cx0 + cw - sk, cy0 + chh), V(cx0, cy0 + chh), V(cx0, cy0)};
-		dl->AddPolyline(edge, 5, col(0xffffff, 0.10f * a), false, 1.f * s);
-		streak(dl, V(cx0 + cw - 4.f * s, cy0 + 2.f * s), V(cx0 + cw - sk + 2.f * s, cy0 + chh - 2.f * s), kGold, 2.f * s, a);
-		streak(dl, V(cx0 + cw * 0.45f, cy0), V(cx0 + cw - 6.f * s, cy0), kGold, 1.4f * s, 0.8f * a);
-		streak(dl, V(cx0 + cw * 0.40f, cy0 + chh), V(cx0 + cw - sk - 4.f * s, cy0 + chh), kGold, 1.4f * s, 0.6f * a);
-		// the badge: a shield with the tag
-		const float bx = cx0 + 22.f * s, by = cy0 + 12.f * s, bw = 62.f * s, bh = 68.f * s;
-		const ImVec2 sh[6] = {V(bx, by), V(bx + bw, by), V(bx + bw, by + bh * 0.62f), V(bx + bw * 0.5f, by + bh), V(bx, by + bh * 0.62f), V(bx, by)};
-		const ImVec2 shf[5] = {sh[0], sh[1], sh[2], sh[3], sh[4]};
-		dl->AddConvexPolyFilled(shf, 5, col(0x1a1408, a));
-		dl->AddPolyline(sh, 6, col(kGold, a), false, 2.f * s);
-		std::string tag = pr.tag.empty() ? (me.empty() ? "" : board::upper(me.substr(0, 1))) : pr.tag;
-		textC(dl, fBlack, (tag.size() > 2 ? 17.f : 24.f) * s, bx + bw * 0.5f, by + bh * 0.24f, col(kGold2, a), tag);
-		text(dl, fSemi, 28.f * s, V(bx + bw + 20.f * s, cy0 + 14.f * s), col(kText, a), ellipsize(fSemi, 28.f * s, me, cw - bw - 90.f * s));
-		if (!sub.empty()) text(dl, fSemi, 16.f * s, V(bx + bw + 21.f * s, cy0 + 54.f * s), col(kGold, a), ellipsize(fSemi, 16.f * s, sub, cw - bw - 90.f * s));
-	}
-
 	// ---- right: the panel
 	const float PX = ox + 508.f * s + slide, PY = 168.f * s, PW = 1310.f * s, PH = 752.f * s;
 	if (PX + PW > W) return;
@@ -777,18 +782,32 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 	}
 
 	// the page
-	const float cx0 = PX + 24.f * s, cx1 = PX + PW - 24.f * s, cy0 = PY + 132.f * s;
+	const float cx0 = PX + 24.f * s, cx1 = PX + PW - 24.f * s;
+	float cy0 = PY + 132.f * s;
 	const float tilesY = PY + PH - 186.f * s, tilesH = 104.f * s, cardsBottom = tilesY - 18.f * s, fullBottom = PY + PH - 64.f * s;
+	// the player of the per-player pages (Stats, Analysis): picked with LT / RT, the user at first
+	int me = -1;
+	for (size_t i = 0; i < sn.players.size(); i++)
+		if (sn.players[i].me) me = static_cast<int>(i);
+	const int shown = shownPlayer(st, static_cast<int>(sn.players.size()), me);
+	static const Player none;
+	const Player& P = shown >= 0 ? sn.players[static_cast<size_t>(shown)] : none;
+	const uint32_t pc = sn.cols[P.team == 1 ? 1 : 0];
+	if (st.page == Page::Analysis || st.page == Page::Stats) {
+		playerChips(dl, in, out, shown, cx0, cx1, cy0, 40.f * s);
+		cy0 += 56.f * s;
+	}
 	if (st.page == Page::Analysis) {
 		// the heatmap and where the shots went on goal, the user's numbers under them
 		const float split = cx0 + (cx1 - cx0) * 0.555f;
 		card(dl, V(cx0, cy0), V(split - 10.f * s, cardsBottom), s, a, fSemi, Icon::Heat, "Heatmap");
+		textR(dl, fSemi, 18.f * s, split - 34.f * s, cy0 + 24.f * s, col(lighten(pc, 0.35f), a), P.name);
 		{
 			// the field lying (the own goal left), the time in each third beside it
-			const float fx0 = cx0 + 34.f * s, fy0 = cy0 + 74.f * s, fy1 = cardsBottom - 26.f * s;
+			const float fx0 = cx0 + 34.f * s, fy0 = cy0 + 70.f * s, fy1 = cardsBottom - 22.f * s;
 			const float fh = fy1 - fy0, fw = fh * (2.f * report::kHalfY) / (2.f * report::kHalfX);
 			fieldLying(dl, V(fx0, fy0), V(fx0 + fw, fy1), s, a, 0x4a7fd8);
-			heatLying(dl, sn, V(fx0, fy0), V(fx0 + fw, fy1), a);
+			heatLying(dl, P, V(fx0, fy0), V(fx0 + fw, fy1), a);
 			{
 				const ImU32 line = col(0xffffff, 0.25f * a);
 				const float cx = fx0 + fw * 0.5f, cy = (fy0 + fy1) * 0.5f;
@@ -796,9 +815,9 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 				dl->AddCircle(V(cx, cy), fh * 0.17f, line, 40, 1.4f * s);
 			}
 			int third[3] = {0, 0, 0}, all = 0;
-			for (int r = 0; r < report::kRows && static_cast<size_t>(r * report::kCols) < sn.heat.size(); r++)
+			for (int r = 0; r < report::kRows && static_cast<size_t>(r * report::kCols) < P.heat.size(); r++)
 				for (int c = 0; c < report::kCols; c++) {
-					const uint32_t v = sn.heat[static_cast<size_t>(r * report::kCols + c)];
+					const uint32_t v = P.heat[static_cast<size_t>(r * report::kCols + c)];
 					third[std::min(2, r * 3 / report::kRows)] += static_cast<int>(v), all += static_cast<int>(v);
 				}
 			const char* names[3] = {de ? "Defensive" : "Defence", de ? "Mitte" : "Midfield", de ? "Offensive" : "Attack"};
@@ -814,19 +833,20 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 				dl->AddRectFilled(V(sx, yy + 30.f * s), V(sx + sw * f, yy + 34.f * s), col(kGold, a), 2.f * s);
 				yy += (fy1 - fy0 - 10.f * s) / 3.f;
 			}
-			if (sn.heatSamples < 25) text(dl, fBody, 18.f * s, V(fx0 + 20.f * s, fy0 + 20.f * s), col(kFaint, a), de ? "Noch zu wenig gespielt." : "Not enough played yet.");
+			if (P.heatSamples < 25) text(dl, fBody, 18.f * s, V(fx0 + 20.f * s, fy0 + 20.f * s), col(kFaint, a), de ? "Noch zu wenig gespielt." : "Not enough played yet.");
 		}
 		card(dl, V(split + 10.f * s, cy0), V(cx1, cardsBottom), s, a, fSemi, Icon::Target, de ? "Schussziel" : "Shots on goal");
+		textR(dl, fSemi, 18.f * s, cx1 - 24.f * s, cy0 + 24.f * s, col(lighten(pc, 0.35f), a), P.name);
 		{
-			// the user's team's shots on the goal they attacked: goals gold, the other shots white
+			// the player's shots on the goal they attacked: goals gold, the other shots white
 			const float gx0 = split + 10.f * s, gx1 = cx1;
 			const float fw = std::min(gx1 - gx0 - 90.f * s, 470.f * s), fh = fw * 0.42f;
-			const float fcx = (gx0 + gx1) * 0.5f, fy1 = cardsBottom - 74.f * s, fy0 = fy1 - fh;
+			const float fcx = (gx0 + gx1) * 0.5f, fy1 = cardsBottom - 70.f * s, fy0 = fy1 - fh;
 			const ImVec2 f0(fcx - fw * 0.5f, fy0), f1(fcx + fw * 0.5f, fy1);
-			goalFrame(dl, f0, f1, s, a, sn.cols[sn.myTeam]);
+			goalFrame(dl, f0, f1, s, a, pc);
 			ShotCount n;
 			for (const Mark& m : sn.marks) {
-				if (m.team != sn.myTeam || m.stat == Stat::Save || m.stat == Stat::None) continue;
+				if (m.team != P.team || m.who != P.name || m.stat == Stat::Save || m.stat == Stat::None) continue;
 				if (!m.onGoal) {
 					n.off++;
 					continue;
@@ -854,49 +874,72 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 			text(dl, fBody, 16.f * s, V(lx + 24.f * s, ly), col(kDim, a), l2);
 			if (n.goals + n.shots + n.off == 0) textC(dl, fBody, 18.f * s, fcx, fy0 + fh * 0.35f, col(kFaint, a), de ? "Keine Sch\xC3\xBC" "sse aufs Tor" : "No shots on goal");
 		}
-		tiles(dl, in, cx0, tilesY, cx1, tilesH);
+		tiles(dl, in, P, cx0, tilesY, cx1, tilesH);
 	} else if (st.page == Page::Stats) {
-		// both teams side by side: each number with a bar growing from the middle
-		card(dl, V(cx0, cy0), V(cx1, cardsBottom), s, a, fSemi, Icon::Bars, de ? "Teamvergleich" : "Team comparison");
+		// left: the player's numbers, big, with their share of the team's; right: the teams side by side
+		const float split = cx0 + (cx1 - cx0) * 0.52f;
 		int tot[2][5] = {{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};
 		for (const Player& p : sn.players) {
 			if (p.team != 0 && p.team != 1) continue;
 			tot[p.team][0] += p.score, tot[p.team][1] += p.goals, tot[p.team][2] += p.shots, tot[p.team][3] += p.saves, tot[p.team][4] += p.assists;
 		}
-		const char* names[6] = {de ? "Punkte" : "Score", de ? "Tore" : "Goals", de ? "Sch\xC3\xBC" "sse" : "Shots", de ? "Paraden" : "Saves", de ? "Vorlagen" : "Assists", de ? "Schussquote" : "Shooting"};
-		const float top = cy0 + 80.f * s, rowH = (cardsBottom - 26.f * s - top) / 6.f;
-		const float half = (cx1 - cx0) * 0.5f - 200.f * s, cm = (cx0 + cx1) * 0.5f;
-		textR(dl, fSemi, 20.f * s, cm - 110.f * s, cy0 + 24.f * s, col(lighten(sn.cols[0], 0.35f), a), board::upper(sn.names[0]));
-		text(dl, fSemi, 20.f * s, V(cm + 110.f * s, cy0 + 24.f * s), col(lighten(sn.cols[1], 0.35f), a), board::upper(sn.names[1]));
-		for (int k = 0; k < 6; k++) {
-			const float y = top + k * rowH;
-			float v[2];
-			std::string vt[2];
-			for (int t = 0; t < 2; t++) {
-				if (k < 5) v[t] = static_cast<float>(tot[t][k]), vt[t] = numText(tot[t][k]);
-				else {
-					const float q = tot[t][2] ? 100.f * tot[t][1] / tot[t][2] : 0.f;
-					v[t] = q, vt[t] = numText(static_cast<int>(std::lround(q))) + " %";
-				}
-			}
-			const float mx = std::max(1.f, std::max(v[0], v[1]));
-			textC(dl, fBody, 17.f * s, cm, y + 2.f * s, col(kDim, a), names[k]);
-			const float barY = y + 30.f * s;
-			for (int t = 0; t < 2; t++) {
-				const float len = half * v[t] / mx;
-				const bool lead = v[t] > v[1 - t];
-				if (t == 0) {
-					dl->AddRectFilled(V(cm - 14.f * s - half, barY), V(cm - 14.f * s, barY + 8.f * s), col(0xffffff, 0.06f * a), 4.f * s);
-					dl->AddRectFilledMultiColor(V(cm - 14.f * s - len, barY), V(cm - 14.f * s, barY + 8.f * s), col(sn.cols[0], 0.5f * a), col(lighten(sn.cols[0], 0.2f), a), col(lighten(sn.cols[0], 0.2f), a), col(sn.cols[0], 0.5f * a));
-					textR(dl, fSemi, 26.f * s, cm - 110.f * s, y - 4.f * s, col(lead ? kText : kDim, a), vt[0]);
-				} else {
-					dl->AddRectFilled(V(cm + 14.f * s, barY), V(cm + 14.f * s + half, barY + 8.f * s), col(0xffffff, 0.06f * a), 4.f * s);
-					dl->AddRectFilledMultiColor(V(cm + 14.f * s, barY), V(cm + 14.f * s + len, barY + 8.f * s), col(lighten(sn.cols[1], 0.2f), a), col(sn.cols[1], 0.5f * a), col(sn.cols[1], 0.5f * a), col(lighten(sn.cols[1], 0.2f), a));
-					text(dl, fSemi, 26.f * s, V(cm + 110.f * s, y - 4.f * s), col(lead ? kText : kDim, a), vt[1]);
+		{
+			card(dl, V(cx0, cy0), V(split - 10.f * s, cardsBottom), s, a, fSemi, Icon::Bars, de ? "Spielerwerte" : "Player stats");
+			textR(dl, fSemi, 18.f * s, split - 34.f * s, cy0 + 24.f * s, col(lighten(pc, 0.35f), a), P.name);
+			const int t = P.team == 1 ? 1 : 0;
+			const int quote = P.shots ? static_cast<int>(std::lround(100.f * P.goals / P.shots)) : 0;
+			struct Cell {
+				const char* name;
+				std::string v;
+				int of;  // the team's total (the share under it); -1: none
+				int mine;
+			} cells[6] = {{de ? "Punkte" : "Score", numText(P.score), tot[t][0], P.score},  {de ? "Tore" : "Goals", numText(P.goals), tot[t][1], P.goals},
+			              {de ? "Vorlagen" : "Assists", numText(P.assists), tot[t][4], P.assists}, {de ? "Paraden" : "Saves", numText(P.saves), tot[t][3], P.saves},
+			              {de ? "Sch\xC3\xBC" "sse" : "Shots", numText(P.shots), tot[t][2], P.shots}, {de ? "Schussquote" : "Shooting", numText(quote) + " %", -1, 0}};
+			const float gx0 = cx0 + 24.f * s, gx1 = split - 34.f * s, gy0 = cy0 + 70.f * s, gy1 = cardsBottom - 20.f * s;
+			const float cw = (gx1 - gx0 - 2 * 12.f * s) / 3.f, ch = (gy1 - gy0 - 12.f * s) / 2.f;
+			for (int i = 0; i < 6; i++) {
+				const float x = gx0 + (i % 3) * (cw + 12.f * s), y = gy0 + (i / 3) * (ch + 12.f * s);
+				dl->AddRectFilled(V(x, y), V(x + cw, y + ch), col(0xffffff, 0.035f * a), 10.f * s);
+				text(dl, fBody, 16.f * s, V(x + 16.f * s, y + 12.f * s), col(kDim, a), cells[i].name);
+				text(dl, fHero, 44.f * s, V(x + 14.f * s, y + 30.f * s), col(kText, a), cells[i].v);
+				if (cells[i].of >= 0) {
+					const float f = cells[i].of > 0 ? static_cast<float>(cells[i].mine) / cells[i].of : 0.f;
+					const std::string share = numText(static_cast<int>(std::lround(f * 100.f))) + (de ? " % vom Team" : " % of the team");
+					dl->AddRectFilled(V(x + 16.f * s, y + ch - 22.f * s), V(x + cw - 16.f * s, y + ch - 18.f * s), col(0xffffff, 0.08f * a), 2.f * s);
+					dl->AddRectFilled(V(x + 16.f * s, y + ch - 22.f * s), V(x + 16.f * s + (cw - 32.f * s) * f, y + ch - 18.f * s), col(lighten(pc, 0.2f), a), 2.f * s);
+					textR(dl, fBody, 14.f * s, x + cw - 16.f * s, y + 14.f * s, col(kFaint, a), share);
 				}
 			}
 		}
-		tiles(dl, in, cx0, tilesY, cx1, tilesH);
+		{
+			card(dl, V(split + 10.f * s, cy0), V(cx1, cardsBottom), s, a, fSemi, Icon::Trophy, de ? "Teamvergleich" : "Team comparison");
+			const char* names[6] = {de ? "Punkte" : "Score", de ? "Tore" : "Goals", de ? "Sch\xC3\xBC" "sse" : "Shots", de ? "Paraden" : "Saves", de ? "Vorlagen" : "Assists", de ? "Schussquote" : "Shooting"};
+			const float x0 = split + 34.f * s, x1 = cx1 - 24.f * s, cm = (x0 + x1) * 0.5f, half = (x1 - x0) * 0.5f - 18.f * s;
+			const float top = cy0 + 74.f * s, rowH = (cardsBottom - 20.f * s - top) / 6.f;
+			for (int k = 0; k < 6; k++) {
+				const float y = top + k * rowH;
+				float v[2];
+				std::string vt[2];
+				for (int t = 0; t < 2; t++) {
+					if (k < 5) v[t] = static_cast<float>(tot[t][k]), vt[t] = numText(tot[t][k]);
+					else {
+						const float q = tot[t][2] ? 100.f * tot[t][1] / tot[t][2] : 0.f;
+						v[t] = q, vt[t] = numText(static_cast<int>(std::lround(q))) + " %";
+					}
+				}
+				const float mx = std::max(1.f, std::max(v[0], v[1]));
+				text(dl, fSemi, 20.f * s, V(x0, y - 2.f * s), col(v[0] > v[1] ? kText : kDim, a), vt[0]);
+				textC(dl, fBody, 15.f * s, cm, y + 1.f * s, col(kDim, a), names[k]);
+				textR(dl, fSemi, 20.f * s, x1, y - 2.f * s, col(v[1] > v[0] ? kText : kDim, a), vt[1]);
+				const float barY = y + 28.f * s;
+				const float l0 = half * v[0] / mx, l1 = half * v[1] / mx;
+				dl->AddRectFilled(V(cm - 6.f * s - half, barY), V(cm + 6.f * s + half, barY + 6.f * s), col(0xffffff, 0.06f * a), 3.f * s);
+				dl->AddRectFilledMultiColor(V(cm - 6.f * s - l0, barY), V(cm - 6.f * s, barY + 6.f * s), col(sn.cols[0], 0.5f * a), col(lighten(sn.cols[0], 0.2f), a), col(lighten(sn.cols[0], 0.2f), a), col(sn.cols[0], 0.5f * a));
+				dl->AddRectFilledMultiColor(V(cm + 6.f * s, barY), V(cm + 6.f * s + l1, barY + 6.f * s), col(lighten(sn.cols[1], 0.2f), a), col(sn.cols[1], 0.5f * a), col(sn.cols[1], 0.5f * a), col(lighten(sn.cols[1], 0.2f), a));
+			}
+		}
+		tiles(dl, in, P, cx0, tilesY, cx1, tilesH);
 	} else if (st.page == Page::Highlights) {
 		// the goals: a timeline of the match, then each goal with the time, the scorer and the score after it
 		card(dl, V(cx0, cy0), V(cx1, fullBottom), s, a, fSemi, Icon::Trophy, de ? "Die Tore" : "The goals");
