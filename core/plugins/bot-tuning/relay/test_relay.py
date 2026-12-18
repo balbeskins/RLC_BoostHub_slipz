@@ -226,3 +226,21 @@ class Relay(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(flat is None, "needs the rlbot package (run with the hub's bundled Python)")
+class HumanShaping(unittest.TestCase):
+    def test_a_weak_bot_is_shaped_a_champion_is_not(self):
+        cars = [player(0, True, -3000.0, -3000.0, 0.0, 0.0), player(0, False, 0.0, -2000.0, 0.0, 0.0)]
+        for rank, changed in ((7, True), (17, False)):
+            brain = B.Brain({"rules": {}, "chat": {"amount": "off"}, "human": {"rank": rank}}, flat)
+            brain.server_message(flat.CorePacket(flat.ControllableTeamInfo(
+                team=0, controllables=[flat.ControllableInfo(index=1, identifier=7)])).pack())
+            # a high ball right in front of the bot, which wants to jump for it
+            brain.server_message(flat.CorePacket(packet(200, cars, ball=(0.0, -1800.0, 1400.0, 0.0, 0.0, 0.0))).pack())
+            wanted = flat.ControllerState(throttle=1.0, jump=True)
+            outs = [brain.controls(1, wanted) for _ in range(40)]
+            if changed:
+                self.assertTrue(all(o is not None and not o.jump for o in outs[-5:]), "no jump for a ball that high at Gold")
+            else:
+                self.assertTrue(all(o is None for o in outs), "Champion and up: the bot's own controls")

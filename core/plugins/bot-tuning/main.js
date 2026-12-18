@@ -572,7 +572,7 @@ module.exports = function activate(ctx) {
     const chat = cfg.chatAmount !== "off";
     // the spec is per toml, and Nexto's toml is shared by every car at the same strength (either team): whatever one
     // of them needs, the relay works out at run time which car is whose
-    return teamRules || r.teamwork || chat || p.s > 0 || !!p.manual || cfg.light !== "off" || !!readyBox(cfg);
+    return teamRules || r.teamwork || chat || p.s > 0 || !!p.manual || cfg.light !== "off" || !!readyBox(cfg) || ctx.settings.get("humanBots") !== false;
   }
 
   /** our BakkesMod plugin's link folder, for the bot's "started" / "loaded" lines (the first kickoff waits for them); null: off or no plugin */
@@ -607,7 +607,9 @@ module.exports = function activate(ctx) {
       v: 1,
       cmd: out.cmd,
       cwd: out.cwd,
-      hold: p.hold > 0 ? p.hold : 0,
+      // people at that rank do not freeze: with the shaping on, no pauses of our own
+      hold: p.hold > 0 && p.humanRank == null ? p.hold : 0,
+      human: p.humanRank != null ? { rank: p.humanRank } : null,
       rules: cfg.rules,
       chat: { amount: cfg.chatAmount, lang, opponents: cfg.chatOpponents, where: cfg.chatWhere, box: chatBox(cfg) },
       ready: { box: readyBox(cfg) },
@@ -697,11 +699,32 @@ module.exports = function activate(ctx) {
       return null;
     }
   }
+  /**
+   * Weaker bots that play like weaker people (relay/human.py): below Champion the bot's controls are shaped like a
+   * player of its rank (later reactions, no high aerials, less clean touches, boost let go, slow recoveries) instead
+   * of being held back by pauses and freezes. The rank is the one the bot's strength stands for; the shaping makes
+   * a bot weaker by itself, so its strength is lifted a little (HUMAN_LIFT steps at Bronze, less higher up) and the
+   * pauses of the ladder's lowest rungs stay off. Setting "humanBots" (on).
+   */
+  const HUMAN_CHAMPION = 15;
+  function humanLift(r) {
+    if (!current || !Number.isFinite(r) || ctx.settings.get("humanBots") === false || !current.relay) return r;
+    const scale = scaleNow();
+    const est = P.rankOf({ rating: r }, scale);
+    if (!est || !est.rank || est.rank.i >= HUMAN_CHAMPION) return r;
+    current.humanRank = est.rank.i;
+    const weak = (HUMAN_CHAMPION - est.rank.i) / HUMAN_CHAMPION;
+    const lift = Math.max(0, Math.min(10, Number(ctx.settings.get("humanLift")) || 5)) * weak;
+    return Math.round(T.withSteps(r, lift, scale) * 1000) / 1000;
+  }
   if (onBotScale) {
     ctx.hooks.around("engine:botRating", (next, ...args) => {
       const r = next(...args);
       if (!current || current.rated || !Number.isFinite(r)) return r;
-      if (!current.rating && !current.steps && !current.form && current.fixed == null && current.cap == null) return r;
+      if (!current.rating && !current.steps && !current.form && current.fixed == null && current.cap == null) {
+        current.rated = true;
+        return humanLift(r);
+      }
       current.rated = true; // once per bot
       // a preset that ignores the player's strength: its rank's rating, whatever the player, his form and the
       // difficulty make (and no form on top: the bot plays only by the preset)
@@ -713,7 +736,7 @@ module.exports = function activate(ctx) {
         if (current.form) out = T.withForm(out, current.form, scale);
       }
       if (current.cap != null) out = Math.min(out, current.cap);
-      return Math.round(out * 1000) / 1000;
+      return humanLift(Math.round(out * 1000) / 1000);
     });
   }
 
@@ -905,6 +928,8 @@ module.exports = function activate(ctx) {
       test: testRun ? { label: testRun.label } : null,
       inCareer: !!(s && !s.kickoff),
       kickoff: kickoff !== false,
+      difficulty: difficultyRanks(s),
+      difficultyNow: s && s.difficulty ? String(s.difficulty) : null,
     };
   });
 
@@ -991,6 +1016,41 @@ module.exports = function activate(ctx) {
 
   // for debugging: what the last match's bots were changed to
   ctx.actions.register("last", () => last.slice(), { duringMatch: true });
+
+  /**
+   * Which rank the bots play like at each difficulty (an estimate, presets.js ranks): the league's players (the
+   * career open now, else a typical spread of 60 to 92) put through the game's own bot strength for that
+   * difficulty. For each: the weaker players (10 %), the middle and the best (90 %). The career setup and the bots
+   * page show it, so a player knows what "Professional" means for him.
+   */
+  function difficultyRanks(state) {
+    const botRating = ctx.game.get("league", "botRating");
+    const list = ctx.game.get("league", "DIFFICULTIES");
+    if (typeof botRating !== "function" || !Array.isArray(list)) return [];
+    let ratings = state && Array.isArray(state.players) ? state.players.filter((p) => p && !p.retired && Number.isFinite(p.rating) && p.teamId != null).map((p) => p.rating) : [];
+    if (ratings.length < 20) ratings = Array.from({ length: 33 }, (_, i) => 60 + i);
+    ratings.sort((a, b) => a - b);
+    const at = (q) => ratings[Math.min(ratings.length - 1, Math.max(0, Math.round(q * (ratings.length - 1))))];
+    const scale = scaleNow();
+    const outer = current;
+    current = null; // the plain strength, without a bot of a match in the way
+    try {
+      return list.map((d) => {
+        const rank = (r) => {
+          const est = P.rankOf({ rating: botRating(r, d) }, scale);
+          return est && est.rank ? { id: est.rank.id, i: est.rank.i, name: est.rank.name, icon: est.rank.icon } : null;
+        };
+        return { id: d.id, name: d.name, low: rank(at(0.1)), mid: rank(at(0.5)), high: rank(at(0.9)) };
+      });
+    } catch (e) {
+      warnOnce("difficulty ranks", e);
+      return [];
+    } finally {
+      current = outer;
+    }
+  }
+  ctx.actions.register("difficultyRanks", () => ({ ok: true, list: difficultyRanks(ctx.game.state()) }));
+  ctx.services.provide("bot-ranks", { difficultyRanks: (state) => difficultyRanks(state || ctx.game.state()) });
 
   log.info("ready");
 

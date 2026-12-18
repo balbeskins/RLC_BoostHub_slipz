@@ -46,6 +46,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import chat as C  # noqa: E402
+import human as H  # noqa: E402
 import ingame as G  # noqa: E402
 import light as L  # noqa: E402
 import rules as R  # noqa: E402
@@ -111,6 +112,10 @@ class Brain:
         load = spec.get("ready") or {}
         self.load = G.BotLoad(load.get("box"), (spec.get("perf") or {}).get("label") or "bot")
         self.hold = max(0.0, min(0.98, float(spec.get("hold") or 0.0)))
+        # weaker bots like weaker people (human.py): one shaper per car, fed with the newest world
+        self.human = H.profile_of(spec)
+        self.shapers = {}
+        self.seen = {}             # index -> (me, ball, time, kickoff) of the newest game state read
         self.own = set()
         self.team = None
         self.pads = []             # (pad index, x, y) of the big pads
@@ -211,6 +216,14 @@ class Brain:
         self.last_decided = frame
         world = self.world_of(packet)
         self.live = world.live
+        if self.human.on:
+            b = world.ball
+            for index in self.own:
+                me = world.car(index)
+                if me is not None:
+                    with self.lock:
+                        self.seen[index] = ((me.x, me.y, me.z, me.vx, me.vy, me.vz, me.grounded), (b[0], b[1], b[2]),
+                                            world.time, world.phase in ("countdown", "kickoff") or self.kickoff)
         path = R.ball_path(world.ball)
         overrides = {}
         if world.live:
@@ -284,9 +297,20 @@ class Brain:
                     out = self.held[index]
                 else:
                     self.held[index] = wanted
-            if ov is not None:
+            seen = None
+            if self.human.on:
+                with self.lock:
+                    seen = self.seen.get(index)
+            if ov is not None or seen is not None:
                 values = {k: getattr(out, k) for k in CONTROL_FIELDS}
-                values = R.apply(values, ov)
+                if ov is not None:
+                    values = R.apply(values, ov)
+                if seen is not None:
+                    shaper = self.shapers.get(index)
+                    if shaper is None:
+                        shaper = self.shapers[index] = H.Shaper(self.human, seed=os.getpid() * 31 + index)
+                    me, ball, now, kickoff = seen
+                    values = shaper.controls(values, me, ball, now, kickoff)
                 values["jump"], values["boost"] = bool(values["jump"]), bool(values["boost"])
                 values["handbrake"], values["use_item"] = bool(values["handbrake"]), bool(values["use_item"])
                 out = self.flat.ControllerState(**values)

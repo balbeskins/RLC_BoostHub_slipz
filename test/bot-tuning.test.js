@@ -652,7 +652,7 @@ test("bot-tuning: light bots: our relay in front of every bot, the level in its 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-light-"));
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   // everything the relay does otherwise is off: only light bots puts it there
-  const nothing = { consistent: false, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false, chatAmount: "off", oneBot: false, chemistry: false, rival: false, dayForm: "off" };
+  const nothing = { consistent: false, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false, chatAmount: "off", oneBot: false, chemistry: false, rival: false, dayForm: "off", humanBots: false };
   const kernel = start(game, { ...nothing, lightBots: "off" });
   const build = () => {
     const file = game.main.run(`botTomlFor(state.players[4], 0, { botSystem: "switching" }, "t1s1")`);
@@ -816,5 +816,31 @@ test("bot-tuning: the strength settings move a bot the same at every level; oppo
   run(`delete state.fixtures[0].spectating`);
   kernel.settings.set("bot-tuning", "strengthOpponents", 0);
   assert.equal(opp(), 0, "0: exactly the game's strength");
+  kernel.stop();
+});
+
+test("bot-tuning: weaker bots like weaker people: below Champion the relay shapes them, no pauses, the strength lifted", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-human-"));
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  const nothing = { consistent: false, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false, chatAmount: "off", oneBot: false, chemistry: false, rival: false, dayForm: "off", lightBots: "off" };
+  const kernel = start(game, { ...nothing, humanBots: true });
+  const build = () => {
+    const file = game.main.run(`botTomlFor(state.players[4], 0, { botSystem: "players" }, "t1s1")`);
+    const specFile = file.replace(/\.bot\.toml$/, ".bots.json");
+    const chained = T.tomlString(fs.readFileSync(file, "utf8"), "run_command").includes(T.RELAY_MARK);
+    return chained ? JSON.parse(fs.readFileSync(specFile, "utf8")) : null;
+  };
+  const spec = build();
+  assert.ok(spec, "the relay is in front");
+  const rank = spec.human ? spec.human.rank : null;
+  assert.ok(rank != null, "a weak bot is shaped (the fake career is far below Champion)");
+  // the fake career's players are weak on the game's scale: their bots get a rank below Champion, shaped like people
+  if (rank != null) {
+    assert.ok(rank >= 0 && rank < 15, `a rank below Champion: ${rank}`);
+    assert.equal(spec.hold, 0, "no pauses of our own while shaped");
+  }
+  kernel.settings.set("bot-tuning", "humanBots", false);
+  const off = build();
+  assert.ok(!off || !off.human, "off: no shaping");
   kernel.stop();
 });

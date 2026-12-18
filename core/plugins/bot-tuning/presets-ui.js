@@ -373,6 +373,37 @@ module.exports = function activate(ctx) {
         ],
       })
     );
+    // what each difficulty means: the rank the bots of your league play like there (weaker, middle, best)
+    if (Array.isArray(st.difficulty) && st.difficulty.length) {
+      const rankName = (r) => (r ? t(r.name) : "?");
+      right.append(
+        kit.card({
+          title: L("Was die Schwierigkeit heisst", "What the difficulty means"),
+          className: "rlc-list",
+          body: [
+            ...st.difficulty.map((d) =>
+              kit.row({
+                title: typeof d.name === "string" ? d.name : d.id,
+                text: d.low && d.high ? t(L("Gegner spielen etwa wie {a} bis {b}", "Opponents play about like {a} to {b}"), { a: rankName(d.low), b: rankName(d.high) }) : "",
+                key: `bp/diff/${d.id}`,
+                className: d.id === st.difficultyNow ? "bp-now" : "",
+                right: h("span", { class: "bp-rank bp-row-rank" }, d.mid ? rankPic(rankById(d.mid.id)) : null, d.id === st.difficultyNow ? kit.chip(t(L("Jetzt", "Now")), "gold") : null),
+              })
+            ),
+            h(
+              "p",
+              { class: "bp-note" },
+              t(
+                L(
+                  "Der Rang ist eine Schätzung für die Spieler deiner Liga: von den schwächeren (links) bis zu den besten (rechts), in der Mitte der typische Gegner. Die Bot-Presets können jeden Rang auch fest einstellen.",
+                  "The rank is an estimate for the players of your league: from the weaker ones (left) to the best (right), the typical opponent in the middle. Bot presets can also fix any rank."
+                )
+              )
+            ),
+          ],
+        })
+      );
+    }
     right.append(
       kit.card({
         title: L("Ränge auf der Bot-Skala (Schätzung)", "Ranks on the bot scale (estimate)"),

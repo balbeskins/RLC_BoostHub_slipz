@@ -1,7 +1,7 @@
 {
   "id": "bot-tuning",
   "name": "Bots",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": {
     "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel, leichte Bots für schwache PCs und Bot-Presets für alle Bots, dein Team oder die Gegner, mit Schnelltest. Alles einzeln abschaltbar.",
     "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, light bots for slow PCs, and bot presets for every bot, your team or the opponents, with a quick test. Each part can be switched off."
@@ -61,7 +61,8 @@
     "preview.css"
   ],
   "provides": [
-    "bot-strength"
+    "bot-strength",
+    "bot-ranks"
   ],
   "careers": [
     "player",
@@ -74,31 +75,55 @@
       "type": "text",
       "default": "",
       "hidden": true,
-      "section": { "de": "Bot-Presets", "en": "Bot presets" },
-      "label": { "de": "Bot-Preset für alle Bots", "en": "Bot preset for every bot" }
+      "section": {
+        "de": "Bot-Presets",
+        "en": "Bot presets"
+      },
+      "label": {
+        "de": "Bot-Preset für alle Bots",
+        "en": "Bot preset for every bot"
+      }
     },
     {
       "key": "presetMates",
       "type": "text",
       "default": "",
       "hidden": true,
-      "section": { "de": "Bot-Presets", "en": "Bot presets" },
-      "label": { "de": "Bot-Preset für dein Team", "en": "Bot preset for your team" }
+      "section": {
+        "de": "Bot-Presets",
+        "en": "Bot presets"
+      },
+      "label": {
+        "de": "Bot-Preset für dein Team",
+        "en": "Bot preset for your team"
+      }
     },
     {
       "key": "presetOpponents",
       "type": "text",
       "default": "",
       "hidden": true,
-      "section": { "de": "Bot-Presets", "en": "Bot presets" },
-      "label": { "de": "Bot-Preset für die Gegner", "en": "Bot preset for the opponents" }
+      "section": {
+        "de": "Bot-Presets",
+        "en": "Bot presets"
+      },
+      "label": {
+        "de": "Bot-Preset für die Gegner",
+        "en": "Bot preset for the opponents"
+      }
     },
     {
       "key": "waitBots",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Leistung", "en": "Performance" },
-      "label": { "de": "Am ersten Anstoss auf die Bots warten", "en": "Wait for the bots at the first kickoff" },
+      "section": {
+        "de": "Leistung",
+        "en": "Performance"
+      },
+      "label": {
+        "de": "Am ersten Anstoss auf die Bots warten",
+        "en": "Wait for the bots at the first kickoff"
+      },
       "description": {
         "de": "Die Bots starten erst, wenn Rocket League das Match geladen hat, und brauchen ein paar Sekunden, bis sie fahren. Wenn der erste Anstoss angehalten ist (Ranked), geht es nach deinem Tastendruck erst weiter, wenn alle Bots geladen sind, höchstens 20 Sekunden. Braucht das BakkesMod-Plugin.",
         "en": "The bots only start once Rocket League has loaded the match and need a few seconds before they drive. When the first kickoff is held (ranked), it goes on after your key press only once every bot has loaded, at most 20 seconds. Needs the BakkesMod plugin."
@@ -108,25 +133,99 @@
       "key": "lightBots",
       "type": "select",
       "default": "auto",
-      "section": { "de": "Leistung", "en": "Performance" },
-      "label": { "de": "Leichte Bots", "en": "Light bots" },
+      "section": {
+        "de": "Leistung",
+        "en": "Performance"
+      },
+      "label": {
+        "de": "Leichte Bots",
+        "en": "Light bots"
+      },
       "description": {
         "de": "Für schwache PCs, auf denen die Bots stehen bleiben, im Kreis fahren oder nicht zum Ball gehen. Leicht: jeder Bot rechnet mit einem Thread statt mit allen Kernen, Windows bremst die Bots nicht als Hintergrundprogramme, ein Bot, der noch rechnet, bekommt den neusten Spielstand statt einer Warteschlange alter, Ballvorhersagen 60 statt 120 Mal pro Sekunde. Die Stärke bleibt gleich. Am leichtesten: dazu sehen die Bots das Spiel 60 statt 120 Mal pro Sekunde und Ballvorhersagen 30 Mal; braucht etwa halb so viel, spielt minimal gröber. In beiden Stufen spielt jeder Bot das ganze Match (ein Bot pro Spieler). Automatisch: nach Prozessoren und Arbeitsspeicher deines PCs, mit dem Leistungsmodus des Menüs mindestens Leicht. Gilt ab dem nächsten Match.",
         "en": "For slow PCs where the bots stand still, drive in circles or don't go for the ball. Light: every bot does its maths on one thread instead of all cores, Windows doesn't slow the bots down as background programs, a bot still thinking gets the newest game state instead of a queue of old ones, ball predictions 60 instead of 120 times a second. Same strength. Lightest: on top, the bots see the game 60 instead of 120 times a second and ball predictions 30 times; needs about half as much, plays a touch coarser. At both levels every bot plays the whole match (one bot per player). Automatic: by your PC's processors and memory, at least Light with the menu's performance mode. From the next match."
       },
       "options": [
-        { "value": "auto", "label": { "de": "Automatisch", "en": "Automatic" } },
-        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
-        { "value": "light", "label": { "de": "Leicht", "en": "Light" } },
-        { "value": "lightest", "label": { "de": "Am leichtesten", "en": "Lightest" } }
+        {
+          "value": "auto",
+          "label": {
+            "de": "Automatisch",
+            "en": "Automatic"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "light",
+          "label": {
+            "de": "Leicht",
+            "en": "Light"
+          }
+        },
+        {
+          "value": "lightest",
+          "label": {
+            "de": "Am leichtesten",
+            "en": "Lightest"
+          }
+        }
       ]
+    },
+    {
+      "key": "humanBots",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Schwächere Bots spielen wie Menschen",
+        "en": "Weaker bots play like people"
+      },
+      "description": {
+        "de": "Unter Champion spielen die Bots wie Spieler ihres Rangs: sie reagieren etwas später, gehen selten auf hohe Bälle, treffen den Ball weniger sauber, lassen den Boost auch mal los und erholen sich langsamer nach der Landung. Statt Pausen und Aussetzern, die sie dumm wirken lassen. Ihre Stärke wird dafür etwas angehoben, damit der Rang passt.",
+        "en": "Below Champion the bots play like players of their rank: they react a little later, rarely go up for high balls, hit the ball less cleanly, let go of the boost now and then and recover more slowly after landing. Instead of pauses and freezes that make them look dumb. Their strength is lifted a little for it, so the rank still fits."
+      }
+    },
+    {
+      "key": "humanLift",
+      "type": "number",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "hidden": true,
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Anhebung für menschliches Spiel",
+        "en": "Lift for human-like play"
+      },
+      "description": {
+        "de": "Stärkestufen, um die ein Bronze-Bot angehoben wird (höhere Ränge weniger).",
+        "en": "Strength steps a Bronze bot is lifted by (higher ranks less)."
+      }
     },
     {
       "key": "consistent",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielgefühl", "en": "How they play" },
-      "label": { "de": "Gleichmässig", "en": "Steady" },
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Gleichmässig",
+        "en": "Steady"
+      },
       "description": {
         "de": "Bots spielen ohne Zufall: kein zufälliges Zögern und kein Würfeln der nächsten Aktion. Schwächere Bots sehen das Spiel dafür etwas später, wie ein Mensch mit langsamerer Reaktion. Etwa gleich stark, aber berechenbar.",
         "en": "Bots play without chance: no random hesitating and no rolling the dice for the next action. Weaker bots see the play a little later instead, like a player with slower reactions. About as strong, but predictable."
@@ -139,8 +238,14 @@
       "max": 100,
       "step": 10,
       "default": 100,
-      "section": { "de": "Spielgefühl", "en": "How they play" },
-      "label": { "de": "Wie gleichmässig (%)", "en": "How steady (%)" },
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Wie gleichmässig (%)",
+        "en": "How steady (%)"
+      },
       "description": {
         "de": "Wie viel vom Zufall getauscht wird. 0 = wie im Spiel, 100 = gar kein Zufall.",
         "en": "How much of the chance is traded. 0 = as the game has it, 100 = no chance at all."
@@ -150,8 +255,14 @@
       "key": "nativeFirst",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielgefühl", "en": "How they play" },
-      "label": { "de": "Passende Stufe zuerst", "en": "Matching level first" },
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Passende Stufe zuerst",
+        "en": "Matching level first"
+      },
       "description": {
         "de": "Nimmt von den installierten Bots den, der von sich aus knapp über der gewünschten Stärke liegt, und bremst ihn nur ein wenig. Statt eines Top-Bots, der stark gebremst werden muss.",
         "en": "Of the installed bots, takes the one that is by itself just above the wanted strength and holds it back only a little, instead of a top bot that has to be held back a lot."
@@ -161,8 +272,14 @@
       "key": "oneBot",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielgefühl", "en": "How they play" },
-      "label": { "de": "Ein Bot pro Spieler", "en": "One bot per player" },
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Ein Bot pro Spieler",
+        "en": "One bot per player"
+      },
       "description": {
         "de": "Jeder Spieler wird das ganze Match vom selben Bot gespielt, statt bei jedem Anstoss zufällig von einem anderen seiner Spielweise.",
         "en": "Each player is played by the same bot all match, instead of a random one of his playstyle at every kickoff."
@@ -175,8 +292,14 @@
       "max": 10,
       "step": 1,
       "default": 0,
-      "section": { "de": "Spielgefühl", "en": "How they play" },
-      "label": { "de": "Stärke Mitspieler", "en": "Team-mates' strength" },
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Stärke Mitspieler",
+        "en": "Team-mates' strength"
+      },
       "description": {
         "de": "Stufen nach oben oder unten, auf jeder Stärke gleich spürbar. Etwa 3 Stufen sind eine Rang-Division. Nicht in Ranked (dort zählt das MMR).",
         "en": "Steps up or down, the same at every strength. About 3 steps are one rank division. Not in ranked (the MMR decides there)."
@@ -189,8 +312,14 @@
       "max": 10,
       "step": 1,
       "default": 3,
-      "section": { "de": "Spielgefühl", "en": "How they play" },
-      "label": { "de": "Stärke Gegner", "en": "Opponents' strength" },
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Stärke Gegner",
+        "en": "Opponents' strength"
+      },
       "description": {
         "de": "Stufen nach oben oder unten, auf jeder Stärke gleich spürbar. Etwa 3 Stufen sind eine Rang-Division. Standard +3: Bots lassen sich von Menschen leichter ausspielen als von anderen Bots, an denen ihre Stärke gemessen wurde. 0 = genau die Stärke des Spiels. Nicht in Ranked (dort zählt das MMR).",
         "en": "Steps up or down, the same at every strength. About 3 steps are one rank division. Default +3: people outplay bots more easily than the other bots their strength was measured against. 0 = exactly the game's strength. Not in ranked (the MMR decides there)."
@@ -200,25 +329,61 @@
       "key": "dayForm",
       "type": "select",
       "default": "normal",
-      "section": { "de": "Spielgefühl", "en": "How they play" },
-      "label": { "de": "Tagesform", "en": "Form of the day" },
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Tagesform",
+        "en": "Form of the day"
+      },
       "description": {
         "de": "Jeder Bot hat pro Match eine Tagesform: meist etwas besser oder schlechter, manchmal ein schlechter Tag, manchmal spielt einer wie entfesselt. Kopf und Müdigkeit zählen mit. Sie gilt das ganze Match gleich, als gleichmässige Stärke, nie als Aussetzer mitten im Spiel.",
         "en": "Every bot has a form for each match: mostly a little better or worse, now and then a bad day, now and then one plays out of his skin. Mind and fatigue count. It stays the same all match, as a steady strength, never as freezes mid-game."
       },
       "options": [
-        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
-        { "value": "light", "label": { "de": "Leicht", "en": "Light" } },
-        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
-        { "value": "strong", "label": { "de": "Stark", "en": "Strong" } }
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "light",
+          "label": {
+            "de": "Leicht",
+            "en": "Light"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "strong",
+          "label": {
+            "de": "Stark",
+            "en": "Strong"
+          }
+        }
       ]
     },
     {
       "key": "teamBots",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Teamspiel", "en": "Team play" },
-      "label": { "de": "Teamspieler als Mitspieler", "en": "Team players as team-mates" },
+      "section": {
+        "de": "Teamspiel",
+        "en": "Team play"
+      },
+      "label": {
+        "de": "Teamspieler als Mitspieler",
+        "en": "Team players as team-mates"
+      },
       "description": {
         "de": "Deine Mitspieler werden nur von Bots gespielt, die Teamspiel gelernt haben (Ripple, Nexto, Seer), wenn möglich mit derselben Spielweise.",
         "en": "Your team-mates are played only by bots that learned team play (Ripple, Nexto, Seer), with the same playstyle where possible."
@@ -228,8 +393,14 @@
       "key": "noBump",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Teamspiel", "en": "Team play" },
-      "label": { "de": "Kein Rempeln", "en": "No bumping" },
+      "section": {
+        "de": "Teamspiel",
+        "en": "Team play"
+      },
+      "label": {
+        "de": "Kein Rempeln",
+        "en": "No bumping"
+      },
       "description": {
         "de": "Mitspieler weichen dir aus, statt in dich hineinzufahren.",
         "en": "Team-mates steer around you instead of driving into you."
@@ -239,8 +410,14 @@
       "key": "yieldBall",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Teamspiel", "en": "Team play" },
-      "label": { "de": "Ball lassen", "en": "Leave you the ball" },
+      "section": {
+        "de": "Teamspiel",
+        "en": "Team play"
+      },
+      "label": {
+        "de": "Ball lassen",
+        "en": "Leave you the ball"
+      },
       "description": {
         "de": "Bist du klar zuerst am Ball, lässt dein Mitspieler ihn dir und rotiert nach hinten. Ist er klar zuerst dran, geht er und sagt es.",
         "en": "When you are clearly first to the ball, your team-mate leaves it to you and rotates back. When he is clearly first, he goes and says so."
@@ -250,24 +427,54 @@
       "key": "yieldWhen",
       "type": "select",
       "default": "normal",
-      "section": { "de": "Teamspiel", "en": "Team play" },
-      "label": { "de": "Ball lassen ab", "en": "Leave the ball from" },
+      "section": {
+        "de": "Teamspiel",
+        "en": "Team play"
+      },
+      "label": {
+        "de": "Ball lassen ab",
+        "en": "Leave the ball from"
+      },
       "description": {
         "de": "Wie klar du vorne sein musst, damit er dir den Ball lässt.",
         "en": "How clearly ahead you must be for him to leave you the ball."
       },
       "options": [
-        { "value": "early", "label": { "de": "Früh (knapp vorne)", "en": "Early (just ahead)" } },
-        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
-        { "value": "late", "label": { "de": "Spät (klar vorne)", "en": "Late (well ahead)" } }
+        {
+          "value": "early",
+          "label": {
+            "de": "Früh (knapp vorne)",
+            "en": "Early (just ahead)"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "late",
+          "label": {
+            "de": "Spät (klar vorne)",
+            "en": "Late (well ahead)"
+          }
+        }
       ]
     },
     {
       "key": "boostDiscipline",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Teamspiel", "en": "Team play" },
-      "label": { "de": "Boost-Disziplin", "en": "Boost discipline" },
+      "section": {
+        "de": "Teamspiel",
+        "en": "Team play"
+      },
+      "label": {
+        "de": "Boost-Disziplin",
+        "en": "Boost discipline"
+      },
       "description": {
         "de": "Mit genug Boost fährt dein Mitspieler nicht über das grosse Pad, das du gerade brauchst.",
         "en": "With enough boost your team-mate leaves the big pad you need."
@@ -277,8 +484,14 @@
       "key": "passHelp",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Teamspiel", "en": "Team play" },
-      "label": { "de": "Flanken", "en": "Centring" },
+      "section": {
+        "de": "Teamspiel",
+        "en": "Team play"
+      },
+      "label": {
+        "de": "Flanken",
+        "en": "Centring"
+      },
       "description": {
         "de": "Stehst du vorne frei, legt dein Mitspieler den Ball von der Seite eher in die Mitte als aufs Tor.",
         "en": "When you are open up front, your team-mate puts the ball from the wing to the middle rather than at the goal."
@@ -288,8 +501,14 @@
       "key": "teamwork",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Teamspiel", "en": "Team play" },
-      "label": { "de": "Bots unter sich", "en": "Bots among themselves" },
+      "section": {
+        "de": "Teamspiel",
+        "en": "Team play"
+      },
+      "label": {
+        "de": "Bots unter sich",
+        "en": "Bots among themselves"
+      },
       "description": {
         "de": "Zwei Bots im selben Team gehen nicht beide auf den Ball: der spätere bleibt hinten. Für beide Teams.",
         "en": "Two bots in the same team don't both go for the ball: the later one stays back. For both teams."
@@ -299,52 +518,130 @@
       "key": "chatAmount",
       "type": "select",
       "default": "normal",
-      "section": { "de": "Quick-Chat", "en": "Quick chat" },
-      "label": { "de": "Quick-Chat", "en": "Quick chat" },
+      "section": {
+        "de": "Quick-Chat",
+        "en": "Quick chat"
+      },
+      "label": {
+        "de": "Quick-Chat",
+        "en": "Quick chat"
+      },
       "description": {
         "de": "Wie oft die Bots etwas sagen, nur in wichtigen Momenten.",
         "en": "How often the bots say something, only at moments that matter."
       },
       "options": [
-        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
-        { "value": "few", "label": { "de": "Wenig", "en": "A little" } },
-        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
-        { "value": "many", "label": { "de": "Viel", "en": "A lot" } }
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "few",
+          "label": {
+            "de": "Wenig",
+            "en": "A little"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "many",
+          "label": {
+            "de": "Viel",
+            "en": "A lot"
+          }
+        }
       ]
     },
     {
       "key": "chatLanguage",
       "type": "select",
       "default": "game",
-      "section": { "de": "Quick-Chat", "en": "Quick chat" },
-      "label": { "de": "Sprache", "en": "Language" },
+      "section": {
+        "de": "Quick-Chat",
+        "en": "Quick chat"
+      },
+      "label": {
+        "de": "Sprache",
+        "en": "Language"
+      },
       "options": [
-        { "value": "game", "label": { "de": "Wie das Spiel", "en": "As the game" } },
-        { "value": "de", "label": { "de": "Deutsch", "en": "German" } },
-        { "value": "en", "label": { "de": "Englisch", "en": "English" } }
+        {
+          "value": "game",
+          "label": {
+            "de": "Wie das Spiel",
+            "en": "As the game"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "de": "Deutsch",
+            "en": "German"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "de": "Englisch",
+            "en": "English"
+          }
+        }
       ]
     },
     {
       "key": "chatWhere",
       "type": "select",
       "default": "game",
-      "section": { "de": "Quick-Chat", "en": "Quick chat" },
-      "label": { "de": "Wo der Chat erscheint", "en": "Where the chat shows" },
+      "section": {
+        "de": "Quick-Chat",
+        "en": "Quick chat"
+      },
+      "label": {
+        "de": "Wo der Chat erscheint",
+        "en": "Where the chat shows"
+      },
       "description": {
         "de": "Im Chat von Rocket League: die Bots schreiben wie echte Spieler in den Chat des Spiels, unter ihrem Namen, Mitspieler mit [TEAM]. Braucht unser BakkesMod-Plugin (Auto-Presets: Editor in Rocket League). Fehlt es, kommt der Text von RLBot oben links. Als Text von RLBot: immer RLBots eigene Einblendung oben links.",
         "en": "In Rocket League's chat: the bots write into the game's own chat like real players, under their names, team-mates with [TEAM]. Needs our BakkesMod plugin (Auto-Presets: editor in Rocket League). Without it, RLBot's text at the top left shows instead. As RLBot's text: always RLBot's own overlay at the top left."
       },
       "options": [
-        { "value": "game", "label": { "de": "Im Chat von Rocket League", "en": "In Rocket League's chat" } },
-        { "value": "rlbot", "label": { "de": "Als Text von RLBot (oben links)", "en": "As RLBot's text (top left)" } }
+        {
+          "value": "game",
+          "label": {
+            "de": "Im Chat von Rocket League",
+            "en": "In Rocket League's chat"
+          }
+        },
+        {
+          "value": "rlbot",
+          "label": {
+            "de": "Als Text von RLBot (oben links)",
+            "en": "As RLBot's text (top left)"
+          }
+        }
       ]
     },
     {
       "key": "chatOpponents",
       "type": "boolean",
       "default": false,
-      "section": { "de": "Quick-Chat", "en": "Quick chat" },
-      "label": { "de": "Gegner auch", "en": "Opponents too" },
+      "section": {
+        "de": "Quick-Chat",
+        "en": "Quick chat"
+      },
+      "label": {
+        "de": "Gegner auch",
+        "en": "Opponents too"
+      },
       "description": {
         "de": "Auch Gegner sagen mal «Schöner Schuss!» oder «Was für eine Parade!».",
         "en": "Opponents also say \"Nice shot!\" or \"What a save!\" now and then."
@@ -354,8 +651,14 @@
       "key": "chemistry",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Teamchemie", "en": "Team chemistry" },
-      "label": { "de": "Mitspieler nach Teamchemie", "en": "Team-mates by team chemistry" },
+      "section": {
+        "de": "Teamchemie",
+        "en": "Team chemistry"
+      },
+      "label": {
+        "de": "Mitspieler nach Teamchemie",
+        "en": "Team-mates by team chemistry"
+      },
       "description": {
         "de": "Gute Chemie und Form: deine Mitspieler spielen ruhiger und etwas schärfer. Schlechte: etwas später und fahriger.",
         "en": "Good chemistry and condition: your team-mates play calmer and a little sharper. Poor: a little later and more erratic."
@@ -368,8 +671,14 @@
       "max": 100,
       "step": 10,
       "default": 100,
-      "section": { "de": "Teamchemie", "en": "Team chemistry" },
-      "label": { "de": "Stärke der Teamchemie (%)", "en": "Strength of team chemistry (%)" },
+      "section": {
+        "de": "Teamchemie",
+        "en": "Team chemistry"
+      },
+      "label": {
+        "de": "Stärke der Teamchemie (%)",
+        "en": "Strength of team chemistry (%)"
+      },
       "description": {
         "de": "Bei 100 % höchstens rund 4 Bewertungspunkte nach oben oder unten.",
         "en": "At 100 % about 4 rating points up or down at most."
@@ -379,8 +688,14 @@
       "key": "rival",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Teamchemie", "en": "Team chemistry" },
-      "label": { "de": "Rivalen geben alles", "en": "Rivals go all out" },
+      "section": {
+        "de": "Teamchemie",
+        "en": "Team chemistry"
+      },
+      "label": {
+        "de": "Rivalen geben alles",
+        "en": "Rivals go all out"
+      },
       "description": {
         "de": "Steht dein Rivale im Gegnerteam, spielt das Team ohne Zufall und er selbst etwas stärker.",
         "en": "When your rival is in the other team, that team plays without the randomness and he himself a little stronger."
