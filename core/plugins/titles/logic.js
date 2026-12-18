@@ -207,25 +207,30 @@ function cleanCustomText(text) {
 /** one of your own titles as the window sees it ({ n, text, color }: the colour is an index into the catalog) */
 function myEntry(cat, c) {
   const col = cat.colors[c.color] || cat.colors[0] || {};
-  return { key: MY_PREFIX + c.n, n: c.n, id: col.sample || "", text: c.text, display: c.text, kind: "custom", color: col.c || "", glow: col.g || "", colorIndex: c.color };
+  return { key: MY_PREFIX + c.n, n: c.n, id: col.sample || "", text: c.text, display: c.text, kind: "custom", color: col.c || "", glow: col.g || "", colorIndex: c.color, fx: FX.includes(c.fx) ? c.fx : "none" };
 }
 
 /**
  * Add or change one of your own titles. list: the stored list; q: { n?, text, color }.
  * Returns { ok, list, entry } or { ok: false, error }.
  */
+/** the effects an own title can have in the hub: animated lettering (ui.js titles-fx-*) */
+const FX = ["none", "pulse", "shine", "glitch", "frost", "fire", "electric", "void", "eternal"];
+
 function saveCustom(list, q, cat) {
   const text = cleanCustomText(q && q.text);
   if (!text) return { ok: false, error: "text" };
   const color = Number(q && q.color);
   if (!Number.isInteger(color) || !cat.colors[color] || !cat.colors[color].sample) return { ok: false, error: "color" };
+  // an effect for the hub (Rocket League itself shows the title in its colour only)
+  const fx = FX.includes(q && q.fx) ? q.fx : "none";
   const out = Array.isArray(list) ? list.slice() : [];
   const n = q && q.n != null ? Number(q.n) : null;
   let entry = n != null ? out.find((c) => c.n === n) : null;
-  if (entry) Object.assign(entry, { text, color });
+  if (entry) Object.assign(entry, { text, color, fx });
   else {
     if (out.length >= MAX_CUSTOM) return { ok: false, error: "full" };
-    entry = { n: out.reduce((m, c) => Math.max(m, c.n), 0) + 1, text, color };
+    entry = { n: out.reduce((m, c) => Math.max(m, c.n), 0) + 1, text, color, fx };
     out.push(entry);
   }
   return { ok: true, list: out, entry };
@@ -402,6 +407,7 @@ function plainAliases(lines, ids, lookup, keyOf) {
 }
 
 module.exports = {
+  FX,
   plainName,
   plainAliases,
   DUEL_KINDS,

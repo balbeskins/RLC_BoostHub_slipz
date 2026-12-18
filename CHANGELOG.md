@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Own titles with effects** *(not released; tests pass; the effects checked in the hub)*
+- Your own titles (Garage → Title → own titles) get an effect: Pulse, Chrome, Glitch, Frost, Fire, Electric, Void or Eternal: animated lettering wherever the hub shows the title (the title picker, its name plate). In Rocket League itself a title shows in its colour (the game's titles cannot move). Effects stop for players who asked their system for less motion (titles 0.3.7).
+
 **Car designs from a code** *(not released; tests pass)*
 - Car Presets → Preset → **Paste a code**: a design code from BakkesMod's car designer, a friend or a design site becomes a car of yours (body, decal, wheels, boost … with their paints and the team colours; orange keeps only what differs). Parts the game does not know stay as your own car has them.
 - **Browse designs on Modify** opens modifyapp.com in your own browser: "Copy code" there, paste it here. Their pictures are not shown in the hub: the site's terms do not allow it without their permission (docs/research/car-designs-and-maps.md) (car presets 0.4.23).

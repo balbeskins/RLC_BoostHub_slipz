@@ -140,7 +140,7 @@ module.exports = function activate(ctx) {
             { class: "titles-plate-text" },
             h("span", { class: "titles-plate-club" }, (view.club || "").toUpperCase()),
             h("b", { class: "titles-plate-name" }, p.name),
-            h("span", { class: ["titles-plate-title", tone(title)], style: look(title) }, title ? title.display.toUpperCase() : t(L("Kein Titel", "No title")).toUpperCase())
+            h("span", { class: ["titles-plate-title", tone(title), title && title.fx && title.fx !== "none" ? `titles-fx-${title.fx}` : ""], style: look(title) }, title ? title.display.toUpperCase() : t(L("Kein Titel", "No title")).toUpperCase())
           )
         );
       };
@@ -197,7 +197,7 @@ module.exports = function activate(ctx) {
           },
           h("span", { class: "titles-radio" }),
           extra && extra.trophy !== undefined ? extra.trophy : null,
-          h("span", { class: "titles-opt-text" }, h("b", { style: c.auto ? null : look(c) }, c.auto ? t(L("Automatisch", "Automatic")) : c.display), h("span", null, sub)),
+          h("span", { class: "titles-opt-text" }, h("b", { class: !c.auto && c.fx && c.fx !== "none" ? `titles-fx-${c.fx}` : null, style: c.auto ? null : look(c) }, c.auto ? t(L("Automatisch", "Automatic")) : c.display), h("span", null, sub)),
           extra && extra.tail ? extra.tail : null
         );
         b.dataset.key = c.key || "";
@@ -289,8 +289,8 @@ module.exports = function activate(ctx) {
 
       function customList() {
         const form = h("div", { class: "titles-form" });
-        const draft = { n: editing ? editing.n : null, text: editing ? editing.text : "", color: editing ? editing.colorIndex : Math.max(0, view.colors.findIndex((c) => /^BF5FFF$/i.test(c.c) && c.g)) };
-        const previewOf = () => ({ display: draft.text || t(L("Dein Titel", "Your title")), color: (view.colors[draft.color] || {}).c, glow: (view.colors[draft.color] || {}).g, kind: "custom" });
+        const draft = { n: editing ? editing.n : null, text: editing ? editing.text : "", color: editing ? editing.colorIndex : Math.max(0, view.colors.findIndex((c) => /^BF5FFF$/i.test(c.c) && c.g)), fx: (editing && editing.fx) || "none" };
+        const previewOf = () => ({ display: draft.text || t(L("Dein Titel", "Your title")), color: (view.colors[draft.color] || {}).c, glow: (view.colors[draft.color] || {}).g, kind: "custom", fx: draft.fx });
         const input = h("input", {
           type: "text",
           class: "titles-search",
@@ -329,7 +329,7 @@ module.exports = function activate(ctx) {
         );
         const colorName = h("span", { class: "titles-color-name" }, view.colors[draft.color] ? t(L(view.colors[draft.color].de, view.colors[draft.color].en)) : "");
         const save = () =>
-          ctx.invoke("customSave", { n: draft.n, text: draft.text, color: draft.color }).then((r) => {
+          ctx.invoke("customSave", { n: draft.n, text: draft.text, color: draft.color, fx: draft.fx }).then((r) => {
             if (!r || !r.ok) {
               const why = r && r.error;
               ctx.ui.toast(t(why === "text" ? L("Schreib zuerst einen Text.", "Write a text first.") : why === "full" ? L("Höchstens {n} eigene Titel.", "At most {n} own titles.") : L("Das ging nicht.", "That did not work."), { n: view.maxCustom }), "error");
@@ -343,6 +343,27 @@ module.exports = function activate(ctx) {
         form.append(
           h("div", { class: "titles-form-row" }, input),
           h("div", { class: "titles-form-row" }, h("span", { class: "titles-form-k" }, t(L("Farbe", "Colour"))), colorName),
+          h(
+            "div",
+            { class: "titles-fx-pick" },
+            FX.map((f) =>
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: ["titles-fx-b", f.k === draft.fx ? "on" : ""],
+                  "data-focus-key": "titles/fx/" + f.k,
+                  onclick: (e) => {
+                    draft.fx = f.k;
+                    e.currentTarget.parentNode.querySelectorAll(".titles-fx-b").forEach((x) => x.classList.toggle("on", x === e.currentTarget));
+                    drawPlate(previewOf());
+                  },
+                },
+                h("b", { class: f.k === "none" ? null : `titles-fx-${f.k}`, style: look({ color: (view.colors[draft.color] || {}).c, glow: (view.colors[draft.color] || {}).g }) }, t(f.l))
+              )
+            )
+          ),
+          h("span", { class: "titles-tip" }, t(L("Effekte zeigt der Hub (Spielerkarten, Profil, Titel-Auswahl). In Rocket League selbst erscheint der Titel in seiner Farbe.", "The hub shows the effects (player cards, profile, title picker). In Rocket League itself the title shows in its colour."))),
           swatches,
           h(
             "div",
@@ -459,6 +480,18 @@ module.exports = function activate(ctx) {
     other: L("Events, Rocket Pass & mehr", "Events, Rocket Pass & more"),
   };
   const hexOk = (x) => /^[0-9A-Fa-f]{6}$/.test(x || "");
+  /** the effects of an own title (logic.js FX), as the picker names them */
+  const FX = [
+    { k: "none", l: L("Ohne", "None") },
+    { k: "pulse", l: L("Puls", "Pulse") },
+    { k: "shine", l: L("Chrom", "Chrome") },
+    { k: "glitch", l: L("Glitch", "Glitch") },
+    { k: "frost", l: L("Frost", "Frost") },
+    { k: "fire", l: L("Feuer", "Fire") },
+    { k: "electric", l: L("Strom", "Electric") },
+    { k: "void", l: L("Void", "Void") },
+    { k: "eternal", l: L("Ewig", "Eternal") },
+  ];
   /** a title in its Rocket League colours: text colour and glow (only for titles that carry them) */
   function look(title) {
     if (!title || (!hexOk(title.color) && !hexOk(title.glow))) return null;
@@ -571,6 +604,34 @@ module.exports = function activate(ctx) {
 .titles-plate-title.gold { color: var(--rlc-gold-2); text-shadow: 0 0 10px rgba(229,180,83,.45); }
 .titles-plate-title.light { color: var(--rlc-text); text-shadow: 0 0 10px rgba(255,255,255,.18); }
 .titles-plate-title.none { color: var(--rlc-text-faint); }
+/* own titles' effects (hub only): animated lettering */
+.titles-fx-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.titles-fx-b { padding: 7px 11px; border-radius: 10px; border: 1px solid var(--rlc-line-1); background: rgba(255,255,255,.03); cursor: pointer; font: 700 12.5px var(--rlc-font-num); letter-spacing: .04em; }
+.titles-fx-b.on { border-color: var(--rlc-gold); background: rgba(229,180,83,.12); }
+.titles-tip { display: block; margin-top: 6px; color: var(--rlc-text-faint); font-size: 11.5px; }
+@keyframes tfx-pulse { 0%, 100% { opacity: 1; filter: brightness(1); } 50% { opacity: .82; filter: brightness(1.45); } }
+.titles-fx-pulse { animation: tfx-pulse 1.8s ease-in-out infinite; }
+@keyframes tfx-shine { from { background-position: 200% 0; } to { background-position: -100% 0; } }
+.titles-fx-shine { background: linear-gradient(100deg, #9aa3ad 20%, #ffffff 40%, #c9d1da 50%, #8a939d 70%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; animation: tfx-shine 2.6s linear infinite; }
+@keyframes tfx-glitch {
+  0%, 86%, 100% { text-shadow: none; transform: none; }
+  88% { text-shadow: -2px 0 #ff2e63, 2px 0 #08d9d6; transform: translateX(1px); }
+  90% { text-shadow: 2px 0 #ff2e63, -2px 0 #08d9d6; transform: translateX(-1px) skewX(-6deg); }
+  92% { text-shadow: -1px 0 #ff2e63, 1px 0 #08d9d6; transform: none; }
+  94% { opacity: .4; } 95% { opacity: 1; }
+}
+.titles-fx-glitch { display: inline-block; animation: tfx-glitch 3.2s steps(1) infinite; }
+@keyframes tfx-frost { 0%, 100% { background-position: 0 0; } 50% { background-position: 100% 0; } }
+.titles-fx-frost { background: linear-gradient(90deg, #d8f3ff, #7fd3ff, #ffffff, #9fe3ff) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; filter: drop-shadow(0 0 6px rgba(127, 211, 255, .55)); animation: tfx-frost 4s ease-in-out infinite; }
+@keyframes tfx-fire { 0%, 100% { background-position: 0 100%; filter: drop-shadow(0 0 6px rgba(255, 90, 20, .7)); } 50% { background-position: 0 0; filter: drop-shadow(0 0 10px rgba(255, 160, 40, .85)); } }
+.titles-fx-fire { background: linear-gradient(0deg, #ff3d00, #ff8a00, #ffd54a, #ff3d00) 0 0 / 100% 300%; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; animation: tfx-fire 1.4s ease-in-out infinite; }
+@keyframes tfx-electric { 0%, 100% { text-shadow: 0 0 6px #5fd7ff, 0 0 2px #fff; } 10% { text-shadow: 0 0 14px #5fd7ff, 0 0 4px #fff, 2px -1px 8px #b6f0ff; } 12% { text-shadow: 0 0 4px #5fd7ff; } 55% { text-shadow: 0 0 10px #5fd7ff, -2px 1px 6px #b6f0ff; } 57% { text-shadow: 0 0 6px #5fd7ff; } }
+.titles-fx-electric { color: #d8f6ff !important; animation: tfx-electric 1.6s steps(1) infinite; }
+@keyframes tfx-void { 0%, 100% { text-shadow: 0 0 10px #5b1a8a, 0 0 22px #1a0630; letter-spacing: .02em; } 50% { text-shadow: 0 0 16px #8a2be2, 0 0 30px #2b0a4d; letter-spacing: .06em; } }
+.titles-fx-void { color: #c9a6ff !important; animation: tfx-void 3s ease-in-out infinite; }
+@keyframes tfx-eternal { from { filter: drop-shadow(0 0 6px rgba(229,180,83,.55)); } to { filter: drop-shadow(0 0 14px rgba(255,214,120,.95)); } }
+.titles-fx-eternal { background: linear-gradient(90deg, #b8862b, #ffe39a, #e5b453, #fff3c4, #b8862b) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; animation: tfx-shine 3.4s linear infinite, tfx-eternal 1.7s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { [class*="titles-fx-"] { animation: none !important; } }
 .titles-note { margin: 10px 0 0; color: var(--rlc-text-dim); font-size: 13px; }
 
 .titles-opt {
