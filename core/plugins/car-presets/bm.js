@@ -551,6 +551,13 @@ module.exports = function bakkes(ctx, api) {
       canSearch: ranked && !!(rk && typeof rk.nextOn === "function" && rk.nextOn()),
       lang: de ? "de" : "en",
     };
+    // the user's card on the end screen: the club and the season (a ranked match shows the rank there itself)
+    const mine = st && Array.isArray(st.teams) ? st.teams.find((t) => t && t.id === st.userTeamId) : null;
+    if (mine && !ranked) {
+      const season = Number(st.season) || 0;
+      p.sub = [season ? `${de ? "Saison" : "Season"} ${season}` : "", String(mine.name || "")].filter(Boolean).join(" \u00b7 ").toUpperCase().slice(0, 60);
+      p.tag = String(mine.tag || mine.short || "").toUpperCase().slice(0, 4);
+    }
     const sig = JSON.stringify(p);
     if (sig === menuSent) return;
     menuSent = sig;

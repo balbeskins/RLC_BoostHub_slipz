@@ -28,6 +28,10 @@ void Heat::add(const Sample& s, int team) {
 	if (s.boost >= 0.f) {
 		boostSum_ += s.boost;
 		boostN_++;
+		// boost used: what the tank lost since the last sample (at most a little over 0.2 s of boosting; a bigger
+		// drop is a demolition or a kickoff reset, not boost the user burned)
+		if (lastBoost_ >= 0.f && s.boost < lastBoost_ && lastBoost_ - s.boost <= 12.f) boostUsed_ += lastBoost_ - s.boost;
+		lastBoost_ = s.boost;
 	}
 	const int row = i / kCols;
 	thirds_[row < kRows / 3 ? 0 : row < 2 * kRows / 3 ? 1 : 2]++;
@@ -39,6 +43,8 @@ void Heat::clear() {
 	speedSum_ = 0;
 	supersonic_ = ground_ = boostN_ = 0;
 	boostSum_ = 0;
+	boostUsed_ = 0;
+	lastBoost_ = -1.f;
 	thirds_[0] = thirds_[1] = thirds_[2] = 0;
 }
 

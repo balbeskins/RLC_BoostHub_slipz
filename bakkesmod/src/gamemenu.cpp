@@ -11,6 +11,7 @@ std::vector<Item> items(Context c, const Profile& p, bool behind, bool searching
 	if (c == Context::Pause) {
 		out.push_back({Action::Resume, true, ""});
 		out.push_back({Action::Settings, true, ""});
+		out.push_back({Action::Stats, true, ""});
 		if (p.canForfeit) out.push_back({Action::Forfeit, behind, behind ? "" : "behind"});
 	} else if (c == Context::Post) {
 		if (p.canSearch) out.push_back({Action::SearchAgain, !searching, searching ? "searching" : ""});
@@ -32,7 +33,8 @@ void open(State& s, Context c, const std::string& top, int64_t now) {
 	s.ctx = c;
 	s.shown = Shown::Open;
 	s.focus = 0;
-	s.page = Page::Overview;
+	s.page = Page::Result;
+	s.stats = false;
 	s.root = top;
 	s.at = now;
 	s.holdSince = 0;
@@ -132,6 +134,7 @@ const char* actionKey(Action a) {
 	switch (a) {
 	case Action::Resume: return "resume";
 	case Action::Settings: return "settings";
+	case Action::Stats: return "stats";
 	case Action::Forfeit: return "forfeit";
 	case Action::SearchAgain: return "search";
 	case Action::ToHub: return "hub";
@@ -141,28 +144,64 @@ const char* actionKey(Action a) {
 
 const char* pageKey(Page p) {
 	switch (p) {
-	case Page::Heatmap: return "heatmap";
-	case Page::Shots: return "shots";
-	default: return "overview";
+	case Page::Stats: return "stats";
+	case Page::Analysis: return "analysis";
+	case Page::Highlights: return "highlights";
+	default: return "result";
 	}
 }
 
 std::string label(Action a, bool de) {
 	switch (a) {
-	case Action::Resume: return de ? "Weiterspielen" : "Resume";
+	case Action::Resume: return de ? "Fortsetzen" : "Resume";
 	case Action::Settings: return de ? "Einstellungen" : "Settings";
+	case Action::Stats: return de ? "Match-Statistiken" : "Match stats";
 	case Action::Forfeit: return de ? "Aufgeben" : "Forfeit";
-	case Action::SearchAgain: return de ? "Erneut suchen" : "Search again";
-	case Action::ToHub: return de ? "Zum Hub" : "Back to the hub";
+	case Action::SearchAgain: return de ? "N\xC3\xA4" "chstes Spiel" : "Next match";
+	case Action::ToHub: return de ? "Zur\xC3\xBC" "ck zum Hub" : "Back to the hub";
 	default: return "";
 	}
 }
 
+std::string sublabel(Action a, bool de) {
+	switch (a) {
+	case Action::Resume: return de ? "Zur\xC3\xBC" "ck ins Match" : "Back into the match";
+	case Action::Settings: return de ? "Rocket Leagues Einstellungen" : "Rocket League's settings";
+	case Action::Stats: return de ? "Aktuelle Spiel\xC3\xBC" "bersicht" : "The match so far";
+	case Action::Forfeit: return de ? "Gedr\xC3\xBC" "ckt halten" : "Hold to give up";
+	case Action::SearchAgain: return de ? "Gleicher Modus, neue Gegner" : "Same mode, new opponents";
+	case Action::ToHub: return de ? "Ergebnis im Hub" : "The result in the hub";
+	default: return "";
+	}
+}
+
+bool goalPoint(int team, float x, float y, float z, float vx, float vy, float vz, bool scored, float& gx, float& gz) {
+	const float goalY = team == 1 ? -kGoalY : kGoalY;
+	const float dir = team == 1 ? -1.f : 1.f;  // the way to that goal along y
+	float px = x, pz = z;
+	if (!scored) {
+		const float along = vy * dir;
+		if (along <= 1.f) return false;  // not towards that goal
+		const float t = (goalY - y) * dir / along;
+		if (t < 0.f || t > 4.f) return false;
+		px = x + vx * t;
+		pz = z + vz * t - 0.5f * 650.f * t * t;  // the game's gravity
+		if (pz < 93.f) pz = 93.f;                 // it bounced: low
+	}
+	// seen from the shooter: blue looks towards +y, its left is -x; orange looks towards -y, its left is +x
+	gx = team == 1 ? -px : px;
+	gz = pz;
+	gx = std::max(-kGoalHalfW * 1.6f, std::min(kGoalHalfW * 1.6f, gx));
+	gz = std::max(0.f, std::min(kGoalH * 1.6f, gz));
+	return true;
+}
+
 std::string pageLabel(Page p, bool de) {
 	switch (p) {
-	case Page::Heatmap: return "Heatmap";
-	case Page::Shots: return de ? "Schüsse" : "Shots";
-	default: return de ? "Übersicht" : "Overview";
+	case Page::Stats: return de ? "Statistiken" : "Stats";
+	case Page::Analysis: return de ? "Analyse" : "Analysis";
+	case Page::Highlights: return "Highlights";
+	default: return de ? "Ergebnis" : "Result";
 	}
 }
 

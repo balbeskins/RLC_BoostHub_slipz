@@ -305,6 +305,7 @@ private:
 	void boardCountdown();                    // the game's kickoff countdown began (game thread)
 	void hubScorebug(bool hide);              // the hub's own score line off while our board is on (game thread)
 	void loadBoardFonts(float scale);         // render thread
+	void loadMenuFonts(float scale);          // render thread
 	void* boardLogo(const std::string& file); // render thread: a logo from data\rlcareercore\board\ (null: none)
 	struct BoardLive {                        // under mx_
 		bool show = false;
@@ -327,6 +328,8 @@ private:
 	int64_t boardOpenAsked_ = 0;              // under mx_
 	float boardBottom_ = 0.f;                 // render thread: where the board ends this frame
 	ImFont* boardFont_[3] = {nullptr, nullptr, nullptr};  // Segoe UI Black Italic, Segoe UI Black, Bahnschrift
+	ImFont* menuFont_[3] = {nullptr, nullptr, nullptr};   // the game menu: Segoe UI Semibold, Segoe UI, Black Italic (big)
+	bool menuFontsQueued_ = false;
 	bool boardFontsQueued_ = false;
 	float boardFontScale_ = 1.f;
 	std::map<std::string, std::shared_ptr<ImageWrapper>> boardLogos_;

@@ -2,9 +2,11 @@
 // offers, how the controller moves through it, what happens when Rocket League's own menus change), so the self
 // test can walk through it; the drawing is gamemenu_ui.cpp, the game's side gamemenu_game.cpp.
 //
-// Layout (like a console sports game): actions on the left (Resume, Settings, Forfeit; after the match Search
-// again, Back to the hub, Settings), pages on the right switched with LB / RB (Overview, Heatmap, Shots). Up / down
-// moves through the actions, A picks, B and Start resume in the pause.
+// Two screens. The pause: one glass box where Rocket League's own pause box is (the match stays in sight), its rows
+// Resume, Settings, Match stats (the scoreboard in the same box), Forfeit. After the match: the actions on the left
+// (Next match, Back to the hub, Settings), a big panel on the right with the score and four pages switched with
+// LB / RB (Result, Stats, Analysis: heatmap and where the shots went on goal, Highlights: the goals). Up / down moves
+// through the actions, A picks, B and Start resume in the pause (B in the stats view goes back to the rows).
 //
 // Rocket League's own pause menu stays under ours (it holds the game paused); while ours shows, its buttons are
 // kept from it. "Settings" hides ours and lets Rocket League's menu lead to its settings; when Rocket League's menu
@@ -21,12 +23,12 @@ namespace gamemenu {
 
 enum class Context { None, Pause, Post };
 enum class Shown { Closed, Open, Away, Resuming };  // Away: Rocket League's menus have the screen (settings)
-enum class Action { Resume, Settings, Forfeit, SearchAgain, ToHub, Cancel };
-enum class Page { Overview, Heatmap, Shots };
+enum class Action { Resume, Settings, Stats, Forfeit, SearchAgain, ToHub, Cancel };
+enum class Page { Result, Stats, Analysis, Highlights };
 
 constexpr int64_t kResumeMs = 1500;   // after asking Rocket League to resume: closed for good after this
 constexpr int64_t kForfeitHoldMs = 1200;
-constexpr int kPages = 3;
+constexpr int kPages = 4;
 
 struct Item {
 	Action action;
@@ -41,13 +43,16 @@ struct Profile {
 	std::string kind;         // "ranked", "career", "tournament", "kickoff"
 	bool canSearch = false;   // after the match: "Search again" (ranked)
 	bool canForfeit = false;  // the user may give up (forfeit profile "you")
+	std::string sub;          // the user's card after the match: "CHAMPION II · 1214 MMR", "SEASON 2 · TEAM VITALITY"
+	std::string tag;          // the badge on the card: the club's tag or the rank's short form ("VIT", "C2")
 };
 
 struct State {
 	Context ctx = Context::None;
 	Shown shown = Shown::Closed;
 	int focus = 0;            // the action in focus
-	Page page = Page::Overview;
+	Page page = Page::Result;
+	bool stats = false;       // the pause shows the scoreboard instead of its rows ("Match stats")
 	std::string root;         // Rocket League's top menu when ours opened (we come back when it is top again)
 	int64_t at = 0;           // when the current shown-state began
 	int64_t holdSince = 0;    // the forfeit is held since
@@ -93,7 +98,16 @@ struct Mark {
 	float x = 0.f, y = 0.f;  // the ball's place on the field (Unreal units: x across, y along; blue's goal at -y)
 	std::string who;     // the player's name
 	float t = 0.f;       // game seconds played
+	bool onGoal = false; // where it went on the goal it was aimed at is known (gx, gz)
+	float gx = 0.f, gz = 0.f;  // across the goal (-kGoalHalfW..kGoalHalfW, seen from the shooter: left negative) and up
 };
+constexpr float kGoalHalfW = 892.755f;
+constexpr float kGoalH = 642.775f;
+constexpr float kGoalY = 5120.f;
+/** where on the goal a ball at (x, y, z) moving (vx, vy, vz) crosses the goal line of the goal `team` attacks (blue,
+ *  0, attacks +y), under gravity; false when it goes away from that goal or comes down long before. A goal's own
+ *  place (the ball in the net) is taken as it is. gx is seen from the shooter (left negative). */
+bool goalPoint(int team, float x, float y, float z, float vx, float vy, float vz, bool scored, float& gx, float& gz);
 constexpr size_t kMaxMarks = 200;
 /** keeps a mark (at most kMaxMarks, the oldest go); a shot that becomes a goal a moment later is kept once, as the
  *  goal */
@@ -116,6 +130,8 @@ struct Snap {
 	std::vector<Mark> marks;
 	std::string names[2];
 	uint32_t cols[2] = {0x2f6fe0, 0xf08a24};
+	// the user's own match (report::Heat): kilometres driven, average speed, boost used (pads), seconds in the air
+	float km = 0.f, kmh = 0.f, boostUsed = 0.f, airSecs = 0.f;
 };
 /** the next ranked match as the menu shows it after the game (next_match.h's stage) */
 struct Next {
@@ -128,6 +144,8 @@ const char* actionKey(Action a);  // "resume", "settings", ... (log, hub events)
 const char* pageKey(Page p);
 /** the label of an action / a page in the user's language */
 std::string label(Action a, bool de);
+/** the line under an action (the pause's rows): "Back into the match", ... */
+std::string sublabel(Action a, bool de);
 std::string pageLabel(Page p, bool de);
 
 }  // namespace gamemenu

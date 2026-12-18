@@ -985,11 +985,11 @@ static void testGameMenu() {
 	ranked.on = true, ranked.canSearch = true, ranked.canForfeit = true;
 	// the pause: forfeit only while behind
 	auto pause = items(Context::Pause, ranked, false, false);
-	CHECK(pause.size() == 3 && pause[0].action == Action::Resume && pause[2].action == Action::Forfeit && !pause[2].enabled);
-	CHECK(items(Context::Pause, ranked, true, false)[2].enabled);
+	CHECK(pause.size() == 4 && pause[0].action == Action::Resume && pause[2].action == Action::Stats && pause[3].action == Action::Forfeit && !pause[3].enabled);
+	CHECK(items(Context::Pause, ranked, true, false)[3].enabled);
 	Profile career;
 	career.on = true;
-	CHECK(items(Context::Pause, career, true, false).size() == 2);  // no forfeit without the profile's yes
+	CHECK(items(Context::Pause, career, true, false).size() == 3);  // no forfeit without the profile's yes
 	// after the match: search again (ranked), hub, settings
 	auto post = items(Context::Post, ranked, false, false);
 	CHECK(post.size() == 3 && post[0].action == Action::SearchAgain && post[1].action == Action::ToHub);
@@ -998,19 +998,22 @@ static void testGameMenu() {
 
 	State s;
 	open(s, Context::Pause, "PauseMenu", 1000);
-	CHECK(visible(s) && takesInput(s) && s.root == "PauseMenu" && s.page == Page::Overview);
-	move(s, pause, 1);
-	CHECK(s.focus == 1);
-	move(s, pause, 1);  // the forfeit is disabled: stays on settings
-	CHECK(s.focus == 1);
-	move(s, pause, -1), move(s, pause, -1);
+	CHECK(visible(s) && takesInput(s) && s.root == "PauseMenu" && s.page == Page::Result && !s.stats);
+	move(s, pause, 1), move(s, pause, 1);
+	CHECK(s.focus == 2 && pick(s, pause) == Action::Stats);
+	move(s, pause, 1);  // the forfeit is disabled: stays on the stats
+	CHECK(s.focus == 2);
+	move(s, pause, -1), move(s, pause, -1), move(s, pause, -1);
 	CHECK(s.focus == 0 && pick(s, pause) == Action::Resume);
 	page(s, 1), page(s, 1);
-	CHECK(s.page == Page::Shots);
-	page(s, 1);
-	CHECK(s.page == Page::Overview);
+	CHECK(s.page == Page::Analysis);
+	page(s, 1), page(s, 1);
+	CHECK(s.page == Page::Result);
 	page(s, -1);
-	CHECK(s.page == Page::Shots);
+	CHECK(s.page == Page::Highlights);
+	s.stats = true;
+	open(s, Context::Pause, "PauseMenu", 1500);  // opened again: the rows, not the stats
+	CHECK(!s.stats && s.page == Page::Result);
 	// settings: ours steps aside, Rocket League's menus have the screen, back at the root: ours again
 	away(s, 2000);
 	CHECK(!visible(s) && !takesInput(s));
@@ -1040,7 +1043,29 @@ static void testGameMenu() {
 	CHECK(marks.size() == 3);
 	for (int i = 0; i < 300; i++) addMark(marks, {Stat::Save, 0, 0.f, 0.f, "k", 100.f + i});
 	CHECK(marks.size() == kMaxMarks);
-	CHECK(label(Action::SearchAgain, true) == "Erneut suchen" && pageLabel(Page::Shots, false) == "Shots");
+	CHECK(label(Action::SearchAgain, false) == "Next match" && pageLabel(Page::Analysis, false) == "Analysis" && pageLabel(Page::Result, true) == "Ergebnis");
+	CHECK(!sublabel(Action::Stats, true).empty() && !sublabel(Action::Resume, false).empty());
+	// where on the goal: a blue shot straight at orange's goal from the middle, a ball going away, a goal as it is
+	float gx = 0.f, gz = 0.f;
+	CHECK(goalPoint(0, 0.f, 3000.f, 200.f, 0.f, 2000.f, 600.f, false, gx, gz) && std::fabs(gx) < 1.f && gz > 400.f && gz < 550.f);
+	CHECK(!goalPoint(0, 0.f, 3000.f, 200.f, 0.f, -2000.f, 0.f, false, gx, gz));
+	CHECK(goalPoint(1, 400.f, -3000.f, 100.f, 0.f, -2500.f, 0.f, false, gx, gz) && gx < -390.f);  // orange's left is +x
+	CHECK(goalPoint(0, -500.f, 5150.f, 300.f, 0.f, 0.f, 0.f, true, gx, gz) && gx == -500.f && gz == 300.f);
+	// the user's numbers from the samples (every 0.2 s): kilometres, km/h, boost used, air time
+	report::Heat h;
+	report::Sample a1;
+	a1.speed = 1000.f, a1.boost = 100.f, a1.ground = true;
+	h.add(a1, 0);
+	a1.boost = 93.f, a1.ground = false;
+	h.add(a1, 0);
+	a1.boost = 100.f;  // a pad: no use
+	h.add(a1, 0);
+	a1.boost = 33.f;   // a reset: no use either
+	h.add(a1, 0);
+	a1.boost = 30.f, a1.ground = true;
+	h.add(a1, 0);
+	CHECK(std::fabs(h.boostUsed() - 10.f) < 0.01f && std::fabs(h.airSecs() - 0.6f) < 0.01f);
+	CHECK(std::fabs(h.kmh() - 36.f) < 0.01f && std::fabs(h.km() - 0.01f) < 0.0001f);
 }
 
 static void testTitleFx() {

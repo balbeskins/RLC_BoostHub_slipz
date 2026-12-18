@@ -95,17 +95,26 @@ gamemenu::Snap sampleSnap(bool ended) {
 			s.heat[static_cast<size_t>(r * report::kCols + c)] = static_cast<uint32_t>(v);
 		}
 	s.heatSamples = 600;
-	auto mark = [&](gamemenu::Stat st, int team, float x, float y, const char* who, float t) { gamemenu::addMark(s.marks, {st, team, x, y, who, t}); };
-	mark(gamemenu::Stat::Shot, 0, 400.f, 3600.f, "ikwy", 20.f);
-	mark(gamemenu::Stat::Goal, 0, -300.f, 5100.f, "ikwy", 45.f);
-	mark(gamemenu::Stat::Shot, 0, -1500.f, 2900.f, "zen", 60.f);
-	mark(gamemenu::Stat::Save, 0, 200.f, -4900.f, "zen", 70.f);
-	mark(gamemenu::Stat::Shot, 1, 800.f, -3300.f, "Atow.", 80.f);
-	mark(gamemenu::Stat::Goal, 1, 100.f, -5100.f, "Atow.", 95.f);
-	mark(gamemenu::Stat::Shot, 1, -900.f, -2600.f, "vatira", 120.f);
-	mark(gamemenu::Stat::Goal, 0, 600.f, 5100.f, "zen", 150.f);
-	mark(gamemenu::Stat::Save, 1, -100.f, 4950.f, "vatira", 170.f);
-	mark(gamemenu::Stat::Shot, 0, 1200.f, 4200.f, "ikwy", 200.f);
+	// each mark with the ball's place and speed, as the game gives them (goalPoint: where on the goal)
+	auto mark = [&](gamemenu::Stat st, int team, float x, float y, float z, float vx, float vy, float vz, const char* who, float t) {
+		gamemenu::Mark m{st, team, x, y, who, t};
+		if (st != gamemenu::Stat::Save) m.onGoal = gamemenu::goalPoint(team, x, y, z, vx, vy, vz, st == gamemenu::Stat::Goal, m.gx, m.gz);
+		gamemenu::addMark(s.marks, m);
+	};
+	mark(gamemenu::Stat::Shot, 0, 400.f, 3600.f, 300.f, -150.f, 2200.f, 120.f, "ikwy", 20.f);
+	mark(gamemenu::Stat::Goal, 0, -620.f, 5150.f, 480.f, 0, 0, 0, "ikwy", 45.f);
+	mark(gamemenu::Stat::Shot, 0, -1500.f, 2900.f, 120.f, 600.f, 1900.f, 250.f, "zen", 60.f);
+	mark(gamemenu::Stat::Save, 0, 200.f, -4900.f, 200.f, 0, 0, 0, "zen", 70.f);
+	mark(gamemenu::Stat::Shot, 1, 800.f, -3300.f, 200.f, 0, -2000.f, 200.f, "Atow.", 80.f);
+	mark(gamemenu::Stat::Goal, 1, 100.f, -5100.f, 140.f, 0, 0, 0, "Atow.", 95.f);
+	mark(gamemenu::Stat::Shot, 1, -900.f, -2600.f, 200.f, 0, -2000.f, 200.f, "vatira", 120.f);
+	mark(gamemenu::Stat::Goal, 0, 640.f, 5150.f, 150.f, 0, 0, 0, "zen", 150.f);
+	mark(gamemenu::Stat::Save, 1, -100.f, 4950.f, 300.f, 0, 0, 0, "vatira", 170.f);
+	mark(gamemenu::Stat::Shot, 0, 1200.f, 4200.f, 500.f, -900.f, 1700.f, -100.f, "ikwy", 200.f);
+	mark(gamemenu::Stat::Shot, 0, 100.f, 3900.f, 200.f, 50.f, 2400.f, 380.f, "ikwy", 240.f);
+	mark(gamemenu::Stat::Goal, 0, 300.f, 5150.f, 560.f, 0, 0, 0, "ikwy", 286.f);
+	mark(gamemenu::Stat::Goal, 1, -400.f, -5150.f, 300.f, 0, 0, 0, "vatira", 266.f);
+	s.km = 4.82f, s.kmh = 105.f, s.boostUsed = 1240.f, s.airSecs = 48.f;
 	return s;
 }
 
@@ -142,6 +151,8 @@ int wmain(int argc, wchar_t** argv) {
 	ImFont* italic = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\seguibli.ttf", 88.f);
 	ImFont* body = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\segoeui.ttf", 30.f, nullptr, io.Fonts->GetGlyphRangesDefault());
 	ImFont* light = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\seguisb.ttf", 24.f);
+	ImFont* semi = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\seguisb.ttf", 34.f);
+	ImFont* hero = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\seguibli.ttf", 92.f);
 	if (!black || !body) io.Fonts->AddFontDefault();
 	ImGui_ImplDX11_Init(dev, ctx);
 
@@ -159,10 +170,13 @@ int wmain(int argc, wchar_t** argv) {
 		int focus;
 		int next;  // the next-match stage
 	};
-	const Scene scenes[] = {{L"pause", gamemenu::Context::Pause, gamemenu::Page::Overview, 0, 0},
-	                        {L"post-overview", gamemenu::Context::Post, gamemenu::Page::Overview, 0, 1},
-	                        {L"post-heatmap", gamemenu::Context::Post, gamemenu::Page::Heatmap, 1, 1},
-	                        {L"post-searching", gamemenu::Context::Post, gamemenu::Page::Shots, 1, 3}};
+	const Scene scenes[] = {{L"pause", gamemenu::Context::Pause, gamemenu::Page::Result, 0, 0},
+	                        {L"pause-stats", gamemenu::Context::Pause, gamemenu::Page::Result, 2, -1},
+	                        {L"post-result", gamemenu::Context::Post, gamemenu::Page::Result, 0, 1},
+	                        {L"post-stats", gamemenu::Context::Post, gamemenu::Page::Stats, 0, 1},
+	                        {L"post-analysis", gamemenu::Context::Post, gamemenu::Page::Analysis, 0, 1},
+	                        {L"post-highlights", gamemenu::Context::Post, gamemenu::Page::Highlights, 1, 1},
+	                        {L"post-searching", gamemenu::Context::Post, gamemenu::Page::Analysis, 1, 3}};
 	for (const Scene& sc : scenes) {
 		gamemenu::Profile pr;
 		pr.on = true, pr.title = "Ranked 2v2", pr.kind = "ranked", pr.canSearch = true, pr.canForfeit = true;
@@ -170,10 +184,11 @@ int wmain(int argc, wchar_t** argv) {
 		gamemenu::open(st, sc.c, "Pause", 0);
 		st.page = sc.page, st.focus = sc.focus;
 		if (sc.next == 3) st.searching = true;
+		if (sc.next == -1) st.stats = true;
 		gamemenu::Snap sn = sampleSnap(sc.c == gamemenu::Context::Post);
 		if (sc.c == gamemenu::Context::Pause) sn.score[0] = 1, sn.score[1] = 2;  // behind: the forfeit is open
 		gamemenu::Next nx;
-		nx.stage = sc.next;
+		nx.stage = sc.next < 0 ? 0 : sc.next;
 		nx.head = de ? "SIEG 3:2  \xC2\xB7  +11 MMR" : "WIN 3:2  \xC2\xB7  +11 MMR";
 		nx.sub = "Champion II  \xC2\xB7  Div III  \xC2\xB7  1214 MMR";
 		nx.since = 0, nx.waitMs = 9000;
@@ -185,17 +200,33 @@ int wmain(int argc, wchar_t** argv) {
 			ImDrawList* dl = ImGui::GetForegroundDrawList();
 			if (bgTex) dl->AddImage(bgTex, ImVec2(0, 0), ImVec2(static_cast<float>(W), static_cast<float>(H)));
 			else {
-				// a stand-in for the match behind: sky, stands, the pitch
+				// a stand-in for the match behind: a stadium at night, blue stands on the left, orange on the right, the
+				// pitch in perspective, the car and the score at the top
 				const float fw = static_cast<float>(W), fh = static_cast<float>(H);
-				dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(fw, fh * 0.45f), IM_COL32(70, 110, 170, 255), IM_COL32(90, 130, 190, 255), IM_COL32(60, 70, 90, 255), IM_COL32(50, 60, 80, 255));
-				dl->AddRectFilledMultiColor(ImVec2(0, fh * 0.45f), ImVec2(fw, fh), IM_COL32(40, 110, 60, 255), IM_COL32(40, 110, 60, 255), IM_COL32(25, 80, 40, 255), IM_COL32(25, 80, 40, 255));
-				for (int i = 0; i < 9; i++) dl->AddLine(ImVec2(0, fh * (0.5f + i * 0.06f)), ImVec2(fw, fh * (0.5f + i * 0.06f)), IM_COL32(255, 255, 255, 18), 2.f);
-				dl->AddCircleFilled(ImVec2(fw * 0.62f, fh * 0.62f), 40.f, IM_COL32(230, 230, 230, 255), 40);
+				dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(fw, fh * 0.5f), IM_COL32(14, 20, 34, 255), IM_COL32(26, 18, 14, 255), IM_COL32(22, 28, 40, 255), IM_COL32(34, 24, 18, 255));
+				dl->AddRectFilledMultiColor(ImVec2(0, fh * 0.36f), ImVec2(fw * 0.5f, fh * 0.52f), IM_COL32(30, 80, 200, 120), IM_COL32(30, 80, 200, 0), IM_COL32(30, 80, 200, 0), IM_COL32(30, 80, 200, 120));
+				dl->AddRectFilledMultiColor(ImVec2(fw * 0.5f, fh * 0.36f), ImVec2(fw, fh * 0.52f), IM_COL32(230, 120, 30, 0), IM_COL32(230, 120, 30, 120), IM_COL32(230, 120, 30, 120), IM_COL32(230, 120, 30, 0));
+				for (int i = 0; i < 14; i++) {
+					const float x = fw * (i / 13.f);
+					dl->AddRectFilled(ImVec2(x - 3.f, fh * 0.08f), ImVec2(x + 3.f, fh * 0.1f), i < 7 ? IM_COL32(120, 170, 255, 160) : IM_COL32(255, 180, 110, 160));
+				}
+				dl->AddRectFilledMultiColor(ImVec2(0, fh * 0.5f), ImVec2(fw, fh), IM_COL32(18, 44, 26, 255), IM_COL32(18, 44, 26, 255), IM_COL32(10, 28, 16, 255), IM_COL32(10, 28, 16, 255));
+				for (int i = 0; i < 10; i++) {
+					const float y = fh * (0.5f + 0.5f * (i / 10.f) * (i / 10.f));
+					dl->AddLine(ImVec2(0, y), ImVec2(fw, y), IM_COL32(255, 255, 255, 10), 2.f);
+				}
+				dl->AddLine(ImVec2(0, fh * 0.58f), ImVec2(fw * 0.5f, fh * 0.5f), IM_COL32(60, 120, 255, 90), 3.f);
+				dl->AddLine(ImVec2(fw, fh * 0.58f), ImVec2(fw * 0.5f, fh * 0.5f), IM_COL32(255, 140, 50, 90), 3.f);
+				dl->AddRectFilled(ImVec2(fw * 0.46f, fh * 0.78f), ImVec2(fw * 0.54f, fh * 0.86f), IM_COL32(30, 32, 38, 255), 10.f);
+				dl->AddRectFilled(ImVec2(fw * 0.465f, fh * 0.835f), ImVec2(fw * 0.48f, fh * 0.845f), IM_COL32(220, 40, 40, 255), 2.f);
+				dl->AddRectFilled(ImVec2(fw * 0.52f, fh * 0.835f), ImVec2(fw * 0.535f, fh * 0.845f), IM_COL32(220, 40, 40, 255), 2.f);
+				dl->AddRectFilled(ImVec2(fw * 0.41f, 0), ImVec2(fw * 0.47f, fh * 0.065f), IM_COL32(40, 90, 200, 230), 4.f);
+				dl->AddRectFilled(ImVec2(fw * 0.53f, 0), ImVec2(fw * 0.59f, fh * 0.065f), IM_COL32(220, 120, 40, 230), 4.f);
 			}
 			gamemenu::DrawIn in;
 			in.st = &st, in.profile = &pr, in.snap = &sn, in.next = &nx;
 			in.de = de, in.now = 4200, in.W = static_cast<float>(W), in.H = static_cast<float>(H), in.anim = 1.f, in.dt = 1.f, in.focusY = &focusY;
-			in.fonts = {black, italic, body, light};
+			in.fonts = {black, italic, body, light, semi, hero};
 			gamemenu::DrawOut o;
 			gamemenu::draw(dl, in, o);
 			ImGui::Render();

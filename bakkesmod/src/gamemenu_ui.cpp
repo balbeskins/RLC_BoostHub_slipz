@@ -1,11 +1,9 @@
 // Our menu in game, the drawing and the controller (render thread, under mx_). gamemenu.h has the rules,
 // gamemenu_game.cpp the game's side.
 //
-// The look: the match dims behind a dark veil (Rocket League's own pause menu with it), the actions in a column on
-// the left under the score, the pages in a glass panel on the right, gold for what is in focus, the teams' own
-// colours for the teams. Everything is sized from the screen's height (1080p as the base) and fades in.
-// Controller: up / down the actions, A picks (Forfeit: hold), B / Start resume, LB / RB the pages. Keyboard: arrow
-// keys, Enter, Escape, Q / E. Mouse: hover and click.
+// The look is gamemenu_draw.cpp's. Controller: up / down the actions, A picks (Forfeit: hold), B / Start resume (in
+// the pause's stats view B goes back to the rows), LB / RB the end screen's pages. Keyboard: arrow keys, Enter,
+// Escape, Q / E. Mouse: hover and click.
 
 #include <windows.h>
 #include <Xinput.h>
@@ -13,6 +11,8 @@
 #include "imgui.h"
 
 #include "plugin.h"
+#include "bakkesmod/wrappers/includes.h"
+#include "bakkesmod/wrappers/GuiManagerWrapper.h"
 #include "gamemenu_draw.h"
 #include "ui_kit.h"
 
@@ -20,6 +20,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+
+namespace fs = std::filesystem;
 
 namespace rlcc {
 
@@ -52,6 +55,13 @@ void RLCareerCore::gameMenuInput() {
 	auto pressed = [&](WORD b) { return (gmPad_.buttons & b) && !(gmPad_.prev & b); };
 	auto key = [&](ImGuiKey_ k) { return ImGui::IsKeyPressed(ImGui::GetKeyIndex(k), false); };
 
+	// the pause's stats view: B, A or Escape back to the rows; nothing else
+	if (gms_.ctx == Context::Pause && gms_.stats) {
+		if (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_A) || key(ImGuiKey_Escape) || key(ImGuiKey_Enter)) gms_.stats = false;
+		if (pressed(XINPUT_GAMEPAD_START)) gmQueue_.push_back(Action::Resume);
+		return;
+	}
+
 	int dir = 0;
 	if ((gmPad_.buttons & XINPUT_GAMEPAD_DPAD_UP) || ly > 0.6f) dir = -1;
 	else if ((gmPad_.buttons & XINPUT_GAMEPAD_DPAD_DOWN) || ly < -0.6f) dir = 1;
@@ -77,10 +87,39 @@ void RLCareerCore::gameMenuInput() {
 			gms_.holdSince = 0;
 			gmQueue_.push_back(Action::Forfeit);
 		}
+	} else if ((pressed(XINPUT_GAMEPAD_A) || key(ImGuiKey_Enter)) && a == Action::Stats) {
+		gms_.stats = true;  // shown in the box at once, nothing for the game to do
 	} else if ((pressed(XINPUT_GAMEPAD_A) || key(ImGuiKey_Enter)) && a != Action::Cancel) {
 		gmQueue_.push_back(a);
 	}
 	if (gms_.ctx == Context::Pause && (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_START) || key(ImGuiKey_Escape))) gmQueue_.push_back(Action::Resume);
+}
+
+// ------------------------------------------------------------------ fonts (render thread)
+
+void RLCareerCore::loadMenuFonts(float s) {
+	GuiManagerWrapper gui = gameWrapper->GetGUIManager();
+	if (!gui.memory_address) return;
+	const char* names[3] = {"rlcc_menu_semi", "rlcc_menu_body", "rlcc_menu_hero"};
+	if (menuFontsQueued_) {
+		for (int i = 0; i < 3; i++)
+			if (!menuFont_[i]) menuFont_[i] = gui.GetFont(names[i]);
+		return;
+	}
+	menuFontsQueued_ = true;
+	// the same Windows fonts the notices and the scoreboard copy next to our data (loadFonts, loadBoardFonts), at the
+	// sizes the menu draws them, so the big titles stay sharp
+	fs::path dir = box_.dir() / L"fonts";
+	std::error_code ec;
+	static const ImWchar ranges[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x2010, 0x205E, 0};
+	const wchar_t* files[3] = {L"seguisb.ttf", L"segoeui.ttf", L"seguibli.ttf"};
+	const char* paths[3] = {"../rlcareercore/fonts/seguisb.ttf", "../rlcareercore/fonts/segoeui.ttf", "../rlcareercore/fonts/seguibli.ttf"};
+	const float px[3] = {34.f, 22.f, 92.f};
+	for (int i = 0; i < 3; i++) {
+		if (!fs::exists(dir / files[i], ec)) continue;
+		auto [r, f] = gui.LoadFont(names[i], paths[i], static_cast<int>(std::round(px[i] * s)), nullptr, ranges);
+		if (r == 2) menuFont_[i] = f;
+	}
 }
 
 // ------------------------------------------------------------------ drawing (render thread, under mx_)
@@ -101,6 +140,7 @@ void RLCareerCore::renderGameMenu() {
 	gmAnim_ = std::min(1.f, (now - gms_.at) / 220.f);
 	ImDrawList* dl = ImGui::GetForegroundDrawList();
 	loadBoardFonts(s);
+	loadMenuFonts(s);
 	ImFont* fBlack = boardFont_[1] ? boardFont_[1] : fontBig_;
 	ImFont* fItalic = boardFont_[0] ? boardFont_[0] : fBlack;
 	ImFont* fBody = fontBody_ ? fontBody_ : ImGui::GetFont();
@@ -120,7 +160,7 @@ void RLCareerCore::renderGameMenu() {
 	in.anim = gmAnim_;
 	in.dt = io.DeltaTime;
 	in.focusY = &gmFocusY_;
-	in.fonts = {fBlack, fItalic, fBody, fSmall};
+	in.fonts = {fBlack, fItalic, menuFont_[1] ? menuFont_[1] : fBody, fSmall, menuFont_[0], menuFont_[2]};
 	in.mouse = io.MousePos;
 	in.mouseMoved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;
 	in.click = ImGui::IsMouseClicked(0);
@@ -128,7 +168,11 @@ void RLCareerCore::renderGameMenu() {
 	gamemenu::draw(dl, in, out);
 	if (out.hoverFocus >= 0) gms_.focus = out.hoverFocus;
 	if (out.clickedPage >= 0) gms_.page = static_cast<gamemenu::Page>(out.clickedPage);
-	for (auto a2 : out.clicked) gmQueue_.push_back(a2);
+	if (out.back) gms_.stats = false;
+	for (auto a2 : out.clicked) {
+		if (a2 == Action::Stats) gms_.stats = true;
+		else gmQueue_.push_back(a2);
+	}
 }
 
 }  // namespace rlcc

@@ -16,6 +16,8 @@ struct Fonts {
 	ImFont* italic = nullptr;  // the big score (Segoe UI Black Italic)
 	ImFont* body = nullptr;    // text (Segoe UI)
 	ImFont* light = nullptr;   // small text (Segoe UI Semibold)
+	ImFont* semi = nullptr;    // titles and rows (Segoe UI Semibold, big enough for 34 px)
+	ImFont* hero = nullptr;    // the end screen's big title and the score (Segoe UI Black Italic, 92 px)
 };
 
 struct DrawIn {
@@ -38,6 +40,7 @@ struct DrawOut {
 	std::vector<Action> clicked;  // actions clicked with the mouse
 	int hoverFocus = -1;          // the action under the moving mouse
 	int clickedPage = -1;         // a page tab clicked
+	bool back = false;            // the pause's stats view clicked: back to the rows
 };
 
 void draw(ImDrawList* dl, const DrawIn& in, DrawOut& out);

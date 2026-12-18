@@ -17,6 +17,7 @@ constexpr float kHalfY = 5120.f;
 constexpr int kCols = 24;  // across
 constexpr int kRows = 32;  // along: row 0 at your own goal, the last row at theirs
 constexpr float kSupersonic = 2200.f;
+constexpr float kSampleSecs = 0.2f;  // report_game.cpp samples every 200 ms
 
 struct Sample {
 	float x = 0.f, y = 0.f, speed = 0.f;
@@ -32,6 +33,12 @@ public:
 	void add(const Sample& s, int team);
 	void clear();
 	int samples() const { return samples_; }
+	/** the user's match in numbers (a sample every kSampleSecs): kilometres driven, the average km/h, the boost used
+	 *  (the drops of the tank between samples, a demolition's or a reset's jump left out), the seconds in the air */
+	float km() const { return static_cast<float>(speedSum_ * kSampleSecs / 100000.0); }
+	float kmh() const { return samples_ ? static_cast<float>(speedSum_ / samples_ * 0.036) : 0.f; }
+	float boostUsed() const { return static_cast<float>(boostUsed_); }
+	float airSecs() const { return (samples_ - ground_) * kSampleSecs; }
 	const std::vector<uint32_t>& grid() const { return grid_; }
 	/** { cols, rows, grid: [...], samples, avgSpeed, supersonicPct, groundPct, airPct, boostAvg, thirds: [own, mid, theirs] } */
 	Json toJson() const;
@@ -42,6 +49,8 @@ private:
 	double speedSum_ = 0;
 	int supersonic_ = 0, ground_ = 0, boostN_ = 0;
 	double boostSum_ = 0;
+	double boostUsed_ = 0;
+	float lastBoost_ = -1.f;
 	int thirds_[3] = {0, 0, 0};
 };
 

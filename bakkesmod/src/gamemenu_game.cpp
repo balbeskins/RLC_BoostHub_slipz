@@ -81,6 +81,8 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 	p.title = c["title"].str("").substr(0, 80);
 	p.kind = c["kind"].str("").substr(0, 20);
 	p.canSearch = c["canSearch"].asBool(false);
+	p.sub = c["sub"].str("").substr(0, 80);
+	p.tag = c["tag"].str("").substr(0, 8);
 	{
 		Lock lk(mx_);
 		gm_ = p;
@@ -199,6 +201,11 @@ void RLCareerCore::gameMenuStat(void* params) {
 	m.team = pri.GetTeamNum() == 1 ? 1 : 0;
 	const Vector at = ball.GetLocation();
 	m.x = at.X, m.y = at.Y;
+	// where on the goal it went (shots and goals; a save is the other team's shot, already marked)
+	if (st != gamemenu::Stat::Save) {
+		const Vector v = ball.GetVelocity();
+		m.onGoal = gamemenu::goalPoint(m.team, at.X, at.Y, at.Z, v.X, v.Y, v.Z, st == gamemenu::Stat::Goal, m.gx, m.gz);
+	}
 	UnrealStringWrapper n = pri.GetPlayerName();
 	m.who = n.IsNull() ? "" : n.ToString();
 	m.t = static_cast<float>(sw.GetGameTime() > 0 ? sw.GetGameTime() : 0);
@@ -373,6 +380,7 @@ void RLCareerCore::gameMenuFrame() {
 	std::sort(snap.players.begin(), snap.players.end(), [](const gamemenu::Player& a, const gamemenu::Player& b) { return a.team != b.team ? a.team < b.team : a.score > b.score; });
 	snap.heat = heat_.grid();
 	snap.heatSamples = heat_.samples();
+	snap.km = heat_.km(), snap.kmh = heat_.kmh(), snap.boostUsed = heat_.boostUsed(), snap.airSecs = heat_.airSecs();
 	if (gmMarksServer_ == sw.memory_address) snap.marks = gmMarks_;
 	{
 		Lock lk(mx_);
