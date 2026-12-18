@@ -163,11 +163,13 @@ module.exports = function activate(ctx) {
   }
 
   /** ranked: your MMR in 1v1, 2v2 and 3v3, set by hand (a start rank picked by mistake); the rank shows beside it */
-  const RANKS = ["Bronze I", "Bronze II", "Bronze III", "Silver I", "Silver II", "Silver III", "Gold I", "Gold II", "Gold III", "Platinum I", "Platinum II", "Platinum III", "Diamond I", "Diamond II", "Diamond III", "Champion I", "Champion II", "Champion III", "Grand Champion I", "Grand Champion II", "Grand Champion III", "Supersonic Legend"];
+  // the rank names as Rocket League has them in each language (tier 0 Bronze I .. 21 Supersonic Legend)
+  const FAMILIES = [L("Bronze", "Bronze"), L("Silber", "Silver"), L("Gold", "Gold"), L("Platin", "Platinum"), L("Diamant", "Diamond"), L("Champion", "Champion"), L("Grand Champion", "Grand Champion")];
+  const rankName = (tier) => (tier >= 21 ? "Supersonic Legend" : `${ctx.t(FAMILIES[Math.floor(tier / 3)] || FAMILIES[0])} ${["I", "II", "III"][tier % 3]}`);
   function rankedCard(rk) {
     const rows = [1, 2, 3].map((mode) => {
       const m = rk.modes[mode] || {};
-      const rank = m.tier >= 0 ? `${RANKS[m.tier] || ""}${m.tier < 21 && m.div ? ` · Div ${["I", "II", "III", "IV"][m.div - 1]}` : ""}` : t("Noch kein Rang", "No rank yet");
+      const rank = m.tier >= 0 ? `${rankName(m.tier)}${m.tier < 21 && m.div ? ` · Div ${["I", "II", "III", "IV"][m.div - 1]}` : ""}` : t("Noch kein Rang", "No rank yet");
       return kit.field({
         label: `${mode}v${mode}`,
         text: rank,
@@ -211,7 +213,8 @@ module.exports = function activate(ctx) {
       icon: "medal",
       body: [
         h("p", { class: "ed-note" }, t("Dein MMR pro Modus, z. B. wenn du beim Start den falschen Rang gewählt hast. Die Platzierungsspiele gelten dann als gespielt; Gegner und Mitspieler richten sich ab dem nächsten Spiel danach.", "Your MMR per mode, e.g. when you picked the wrong start rank. The placement matches then count as played; opponents and team-mates follow it from the next game.")),
-        h("div", null, rows),
+        // stacked: the rank above its slider (side by side the rank wrapped word by word in the narrow card: slipz)
+        h("div", { class: "ed-stack" }, rows),
         rule("rewardWins", t("Siege pro Belohnungsstufe", "Wins per reward level"), t("Siege in einem Rang für seine Saison-Stufe. Rocket League: 10.", "Wins at a rank for its season level. Rocket League: 10.")),
         rule("placements", t("Platzierungsspiele", "Placement matches"), t("Spiele pro Modus und Saison bis zum Rang. Rocket League: 10.", "Games per mode and season before the rank shows. Rocket League: 10.")),
         rule("partyAsks", t("Party-Einladungen pro Tag", "Party invites per day"), t("Einladungen an Spieler pro Tag. Co-op-Freunde zählen nie mit.", "Invites to players a day. Co-op friends never count."), 1, 30),
@@ -361,6 +364,11 @@ module.exports = function activate(ctx) {
     .ed-list .rlc-row.active { background: rgba(229,180,83,.12); box-shadow: inset 3px 0 0 var(--rlc-gold); }
     .ed .rlc-grid { align-items: start; }
     .ed-note { margin: 0 0 4px; color: var(--rlc-text-dim); font-size: 13px; }
+.ed .ed-stack .rlc-row { flex-direction: column; align-items: stretch; gap: 8px; }
+.ed .ed-stack .rlc-row .label { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ed .ed-stack .rlc-row .label span { margin-top: 0; white-space: nowrap; }
+.ed .ed-stack .rlc-field-control { width: 100%; }
+.ed .ed-stack .rlc-field-control > * { flex: 1; }
     .ed-amount { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-top: 1px solid var(--rlc-line); }
     .ed-amount-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .ed-amount-top .label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

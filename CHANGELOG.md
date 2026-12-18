@@ -15,6 +15,8 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Ranked history shows the MMR you played at** (slipz: "must have"): each recent game has your MMR after it, "Placement" while you are placing.
 - **The peak as a rank** (slipz): wherever a peak MMR shows, its rank and division come with it ("1,550 · Grand Champion I · Div II").
 - **Ranked seasons change on the 14th, as in Rocket League** (slipz: Season 24 ended on 14 Dec 2026): with 4 a year on 14 March, June, September and December (was 1 January, April, July, October). A running season ends on the next of those dates; a save already past it ends its season at the next day.
+- **Settings by topic** (slipz: "they defo need some sections separation"): BoostHub, Rocket League & bots, Your career, Team & club, Tournaments & world, Ranked & social, each with a line of what is in it; a row on top jumps to a topic, and each plugin is one row that opens (closed at first, a search opens what it finds).
+- **Editor → Ranked:** the rank stands above its slider (it wrapped word by word in the narrow card) and is named in German too ("Platin", "Diamant").
 
 **Fixes from the first round of beta.62 tests** *(released in v0.2.0-beta.64; tests pass, the plugin's self test 890; the menu pictures checked in the preview tool; in Rocket League it waits for the next test)*
 - **Our menu in Rocket League with a PlayStation controller:** the menu read the controller through XInput, which sees only Xbox controllers. It now takes the buttons Rocket League gives its own menus, so every controller Rocket League knows works (Cross, Circle, Options, the D-pad, L1/R1, L2/R2), XInput only where they do not come.

@@ -53,31 +53,86 @@ function registerSettingsPage(RLC) {
         if (RLC.state.restartNeeded) top.append(restartBanner(RLC));
         drawList(groups);
       };
+      // which plugins are open (slipz: "hooolyyy" - forty plugins one under the other). Closed by default, the
+      // core's own open; a search opens everything it finds
+      const open = new Set(["core"]);
       const drawList = (groups) => {
         list.textContent = "";
-        // the core first, then the plugins in alphabetical order; with a search only what matches
+        // by topic (CATEGORIES), in each the core first, then the plugins in alphabetical order; a search shows only
+        // what matches
         const named = (g) => groupName(RLC, g);
         const sorted = [...groups].sort((a, b) => (a.owner === "core" ? -1 : b.owner === "core" ? 1 : named(a).localeCompare(named(b))));
-        const shown = filterGroups(sorted, query, (g, s) => settingText(RLC, g, s));
-        if (query.trim() && !shown.length) {
+        const searching = !!query.trim();
+        const shown = filterGroups(sorted, query, (g, s) => settingText(RLC, g, s)).filter((g) => g.settings.length);
+        if (searching && !shown.length) {
           list.append(emptyLine(RLC, t({ de: "Keine Einstellung gefunden für «{q}».", en: "No setting found for \"{q}\"." }, { q: query.trim() })));
           return;
         }
-        for (const g of shown) {
-          if (!g.settings.length) continue;
-          list.append(h("div", { class: "rlc-section-title" }, named(g)));
-          const bySection = new Map();
-          for (const s of g.settings) {
-            // a section is a text or { de, en, ... }: same text, same card
-            const key = !s.section ? "" : typeof s.section === "object" ? JSON.stringify(s.section) : String(s.section);
-            if (!bySection.has(key)) bySection.set(key, { section: s.section, items: [] });
-            bySection.get(key).items.push(s);
-          }
-          for (const { section, items } of bySection.values()) {
-            const card = h("div", { class: "rlc-card" });
-            if (section) card.append(h("h3", { style: "margin-bottom:8px" }, t(g.owner === "core" ? `settings.section.${section}` : section)));
-            for (const s of items) card.append(settingRow(RLC, g.owner, s));
-            list.append(card);
+        const cats = byCategory(shown);
+        const heads = new Map();
+        // the topics as a row to jump to (not while searching: the list is short then)
+        if (!searching && cats.length > 1)
+          list.append(
+            h(
+              "div",
+              { class: "rlc-set-jump" },
+              cats.map((c) =>
+                h(
+                  "button",
+                  {
+                    class: "rlc-chip rlc-set-jumpto",
+                    "data-focus-key": `settings/jump/${c.id}`,
+                    onclick: () => {
+                      const el = heads.get(c.id);
+                      if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "start" });
+                    },
+                  },
+                  t(c.title)
+                )
+              )
+            )
+          );
+        for (const c of cats) {
+          const head = h("div", { class: "rlc-set-cat" }, h("h2", null, t(c.title)), c.hint ? h("small", null, t(c.hint)) : null);
+          heads.set(c.id, head);
+          list.append(head);
+          for (const g of c.groups) {
+            const isOpen = searching || open.has(g.owner);
+            list.append(
+              h(
+                "button",
+                {
+                  class: ["rlc-set-group", isOpen ? "open" : ""],
+                  "data-focus-key": `settings/group/${g.owner}`,
+                  "aria-expanded": isOpen ? "true" : "false",
+                  onclick: () => {
+                    if (searching) return;
+                    if (open.has(g.owner)) open.delete(g.owner);
+                    else open.add(g.owner);
+                    RLC.dom.keepFocus(list, () => drawList(last));
+                  },
+                },
+                h("b", null, named(g)),
+                h("small", null, t(g.settings.length === 1 ? { de: "1 Einstellung", en: "1 setting" } : { de: "{n} Einstellungen", en: "{n} settings" }, { n: g.settings.length })),
+                h("i", { class: "rlc-set-chev", "aria-hidden": "true" }, isOpen ? "–" : "+")
+              )
+            );
+            if (!isOpen) continue;
+            const bySection = new Map();
+            for (const s of g.settings) {
+              // a section is a text or { de, en, ... }: same text, same card
+              const key = !s.section ? "" : typeof s.section === "object" ? JSON.stringify(s.section) : String(s.section);
+              if (!bySection.has(key)) bySection.set(key, { section: s.section, items: [] });
+              bySection.get(key).items.push(s);
+            }
+            const body = h("div", { class: "rlc-set-body" });
+            for (const { section, items } of bySection.values()) {
+              const card = h("div", { class: "rlc-card" });
+              if (section) card.append(h("h3", { style: "margin-bottom:8px" }, t(g.owner === "core" ? `settings.section.${section}` : section)));
+              for (const s of items) card.append(settingRow(RLC, g.owner, s));
+              body.append(card);
+            }
+            list.append(body);
           }
         }
       };
@@ -98,6 +153,29 @@ function registerSettingsPage(RLC) {
       };
     },
   });
+}
+
+/**
+ * The settings by topic (slipz: the general settings "defo need some sections separation"). Each plugin has one
+ * topic; a plugin not listed goes under "More". The order here is the order on the page.
+ */
+const CATEGORIES = [
+  { id: "boosthub", title: { de: "BoostHub", en: "BoostHub" }, hint: { de: "Updates, Steuerung, Musik, Editor", en: "Updates, controls, music, editor" }, plugins: ["core", "setup", "changelog", "editor", "menu-music", "crew"] },
+  { id: "rl", title: { de: "Rocket League & Bots", en: "Rocket League & bots" }, hint: { de: "Was im Spiel passiert: Autos, Tasten, Menüs, Titel, Bots", en: "What happens in the game: cars, keys, menus, titles, bots" }, plugins: ["keep-rl-open", "car-presets", "bot-tuning", "titles", "match-report", "sim-rest"] },
+  { id: "career", title: { de: "Deine Karriere", en: "Your career" }, hint: { de: "Spielstand, Training, Form, Geld und Leben", en: "Save, training, form, money and life" }, plugins: ["career-settings", "career-setup", "career-ui", "career-history", "play-as-pro", "training", "wellbeing", "lifestyle", "player-staff", "squad-voice", "club-offers"] },
+  { id: "club", title: { de: "Team & Verein", en: "Team & club" }, hint: { de: "Staff, Nachwuchs, Spielerkarten, Fotos, Finanzen", en: "Staff, youth, player cards, photos, finances" }, plugins: ["staff", "youth-academy", "club-business", "squad-cards", "player-photos"] },
+  { id: "world", title: { de: "Turniere & Welt", en: "Tournaments & world" }, hint: { de: "Wettbewerbe, Rivalen, Rekorde, Archiv", en: "Competitions, rivals, records, archive" }, plugins: ["tournaments", "ewc", "nations", "duo-picks", "world-plus", "rivals", "records", "awards", "archives", "region-stats"] },
+  { id: "online", title: { de: "Ranked & Social", en: "Ranked & social" }, hint: { de: "Ranked, Co-op, Freunde, Y, Creator", en: "Ranked, co-op, friends, Y, creators" }, plugins: ["ranked", "coop", "social", "y-social", "creator-hub"] },
+];
+const MORE = { id: "more", title: { de: "Mehr", en: "More" }, hint: null };
+/** groups -> [{ id, title, hint, groups }] in the topics' order, empty topics left out */
+function byCategory(groups) {
+  const of = new Map();
+  CATEGORIES.forEach((c) => c.plugins.forEach((p) => of.set(p, c.id)));
+  const out = [...CATEGORIES, MORE].map((c) => ({ id: c.id, title: c.title, hint: c.hint, groups: [] }));
+  const byId = new Map(out.map((c) => [c.id, c]));
+  for (const g of groups) byId.get(of.get(g.owner) || "more").groups.push(g);
+  return out.filter((c) => c.groups.length);
 }
 
 /** one quiet line (the kit's inline empty state) */
@@ -328,4 +406,4 @@ function filterGroups(groups, query, textOf) {
   return out;
 }
 
-module.exports = { registerSettingsPage, restartBanner, updateBanner, selfUpdateBanner, filterGroups, settingText, groupName, fold };
+module.exports = { registerSettingsPage, restartBanner, updateBanner, selfUpdateBanner, filterGroups, settingText, groupName, fold, byCategory, CATEGORIES };
