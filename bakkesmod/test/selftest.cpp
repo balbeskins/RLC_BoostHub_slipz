@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "catalog.h"
 #include "forfeit.h"
@@ -21,6 +22,8 @@
 #include "coop.h"
 #include "report.h"
 #include "next_match.h"
+#include "uobj.h"
+#include "gamemenu.h"
 #include "binds.h"
 #include "json.h"
 #include "loadout_code.h"
@@ -908,6 +911,137 @@ static void testNextMatch() {
 	CHECK(std::string(name(Stage::Asked)) == "asked" && holdLine(true).find("F") != std::string::npos);
 }
 
+static void testUObj() {
+	using namespace uobj;
+	// the game's name table, in small: index -> name
+	std::vector<std::string> names = {"None", "Class", "Function", "IntProperty", "StrProperty", "GFxShell_TA", "GFxShell_X",
+	                                  "SetGamePaused", "DataStore", "HandleTopMenuChange", "Thing", "Title"};
+	auto nameOf = [&](int32_t i) { return i >= 0 && i < static_cast<int32_t>(names.size()) ? names[static_cast<size_t>(i)] : std::string(); };
+	auto indexOf = [&](const std::string& n) {
+		for (size_t i = 0; i < names.size(); i++)
+			if (names[i] == n) return static_cast<int32_t>(i);
+		return -1;
+	};
+	// objects as the engine lays them out (only the bytes that matter)
+	struct Blob {
+		alignas(8) uint8_t b[0x200] = {};
+		void name(int32_t i) { std::memcpy(b + kName, &i, 4); }
+		void cls(const Blob* c) { std::memcpy(b + kClass, &c, 8); }
+		void next(const Blob* n) { std::memcpy(b + kNext, &n, 8); }
+		void super(const Blob* s) { std::memcpy(b + kSuperField, &s, 8); }
+		void children(const Blob* c) { std::memcpy(b + kChildren, &c, 8); }
+		void offset(int32_t o) { std::memcpy(b + kPropOffset, &o, 4); }
+		void parms(uint16_t n) { std::memcpy(b + kFuncParmsSize, &n, 2); }
+	};
+	static Blob fnClass, intProp, strProp, parent, child, fSet, pStore, fTop, obj;
+	fnClass.name(2), intProp.name(3), strProp.name(4);
+	// parent class GFxShell_X: SetGamePaused (function), DataStore (property at 0xD0)
+	parent.name(6);
+	fSet.name(7), fSet.cls(&fnClass), fSet.parms(4);
+	pStore.name(8), pStore.cls(&intProp), pStore.offset(0xD0);
+	fSet.next(&pStore);
+	parent.children(&fSet);
+	// child class GFxShell_TA: HandleTopMenuChange, then up to the parent
+	child.name(5), child.super(&parent);
+	fTop.name(9), fTop.cls(&fnClass), fTop.parms(0x18);
+	child.children(&fTop);
+	obj.name(10), obj.cls(&child);
+	int calls = 0;
+	void* lastFn = nullptr;
+	Reflect r(nameOf, indexOf, [&](void*, void* fn, void*) { calls++, lastFn = fn; });
+	CHECK(r.className(&obj) == "GFxShell_TA");
+	CHECK(r.isA(&obj, "GFxShell_X") && r.isA(&obj, "GFxShell_TA") && !r.isA(&obj, "Thing"));
+	CHECK(r.function(&obj, "HandleTopMenuChange") == &fTop);
+	CHECK(r.function(&obj, "SetGamePaused") == &fSet);  // from the parent class
+	CHECK(r.function(&obj, "DataStore") == nullptr);    // a property is no function
+	CHECK(r.function(&obj, "Title") == nullptr && r.function(&obj, "NoSuchName") == nullptr);
+	CHECK(r.property(&obj, "DataStore") == 0xD0 && r.property(&obj, "SetGamePaused") == -1);
+	uint8_t params[0x20] = {};
+	CHECK(r.call(&obj, "SetGamePaused", params, 4) && calls == 1 && lastFn == &fSet);
+	CHECK(!r.call(&obj, "HandleTopMenuChange", params, 8));  // the block is smaller than the function's parameters
+	CHECK(!r.call(&obj, "Nope", params, sizeof params) && calls == 1);
+	// a pointer property and an FString property
+	void* store = &parent;
+	std::memcpy(obj.b + 0xD0, &store, 8);
+	CHECK(r.object(&obj, "DataStore") == &parent);
+	// broken memory: no crash, nothing found
+	CHECK(r.className(reinterpret_cast<void*>(0x10)).empty());
+	CHECK(!r.isA(nullptr, "GFxShell_TA") && r.function(reinterpret_cast<void*>(0x20), "SetGamePaused") == nullptr);
+	uint32_t v = 0;
+	CHECK(!read(reinterpret_cast<void*>(0x30), &v, 4));
+	// a string for one call
+	TempString ts(L"PAUSE");
+	uint8_t raw[16];
+	ts.fill(raw);
+	int32_t count = 0;
+	std::memcpy(&count, raw + 8, 4);
+	CHECK(count == 6);
+}
+
+static void testGameMenu() {
+	using namespace gamemenu;
+	Profile ranked;
+	ranked.on = true, ranked.canSearch = true, ranked.canForfeit = true;
+	// the pause: forfeit only while behind
+	auto pause = items(Context::Pause, ranked, false, false);
+	CHECK(pause.size() == 3 && pause[0].action == Action::Resume && pause[2].action == Action::Forfeit && !pause[2].enabled);
+	CHECK(items(Context::Pause, ranked, true, false)[2].enabled);
+	Profile career;
+	career.on = true;
+	CHECK(items(Context::Pause, career, true, false).size() == 2);  // no forfeit without the profile's yes
+	// after the match: search again (ranked), hub, settings
+	auto post = items(Context::Post, ranked, false, false);
+	CHECK(post.size() == 3 && post[0].action == Action::SearchAgain && post[1].action == Action::ToHub);
+	CHECK(!items(Context::Post, ranked, false, true)[0].enabled);  // searching: not twice
+	CHECK(items(Context::Post, career, false, false)[0].action == Action::ToHub);
+
+	State s;
+	open(s, Context::Pause, "PauseMenu", 1000);
+	CHECK(visible(s) && takesInput(s) && s.root == "PauseMenu" && s.page == Page::Overview);
+	move(s, pause, 1);
+	CHECK(s.focus == 1);
+	move(s, pause, 1);  // the forfeit is disabled: stays on settings
+	CHECK(s.focus == 1);
+	move(s, pause, -1), move(s, pause, -1);
+	CHECK(s.focus == 0 && pick(s, pause) == Action::Resume);
+	page(s, 1), page(s, 1);
+	CHECK(s.page == Page::Shots);
+	page(s, 1);
+	CHECK(s.page == Page::Overview);
+	page(s, -1);
+	CHECK(s.page == Page::Shots);
+	// settings: ours steps aside, Rocket League's menus have the screen, back at the root: ours again
+	away(s, 2000);
+	CHECK(!visible(s) && !takesInput(s));
+	CHECK(!topChanged(s, "SettingsMenu", 2100) && !visible(s));
+	CHECK(!topChanged(s, "VideoSettings", 2200));
+	CHECK(topChanged(s, "PauseMenu", 2300) && visible(s));
+	// Rocket League's menu closes (resumed there): ours closes
+	topChanged(s, "None", 2400);
+	CHECK(s.shown == Shown::Closed && s.ctx == Context::None);
+	// opened before any menu change: the first top is the root
+	open(s, Context::Post, "", 5000);
+	topChanged(s, "PostGameMenu", 5100);
+	CHECK(s.root == "PostGameMenu" && visible(s));
+	resuming(s, 6000);
+	CHECK(!takesInput(s));
+	// stat events
+	CHECK(statOf("Goal") == Stat::Goal && statOf("AerialGoal") == Stat::Goal && statOf("OwnGoal") == Stat::None);
+	CHECK(statOf("EpicSave") == Stat::Save && statOf("Shot") == Stat::Shot && statOf("Assist") == Stat::None && statOf("Demolish") == Stat::None);
+	std::vector<Mark> marks;
+	addMark(marks, {Stat::Shot, 0, 100.f, 2000.f, "ikwy", 30.f});
+	addMark(marks, {Stat::Shot, 1, -50.f, -1500.f, "jstn", 31.f});
+	addMark(marks, {Stat::Goal, 0, 120.f, 5100.f, "ikwy", 31.5f});  // the shot before it becomes the goal
+	CHECK(marks.size() == 2 && marks[0].who == "jstn" && marks[1].stat == Stat::Goal);
+	addMark(marks, {Stat::Goal, 1, 0.f, -5100.f, "jstn", 90.f});  // a goal long after the shot: both stay
+	CHECK(marks.size() == 3);
+	addMark(marks, {Stat::None, 0, 0.f, 0.f, "x", 1.f});
+	CHECK(marks.size() == 3);
+	for (int i = 0; i < 300; i++) addMark(marks, {Stat::Save, 0, 0.f, 0.f, "k", 100.f + i});
+	CHECK(marks.size() == kMaxMarks);
+	CHECK(label(Action::SearchAgain, true) == "Erneut suchen" && pageLabel(Page::Shots, false) == "Shots");
+}
+
 int main(int argc, char** argv) {
 	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
@@ -930,6 +1064,8 @@ int main(int argc, char** argv) {
 	testCoop();
 	testReport();
 	testNextMatch();
+	testUObj();
+	testGameMenu();
 	{
 		auto b = parseMenuBinds("bind F2 \"togglemenu settings\"\n  bind F6 \"togglemenu console2; \"\r\nbind W \"togglemenu x\"\nbind F3 \"say hi\"\nbind F13 \"togglemenu y\"\n");
 		CHECK(b.size() == 2 && b[0].vk == 0x71 && b[0].command == "togglemenu settings" && b[1].vk == 0x75 && b[1].command == "togglemenu console2");

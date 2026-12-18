@@ -319,7 +319,12 @@ void RLCareerCore::youKey(void* params) {
 
 bool RLCareerCore::youForfeitCheck(ServerWrapper& sw, const int score[2], float played, int64_t now) {
 	// only in the game's pause, only while behind, never while we hold the first kickoff
-	const bool can = ff_.you && !khHolding_ && score[1] - score[0] >= 1 && gamePausedNow();
+	bool menu;
+	{
+		Lock lk(mx_);
+		menu = gm_.on;  // our menu has the forfeit in its pause (gamemenu_ui.cpp): no notice of its own then
+	}
+	const bool can = ff_.you && !menu && !khHolding_ && score[1] - score[0] >= 1 && gamePausedNow();
 	if (!can) {
 		youOfferOff();
 		return false;
@@ -383,7 +388,7 @@ void RLCareerCore::closeNoticeWindowIfDone() {
 	bool close = false;
 	{
 		Lock lk(mx_);
-		if (noticeWindow_ && !notice_.on && nm_.stage == nextmatch::Stage::Off && !(board_.on && boardLive_.show) && !(stream_.on && streamShow_)) {
+		if (noticeWindow_ && !notice_.on && nm_.stage == nextmatch::Stage::Off && gms_.shown == gamemenu::Shown::Closed && !(board_.on && boardLive_.show) && !(stream_.on && streamShow_)) {
 			noticeWindow_ = false;
 			close = ed_.menuOpen && !ed_.open;
 		}

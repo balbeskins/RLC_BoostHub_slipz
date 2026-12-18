@@ -34,6 +34,8 @@
 #include "protocol.h"
 #include "report.h"
 #include "next_match.h"
+#include "gamemenu.h"
+#include "uobj.h"
 #include "forfeit.h"
 #include "kickoff.h"
 #include "binds.h"
@@ -226,6 +228,45 @@ private:
 		int64_t at = 0, doneAt = 0;
 	} notice_;
 	bool noticeWindow_ = false;   // our window was opened for the notice only (under mx_)
+
+	// ------------------------------------------------------------ gamemenu_game.cpp / gamemenu_ui.cpp: our menu in game
+	// (the pause of a hub match and its end; gamemenu.h). Game thread: hooks, actions, the snapshot; render thread:
+	// the drawing and the controller (under mx_).
+	void handleGameMenu(const Json& c);        // the core's "game-menu" command (game thread)
+	void gameMenuHooks();                      // the game's menu and stat hooks (onLoad)
+	void gameMenuFrame();                      // every frame (game thread): queued actions, the snapshot
+	void gameMenuOpen(gamemenu::Context c);    // game thread
+	void gameMenuTop(void* caller, void* params, bool stack);  // Rocket League's top menu changed (game thread)
+	void gameMenuStat(void* params);           // a stat of the game (shot, goal, save) (game thread)
+	void gameMenuDo(gamemenu::Action a);       // runs an action (game thread)
+	void gameMenuResumeFallback(int64_t now);  // Rocket League's menu still up after our resume (game thread)
+	void renderGameMenu();                     // render thread, under mx_
+	void gameMenuInput();                      // render thread, under mx_: controller, keys, mouse
+	bool uobjReady();                          // game thread: the reflection is there
+	std::unique_ptr<uobj::Reflect> reflect_;   // game thread
+	gamemenu::Profile gm_;                     // under mx_
+	gamemenu::State gms_;                      // under mx_
+	std::vector<gamemenu::Action> gmQueue_;    // actions picked on the render thread (under mx_)
+	gamemenu::Snap gmSnap_;                    // under mx_ (filled on the game thread)
+	std::vector<gamemenu::Mark> gmMarks_;      // game thread: this match's shots, goals, saves
+	uintptr_t gmMarksServer_ = 0;              // game thread: the match they belong to
+	void* gmShell_ = nullptr;                  // game thread: Rocket League's menu shell (GFxShell_TA)
+	void* gmStack_ = nullptr;                  // game thread: its menu stack (GFxData_MenuStack_TA)
+	std::string gmTop_;                        // game thread: Rocket League's top menu now
+	std::string gmSettingsMenu_;               // the name of Rocket League's settings menu, once seen (menus.json)
+	std::set<std::string> gmSeenMenus_;        // menu names said in the log once
+	int64_t gmEndedAt_ = 0;                    // game thread: the match ended (the end menu opens after the podium)
+	bool gmPostDone_ = false;                  // game thread: the end menu opened for this match
+	int64_t gmResumeAt_ = 0;                   // game thread: our resume went out (the fallback looks after it)
+	int gmFiltered_ = 0;                       // buttons kept from Rocket League's menus (log)
+	struct GmPad {                             // render thread
+		uint16_t buttons = 0, prev = 0;
+		int lastDir = 0;
+		int64_t repeatAt = 0;
+		bool aHeld = false;
+	} gmPad_;
+	float gmAnim_ = 0.f;                       // render thread: 0..1 as the menu fades in
+	float gmFocusY_ = -1.f;                    // render thread: the focus bar glides to its item
 
 	// ------------------------------------------------------------ nextmatch_game.cpp: the next ranked match from in game
 	void handleNextMatch(const Json& c);  // the core's "next-match" command (game thread)

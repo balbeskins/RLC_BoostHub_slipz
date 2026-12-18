@@ -1,0 +1,46 @@
+// Our menu in game: the drawing, one function for the plugin and the preview tool (gamemenu_draw.cpp).
+#pragma once
+
+#include "imgui.h"
+
+#include <cstdint>
+#include <vector>
+
+#include "gamemenu.h"
+
+namespace rlcc {
+namespace gamemenu {
+
+struct Fonts {
+	ImFont* black = nullptr;   // the score and the labels (Segoe UI Black)
+	ImFont* italic = nullptr;  // the big score (Segoe UI Black Italic)
+	ImFont* body = nullptr;    // text (Segoe UI)
+	ImFont* light = nullptr;   // small text (Segoe UI Semibold)
+};
+
+struct DrawIn {
+	const State* st = nullptr;
+	const Profile* profile = nullptr;
+	const Snap* snap = nullptr;
+	const Next* next = nullptr;
+	bool de = true;
+	int64_t now = 0;
+	float W = 1920.f, H = 1080.f;  // the screen
+	float anim = 1.f;              // 0..1 as the menu fades in
+	float dt = 0.016f;             // the frame's seconds (the focus bar glides)
+	float* focusY = nullptr;       // where the focus bar is (kept between frames)
+	Fonts fonts;
+	ImVec2 mouse = ImVec2(-1.f, -1.f);
+	bool mouseMoved = false, click = false;
+};
+
+struct DrawOut {
+	std::vector<Action> clicked;  // actions clicked with the mouse
+	int hoverFocus = -1;          // the action under the moving mouse
+	int clickedPage = -1;         // a page tab clicked
+};
+
+void draw(ImDrawList* dl, const DrawIn& in, DrawOut& out);
+
+}  // namespace gamemenu
+}  // namespace rlcc

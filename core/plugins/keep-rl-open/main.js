@@ -210,6 +210,26 @@ module.exports = function activate(ctx) {
     // the hub is where the player is now: back in front of the game that just opened
     if (setting("hubToFront") !== false) setTimeout(() => toHub(), 1500);
   }
+  // "Back to the hub" in our menu in Rocket League: the hub to the front at once (the player asked for it)
+  ctx.events.on("bm:game-menu", (ev) => {
+    if (!ev || ev.action !== "hub") return;
+    const back = mainFn("hubBack");
+    try {
+      if (back) back();
+    } catch (e) {
+      /* the window is gone */
+    }
+    const w = ctx.game.get("main", "win");
+    try {
+      const b = w && typeof w.getNativeWindowHandle === "function" ? w.getNativeWindowHandle() : null;
+      const n = b && b.length >= 8 ? b.readBigUInt64LE(0) : b ? BigInt(b.readUInt32LE(0)) : 0n;
+      if (n > 0n) module.exports.focusWindow(n.toString(), () => {});
+    } catch (e) {
+      /* the focus is a nicety */
+    }
+    ctx.log.info("the game menu asked for the hub: it comes to the front");
+  });
+
   const startTimer = setTimeout(() => openWithHub().catch((e) => ctx.log.warn("Rocket League with the hub:", e)), 6000);
   if (startTimer.unref) startTimer.unref();
 

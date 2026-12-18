@@ -45,7 +45,9 @@ add_library(rlcc_core STATIC
   src/coop.cpp
   src/botnames.cpp
   src/report.cpp
-  src/next_match.cpp)
+  src/next_match.cpp
+  src/uobj.cpp
+  src/gamemenu.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
 add_executable(rlcc_selftest test/selftest.cpp)
@@ -80,6 +82,9 @@ if(RLCC_PLUGIN)
     src/botchat_game.cpp
     src/report_game.cpp
     src/nextmatch_game.cpp
+    src/gamemenu_game.cpp
+    src/gamemenu_ui.cpp
+    src/gamemenu_draw.cpp
     src/teamnames_game.cpp
     src/botnames_game.cpp
     src/coop_game.cpp
@@ -92,6 +97,12 @@ if(RLCC_PLUGIN)
   target_include_directories(RLCareerCore PRIVATE src "${IMGUI_DIR}" "${BAKKESMOD_SDK}/include")
   target_link_libraries(RLCareerCore PRIVATE rlcc_core "${BAKKESMOD_SDK}/lib/pluginsdk.lib" Xinput)
   set_target_properties(RLCareerCore PROPERTIES OUTPUT_NAME "RLCareerCore")
+  # the in-game menu without the game: pictures of gamemenu::draw (tools/menu_preview.cpp)
+  add_executable(rlcc_menu_preview tools/menu_preview.cpp src/gamemenu_draw.cpp
+    ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_widgets.cpp ${IMGUI_DIR}/imgui_impl_dx11.cpp)
+  target_include_directories(rlcc_menu_preview PRIVATE src "${IMGUI_DIR}")
+  target_link_libraries(rlcc_menu_preview PRIVATE rlcc_core d3d11 d3dcompiler windowscodecs ole32)
+  set_source_files_properties(${IMGUI_DIR}/imgui_impl_dx11.cpp PROPERTIES COMPILE_OPTIONS "/W0")
   # ImGui's own warnings are not ours to fix
   set_source_files_properties(${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_widgets.cpp PROPERTIES COMPILE_OPTIONS "/W0")
 endif()

@@ -24,7 +24,7 @@ const notices = require("./notices");
 const board = require("./board");
 
 /** commands that belong to one match (payload.match): sent again when Rocket League restarted before it */
-const FOR_MATCH = new Set(["board", "match-length", "forfeit-profile", "team-names", "bot-names"]);
+const FOR_MATCH = new Set(["board", "match-length", "forfeit-profile", "team-names", "bot-names", "game-menu"]);
 
 /**
  * @param {any} ctx the plugin's ctx
@@ -320,6 +320,9 @@ module.exports = function bakkes(ctx, api) {
       const players = (Array.isArray(ev.players) ? ev.players : []).slice(0, 8).map((p) => ({ name: String((p && p.name) || "").slice(0, 40), team: p && p.team === 1 ? 1 : 0, bot: !!(p && p.bot), score: Math.max(0, Math.min(9999, Math.round(Number(p && p.score) || 0))), goals: n(p && p.goals), assists: n(p && p.assists), saves: n(p && p.saves), shots: n(p && p.shots) }));
       log.info(`Rocket League: co-op match ${ev.match} ended ${n(ev.blue)}:${n(ev.orange)}${ev.overtime ? " OT" : ""}`);
       ctx.events.emit("bm:coop-result", { match: ev.match, blue: n(ev.blue), orange: n(ev.orange), overtime: !!ev.overtime, players });
+    } else if (ev.event === "game-menu") {
+      // our menu in Rocket League: "Back to the hub" (keep-rl-open brings the hub up)
+      ctx.events.emit("bm:game-menu", { action: String(ev.action || "") });
     } else if (ev.event === "next-match") {
       // the user held the key after a ranked match: search again (the ranked plugin queues the same mode)
       const mode = Number(ev.mode);
@@ -522,12 +525,49 @@ module.exports = function bakkes(ctx, api) {
   let boardSent = "";
   /** before each match and each game of a series (the hub plays a series in one go: the series count changes
    *  between games): the design and the teams to the plugin, also when Rocket League is not up yet (it waits) */
+  /**
+   * Our menu in Rocket League (the plugin's gamemenu.h): over the pause and the end of every hub match, with the
+   * match's title, and "Search again" after a ranked match when ranked offers it (its "Next match from Rocket
+   * League" setting). Off when the setting "gameMenu" is off.
+   */
+  let menuSent = "";
+  function sendGameMenu(f, st, fixtureId) {
+    const id = Number(fixtureId);
+    const fx = st && Array.isArray(st.fixtures) && Number.isFinite(id) ? st.fixtures.find((x) => x && x.id === id) : null;
+    const ev = fx && Array.isArray(st.events) ? st.events.find((e) => e && e.id === fx.eventId) : null;
+    const ranked = !!(fx && fx.rlcRanked);
+    const rk = ctx.services && typeof ctx.services.has === "function" && ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
+    const de = lang() === "de";
+    let title = "";
+    if (ranked) title = `Ranked ${Number(fx.teamSize) || 2}v${Number(fx.teamSize) || 2}`;
+    else if (ev) title = String(ev.name || ev.short || "").slice(0, 60);
+    else if (fx && fx.kickoff) title = "Kick Off";
+    const p = {
+      on: ctx.settings.get("gameMenu") !== false,
+      match: Number.isFinite(id) ? id : undefined,
+      title,
+      kind: ranked ? "ranked" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
+      canSearch: ranked && !!(rk && typeof rk.nextOn === "function" && rk.nextOn()),
+      lang: de ? "de" : "en",
+    };
+    const sig = JSON.stringify(p);
+    if (sig === menuSent) return;
+    menuSent = sig;
+    if (p.match != null) sendForMatch(f, "game-menu", p, p.match);
+    else link.send(f, "game-menu", p);
+  }
+
   function sendBoard(state, fixtureId) {
     const f = files();
     if (!f || !enabled() || !installed().dll) return;
     const st = state || ctx.game.state();
     sendTeamNames(f, st, fixtureId);
     sendBotNames(f, st, fixtureId);
+    try {
+      sendGameMenu(f, st, fixtureId);
+    } catch (e) {
+      log.warn("game menu:", e);
+    }
     const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang() });
     // the match start and the first game's locker both send: the same profile goes once
     const sig = JSON.stringify(p);

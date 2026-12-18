@@ -1,0 +1,381 @@
+// Our menu in game, the game's side (gamemenu.h): which of Rocket League's menus is on top, the pause and the end
+// of a hub match, the buttons kept from Rocket League's menus while ours shows, the actions (resume, settings,
+// forfeit, search again, back to the hub), the shots of the match, and what the menu shows (the snapshot).
+//
+// Rocket League's parts used (RLSDK Season 25 names, found by name at runtime through uobj.h):
+//   Function TAGame.GFxHUD_TA.OpenMidgameMenu              the pause menu opens (the HUD)
+//   Function TAGame.PlayerController_TA.OnOpenPauseMenu    the same, from the player
+//   Function TAGame.GFxShell_TA.HandleTopMenuChange        the top menu changed (PrevMenu, TopMenu)
+//   Function TAGame.GFxData_MenuStack_TA.EventTopMenuChanged  the same, on the menu stack (PushMenu / PopMenu)
+//   Function GFxUI.GFxMoviePlayer.FilterButtonInput        a button for a GFx menu: true keeps it from the menu
+//   Function TAGame.PRI_TA.EventStatEvent                  a stat (shot, goal, save) of a player
+//   GFxShell_X.SetGamePaused(bool)                         the game's pause
+// Everything that calls into the game runs on the game thread (hooks and the viewport tick).
+
+#include <windows.h>
+
+#include "plugin.h"
+
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+
+#include "bakkesmod/wrappers/includes.h"
+
+namespace rlcc {
+
+using Lock = std::lock_guard<std::recursive_mutex>;
+
+namespace {
+constexpr int64_t kPostAfterMs = 9000;      // after the final whistle: the end menu at the latest after this
+constexpr int64_t kPostEarliestMs = 4500;   // and never before (the goal and the celebration first)
+constexpr int64_t kFallbackMs = 700;        // our resume: Rocket League's pause still on after this, Escape
+
+struct FNameRaw {
+	int32_t index, number;
+};
+struct TopParams {  // HandleTopMenuChange / EventTopMenuChanged
+	FNameRaw prev;
+	FNameRaw top;
+	uint32_t clearing;
+};
+struct FilterParams {  // GFxMoviePlayer.FilterButtonInput
+	int32_t controller;
+	FNameRaw button;
+	uint8_t event;
+	uint8_t pad[3];
+	uint32_t ret;
+};
+struct StatParams {  // PRI_TA.EventStatEvent
+	void* pri;
+	void* stat;
+	int32_t count;
+};
+}  // namespace
+
+bool RLCareerCore::uobjReady() {
+	if (reflect_) return true;
+	reflect_ = std::make_unique<uobj::Reflect>(
+	    [this](int32_t i) {
+		    try {
+			    return gameWrapper->GetFNameByIndex(i);
+		    } catch (...) {
+			    return std::string();
+		    }
+	    },
+	    [this](const std::string& n) {
+		    try {
+			    return static_cast<int32_t>(gameWrapper->GetFNameIndexByString(n));
+		    } catch (...) {
+			    return -1;
+		    }
+	    });
+	return true;
+}
+
+// ------------------------------------------------------------------ the command
+
+void RLCareerCore::handleGameMenu(const Json& c) {
+	gamemenu::Profile p;
+	p.on = c["on"].asBool(false);
+	p.title = c["title"].str("").substr(0, 80);
+	p.kind = c["kind"].str("").substr(0, 20);
+	p.canSearch = c["canSearch"].asBool(false);
+	{
+		Lock lk(mx_);
+		gm_ = p;
+		gm_.canForfeit = ff_.you;  // the forfeit profile says whether the user may give up (forfeit_game.cpp)
+		if (!p.on && gms_.shown != gamemenu::Shown::Closed) gamemenu::close(gms_);
+	}
+	logLine(std::string("game menu: ") + (p.on ? "on" : "off") + (p.title.empty() ? "" : " (" + p.title + ")"));
+}
+
+// ------------------------------------------------------------------ hooks
+
+void RLCareerCore::gameMenuHooks() {
+	uobjReady();
+	// learned once: the name of Rocket League's settings menu (so "Settings" can open it directly next time)
+	{
+		std::ifstream in(box_.dir() / "menus.json");
+		std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		Json j = Json::parse(text);
+		if (j.isObject()) gmSettingsMenu_ = j["settings"].str("");
+	}
+	auto pauseOpened = [this](void* caller) {
+		bool want;
+		{
+			Lock lk(mx_);
+			want = gm_.on && where_ == Where::Offline && gms_.shown == gamemenu::Shown::Closed;
+		}
+		if (!want) return;
+		if (caller && !gmShell_) {
+			// the HUD knows the shell: Rocket League's menus (needed for the pause and the menu stack)
+			void* shell = reflect_->object(caller, "Shell");
+			if (shell) gmShell_ = shell;
+		}
+		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+		if (sw.IsNull() || sw.GetbMatchEnded()) return;  // the end has its own menu
+		gameMenuOpen(gamemenu::Context::Pause);
+	};
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxHUD_TA.OpenMidgameMenu",
+	                                                   [this, pauseOpened](ActorWrapper caller, void*, std::string) { pauseOpened(reinterpret_cast<void*>(caller.memory_address)); });
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.PlayerController_TA.OnOpenPauseMenu",
+	                                                   [pauseOpened](ActorWrapper, void*, std::string) { pauseOpened(nullptr); });
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxShell_TA.HandleTopMenuChange",
+	                                                   [this](ActorWrapper caller, void* params, std::string) { gameMenuTop(reinterpret_cast<void*>(caller.memory_address), params, false); });
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxData_MenuStack_TA.EventTopMenuChanged",
+	                                                   [this](ActorWrapper caller, void* params, std::string) { gameMenuTop(reinterpret_cast<void*>(caller.memory_address), params, true); });
+	// while ours shows, Rocket League's menus get no buttons (they would move under ours, or leave the match)
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function GFxUI.GFxMoviePlayer.FilterButtonInput", [this](ActorWrapper, void* params, std::string) {
+		if (!params) return;
+		bool take;
+		{
+			Lock lk(mx_);
+			take = gamemenu::takesInput(gms_);
+		}
+		if (!take) return;
+		FilterParams* f = static_cast<FilterParams*>(params);
+		f->ret = 1;
+		if (++gmFiltered_ == 1) logLine("game menu: Rocket League's menu buttons are kept while ours shows");
+	});
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.PRI_TA.EventStatEvent",
+	                                                   [this](ActorWrapper, void* params, std::string) { gameMenuStat(params); });
+}
+
+void RLCareerCore::gameMenuTop(void* caller, void* params, bool stack) {
+	if (!params) return;
+	TopParams t{};
+	if (!uobj::read(params, &t, sizeof t)) return;
+	if (stack) gmStack_ = caller;
+	else gmShell_ = caller;
+	const std::string prev = t.prev.index > 0 ? gameWrapper->GetFNameByIndex(t.prev.index) : "";
+	const std::string top = t.top.index > 0 ? gameWrapper->GetFNameByIndex(t.top.index) : "";
+	if (stack) return;  // the shell says the same: handled once
+	gmTop_ = top;
+	if (!top.empty() && gmSeenMenus_.insert(top).second && gmSeenMenus_.size() < 60) logLine("game menu: Rocket League's menu \"" + top + "\" (after \"" + prev + "\")");
+	bool reopen = false, wasAway = false;
+	std::string root;
+	{
+		Lock lk(mx_);
+		wasAway = gms_.shown == gamemenu::Shown::Away;
+		root = gms_.root;
+		reopen = gamemenu::topChanged(gms_, top, nowMs());
+	}
+	// the settings menu, seen for the first time from ours: kept, so "Settings" opens it directly next time
+	if (wasAway && !reopen && !top.empty() && top != root && gmSettingsMenu_.empty() &&
+	    (top.find("Settings") != std::string::npos || top.find("Options") != std::string::npos)) {
+		gmSettingsMenu_ = top;
+		Json j = Json::object();
+		j.set("settings", top);
+		std::ofstream out(box_.dir() / "menus.json", std::ios::trunc);
+		out << j.dump();
+		logLine("game menu: Rocket League's settings menu is \"" + top + "\" (kept)");
+	}
+	if (reopen) logLine("game menu: back from Rocket League's menus");
+	// after the final whistle: Rocket League's end menu comes up: ours over it
+	if (gmEndedAt_ && !gmPostDone_ && !top.empty() && nowMs() - gmEndedAt_ >= kPostEarliestMs) gameMenuOpen(gamemenu::Context::Post);
+}
+
+void RLCareerCore::gameMenuStat(void* params) {
+	if (!params || where_ != Where::Offline) return;
+	StatParams p{};
+	if (!uobj::read(params, &p, sizeof p) || !p.pri || !p.stat) return;
+	const gamemenu::Stat st = gamemenu::statOf(reflect_->name(p.stat));
+	if (st == gamemenu::Stat::None) return;
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull()) return;
+	BallWrapper ball = sw.GetBall();
+	PriWrapper pri(reinterpret_cast<uintptr_t>(p.pri));
+	if (ball.IsNull() || pri.IsNull()) return;
+	if (gmMarksServer_ != sw.memory_address) gmMarks_.clear(), gmMarksServer_ = sw.memory_address;
+	gamemenu::Mark m;
+	m.stat = st;
+	m.team = pri.GetTeamNum() == 1 ? 1 : 0;
+	const Vector at = ball.GetLocation();
+	m.x = at.X, m.y = at.Y;
+	UnrealStringWrapper n = pri.GetPlayerName();
+	m.who = n.IsNull() ? "" : n.ToString();
+	m.t = static_cast<float>(sw.GetGameTime() > 0 ? sw.GetGameTime() : 0);
+	gamemenu::addMark(gmMarks_, m);
+}
+
+// ------------------------------------------------------------------ open, actions
+
+void RLCareerCore::gameMenuOpen(gamemenu::Context c) {
+	{
+		Lock lk(mx_);
+		if (!gm_.on) return;
+		gamemenu::open(gms_, c, gmTop_, nowMs());
+		gm_.canForfeit = ff_.you;
+	}
+	if (c == gamemenu::Context::Post) gmPostDone_ = true;
+	gameMenuFrame();  // the snapshot at once
+	showNoticeWindow();
+	logLine(std::string("game menu: open (") + (c == gamemenu::Context::Pause ? "pause" : "end of the match") + ")");
+}
+
+void RLCareerCore::gameMenuDo(gamemenu::Action a) {
+	using gamemenu::Action;
+	logLine(std::string("game menu: ") + gamemenu::actionKey(a));
+	switch (a) {
+	case Action::Resume: {
+		std::string root;
+		{
+			Lock lk(mx_);
+			root = gms_.root;
+			gamemenu::resuming(gms_, nowMs());
+		}
+		bool done = false;
+		// the menu stack: Rocket League's pause menu off (as its own "Resume" does), then the pause itself
+		if (gmStack_ && !root.empty()) {
+			struct {
+				FNameRaw name;
+				uint32_t clearing;
+			} pop{{gameWrapper->GetFNameIndexByString(root), 0}, 0};
+			done = reflect_->call(gmStack_, "PopMenu", &pop, sizeof pop);
+		}
+		if (gmShell_) {
+			uint32_t paused = 0;
+			done = reflect_->call(gmShell_, "SetGamePaused", &paused, sizeof paused) || done;
+		}
+		if (!done) setGamePaused(false, false);
+		gmResumeAt_ = nowMs();
+		break;
+	}
+	case Action::Settings: {
+		{
+			Lock lk(mx_);
+			gamemenu::away(gms_, nowMs());
+		}
+		// the settings menu known: straight into it; else Rocket League's own menu has the screen (its "Settings")
+		if (gmStack_ && !gmSettingsMenu_.empty()) {
+			FNameRaw n{gameWrapper->GetFNameIndexByString(gmSettingsMenu_), 0};
+			if (n.index > 0 && reflect_->call(gmStack_, "PushMenu", &n, sizeof n)) break;
+		}
+		break;
+	}
+	case Action::Forfeit: {
+		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+		if (sw.IsNull()) break;
+		const float played = static_cast<float>(std::max(0, sw.GetGameTime()));
+		startForfeit(0, played, true);
+		{
+			Lock lk(mx_);
+			gamemenu::resuming(gms_, nowMs());
+		}
+		// the forfeit ends the match through the game's own end: the pause goes first
+		gameMenuDo(Action::Resume);
+		break;
+	}
+	case Action::SearchAgain: {
+		int mode;
+		{
+			Lock lk(mx_);
+			gms_.searching = true;
+			mode = nm_.mode;
+			nm_.stage = nextmatch::Stage::Asked;
+			nmAt_ = nowMs();
+		}
+		Json p = Json::object();
+		p.set("action", "queue");
+		p.set("mode", mode);
+		p.set("from", "menu");
+		box_.sendEvent("next-match", p);
+		break;
+	}
+	case Action::ToHub: {
+		Json p = Json::object();
+		p.set("action", "hub");
+		box_.sendEvent("game-menu", p);
+		break;
+	}
+	default: break;
+	}
+}
+
+void RLCareerCore::gameMenuResumeFallback(int64_t now) {
+	if (!gmResumeAt_ || now - gmResumeAt_ < kFallbackMs) return;
+	gmResumeAt_ = 0;
+	if (!gamePausedNow()) return;
+	// Rocket League's pause menu did not go by our call: its own way, the Escape key (the menu's "Resume")
+	logLine("game menu: Rocket League still paused after our resume: Escape");
+	INPUT in[2] = {};
+	in[0].type = in[1].type = INPUT_KEYBOARD;
+	in[0].ki.wVk = in[1].ki.wVk = VK_ESCAPE;
+	in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+	SendInput(2, in, sizeof(INPUT));
+}
+
+// ------------------------------------------------------------------ every frame (game thread)
+
+void RLCareerCore::gameMenuFrame() {
+	const int64_t now = nowMs();
+	std::vector<gamemenu::Action> todo;
+	bool shown;
+	{
+		Lock lk(mx_);
+		todo.swap(gmQueue_);
+		shown = gms_.shown != gamemenu::Shown::Closed;
+		// back in the main menu (or freeplay): nothing of the last match stays
+		if (where_ != Where::Offline && shown) gamemenu::close(gms_), shown = false;
+		// our resume went through: closed
+		if (gms_.shown == gamemenu::Shown::Resuming && now - gms_.at > gamemenu::kResumeMs) gamemenu::close(gms_), shown = false;
+	}
+	for (auto a : todo) gameMenuDo(a);
+	gameMenuResumeFallback(now);
+
+	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	if (sw.IsNull() || where_ != Where::Offline) {
+		gmEndedAt_ = 0, gmPostDone_ = false;
+		return;
+	}
+	const bool ended = sw.GetbMatchEnded() != 0;
+	if (!ended) gmEndedAt_ = 0, gmPostDone_ = false;
+	else if (!gmEndedAt_) gmEndedAt_ = now;
+	// the end menu: when Rocket League's end menu came (gameMenuTop), else at the latest after the podium
+	bool on;
+	{
+		Lock lk(mx_);
+		on = gm_.on;
+	}
+	if (on && ended && !gmPostDone_ && now - gmEndedAt_ >= kPostAfterMs) gameMenuOpen(gamemenu::Context::Post);
+	if (!shown) return;
+
+	// the snapshot: the score, the clock, every player, the heatmap, the shots
+	gamemenu::Snap snap;
+	readScores(sw, snap.score);
+	snap.secs = std::max(0, sw.GetSecondsRemaining());
+	snap.ot = sw.GetbOverTime() != 0;
+	snap.ended = ended;
+	ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
+	for (int i = 0; i < pris.Count(); i++) {
+		PriWrapper p = pris.Get(i);
+		if (p.IsNull()) continue;
+		const int team = p.GetTeamNum();
+		if (team != 0 && team != 1) continue;  // spectators
+		gamemenu::Player g;
+		UnrealStringWrapper n = p.GetPlayerName();
+		g.name = n.IsNull() ? "" : n.ToString();
+		g.team = team;
+		g.score = p.GetMatchScore(), g.goals = p.GetMatchGoals(), g.assists = p.GetMatchAssists();
+		g.saves = p.GetMatchSaves(), g.shots = p.GetMatchShots();
+		g.me = p.IsLocalPlayerPRI();
+		g.bot = p.GetbBot() != 0;
+		if (g.me) snap.myTeam = team;
+		snap.players.push_back(g);
+	}
+	std::sort(snap.players.begin(), snap.players.end(), [](const gamemenu::Player& a, const gamemenu::Player& b) { return a.team != b.team ? a.team < b.team : a.score > b.score; });
+	snap.heat = heat_.grid();
+	snap.heatSamples = heat_.samples();
+	if (gmMarksServer_ == sw.memory_address) snap.marks = gmMarks_;
+	{
+		Lock lk(mx_);
+		for (int t = 0; t < 2; t++) {
+			snap.names[t] = board_.on && !board_.team[t].name.empty() ? board_.team[t].name : (t == 0 ? (lang_de() ? "Blau" : "Blue") : "Orange");
+			snap.cols[t] = boardLive_.gameCol[t];
+		}
+		gmSnap_ = std::move(snap);
+	}
+}
+
+}  // namespace rlcc

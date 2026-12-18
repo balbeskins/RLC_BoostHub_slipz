@@ -4025,6 +4025,8 @@ module.exports = function activate(ctx) {
   ctx.services.provide("ranked", {
     /** the game shows the next-match offer (or a search started from it): the hub stays behind the game */
     nextHolds: () => !!(next.live || (next.offerAt && Date.now() - next.offerAt < NEXT_HOLD_MS)),
+    /** may a ranked match offer the next one from inside Rocket League (the setting) */
+    nextOn: () => safe("service nextOn", () => nextOn(ctx.game.state()), false),
     /** a player's ranked numbers over every game (the user's; pros keep none here): the titles' trackers */
     statsOf: (pid) =>
       safe(

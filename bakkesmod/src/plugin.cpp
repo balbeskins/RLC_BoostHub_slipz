@@ -103,6 +103,7 @@ void RLCareerCore::onLoad() {
 		if (khCountdown_ && kh_.on && !khHolding_) kickoffTick();
 		if (khHolding_) kickoffFrame();
 		teamNamesFrame();  // the hub's team names back in the same frame the game resets them (teamnames_game.cpp)
+		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
 		static int64_t last = 0;
 		if (now - last >= 200) {
 			last = now;
@@ -143,6 +144,7 @@ void RLCareerCore::onLoad() {
 		drawTrainingCanvas(canvas);
 	});
 	trainingLoad();
+	gameMenuHooks();
 	// the item database is ready a moment after the game starts
 	gameWrapper->SetTimeout([this](GameWrapper*) {
 		if (unloading_) return;
@@ -364,6 +366,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleMatchLength(c);
 	} else if (cmd == "next-match") {
 		handleNextMatch(c);
+	} else if (cmd == "game-menu") {
+		handleGameMenu(c);
 	} else if (cmd == "notices") {
 		handleNotices(c);
 	} else if (cmd == "stream") {
