@@ -827,6 +827,8 @@ test("bot-tuning: weaker bots like weaker people: below Champion the relay shape
   const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
   const nothing = { consistent: false, noBump: false, yieldBall: false, boostDiscipline: false, passHelp: false, teamwork: false, chatAmount: "off", oneBot: false, chemistry: false, rival: false, dayForm: "off", lightBots: "off" };
   const kernel = start(game, { ...nothing, humanBots: true });
+  // a weak player (the shaping is for bots up to Gold III; the fake career's players stand higher)
+  game.main.run("state.players[4].rating = 30");
   const build = () => {
     const file = game.main.run(`botTomlFor(state.players[4], 0, { botSystem: "players" }, "t1s1")`);
     const specFile = file.replace(/\.bot\.toml$/, ".bots.json");
@@ -839,9 +841,14 @@ test("bot-tuning: weaker bots like weaker people: below Champion the relay shape
   assert.ok(rank != null, "a weak bot is shaped (the fake career is far below Champion)");
   // the fake career's players are weak on the game's scale: their bots get a rank below Champion, shaped like people
   if (rank != null) {
-    assert.ok(rank >= 0 && rank < 15, `a rank below Champion: ${rank}`);
+    assert.ok(rank >= 0 && rank < 9, `a rank up to Gold III (from Platinum up the bots play as they are): ${rank}`);
     assert.equal(spec.hold, 0, "no pauses of our own while shaped");
   }
+  // a bot of the career's "Professional" players (Platinum and up): plays as it is (the owner: "they were dumb")
+  game.main.run("state.players[4].rating = 90");
+  const strong = build();
+  assert.ok(!strong || !strong.human, `from Platinum up: no shaping (${strong && JSON.stringify(strong.human)})`);
+  game.main.run("state.players[4].rating = 30");
   kernel.settings.set("bot-tuning", "humanBots", false);
   const off = build();
   assert.ok(!off || !off.human, "off: no shaping");

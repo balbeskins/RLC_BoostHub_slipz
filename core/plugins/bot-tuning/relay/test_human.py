@@ -74,6 +74,18 @@ class HumanTest(unittest.TestCase):
         self.assertGreater(dropped, 0)
         self.assertLess(dropped, 1200)
 
+    def test_kickoff_is_the_bots_own_after_the_late_start(self):
+        # no reaction delay and no wander in a kickoff: the bot's kickoff as it is, once the late start is over
+        s = H.Shaper(H.Profile(0), seed=5)
+        first = want(throttle=1.0, boost=True, steer=0.3)
+        s.controls(first, GROUND, (0.0, 0.0, 93.0), 0.0, True)
+        flip = want(throttle=1.0, boost=True, jump=True, pitch=-1.0)
+        self.assertEqual(s.controls(flip, GROUND, (0.0, 200.0, 93.0), 5.0, True), flip)
+        # after the kickoff the queue starts fresh: nothing from the kickoff comes back late
+        after = want(throttle=-1.0)
+        out = s.controls(after, GROUND, (3000.0, 3000.0, 93.0), 6.0, False)
+        self.assertEqual(out["throttle"], -1.0)
+
     def test_kickoff_starts_later_and_landing_is_slow(self):
         p = H.Profile(0)
         s = H.Shaper(p, seed=5)

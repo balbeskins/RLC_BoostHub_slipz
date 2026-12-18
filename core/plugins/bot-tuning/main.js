@@ -869,13 +869,18 @@ module.exports = function activate(ctx) {
    * of being held back by pauses and freezes. The rank is the one the bot's strength stands for; the shaping makes
    * a bot weaker by itself, so its strength is lifted a little (HUMAN_LIFT steps at Bronze, less higher up) and the
    * pauses of the ladder's lowest rungs stay off. Setting "humanBots" (on).
+   *
+   * Only up to Gold III (HUMAN_BELOW): the career's "Professional" bots stand for Platinum to Diamond on this scale,
+   * and shaped there they stopped dribbling, hit late and lost their kickoffs (the owner: "they were dumb", every bot
+   * of his matches shaped at rank 11 to 14). From Platinum up the bot plays as before.
    */
   const HUMAN_CHAMPION = 15;
+  const HUMAN_BELOW = 9; // Platinum I
   function humanLift(r) {
     if (!current || !Number.isFinite(r) || ctx.settings.get("humanBots") === false || !current.relay) return r;
     const scale = scaleNow();
     const est = P.rankOf({ rating: r }, scale);
-    if (!est || !est.rank || est.rank.i >= HUMAN_CHAMPION) return r;
+    if (!est || !est.rank || est.rank.i >= HUMAN_BELOW) return r;
     current.humanRank = est.rank.i;
     const weak = (HUMAN_CHAMPION - est.rank.i) / HUMAN_CHAMPION;
     const lift = Math.max(0, Math.min(10, Number(ctx.settings.get("humanLift")) || 5)) * weak;

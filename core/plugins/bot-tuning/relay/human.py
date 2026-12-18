@@ -93,16 +93,19 @@ class Shaper:
         dist = math.hypot(bx - x, by - y)
         speed = math.hypot(vx, vy)
 
-        # the kickoff: a later start
+        # the kickoff: a later start, then the bot's own kickoff as it is (no reaction delay, no wander: the bot's
+        # kickoff is a practised move, and shaped it missed the ball); the queue starts fresh after it
         if kickoff:
             if self.kickoff_start is None:
                 self.kickoff_start = now
                 self.kickoff_wait = self.rng.uniform(0.25, 1.0) * p.kickoff_ms / 1000.0
+            self.queue.clear()
             if now - self.kickoff_start < self.kickoff_wait:
-                out["throttle"], out["boost"], out["jump"] = 0.0, False, False
-                return out
-        else:
-            self.kickoff_start = None
+                held = dict(wanted)
+                held["throttle"], held["boost"], held["jump"] = 0.0, False, False
+                return held
+            return dict(wanted)
+        self.kickoff_start = None
 
         # the air: landing makes a slow moment after it
         if not grounded:

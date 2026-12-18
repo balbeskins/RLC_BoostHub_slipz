@@ -254,8 +254,8 @@
         "en": "Weaker bots play like people"
       },
       "description": {
-        "de": "Unter Champion spielen die Bots wie Spieler ihres Rangs: sie reagieren etwas später, gehen selten auf hohe Bälle, treffen den Ball weniger sauber, lassen den Boost auch mal los und erholen sich langsamer nach der Landung. Statt Pausen und Aussetzern, die sie dumm wirken lassen. Ihre Stärke wird dafür etwas angehoben, damit der Rang passt.",
-        "en": "Below Champion the bots play like players of their rank: they react a little later, rarely go up for high balls, hit the ball less cleanly, let go of the boost now and then and recover more slowly after landing. Instead of pauses and freezes that make them look dumb. Their strength is lifted a little for it, so the rank still fits."
+        "de": "Bis Gold spielen die Bots wie Spieler ihres Rangs: sie reagieren etwas später, gehen selten auf hohe Bälle, treffen den Ball weniger sauber, lassen den Boost auch mal los und erholen sich langsamer nach der Landung. Statt Pausen und Aussetzern, die sie dumm wirken lassen. Ihre Stärke wird dafür etwas angehoben, damit der Rang passt. Ab Platin und beim Anstoss spielen sie unverändert.",
+        "en": "Up to Gold the bots play like players of their rank: they react a little later, rarely go up for high balls, hit the ball less cleanly, let go of the boost now and then and recover more slowly after landing. Instead of pauses and freezes that make them look dumb. Their strength is lifted a little for it, so the rank still fits. From Platinum up, and in kickoffs, they play as they are."
       }
     },
     {
