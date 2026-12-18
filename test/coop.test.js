@@ -804,3 +804,49 @@ test("coop: title lines travel clean (match:titles, the title of match:joined)",
   assert.equal(P.clean("match:joined", { match: "m1", name: "ikwy" }).title, null);
   assert.equal(P.clean("match:joined", { match: "m1", name: "ikwy", title: "\tno id" }).title, null);
 });
+
+test("coop: the link in its own thread: two links pair, a message and game packets go through", async () => {
+  const { LinkThread } = require("../core/plugins/coop/link-thread");
+  const dgram = require("dgram");
+  const log = { info() {}, warn() {} };
+  const server = dgram.createSocket("udp4");
+  await new Promise((r) => server.bind(0, "127.0.0.1", r));
+  server.on("message", (d, r) => server.send(d, r.port, r.address)); // the host's game: an echo
+  const gamePort = server.address().port;
+  // the friend's game port: one the system says is free (not gamePort + 1: Windows hands out ports in order, and
+  // that was the host link's own port, so the friend's tunnel sent to itself)
+  const spare = dgram.createSocket("udp4");
+  await new Promise((r) => spare.bind(0, "127.0.0.1", r));
+  const friendPort = spare.address().port;
+  await new Promise((r) => spare.close(r));
+  const h = new LinkThread({ port: 0, gamePort, log, stunServers: [] });
+  const f = new LinkThread({ port: 0, gamePort: friendPort, log, stunServers: [] });
+  const keep = setInterval(() => {}, 100);
+  try {
+    const ph = await h.start();
+    const pf = await f.start();
+    const key = require("crypto").randomBytes(32);
+    const got = [];
+    f.on("message", (id, type, body) => got.push([id, type, body]));
+    h.connect("dddddddddddd", key, "host", [`127.0.0.1:${pf}`]);
+    f.connect("dddddddddddd", key, "friend", [`127.0.0.1:${ph}`]);
+    for (let i = 0; i < 40 && !(h.linked("dddddddddddd") && f.linked("dddddddddddd")); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(h.linked("dddddddddddd") && f.linked("dddddddddddd"), "linked both ways");
+    assert.equal(h.sendMsg("dddddddddddd", "party:test", { n: 1 }), true);
+    for (let i = 0; i < 20 && !got.length; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(got[0], ["dddddddddddd", "party:test", { n: 1 }]);
+    h.openHost("dddddddddddd");
+    assert.equal(await f.openJoin("dddddddddddd"), true);
+    const client = dgram.createSocket("udp4");
+    await new Promise((r) => client.bind(0, "127.0.0.1", r));
+    const back = new Promise((r) => client.once("message", (d) => r(d.toString())));
+    client.send(Buffer.from("kickoff"), friendPort, "127.0.0.1");
+    assert.equal(await back, "kickoff", "a game packet there and back through both links");
+    client.close();
+  } finally {
+    clearInterval(keep);
+    h.stop();
+    f.stop();
+    server.close();
+  }
+});

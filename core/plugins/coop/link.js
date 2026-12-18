@@ -8,6 +8,7 @@
  *   1 HELLO  sealed { at, role }        both sides send it to all of the other's addresses at once (hole punching);
  *   2 ACK    sealed { at }              the first good one from an address makes it the peer's address
  *   4 PING   sealed { at }              every 2 s; nothing heard for 20 s = gone
+ *   6 PONG   sealed { at, ping }        the answer to a PING (its `at` back): the round trip, for the log
  *   3 DATA   raw game packet            only from the peer's address, only once it said HELLO (the game's own packets
  *                                       are not ours to change; who may send them is what matters)
  * Sealed with the pairing's link key: only a side with the code gets in. Times older than 60 s are refused (replay).
@@ -24,7 +25,11 @@ const { EventEmitter } = require("events");
 const C = require("./crypto");
 const NET = require("./net");
 
-const T = { HELLO: 1, ACK: 2, DATA: 3, PING: 4, MSG: 5 };
+const T = { HELLO: 1, ACK: 2, DATA: 3, PING: 4, MSG: 5, PONG: 6 };
+/** how often the link says how it goes while game data flows (round trip, packets, gaps) */
+const REPORT_MS = 30 * 1000;
+/** a gap in the game data this long is one the player feels (a stutter) */
+const GAP_MS = 120;
 /** a message over the link must fit one packet (bigger ones go over the relays only) */
 const MSG_MAX = 1100;
 const PUNCH_MS = 300;
@@ -35,6 +40,21 @@ const GONE_MS = 20 * 1000;
 const PATH_QUIET_MS = 4000;
 const FRESH_MS = 60 * 1000;
 const GAME_PORT = 7777;
+
+/** a period of the link's numbers */
+function newQuality(now) {
+  return { since: now, in: 0, out: 0, last: 0, gaps: 0, longest: 0, rtt: [] };
+}
+/** a game packet came: a pause before it longer than GAP_MS is a stutter (only while packets flow) */
+function inbound(q, now) {
+  if (!q) return;
+  if (q.last && now - q.last > GAP_MS && now - q.last < GONE_MS) {
+    q.gaps++;
+    q.longest = Math.max(q.longest, now - q.last);
+  }
+  q.last = now;
+  q.in++;
+}
 
 const idOf = (hexId) => Buffer.from(String(hexId).slice(0, 12), "hex");
 function packet(type, id6, body) {
@@ -116,7 +136,7 @@ class Link extends EventEmitter {
   connect(id, key, role, addrs) {
     let p = this.peers.get(id);
     if (!p) {
-      p = { id, id6: idOf(id), key, role, addr: null, heard: 0, punch: [], until: 0, game: null, gameFrom: null, pingAt: 0 };
+      p = { id, id6: idOf(id), key, role, addr: null, heard: 0, punch: [], until: 0, game: null, gameFrom: null, pingAt: 0, q: newQuality(this.now()) };
       this.peers.set(id, p);
     }
     p.key = key;
@@ -176,6 +196,7 @@ class Link extends EventEmitter {
     const now = this.now();
     for (const p of this.peers.values()) {
       if (!this.linked(p.id) && p.punch.length && now < p.until) this.hello(p);
+      if (p.q && now - p.q.since >= REPORT_MS) this.report(p, now);
       if (p.addr) {
         if (now - p.heard > GONE_MS) {
           this.log.info(`link ${p.id}: gone`);
@@ -206,6 +227,7 @@ class Link extends EventEmitter {
       if (!same && !(at && this.now() - at < GONE_MS)) return;
       p.heard = this.now();
       if (same) p.addrAt = this.now();
+      inbound(p.q, this.now());
       this.toGame(p, buf.subarray(9));
       return;
     }
@@ -241,6 +263,9 @@ class Link extends EventEmitter {
     }
     p.heard = this.now();
     if (type === T.HELLO) this.sendTo(this.sealed(p, T.ACK, { at: this.now() }), from);
+    // the round trip: a PING is answered with its own time, the answer says how long it took
+    if (type === T.PING) this.sendTo(this.sealed(p, T.PONG, { at: this.now(), ping: Number(m.at) || 0 }), from);
+    if (type === T.PONG && Number(m.ping) > 0 && p.q) p.q.rtt.push(Math.max(0, this.now() - Number(m.ping)));
     if (type === T.MSG && typeof m.type === "string") this.emit("message", p.id, m.type, m.body);
   }
 
@@ -288,6 +313,7 @@ class Link extends EventEmitter {
         g.on("error", () => {});
         g.on("message", (data, r) => {
           p.gameFrom = { port: r.port, ip: r.address };
+          if (p.q) p.q.out++;
           if (p.addr) this.sendTo(packet(T.DATA, p.id6, data), p.addr);
         });
         p.game = g;
@@ -304,6 +330,7 @@ class Link extends EventEmitter {
         const g = dgram.createSocket("udp4");
         g.on("error", () => {});
         g.on("message", (d) => {
+          if (p.q) p.q.out++;
           if (p.addr) this.sendTo(packet(T.DATA, p.id6, d), p.addr);
         });
         g.connect(this.gamePort, "127.0.0.1");
@@ -323,6 +350,22 @@ class Link extends EventEmitter {
     if (p.game && p.gameFrom) p.game.send(data, p.gameFrom.port, p.gameFrom.ip);
   }
 
+  /** one line on how the link goes, while game data flowed in the last period (the round trip, the rate, stutters) */
+  report(p, now) {
+    const q = p.q;
+    const secs = Math.max(1, (now - q.since) / 1000);
+    if (q.in > 0 || q.out > 0) {
+      const rtt = q.rtt.length ? q.rtt.slice().sort((a, b) => a - b) : [];
+      const mid = rtt.length ? rtt[Math.floor(rtt.length / 2)] : null;
+      const worst = rtt.length ? rtt[rtt.length - 1] : null;
+      this.log.info(
+        `link ${p.id}: round trip ${mid == null ? "?" : mid + " ms"} (worst ${worst == null ? "?" : worst + " ms"}), game ${Math.round(q.in / secs)}/s in, ${Math.round(q.out / secs)}/s out, ` +
+          `${q.gaps} stutter(s) over ${GAP_MS} ms (longest ${q.longest} ms)${p.addr ? ` via ${NET.fmtAddr(p.addr.ip, p.addr.port)}` : ""}`
+      );
+    }
+    p.q = newQuality(now);
+  }
+
   closeGame(p) {
     try {
       p.game && p.game.close();
@@ -334,4 +377,4 @@ class Link extends EventEmitter {
   }
 }
 
-module.exports = { Link, T, GAME_PORT, PUNCH_FOR_MS, GONE_MS };
+module.exports = { Link, T, GAME_PORT, PUNCH_FOR_MS, GONE_MS, GAP_MS };

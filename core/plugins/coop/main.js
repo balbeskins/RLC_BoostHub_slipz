@@ -160,7 +160,20 @@ module.exports = function activate(ctx) {
       .filter((u) => /^wss?:\/\//.test(u));
     pool = new R.Pool({ relays: relays.length ? relays : undefined, log }).start();
     pool.on("status", () => pushView());
-    link = new Link({ port: Number(setting("port")) || 0, log, stunServers: setting("stun") === false ? [] : undefined });
+    // the link in a thread of its own (link-thread.js): the game's packets never wait for the hub's main process;
+    // the plugin's own thread only if the worker cannot start (or the hidden setting "linkThread" is off)
+    const linkOpts = { port: Number(setting("port")) || 0, log, stunServers: setting("stun") === false ? [] : undefined };
+    link = null;
+    if (setting("linkThread") !== false && !process.env.NODE_TEST_CONTEXT) {
+      try {
+        link = new (require("./link-thread").LinkThread)(linkOpts);
+        log.info("co-op: the link runs in its own thread");
+      } catch (e) {
+        log.warn("co-op: the link thread could not start, the link runs in the main process:", e && e.message);
+        link = null;
+      }
+    }
+    if (!link) link = new Link(linkOpts);
     await link.start().catch((e) => log.warn("link: " + (e && e.message)));
     link.on("up", (id) => {
       pushView();

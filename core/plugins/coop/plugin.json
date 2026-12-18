@@ -135,6 +135,16 @@
       }
     },
     {
+      "key": "linkThread",
+      "type": "boolean",
+      "default": true,
+      "hidden": true,
+      "label": {
+        "de": "Verbindung in eigenem Thread",
+        "en": "Link in its own thread"
+      }
+    },
+    {
       "key": "localhost",
       "type": "boolean",
       "default": false,
