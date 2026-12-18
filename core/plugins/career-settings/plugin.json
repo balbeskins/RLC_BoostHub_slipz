@@ -1,7 +1,7 @@
 {
   "id": "career-settings",
   "name": "Karriere-Einstellungen",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": {
     "de": "Schwierigkeit, Serienlänge, Bot-System und Spiellänge (1 bis 20 Minuten, getrennt für Karriere, Ranked und Turniere) und das Aufgeben jederzeit in den Einstellungen ändern, ohne neue Karriere und ohne den Spielstand von Hand zu bearbeiten.",
     "en": "Change your career's difficulty, series length, bot system and match length (1 to 20 minutes, separately for career, ranked and tournaments), and forfeits, at any time in the settings, without a new career and without editing the save by hand."
@@ -491,6 +491,24 @@
           }
         }
       ]
+    },
+    {
+      "key": "firstSplitLock",
+      "type": "boolean",
+      "scope": "save",
+      "default": true,
+      "section": {
+        "de": "Diese Karriere",
+        "en": "This career"
+      },
+      "label": {
+        "de": "Kader-Sperre in der ersten Saison",
+        "en": "Roster lock in the first season"
+      },
+      "description": {
+        "de": "In der ersten Saison einer Karriere gibt es keine Wechsel vor dem ersten Split. Das Transferfenster öffnet erst nach dem Major des ersten Splits, wie in jeder späteren Saison.",
+        "en": "In a career's first season there are no transfers before the first split. The transfer window opens only after the first split's Major, as in every later season."
+      }
     }
   ]
 }

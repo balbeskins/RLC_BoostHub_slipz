@@ -19,6 +19,8 @@ function hubEdit(state, ask = {}) {
   return { ok: true, difficulty: state.difficulty || "professional", seriesLength: state.seriesLength || "shortened", botSystem: state.botSystem || "switching" };
 }
 
+const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+
 /** a plugin context with what this plugin uses */
 function fakeCtx(state) {
   const values = new Map();
@@ -28,13 +30,14 @@ function fakeCtx(state) {
   let saves = 0;
   const sent = [];
   const after = {};
+  const around = {};
   const ctx = {
-    hooks: { has: () => true, after: (id, fn) => (after[id] = fn) },
+    hooks: { has: () => true, after: (id, fn) => (after[id] = fn), around: (id, fn) => (around[id] = fn) },
     services: { has: (n) => n === "bm-plugin", get: () => ({ send: (cmd, p) => sent.push({ cmd, ...p }) && true }) },
     log: { info: (m) => logs.push(m), warn: (m) => logs.push("WARN " + m) },
     game: {
       state: () => state,
-      get: (scope, name) => (scope === "league" && name === "editCareerSettings" ? hubEdit : undefined),
+      get: (scope, name) => (scope === "league" && name === "editCareerSettings" ? hubEdit : scope === "league" && name === "addDays" ? addDays : undefined),
       save: () => saves++,
     },
     events: { on: (name, fn) => ((handlers[name] = handlers[name] || []).push(fn)) },
@@ -48,7 +51,7 @@ function fakeCtx(state) {
       onChange: (fn) => changed.push(fn),
     },
   };
-  return { ctx, emit: (name, e) => (handlers[name] || []).forEach((fn) => fn(e)), values, logs, saves: () => saves, sent, locker: (m) => after["main:exportLocker"](undefined, [m]) };
+  return { ctx, emit: (name, e) => (handlers[name] || []).forEach((fn) => fn(e)), values, logs, saves: () => saves, sent, locker: (m) => after["main:exportLocker"](undefined, [m]), around };
 }
 
 const career = () => ({
@@ -278,4 +281,27 @@ test("forfeits: the profile goes to the plugin before every game, and is cleared
   const n = f.sent.length;
   f.locker({ id: 765 });
   assert.equal(f.sent.slice(n).filter((x) => x.cmd === "forfeit-profile").length, 0, "both off: nothing");
+});
+
+test("career settings: the first season keeps its pre-season window shut until the first split is over", () => {
+  // the game's window: pre-season until 2025-10-10, the season, mid-season 2026-02-01 .. 2026-02-20
+  const game = (state, date) => {
+    const d = date || state.currentDate;
+    if (d < "2025-10-10") return { open: true, kind: "pre-season", closesOn: "2025-10-10" };
+    if (d >= "2026-02-01" && d <= "2026-02-20") return { open: true, kind: "mid-season", closesOn: "2026-02-20" };
+    return { open: false, kind: "closed", nextOpens: d < "2026-02-01" ? "2026-02-01" : "2026-07-01" };
+  };
+  const state = { ...career(), season: 1, startDate: "2025-10-01", currentDate: "2025-10-02", events: [] };
+  const f = fakeCtx(state);
+  plugin(f.ctx);
+  const hook = f.around["league:transferWindow"];
+  assert.ok(hook, "the window is hooked");
+  const shut = hook(game, state, "2025-10-02");
+  assert.deepEqual([shut.open, shut.kind, shut.nextOpens], [false, "closed", "2026-02-01"], "first season: shut until the mid-season window");
+  assert.equal(hook(game, state, "2026-02-05").open, true, "the mid-season window opens as always");
+  // a later season keeps its pre-season window
+  assert.equal(hook(game, { ...state, season: 2 }, "2025-10-02").open, true);
+  // the setting off
+  f.values.set("firstSplitLock", false);
+  assert.equal(hook(game, state, "2025-10-02").open, true);
 });

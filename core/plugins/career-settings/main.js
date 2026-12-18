@@ -263,6 +263,36 @@ module.exports = function activate(ctx) {
     log.warn("the game's match model was not found: simulated games keep their goals");
   }
 
+  // ---- the first season: rosters stay as they are until the first split is over (SUITRIC's idea, like a roster
+  // lock). The game opens its transfer window before the season's first event too; in a career's first season that
+  // one stays shut and the window opens after the first split's Major, as in every later season.
+  if (ctx.hooks.has("league:transferWindow")) {
+    const midOf = new Map(); // career's season key -> the first day of the mid-season window (or null)
+    const firstSeason = (state) => !!state && Number(state.season) === 1 && ctx.settings.get("firstSplitLock", state) !== false;
+    ctx.hooks.around("league:transferWindow", (next, state, date, ...rest) => {
+      const w = next(state, date, ...rest);
+      if (!w || !w.open || w.kind !== "pre-season" || !firstSeason(state)) return w;
+      const key = `${state.startDate || ""}|${state.season}|${(state.events || []).length}`;
+      if (!midOf.has(key)) {
+        if (midOf.size > 8) midOf.clear();
+        let opens = null;
+        let d = date || state.currentDate;
+        const add = ctx.game.get("league", "addDays");
+        for (let i = 0; i < 400 && typeof add === "function" && d; i++) {
+          d = add(d, 1);
+          const x = next(state, d, ...rest);
+          if (x && x.open && x.kind === "mid-season") {
+            opens = d;
+            break;
+          }
+        }
+        midOf.set(key, opens);
+      }
+      const opens = midOf.get(key);
+      return opens ? { open: false, kind: "closed", nextOpens: opens, rlcFirstSplit: true } : w;
+    });
+  } else log.warn("the game's transfer window was not found: the first season keeps its pre-season window");
+
   return {
     deactivate() {
       for (const fn of undo.splice(0)) {
