@@ -1,6 +1,7 @@
 {
   "id": "world-plus",
   "name": "Welt erweitern",
+  "title": { "de": "Welt erweitern", "en": "World plus" },
   "version": "0.3.2",
   "description": {
     "de": "Bringt die ganze Szene ins Spiel: vollständige Orgs, Spieler mit Bildern und Y-Profilen, korrigierte Kader und Logos, aus Packs wie Liquipedia. Eigene Packs (Fussballer, Fortnite-Pros, Creator) legst du einfach in einen Ordner.",

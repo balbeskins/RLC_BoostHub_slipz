@@ -1,6 +1,7 @@
 {
   "id": "y-social",
   "name": "Y neu",
+  "title": { "de": "Y neu", "en": "Y new" },
   "version": "0.1.9",
   "description": {
     "de": "Y wird lebendig und bildschirmfüllend: Spieler, Fans und Medien reagieren auf Serien, Titel und Fehden, du postest selbst, forderst Profis zum 1v1 und antwortest im Ton, den du willst, mit echten Folgen bis zur Rivalität.",

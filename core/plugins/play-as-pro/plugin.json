@@ -1,6 +1,7 @@
 {
   "id": "play-as-pro",
   "name": "Als Profi spielen",
+  "title": { "de": "Als Profi spielen", "en": "Play as a pro" },
   "version": "0.1.0",
   "description": {
     "de": "Eine Spielerkarriere als einer der echten Profis des gewählten Clubs starten, mit seiner Wertung, seinem Alter, Land, Vertrag und seinen Followern.",

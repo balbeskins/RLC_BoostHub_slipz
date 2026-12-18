@@ -1,6 +1,7 @@
 {
   "id": "match-report",
   "name": "Match-Bericht",
+  "title": { "de": "Match-Bericht", "en": "Match report" },
   "version": "0.1.0",
   "description": {
     "de": "Nach jedem Spiel in Rocket League: das Ergebnis, die Zahlen aller Spieler, deine Heatmap (wo du gefahren bist) und deine Werte (Tempo, Überschall, Luft, Boost).",

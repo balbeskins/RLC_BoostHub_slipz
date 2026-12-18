@@ -9,6 +9,7 @@ const { normalise } = require("./settings");
  * {
  *   "id": "my-plugin",                       required, a-z 0-9 . -  (never change it: saves use it)
  *   "name": "My plugin",                     required
+ *   "title": { "de": "Mein Plugin", "en": "My plugin" },   the name in the window, per language (default: name)
  *   "version": "1.0.0",                      required
  *   "description": "...", "author": "...", "license": "MIT", "homepage": "https://...",
  *   "features": [{ "de": "Was es kann", "en": "What it does" }, "..."],   the list the plugins page shows
@@ -71,6 +72,15 @@ function validateManifest(raw) {
 
   if (typeof m.id !== "string" || !ID.test(m.id)) errors.push(`"id" must be 2-64 characters: a-z, 0-9, "." or "-"`);
   if (typeof m.name !== "string" || !m.name.trim()) errors.push(`"name" is missing`);
+  // the name as the window shows it, in every language ({ "de": "Turniere", "en": "Tournaments" }); "name" stays the
+  // plugin's one plain name (logs, older hubs)
+  if (m.title !== undefined) {
+    const ok = m.title && typeof m.title === "object" && !Array.isArray(m.title) && Object.keys(m.title).length && Object.values(m.title).every((v) => typeof v === "string" && v.trim());
+    if (!ok) {
+      warnings.push(`"title" must be { "de": "...", "en": "..." }: the name is shown instead`);
+      delete m.title;
+    }
+  }
   if (typeof m.version !== "string" || !VERSION.test(m.version)) errors.push(`"version" must look like 1.0.0`);
 
   m.core = typeof m.core === "string" ? m.core : "*";

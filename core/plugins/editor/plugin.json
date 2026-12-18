@@ -1,6 +1,7 @@
 {
   "id": "editor",
   "name": "Editor",
+  "title": { "de": "Editor", "en": "Editor" },
   "version": "0.1.6",
   "description": {
     "de": "Ändere Spieler und Teams deiner Karriere: Rating, Potenzial, Alter, Form, Moral und Follower jedes Spielers, deine Chemie mit jedem Mitspieler, das Budget der Teams und dein Geld. Unter Einstellungen → Editor.",

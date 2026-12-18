@@ -1,6 +1,7 @@
 {
   "id": "duo-picks",
   "name": "RLCS 1v1 & 2v2 für Manager",
+  "title": { "de": "RLCS 1v1 & 2v2 für Manager", "en": "RLCS 1v1 & 2v2 for managers" },
   "version": "0.1.0",
   "description": {
     "de": "RLCS 1v1 und 2v2 für Manager vervollständigt: der Staff meldet deinen besten Spieler und dein bestes Duo, und das Board beurteilt die Opens.",

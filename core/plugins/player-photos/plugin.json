@@ -1,6 +1,7 @@
 {
   "id": "player-photos",
   "name": "Spielerfotos",
+  "title": { "de": "Spielerfotos", "en": "Player photos" },
   "version": "0.1.1",
   "description": {
     "de": "Echte Fotos für Spieler, von denen das Spiel keines hat (aus Liquipedia, nur mit freier Lizenz), und dein eigenes Bild für jeden Spieler. Überall, wo das Spiel ein Foto zeigt.",

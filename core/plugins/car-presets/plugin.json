@@ -1,6 +1,7 @@
 {
   "id": "car-presets",
   "name": "Auto-Presets",
+  "title": { "de": "Auto-Presets", "en": "Car presets" },
   "version": "0.4.24",
   "description": {
     "de": "Bis zu 8 Looks für dein eigenes Auto, mit dem Auto in 3D vor Augen. Eines ist aktiv und fährt in deinen Karriere-Spielen mit, auch in Anstoss.",
@@ -573,6 +574,104 @@
           }
         },
         {
+          "value": "NumPadOne",
+          "label": {
+            "de": "Nummernblock: 1",
+            "en": "Numpad: 1"
+          }
+        },
+        {
+          "value": "NumPadTwo",
+          "label": {
+            "de": "Nummernblock: 2",
+            "en": "Numpad: 2"
+          }
+        },
+        {
+          "value": "NumPadThree",
+          "label": {
+            "de": "Nummernblock: 3",
+            "en": "Numpad: 3"
+          }
+        },
+        {
+          "value": "NumPadFour",
+          "label": {
+            "de": "Nummernblock: 4",
+            "en": "Numpad: 4"
+          }
+        },
+        {
+          "value": "NumPadFive",
+          "label": {
+            "de": "Nummernblock: 5",
+            "en": "Numpad: 5"
+          }
+        },
+        {
+          "value": "NumPadSix",
+          "label": {
+            "de": "Nummernblock: 6",
+            "en": "Numpad: 6"
+          }
+        },
+        {
+          "value": "NumPadSeven",
+          "label": {
+            "de": "Nummernblock: 7",
+            "en": "Numpad: 7"
+          }
+        },
+        {
+          "value": "NumPadEight",
+          "label": {
+            "de": "Nummernblock: 8",
+            "en": "Numpad: 8"
+          }
+        },
+        {
+          "value": "NumPadNine",
+          "label": {
+            "de": "Nummernblock: 9",
+            "en": "Numpad: 9"
+          }
+        },
+        {
+          "value": "NumPadZero",
+          "label": {
+            "de": "Nummernblock: 0",
+            "en": "Numpad: 0"
+          }
+        },
+        {
+          "value": "Add",
+          "label": {
+            "de": "Nummernblock: +",
+            "en": "Numpad: +"
+          }
+        },
+        {
+          "value": "Subtract",
+          "label": {
+            "de": "Nummernblock: −",
+            "en": "Numpad: −"
+          }
+        },
+        {
+          "value": "Multiply",
+          "label": {
+            "de": "Nummernblock: ×",
+            "en": "Numpad: ×"
+          }
+        },
+        {
+          "value": "Divide",
+          "label": {
+            "de": "Nummernblock: ÷",
+            "en": "Numpad: ÷"
+          }
+        },
+        {
           "value": "Up",
           "label": {
             "de": "Tastatur: Pfeil hoch",
@@ -796,6 +895,104 @@
           "label": {
             "de": "Tastatur: F8",
             "en": "Keyboard: F8"
+          }
+        },
+        {
+          "value": "NumPadOne",
+          "label": {
+            "de": "Nummernblock: 1",
+            "en": "Numpad: 1"
+          }
+        },
+        {
+          "value": "NumPadTwo",
+          "label": {
+            "de": "Nummernblock: 2",
+            "en": "Numpad: 2"
+          }
+        },
+        {
+          "value": "NumPadThree",
+          "label": {
+            "de": "Nummernblock: 3",
+            "en": "Numpad: 3"
+          }
+        },
+        {
+          "value": "NumPadFour",
+          "label": {
+            "de": "Nummernblock: 4",
+            "en": "Numpad: 4"
+          }
+        },
+        {
+          "value": "NumPadFive",
+          "label": {
+            "de": "Nummernblock: 5",
+            "en": "Numpad: 5"
+          }
+        },
+        {
+          "value": "NumPadSix",
+          "label": {
+            "de": "Nummernblock: 6",
+            "en": "Numpad: 6"
+          }
+        },
+        {
+          "value": "NumPadSeven",
+          "label": {
+            "de": "Nummernblock: 7",
+            "en": "Numpad: 7"
+          }
+        },
+        {
+          "value": "NumPadEight",
+          "label": {
+            "de": "Nummernblock: 8",
+            "en": "Numpad: 8"
+          }
+        },
+        {
+          "value": "NumPadNine",
+          "label": {
+            "de": "Nummernblock: 9",
+            "en": "Numpad: 9"
+          }
+        },
+        {
+          "value": "NumPadZero",
+          "label": {
+            "de": "Nummernblock: 0",
+            "en": "Numpad: 0"
+          }
+        },
+        {
+          "value": "Add",
+          "label": {
+            "de": "Nummernblock: +",
+            "en": "Numpad: +"
+          }
+        },
+        {
+          "value": "Subtract",
+          "label": {
+            "de": "Nummernblock: −",
+            "en": "Numpad: −"
+          }
+        },
+        {
+          "value": "Multiply",
+          "label": {
+            "de": "Nummernblock: ×",
+            "en": "Numpad: ×"
+          }
+        },
+        {
+          "value": "Divide",
+          "label": {
+            "de": "Nummernblock: ÷",
+            "en": "Numpad: ÷"
           }
         },
         {
@@ -1025,6 +1222,104 @@
           }
         },
         {
+          "value": "NumPadOne",
+          "label": {
+            "de": "Nummernblock: 1",
+            "en": "Numpad: 1"
+          }
+        },
+        {
+          "value": "NumPadTwo",
+          "label": {
+            "de": "Nummernblock: 2",
+            "en": "Numpad: 2"
+          }
+        },
+        {
+          "value": "NumPadThree",
+          "label": {
+            "de": "Nummernblock: 3",
+            "en": "Numpad: 3"
+          }
+        },
+        {
+          "value": "NumPadFour",
+          "label": {
+            "de": "Nummernblock: 4",
+            "en": "Numpad: 4"
+          }
+        },
+        {
+          "value": "NumPadFive",
+          "label": {
+            "de": "Nummernblock: 5",
+            "en": "Numpad: 5"
+          }
+        },
+        {
+          "value": "NumPadSix",
+          "label": {
+            "de": "Nummernblock: 6",
+            "en": "Numpad: 6"
+          }
+        },
+        {
+          "value": "NumPadSeven",
+          "label": {
+            "de": "Nummernblock: 7",
+            "en": "Numpad: 7"
+          }
+        },
+        {
+          "value": "NumPadEight",
+          "label": {
+            "de": "Nummernblock: 8",
+            "en": "Numpad: 8"
+          }
+        },
+        {
+          "value": "NumPadNine",
+          "label": {
+            "de": "Nummernblock: 9",
+            "en": "Numpad: 9"
+          }
+        },
+        {
+          "value": "NumPadZero",
+          "label": {
+            "de": "Nummernblock: 0",
+            "en": "Numpad: 0"
+          }
+        },
+        {
+          "value": "Add",
+          "label": {
+            "de": "Nummernblock: +",
+            "en": "Numpad: +"
+          }
+        },
+        {
+          "value": "Subtract",
+          "label": {
+            "de": "Nummernblock: −",
+            "en": "Numpad: −"
+          }
+        },
+        {
+          "value": "Multiply",
+          "label": {
+            "de": "Nummernblock: ×",
+            "en": "Numpad: ×"
+          }
+        },
+        {
+          "value": "Divide",
+          "label": {
+            "de": "Nummernblock: ÷",
+            "en": "Numpad: ÷"
+          }
+        },
+        {
           "value": "Up",
           "label": {
             "de": "Tastatur: Pfeil hoch",
@@ -1248,6 +1543,104 @@
           "label": {
             "de": "Tastatur: F8",
             "en": "Keyboard: F8"
+          }
+        },
+        {
+          "value": "NumPadOne",
+          "label": {
+            "de": "Nummernblock: 1",
+            "en": "Numpad: 1"
+          }
+        },
+        {
+          "value": "NumPadTwo",
+          "label": {
+            "de": "Nummernblock: 2",
+            "en": "Numpad: 2"
+          }
+        },
+        {
+          "value": "NumPadThree",
+          "label": {
+            "de": "Nummernblock: 3",
+            "en": "Numpad: 3"
+          }
+        },
+        {
+          "value": "NumPadFour",
+          "label": {
+            "de": "Nummernblock: 4",
+            "en": "Numpad: 4"
+          }
+        },
+        {
+          "value": "NumPadFive",
+          "label": {
+            "de": "Nummernblock: 5",
+            "en": "Numpad: 5"
+          }
+        },
+        {
+          "value": "NumPadSix",
+          "label": {
+            "de": "Nummernblock: 6",
+            "en": "Numpad: 6"
+          }
+        },
+        {
+          "value": "NumPadSeven",
+          "label": {
+            "de": "Nummernblock: 7",
+            "en": "Numpad: 7"
+          }
+        },
+        {
+          "value": "NumPadEight",
+          "label": {
+            "de": "Nummernblock: 8",
+            "en": "Numpad: 8"
+          }
+        },
+        {
+          "value": "NumPadNine",
+          "label": {
+            "de": "Nummernblock: 9",
+            "en": "Numpad: 9"
+          }
+        },
+        {
+          "value": "NumPadZero",
+          "label": {
+            "de": "Nummernblock: 0",
+            "en": "Numpad: 0"
+          }
+        },
+        {
+          "value": "Add",
+          "label": {
+            "de": "Nummernblock: +",
+            "en": "Numpad: +"
+          }
+        },
+        {
+          "value": "Subtract",
+          "label": {
+            "de": "Nummernblock: −",
+            "en": "Numpad: −"
+          }
+        },
+        {
+          "value": "Multiply",
+          "label": {
+            "de": "Nummernblock: ×",
+            "en": "Numpad: ×"
+          }
+        },
+        {
+          "value": "Divide",
+          "label": {
+            "de": "Nummernblock: ÷",
+            "en": "Numpad: ÷"
           }
         },
         {

@@ -1,6 +1,7 @@
 {
   "id": "region-stats",
   "name": "Weltstatistik",
+  "title": { "de": "Weltstatistik", "en": "World stats" },
   "version": "1.0.2",
   "description": {
     "de": "Alle Spieler aller Regionen auf einer Bestenliste: Tore, Vorlagen, Paraden, Schüsse, MVPs, Spiele und Siege, pro Saison oder Karriere, mit Suche und einem Profil pro Spieler. Liest nur.",

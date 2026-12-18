@@ -1,6 +1,7 @@
 {
   "id": "creator-hub",
   "name": "Social Hub",
+  "title": { "de": "Social Hub", "en": "Social Hub" },
   "version": "0.6.1",
   "description": {
     "de": "Alle Kanäle an einem Ort: Y, YouTube und Twitch mit eigenen Zahlen, deine Profilkarte und eine Rangliste der Spieler, Clubs und Creator mit der grössten Reichweite. Auf YouTube lädst du Videos zu dem hoch, was in deiner Karriere passiert. Ersetzt die Socials-Seite des Spiels.",

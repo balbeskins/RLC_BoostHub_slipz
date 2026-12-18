@@ -1,6 +1,7 @@
 {
   "id": "squad-voice",
   "name": "Mitsprache im Team",
+  "title": { "de": "Mitsprache im Team", "en": "A say in the team" },
   "version": "0.1.0",
   "description": {
     "de": "Als Spieler redest du beim Kader mit: schlag dem Trainer vor, wer spielt und wer auf die Bank geht, und der Org, wen sie holt oder abgibt. Vertrauen, Chemie, Ratings und Stimmung entscheiden, die Folgen spürt die ganze Kabine.",

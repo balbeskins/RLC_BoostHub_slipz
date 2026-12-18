@@ -1010,8 +1010,14 @@ static void testGameMenu() {
 	CHECK(items(Context::Post, career, false, false)[0].action == Action::ToHub);
 
 	State s;
-	open(s, Context::Pause, "PauseMenu", 1000);
-	CHECK(visible(s) && takesInput(s) && s.root == "PauseMenu" && s.page == Page::Result && !s.stats);
+	// the pause opens before Rocket League says its pause menu is on top: the menu before ("RootMenuMovie", from the
+	// main menu) is no root, the next top change sets it (Rocket League's names, from a tester's log)
+	open(s, Context::Pause, "RootMenuMovie", 900);
+	CHECK(visible(s) && s.root.empty());
+	topChanged(s, "MidGameMenuMovie", 950);
+	CHECK(s.root == "MidGameMenuMovie" && visible(s));
+	open(s, Context::Pause, "MidGameMenuMovie", 1000);
+	CHECK(visible(s) && takesInput(s) && s.root == "MidGameMenuMovie" && s.page == Page::Result && !s.stats);
 	move(s, pause, 1), move(s, pause, 1);
 	CHECK(s.focus == 2 && pick(s, pause) == Action::Stats);
 	move(s, pause, 1);  // the forfeit is disabled: stays on the stats
@@ -1025,7 +1031,7 @@ static void testGameMenu() {
 	page(s, -1);
 	CHECK(s.page == Page::Highlights);
 	s.stats = true;
-	open(s, Context::Pause, "PauseMenu", 1500);  // opened again: the rows, not the stats
+	open(s, Context::Pause, "MidGameMenuMovie", 1500);  // opened again: the rows, not the stats
 	CHECK(!s.stats && s.page == Page::Result);
 	// the end screen's player: the user first, LT / RT round
 	CHECK(shownPlayer(s, 4, 2) == 2 && shownPlayer(s, 4, -1) == 0 && shownPlayer(s, 0, 0) == -1);
@@ -1038,13 +1044,13 @@ static void testGameMenu() {
 	CHECK(shownPlayer(s, 2, 0) == 0);  // a player gone (fewer now): the user again
 	open(s, Context::Post, "", 1600);
 	CHECK(s.who == -1);
-	open(s, Context::Pause, "PauseMenu", 1700);
+	open(s, Context::Pause, "MidGameMenuMovie", 1700);
 	// settings: ours steps aside, Rocket League's menus have the screen, back at the root: ours again
 	away(s, 2000);
 	CHECK(!visible(s) && !takesInput(s));
 	CHECK(!topChanged(s, "SettingsMenu", 2100) && !visible(s));
 	CHECK(!topChanged(s, "VideoSettings", 2200));
-	CHECK(topChanged(s, "PauseMenu", 2300) && visible(s));
+	CHECK(topChanged(s, "MidGameMenuMovie", 2300) && visible(s));
 	// Rocket League's menu closes (resumed there): ours closes
 	topChanged(s, "None", 2400);
 	CHECK(s.shown == Shown::Closed && s.ctx == Context::None);
@@ -1054,6 +1060,42 @@ static void testGameMenu() {
 	CHECK(s.root == "PostGameMenu" && visible(s));
 	resuming(s, 6000);
 	CHECK(!takesInput(s));
+	// the controller through Rocket League: Xbox names for every controller (a PlayStation Cross is "XboxTypeS_A")
+	CHECK(buttonOf("XboxTypeS_A") == Btn::A && buttonOf("XboxTypeS_B") == Btn::B && buttonOf("XboxTypeS_Start") == Btn::Start);
+	CHECK(buttonOf("XboxTypeS_DPad_Up") == Btn::Up && buttonOf("Gamepad_LeftStick_Down") == Btn::Down && buttonOf("XboxTypeS_DPad_Right") == Btn::Right);
+	CHECK(buttonOf("XboxTypeS_LeftShoulder") == Btn::LB && buttonOf("XboxTypeS_RightTrigger") == Btn::RT);
+	CHECK(buttonOf("Escape") == Btn::None && buttonOf("Enter") == Btn::None && buttonOf("LeftMouseButton") == Btn::None && buttonOf("") == Btn::None);
+	CHECK(isStick("Gamepad_LeftStick_Up") && !isStick("XboxTypeS_DPad_Up"));
+	// the seconds played: the clock counts down, overtime on
+	CHECK(played(300, 300, false, 0.f) == 0.f && played(300, 75, false, 0.f) == 225.f && played(300, 0, true, 42.f) == 342.f && played(300, 400, false, 0.f) == 0.f);
+	{
+		// the goals from the score: one mark per goal more than before, none for what was there at the first look
+		std::vector<Mark> gm;
+		std::map<std::string, int> seen;
+		std::vector<Player> ps(2);
+		ps[0].name = "ikwy", ps[0].team = 0, ps[0].goals = 1;  // a goal before the plugin looked
+		ps[1].name = "Sypical", ps[1].team = 1, ps[1].goals = 0;
+		scoreGoals(gm, seen, ps, 30.f);
+		CHECK(gm.empty());
+		ps[0].goals = 2;
+		scoreGoals(gm, seen, ps, 61.f);
+		CHECK(gm.size() == 1 && gm[0].stat == Stat::Goal && gm[0].who == "ikwy" && gm[0].team == 0 && gm[0].t == 61.f);
+		scoreGoals(gm, seen, ps, 62.f);
+		CHECK(gm.size() == 1);  // the same score: nothing new
+		// the game's stat event marked it already (same player, a moment before): not twice
+		addMark(gm, {Stat::Goal, 1, 0.f, -5100.f, "Sypical", 120.f});
+		ps[1].goals = 1;
+		scoreGoals(gm, seen, ps, 121.f);
+		CHECK(gm.size() == 2);
+		// two goals between two looks: both
+		ps[1].goals = 3;
+		scoreGoals(gm, seen, ps, 200.f);
+		CHECK(gm.size() == 4 && gm[3].who == "Sypical");
+		// a new match under the same names (fewer goals): counted from there
+		ps[0].goals = 0, ps[1].goals = 0;
+		scoreGoals(gm, seen, ps, 5.f);
+		CHECK(gm.size() == 4 && seen["ikwy"] == 0);
+	}
 	// stat events
 	CHECK(statOf("Goal") == Stat::Goal && statOf("AerialGoal") == Stat::Goal && statOf("OwnGoal") == Stat::None);
 	CHECK(statOf("EpicSave") == Stat::Save && statOf("Shot") == Stat::Shot && statOf("Assist") == Stat::None && statOf("Demolish") == Stat::None);

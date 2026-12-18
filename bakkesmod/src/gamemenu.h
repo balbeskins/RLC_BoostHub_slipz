@@ -15,6 +15,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -88,6 +89,19 @@ void close(State& s);
 
 /** the buttons ours keeps from Rocket League's menus now */
 bool takesInput(const State& s);
+
+// ---- the controller through Rocket League: the buttons it gives its menus (GFxMoviePlayer.FilterButtonInput) while
+// ours shows. Every controller Rocket League knows arrives there with Xbox names (a PlayStation controller's Cross is
+// "XboxTypeS_A", Options "XboxTypeS_Start"); XInput sees only Xbox controllers.
+enum class Btn { None, Up, Down, Left, Right, A, B, Start, LB, RB, LT, RT };
+/** a button name of Rocket League's input as ours (None: a key of the keyboard, the mouse, anything else) */
+Btn buttonOf(const std::string& name);
+/** is it the left stick (Rocket League turns it into up / down / left / right for its menus) */
+bool isStick(const std::string& name);
+constexpr uint8_t kPressed = 0, kReleased = 1, kRepeat = 2;  // EInputEvent
+
+/** the seconds played: the clock counts down from the match's length, overtime counts on */
+float played(int gameTime, int secondsRemaining, bool overtime, float overtimePlayed);
 /** is ours on the screen? */
 bool visible(const State& s);
 
@@ -117,6 +131,13 @@ constexpr size_t kMaxMarks = 200;
 /** keeps a mark (at most kMaxMarks, the oldest go); a shot that becomes a goal a moment later is kept once, as the
  *  goal */
 void addMark(std::vector<Mark>& list, const Mark& m);
+
+struct Player;
+/** the goals the score shows that the marks do not have yet (the game's stat events may not come): one goal mark
+ *  for each goal a player has more than at the last look. `seen`: each player's goals then (a player seen for the
+ *  first time counts from where they are, so a plugin loaded mid-match adds nothing old). A goal the stat events
+ *  already marked (same player, within 6 seconds) is not marked again. */
+void scoreGoals(std::vector<Mark>& marks, std::map<std::string, int>& seen, const std::vector<Player>& players, float t);
 
 /** what the menu shows (filled on the game thread from the match) */
 struct Player {

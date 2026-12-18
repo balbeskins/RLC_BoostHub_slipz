@@ -1,6 +1,7 @@
 {
   "id": "ewc",
   "name": "Esports World Cup",
+  "title": { "de": "Esports World Cup", "en": "Esports World Cup" },
   "version": "0.1.2",
   "description": {
     "de": "Die 3v3 Esports World Cup zwischen Major 2 und LCQ: 15 eingeladene Clubs, eigener LCQ, zwei GSL-Gruppen, Playoffs und 1'000'000 $ Preisgeld.",

@@ -1,6 +1,7 @@
 #include "gamemenu.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 
 namespace rlcc {
@@ -36,7 +37,9 @@ void open(State& s, Context c, const std::string& top, int64_t now) {
 	s.page = Page::Result;
 	s.stats = false;
 	s.who = -1;
-	s.root = top;
+	// the menu ours opens over: the pause opens before Rocket League says its pause menu is on top, so a top that is
+	// not the pause menu (still "RootMenuMovie" from before the match) is no root: the next top change sets it
+	s.root = c == Context::Pause && top.find("MidGame") == std::string::npos ? std::string() : top;
 	s.at = now;
 	s.holdSince = 0;
 	s.searching = false;
@@ -116,6 +119,55 @@ void close(State& s) {
 }
 
 bool takesInput(const State& s) { return s.shown == Shown::Open; }
+
+Btn buttonOf(const std::string& n) {
+	if (n == "XboxTypeS_DPad_Up" || n == "Gamepad_LeftStick_Up") return Btn::Up;
+	if (n == "XboxTypeS_DPad_Down" || n == "Gamepad_LeftStick_Down") return Btn::Down;
+	if (n == "XboxTypeS_DPad_Left" || n == "Gamepad_LeftStick_Left") return Btn::Left;
+	if (n == "XboxTypeS_DPad_Right" || n == "Gamepad_LeftStick_Right") return Btn::Right;
+	if (n == "XboxTypeS_A") return Btn::A;
+	if (n == "XboxTypeS_B") return Btn::B;
+	if (n == "XboxTypeS_Start") return Btn::Start;
+	if (n == "XboxTypeS_LeftShoulder") return Btn::LB;
+	if (n == "XboxTypeS_RightShoulder") return Btn::RB;
+	if (n == "XboxTypeS_LeftTrigger") return Btn::LT;
+	if (n == "XboxTypeS_RightTrigger") return Btn::RT;
+	return Btn::None;
+}
+
+bool isStick(const std::string& n) { return n.rfind("Gamepad_LeftStick_", 0) == 0; }
+
+float played(int gameTime, int secondsRemaining, bool overtime, float overtimePlayed) {
+	const float length = static_cast<float>(std::max(0, gameTime));
+	if (overtime) return length + std::max(0.f, overtimePlayed);
+	return std::max(0.f, length - static_cast<float>(std::max(0, secondsRemaining)));
+}
+
+void scoreGoals(std::vector<Mark>& marks, std::map<std::string, int>& seen, const std::vector<Player>& players, float t) {
+	for (const Player& p : players) {
+		if (p.name.empty() || (p.team != 0 && p.team != 1)) continue;
+		auto it = seen.find(p.name);
+		if (it == seen.end()) {
+			seen[p.name] = p.goals;
+			continue;
+		}
+		const int before = it->second;
+		it->second = p.goals;
+		if (p.goals <= before) continue;  // the same, or fewer (a new match under the same names)
+		// the game's stat events may have marked the newest one already (only marks from before this look count)
+		bool known = false;
+		for (const Mark& m : marks)
+			if (m.stat == Stat::Goal && m.who == p.name && std::fabs(m.t - t) <= 6.f) known = true;
+		for (int k = before; k < p.goals - (known ? 1 : 0); k++) {
+			Mark m;
+			m.stat = Stat::Goal;
+			m.team = p.team;
+			m.who = p.name;
+			m.t = t;
+			addMark(marks, m);
+		}
+	}
+}
 bool visible(const State& s) { return s.shown == Shown::Open; }
 
 Stat statOf(const std::string& n) {

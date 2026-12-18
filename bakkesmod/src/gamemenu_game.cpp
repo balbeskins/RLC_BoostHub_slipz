@@ -141,6 +141,16 @@ void RLCareerCore::gameMenuHooks() {
 		FilterParams* f = static_cast<FilterParams*>(params);
 		f->ret = 1;
 		if (++gmFiltered_ == 1) logLine("game menu: Rocket League's menu buttons are kept while ours shows");
+		// the button itself drives ours: every controller Rocket League knows comes here (XInput sees only Xbox ones)
+		const std::string name = f->button.index > 0 ? gameWrapper->GetFNameByIndex(f->button.index) : "";
+		const gamemenu::Btn b = gamemenu::buttonOf(name);
+		if (!name.empty() && gmBtnNames_.size() < 24 && gmBtnNames_.insert(name).second)
+			logLine("game menu: Rocket League's button \"" + name + "\"" + (b == gamemenu::Btn::None ? " (not ours)" : ""));
+		if (b == gamemenu::Btn::None || (f->event != gamemenu::kPressed && f->event != gamemenu::kReleased && f->event != gamemenu::kRepeat)) return;
+		Lock lk(mx_);
+		// the stick is marked by its own kind of event (the menu then leaves XInput's stick alone)
+		gmBtns_.push_back({b, static_cast<uint8_t>(f->event | (gamemenu::isStick(name) ? 0x80 : 0))});
+		if (gmBtns_.size() > 64) gmBtns_.erase(gmBtns_.begin());
 	});
 	// the HUD hands itself to these: the animated titles write into its player rows (titlefx_game.cpp)
 	for (const char* fn : {"Function TAGame.GFxHUD_TA.UpdateCarData", "Function TAGame.GFxHUD_TA.HandleStatTickerMessage", "Function TAGame.GFxHUD_TA.OpenScoreboard",
@@ -208,8 +218,10 @@ void RLCareerCore::gameMenuStat(void* params) {
 	}
 	UnrealStringWrapper n = pri.GetPlayerName();
 	m.who = n.IsNull() ? "" : n.ToString();
-	m.t = static_cast<float>(sw.GetGameTime() > 0 ? sw.GetGameTime() : 0);
+	// the seconds played (GetGameTime is the match's length, the same for every mark)
+	m.t = gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, sw.GetOvertimeTimePlayed());
 	gamemenu::addMark(gmMarks_, m);
+	if (++gmStatsSeen_ <= 3) logLine(std::string("game menu: the game's stat \"") + reflect_->name(p.stat) + "\" of " + m.who);
 }
 
 // ------------------------------------------------------------------ open, actions
@@ -238,6 +250,8 @@ void RLCareerCore::gameMenuDo(gamemenu::Action a) {
 			root = gms_.root;
 			gamemenu::resuming(gms_, nowMs());
 		}
+		if (root.empty() && gmTop_.find("MidGame") != std::string::npos) root = gmTop_;
+		gmResumeRoot_ = root;
 		bool done = false;
 		// the menu stack: Rocket League's pause menu off (as its own "Resume" does), then the pause itself
 		if (gmStack_ && !root.empty()) {
@@ -309,9 +323,13 @@ void RLCareerCore::gameMenuDo(gamemenu::Action a) {
 void RLCareerCore::gameMenuResumeFallback(int64_t now) {
 	if (!gmResumeAt_ || now - gmResumeAt_ < kFallbackMs) return;
 	gmResumeAt_ = 0;
-	if (!gamePausedNow()) return;
+	// still paused, or the game runs on but Rocket League's pause menu is still on top (it stays on the screen)
+	const bool menuUp = !gmResumeRoot_.empty() && gmTop_ == gmResumeRoot_;
+	const bool paused = gamePausedNow();
+	gmResumeRoot_.clear();
+	if (!paused && !menuUp) return;
 	// Rocket League's pause menu did not go by our call: its own way, the Escape key (the menu's "Resume")
-	logLine("game menu: Rocket League still paused after our resume: Escape");
+	logLine(std::string("game menu: Rocket League's pause ") + (paused ? "still on" : "menu still shown") + " after our resume: Escape");
 	INPUT in[2] = {};
 	in[0].type = in[1].type = INPUT_KEYBOARD;
 	in[0].ki.wVk = in[1].ki.wVk = VK_ESCAPE;
@@ -345,6 +363,27 @@ void RLCareerCore::gameMenuFrame() {
 	const bool ended = sw.GetbMatchEnded() != 0;
 	if (!ended) gmEndedAt_ = 0, gmPostDone_ = false;
 	else if (!gmEndedAt_) gmEndedAt_ = now;
+	// the goals from the score (5 times a second): the end screen's highlights even when the game's stat events do
+	// not come (gameMenuStat)
+	if (now - gmGoalsAt_ >= 200) {
+		gmGoalsAt_ = now;
+		if (gmMarksServer_ != sw.memory_address) gmMarks_.clear(), gmGoalSeen_.clear(), gmMarksServer_ = sw.memory_address;
+		std::vector<gamemenu::Player> goals;
+		ArrayWrapper<PriWrapper> all = sw.GetPRIs();
+		for (int i = 0; i < all.Count(); i++) {
+			PriWrapper p = all.Get(i);
+			if (p.IsNull()) continue;
+			gamemenu::Player g;
+			UnrealStringWrapper n = p.GetPlayerName();
+			g.name = n.IsNull() ? "" : n.ToString();
+			g.team = p.GetTeamNum();
+			g.goals = p.GetMatchGoals();
+			goals.push_back(g);
+		}
+		const size_t before = gmMarks_.size();
+		gamemenu::scoreGoals(gmMarks_, gmGoalSeen_, goals, gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, sw.GetOvertimeTimePlayed()));
+		if (gmMarks_.size() > before && ++gmGoalsSaid_ <= 3) logLine("game menu: a goal from the score (" + gmMarks_.back().who + ")");
+	}
 	// the end menu: when Rocket League's end menu came (gameMenuTop), else at the latest after the podium
 	bool on;
 	{

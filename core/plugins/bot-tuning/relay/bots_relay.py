@@ -49,6 +49,7 @@ import chat as C  # noqa: E402
 import human as H  # noqa: E402
 import ingame as G  # noqa: E402
 import light as L  # noqa: E402
+import rate as RT  # noqa: E402
 import rules as R  # noqa: E402
 
 LOG_FILE = None
@@ -132,6 +133,8 @@ class Brain:
         self.decide_every = self.level.decide if self.level else DECIDE_EVERY
         self.kinds = L.server_kinds(flat)
         self.since = None          # game states since the last one we read
+        # how fast the game reaches the bot and the bot answers (rate.py): a line in the log now and then
+        self.rate = RT.Rate()
 
     def fail(self, where, exc):
         if not self.broken:
@@ -149,6 +152,8 @@ class Brain:
                 kind = self.kinds.of(body)
             if kind in ("prediction", "other"):
                 return []
+            if kind == "packet":
+                self.rate.packet()
             if kind == "packet" and not self.due():
                 return []
             msg = self.flat.CorePacket.unpack(body).message
@@ -214,6 +219,9 @@ class Brain:
         if self.last_decided is not None and 0 <= frame - self.last_decided < self.decide_every:
             return []
         self.last_decided = frame
+        said = self.rate.frame(frame, packet.match_info.seconds_elapsed, time.monotonic())
+        if said:
+            note(f"{self.load.name}: {said}")
         world = self.world_of(packet)
         self.live = world.live
         if self.human.on:
@@ -288,6 +296,8 @@ class Brain:
         the bot's own."""
         if self.broken or index not in self.own:
             return None
+        if index == min(self.own):
+            self.rate.inputs()     # one car's messages (a hivemind sends for each of its cars)
         try:
             with self.lock:
                 ov = self.overrides.get(index)

@@ -347,6 +347,7 @@ class PluginManager {
     return [...this.records.values()].map((r) => ({
       id: r.id,
       name: r.manifest?.name || r.id,
+      title: r.manifest?.title || null,
       version: r.manifest?.version || "?",
       description: r.manifest?.description || "",
       author: r.manifest?.author || "",

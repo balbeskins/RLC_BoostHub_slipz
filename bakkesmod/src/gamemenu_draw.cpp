@@ -378,41 +378,6 @@ void heatLying(ImDrawList* dl, const Player& sn, ImVec2 fa, ImVec2 fb, float a) 
 	dl->PopClipRect();
 }
 
-/** the goal seen from the front, with depth and its net; returns the front opening */
-void goalFrame(ImDrawList* dl, ImVec2 f0, ImVec2 f1, float s, float a, uint32_t edge) {
-	const float w = f1.x - f0.x, h = f1.y - f0.y;
-	const ImVec2 b0(f0.x + w * 0.07f, f0.y + h * 0.16f), b1(f1.x - w * 0.07f, f1.y - h * 0.02f);
-	dl->AddRectFilled(b0, b1, col(0x0a1220, 0.7f * a));
-	const ImU32 net = col(0xffffff, 0.07f * a);
-	for (int i = 1; i < 12; i++) {
-		const float x = b0.x + (b1.x - b0.x) * i / 12.f;
-		dl->AddLine(V(x, b0.y), V(x, b1.y), net, 1.f);
-	}
-	for (int i = 1; i < 5; i++) {
-		const float y = b0.y + (b1.y - b0.y) * i / 5.f;
-		dl->AddLine(V(b0.x, y), V(b1.x, y), net, 1.f);
-	}
-	// the sides and the roof of the net
-	for (int i = 1; i < 4; i++) {
-		const float t = i / 4.f;
-		dl->AddLine(lerp(V(f0.x, f0.y), b0, t), lerp(V(f0.x, f1.y), V(b0.x, b1.y), t), net, 1.f);
-		dl->AddLine(lerp(V(f1.x, f0.y), V(b1.x, b0.y), t), lerp(V(f1.x, f1.y), b1, t), net, 1.f);
-		dl->AddLine(lerp(V(f0.x, f0.y), b0, t), lerp(V(f1.x, f0.y), V(b1.x, b0.y), t), net, 1.f);
-	}
-	const ImU32 back = col(lighten(edge, 0.2f), 0.35f * a);
-	dl->AddRect(b0, b1, back, 0.f, ImDrawCornerFlags_All, 1.2f * s);
-	dl->AddLine(V(f0.x, f0.y), b0, back, 1.2f * s);
-	dl->AddLine(V(f1.x, f0.y), V(b1.x, b0.y), back, 1.2f * s);
-	dl->AddLine(V(f0.x, f1.y), V(b0.x, b1.y), back, 1.2f * s);
-	dl->AddLine(V(f1.x, f1.y), b1, back, 1.2f * s);
-	// the posts and the bar, glowing
-	const ImVec2 frame[4] = {V(f0.x, f1.y), V(f0.x, f0.y), V(f1.x, f0.y), V(f1.x, f1.y)};
-	dl->AddPolyline(frame, 4, col(edge, 0.18f * a), false, 12.f * s);
-	dl->AddPolyline(frame, 4, col(edge, 0.35f * a), false, 6.f * s);
-	dl->AddPolyline(frame, 4, col(lighten(edge, 0.45f), a), false, 2.6f * s);
-	dl->AddLine(V(f0.x - 30.f * s, f1.y), V(f1.x + 30.f * s, f1.y), col(0xffffff, 0.12f * a), 1.4f * s);
-}
-
 /** a card in the panel: glass, a header with an icon and a title */
 void card(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float s, float a, ImFont* fSemi, Icon ic, const std::string& title) {
 	dl->AddRectFilled(p0, p1, col(0x0f141b, 0.78f * a), 14.f * s);
@@ -422,11 +387,6 @@ void card(ImDrawList* dl, ImVec2 p0, ImVec2 p1, float s, float a, ImFont* fSemi,
 		text(dl, fSemi, 25.f * s, V(p0.x + 64.f * s, p0.y + 20.f * s), col(kText, a), title);
 	}
 }
-
-/** the team that a mark's goal view is for, and what each kind counts */
-struct ShotCount {
-	int goals = 0, shots = 0, off = 0;
-};
 
 // ------------------------------------------------------------------ the pause
 
@@ -453,7 +413,8 @@ void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 	const float bh = head + std::max(rowsH, st.stats ? statsH : rowsH) + foot + 8.f * s;
 	const float bx = std::round((W - bw) * 0.5f), by = std::round(std::max(30.f * s, (H - bh) * 0.5f) + (1.f - a) * 18.f * s);
 	const ImVec2 b0(bx, by), b1(bx + bw, by + bh);
-	glass(dl, b0, b1, 22.f * s, s, a, 0.95f);
+	// fully covering: Rocket League's own pause box lies under ours (it keeps the game paused) and must not shine through
+	glass(dl, b0, b1, 22.f * s, s, a, 1.f);
 	cornerLight(dl, b0, b1, s, a);
 	const float L = bx + pad, R = bx + bw - pad;
 
@@ -798,8 +759,8 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 		cy0 += 56.f * s;
 	}
 	if (st.page == Page::Analysis) {
-		// the heatmap and where the shots went on goal, the user's numbers under them
-		const float split = cx0 + (cx1 - cx0) * 0.555f;
+		// the heatmap (where the shots went is gone: testers found it empty more often than not), the numbers under it
+		const float split = cx1 + 10.f * s;  // the heatmap card over the whole width
 		card(dl, V(cx0, cy0), V(split - 10.f * s, cardsBottom), s, a, fSemi, Icon::Heat, "Heatmap");
 		textR(dl, fSemi, 18.f * s, split - 34.f * s, cy0 + 24.f * s, col(lighten(pc, 0.35f), a), P.name);
 		{
@@ -834,45 +795,6 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 				yy += (fy1 - fy0 - 10.f * s) / 3.f;
 			}
 			if (P.heatSamples < 25) text(dl, fBody, 18.f * s, V(fx0 + 20.f * s, fy0 + 20.f * s), col(kFaint, a), de ? "Noch zu wenig gespielt." : "Not enough played yet.");
-		}
-		card(dl, V(split + 10.f * s, cy0), V(cx1, cardsBottom), s, a, fSemi, Icon::Target, de ? "Schussziel" : "Shots on goal");
-		textR(dl, fSemi, 18.f * s, cx1 - 24.f * s, cy0 + 24.f * s, col(lighten(pc, 0.35f), a), P.name);
-		{
-			// the player's shots on the goal they attacked: goals gold, the other shots white
-			const float gx0 = split + 10.f * s, gx1 = cx1;
-			const float fw = std::min(gx1 - gx0 - 90.f * s, 470.f * s), fh = fw * 0.42f;
-			const float fcx = (gx0 + gx1) * 0.5f, fy1 = cardsBottom - 70.f * s, fy0 = fy1 - fh;
-			const ImVec2 f0(fcx - fw * 0.5f, fy0), f1(fcx + fw * 0.5f, fy1);
-			goalFrame(dl, f0, f1, s, a, pc);
-			ShotCount n;
-			for (const Mark& m : sn.marks) {
-				if (m.team != P.team || m.who != P.name || m.stat == Stat::Save || m.stat == Stat::None) continue;
-				if (!m.onGoal) {
-					n.off++;
-					continue;
-				}
-				const float px = fcx + (m.gx / kGoalHalfW) * fw * 0.5f, py = fy1 - (m.gz / kGoalH) * fh;
-				if (m.stat == Stat::Goal) {
-					dl->AddCircleFilled(V(px, py), 16.f * s, col(kGold, 0.18f * a), 24);
-					dl->AddCircle(V(px, py), 10.f * s, col(kGold2, a), 24, 3.2f * s);
-					n.goals++;
-				} else {
-					dl->AddCircle(V(px, py), 8.f * s, col(0xf0f2f5, 0.95f * a), 24, 2.4f * s);
-					n.shots++;
-				}
-			}
-			// the legend: the marks themselves with their counts
-			const float ly = cardsBottom - 44.f * s;
-			const std::string l1 = (de ? "Tor (" : "Goal (") + numText(n.goals) + ")";
-			const std::string l2 = (de ? "Schuss aufs Tor (" : "Shot on goal (") + numText(n.shots + n.off) + ")";
-			const float w1 = 24.f * s + textW(fBody, 16.f * s, l1), w2 = 24.f * s + textW(fBody, 16.f * s, l2);
-			float lx = fcx - (w1 + w2 + 40.f * s) * 0.5f;
-			dl->AddCircle(V(lx + 8.f * s, ly + 11.f * s), 7.f * s, col(kGold2, a), 20, 2.6f * s);
-			text(dl, fBody, 16.f * s, V(lx + 24.f * s, ly), col(kDim, a), l1);
-			lx += w1 + 40.f * s;
-			dl->AddCircle(V(lx + 8.f * s, ly + 11.f * s), 7.f * s, col(0xf0f2f5, a), 20, 2.2f * s);
-			text(dl, fBody, 16.f * s, V(lx + 24.f * s, ly), col(kDim, a), l2);
-			if (n.goals + n.shots + n.off == 0) textC(dl, fBody, 18.f * s, fcx, fy0 + fh * 0.35f, col(kFaint, a), de ? "Keine Sch\xC3\xBC" "sse aufs Tor" : "No shots on goal");
 		}
 		tiles(dl, in, P, cx0, tilesY, cx1, tilesH);
 	} else if (st.page == Page::Stats) {

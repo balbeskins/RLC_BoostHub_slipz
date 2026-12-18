@@ -1,6 +1,7 @@
 {
   "id": "titles",
   "name": "Titel",
+  "title": { "de": "Titel", "en": "Titles" },
   "version": "0.3.8",
   "description": {
     "de": "Titel über dem Auto in Rocket League: selbst wählen, jeder echte Rocket-League-Titel, eigene Titel mit Text und Farbe, 1v1- und 2v2-Titel für die Sieger, \"Nx RLCS World Champion\" für mehrfache Weltmeister.",

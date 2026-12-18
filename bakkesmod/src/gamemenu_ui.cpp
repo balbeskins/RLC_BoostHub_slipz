@@ -2,8 +2,9 @@
 // gamemenu_game.cpp the game's side.
 //
 // The look is gamemenu_draw.cpp's. Controller: up / down the actions, A picks (Forfeit: hold), B / Start resume (in
-// the pause's stats view B goes back to the rows), LB / RB the end screen's pages. Keyboard: arrow keys, Enter,
-// Escape, Q / E. Mouse: hover and click.
+// the pause's stats view B goes back to the rows), LB / RB the end screen's pages, LT / RT its player. The buttons
+// come through Rocket League (its menus' input, so every controller it knows works, PlayStation ones too), XInput
+// only where they do not. Keyboard: arrow keys, Enter, Escape, Q / E. Mouse: hover and click.
 
 #include <windows.h>
 #include <Xinput.h>
@@ -35,12 +36,37 @@ void RLCareerCore::gameMenuInput() {
 	using namespace gamemenu;
 	if (!visible(gms_)) {
 		gmPad_ = GmPad{};
+		gmBtns_.clear();
 		return;
 	}
 	const int64_t now = nowMs();
 	const bool behind = gmSnap_.score[1 - gmSnap_.myTeam] > gmSnap_.score[gmSnap_.myTeam];
 	const auto list = items(gms_.ctx, gm_, behind, gms_.searching);
 
+	// the controller through Rocket League (every controller it knows: PlayStation too), gathered by the game
+	// thread's FilterButtonInput hook; the presses right after opening are the ones that opened it
+	bool tapped[12] = {};
+	int stickStep = 0;
+	{
+		std::vector<std::pair<Btn, uint8_t>> got;
+		got.swap(gmBtns_);
+		const bool fresh = now - gms_.at < 150;
+		for (auto& e : got) {
+			const bool stick = (e.second & 0x80) != 0;
+			const uint8_t ev = static_cast<uint8_t>(e.second & 0x7f);
+			gmGameButtons_ = true;
+			if (stick) gmGameStick_ = true;
+			if (e.first == Btn::A) gmPad_.aHeld = ev != kReleased;
+			if (fresh || ev == kReleased) continue;
+			if (ev == kRepeat && e.first != Btn::Up && e.first != Btn::Down) continue;
+			if (e.first == Btn::Up) stickStep = -1;
+			else if (e.first == Btn::Down) stickStep = 1;
+			else tapped[static_cast<int>(e.first)] = true;
+		}
+		if (fresh) gmPad_.aHeld = false;
+	}
+
+	// XInput: an Xbox controller where Rocket League's buttons do not come (and the stick where they do not)
 	XINPUT_STATE xs;
 	bool found = false;
 	for (DWORD i = 0; i < 4 && !found; i++) {
@@ -48,17 +74,18 @@ void RLCareerCore::gameMenuInput() {
 		if (XInputGetState(i, &xs) == ERROR_SUCCESS) found = true;
 	}
 	gmPad_.prev = gmPad_.buttons;
-	gmPad_.buttons = found ? xs.Gamepad.wButtons : 0;
-	const float ly = found ? xs.Gamepad.sThumbLY / 32767.f : 0.f;
+	gmPad_.buttons = found && !gmGameButtons_ ? xs.Gamepad.wButtons : 0;
+	const float ly = found && !gmGameStick_ ? xs.Gamepad.sThumbLY / 32767.f : 0.f;
 	// the first frame takes what is held already (the Start that opened the pause is no "resume")
 	if (now - gms_.at < 150) gmPad_.prev = gmPad_.buttons;
-	auto pressed = [&](WORD b) { return (gmPad_.buttons & b) && !(gmPad_.prev & b); };
+	auto pressedX = [&](WORD b) { return (gmPad_.buttons & b) && !(gmPad_.prev & b); };
+	auto pressed = [&](Btn b, WORD x) { return tapped[static_cast<int>(b)] || pressedX(x); };
 	auto key = [&](ImGuiKey_ k) { return ImGui::IsKeyPressed(ImGui::GetKeyIndex(k), false); };
 
 	// the pause's stats view: B, A or Escape back to the rows; nothing else
 	if (gms_.ctx == Context::Pause && gms_.stats) {
-		if (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_A) || key(ImGuiKey_Escape) || key(ImGuiKey_Enter)) gms_.stats = false;
-		if (pressed(XINPUT_GAMEPAD_START)) gmQueue_.push_back(Action::Resume);
+		if (pressed(Btn::B, XINPUT_GAMEPAD_B) || pressed(Btn::A, XINPUT_GAMEPAD_A) || key(ImGuiKey_Escape) || key(ImGuiKey_Enter)) gms_.stats = false;
+		if (pressed(Btn::Start, XINPUT_GAMEPAD_START)) gmQueue_.push_back(Action::Resume);
 		return;
 	}
 
@@ -69,22 +96,23 @@ void RLCareerCore::gameMenuInput() {
 	if (dir && dir != gmPad_.lastDir) step = dir, gmPad_.repeatAt = now + 380;
 	else if (dir && now >= gmPad_.repeatAt) step = dir, gmPad_.repeatAt = now + 120;
 	gmPad_.lastDir = dir;
+	if (stickStep) step = stickStep;  // Rocket League repeats a held direction itself
 	if (key(ImGuiKey_UpArrow)) step = -1;
 	if (key(ImGuiKey_DownArrow)) step = 1;
 	if (step) move(gms_, list, step);
 
-	// the pages (overview, heatmap, shots) are the end screen's; the pause is one small box
-	if (gms_.ctx == Context::Post && (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) || ImGui::IsKeyPressed('Q', false))) page(gms_, -1);
-	if (gms_.ctx == Context::Post && (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER) || ImGui::IsKeyPressed('E', false))) page(gms_, 1);
-	// the player of the per-player pages: LT / RT, the left and right arrows
+	// the pages (result, stats, analysis, highlights) are the end screen's; the pause is one small box
+	if (gms_.ctx == Context::Post && (pressed(Btn::LB, XINPUT_GAMEPAD_LEFT_SHOULDER) || ImGui::IsKeyPressed('Q', false))) page(gms_, -1);
+	if (gms_.ctx == Context::Post && (pressed(Btn::RB, XINPUT_GAMEPAD_RIGHT_SHOULDER) || ImGui::IsKeyPressed('E', false))) page(gms_, 1);
+	// the player of the per-player pages: LT / RT, left / right on the D-pad, the arrow keys
 	if (gms_.ctx == Context::Post) {
-		const bool lt = found && xs.Gamepad.bLeftTrigger > 120, rt = found && xs.Gamepad.bRightTrigger > 120;
+		const bool lt = found && !gmGameButtons_ && xs.Gamepad.bLeftTrigger > 120, rt = found && !gmGameButtons_ && xs.Gamepad.bRightTrigger > 120;
 		int pdir = 0;
-		if (lt && !gmPad_.lt) pdir = -1;
-		if (rt && !gmPad_.rt) pdir = 1;
+		if ((lt && !gmPad_.lt) || tapped[static_cast<int>(Btn::LT)]) pdir = -1;
+		if ((rt && !gmPad_.rt) || tapped[static_cast<int>(Btn::RT)]) pdir = 1;
 		gmPad_.lt = lt, gmPad_.rt = rt;
-		if (key(ImGuiKey_LeftArrow) || (pressed(XINPUT_GAMEPAD_DPAD_LEFT))) pdir = -1;
-		if (key(ImGuiKey_RightArrow) || (pressed(XINPUT_GAMEPAD_DPAD_RIGHT))) pdir = 1;
+		if (key(ImGuiKey_LeftArrow) || pressed(Btn::Left, XINPUT_GAMEPAD_DPAD_LEFT)) pdir = -1;
+		if (key(ImGuiKey_RightArrow) || pressed(Btn::Right, XINPUT_GAMEPAD_DPAD_RIGHT)) pdir = 1;
 		if (pdir) {
 			int me = -1;
 			for (size_t i = 0; i < gmSnap_.players.size(); i++)
@@ -94,7 +122,8 @@ void RLCareerCore::gameMenuInput() {
 	}
 
 	const Action a = pick(gms_, list);
-	const bool aDown = (gmPad_.buttons & XINPUT_GAMEPAD_A) || ImGui::IsKeyDown(ImGui::GetKeyIndex(ImGuiKey_Enter));
+	const bool aPressed = pressed(Btn::A, XINPUT_GAMEPAD_A) || key(ImGuiKey_Enter);
+	const bool aDown = (gmPad_.buttons & XINPUT_GAMEPAD_A) || gmPad_.aHeld || ImGui::IsKeyDown(ImGui::GetKeyIndex(ImGuiKey_Enter));
 	if (a == Action::Forfeit) {
 		// giving up is held, never a tap
 		if (aDown && !gms_.holdSince) gms_.holdSince = now;
@@ -103,12 +132,12 @@ void RLCareerCore::gameMenuInput() {
 			gms_.holdSince = 0;
 			gmQueue_.push_back(Action::Forfeit);
 		}
-	} else if ((pressed(XINPUT_GAMEPAD_A) || key(ImGuiKey_Enter)) && a == Action::Stats) {
+	} else if (aPressed && a == Action::Stats) {
 		gms_.stats = true;  // shown in the box at once, nothing for the game to do
-	} else if ((pressed(XINPUT_GAMEPAD_A) || key(ImGuiKey_Enter)) && a != Action::Cancel) {
+	} else if (aPressed && a != Action::Cancel) {
 		gmQueue_.push_back(a);
 	}
-	if (gms_.ctx == Context::Pause && (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_START) || key(ImGuiKey_Escape))) gmQueue_.push_back(Action::Resume);
+	if (gms_.ctx == Context::Pause && (pressed(Btn::B, XINPUT_GAMEPAD_B) || pressed(Btn::Start, XINPUT_GAMEPAD_START) || key(ImGuiKey_Escape))) gmQueue_.push_back(Action::Resume);
 }
 
 // ------------------------------------------------------------------ fonts (render thread)

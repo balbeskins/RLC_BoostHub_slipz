@@ -1,6 +1,7 @@
 {
   "id": "club-business",
   "name": "Vereinsgeschäft",
+  "title": { "de": "Vereinsgeschäft", "en": "Club business" },
   "version": "0.1.1",
   "description": {
     "de": "Manager-Karriere: ein Fanshop, ein Stream-Studio und ein Bootcamp zum Vermieten. Wöchentliche Einnahmen, Follower und Mietanfragen, alles im Kassenbuch.",

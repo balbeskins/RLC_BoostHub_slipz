@@ -56,7 +56,8 @@ function registerSettingsPage(RLC) {
       const drawList = (groups) => {
         list.textContent = "";
         // the core first, then the plugins in alphabetical order; with a search only what matches
-        const sorted = [...groups].sort((a, b) => (a.owner === "core" ? -1 : b.owner === "core" ? 1 : String(a.info.name).localeCompare(b.info.name)));
+        const named = (g) => groupName(RLC, g);
+        const sorted = [...groups].sort((a, b) => (a.owner === "core" ? -1 : b.owner === "core" ? 1 : named(a).localeCompare(named(b))));
         const shown = filterGroups(sorted, query, (g, s) => settingText(RLC, g, s));
         if (query.trim() && !shown.length) {
           list.append(emptyLine(RLC, t({ de: "Keine Einstellung gefunden für «{q}».", en: "No setting found for \"{q}\"." }, { q: query.trim() })));
@@ -64,7 +65,7 @@ function registerSettingsPage(RLC) {
         }
         for (const g of shown) {
           if (!g.settings.length) continue;
-          list.append(h("div", { class: "rlc-section-title" }, g.owner === "core" ? "BoostHub" : g.info.name));
+          list.append(h("div", { class: "rlc-section-title" }, named(g)));
           const bySection = new Map();
           for (const s of g.settings) {
             // a section is a text or { de, en, ... }: same text, same card
@@ -293,9 +294,17 @@ function allLanguages(v) {
   return String(v);
 }
 
+/** a group's heading: "BoostHub" for the core, a plugin's title in the window's language, else its plain name */
+function groupName(RLC, g) {
+  if (g.owner === "core") return "BoostHub";
+  const info = g.info || {};
+  if (info.title && typeof info.title === "object" && RLC && typeof RLC.t === "function") return String(RLC.t(info.title) || info.name || g.owner);
+  return String(info.name || g.owner);
+}
+
 /** what a setting can be found by: its plugin, section, label, description and choices, in every language */
 function settingText(RLC, g, s) {
-  const parts = [g.owner === "core" ? "BoostHub" : g.info && g.info.name, g.owner, s.key, allLanguages(s.label), allLanguages(s.description), allLanguages(s.button)];
+  const parts = [g.owner === "core" ? "BoostHub" : g.info && g.info.name, g.info && allLanguages(g.info.title), g.owner, s.key, allLanguages(s.label), allLanguages(s.description), allLanguages(s.button)];
   if (s.section) parts.push(g.owner === "core" && RLC ? RLC.t(`settings.section.${s.section}`) : allLanguages(s.section));
   for (const o of s.options || []) parts.push(allLanguages(o.label), String(o.value));
   return parts.filter(Boolean).join(" ");
@@ -319,4 +328,4 @@ function filterGroups(groups, query, textOf) {
   return out;
 }
 
-module.exports = { registerSettingsPage, restartBanner, updateBanner, selfUpdateBanner, filterGroups, settingText, fold };
+module.exports = { registerSettingsPage, restartBanner, updateBanner, selfUpdateBanner, filterGroups, settingText, groupName, fold };

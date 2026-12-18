@@ -259,7 +259,16 @@ private:
 	int64_t gmEndedAt_ = 0;                    // game thread: the match ended (the end menu opens after the podium)
 	bool gmPostDone_ = false;                  // game thread: the end menu opened for this match
 	int64_t gmResumeAt_ = 0;                   // game thread: our resume went out (the fallback looks after it)
+	std::string gmResumeRoot_;                 // game thread: Rocket League's pause menu we asked to close
 	int gmFiltered_ = 0;                       // buttons kept from Rocket League's menus (log)
+	std::vector<std::pair<gamemenu::Btn, uint8_t>> gmBtns_;  // under mx_: the controller's buttons through Rocket League
+	std::set<std::string> gmBtnNames_;         // game thread: button names said in the log once
+	bool gmGameButtons_ = false;               // render thread: the controller comes through Rocket League (not XInput)
+	bool gmGameStick_ = false;                 // render thread: its left stick too
+	std::map<std::string, int> gmGoalSeen_;    // game thread: each player's goals at the last look (scoreGoals)
+	int64_t gmGoalsAt_ = 0;                    // game thread: that look
+	int gmStatsSeen_ = 0;                      // game thread: the game's stat events (the first few in the log)
+	int gmGoalsSaid_ = 0;                      // game thread: goals from the score (the first few in the log)
 	struct GmPad {                             // render thread
 		uint16_t buttons = 0, prev = 0;
 		int lastDir = 0;

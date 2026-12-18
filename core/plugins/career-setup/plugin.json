@@ -1,6 +1,7 @@
 {
   "id": "career-setup",
   "name": "Karriere-Einrichtung",
+  "title": { "de": "Karriere-Einrichtung", "en": "Career setup" },
   "version": "0.1.0",
   "description": {
     "de": "Eine neue Karriere Schritt für Schritt: Modus, Welt, Team (auch dein eigenes mit deinen Freunden) und die wichtigsten Einstellungen auf einen Blick.",

@@ -299,7 +299,8 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   const look = (s, id) => (s.players || []).find((p) => p && p.id === id) || null;
   const league = { playerById: look, finishDuel: (state) => state };
   const engine = { matchTitleLines: (s, ids) => T.matchLines(s, ids, look), bestTitle: (p) => T.best(p), advance: () => {} };
-  const scopes = { titles: T, league };
+  // main.js's `engine` is the league module's exports (where engine:matchTitleLines is hooked)
+  const scopes = { titles: T, league, main: { engine } };
 
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-titles-k-"));
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "titles"), { recursive: true });
@@ -385,6 +386,25 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   assert.deepEqual(svc.seasonPreview(2, 6, {}), []);
   kernel.settings.set("titles", "earned", true);
   await kernel.invoke("titles", "pick", { playerId: mate.id, key: null });
+
+  // your own pick is what Rocket League's title effects look at (it reads the engine's lines, with the picks in them)
+  const me = look(st, st.userPlayerId);
+  if (me) {
+    const wasUser = me.isUser;
+    me.isUser = true;
+    assert.equal(svc.award(st, me.id, gc), true);
+    const myRow = (await kernel.invoke("titles", "view")).players.find((p) => p.id === me.id);
+    const myEarned = myRow && myRow.choices.find((c) => c.key === "earn:" + gc.code);
+    assert.ok(myEarned, "the user can pick the earned title");
+    {
+      assert.equal((await kernel.invoke("titles", "pick", { playerId: me.id, key: myEarned.key })).ok, true);
+      const fxv = await kernel.invoke("titles", "fxView");
+      assert.equal(fxv.shown, "S2 GRAND CHAMPION", "the user's own title is found (it was empty: no effect in Rocket League)");
+      assert.equal(fxv.shownFx, null, "a season title has no effect");
+      await kernel.invoke("titles", "pick", { playerId: me.id, key: null });
+    }
+    me.isUser = wasUser;
+  }
 
   // a ranked match: a random player without a title of his own wears one that fits his rank (ranked gives the ranks)
   const R = require("../core/plugins/titles/rewards");

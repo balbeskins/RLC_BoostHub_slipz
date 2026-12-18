@@ -273,8 +273,8 @@ class Kernel {
     const id = rec.id;
     const m = rec.manifest;
     const log = this.rootLog.child(id);
-    if (m.settings.length) this.settings.define(id, m.settings, { name: m.name, version: m.version });
-    else this.settings.owners.set(id, { name: m.name, version: m.version });
+    if (m.settings.length) this.settings.define(id, m.settings, { name: m.name, title: m.title || null, version: m.version });
+    else this.settings.owners.set(id, { name: m.name, title: m.title || null, version: m.version });
 
     /** may this plugin act on that career? */
     const runsFor = (/** @type {any} */ state) => {

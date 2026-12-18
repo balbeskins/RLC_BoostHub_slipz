@@ -1,6 +1,7 @@
 {
   "id": "social",
   "name": "Friends & messages",
+  "title": { "de": "Freunde & Nachrichten", "en": "Friends & messages" },
   "version": "0.1.5",
   "description": {
     "de": "△ halten (Tastatur: Tab) öffnet rechts die Social-Leiste: deine Freunde, Nachrichten mit allen Spielern, die du kennst, der Posteingang, Y und alles, was auf eine Antwort wartet. Die Tabs wechselst du mit L1/R1.",

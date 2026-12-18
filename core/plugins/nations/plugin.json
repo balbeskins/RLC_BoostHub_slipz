@@ -1,6 +1,7 @@
 {
   "id": "nations",
   "name": "National teams",
+  "title": { "de": "Nationalteams", "en": "National teams" },
   "version": "0.2.0",
   "description": {
     "de": "Echte Spieler von Nationen, für die das Spiel (fast) keine Spieler hat, in jeder Karriere: Tschechien und 17 weitere Nationen von Liquipedia (Wales, Russland, Kroatien, Ägypten, Serbien, Slowenien, Slowakei ...). Sie kommen als Free Agents mit ihrer Nationalität dazu, die Nationen spielen als Nationalteams in eigenen World Cups und können sich für den World Cup qualifizieren.",

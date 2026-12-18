@@ -501,6 +501,7 @@ module.exports = function activate(ctx) {
     const mine = st ? customOf(st).map((c) => logic.myEntry(catalog(), c)).find((c) => String(c.display).toUpperCase() === t.text) : null;
     return mine && mine.fx && mine.fx !== "none" && rec.unlocked.includes(mine.fx) ? mine.fx : null;
   }
+  let fxSaid = null; // the title the log last said "no effect" for (once each)
   /** the game wears the effect of the user's title: the "title-fx" command (before every match and on a pick) */
   function sendFx(why) {
     const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
@@ -511,6 +512,10 @@ module.exports = function activate(ctx) {
     try {
       bm.send("title-fx", { on: list.length > 0, list });
       if (list.length) ctx.log.info(`title effects: ${fx} on "${t.text}" (${why})`);
+      else if (on("fxInGame") && fxSaid !== (t ? t.text : "")) {
+        fxSaid = t ? t.text : "";
+        ctx.log.info(`title effects: none in Rocket League (${t ? `your title "${t.text}" has no effect` : "your title was not found"}; ${why})`);
+      }
       return true;
     } catch (e) {
       return false;
@@ -520,7 +525,9 @@ module.exports = function activate(ctx) {
 
   ctx.actions.register("fxView", () => {
     const { rec } = fxData();
-    return { ok: true, effects: FX.view(rec, lang()), inGame: on("fxInGame") };
+    const t = ownTitle();
+    // what Rocket League gets now: the user's title as it shows there and its effect (the page says so too)
+    return { ok: true, effects: FX.view(rec, lang()), inGame: on("fxInGame"), shown: t ? t.text : null, shownFx: shownFx(t) };
   });
   // the Objectives page (the game's own screen) shows the challenges as one group: synchronous, so in the snapshot
   ctx.ui.snapshot(() => {
@@ -536,7 +543,11 @@ module.exports = function activate(ctx) {
   /** the lines Rocket League's titles file takes for these players ("key\ttitle id\ttext"; the user is "@you") */
   function linesFor(ids) {
     const state = ctx.game.state();
-    const fn = ctx.game.get("league", "matchTitleLines");
+    // the engine's export (the one our engine:matchTitleLines hook wraps, so the picks are in it): main.js's `engine`.
+    // league.js has no top-level matchTitleLines (it is an arrow in its exports), so "league" finds nothing there:
+    // that left the user's own title, and with it the title's effect in Rocket League, empty.
+    const engine = ctx.game.get("main", "engine");
+    const fn = engine && typeof engine.matchTitleLines === "function" ? (s, l) => engine.matchTitleLines(s, l) : ctx.game.get("league", "matchTitleLines");
     if (!state || typeof fn !== "function") return [];
     const list = (Array.isArray(ids) ? ids : []).map(Number).filter(Number.isFinite);
     if (!list.includes(state.userPlayerId)) list.push(state.userPlayerId);

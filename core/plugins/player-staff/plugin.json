@@ -1,6 +1,7 @@
 {
   "id": "player-staff",
   "name": "Staff (Spieler)",
+  "title": { "de": "Staff (Spieler)", "en": "Staff (player)" },
   "version": "0.3.2",
   "description": {
     "de": "Dein eigener Staff als Spieler: persönlicher Coach, Mentalcoach, Physio, Analyst und Social-Media-Manager. Du stellst sie ein und bezahlst sie aus deinem Konto, sie helfen dir und deinen Mitspielern, haben eine Meinung von dir und reden mit dir.",

@@ -93,7 +93,8 @@ function registerPluginsPage(RLC) {
       const load = () =>
         RLC.invoke("core", "plugins.list").then(
           (l) => {
-            list = l;
+            // the name in the window's language (a plugin's "title"), its plain name where it has none
+            list = (Array.isArray(l) ? l : []).map((p) => (p && p.title && typeof p.title === "object" ? { ...p, name: String(t(p.title) || p.name) } : p));
             draw();
           },
           (e) => el.append(h("div", { class: "rlc-problem" }, t("core.error", { msg: e.message })))

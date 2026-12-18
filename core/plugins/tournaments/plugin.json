@@ -1,6 +1,7 @@
 {
   "id": "tournaments",
   "name": "Turniere",
+  "title": { "de": "Turniere", "en": "Tournaments" },
   "version": "0.2.2",
   "description": {
     "de": "Richte dein eigenes Turnier aus, als Org oder als Spieler mit eigenem Geld, oder frag deinen Club, Sponsoren oder befreundete Orgs, ob sie es bezahlen: Vorlagen wie EWC, Worlds, Major oder Open, eigenes Feld, Gruppen, Swiss, Upper und Lower Bracket, Termine im Saisonkalender, Preisgeld, Sponsoren und ein echtes Budget. Dazu ein Saison-Circuit wie im echten Rocket League: RLCS Kick-Off, ab 2027 die Club Championship, Cups und LANs anderer Veranstalter und freie Wochen für deine eigenen Turniere.",
