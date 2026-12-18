@@ -1,7 +1,7 @@
 {
   "id": "ranked",
   "name": "Ranked",
-  "version": "0.5.24",
+  "version": "0.5.25",
   "description": {
     "de": "Eine lebendige Ranked-Welt neben deiner Karriere: Jeder Profi und tausend unbekannte Grinder haben ein MMR in 1v1, 2v2 und 3v3, spielen jeden Tag weiter, steigen auf und fallen ab. Du spielst Ranked in Rocket League gegen Bots in der Stärke deiner Gegner, kletterst die Ranglisten hoch, und das wirkt auf Fans, Coach, Freundschaften und Angebote.",
     "en": "A living ranked world next to your career: every pro and a thousand unknown grinders have an MMR in 1v1, 2v2 and 3v3, keep playing every day, rise and fall. You play ranked in Rocket League against bots at your opponents' strength, climb the leaderboards, and it reaches your fans, your coach, your friendships and your offers."
@@ -57,18 +57,31 @@
   "core": ">=0.1.0",
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
-  "renderer": ["ui.js"],
-  "careers": ["player", "manager"],
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
   "defaultEnabled": true,
-  "provides": ["ranked"],
+  "provides": [
+    "ranked"
+  ],
   "settings": [
     {
       "key": "enabled",
       "type": "boolean",
       "default": true,
       "scope": "save",
-      "section": { "de": "Ranked", "en": "Ranked" },
-      "label": { "de": "Ranked an", "en": "Ranked on" },
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "Ranked an",
+        "en": "Ranked on"
+      },
       "description": {
         "de": "Die Ranked-Welt läuft in dieser Karriere mit.",
         "en": "The ranked world runs in this career."
@@ -79,24 +92,54 @@
       "type": "select",
       "default": "normal",
       "scope": "save",
-      "section": { "de": "Ranked", "en": "Ranked" },
-      "label": { "de": "Grösse der Welt", "en": "World size" },
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "Grösse der Welt",
+        "en": "World size"
+      },
       "description": {
         "de": "Wie viele unbekannte Spieler neben den Profis mitspielen. Grösser heisst dichtere Ranglisten, aber etwas mehr Rechenzeit pro Tag.",
         "en": "How many unknown players play next to the pros. Larger means fuller leaderboards, but a little more work per day."
       },
       "options": [
-        { "value": "small", "label": { "de": "Klein (500)", "en": "Small (500)" } },
-        { "value": "normal", "label": { "de": "Normal (1000)", "en": "Normal (1000)" } },
-        { "value": "large", "label": { "de": "Gross (2000)", "en": "Large (2000)" } }
+        {
+          "value": "small",
+          "label": {
+            "de": "Klein (500)",
+            "en": "Small (500)"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal (1000)",
+            "en": "Normal (1000)"
+          }
+        },
+        {
+          "value": "large",
+          "label": {
+            "de": "Gross (2000)",
+            "en": "Large (2000)"
+          }
+        }
       ]
     },
     {
       "key": "showRandoms",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Ranked", "en": "Ranked" },
-      "label": { "de": "Unbekannte Spieler zeigen", "en": "Show unknown players" },
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "Unbekannte Spieler zeigen",
+        "en": "Show unknown players"
+      },
       "description": {
         "de": "Die Ranglisten zeigen neben den Profis auch die unbekannten Grinder.",
         "en": "The leaderboards show the unknown grinders next to the pros."
@@ -106,32 +149,80 @@
       "key": "creators",
       "type": "select",
       "default": "normal",
-      "section": { "de": "Ranked", "en": "Ranked" },
-      "label": { "de": "Creator im Ranked", "en": "Creators in ranked" },
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "Creator im Ranked",
+        "en": "Creators in ranked"
+      },
       "description": {
         "de": "Ab und zu sitzt ein Content Creator der Szene im Gegnerteam, einer, der zu deinem MMR passt. Schlägst du ihn, reagiert er auf Y.",
         "en": "Now and then a content creator of the scene is on the other team, one who fits your MMR. Beat them and they react on Y."
       },
       "options": [
-        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
-        { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
-        { "value": "normal", "label": { "de": "Ab und zu", "en": "Now and then" } },
-        { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "rare",
+          "label": {
+            "de": "Selten",
+            "en": "Rarely"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Ab und zu",
+            "en": "Now and then"
+          }
+        },
+        {
+          "value": "often",
+          "label": {
+            "de": "Oft",
+            "en": "Often"
+          }
+        }
       ]
     },
     {
       "key": "rankIcons",
       "type": "select",
       "default": "rl",
-      "section": { "de": "Ranked", "en": "Ranked" },
-      "label": { "de": "Rang-Abzeichen", "en": "Rank emblems" },
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "Rang-Abzeichen",
+        "en": "Rank emblems"
+      },
       "description": {
         "de": "«Rocket League»: die echten Abzeichen des Spiels, jede Stufe (Bronze I bis Grand Champion III, Supersonic Legend) mit ihrem eigenen Bild. «BoostHub»: unsere eigenen Bilder, die Stufe I–III als Pfeile darunter.",
         "en": "\"Rocket League\": the game's real emblems, every step (Bronze I to Grand Champion III, Supersonic Legend) with its own picture. \"BoostHub\": our own pictures, the step I–III as chevrons under them."
       },
       "options": [
-        { "value": "rl", "label": { "de": "Rocket League", "en": "Rocket League" } },
-        { "value": "own", "label": { "de": "BoostHub (eigene)", "en": "BoostHub (our own)" } }
+        {
+          "value": "rl",
+          "label": {
+            "de": "Rocket League",
+            "en": "Rocket League"
+          }
+        },
+        {
+          "value": "own",
+          "label": {
+            "de": "BoostHub (eigene)",
+            "en": "BoostHub (our own)"
+          }
+        }
       ]
     },
     {
@@ -139,15 +230,33 @@
       "type": "select",
       "default": "real",
       "scope": "save",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "Wie MMR vergeben wird", "en": "How MMR is given" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Wie MMR vergeben wird",
+        "en": "How MMR is given"
+      },
       "description": {
         "de": "«Wie in Rocket League»: Was ein Spiel bringt, hängt nur davon ab, wie stark die Teams gegeneinander sind. Ganz oben sucht kaum jemand auf deiner Höhe: Die Suche wird breiter, die Gegner sind öfter schwächer, und dann bringt ein Sieg wenig und eine Niederlage kostet mehr. «Dünne Luft»: die bisherige Regel, Siege bringen nach deiner Weltposition weniger und Niederlagen kosten mehr, auch gegen gleich starke Gegner.",
         "en": "\"Like Rocket League\": what a game gives depends only on how strong the teams are against each other. At the very top hardly anyone at your level is searching: the search widens, the opponents are more often weaker, and then a win gives little and a loss costs more. \"Thin air\": the previous rule, wins give less and losses cost more by your world position, even against equal opponents."
       },
       "options": [
-        { "value": "real", "label": { "de": "Wie in Rocket League", "en": "Like Rocket League" } },
-        { "value": "air", "label": { "de": "Dünne Luft (bisher)", "en": "Thin air (previous)" } }
+        {
+          "value": "real",
+          "label": {
+            "de": "Wie in Rocket League",
+            "en": "Like Rocket League"
+          }
+        },
+        {
+          "value": "air",
+          "label": {
+            "de": "Dünne Luft (bisher)",
+            "en": "Thin air (previous)"
+          }
+        }
       ]
     },
     {
@@ -158,8 +267,14 @@
       "step": 1,
       "default": 9,
       "scope": "save",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "MMR pro ausgeglichenem Spiel", "en": "MMR per even game" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "MMR pro ausgeglichenem Spiel",
+        "en": "MMR per even game"
+      },
       "description": {
         "de": "Was ein Sieg gegen gleich starke Gegner bringt, wenn deine MMR feststeht. In Rocket League etwa 9. Während der Platzierungsspiele und nach einer Pause ist es mehr.",
         "en": "What a win against equal opponents gives once your MMR is settled. In Rocket League about 9. During placements and after a break it is more."
@@ -170,16 +285,40 @@
       "type": "select",
       "default": "normal",
       "scope": "save",
-      "section": { "de": "Ranked", "en": "Ranked" },
-      "label": { "de": "Bonus für Siegesserien", "en": "Win streak bonus" },
+      "section": {
+        "de": "Ranked",
+        "en": "Ranked"
+      },
+      "label": {
+        "de": "Bonus für Siegesserien",
+        "en": "Win streak bonus"
+      },
       "description": {
         "de": "Ab dem dritten Sieg in Folge gibt es in jedem Modus etwas MMR extra, mit der Serie wachsend. Normal: +1, +2, +3, dann +4 pro Sieg. Leicht: +1, +1, dann +2. Aus: kein Bonus.",
         "en": "From the third win in a row, every mode gives a little extra MMR, growing with the streak. Normal: +1, +2, +3, then +4 a win. Light: +1, +1, then +2. Off: no bonus."
       },
       "options": [
-        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
-        { "value": "light", "label": { "de": "Leicht", "en": "Light" } },
-        { "value": "off", "label": { "de": "Aus", "en": "Off" } }
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "light",
+          "label": {
+            "de": "Leicht",
+            "en": "Light"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        }
       ]
     },
     {
@@ -187,15 +326,33 @@
       "type": "select",
       "default": "real",
       "scope": "save",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "Spitze der Welt", "en": "Top of the world" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Spitze der Welt",
+        "en": "Top of the world"
+      },
       "description": {
         "de": "«Wie in Rocket League»: Jeder Modus hat oben die Form des echten Spiels. 2v2 ist hoch und breit (#1 etwa 2'650, #10 etwa 2'550, #100 etwa 2'300), 3v3 eng (#1 etwa 2'090, nur wenige Supersonic Legends), 1v1 passt schon (#1 etwa 1'830). «Kompakt»: wie bisher, 2v2 und 3v3 gleich (#1 etwa 2'340). Weiter unten ändert sich nichts. Beim Umstellen behält jeder seinen Platz, nur die Zahlen ändern sich; die Bots spielen gleich stark.",
         "en": "\"Like Rocket League\": every mode has the real game's shape at the top. 2v2 is high and wide (#1 about 2,650, #10 about 2,550, #100 about 2,300), 3v3 narrow (#1 about 2,090, only a few Supersonic Legends), 1v1 fits already (#1 about 1,830). \"Compact\": as before, 2v2 and 3v3 alike (#1 about 2,340). Further down nothing changes. When you switch, everyone keeps their place, only the numbers change; the bots play just as strong."
       },
       "options": [
-        { "value": "real", "label": { "de": "Wie in Rocket League", "en": "Like Rocket League" } },
-        { "value": "compact", "label": { "de": "Kompakt (bisher)", "en": "Compact (previous)" } }
+        {
+          "value": "real",
+          "label": {
+            "de": "Wie in Rocket League",
+            "en": "Like Rocket League"
+          }
+        },
+        {
+          "value": "compact",
+          "label": {
+            "de": "Kompakt (bisher)",
+            "en": "Compact (previous)"
+          }
+        }
       ]
     },
     {
@@ -203,28 +360,124 @@
       "type": "select",
       "default": "4",
       "scope": "save",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "Ranked-Saisons", "en": "Ranked seasons" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Ranked-Saisons",
+        "en": "Ranked seasons"
+      },
       "description": {
         "de": "Wie oft eine Ranked-Saison endet, nach dem Spielkalender der Karriere. Wie in Rocket League: Am Saisonende gibt es die Saison-Belohnung, alle bekommen einen Soft Reset und spielen die Platzierungsspiele neu. Bei 4× pro Jahr beginnen die Saisons am 1. Januar, 1. April, 1. Juli und 1. Oktober. «Aus»: keine Resets mehr.",
         "en": "How often a ranked season ends, on the career's in-game calendar. Like Rocket League: at the season end you get the season reward, everyone gets a soft reset and plays the placement matches again. With 4 a year the seasons start on 1 January, 1 April, 1 July and 1 October. \"Off\": no more resets."
       },
       "options": [
-        {"value": "off", "label": {"de": "Aus (eine Saison ohne Ende)", "en": "Off (one season without end)"}},
-        {"value": "1", "label": {"de": "1× pro Jahr", "en": "Once a year"}},
-        {"value": "2", "label": {"de": "2× pro Jahr", "en": "2 times a year"}},
-        {"value": "3", "label": {"de": "3× pro Jahr", "en": "3 times a year"}},
-        {"value": "4", "label": {"de": "4× pro Jahr (wie Rocket League)", "en": "4 times a year (like Rocket League)"}},
-        {"value": "5", "label": {"de": "5× pro Jahr", "en": "5 times a year"}},
-        {"value": "6", "label": {"de": "6× pro Jahr", "en": "6 times a year"}},
-        {"value": "7", "label": {"de": "7× pro Jahr", "en": "7 times a year"}},
-        {"value": "8", "label": {"de": "8× pro Jahr", "en": "8 times a year"}},
-        {"value": "9", "label": {"de": "9× pro Jahr", "en": "9 times a year"}},
-        {"value": "10", "label": {"de": "10× pro Jahr", "en": "10 times a year"}},
-        {"value": "11", "label": {"de": "11× pro Jahr", "en": "11 times a year"}},
-        {"value": "12", "label": {"de": "12× pro Jahr", "en": "12 times a year"}},
-        {"value": "days", "label": {"de": "Alle X Tage", "en": "Every X days"}},
-        {"value": "career", "label": {"de": "Mit der Karriere-Saison", "en": "With the career season"}}
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus (eine Saison ohne Ende)",
+            "en": "Off (one season without end)"
+          }
+        },
+        {
+          "value": "1",
+          "label": {
+            "de": "1× pro Jahr",
+            "en": "Once a year"
+          }
+        },
+        {
+          "value": "2",
+          "label": {
+            "de": "2× pro Jahr",
+            "en": "2 times a year"
+          }
+        },
+        {
+          "value": "3",
+          "label": {
+            "de": "3× pro Jahr",
+            "en": "3 times a year"
+          }
+        },
+        {
+          "value": "4",
+          "label": {
+            "de": "4× pro Jahr (wie Rocket League)",
+            "en": "4 times a year (like Rocket League)"
+          }
+        },
+        {
+          "value": "5",
+          "label": {
+            "de": "5× pro Jahr",
+            "en": "5 times a year"
+          }
+        },
+        {
+          "value": "6",
+          "label": {
+            "de": "6× pro Jahr",
+            "en": "6 times a year"
+          }
+        },
+        {
+          "value": "7",
+          "label": {
+            "de": "7× pro Jahr",
+            "en": "7 times a year"
+          }
+        },
+        {
+          "value": "8",
+          "label": {
+            "de": "8× pro Jahr",
+            "en": "8 times a year"
+          }
+        },
+        {
+          "value": "9",
+          "label": {
+            "de": "9× pro Jahr",
+            "en": "9 times a year"
+          }
+        },
+        {
+          "value": "10",
+          "label": {
+            "de": "10× pro Jahr",
+            "en": "10 times a year"
+          }
+        },
+        {
+          "value": "11",
+          "label": {
+            "de": "11× pro Jahr",
+            "en": "11 times a year"
+          }
+        },
+        {
+          "value": "12",
+          "label": {
+            "de": "12× pro Jahr",
+            "en": "12 times a year"
+          }
+        },
+        {
+          "value": "days",
+          "label": {
+            "de": "Alle X Tage",
+            "en": "Every X days"
+          }
+        },
+        {
+          "value": "career",
+          "label": {
+            "de": "Mit der Karriere-Saison",
+            "en": "With the career season"
+          }
+        }
       ]
     },
     {
@@ -235,8 +488,14 @@
       "step": 1,
       "default": 90,
       "scope": "save",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "Saisonlänge in Tagen", "en": "Season length in days" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Saisonlänge in Tagen",
+        "en": "Season length in days"
+      },
       "description": {
         "de": "Nur bei «Alle X Tage»: so viele Spieltage dauert eine Ranked-Saison.",
         "en": "Only with \"Every X days\": a ranked season lasts this many in-game days."
@@ -246,17 +505,35 @@
       "key": "seasonNow",
       "type": "action",
       "action": "seasonNow",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "Alle Ränge jetzt zurücksetzen", "en": "Reset all ranks now" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Alle Ränge jetzt zurücksetzen",
+        "en": "Reset all ranks now"
+      },
       "description": {
         "de": "Beendet die laufende Ranked-Saison sofort: Endränge und Belohnungen kommen in den Verlauf, alle bekommen den Reset von «Beim Saisonwechsel», und eine neue Saison mit neuen Platzierungsspielen beginnt.",
         "en": "Ends the running ranked season right away: final ranks and rewards go into the history, everyone gets the reset of \"At a new season\", and a new season with new placement matches starts."
       },
-      "button": { "de": "Zurücksetzen", "en": "Reset" },
+      "button": {
+        "de": "Zurücksetzen",
+        "en": "Reset"
+      },
       "confirm": {
-        "title": { "de": "Alle Ränge zurücksetzen?", "en": "Reset all ranks?" },
-        "text": { "de": "Die Saison endet jetzt für alle Ranglisten. Dein MMR rückt zur Mitte und du spielst in jedem Modus die Platzierungsspiele neu. Das lässt sich nicht rückgängig machen.", "en": "The season ends now for every ladder. Your MMR moves towards the middle and you play the placement matches again in every mode. This cannot be undone." },
-        "yes": { "de": "Zurücksetzen", "en": "Reset" }
+        "title": {
+          "de": "Alle Ränge zurücksetzen?",
+          "en": "Reset all ranks?"
+        },
+        "text": {
+          "de": "Die Saison endet jetzt für alle Ranglisten. Dein MMR rückt zur Mitte und du spielst in jedem Modus die Platzierungsspiele neu. Das lässt sich nicht rückgängig machen.",
+          "en": "The season ends now for every ladder. Your MMR moves towards the middle and you play the placement matches again in every mode. This cannot be undone."
+        },
+        "yes": {
+          "de": "Zurücksetzen",
+          "en": "Reset"
+        }
       }
     },
     {
@@ -264,15 +541,33 @@
       "type": "select",
       "default": "soft",
       "scope": "save",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "Beim Saisonwechsel", "en": "At a new season" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Beim Saisonwechsel",
+        "en": "At a new season"
+      },
       "description": {
         "de": "«Sanft zurücksetzen»: Ab Grand Champion I rücken alle etwas zusammen, und es gibt neue Platzierungsspiele. «Nicht zurücksetzen»: alle behalten ihre MMR, nur die Platzierungsspiele kommen neu.",
         "en": "\"Soft reset\": from Grand Champion I up everyone moves a little closer together, with new placement games. \"No reset\": everyone keeps their MMR, only the placement games come again."
       },
       "options": [
-        { "value": "soft", "label": { "de": "Sanft zurücksetzen", "en": "Soft reset" } },
-        { "value": "none", "label": { "de": "Nicht zurücksetzen", "en": "No reset" } }
+        {
+          "value": "soft",
+          "label": {
+            "de": "Sanft zurücksetzen",
+            "en": "Soft reset"
+          }
+        },
+        {
+          "value": "none",
+          "label": {
+            "de": "Nicht zurücksetzen",
+            "en": "No reset"
+          }
+        }
       ]
     },
     {
@@ -280,8 +575,14 @@
       "type": "boolean",
       "default": true,
       "scope": "save",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "Echte Spieler", "en": "Real players" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Echte Spieler",
+        "en": "Real players"
+      },
       "description": {
         "de": "Die Spieler einer echten Rangliste, die du unter Ranked → Ranglisten → «Echte Spieler» einfügst (aus dem Browser kopiert), übernehmen die Plätze unbekannter Spieler. Aus: Die Liste bleibt gespeichert, die Namen sind wieder die erfundenen.",
         "en": "The players of a real leaderboard you paste under Ranked → Leaderboards → \"Real players\" (copied from your browser) take over the places of unknown players. Off: the list stays saved, the names are the made-up ones again."
@@ -295,8 +596,14 @@
       "step": 1,
       "default": 10,
       "scope": "save",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "Platzierungsspiele", "en": "Placement matches" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Platzierungsspiele",
+        "en": "Placement matches"
+      },
       "description": {
         "de": "So viele Spiele pro Modus und Saison, bis dein Rang sichtbar ist.",
         "en": "This many games per mode and season before your rank shows."
@@ -310,8 +617,14 @@
       "step": 1,
       "default": 10,
       "scope": "save",
-      "section": { "de": "MMR wie in Rocket League", "en": "MMR like Rocket League" },
-      "label": { "de": "Siege pro Belohnungsstufe", "en": "Wins per reward level" },
+      "section": {
+        "de": "MMR wie in Rocket League",
+        "en": "MMR like Rocket League"
+      },
+      "label": {
+        "de": "Siege pro Belohnungsstufe",
+        "en": "Wins per reward level"
+      },
       "description": {
         "de": "So viele Siege in einem Rang bringen seine Saison-Belohnungsstufe. Rocket League: 10.",
         "en": "This many wins at a rank earn its season reward level. Rocket League: 10."
@@ -321,8 +634,14 @@
       "key": "playInRL",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "In Rocket League spielen", "en": "Play in Rocket League" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "In Rocket League spielen",
+        "en": "Play in Rocket League"
+      },
       "description": {
         "de": "Ranked-Spiele in Rocket League gegen Bots. Aus: nur schnell simulieren.",
         "en": "Ranked games in Rocket League against bots. Off: quick sim only."
@@ -335,8 +654,14 @@
       "max": 60,
       "step": 1,
       "default": 10,
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Countdown bis Rocket League startet", "en": "Countdown until Rocket League starts" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Countdown bis Rocket League startet",
+        "en": "Countdown until Rocket League starts"
+      },
       "description": {
         "de": "Sekunden nach \"Match gefunden\", bis das Spiel von selbst in Rocket League startet (oder simuliert wird, wenn du \"Simulieren\" gewählt hast). 0: nur per Knopf.",
         "en": "Seconds after \"Match found\" until the game starts in Rocket League by itself (or is simulated, if you chose \"Simulate\"). 0: only by the button."
@@ -346,8 +671,14 @@
       "key": "holdKickoff",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Erster Anstoss wartet auf dich", "en": "First kickoff waits for you" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Erster Anstoss wartet auf dich",
+        "en": "First kickoff waits for you"
+      },
       "description": {
         "de": "Der erste Anstoss eines Ranked-Spiels beginnt erst, wenn du in Rocket League bist und eine Taste drückst. Braucht das BakkesMod-Plugin von BoostHub.",
         "en": "The first kickoff of a ranked game starts only once you are in Rocket League and press a button. Needs the BoostHub BakkesMod plugin."
@@ -357,8 +688,14 @@
       "key": "forfeits",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Gegner können aufgeben", "en": "Opponents may forfeit" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Gegner können aufgeben",
+        "en": "Opponents may forfeit"
+      },
       "description": {
         "de": "Nur Ranked in Rocket League: Liegen die Gegner weit zurück, stimmen sie über Aufgeben ab. Schwache und nervöse Spieler früher, Profis selten. Braucht das BakkesMod-Plugin von BoostHub.",
         "en": "Ranked in Rocket League only: opponents far behind vote on a forfeit. Weak and shaky players sooner, pros rarely. Needs the BoostHub BakkesMod plugin."
@@ -368,11 +705,34 @@
       "key": "forfeitMine",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Du kannst aufgeben", "en": "You may forfeit" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Du kannst aufgeben",
+        "en": "You may forfeit"
+      },
       "description": {
         "de": "Nur Ranked in Rocket League, wenn du zurückliegst: Pause drücken, dann Viereck (Xbox: X) oder F 1.5 Sekunden halten. Zählt als Niederlage mit dem aktuellen Stand. Braucht das BakkesMod-Plugin von BoostHub.",
         "en": "Ranked in Rocket League only, when you are behind: pause, then hold Square (Xbox: X) or F for 1.5 seconds. Counts as a loss with the current score. Needs the BoostHub BakkesMod plugin."
+      }
+    },
+    {
+      "key": "nextInGame",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Nächstes Match aus Rocket League",
+        "en": "Next match from Rocket League"
+      },
+      "description": {
+        "de": "Nach einem Ranked-Match zeigt Rocket League dein Ergebnis und deinen Rang. Halte Quadrat (X) oder F, um gleich wieder zu suchen, ohne in den Hub zu wechseln. Der Hub bleibt dabei hinter dem Spiel.",
+        "en": "After a ranked match Rocket League shows your result and rank. Hold Square (X) or F to search again right away, without switching to the hub. The hub stays behind the game meanwhile."
       }
     },
     {
@@ -383,8 +743,14 @@
       "step": 1,
       "default": 5,
       "scope": "save",
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Schnell simulieren pro Tag", "en": "Quick sims per day" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Schnell simulieren pro Tag",
+        "en": "Quick sims per day"
+      },
       "description": {
         "de": "So viele Ranked-Spiele pro Tag lassen sich simulieren, statt sie selbst zu spielen.",
         "en": "This many ranked games a day can be simulated instead of played."
@@ -398,8 +764,14 @@
       "step": 1,
       "default": 8,
       "scope": "save",
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Grind-Grenze pro Tag", "en": "Daily grind limit" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Grind-Grenze pro Tag",
+        "en": "Daily grind limit"
+      },
       "description": {
         "de": "Ab so vielen Spielen am Tag kostet jedes weitere doppelt Kraft und drückt auf den Kopf. Dein Coach merkt, wenn du zu oft drüber bist.",
         "en": "From this many games a day, each more costs double the energy and weighs on your head. Your coach notices when you go over too often."
@@ -410,8 +782,14 @@
       "type": "boolean",
       "default": true,
       "scope": "save",
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Party: Mates einladen", "en": "Party: invite mates" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Party: Mates einladen",
+        "en": "Party: invite mates"
+      },
       "description": {
         "de": "Lade Teamkollegen, Profis, die dir auf Y folgen, und Ranked-Freunde ein und queue 2v2 oder 3v3 mit ihnen. Zusammen spielen baut Chemie auf. Freunde fragen dich auch selbst.",
         "en": "Invite team-mates, pros who follow you on Y and ranked friends, and queue 2v2 or 3v3 with them. Playing together builds chemistry. Friends also ask you themselves."
@@ -425,8 +803,14 @@
       "step": 1,
       "default": 4,
       "scope": "save",
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Party-Einladungen pro Tag", "en": "Party invites per day" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Party-Einladungen pro Tag",
+        "en": "Party invites per day"
+      },
       "description": {
         "de": "So viele Spieler kannst du pro Tag in deine Ranked-Party einladen. Co-op-Freunde zählen nie mit.",
         "en": "This many players you can invite to your ranked party a day. Co-op friends never count."
@@ -437,8 +821,14 @@
       "type": "boolean",
       "default": true,
       "scope": "save",
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Mates können die Party verlassen", "en": "Mates may leave the party" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Mates können die Party verlassen",
+        "en": "Mates may leave the party"
+      },
       "description": {
         "de": "Dein Mate hört auf, wenn er müde ist, heute noch ein offizielles Spiel hat oder nach einer Niederlagenserie keine Lust mehr hat. Aus: Er bleibt bis zum Ende des Tages.",
         "en": "Your mate stops when he is tired, still has an official match today or has had enough after a losing run. Off: he stays until the end of the day."
@@ -449,8 +839,14 @@
       "type": "boolean",
       "default": true,
       "scope": "save",
-      "section": { "de": "Spielen", "en": "Playing" },
-      "label": { "de": "Scrims", "en": "Scrims" },
+      "section": {
+        "de": "Spielen",
+        "en": "Playing"
+      },
+      "label": {
+        "de": "Scrims",
+        "en": "Scrims"
+      },
       "description": {
         "de": "Freunde bei anderen Orgs schlagen auf Y ein Scrim vor: ihr Team gegen deins, Bo1, Bo3 oder Bo5. Du kannst auch selbst fragen. Kein MMR, keine Statistik, aber Chemie und Vertrauen beim Coach.",
         "en": "Friends at other orgs propose a scrim on Y: their team against yours, Bo1, Bo3 or Bo5. You can ask too. No MMR, no stats, but chemistry and the coach's trust."
@@ -461,8 +857,14 @@
       "type": "boolean",
       "default": true,
       "scope": "save",
-      "section": { "de": "Wirkung", "en": "Effects" },
-      "label": { "de": "Chemie in der Aufstellung", "en": "Chemistry in the line-up" },
+      "section": {
+        "de": "Wirkung",
+        "en": "Effects"
+      },
+      "label": {
+        "de": "Chemie in der Aufstellung",
+        "en": "Chemistry in the line-up"
+      },
       "description": {
         "de": "Spielt ein Teamkollege von der Bank viel besser mit dir zusammen und ist etwa gleich stark, stellt dich der Coach mit ihm auf. Nie in Turnieren und Events.",
         "en": "When a team-mate on the bench gets on much better with you and is about as good, the coach starts you together. Never in tournaments and events."
@@ -473,8 +875,14 @@
       "type": "boolean",
       "default": true,
       "scope": "save",
-      "section": { "de": "Wirkung", "en": "Effects" },
-      "label": { "de": "Feedback vom Coach", "en": "Feedback from the coach" },
+      "section": {
+        "de": "Wirkung",
+        "en": "Effects"
+      },
+      "label": {
+        "de": "Feedback vom Coach",
+        "en": "Feedback from the coach"
+      },
       "description": {
         "de": "Der Coach schreibt dir, was er von deinem Ranked hält: Aufwärmen, zu viel Grind, die Woche, die Aufstellung. Beim ersten Mal erklärt er, warum.",
         "en": "The coach writes what he makes of your ranked: warm-ups, too much grind, the week, the line-up. The first time he says why."
@@ -485,16 +893,40 @@
       "type": "select",
       "default": "normal",
       "scope": "save",
-      "section": { "de": "Wirkung", "en": "Effects" },
-      "label": { "de": "Wirkung auf die Karriere", "en": "Effect on the career" },
+      "section": {
+        "de": "Wirkung",
+        "en": "Effects"
+      },
+      "label": {
+        "de": "Wirkung auf die Karriere",
+        "en": "Effect on the career"
+      },
       "description": {
         "de": "Wie stark Ranked auf Follower, Fans, Coach, Kopf, Müdigkeit und Beziehungen wirkt. Klein gehalten: deine Spiele zählen am meisten.",
         "en": "How much ranked reaches followers, fans, coach, head, fatigue and relations. Kept small: your matches count most."
       },
       "options": [
-        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
-        { "value": "light", "label": { "de": "Leicht", "en": "Light" } },
-        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } }
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "light",
+          "label": {
+            "de": "Leicht",
+            "en": "Light"
+          }
+        },
+        {
+          "value": "normal",
+          "label": {
+            "de": "Normal",
+            "en": "Normal"
+          }
+        }
       ]
     },
     {
@@ -502,8 +934,14 @@
       "type": "boolean",
       "default": true,
       "scope": "save",
-      "section": { "de": "Wirkung", "en": "Effects" },
-      "label": { "de": "Orgs holen Spieler von der Rangliste", "en": "Orgs sign players off the ladder" },
+      "section": {
+        "de": "Wirkung",
+        "en": "Effects"
+      },
+      "label": {
+        "de": "Orgs holen Spieler von der Rangliste",
+        "en": "Orgs sign players off the ladder"
+      },
       "description": {
         "de": "Im offenen Transferfenster verpflichten KI-Orgs ab und zu starke Free Agents und unbekannte Grinder.",
         "en": "In an open transfer window, AI orgs now and then sign strong free agents and unknown grinders."
@@ -513,8 +951,14 @@
       "key": "notify",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Wirkung", "en": "Effects" },
-      "label": { "de": "Hinweise", "en": "Notices" },
+      "section": {
+        "de": "Wirkung",
+        "en": "Effects"
+      },
+      "label": {
+        "de": "Hinweise",
+        "en": "Notices"
+      },
       "description": {
         "de": "Kurze Hinweise bei Meilensteinen, Einladungen und Verpflichtungen.",
         "en": "Short notices for milestones, invites and signings."

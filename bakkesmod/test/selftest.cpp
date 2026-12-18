@@ -20,6 +20,7 @@
 #include "match_length.h"
 #include "coop.h"
 #include "report.h"
+#include "next_match.h"
 #include "binds.h"
 #include "json.h"
 #include "loadout_code.h"
@@ -884,6 +885,29 @@ static void testReport() {
 	CHECK(h.samples() == 0 && h.toJson()["boostAvg"].asInt() == -1);
 }
 
+static void testNextMatch() {
+	using namespace nextmatch;
+	State st = parse(Json::parse(R"({"cmd":"next-match","stage":"offer","title":"RANKED 2V2","head":"WIN 3:1 · +9 MMR","sub":"Champion II","mode":2})"));
+	CHECK(st.stage == Stage::Offer && st.mode == 2 && st.title == "RANKED 2V2" && st.head == "WIN 3:1 · +9 MMR");
+	CHECK(parse(Json::parse(R"({"stage":"search","waitMs":7000,"mode":3})")).waitMs == 7000);
+	CHECK(parse(Json::parse(R"({"stage":"search","waitMs":-5})")).waitMs == 0);
+	CHECK(parse(Json::parse(R"({"stage":"found","mode":9})")).mode == 0);   // no such mode
+	CHECK(parse(Json::parse(R"({"stage":"nope","title":"x"})")).stage == Stage::Off);
+	CHECK(parse(Json::parse(R"({"stage":"off"})")).title.empty());
+	CHECK(parse(Json::parse("[1]")).stage == Stage::Off);
+	// long texts are cut, never inside a UTF-8 character
+	std::string longText(78, 'a');
+	longText += "\xc3\xa4\xc3\xa4";  // "ää": 4 bytes, the cut falls inside the second one
+	State cut = parse(Json::parse(std::string(R"({"stage":"offer","head":")") + longText + "\"}"));
+	CHECK(cut.head.size() == 80 && cut.head.substr(78) == "\xc3\xa4");
+	// the hold
+	CHECK(holdFrac(0, 5000) == 0.f && holdFrac(1000, 900) == 0.f);
+	CHECK(holdFrac(1000, 1000 + kHoldMs / 2) > 0.49f && holdFrac(1000, 1000 + kHoldMs / 2) < 0.51f);
+	CHECK(holdFrac(1000, 1000 + kHoldMs * 3) == 1.f);
+	CHECK(clock(0) == "0:00" && clock(7400) == "0:07" && clock(65000) == "1:05" && clock(-3) == "0:00");
+	CHECK(std::string(name(Stage::Asked)) == "asked" && holdLine(true).find("F") != std::string::npos);
+}
+
 int main(int argc, char** argv) {
 	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
@@ -905,6 +929,7 @@ int main(int argc, char** argv) {
 	testBinds();
 	testCoop();
 	testReport();
+	testNextMatch();
 	{
 		auto b = parseMenuBinds("bind F2 \"togglemenu settings\"\n  bind F6 \"togglemenu console2; \"\r\nbind W \"togglemenu x\"\nbind F3 \"say hi\"\nbind F13 \"togglemenu y\"\n");
 		CHECK(b.size() == 2 && b[0].vk == 0x71 && b[0].command == "togglemenu settings" && b[1].vk == 0x75 && b[1].command == "togglemenu console2");

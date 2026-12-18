@@ -320,6 +320,10 @@ module.exports = function bakkes(ctx, api) {
       const players = (Array.isArray(ev.players) ? ev.players : []).slice(0, 8).map((p) => ({ name: String((p && p.name) || "").slice(0, 40), team: p && p.team === 1 ? 1 : 0, bot: !!(p && p.bot), score: Math.max(0, Math.min(9999, Math.round(Number(p && p.score) || 0))), goals: n(p && p.goals), assists: n(p && p.assists), saves: n(p && p.saves), shots: n(p && p.shots) }));
       log.info(`Rocket League: co-op match ${ev.match} ended ${n(ev.blue)}:${n(ev.orange)}${ev.overtime ? " OT" : ""}`);
       ctx.events.emit("bm:coop-result", { match: ev.match, blue: n(ev.blue), orange: n(ev.orange), overtime: !!ev.overtime, players });
+    } else if (ev.event === "next-match") {
+      // the user held the key after a ranked match: search again (the ranked plugin queues the same mode)
+      const mode = Number(ev.mode);
+      ctx.events.emit("bm:next-match", { action: ev.action === "queue" ? "queue" : String(ev.action || ""), mode: mode >= 1 && mode <= 3 ? mode : 0 });
     } else if (ev.event === "match-report") {
       // the match report (any match played in the game): every player's numbers and the user's heatmap, checked
       const n = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));

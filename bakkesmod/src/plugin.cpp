@@ -272,6 +272,7 @@ void RLCareerCore::tick() {
 	botNamesTick();
 	coopTick();
 	reportTick(now);
+	nextMatchTick(now);
 
 	// a look waiting (the editor waits until the pointer rests a moment, so moving across tiles stays smooth)
 	std::optional<LiveRequest> req;
@@ -361,6 +362,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleBoard(c);
 	} else if (cmd == "match-length") {
 		handleMatchLength(c);
+	} else if (cmd == "next-match") {
+		handleNextMatch(c);
 	} else if (cmd == "notices") {
 		handleNotices(c);
 	} else if (cmd == "stream") {

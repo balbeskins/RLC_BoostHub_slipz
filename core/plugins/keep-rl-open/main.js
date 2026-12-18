@@ -267,10 +267,24 @@ module.exports = function activate(ctx) {
     for (const t of hubTimers.splice(0)) clearTimeout(t);
     let told = false;
     let missed = false;
+    let held = false;
     const show = () => {
       const st = ctx.game.state();
       // a new match was started in the meantime: Rocket League is where the player wants to be
       if (!st || st.pendingMatch != null) return;
+      // the game shows the next ranked match (hold to search again) or searches it: the player stays in the game
+      const ranked = ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
+      let holds = false;
+      try {
+        holds = !!(ranked && typeof ranked.nextHolds === "function" && ranked.nextHolds());
+      } catch (e) {
+        holds = false;
+      }
+      if (holds) {
+        if (!held) ctx.log.info("series over: the next ranked match shows in the game, the hub stays behind it");
+        held = true;
+        return;
+      }
       try {
         back();
       } catch (e) {

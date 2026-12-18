@@ -3072,3 +3072,57 @@ test("ranked: the editor sets the season's rules of a career (wins per reward le
   assert.equal((await inv("view")).ranked.reward.of, 5, "the reward bar counts the new number");
   kernel.stop();
 });
+
+test("ranked: the next match from inside Rocket League: the offer after a result, the hold queues the same mode, the stages go to the game", async () => {
+  const game = fakeGame(playerCareer());
+  const bm = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ranked-next-"));
+  const root = path.join(bm, "data", "rlcareercore");
+  fs.mkdirSync(path.join(root, "to-core"), { recursive: true });
+  game.run("bmRoot = __v", bm);
+  const { kernel, inv, pushed } = boot(game, { placements: 1 });
+  const next = () => {
+    const dir = path.join(root, "to-game");
+    const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort() : [];
+    return list.map((n) => JSON.parse(fs.readFileSync(path.join(dir, n), "utf8"))).filter((c) => c.cmd === "next-match");
+  };
+  const svc = () => kernel.services.get("ranked");
+  await inv("start", { tier: "skill" });
+  // a hold without an offer does nothing
+  kernel.events.emit("bm:next-match", { action: "queue", mode: 2 });
+  assert.equal((await inv("view")).pending, null);
+  assert.equal(svc().nextHolds(), false);
+  await inv("queue", { mode: 2 });
+  const r = await inv("play", { how: "rl" });
+  game.run(`resultIn(${r.fixtureId}, 3, 1)`);
+  const offer = next().filter((c) => c.stage === "offer").pop();
+  assert.ok(offer, "the offer went to the game");
+  assert.equal(offer.mode, 2);
+  assert.equal(offer.title, "RANKED 2V2");
+  assert.match(offer.head, /^(WIN|SIEG) 3:1/);
+  assert.ok(offer.sub, "rank or placement under it");
+  assert.equal(svc().nextHolds(), true, "the hub stays behind the game while it shows");
+  // the user holds the key in the game
+  kernel.events.emit("bm:next-match", { action: "queue", mode: 2 });
+  const v = await inv("view");
+  assert.ok(v.pending && v.pending.mode === 2 && !v.pending.found, "the same mode is queued");
+  assert.ok(pushed.some((m) => m.name === "ranked:nextQueued"), "the window opens its search screen");
+  const search = next().pop();
+  assert.equal(search.stage, "search");
+  assert.ok(search.waitMs > 0);
+  // the window's search ends: match found, in the game too
+  assert.ok((await inv("found")).ok);
+  const found = next().pop();
+  assert.equal(found.stage, "found");
+  assert.match(found.sub, /^vs /);
+  // the match starts: the notice goes
+  const r2 = await inv("play", { how: "rl" });
+  assert.ok(r2.ok);
+  assert.equal(next().pop().stage, "off");
+  assert.equal(svc().nextHolds(), false);
+  // queued in the hub instead: the offer of the last match goes
+  game.run(`resultIn(${r2.fixtureId}, 1, 2)`);
+  assert.equal(next().pop().stage, "offer");
+  await inv("queue", { mode: 1 });
+  assert.equal(next().pop().stage, "off");
+  await inv("cancel");
+});

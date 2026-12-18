@@ -3004,6 +3004,7 @@ module.exports = function activate(ctx) {
     // the window may be busy (the game's own screens after a match): the result waits until it was shown
     d.last = { ...r, seen: false };
     ctx.ui.push("result", r);
+    safe("next offer", () => nextOffer(state, r));
     // our fixture leaves the career as soon as the game is through with it (before the "match finished" listeners
     // of other plugins and before the window asks for the state again: no full-time screen of the game, no
     // records, no rival meetings from a ranked game)
@@ -3734,7 +3735,69 @@ module.exports = function activate(ctx) {
     ctx.career.remember({ type: "ranked:start", text: `${u ? u.name : "?"} started ranked`, players: u ? [u.id] : [], data: { start } });
     return saved({ ok: true, start });
   });
-  ctx.actions.register("queue", (q) => queue(current(), q));
+  ctx.actions.register("queue", (q) => {
+    const r = queue(current(), q);
+    // queued in the hub: the game's offer of the next match is done with
+    if (r && r.ok !== false) nextOff("queued in the hub");
+    return r;
+  });
+
+  // ------------------------------------------------------------------ the next match from inside Rocket League
+  // After a ranked match in Rocket League our BakkesMod plugin shows the result and "hold Square (X) or F to search
+  // again" (next_match.h). The hold comes back as bm:next-match: the same mode is queued here, the window opens its
+  // search screen (search, match found and countdown run as always, behind the game) and the stages go to the
+  // game's notice, until the next match loads. While the offer shows, the hub stays behind the game (keep-rl-open
+  // asks nextHolds()). Co-op matches keep the hub's way (the party is managed there).
+  const NEXT_HOLD_MS = 120000; // the offer keeps the hub behind the game this long; then the hub may come
+  let next = { offerAt: 0, mode: 0, live: false }; // live: a queue started from the game
+  const nextOn = (state) => setting("nextInGame", state) !== false;
+  const nextSend = (stage, extra) => safe("next-match", () => bmSend({ cmd: "next-match", stage, ...(extra || {}) }), false);
+  function nextOff(why) {
+    if (!next.offerAt && !next.live) return;
+    next = { offerAt: 0, mode: 0, live: false };
+    nextSend("off");
+    ctx.log.info(`next match in game: off (${why})`);
+  }
+  const modeTitle = (mode) => `RANKED ${String(R.MODE_KEYS[mode] || "").toUpperCase()}`;
+  /** the offer after a ranked match in Rocket League: the result, the rank, and the hold to search again */
+  function nextOffer(state, r) {
+    if (!nextOn(state) || !r || r.how !== "rl" || !R.MODES.includes(r.mode)) return;
+    const de = lang() === "de";
+    const sc = Array.isArray(r.score) ? `${r.score[0]}:${r.score[1]}${r.ot ? (de ? " n.V." : " OT") : ""}` : "";
+    const verdict = r.won ? (de ? "SIEG" : "WIN") : de ? "NIEDERLAGE" : "LOSS";
+    const head = `${verdict} ${sc}${r.placement && !r.placement.done ? "" : ` · ${r.delta >= 0 ? "+" : ""}${Math.round(r.delta)} MMR`}`;
+    const sub =
+      r.placement && !r.placement.done
+        ? de
+          ? `Platzierung ${r.placement.played} / ${r.placement.of}`
+          : `Placement ${r.placement.played} / ${r.placement.of}`
+        : `${R.rankName(R.rankOf(r.mmr, r.mode), lang(), true)} · ${Math.round(r.mmr)} MMR`;
+    next = { offerAt: Date.now(), mode: r.mode, live: false };
+    if (nextSend("offer", { title: modeTitle(r.mode), head, sub, mode: r.mode })) ctx.log.info(`next match in game: offered (${R.MODE_KEYS[r.mode]})`);
+  }
+  /** the user held the key in the game: the same mode again, as the window's own button queues it */
+  function nextQueue(ev) {
+    const state = current();
+    const mode = next.mode || Number(ev && ev.mode);
+    if (!next.offerAt || !R.MODES.includes(mode) || !isPlayer(state)) {
+      ctx.log.info("next match in game: a hold without an offer: ignored");
+      return nextSend("off");
+    }
+    const r = queue(state, { mode, how: "rl" });
+    if (!r || r.ok === false) {
+      const de = lang() === "de";
+      ctx.log.info(`next match in game: the queue refused (${(r && r.error) || "?"}): the offer shows again`);
+      next.offerAt = Date.now();
+      return nextSend("offer", { title: modeTitle(mode), head: de ? "Suche nicht möglich" : "Could not search", sub: de ? "Mehr dazu im Hub" : "More in the hub", mode });
+    }
+    next = { offerAt: Date.now(), mode, live: true };
+    const p = data(state).pending;
+    nextSend("search", { title: modeTitle(mode), sub: lang() === "de" ? "Gegner werden gesucht" : "Looking for opponents", mode, waitMs: Number(p && p.wait) || 6000 });
+    ctx.ui.push("nextQueued", { mode });
+    ctx.log.info(`next match in game: ${R.MODE_KEYS[mode]} queued from Rocket League`);
+    saveQuietly();
+  }
+  ctx.events.on("bm:next-match", (ev) => safe("next match", () => (ev && ev.action === "queue" ? nextQueue(ev) : null)));
   /** the friend opens Rocket League for the host's party (the Play page's button) */
   ctx.actions.register("coopGame", () => {
     const s = CO().svc();
@@ -3761,6 +3824,7 @@ module.exports = function activate(ctx) {
       const p = d.pending;
       // keep: stop the game but keep the queued match (after a launch that failed)
       const keep = !!(q && q.keep);
+      if (!keep && next.live && !(p && (p.found || p.started))) nextOff("search left");
       if (!p) return { ok: true };
       // a co-op match being started or played: its start stops (nothing counts); it stays found, to start again
       if (p.coop && p.started) {
@@ -3819,6 +3883,12 @@ module.exports = function activate(ctx) {
     }
     d.pending.found = true;
     if (CO().coopMates(state, d).length) CO().phase("found");
+    if (next.live) {
+      const p = d.pending;
+      const de = lang() === "de";
+      const names = (p.opps || []).map((e) => e.name).filter(Boolean).join(" & ");
+      nextSend("found", { title: modeTitle(p.mode), head: de ? "Match gefunden" : "Match found", sub: names ? `vs ${names} · ${Math.round(R.avg(p.opps.map((x) => x.mmr)))} MMR` : "", mode: p.mode });
+    }
     return saved({ ok: true, match: pendingView(state, d) });
   });
   /**
@@ -3833,6 +3903,7 @@ module.exports = function activate(ctx) {
     if (!p) return X.ERR("none");
     if (p.started) return X.ERR("busy");
     if (ctx.game.matchRunning()) return X.ERR("match");
+    nextOff("the match starts");
     if (q && q.how === "rl") return playReal(state, d);
     const queuedForSim = p.how === "sim";
     const rescue = !!(q && q.rescue) && p.how !== "sim" && (p.failed || !rlStatus(state, p.mode).ok);
@@ -3952,6 +4023,8 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("ranked", {
+    /** the game shows the next-match offer (or a search started from it): the hub stays behind the game */
+    nextHolds: () => !!(next.live || (next.offerAt && Date.now() - next.offerAt < NEXT_HOLD_MS)),
     /** a player's ranked numbers over every game (the user's; pros keep none here): the titles' trackers */
     statsOf: (pid) =>
       safe(

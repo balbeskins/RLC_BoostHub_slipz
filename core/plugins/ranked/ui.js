@@ -2722,6 +2722,12 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ pushes and notices
 
+  // a search started from inside Rocket League (held key after a ranked match): the search screen, as from the button
+  ctx.on("nextQueued", async () => {
+    if (isCard()) return;
+    const v = await freshView();
+    if (v && v.pending && !v.pending.started) openMatch(v.pending.found ? "found" : "search", v);
+  });
   ctx.on("result", (r) => {
     if (r && r.ok !== false) showResult(r);
     refresh();

@@ -33,6 +33,7 @@
 #include "preset.h"
 #include "protocol.h"
 #include "report.h"
+#include "next_match.h"
 #include "forfeit.h"
 #include "kickoff.h"
 #include "binds.h"
@@ -225,6 +226,16 @@ private:
 		int64_t at = 0, doneAt = 0;
 	} notice_;
 	bool noticeWindow_ = false;   // our window was opened for the notice only (under mx_)
+
+	// ------------------------------------------------------------ nextmatch_game.cpp: the next ranked match from in game
+	void handleNextMatch(const Json& c);  // the core's "next-match" command (game thread)
+	void nextMatchTick(int64_t now);      // from tick(): the hold of the offer (game thread)
+	void nextMatchKey(int key, bool down);  // the game's key input, while the offer shows
+	void renderNextMatch();               // render thread, under mx_
+	nextmatch::State nm_;                 // under mx_
+	int64_t nmAt_ = 0;                    // the stage began (under mx_)
+	int64_t nmHoldSince_ = 0;             // the key is held since (0: not held; under mx_)
+	bool nmKeyDown_ = false;              // Square/X or F is down (from the game's own input)
 	void showNoticeWindow();      // opens our window for the notice (game thread)
 	// where the notices go (the core's "notices" command; notices.h) and how they look (notice_ui.h): one place
 	// for all of them (notices_game.cpp; the command on the game thread, the drawing on the render thread under mx_)

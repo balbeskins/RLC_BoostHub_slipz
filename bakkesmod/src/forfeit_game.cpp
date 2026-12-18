@@ -305,12 +305,14 @@ void RLCareerCore::forfeitEnding(ServerWrapper& sw, const int score[2], int64_t 
 // ------------------------------------------------------------------ the user gives up (game thread)
 
 void RLCareerCore::youKey(void* params) {
-	if (!youOffer_ || !params) return;
+	if (!params) return;
 	// GameViewportClient_TA.HandleKeyPress(int ControllerId, name Key, byte EventType, ...): EventType 0 press, 1 release
 	const unsigned char* p = static_cast<const unsigned char*>(params);
 	int key = *reinterpret_cast<const int*>(p + 4);
 	unsigned char type = p[12];
 	if (key <= 0 || (key != youKeys_[0] && key != youKeys_[1])) return;
+	if (type == 0 || type == 1) nextMatchKey(key, type == 0);  // the next ranked match (nextmatch_game.cpp)
+	if (!youOffer_) return;
 	if (type == 0) youKeyDown_ = true;
 	else if (type == 1) youKeyDown_ = false;
 }
@@ -381,7 +383,7 @@ void RLCareerCore::closeNoticeWindowIfDone() {
 	bool close = false;
 	{
 		Lock lk(mx_);
-		if (noticeWindow_ && !notice_.on && !(board_.on && boardLive_.show) && !(stream_.on && streamShow_)) {
+		if (noticeWindow_ && !notice_.on && nm_.stage == nextmatch::Stage::Off && !(board_.on && boardLive_.show) && !(stream_.on && streamShow_)) {
 			noticeWindow_ = false;
 			close = ed_.menuOpen && !ed_.open;
 		}
