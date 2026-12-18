@@ -91,14 +91,17 @@ async function hostMatch(m, io) {
     if (!g.ok) throw new Stop(g.why || "game");
 
     io.stage("lobby");
-    if (!io.bmSend({ cmd: "coop", action: "host", match: m.num, teamSize: m.mode, humans, timeout: Math.round(times.joining / 1000) + 60, lan: !!io.lanLobby })) throw new Stop("plugin");
+    // the arena: the career game's own (its event's arena for this game), else the plugin's default stadium
+    const host = { cmd: "coop", action: "host", match: m.num, teamSize: m.mode, humans, timeout: Math.round(times.joining / 1000) + 60, lan: !!io.lanLobby };
+    if (typeof m.map === "string" && /^[A-Za-z0-9_]{3,40}$/.test(m.map)) host.map = m.map;
+    if (!io.bmSend(host)) throw new Stop("plugin");
     await until(times.lobby, () => {
       const { c } = coop();
       return c && (c.phase === "listening" || c.phase === "playing");
     }, "lobby");
 
     io.stage("joining");
-    for (const f of m.friends) io.tell(f.id, "match:join", { match: m.id, mode: m.mode });
+    for (const f of m.friends) io.tell(f.id, "match:join", { match: m.id, mode: m.mode, kind: m.kind || "ranked", label: m.label || "" });
     await until(times.joining, () => {
       const bad = [...io.failed().entries()].find(([id]) => m.friends.some((f) => f.id === id));
       if (bad) throw new Stop(`friend: ${bad[1] || "join"}`);

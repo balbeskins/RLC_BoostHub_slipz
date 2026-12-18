@@ -34,23 +34,42 @@ Simple to use, built on what co-op already has (pairing code, online status, the
 Checked with two hubs on one PC (setting "This PC only (tests)"): code, online and linked, the friend's player made
 on the host's club, career invite, the party on both sides, "Your path" with team and results.
 
-## Step 2b: the career's matches together (next)
+## Step 2b: the career's matches together: built (18 Dec 2026)
 
-When the host plays a career match and friends of the party stand in the club's line-up, the match is played in
-Rocket League together, exactly like a ranked match together:
+`career-play.js`, wired in `main.js`. When the host plays a career match of their club and friends of the party are
+players of that club, the match is played in Rocket League together and counts through the game's own result path.
 
-1. Hook `main:playMatch` (around): a fixture of the user's club, a career party with friends online and ready, the
-   friends' players in the line-up (`sideLineup`). Otherwise the game's own start, untouched.
-2. The cars: the club's other mates and the opponents as bots, each in its car at its strength (the game's own
-   `botCarFor`, as ranked does); the humans: the host and the friends.
-3. The start: `M.hostMatch` (game -> lobby -> joining -> bots -> kickoff), the friends get `match:join`.
-4. The result: our plugin's `coop-result` (every player's line, the score) -> a result file in the game's format
-   (as sim-rest's `resultFile`) -> the game's own result path (`tryApplyResultFile`, `readMatchResult` answered once).
-   The game then plays on the series as after any game (the next game starts the same way).
-5. The friends get `match:result` and, after the day, their new path.
-6. A friend who drops out: the start goes on with a bot in their place (they count as not played).
+1. **The line-up** (`league:sideLineup`, around): the party's friends always play for the club: the host first, then
+   the friends, then the club's best of the rest, the size kept. Only players the club has are put in. Everything that
+   asks the game for the line-up (the start, the result, the stats) sees the same one.
+2. **The start** (`main:playMatchRlbot`, around): the friends get `match:prepare` (a career party does not open Rocket
+   League on joining; this does, the hub's way). The host's match screen says whom it waits for. Once everyone is
+   ready, or after three minutes without the missing ones (their players are bots for that game, they hear
+   `match:over` "not ready"), the cars are built as the game builds them (`botCarFor`: the club's other players and
+   the opponents at their strength, in their cars) and the co-op start runs (`match.js`: the career game's arena, its
+   length). Nobody ready at all: the game's own start, once.
+3. **The series** (`main:startNextSeriesGame`, around): the next game of a series goes the same way. The game's own
+   would load it in an RLBot session of its own, without the friends. A friend gone between games: the rest of the
+   series is the game's own again.
+4. **The result**: our plugin's scoreboard (`coop:result`) becomes a result file in the game's format (the host, each
+   friend and each bot under the name the career knows them by, the host's side blue), handed to the game's result
+   read once (`main:readMatchResult`, as sim-rest does) and applied with `tryApplyResultFile`: stats, series, standings
+   and the next game are all the game's own. Each friend gets `match:result` (kind career: the label, the lines, the
+   series) and their new path (`career:you`).
+5. **Failure**: the start given up or the match gone without a result: the game's own "interrupted" path
+   (`pauseUnfinishedMatch`: nothing recorded, play the match again). The user calling the match off in the game stops
+   the co-op match too.
+6. **Ranked** keeps to its own: `coop:result` only for its `rk…` matches, and a friend's ranked never counts a career
+   result.
 
-Needs a live test with a real second PC (two Rocket Leagues on one PC share BakkesMod's data folder).
+Setting: Co-op → "Play the career's matches together with the party" (on). The host's party card says what happens
+at the next match; the friend gets a notice when the host starts one, and the result with the series.
+
+Checked: the flow against a stand-in of the game (test/coop-career-play.test.js: line-up, start, cars, result file,
+series of two games, not ready, failed start, no result, the user's cancel, another match's result), and the four
+hook points present in the real game (the log line "co-op career: ready (line-up yes, start yes, series yes, result
+yes)"). A live match needs two PCs with Rocket League and BakkesMod working (today's Rocket League build is not
+supported by BakkesMod yet).
 
 ## Later
 

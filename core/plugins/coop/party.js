@@ -17,7 +17,11 @@
  *                                                                          name in Rocket League, for the scoreboard)
  *   friend -> host   match:failed   { match, why }                        could not join
  *   host -> friend   match:stage    { match, stage }                      how far the start is (for the friend's screen)
- *   host -> friend   match:result   { match, won, score, ot, mmr, ... }  the counted result, the friend's MMR in it
+ *   host -> friend   match:prepare  { label }                             a career match together is about to start: open
+ *                                                                          Rocket League (a career party does not open it
+ *                                                                          when joined; ranked's does)
+ *   host -> friend   match:result   { match, kind, won, score, ot, mmr, ... }  the counted result: ranked with the
+ *                                                                          friend's MMR in it; career with the series
  *   host -> friend   match:over     { match, why }                        the start was given up (no MMR change)
  *   host -> friend   career:you     see career.js                         the friend's own path in the host's career
  *
@@ -89,7 +93,9 @@ function clean(type, body) {
     case "party:game":
       return { state: pick(b.state, GAME, "off"), why: str(b.why, 40) };
     case "match:join":
-      return MODES.includes(Number(b.mode)) ? { match: str(b.match, 24), mode: Number(b.mode) } : null;
+      return MODES.includes(Number(b.mode)) ? { match: str(b.match, 24), mode: Number(b.mode), kind: pick(b.kind, KINDS, "ranked"), label: str(b.label, 80) } : null;
+    case "match:prepare":
+      return { label: str(b.label, 80) };
     case "match:joined":
       // title: the friend's own title line without its key ("title id\ttext"), for the host's titles file
       return { match: str(b.match, 24), name: str(b.name, 40), title: titleLine(b.title) };
@@ -122,6 +128,10 @@ function clean(type, body) {
         // the match's sides (the host's world): the friend's own save counts the game against them
         teamMmr: int(b.teamMmr, 0, 5000, 0),
         oppMmr: int(b.oppMmr, 0, 5000, 0),
+        // a career match: which one (event, opponent, game of the series) and how the series stands after it
+        kind: pick(b.kind, KINDS, "ranked"),
+        label: str(b.label, 80),
+        series: obj(b.series) ? { game: int(b.series.game, 1, 9, 1), us: int(b.series.us, 0, 9, 0), them: int(b.series.them, 0, 9, 0), bestOf: int(b.series.bestOf, 1, 9, 1), over: b.series.over === true } : null,
       };
     }
     case "career:you":

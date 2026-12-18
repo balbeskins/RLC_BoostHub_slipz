@@ -3142,6 +3142,7 @@ module.exports = function activate(ctx) {
     safe("coop friend result", () => {
       const state = ctx.game.state();
       if (!isCareer(state) || !isPlayer(state) || !ev || !ev.match) return;
+      if (ev.kind === "career") return; // a career match together: the host's career counts it, not ranked
       const d = data(state);
       if (!d.me.start) return; // ranked not begun in this career: nothing to move
       d.me.coopSeen = Array.isArray(d.me.coopSeen) ? d.me.coopSeen : [];
@@ -3159,6 +3160,8 @@ module.exports = function activate(ctx) {
   ctx.events.on("coop:result", (ev) =>
     safe("coop result", () => {
       const state = ctx.game.state();
+      // ranked's own matches only (rk…); a career match together is the coop plugin's (career-play.js)
+      if (!ev || !/^rk/.test(String(ev.match || ""))) return;
       if (isCareer(state)) finishCoop(state, ev);
     })
   );

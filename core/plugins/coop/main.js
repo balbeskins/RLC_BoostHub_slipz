@@ -490,6 +490,12 @@ module.exports = function activate(ctx) {
     } else if (type === "match:join") {
       if (friend.party !== id) return;
       joinNow(l, b);
+    } else if (type === "match:prepare") {
+      // a career match together starts: our Rocket League opens (the hub's way) unless it is ready
+      if (friend.party !== id) return;
+      log.info(`co-op: ${hostName}'s career match is about to start${b.label ? ` (${b.label})` : ""}: getting the game ready`);
+      ctx.ui.push("party", { kind: "prepare", label: b.label || "", name: hostName });
+      if (friend.game.state !== "ready" && !friend.preparing) prepareFriendGame().catch((e) => log.warn("co-op: game: " + (e && e.message)));
     } else if (type === "match:stage") {
       if (friend.match && friend.match.id === b.match) friend.match.stage = b.stage;
       else friend.match = { id: b.match, num: M.numOf(b.match), stage: b.stage, cancelled: false, why: "" };
@@ -784,6 +790,50 @@ module.exports = function activate(ctx) {
     return { ok: true };
   }
 
+  /** host: give up the start (or the running match: nothing is counted) */
+  function cancelHosted(id) {
+    const run = host.match;
+    if (!run || (id && run.id !== id)) return false;
+    run.cancelled = true;
+    clearInterval(run.watch);
+    host.match = null;
+    host.phase = "idle";
+    bmSend({ cmd: "coop", action: "stop", match: run.num });
+    for (const f of run.friends) tell(f.id, "match:over", { match: run.id, why: "cancelled" });
+    partyToAll();
+    return true;
+  }
+
+  // ---- the host's side: the career's matches together (career-play.js)
+  const careerPlay = require("./career-play").makeCareerPlay({
+    ctx,
+    log,
+    safe,
+    state,
+    isCareer,
+    userOf,
+    playerOf,
+    /** the party's friends: each with their player in this career, online, their game */
+    partyFriends: () =>
+      [...host.members]
+        .map((id) => {
+          const e = entryById(id);
+          if (!e) return null;
+          const l = lineOf(id);
+          return { id, entry: e, pid: pidHere(e), name: peerName(e), online: !!(l && l.ch.online), game: (host.game.get(id) || {}).state || "off" };
+        })
+        .filter(Boolean),
+    tell,
+    startMatch: (m) => startMatch(m),
+    cancelMatch: (id) => cancelHosted(id),
+    sendYou: (entry, force) => sendYou(entry, force),
+    eventName: (s, f) => eventLabel(s, f),
+    setPhase: (ph) => {
+      if (P.PHASES.includes(ph)) host.phase = ph;
+      partyToAll();
+    },
+  });
+
   // the hosted match ended in the game: ranked counts it
   ctx.events.on("bm:coop-result", (ev) =>
     safe("coop result", () => {
@@ -952,7 +1002,7 @@ module.exports = function activate(ctx) {
       relays: pool ? pool.connected : 0,
       myName: d.name || "",
       // host: the party as it is now (for the party list beside the friends)
-      hostParty: cid ? { kind: host.kind, phase: host.phase, size: host.members.size, max: 2 } : null,
+      hostParty: cid ? { kind: host.kind, phase: host.phase, size: host.members.size, max: 2, together: setting("careerTogether") !== false, careerMatch: careerPlay.running() } : null,
       inCareer: !!cid,
       careerName: cid ? careerName(s) : "",
       max: MAX_FRIENDS,
@@ -1221,19 +1271,10 @@ module.exports = function activate(ctx) {
     /** host: start a match with the friends of the party; resolves { ok, why } once it is on (or given up) */
     startMatch: (m) => startMatch(m),
     /** host: give up the start (or the running match: nothing is counted) */
-    cancelMatch: (id) => {
-      const run = host.match;
-      if (!run || (id && run.id !== id)) return false;
-      run.cancelled = true;
-      clearInterval(run.watch);
-      host.match = null;
-      host.phase = "idle";
-      bmSend({ cmd: "coop", action: "stop", match: run.num });
-      for (const f of run.friends) tell(f.id, "match:over", { match: run.id, why: "cancelled" });
-      partyToAll();
-      return true;
-    },
+    cancelMatch: (id) => cancelHosted(id),
     running: () => (host.match ? { id: host.match.id, stage: host.match.stage } : null),
+    /** host: the career game played together now ({ id, fixture }) or null */
+    careerMatch: () => careerPlay.running(),
     /** ranked: a player's rank in a mode for the party's screens ((pid, mode) -> { mmr, tier, div }) */
     useMateInfo: (fn) => {
       mateInfo = typeof fn === "function" ? fn : null;

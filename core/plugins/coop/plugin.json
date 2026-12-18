@@ -108,6 +108,19 @@
       }
     },
     {
+      "key": "careerTogether",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Karrierespiele mit der Party zusammen spielen",
+        "en": "Play the career's matches together with the party"
+      },
+      "description": {
+        "de": "Freunde in deiner Party, die Spieler deines Clubs sind, stehen in der Aufstellung und spielen die Karrierespiele mit dir in Rocket League (wie Ranked zusammen). Ihr Rocket League öffnet sich vor dem Spiel von selbst. Wer nach drei Minuten nicht bereit ist, spielt in diesem Spiel als Bot. Das Ergebnis zählt in deiner Karriere wie jedes Spiel.",
+        "en": "Friends in your party who are players of your club stand in the line-up and play the career's matches with you in Rocket League (like ranked together). Their Rocket League opens by itself before the match. Whoever is not ready after three minutes plays that game as a bot. The result counts in your career like any match."
+      }
+    },
+    {
       "key": "lanLobby",
       "type": "boolean",
       "default": false,

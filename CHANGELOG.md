@@ -9,6 +9,17 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: the career's matches together** *(not released; tests pass; the hook points checked in the real game; a live match waits for two PCs with a working BakkesMod)*
+- When you play a career match and friends of your party are players of your club, the match is played in Rocket League together, like ranked together: your game hosts, your friends join through the hub's link, your PC runs the bots. It counts through the game's own result path, exactly as a match the game tracked itself: the stats of everyone, the series, the standings, the next game.
+- **The line-up:** the party's friends always play for the club (you first, then your friends, then the club's best of the rest).
+- **Before the start** their Rocket League opens by itself (a career party does not open it when they join). Your match screen says whom it waits for. Whoever is not ready after three minutes plays that game as a bot; nobody ready at all: the game starts the match as usual.
+- **A series** stays together: the next game starts the same way (the game's own would have started it without your friends).
+- **The career game's arena** for each game, and its length.
+- **Your friends** get a notice when you start, and the result with the series ("Series 2:1, best of 5"); their path in your career updates at once.
+- **Something goes wrong** (the start fails, Rocket League closes, no result): the game's own "interrupted" path, nothing is recorded, play the match again. Calling the match off in the game stops the co-op match too.
+- Ranked keeps to its own matches: a career match together never moves anyone's ranked MMR.
+- Setting: Co-op → "Play the career's matches together with the party" (on). The party card says what happens at the next match.
+
 **Co-op: the friend's lag** *(not released; tests pass; a co-op match over the internet waits for a live test)*
 - The direct link between the two hubs (every game packet of a co-op match, 120 a second each way) now runs in a thread of its own. Before, it shared the hub's main process with everything else: a career save, a status read or a window call held every packet back for that long, and the friend (whose game is not the server) stuttered while the host played at 0 ping (champ, 18 Dec). Measured with the main process busy 150 ms every second: the round trip of the slowest packets went from 150 ms down to 2 ms. If the thread cannot start, the link runs in the main process as before.
 - The link writes one line to the log every 30 s while a match runs: the round trip, the game packets per second each way, and the stutters (pauses over 120 ms) with the longest. A tester's log now says whether the lag is the internet path or the hub.

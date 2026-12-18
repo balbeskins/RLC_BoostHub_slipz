@@ -192,7 +192,23 @@ module.exports = function activate(ctx) {
             { class: "sx-list" },
             h("div", { class: "sx-row" }, face(t("Du", "You")), h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, t("Du", "You")), h("small", null, "Host")), h("span", { class: "sx-sub" }, ctx.t(PHASE_HOST[(v.hostParty && v.hostParty.phase) || "idle"] || PHASE_HOST.idle))), h("span", { class: "sx-right" }, dot(true))),
             inParty.map((x) => h("div", { class: "sx-row" }, face(x.name), h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, x.name || "?")), h("span", { class: "sx-sub" }, ctx.t(GAME[x.game] || GAME.off))), h("span", { class: "sx-right" }, dot(x.online), h("button", { class: "sx-btn", "data-focus-key": `coop/kick/${x.id}`, onclick: async () => (await ctx.invoke("partyRemove", { id: x.id }).catch(() => null), load(api)) }, t("Raus", "Out"))))),
-            inParty.length ? null : h("span", { class: "sx-tip" }, t("Hol Freunde in die Party: unten bei «Freunde». Wer in der Party ist, spielt deine Karriere-Spiele mit.", "Bring friends into the party below, under \"Friends\". Who is in the party plays your career's matches with you."))
+            inParty.length ? null : h("span", { class: "sx-tip" }, t("Hol Freunde in die Party: unten bei «Freunde». Wer in der Party ist, spielt deine Karriere-Spiele mit.", "Bring friends into the party below, under \"Friends\". Who is in the party plays your career's matches with you.")),
+            // the career's matches together (career-play.js): what happens at the next one
+            inParty.length && v.hostParty
+              ? h(
+                  "span",
+                  { class: "sx-tip" },
+                  v.hostParty.careerMatch
+                    ? t("Ein Karrierespiel läuft gerade zusammen.", "A career match is being played together now.")
+                    : v.hostParty.together
+                      ? t(
+                          "Karrierespiele spielt ihr zusammen: {names} stehen in deiner Aufstellung. Beim Spielstart öffnet sich ihr Rocket League; wer nach drei Minuten nicht bereit ist, spielt dieses Spiel als Bot.",
+                          "You play the career's matches together: {names} stand in your line-up. At the start their Rocket League opens; whoever is not ready after three minutes plays that game as a bot.",
+                          { names: inParty.map((x) => x.name || "?").join(", ") }
+                        )
+                      : t("Karrierespiele zusammen sind aus (Einstellungen → Co-op).", "Career matches together are off (Settings → Co-op).")
+                )
+              : null
           )
         );
       }
@@ -474,15 +490,28 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** "Serie 2:1 (Best of 5)" / "Serie gewonnen 3:1" */
+  function seriesText(x) {
+    if (x.over) return x.us > x.them ? t("Serie gewonnen {a}:{b}", "Series won {a}:{b}", { a: x.us, b: x.them }) : t("Serie verloren {a}:{b}", "Series lost {a}:{b}", { a: x.us, b: x.them });
+    return t("Serie {a}:{b} (Best of {n})", "Series {a}:{b} (best of {n})", { a: x.us, b: x.them, n: x.bestOf });
+  }
+
   function resultCard(r, api) {
     const mmr = r.mmr;
     const me = (r.lines || []).find((l) => l.you);
     return h(
       "div",
       { class: "sx-card" },
-      h("span", { class: "sx-kicker" }, t("Ranked {m} mit {host}", "Ranked {m} with {host}", { m: MODE[r.mode] || "2v2", host: r.host || "?" })),
+      h(
+        "span",
+        { class: "sx-kicker" },
+        r.kind === "career"
+          ? t("Karriere mit {host}", "Career with {host}", { host: r.host || "?" }) + (r.label ? ` · ${r.label}` : "")
+          : t("Ranked {m} mit {host}", "Ranked {m} with {host}", { m: MODE[r.mode] || "2v2", host: r.host || "?" })
+      ),
       h("span", { class: ["cp-big", r.won ? "win" : "loss"] }, `${r.won ? t("Sieg", "Win") : t("Niederlage", "Loss")} ${r.score[0]}:${r.score[1]}${r.ot ? " OT" : ""}`),
       mmr ? h("span", { class: "cp-mmr" }, `${mmr.before} → ${mmr.after} MMR (${mmr.delta >= 0 ? "+" : "−"}${Math.abs(mmr.delta)})`) : null,
+      r.kind === "career" && r.series && r.series.bestOf > 1 ? h("span", { class: "cp-mmr" }, seriesText(r.series)) : null,
       me ? h("span", { class: "sx-sub" }, t("{g} Tore · {a} Vorlagen · {s} Paraden", "{g} goals · {a} assists · {s} saves", { g: me.goals, a: me.assists, s: me.saves })) : null,
       h("div", { class: "sx-btns" }, h("button", { class: "sx-btn", "data-focus-key": "coop/result/ok", onclick: async () => (await ctx.invoke("resultSeen").catch(() => null), load(api)) }, "OK"))
     );
@@ -520,10 +549,10 @@ module.exports = function activate(ctx) {
   ctx.on("result", (r) => {
     if (!r) return;
     ui.notify({
-      kicker: L("Co-op · Ranked", "Co-op · Ranked"),
+      kicker: r.kind === "career" ? L("Co-op · Karriere", "Co-op · Career") : L("Co-op · Ranked", "Co-op · Ranked"),
       icon: icon("medal", 16),
       title: `${r.won ? t("Sieg", "Win") : t("Niederlage", "Loss")} ${r.score[0]}:${r.score[1]}`,
-      text: r.mmr ? `${r.mmr.after} MMR (${r.mmr.delta >= 0 ? "+" : "−"}${Math.abs(r.mmr.delta)})` : "",
+      text: r.kind === "career" ? [r.label, r.series && r.series.bestOf > 1 ? seriesText(r.series) : ""].filter(Boolean).join(" · ") : r.mmr ? `${r.mmr.after} MMR (${r.mmr.delta >= 0 ? "+" : "−"}${Math.abs(r.mmr.delta)})` : "",
       kind: r.won ? "" : "bad",
       action: { label: L("Ansehen", "View"), run: openTab },
     });
@@ -551,7 +580,22 @@ module.exports = function activate(ctx) {
     closed: ["Die Party von {name} ist vorbei.", "{name}'s party is over."],
     over: ["Der Start wurde abgebrochen. Es zählt nichts.", "The start was given up. Nothing counts."],
   };
+  // the host starts a career match together: our Rocket League opens for it
+  const prepareNews = (m) =>
+    ui.notify({
+      kicker: L("Co-op · Karriere", "Co-op · Career"),
+      icon: icon("users", 16),
+      title: t("{name} startet ein Karrierespiel", "{name} is starting a career match", { name: (m && m.name) || "?" }),
+      text: (m && m.label) || t("Rocket League öffnet sich für euer Spiel.", "Rocket League opens for your match."),
+      action: { label: L("Ansehen", "View"), run: openTab },
+      timeout: 15000,
+    });
   ctx.on("party", (m) => {
+    if (m && m.kind === "prepare") {
+      prepareNews(m);
+      load();
+      return;
+    }
     const n = m && PARTY_NEWS[m.kind];
     if (n) ui.toast(t(n[0], n[1], { name: (m && m.name) || "?" }), m.kind === "join" ? "ok" : m.kind === "declined" || m.kind === "leave" ? "error" : "");
     load();
