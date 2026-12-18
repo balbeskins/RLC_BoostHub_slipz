@@ -579,6 +579,7 @@ module.exports = function activate(ctx) {
     kicked: ["Du bist nicht mehr in der Party von {name}.", "You are no longer in {name}'s party."],
     closed: ["Die Party von {name} ist vorbei.", "{name}'s party is over."],
     over: ["Der Start wurde abgebrochen. Es zählt nichts.", "The start was given up. Nothing counts."],
+    rejoined: ["Wieder in der Karriere-Party von {name}.", "Back in {name}'s career party."],
   };
   // the host starts a career match together: our Rocket League opens for it
   const prepareNews = (m) =>

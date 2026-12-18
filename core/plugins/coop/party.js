@@ -74,12 +74,15 @@ function clean(type, body) {
     case "party:invite": {
       const mode = Number(b.mode);
       if (!MODES.includes(mode)) return null;
-      return { mode, host: str(b.host, 32), career: str(b.career, 48), kind: pick(b.kind, KINDS, "ranked") };
+      // rejoin: the host invites back a friend of the career party it remembers (the friend takes it at once if it
+      // remembers that party too)
+      return { mode, host: str(b.host, 32), career: str(b.career, 48), kind: pick(b.kind, KINDS, "ranked"), rejoin: b.rejoin === true };
     }
     case "party:answer":
       return { yes: b.yes === true };
     case "party:leave":
-      return {};
+      // why: "left" (on purpose: the career party is forgotten) or "restart" (the friend's hub forgot the party)
+      return { why: b.why === "restart" ? "restart" : "left" };
     case "party:state": {
       const mode = Number(b.mode);
       const mates = (Array.isArray(b.mates) ? b.mates : []).slice(0, 3).map((m) => {

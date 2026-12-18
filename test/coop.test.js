@@ -416,8 +416,9 @@ function fakeGame(state) {
 function career(name, rating) {
   return { mode: "player", currentDate: "2026-02-25", userTeamId: 10, userPlayerId: 1, leagueName: "RLCS", teams: [{ id: 10, name: name + " Team" }], players: [{ id: 1, name, teamId: 10, rating, age: 22 }], inbox: [], news: [] };
 }
-function hub(game, relayUrl) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-coop-"));
+function hub(game, relayUrl, again) {
+  // again: the base folder of a hub that ran before (its data kept: a restart)
+  const base = again || fs.mkdtempSync(path.join(os.tmpdir(), "rlc-coop-"));
   const builtin = path.join(base, "builtin", "coop");
   fs.mkdirSync(builtin, { recursive: true });
   const dir = path.join(__dirname, "..", "core", "plugins", "coop");
@@ -434,6 +435,7 @@ function hub(game, relayUrl) {
   kernel.settings.set("coop", "localhost", true);
   kernel.settings.set("coop", "port", 0);
   kernel.events.emit("game:career-loaded", { state: game.state(), type: "player" });
+  kernel.__base = base;
   return kernel;
 }
 const inv = (k, name, q) => k.invoke("coop", name, q).then((r) => JSON.parse(JSON.stringify(r)));
@@ -848,5 +850,69 @@ test("coop: the link in its own thread: two links pair, a message and game packe
     h.stop();
     f.stop();
     server.close();
+  }
+});
+
+test("co-op career party comes back: after the friend's restart and after the host's, the friend is in again at once; leaving on purpose ends that", async () => {
+  const relay = await fakeRelay();
+  const aGame = fakeGame(career("ikwy", 74));
+  const bGame = fakeGame(career("zen", 70));
+  let a = hub(aGame, relay.url);
+  let b = hub(bGame, relay.url);
+  const until2 = async (fn, ms = 15000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      if (await fn()) return true;
+      if (Date.now() > end) return false;
+      await wait(50);
+    }
+  };
+  try {
+    const r = await inv(a, "invite");
+    assert.equal((await inv(b, "redeem", { code: r.code })).ok, true);
+    assert.ok(await until2(async () => (await inv(a, "view")).mates.some((m) => m.online && m.name === "zen")));
+    const id = (await inv(a, "view")).mates[0].id;
+    // a career party: a invites, b says yes
+    assert.equal((await inv(a, "partyInvite", { id })).ok, true);
+    assert.ok(await until2(async () => (await inv(b, "view")).invites.length > 0));
+    const bInv = (await inv(b, "view")).invites[0];
+    assert.equal(bInv.kind, "career");
+    assert.equal((await inv(b, "answer", { id: bInv.id, yes: true })).ok, true);
+    assert.ok(await until2(async () => (await inv(a, "view")).mates[0].inParty), "b in a's party");
+
+    // b's hub restarts (its data kept): b is invited back and takes it at once, no click
+    b.stop();
+    await wait(300);
+    b = hub(bGame, relay.url, b.__base);
+    assert.ok(await until2(async () => {
+      const bv = await inv(b, "view");
+      return !!(bv.party && bv.party.host === "ikwy");
+    }, 30000), "b is back in a's career party after b's restart");
+    assert.ok(await until2(async () => (await inv(a, "view")).mates[0].inParty), "a sees b in the party again");
+
+    // a's hub restarts (the career is loaded again): the party comes back too
+    a.stop();
+    await wait(300);
+    a = hub(aGame, relay.url, a.__base);
+    assert.ok(await until2(async () => (await inv(a, "view")).mates.some((m) => m.inParty), 30000), "after a's restart b is in a's party again");
+    assert.ok(await until2(async () => {
+      const bv = await inv(b, "view");
+      return !!(bv.party && bv.party.host === "ikwy");
+    }), "b sees itself in a's party");
+
+    // b leaves on purpose: that ends it; after another restart of b nobody invites b back
+    assert.equal((await inv(b, "partyLeave")).ok, true);
+    assert.ok(await until2(async () => !(await inv(a, "view")).mates[0].inParty));
+    b.stop();
+    await wait(300);
+    b = hub(bGame, relay.url, b.__base);
+    await wait(9000);
+    assert.equal((await inv(b, "view")).party, null, "b left on purpose: not back");
+    assert.equal((await inv(a, "view")).mates[0].inParty, false);
+  } finally {
+    a.stop();
+    b.stop();
+    await wait(400);
+    await relay.close();
   }
 });

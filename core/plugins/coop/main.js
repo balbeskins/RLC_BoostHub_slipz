@@ -244,6 +244,8 @@ module.exports = function activate(ctx) {
         return;
       }
       offlineSince.delete(entry.id);
+      // a friend of the remembered career party is back: invited back once the sync below is through
+      setTimeout(() => safe("rejoin", () => rejoin(entry.id)), 4000);
       const firstTime = !synced.has(entry.id);
       synced.add(entry.id);
       if (!firstTime && !(was && Date.now() - was > SYNC_AWAY_MS)) return;
@@ -437,11 +439,15 @@ module.exports = function activate(ctx) {
       host.members.add(id);
       host.mode = inv.mode;
       if (inv.kind) host.kind = inv.kind;
+      if (inv.kind === "career") remember(id, true);
       ctx.events.emit("coop:party", { kind: "join", id, playerId: pid, mode: inv.mode, for: inv.kind || "ranked" });
       sendYou(l.entry);
       ctx.ui.push("party", { kind: "join", name });
       partyToAll();
     } else if (type === "party:leave") {
+      // on purpose: forgotten; the friend's hub restarted: kept, and they are invited back in a moment
+      if (b.why === "restart") setTimeout(() => safe("rejoin", () => rejoin(id)), 2000);
+      else remember(id, false);
       if (!host.members.delete(id)) return;
       host.game.delete(id);
       ctx.events.emit("coop:party", { kind: "leave", id, playerId: pid });
@@ -472,16 +478,28 @@ module.exports = function activate(ctx) {
     const hostName = peerName(l.entry);
     if (type === "party:invite") {
       if (friend.party === id) return; // in it already
+      // the career party we were in, back (the host's career is open again, or a hub restarted): in at once
+      if (b.rejoin && b.kind === "career" && data().rejoin && data().rejoin[id] && !friend.party && !host.members.size && !host.match) {
+        log.info(`co-op: back in ${hostName}'s career party`);
+        joinParty(id, { mode: b.mode, kind: "career", host: b.host || hostName, career: b.career });
+        ctx.ui.push("party", { kind: "rejoined", name: b.host || hostName });
+        pushView();
+        return;
+      }
       friend.invites.set(id, { mode: b.mode, kind: b.kind, host: b.host || hostName, career: b.career, at: Date.now() });
       ctx.ui.push("invite", { id, mode: b.mode, kind: b.kind, host: b.host || hostName });
       pushView();
     } else if (type === "party:state") {
       if (friend.party !== id) {
         // the host has us in their party, but we are not in it (our hub restarted): out, so neither side waits
-        if (!b.closed && !b.kicked) tell(id, "party:leave", {});
+        if (!b.closed && !b.kicked) tell(id, "party:leave", { why: "restart" });
         return;
       }
       if (b.kicked || b.closed) {
+        if (b.kicked && data().rejoin && data().rejoin[id]) {
+          delete data().rejoin[id];
+          save();
+        }
         friend.party = null;
         friend.state = null;
         ctx.ui.push("party", { kind: b.kicked ? "kicked" : "closed", name: hostName });
@@ -635,15 +653,74 @@ module.exports = function activate(ctx) {
     pushView();
   }
 
-  /** as a friend: out of the party we are in (we say so to its host) */
-  function leaveFriendParty() {
+  /** as a friend: into a host's party (our answer yes); a career party is remembered, to come back to it */
+  function joinParty(id, inv) {
+    tell(id, "party:answer", { yes: true });
+    if (friend.party && friend.party !== id) leaveFriendParty();
+    // one party at a time: ours ends when we join someone else's
+    if (host.members.size) closeOwnParty();
+    friend.party = id;
+    friend.state = { mode: inv.mode, kind: inv.kind || "ranked", phase: "idle", mates: [], kicked: false, closed: false };
+    friend.result = null;
+    if (inv.kind === "career") {
+      data().rejoin = { ...(data().rejoin || {}), [id]: Date.now() };
+      save();
+    }
+    // a ranked party plays at once: Rocket League gets ready now. A career party waits for the host's next match.
+    if (inv.kind !== "career") prepareFriendGame().catch((e) => log.warn("co-op: game: " + (e && e.message)));
+  }
+
+  /** as a friend: out of the party we are in (we say so to its host). Leaving on purpose forgets a career party;
+   *  "restart": our hub forgot the party, the host keeps it (and invites us back) */
+  function leaveFriendParty(why) {
     if (!friend.party) return;
-    tell(friend.party, "party:leave", {});
+    tell(friend.party, "party:leave", { why: why === "restart" ? "restart" : "left" });
+    if (why !== "restart" && data().rejoin && data().rejoin[friend.party]) {
+      delete data().rejoin[friend.party];
+      save();
+    }
     if (friend.match) bmSend({ cmd: "coop", action: "stop", match: friend.match.num });
     friend.party = null;
     friend.state = null;
     friend.match = null;
   }
+  /** host: the career party remembered in the career (who was in it, until they leave on purpose) */
+  function remember(id, yes) {
+    const s = state();
+    if (!isCareer(s)) return;
+    const box = store.get(s);
+    const list = Array.isArray(box.party) ? box.party.filter((x) => x !== id) : [];
+    if (yes) list.push(id);
+    box.party = list.slice(-2);
+    try {
+      ctx.game.save();
+    } catch (e) {
+      /* saved with the game's next save */
+    }
+  }
+  /** host: a friend of the remembered career party, online and not in it: invited back (they take it at once) */
+  function rejoin(id) {
+    const s = state();
+    if (!isCareer(s) || friend.party || host.match) return false;
+    const box = store.get(s);
+    if (!Array.isArray(box.party) || !box.party.includes(id)) return false;
+    if (host.members.has(id) || host.invited.has(id) || host.members.size >= 2) return false;
+    const e = entryById(id);
+    const l = lineOf(id);
+    if (!e || !l || !l.ch.online || pidHere(e) == null) return false;
+    const u = userOf(s);
+    host.invited.set(id, { mode: 3, kind: "career", at: Date.now() });
+    tell(id, "party:invite", { mode: 3, kind: "career", host: (u && u.name) || "", career: careerName(s), rejoin: true });
+    log.info(`co-op: ${peerName(e)} is invited back into the career party`);
+    return true;
+  }
+  const rejoinAll = () => {
+    const s = state();
+    if (!isCareer(s)) return;
+    const box = store.get(s);
+    for (const id of Array.isArray(box.party) ? box.party : []) safe("rejoin", () => rejoin(id));
+  };
+
   /** as a host: our own party ends (we join someone else's); its friends hear it is closed */
   function closeOwnParty() {
     for (const m of [...host.members]) {
@@ -666,17 +743,8 @@ module.exports = function activate(ctx) {
       friend.invites.delete(id);
       const yes = !!(q && q.yes);
       if (yes && host.match) return { ok: false, error: "busy" };
-      tell(id, "party:answer", { yes });
-      if (yes) {
-        if (friend.party && friend.party !== id) leaveFriendParty();
-        // one party at a time: ours ends when we join someone else's
-        if (host.members.size) closeOwnParty();
-        friend.party = id;
-        friend.state = { mode: inv.mode, kind: inv.kind || "ranked", phase: "idle", mates: [], kicked: false, closed: false };
-        friend.result = null;
-        // a ranked party plays at once: Rocket League gets ready now. A career party waits for the host's next match.
-        if (inv.kind !== "career") prepareFriendGame().catch((e) => log.warn("co-op: game: " + (e && e.message)));
-      }
+      if (yes) joinParty(id, inv);
+      else tell(id, "party:answer", { yes: false });
       pushView();
       return { ok: true };
     },
@@ -905,6 +973,8 @@ module.exports = function activate(ctx) {
       }
       for (const e of data().hosting) ensureFriendPlayer(e);
       for (const l of lines.values()) publish(l);
+      // the career party comes back: its friends who are online now are invited back
+      setTimeout(() => safe("rejoin", () => rejoinAll()), 3000);
     });
   });
   ctx.events.on("game:career-closed", () => safe("career closed", () => lines.forEach((l) => publish(l))));
@@ -966,6 +1036,7 @@ module.exports = function activate(ctx) {
   /** host: send a friend out of the party */
   ctx.actions.register("partyRemove", (q) => {
     const e = entryById(q && q.id);
+    if (e) remember(e.id, false);
     if (!e || !host.members.delete(e.id)) return { ok: false };
     host.game.delete(e.id);
     ctx.events.emit("coop:party", { kind: "leave", id: e.id, playerId: pidHere(e) });

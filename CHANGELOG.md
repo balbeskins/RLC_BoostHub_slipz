@@ -19,6 +19,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Something goes wrong** (the start fails, Rocket League closes, no result): the game's own "interrupted" path, nothing is recorded, play the match again. Calling the match off in the game stops the co-op match too.
 - Ranked keeps to its own matches: a career match together never moves anyone's ranked MMR.
 - Setting: Co-op → "Play the career's matches together with the party" (on). The party card says what happens at the next match.
+- **The career party comes back:** who was in your career's party is in it again by themselves next time, as soon as you both are online and the career is open (after your restart, theirs, or a new day of playing), without an invite to click. Leaving the party on purpose, or being sent out, ends that.
 - **A friend's player is a person's, not the AI's:** the game's AI no longer sells them, lets them leave on a free when their contract ends (it renews for a season, as for your own player), cuts them from a squad that is too big, retires them, or gives them AI morale drama and transfer requests. Everything else stays as for any player: they age, develop, are paid and picked as before. Done the way the game guards its own player (its "user" checks), only inside those AI steps and never left behind.
 
 **Co-op: the friend's lag** *(not released; tests pass; a co-op match over the internet waits for a live test)*
