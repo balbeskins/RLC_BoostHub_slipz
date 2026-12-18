@@ -102,37 +102,67 @@ void RLCareerCore::drawTrainingCanvas(CanvasWrapper canvas) {
 	Vector2 size = canvas.GetSize();
 	if (size.X <= 0 || size.Y <= 0) return;
 	const float s = std::max(0.6f, std::min(3.f, size.Y / 1080.f));
-	const float x = 28.f * s, y = size.Y * 0.64f;
 	const int64_t active = std::max<int64_t>(0, fpActiveMs_.load() - t.baseActive);
 	const int64_t touches = std::max<int64_t>(0, fpTouches_.load() - t.baseTouches);
 	const float frac = t.full ? 1.f : std::min(1.f, static_cast<float>(active) / static_cast<float>(t.blockMs));
 
-	// TRAINING, the block's bar, its time and touches, the day's XP
+	// one quiet panel at the left edge, under the middle (out of the way of the ball and the boost meter): a gold
+	// edge, the block's time big, the touches on the right, a bar, the day's XP. Before: three loose lines of text.
+	const float w = 290.f * s, hgt = 112.f * s;
+	const float x = 24.f * s, y = size.Y * 0.60f;
+	color(canvas, 8, 10, 16, 170);
+	canvas.SetPosition(Vector2F{x, y});
+	canvas.FillBox(Vector2F{w, hgt});
 	color(canvas, 229, 180, 83, 235);
 	canvas.SetPosition(Vector2F{x, y});
-	canvas.DrawString(t.de ? "TRAINING" : "TRAINING", 1.3f * s, 1.3f * s, true);
-	const float bw = 220.f * s, bh = 6.f * s, by = y + 24.f * s;
-	color(canvas, 255, 255, 255, 60);
-	canvas.SetPosition(Vector2F{x, by});
+	canvas.FillBox(Vector2F{4.f * s, hgt});
+	const float px = x + 18.f * s;
+	color(canvas, 229, 180, 83, 235);
+	canvas.SetPosition(Vector2F{px, y + 12.f * s});
+	canvas.DrawString(t.de ? "TRAINING  ·  FREEPLAY" : "TRAINING  ·  FREE PLAY", 0.95f * s, 0.95f * s, true);
+	if (t.full) {
+		color(canvas, 255, 255, 255, 225);
+		canvas.SetPosition(Vector2F{px, y + 38.f * s});
+		canvas.DrawString(t.de ? "Tageslimit erreicht" : "Daily limit reached", 1.5f * s, 1.5f * s, true);
+		color(canvas, 255, 255, 255, 150);
+		canvas.SetPosition(Vector2F{px, y + 70.f * s});
+		canvas.DrawString(t.de ? "Freeplay zaehlt morgen wieder" : "Free play counts again tomorrow", 1.0f * s, 1.0f * s, true);
+	} else {
+		// the time of this block, big, and its length small after it
+		color(canvas, 255, 255, 255, 240);
+		canvas.SetPosition(Vector2F{px, y + 32.f * s});
+		canvas.DrawString(clock(active), 2.3f * s, 2.3f * s, true);
+		color(canvas, 255, 255, 255, 130);
+		canvas.SetPosition(Vector2F{px + 96.f * s, y + 46.f * s});
+		canvas.DrawString("/ " + clock(t.blockMs), 1.05f * s, 1.05f * s, true);
+		// the touches on the right: the number big, the word under it
+		const std::string n = std::to_string(touches);
+		const float nx = x + w - 18.f * s - 13.f * s * static_cast<float>(n.size()) * 1.0f;
+		color(canvas, 229, 180, 83, 240);
+		canvas.SetPosition(Vector2F{nx, y + 32.f * s});
+		canvas.DrawString(n, 2.3f * s, 2.3f * s, true);
+		color(canvas, 255, 255, 255, 140);
+		const std::string word = t.de ? "BALLKONTAKTE" : "TOUCHES";
+		canvas.SetPosition(Vector2F{x + w - 18.f * s - 7.2f * s * static_cast<float>(word.size()), y + 66.f * s});
+		canvas.DrawString(word, 0.8f * s, 0.8f * s, true);
+	}
+	// the block's bar and the day's XP
+	const float bx = px, bw = w - 36.f * s, bh = 5.f * s, by = y + hgt - 26.f * s;
+	color(canvas, 255, 255, 255, 45);
+	canvas.SetPosition(Vector2F{bx, by});
 	canvas.FillBox(Vector2F{bw, bh});
-	color(canvas, 229, 180, 83, 230);
-	canvas.SetPosition(Vector2F{x, by});
+	color(canvas, 229, 180, 83, 235);
+	canvas.SetPosition(Vector2F{bx, by});
 	canvas.FillBox(Vector2F{bw * frac, bh});
-	std::string line;
-	if (t.full) line = t.de ? "Tageslimit erreicht: Freeplay zaehlt morgen wieder" : "Daily limit reached: free play counts again tomorrow";
-	else line = clock(active) + " / " + clock(t.blockMs) + "   " + std::to_string(touches) + (t.de ? " Ballkontakte" : " touches");
-	color(canvas, 255, 255, 255, 220);
-	canvas.SetPosition(Vector2F{x, by + 12.f * s});
-	canvas.DrawString(line, 1.1f * s, 1.1f * s, true);
 	color(canvas, 255, 255, 255, 150);
-	canvas.SetPosition(Vector2F{x, by + 32.f * s});
-	canvas.DrawString((t.de ? "Heute " : "Today ") + std::to_string(t.today) + " / " + std::to_string(t.cap) + " XP", 1.0f * s, 1.0f * s, true);
+	canvas.SetPosition(Vector2F{bx, by + 9.f * s});
+	canvas.DrawString((t.de ? "Heute " : "Today ") + std::to_string(t.today) + " / " + std::to_string(t.cap) + " XP", 0.85f * s, 0.85f * s, true);
 
 	// "+30 XP" when a block is done
 	const int64_t age = nowMs() - t.toastAt;
 	if (t.toastAt && age < kToastMs) {
 		const float a = age < 300 ? age / 300.f : age > kToastMs - 600 ? (kToastMs - age) / 600.f : 1.f;
-		const float ty = y - 56.f * s;
+		const float ty = y - 62.f * s;
 		color(canvas, 229, 180, 83, static_cast<int>(240 * a));
 		canvas.SetPosition(Vector2F{x, ty});
 		canvas.DrawString(t.toastTitle, 2.0f * s, 2.0f * s, true);

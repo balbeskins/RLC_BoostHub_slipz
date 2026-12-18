@@ -221,7 +221,7 @@ async function collect(ctx, env, opts = {}) {
     try {
       const sup = discover.bakkesModSupport() || {};
       facts.bm.version = sup.version || null;
-      facts.bm.supportedBuilds = Array.isArray(sup.supportedBuilds) ? sup.supportedBuilds.map(String) : [];
+      facts.bm.supportedBuilds = supportedFor(facts.bm.dir, facts.rl && facts.rl.platform, sup.supportedBuilds);
     } catch (e) {
       /* an older game: no version check */
     }
@@ -325,4 +325,31 @@ async function collect(ctx, env, opts = {}) {
   return facts;
 }
 
-module.exports = { hubApi, defaultEnv, collect, running, listeningPid, installRoot, noEac };
+/**
+ * The Rocket League builds BakkesMod supports, for the platform at hand: BakkesMod's updaterinfo.txt keeps Steam's
+ * build numbers ("buildids") and Epic's versions ("egsbuildids", like "++Prime+Update61-CL-537469-pchotfix1")
+ * apart; the game reads only Steam's, so an Epic build never matched. An Epic version counts as supported when its
+ * CL number is one BakkesMod lists (a hotfix suffix aside).
+ * @param {string|null} bmDir @param {string|null} platform @param {any} fallback the game's list (Steam's)
+ */
+function supportedFor(bmDir, platform, fallback) {
+  const list = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
+  let info = null;
+  try {
+    info = bmDir ? JSON.parse(require("fs").readFileSync(require("path").join(bmDir, "updaterinfo.txt"), "utf8")) : null;
+  } catch (e) {
+    info = null;
+  }
+  // no file of BakkesMod's to read: the game's own list as it is
+  if (!info) return Array.isArray(fallback) ? fallback.map(String) : [];
+  const g = info.gameinfo || {};
+  if (platform === "epic") {
+    const egs = list(g.egsbuildids);
+    // "...-CL-537469-pchotfix1" stands for CL 537469 too
+    return egs.flatMap((b) => [b, b.replace(/-pchotfix\d*$/i, "")]);
+  }
+  const steam = list(g.buildids);
+  return steam.length ? steam : Array.isArray(fallback) ? fallback.map(String) : [];
+}
+
+module.exports = { supportedFor, hubApi, defaultEnv, collect, running, listeningPid, installRoot, noEac };

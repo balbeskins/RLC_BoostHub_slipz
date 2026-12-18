@@ -420,6 +420,28 @@ module.exports = function activate(ctx) {
 
   // the settings page's "Run setup again" (main pushes "open")
   ctx.on("open", () => open());
+  // Rocket League got an update BakkesMod does not know yet: say so once, before a match fails without a reason
+  ctx.events.on("core:ui-ready", () => {
+    setTimeout(() => {
+      ctx
+        .invoke("versionCheck")
+        .then((r) => {
+          if (!r || r.ok || r.told || !ctx.ui.notify) return;
+          ctx.ui.notify({
+            kicker: L("Rocket League", "Rocket League"),
+            title: L("Rocket League hat ein Update bekommen", "Rocket League got an update"),
+            text: L(
+              "BakkesMod kennt diese Version noch nicht. Bis BakkesMod sein Update hat, kommen Matches aus dem Hub nicht richtig in Gang. Öffne BakkesMod und lass es aktualisieren; nach grossen Updates dauert das manchmal ein paar Stunden.",
+              "BakkesMod does not know this version yet. Until BakkesMod has its update, matches from the hub do not start properly. Open BakkesMod and let it update; after big updates this sometimes takes a few hours."
+            ),
+            kind: "bad",
+            action: { label: L("Details", "Details"), run: () => open() },
+            timeout: 30000,
+          });
+        })
+        .catch(() => {});
+    }, 4000);
+  });
   // the first start: once the core's window is up, before the main menu is used
   ctx.events.on("core:ui-ready", () => {
     ctx

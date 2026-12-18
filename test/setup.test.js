@@ -544,3 +544,19 @@ test("setup checks: BakkesMod not in the game, by how Rocket League was started 
   assert.equal(await probe.noEac({}), null);
   assert.equal(await probe.defaultEnv().rlCommandLine(), null, "never asks the PC under node --test");
 });
+
+test("setup: BakkesMod's supported builds per platform (Epic's own list, a hotfix suffix aside)", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const { supportedFor } = require("../core/plugins/setup/probe");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bm-"));
+  fs.writeFileSync(path.join(dir, "updaterinfo.txt"), JSON.stringify({ gameinfo: { egsbuildids: "++Prime+Update61-CL-537086,++Prime+Update61-CL-537469-pchotfix1", buildids: "27220806,27406836" } }));
+  const epic = supportedFor(dir, "epic", ["27406836"]);
+  assert.ok(epic.includes("++Prime+Update61-CL-537469"), "a hotfix build counts for its CL");
+  assert.ok(!epic.includes("++Prime+Update61-CL-537503"), "a newer Rocket League is not supported yet");
+  assert.ok(!epic.includes("27406836"), "Steam's numbers are not Epic's");
+  assert.deepEqual(supportedFor(dir, "steam", []), ["27220806", "27406836"]);
+  assert.deepEqual(supportedFor(null, "steam", ["1"]), ["1"], "no BakkesMod info: the game's list");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

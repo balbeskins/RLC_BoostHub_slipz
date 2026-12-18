@@ -89,6 +89,30 @@ function start(ctx, env) {
   }
 
   ctx.actions.register("status", () => ({ done: !!data().done }));
+  /**
+   * Rocket League newer than BakkesMod: after a Rocket League update BakkesMod needs its own, and until then it asks
+   * "inject anyway?" or stays out of the game, and every match in the hub fails without a clear reason (2026-12-18,
+   * build 261215). Told once per Rocket League build: the window shows a notice (and the setup page has the details).
+   */
+  ctx.actions.register("versionCheck", () => {
+    try {
+      const machine = hub.get("machine");
+      const build = machine && machine.rl && machine.rl.buildId ? String(machine.rl.buildId) : null;
+      const discover = hub.get("discover");
+      const sup = discover && typeof discover.bakkesModSupport === "function" ? discover.bakkesModSupport() || {} : {};
+      // Epic's builds are their own list ("++Prime+Update61-CL-537469"); the game's list is Steam's numbers only
+      const builds = probe.supportedFor(machine && machine.bmDir, machine && machine.rl && machine.rl.platform, sup.supportedBuilds);
+      if (!build || !builds.length || builds.includes(build)) return { ok: true };
+      const d = data();
+      if (d.toldBuild === build) return { ok: false, build, told: true };
+      d.toldBuild = build;
+      ctx.data.saveNow();
+      ctx.log.warn(`Rocket League build ${build} is newer than BakkesMod ${sup.version || "?"} knows (${builds.slice(-2).join(", ")}): BakkesMod needs its update`);
+      return { ok: false, build, bm: sup.version || null, told: false };
+    } catch (e) {
+      return { ok: true };
+    }
+  });
   ctx.actions.register("look", (p) => look(p || {}));
   ctx.actions.register("fix", async (p) => {
     const id = p && p.id;

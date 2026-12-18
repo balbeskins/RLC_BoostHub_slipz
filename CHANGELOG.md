@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**After a Rocket League update the hub says so, and the free play panel is new** *(not released; tests pass; Rocket League updated on 2026-12-18 to CL-537503, BakkesMod 231 knows CL-537469)*
+- When Rocket League is newer than BakkesMod knows, the hub says it once per version: BakkesMod needs its own update first, until then matches from the hub do not start properly (setup 0.2.3). The check reads BakkesMod's list for the player's platform: Epic versions have their own list, so an Epic install was always compared with Steam's numbers before (the setup page warned for everyone on Epic).
+- The free play panel in the game: one quiet panel with the block's time big, the ball touches on the right, a bar and the day's XP, instead of three loose lines of text (car presets).
+
 **Co-op: invites in a moment, and the party where you look for it** *(not released; tests pass)*
 - Party invites, answers and the party's state now also go over the direct link between the two hubs when it is up: they arrive in a moment instead of after the relays' seconds to minutes (ikwy and champ: "3 minutes to invite"). The relays still carry every message; the second copy is dropped (co-op 0.4.5).
 - Ranked's "Queue with friends" bar shows the co-op party you are in (who, what the host does, leave) and the career co-op party you host. Before, it showed nobody while you were in a party (ranked).
