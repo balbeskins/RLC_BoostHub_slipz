@@ -198,6 +198,8 @@ module.exports = function activate(ctx) {
   /** why free play does not count right now, or null when it does */
   function freeplayBlocked(state, st) {
     if (setting("freeplay") === false) return "off";
+    // in a friend's co-op career party our free play is for our player there (the co-op plugin counts it)
+    if (inCoopCareer()) return "coop";
     if (!on(state)) return "career";
     if (!st) return "plugin";
     if (st.where !== "freeplay") return "where";
@@ -215,6 +217,13 @@ module.exports = function activate(ctx) {
     if (fpView.counting) return fpView;
     const why = safe("free play why", () => freeplayBlocked(state, bmStatus()), fpView.why);
     return { ...fpView, why: why || fpView.why };
+  }
+
+  /** are we a friend in someone's co-op career party now */
+  function inCoopCareer() {
+    const co = ctx.services.has("coop") ? safe("coop", () => ctx.services.get("coop"), null) : null;
+    const p = co && typeof co.friendParty === "function" ? safe("coop party", () => co.friendParty(), null) : null;
+    return !!(p && p.kind === "career");
   }
 
   function freeplayTick() {
@@ -1053,6 +1062,8 @@ module.exports = function activate(ctx) {
   // tests and other features: a Heatseeker result without a match (the tests), free play now (tests)
   ctx.services.provide("training", {
     version: 1,
+    /** the XP scale the user set (Settings → Training): co-op friends train by it too */
+    scale: () => scale(),
     /** the day's training XP and its limit */
     today: (state) => safe("today", () => {
       const s = state || ctx.game.state();

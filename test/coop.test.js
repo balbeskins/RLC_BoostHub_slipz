@@ -403,7 +403,9 @@ function fakeGame(state) {
      function isPlayerCareer(s) { return s.mode === "player"; }
      function saveState() { return true; }
      function usedNamesSet(s) { return new Set(s.players.map(function (p) { return p.name; })); }
-     function makePlayer(rand, used, o) { return { id: o.id, name: "Made Up", teamId: o.teamId, rating: o.rating, age: o.age, nation: o.nation, season: {}, career: {} }; }`,
+     function makePlayer(rand, used, o) { return { id: o.id, name: "Made Up", teamId: o.teamId, rating: o.rating, age: o.age, nation: o.nation, season: {}, career: {} }; }
+     function advance(s, rand, how) { s.advanced = (s.advanced || 0) + 1; return { stopped: "day" }; }
+     function xpBar(s) { var p = s.players.find(function (x) { return x.id === s.userPlayerId; }); return { rating: p.rating, of: 100, max: 90 }; }`,
     sandbox
   );
   const run = (code, v) => {
@@ -423,6 +425,9 @@ function hub(game, relayUrl, again) {
   fs.mkdirSync(builtin, { recursive: true });
   const dir = path.join(__dirname, "..", "core", "plugins", "coop");
   fs.cpSync(dir, builtin, { recursive: true });
+  // the training plugin's pure rules, which the co-op plugin reads for a friend's training (no plugin of its own here)
+  fs.mkdirSync(path.join(base, "builtin", "training"), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, "..", "core", "plugins", "training", "model.js"), path.join(base, "builtin", "training", "model.js"));
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.2.0-beta.99", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: path.join(base, "builtin"), source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
@@ -921,6 +926,77 @@ test("co-op career party comes back: after the friend's restart and after the ho
     await wait(9000);
     assert.equal((await inv(b, "view")).party, null, "b left on purpose: not back");
     assert.equal((await inv(a, "view")).mates[0].inParty, false);
+  } finally {
+    a.stop();
+    b.stop();
+    await wait(400);
+    await relay.close();
+  }
+});
+
+test("co-op career for every player: the calendar waits for a friend who is not ready, 'continue anyway' goes on; a friend's free play trains their player", async () => {
+  const relay = await fakeRelay();
+  const aGame = fakeGame(career("ikwy", 74));
+  const bGame = fakeGame(career("zen", 70));
+  const a = hub(aGame, relay.url);
+  const b = hub(bGame, relay.url);
+  const until2 = async (fn, ms = 15000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      if (await fn()) return true;
+      if (Date.now() > end) return false;
+      await wait(50);
+    }
+  };
+  try {
+    const r = await inv(a, "invite");
+    assert.equal((await inv(b, "redeem", { code: r.code })).ok, true);
+    assert.ok(await until2(async () => (await inv(a, "view")).mates.some((m) => m.online && m.name === "zen")));
+    const id = (await inv(a, "view")).mates[0].id;
+    assert.equal((await inv(a, "partyInvite", { id })).ok, true);
+    assert.ok(await until2(async () => (await inv(b, "view")).invites.length > 0));
+    assert.equal((await inv(b, "answer", { id: (await inv(b, "view")).invites[0].id, yes: true })).ok, true);
+    assert.ok(await until2(async () => (await inv(a, "view")).mates[0].inParty));
+    const advance = () => aGame.run("advance(state, null, 'day')");
+
+    // ready (b's game is closed): the calendar goes on
+    assert.equal(advance().stopped, "day");
+    // b is not ready yet: a's calendar waits, with the reason the game knows; b hears that a wants to go on
+    const bPushes = [];
+    b.events.on("ui:push", (x) => bPushes.push(x));
+    assert.equal((await inv(b, "setReady", { ready: false })).ok, true);
+    assert.ok(await until2(async () => (await inv(a, "view")).mates[0].ready === "away"), "a sees b not ready");
+    const held = advance();
+    assert.equal(held.stopped, "drill");
+    assert.equal(held.coop, true);
+    assert.deepEqual(held.waiting, [{ name: "zen", why: "away" }]);
+    assert.equal(aGame.state().advanced, 1, "the day did not move");
+    // continue anyway
+    assert.equal((await inv(a, "advanceAnyway")).ok, true);
+    assert.equal(advance().stopped, "day");
+    assert.equal(aGame.state().advanced, 2);
+    // b ready again: no waiting
+    await inv(b, "setReady", { ready: true });
+    assert.ok(await until2(async () => (await inv(a, "view")).mates[0].ready === "ready"));
+
+    // b trains in free play: a block of 5 minutes with the ball, sent to a, onto b's player in a's career
+    const bPid = (await inv(a, "view")).mates[0].playerId;
+    const player = () => aGame.state().players.find((p) => p.id === bPid);
+    const before = player().rating;
+    const bSvc = b.services.get("coop");
+    for (let k = 0; k < 5; k++) await bSvc.send(id, "train:block", { minutes: 5, touches: 40, ok: true });
+    assert.ok(await until2(async () => {
+      const me = (await inv(b, "view")).me;
+      return !!(me && me.train && me.train.day >= 150);
+    }), "b hears what its training gave");
+    assert.equal(player().rating, before + 1, "150 XP at 100 a point: one rating point");
+    // the daily limit (180): the next blocks give only what is left, then nothing
+    for (let k = 0; k < 2; k++) await bSvc.send(id, "train:block", { minutes: 5, touches: 40, ok: true });
+    assert.ok(await until2(async () => {
+      const me = (await inv(b, "view")).me;
+      return !!(me && me.train && me.train.day === 180 && me.train.capped);
+    }), "capped at the day's limit");
+    assert.equal(player().rating, before + 1);
   } finally {
     a.stop();
     b.stop();

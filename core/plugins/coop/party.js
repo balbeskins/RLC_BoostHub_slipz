@@ -24,6 +24,11 @@
  *                                                                          friend's MMR in it; career with the series
  *   host -> friend   match:over     { match, why }                        the start was given up (no MMR change)
  *   host -> friend   career:you     see career.js                         the friend's own path in the host's career
+ *   friend -> host   party:ready    { state }                             ready | training | match | away (the calendar)
+ *   host -> friend   party:wait     { by }                                the host wants to go on: are you done?
+ *   friend -> host   train:block    { minutes, touches, ok }              a block of free play for their player
+ *   host -> friend   train:got      { xp, capped, day, cap, rating }      what it gave their player
+ *   both ways        you:face       { img }                               this hub's picture (64 px) for the header
  *
  * The peer is paired and authenticated, yet every body is read through clean(): fixed fields, bounded strings and
  * numbers, nothing else. A message that does not fit is dropped.
@@ -33,6 +38,7 @@ const MODES = [2, 3];
 /** what the party is for: a ranked queue, or the career's own matches */
 const KINDS = ["ranked", "career"];
 const career = require("./career");
+const life = require("./career-life");
 /** the phases of the host's party, as the friend sees them */
 const PHASES = ["idle", "searching", "found", "starting", "playing", "result"];
 /** the friend's game, as the host sees it */
@@ -89,7 +95,7 @@ function clean(type, body) {
         const x = obj(m) || {};
         // the mate's rank as the host's career has it (the one truth: every screen shows these numbers)
         const mmr = x.mmr == null ? null : int(x.mmr, 0, 5000, null);
-        return { name: str(x.name, 32), game: pick(x.game, GAME, "off"), you: x.you === true, host: x.host === true, mmr, tier: mmr == null ? -1 : int(x.tier, -1, 30, -1), div: mmr == null ? 0 : int(x.div, 0, 4, 0) };
+        return { name: str(x.name, 32), game: pick(x.game, GAME, "off"), you: x.you === true, host: x.host === true, mmr, tier: mmr == null ? -1 : int(x.tier, -1, 30, -1), div: mmr == null ? 0 : int(x.div, 0, 4, 0), ready: pick(x.ready, life.READY, "ready") };
       });
       return { mode: MODES.includes(mode) ? mode : 2, kind: pick(b.kind, KINDS, "ranked"), phase: pick(b.phase, PHASES, "idle"), mates, kicked: b.kicked === true, closed: b.closed === true };
     }
@@ -139,6 +145,18 @@ function clean(type, body) {
     }
     case "career:you":
       return career.clean(body);
+    case "party:ready":
+      return { state: pick(b.state, life.READY, "ready") };
+    case "party:wait":
+      return { by: str(b.by, 32) };
+    case "train:block":
+      return { minutes: int(b.minutes, 1, 30, 5), touches: int(b.touches, 0, 5000, 0), ok: b.ok === true };
+    case "train:got":
+      return { xp: int(b.xp, 0, 10000, 0), capped: b.capped === true, day: int(b.day, 0, 100000, 0), cap: int(b.cap, 0, 100000, 0), rating: int(b.rating, 0, 99, 0), up: int(b.up, 0, 9, 0) };
+    case "you:face": {
+      const img = life.cleanFace(b.img);
+      return img ? { img } : null;
+    }
     default:
       return null;
   }

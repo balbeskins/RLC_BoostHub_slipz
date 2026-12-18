@@ -34,7 +34,7 @@ const CAREER = require("./career");
 
 const MAX_FRIENDS = 20;
 /** the messages a party's host gets (all others go to its friends) */
-const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed"]);
+const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed", "party:ready", "train:block"]);
 const INVITE_MS = 15 * 60 * 1000;
 const ADDR_REFRESH_MS = 10 * 60 * 1000;
 
@@ -244,6 +244,7 @@ module.exports = function activate(ctx) {
         return;
       }
       offlineSince.delete(entry.id);
+      setTimeout(() => safe("face", () => sendFace(entry.id)), 2500);
       // a friend of the remembered career party is back: invited back once the sync below is through
       setTimeout(() => safe("rejoin", () => rejoin(entry.id)), 4000);
       const firstTime = !synced.has(entry.id);
@@ -313,7 +314,18 @@ module.exports = function activate(ctx) {
       seenMsgs.set(mid, Date.now());
       if (seenMsgs.size > 500) for (const [k, t] of seenMsgs) if (Date.now() - t > 10 * 60 * 1000) seenMsgs.delete(k);
     }
-    if (/^(party|match|career):/.test(type)) {
+    if (type === "you:face") {
+      // the other side's picture for the party in the header (either side may send it)
+      const b = P.clean(type, body);
+      if (b) {
+        setPeer(l.entry, { face: b.img });
+        save();
+        pushView();
+        safe("header", () => ctx.ui.push("faces", {}));
+      }
+      return;
+    }
+    if (/^(party|match|career|train):/.test(type)) {
       const b = P.clean(type, body);
       if (!b) return log.warn(`co-op: a message "${String(type).slice(0, 30)}" that does not fit was dropped`);
       // by what the message is, not by who made the code: either side can be a party's host
@@ -373,7 +385,24 @@ module.exports = function activate(ctx) {
     }
   }
 
+  const LIFE = require("./career-life");
+  /** the training plugin's pure rules (free play blocks, XP, the daily limit), lazily: the co-op plugin works without it */
+  let trainModel;
+  const TM = () => {
+    if (trainModel === undefined) trainModel = safe("training rules", () => require("../training/model"), null);
+    return trainModel;
+  };
+  /** the XP scale the user set for training (Settings → Training), from its plugin; 1 without it */
+  const trainScale = () => {
+    const t = ctx.services.has("training") ? safe("training", () => ctx.services.get("training"), null) : null;
+    const v = t && typeof t.scale === "function" ? Number(safe("training scale", () => t.scale(), 1)) : 1;
+    return v > 0 ? v : 1;
+  };
   const host = {
+    ready: new Map(), // pairing id -> ready | training | match | away (the party's calendar)
+    forceUntil: 0, // "continue anyway": the calendar does not wait until then
+    waitSaid: 0, // when the host was last told whom the calendar waits for
+    waitTold: new Map(), // pairing id -> when that friend last heard "the host wants to go on"
     invited: new Map(), // pairing id -> { mode, at }
     members: new Set(), // pairing ids in the party (they said yes)
     game: new Map(), // pairing id -> { state, why }
@@ -390,6 +419,10 @@ module.exports = function activate(ctx) {
     preparing: false,
     match: null, // { id, num, stage, cancelled, why }
     result: null, // the last match:result
+    away: false, // we said we are not ready (the party's calendar waits)
+    readySent: null, // what we last told the host about us
+    fp: null, // the free play tracker (training for our player in the host's career)
+    train: null, // the last train:got
   };
   /** the pairing behind a player of the career open now */
   const entryOfPlayer = (pid) => {
@@ -421,7 +454,7 @@ module.exports = function activate(ctx) {
     const mates = [{ name: (u && u.name) || data().name || "", game: "ready", host: true, you: false, ...rankOf(u && u.id) }];
     for (const m of host.members) {
       const e = entryById(m);
-      if (e) mates.push({ name: peerName(e), game: (host.game.get(m) || {}).state || "off", you: m === id, host: false, ...rankOf(pidHere(e)) });
+      if (e) mates.push({ name: peerName(e), game: (host.game.get(m) || {}).state || "off", you: m === id, host: false, ready: host.ready.get(m) || "ready", ...rankOf(pidHere(e)) });
     }
     tell(id, "party:state", { mode: host.mode, kind: host.kind, phase: host.phase, mates, ...(extra || {}) });
   }
@@ -454,6 +487,7 @@ module.exports = function activate(ctx) {
       else remember(id, false);
       if (!host.members.delete(id)) return;
       host.game.delete(id);
+      host.ready.delete(id);
       ctx.events.emit("coop:party", { kind: "leave", id, playerId: pid });
       ctx.ui.push("party", { kind: "leave", name });
       if (host.match && host.match.friends.some((f) => f.id === id)) host.match.failed.set(id, "left");
@@ -463,6 +497,14 @@ module.exports = function activate(ctx) {
       ctx.events.emit("coop:party", { kind: "game", id, playerId: pid, state: b.state });
       ctx.ui.push("party", { kind: "game" });
       partyToAll();
+    } else if (type === "party:ready") {
+      if (!host.members.has(id)) return;
+      host.ready.set(id, b.state);
+      partyToAll();
+      pushView();
+      safe("header", () => ctx.ui.push("faces", {}));
+    } else if (type === "train:block") {
+      trainFromFriend(l.entry, b);
     } else if (type === "match:joined") {
       if (host.match && host.match.id === b.match) {
         host.match.joined.set(id, { name: b.name });
@@ -512,6 +554,17 @@ module.exports = function activate(ctx) {
     } else if (type === "match:join") {
       if (friend.party !== id) return;
       joinNow(l, b);
+    } else if (type === "train:got") {
+      if (friend.party !== id) return;
+      friend.train = { ...b, host: hostName, at: Date.now() };
+      // in Rocket League, where the training happened
+      const de = lang() === "de";
+      const line = b.xp > 0 ? (de ? `Fuer deinen Spieler bei ${hostName}` : `For your player in ${hostName}'s career`) + (b.up ? (de ? `: Rating ${b.rating}!` : `: rated ${b.rating} now!`) : "") : de ? "Tageslimit erreicht: morgen wieder" : "Daily limit reached: again tomorrow";
+      bmSend({ cmd: "training-toast", title: b.xp > 0 ? `+${b.xp} XP` : de ? "TAGESLIMIT" : "DAILY LIMIT", line });
+      pushView();
+    } else if (type === "party:wait") {
+      if (friend.party !== id) return;
+      ctx.ui.push("party", { kind: "wait", name: hostName });
     } else if (type === "match:prepare") {
       // a career match together starts: our Rocket League opens (the hub's way) unless it is ready
       if (friend.party !== id) return;
@@ -878,6 +931,168 @@ module.exports = function activate(ctx) {
     return true;
   }
 
+  // ---- a career for every player of the team (career-life.js): the calendar, training, the party's pictures
+
+  /** the game's language (the in-game notices are ours to write) */
+  function lang() {
+    const i18n = safe("lang", () => ctx.game.get("main", "I18N"), null);
+    return String((i18n && typeof i18n.getLanguage === "function" && safe("lang", () => i18n.getLanguage(), "en")) || "en").slice(0, 2);
+  }
+
+  // the friend: what we are doing (the host's calendar waits for it) and our free play, for our player there
+  const lifeWatch = setInterval(
+    () =>
+      safe("career life", () => {
+        if (!friend.party) {
+          friend.fp = null;
+          friend.readySent = null;
+          return;
+        }
+        const st = game.pluginStatus();
+        const now = LIFE.readyOf(st, { inMatch: !!friend.match, away: friend.away });
+        if (now !== friend.readySent) {
+          friend.readySent = now;
+          tell(friend.party, "party:ready", { state: now });
+          pushView();
+        }
+        // training: a career party's free play counts for our player in the host's career
+        const rules = TM();
+        const kind = (friend.state && friend.state.kind) || "ranked";
+        const fpNow = st && st.alive && st.where === "freeplay" && st.freeplay ? { touches: Number(st.freeplay.touches) || 0, activeMs: Number(st.freeplay.activeMs) || 0 } : null;
+        if (!rules || kind !== "career" || !fpNow) {
+          friend.fp = null;
+          return;
+        }
+        const r = rules.freeplayStep(friend.fp, fpNow);
+        friend.fp = r.fp;
+        for (const blk of r.blocks) tell(friend.party, "train:block", { minutes: blk.minutes, touches: blk.touches, ok: !!blk.ok });
+      }),
+    3000
+  );
+  lifeWatch.unref && lifeWatch.unref();
+  ctx.events.on("core:stopping", () => clearInterval(lifeWatch));
+
+  /** the friend: "not ready yet" / "ready" for the party's calendar */
+  ctx.actions.register(
+    "setReady",
+    (q) => {
+      friend.away = !(q && q.ready);
+      friend.readySent = null; // told at the next look (within 3 s)
+      pushView();
+      return { ok: true };
+    },
+    { duringMatch: true }
+  );
+
+  /** host: a block of a friend's free play onto their player, within their own daily limit (training's rules) */
+  function trainFromFriend(entry, b) {
+    const s = state();
+    if (!isCareer(s) || !host.members.has(entry.id) || host.kind !== "career") return;
+    const pid = pidHere(entry);
+    const p = pid != null ? playerOf(s, pid) : null;
+    const rules = TM();
+    if (!p || !rules) return;
+    const scale = trainScale();
+    const xp = b.ok ? Math.round(rules.blockXp({ minutes: b.minutes, touches: b.touches, ok: true }, scale)) : 0;
+    const cap = Math.round(rules.RULES.dayCap * scale);
+    const box = store.get(s);
+    box.train = box.train && typeof box.train === "object" ? box.train : {};
+    const r = LIFE.room(box.train[pid], s.currentDate, cap);
+    const give = Math.min(xp, r.left);
+    r.day.xp = (Number(r.day.xp) || 0) + give;
+    box.train[pid] = r.day;
+    let up = 0;
+    if (give > 0) {
+      // the game's own numbers for that player: the XP to the next point at their rating, the career's cap
+      const xpBar = league("xpBar");
+      const was = s.userPlayerId;
+      let bar = null;
+      try {
+        s.userPlayerId = p.id;
+        bar = typeof xpBar === "function" ? xpBar(s) : null;
+      } catch (e) {
+        bar = null;
+      } finally {
+        s.userPlayerId = was;
+      }
+      up = LIFE.trainPlayer(p, give, { of: Number(bar && bar.of) || 0, max: Number(bar && bar.max) || 99 });
+    }
+    tell(entry.id, "train:got", { xp: give, capped: give < xp, day: r.day.xp, cap, rating: Number(p.rating) || 0, up });
+    log.info(`co-op: ${p.name} trained in free play: ${b.minutes} min, ${b.touches} touches, ${give} XP${give < xp ? " (daily limit)" : ""}${up ? `, now rated ${p.rating}` : ""}`);
+    if (up) {
+      ctx.career.remember({ type: "coop.train", text: `${p.name} trained up to ${p.rating} (co-op)`, players: [p.id] });
+      safe("path", () => sendYou(entry, true));
+    }
+    pushView();
+  }
+
+  // host: the calendar waits for the party (a friend training, in a match or not ready), the game's own way: its
+  // advance is held with the reason it knows ("drill": auto-advance stops, simulate-to waits and tries again)
+  if (ctx.hooks.has("league:advance")) {
+    ctx.hooks.around(
+      "league:advance",
+      (next, s, rand, how, ...rest) => {
+        const hold = safe(
+          "calendar",
+          () => {
+            if (setting("calendarTogether") === false || !isCareer(s) || host.kind !== "career" || !host.members.size || Date.now() < host.forceUntil) return null;
+            const list = LIFE.waiting(
+              [...host.members].map((id) => {
+                const e = entryById(id);
+                const l = lineOf(id);
+                return { id, name: e ? peerName(e) : "?", online: !!(l && l.ch.online), ready: host.ready.get(id) || "ready" };
+              })
+            );
+            return list.length ? list : null;
+          },
+          null
+        );
+        if (!hold) return next(s, rand, how, ...rest);
+        // the host hears whom it waits for (not on every try of a simulation), the friends that the host wants to go on
+        if (Date.now() - host.waitSaid > 15000) {
+          host.waitSaid = Date.now();
+          ctx.ui.push("calendar", { waiting: hold });
+        }
+        for (const id of host.members) {
+          if (Date.now() - (host.waitTold.get(id) || 0) < 60000) continue;
+          host.waitTold.set(id, Date.now());
+          const u = userOf(s);
+          tell(id, "party:wait", { by: (u && u.name) || "" });
+        }
+        return { stopped: "drill", coop: true, waiting: hold };
+      },
+      { priority: 1000 }
+    );
+  } else log.warn("co-op: league:advance not found: the calendar does not wait for the party");
+
+  /** host: "continue anyway" (the calendar does not wait for 20 seconds) */
+  ctx.actions.register("advanceAnyway", () => {
+    host.forceUntil = Date.now() + 20000;
+    return { ok: true };
+  });
+
+  /** this hub's picture for the party's header (the window makes it 64 px): kept, and sent to every friend online */
+  const faceSent = new Map(); // pairing id -> the picture we sent (its length and end)
+  const faceKey = (img) => (img ? `${img.length}:${img.slice(-24)}` : "");
+  function sendFace(id) {
+    const img = data().face;
+    if (!img || faceSent.get(id) === faceKey(img)) return;
+    const l = lineOf(id);
+    if (!l || !l.ch.online) return;
+    faceSent.set(id, faceKey(img));
+    tell(id, "you:face", { img });
+  }
+  ctx.actions.register("setFace", (q) => {
+    const img = LIFE.cleanFace(q && q.img);
+    if (!img) return { ok: false };
+    if (data().face !== img) {
+      data().face = img;
+      save();
+    }
+    for (const e of allEntries()) safe("face", () => sendFace(e.id));
+    return { ok: true };
+  });
+
   // ---- a friend's player is a person's: the game's AI leaves them be (career-guard.js)
   require("./career-guard").guard({ ctx, log });
 
@@ -1128,6 +1343,8 @@ module.exports = function activate(ctx) {
       invites,
       party: fp,
       result: friend.result,
+      // our own side in someone's career party: what the calendar sees of us, our last training
+      me: { ready: friend.readySent || "ready", away: !!friend.away, train: friend.train, face: data().face || null },
       relays: pool ? pool.connected : 0,
       myName: d.name || "",
       // host: the party as it is now (for the party list beside the friends)
@@ -1153,6 +1370,8 @@ module.exports = function activate(ctx) {
           you: peer.you || null,
           path: peer.path || null,
           playerId: cid ? pidOf(e, cid) : null,
+          face: peer.face || null,
+          ready: host.members.has(e.id) ? host.ready.get(e.id) || "ready" : null,
           // the club the friend's player is at in this career (theirs to change: friendClub)
           club: cid ? clubOfFriend(s, e) : null,
           online: !!(l && l.ch.online),

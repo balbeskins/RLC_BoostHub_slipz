@@ -22,6 +22,23 @@ module.exports = function activate(ctx) {
     .cp-select { margin-top: 6px; max-width: 100%; height: 30px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--rlc-line-2);
       background: rgba(0,0,0,.28); color: var(--rlc-text); font: inherit; font-size: 12.5px; }
     .cp-select:focus { outline: none; border-color: var(--rlc-gold); }
+    .cp-faces { display: flex; align-items: center; padding: 0 6px 0 2px; cursor: pointer; background: none; border: 0; }
+    .cp-faces:focus-visible { outline: 2px solid var(--rlc-gold); outline-offset: 3px; border-radius: 999px; }
+    .cp-face { position: relative; width: 38px; height: 38px; border-radius: 50%; margin-left: -10px; display: grid; place-items: center;
+      background: var(--rlc-surface-3) center / cover no-repeat; color: var(--rlc-text); font-size: 12.5px; font-weight: 800; letter-spacing: .03em;
+      border: 2px solid #0b0d11; box-shadow: 0 0 0 2px rgba(255,255,255,.14); }
+    .cp-face:first-child { margin-left: 0; }
+    .cp-face.r-ready { box-shadow: 0 0 0 2px var(--rlc-ok); }
+    .cp-face.r-training { box-shadow: 0 0 0 2px #4aa8ff; }
+    .cp-face.r-match { box-shadow: 0 0 0 2px #ff5a5a; }
+    .cp-face.r-away { box-shadow: 0 0 0 2px var(--rlc-gold); }
+    .cp-face.off { filter: grayscale(1) brightness(.6); }
+    .cp-face i { position: absolute; right: -1px; bottom: 0; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #0b0d11; background: rgba(255,255,255,.3); }
+    .cp-face.r-ready i { background: var(--rlc-ok); }
+    .cp-face.r-training i { background: #4aa8ff; }
+    .cp-face.r-match i { background: #ff5a5a; }
+    .cp-face.r-away i { background: var(--rlc-gold); }
+    .cp-me-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .cp-code { display: block; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.3); border: 1px dashed rgba(229,180,83,.5);
       color: var(--rlc-gold-2); font: 700 15px var(--rlc-font-num); letter-spacing: .06em; text-align: center; word-break: break-all; user-select: text; }
     .cp-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.18); flex: none; }
@@ -98,9 +115,11 @@ module.exports = function activate(ctx) {
   function load(api) {
     ctx.invoke("view").then(
       (r) => {
+        const before = JSON.stringify(headerParty());
         v = r;
         if (api) api.refresh();
         else if (ui.sideOpen && ui.sideTab === TAB) ui.refreshSide();
+        if (JSON.stringify(headerParty()) !== before && ui.update) ui.update();
       },
       () => {}
     );
@@ -117,6 +136,79 @@ module.exports = function activate(ctx) {
       .slice(0, 2)
       .toUpperCase() || "?";
   const face = (name) => h("span", { class: "sx-face", style: { width: "40px", height: "40px", fontSize: "14px" } }, initials(name));
+
+  // ---- the party's calendar and training (career-life.js)
+  const READY = {
+    ready: L("Bereit", "Ready"),
+    training: L("Trainiert (Freies Spiel)", "Training (free play)"),
+    match: L("Spielt gerade", "In a match"),
+    away: L("Noch nicht bereit", "Not ready yet"),
+    off: L("Offline", "Offline"),
+  };
+
+  // ---- the party in the header, beside your own picture (top right): their pictures, a ring for what they do
+  /** the party as the header shows it: [{ name, face, ready, online }] (host: the friends; friend: the host and mates) */
+  function headerParty() {
+    if (!v) return [];
+    if (v.party) {
+      const hostMate = (v.mates || []).find((m) => m.theirParty);
+      return (v.party.mates || [])
+        .filter((m) => !m.you)
+        .map((m) => ({ name: m.name, face: m.host && hostMate ? hostMate.face : null, ready: m.host ? "ready" : m.ready || "ready", online: true }));
+    }
+    return (v.mates || []).filter((m) => m.inParty).map((m) => ({ name: m.name, face: m.face, ready: m.online ? m.ready || "ready" : "off", online: !!m.online }));
+  }
+  ui.addHeaderItem({
+    id: "coop.party",
+    order: 25,
+    separator: true,
+    render: () => {
+      const list = headerParty().slice(0, 3);
+      if (!list.length) return null;
+      const tip = list.map((m) => `${m.name || "?"} · ${ctx.t(READY[m.ready] || READY.ready)}`).join("\n");
+      return h(
+        "button",
+        { class: "cp-faces", "data-focus-key": "coop/faces", title: `${t("Deine Party", "Your party")}\n${tip}`, onclick: () => openTab() },
+        list.map((m) =>
+          h("span", { class: ["cp-face", "r-" + (m.ready || "ready"), !m.online && "off"], style: m.face ? { backgroundImage: `url("${m.face}")` } : null }, m.face ? null : initials(m.name), h("i"))
+        )
+      );
+    },
+  });
+
+  // ---- our own picture for the friends' headers: the career's profile picture, made 64 px, sent when it changed
+  let faceFrom = "";
+  function ownFace() {
+    let src = null;
+    try {
+      const S = ctx.game.has("S") ? ctx.game.get("S") : null;
+      const c = S && S.career;
+      src = c && c.profile && typeof c.profile.avatar === "string" ? c.profile.avatar : null;
+    } catch (e) {
+      src = null;
+    }
+    if (!src || !/^data:image\//.test(src)) return;
+    const key = `${src.length}:${src.slice(-40)}`;
+    if (key === faceFrom) return;
+    faceFrom = key;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = c.height = 64;
+        const g = c.getContext("2d");
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 64, 64);
+        ctx.invoke("setFace", { img: c.toDataURL("image/jpeg", 0.78) }).catch(() => {});
+      } catch (e) {
+        faceFrom = "";
+      }
+    };
+    img.onerror = () => (faceFrom = "");
+    img.src = src;
+  }
+  setInterval(() => ownFace(), 30000);
+  setTimeout(() => ownFace(), 4000);
 
   async function copy(text) {
     try {
@@ -488,6 +580,35 @@ module.exports = function activate(ctx) {
       // our own game's line only when the list does not show it already
       !p.mates.some((x) => x.you) ? h("span", { class: "sx-sub" }, dot(g.state === "ready"), " ", ctx.t(GAME[g.state] || GAME.off)) : null,
       g.state === "failed" && GAME_WHY[g.why] ? h("span", { class: "cp-err" }, ctx.t(GAME_WHY[g.why])) : null,
+      // a career party: the calendar waits for us; our training counts for our player there
+      p.kind === "career" && v && v.me
+        ? h(
+            "div",
+            { class: "cp-me-line" },
+            h("span", { class: "sx-sub" }, t("Für den Kalender: {s}", "For the calendar: {s}", { s: ctx.t(READY[v.me.ready] || READY.ready) })),
+            h(
+              "button",
+              {
+                class: "sx-btn",
+                "data-focus-key": "coop/ready",
+                onclick: async () => {
+                  await ctx.invoke("setReady", { ready: !!v.me.away }).catch(() => null);
+                  load(api);
+                },
+              },
+              v.me.away ? t("Bereit", "Ready") : t("Noch nicht bereit", "Not ready yet")
+            )
+          )
+        : null,
+      p.kind === "career"
+        ? h(
+            "span",
+            { class: "sx-tip" },
+            v && v.me && v.me.train
+              ? t("Training heute: {x} / {c} XP für deinen Spieler{r}", "Training today: {x} / {c} XP for your player{r}", { x: v.me.train.day, c: v.me.train.cap, r: v.me.train.up ? t(" · jetzt Rating {n}", " · now rated {n}", { n: v.me.train.rating }) : "" })
+              : t("Freies Spiel in deinem Rocket League zählt als Training für deinen Spieler in dieser Karriere (Blöcke von 5 Minuten mit dem Ball, mit Tageslimit).", "Free play in your Rocket League counts as training for your player in this career (5-minute blocks with the ball, with a daily limit).")
+          )
+        : null,
       m && !m.why
         ? h(
             "div",
@@ -620,7 +741,44 @@ module.exports = function activate(ctx) {
       action: { label: L("Ansehen", "View"), run: openTab },
       timeout: 15000,
     });
+  // host: the calendar waits for the party
+  ctx.on("calendar", (m) => {
+    const list = (m && m.waiting) || [];
+    if (!list.length) return;
+    ui.notify({
+      kicker: L("Co-op · Kalender", "Co-op · Calendar"),
+      icon: icon("calendar", 16),
+      title: t("Der Kalender wartet auf deine Party", "The calendar waits for your party"),
+      text: list.map((x) => `${x.name}: ${ctx.t(READY[x.why] || READY.away)}`).join(" · "),
+      action: {
+        label: L("Trotzdem weiter", "Continue anyway"),
+        run: async () => {
+          await ctx.invoke("advanceAnyway").catch(() => null);
+          // the game's own Advance, as if pressed again
+          const btn = document.querySelector('[data-action="advance-day"]');
+          if (btn) btn.click();
+        },
+      },
+      timeout: 15000,
+    });
+  });
+  // the header follows the party (pictures, rings)
+  ctx.on("faces", () => {
+    load();
+    setTimeout(() => ui.update && ui.update(), 300);
+  });
   ctx.on("party", (m) => {
+    if (m && m.kind === "wait") {
+      ui.notify({
+        kicker: L("Co-op · Kalender", "Co-op · Calendar"),
+        icon: icon("calendar", 16),
+        title: t("{name} möchte weiter", "{name} wants to go on", { name: (m && m.name) || "?" }),
+        text: t("Der Kalender wartet auf dich. Fertig mit Training oder Spiel?", "The calendar waits for you. Done training or playing?"),
+        action: { label: L("Bereit", "Ready"), run: async () => (await ctx.invoke("setReady", { ready: true }).catch(() => null), load()) },
+        timeout: 20000,
+      });
+      return;
+    }
     if (m && m.kind === "prepare") {
       prepareNews(m);
       load();

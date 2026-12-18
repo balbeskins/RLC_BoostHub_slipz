@@ -94,6 +94,28 @@ player develops and is paid as before. The marks never stay (finally).
 
 Still needs a live check with two PCs: the orange pick in the LAN lobby's team menu.
 
+## Step 3: a career for every player of the team (18 Dec 2026, owner: "each player still has their own career, all play
+for the same team; think of the calendar and how the players train themselves from the start")
+
+The host's career stays the one truth (one world, one calendar, one club); inside it every friend runs a career of
+their own: their player, their training, their progress, their path. What each one does:
+
+- **The calendar is the party's.** The host advances the days, but not past a friend who is busy: a friend online in
+  the career party is *ready* (in the menu), *training* (in free play: counting for their player), *in a match*, or
+  *not ready* (they said so). The host's Advance (a day, to the next event, simulate to a date) waits for them: the
+  game's own advance is held with the reason the game already knows ("drill": auto-advance stops, simulate-to waits
+  and tries again by itself), the host's screen says whom it waits for with "Continue anyway", and the friends get a
+  "the host wants to go on" notice with "Ready". Offline friends never hold the calendar.
+- **Every player trains themselves.** A friend's free play in their own Rocket League counts for their player in the
+  host's career, by the same rules as the host's own (training/model.js: 5-minute blocks with the ball, the
+  touches, the daily limit): the friend's hub counts the blocks and sends them, the host's hub gives the XP to the
+  friend's player with the game's numbers (xpBar: the XP to the next point, the rating's cap), never lowering their
+  potential, within their own daily limit. The friend sees "+30 XP for your player in ikwy's career" in Rocket League
+  and their progress in their path.
+- **Their own path** (career:you) carries the training: today's XP and its limit, the progress to the next point.
+- **The party in the header:** next to your own picture, top right, the pictures of the party (each hub sends its own
+  picture once, 64 px), with a ring for ready, training, in a match or away; a click opens the Co-op tab.
+
 ## Later
 
 The friend's own inbox and offers in the host's world (the friend choosing their club and contract themselves), more

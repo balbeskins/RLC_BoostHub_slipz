@@ -47,6 +47,7 @@ module.exports = function activate(ctx) {
     heat: L("Pause: ein Heatseeker-Match läuft.", "Paused: a Heatseeker match is running."),
     editor: L("Pause: der Auto-Editor ist offen.", "Paused: the car editor is open."),
     old: L("Das BakkesMod-Plugin ist veraltet: schliesse Rocket League einmal.", "The BakkesMod plugin is out of date: close Rocket League once."),
+    coop: L("Zählt für deinen Spieler in der Co-op-Karriere deiner Party.", "Counts for your player in your party's co-op career."),
   };
 
   const ICON = {

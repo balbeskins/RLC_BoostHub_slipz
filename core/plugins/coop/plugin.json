@@ -121,6 +121,19 @@
       }
     },
     {
+      "key": "calendarTogether",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Kalender wartet auf die Party",
+        "en": "The calendar waits for the party"
+      },
+      "description": {
+        "de": "In einer Karriere-Party geht der Kalender erst weiter, wenn alle Freunde bereit sind: Wer trainiert (Freies Spiel), gerade spielt oder «Noch nicht bereit» gesagt hat, wird abgewartet. Du kannst trotzdem weiter. Wer offline ist, hält nichts auf.",
+        "en": "In a career party the calendar goes on once every friend is ready: whoever is training (free play), playing or said \"not ready yet\" is waited for. You can go on anyway. Whoever is offline holds nothing."
+      }
+    },
+    {
       "key": "lanLobby",
       "type": "boolean",
       "default": false,
