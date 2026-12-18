@@ -3420,6 +3420,13 @@ module.exports = function activate(ctx) {
       coopFriends: CO().svc() ? (safe("coop friends", () => CO().svc().friends(), []) || []).length : 0,
       // in a friend's party: their search, their numbers (the host's career is the one truth)
       coopFriend: friendParty(),
+      // our own co-op party for the career's matches (invited from the Co-op panel): shown in the bar too
+      coopHost: (() => {
+        const sv = CO().svc();
+        const cv = sv && typeof sv.view === "function" ? safe("coop view", () => sv.view(), null) : null;
+        const inIt = cv && Array.isArray(cv.mates) ? cv.mates.filter((m) => m.inParty) : [];
+        return inIt.length ? { kind: (cv.hostParty && cv.hostParty.kind) || "career", phase: (cv.hostParty && cv.hostParty.phase) || "idle", mates: inIt.map((m) => ({ name: m.name, game: m.game, online: m.online })) } : null;
+      })(),
       scrims: scrimsOn(state)
         ? (() => {
             const sc = scrimsOf(d);

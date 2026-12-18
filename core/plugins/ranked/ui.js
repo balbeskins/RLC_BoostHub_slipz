@@ -717,8 +717,76 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** the bar at the bottom when you are a friend in someone's co-op party: who is in it, its state, leave */
+  function coopFriendBar(fp) {
+    const mates = (fp.mates || []).filter((m) => !m.you);
+    const host = mates.find((m) => m.host) || { name: fp.host || "?" };
+    const phase = {
+      idle: L("Wartet, bis {name} sucht", "Waiting for {name} to search"),
+      searching: L("{name} sucht ein Match", "{name} is looking for a match"),
+      found: L("Match gefunden", "Match found"),
+      starting: L("Das Match startet", "The match is starting"),
+      playing: L("Im Match", "In a match"),
+      result: L("Spiel vorbei", "Game over"),
+    }[fp.phase] || L("In der Party", "In the party");
+    const kind = fp.kind === "career" ? L("Karriere von {name}", "{name}'s career") : L("Ranked", "Ranked");
+    return h(
+      "div",
+      { class: ["rk-friends", "on"] },
+      h("span", { class: "rk-friends-i" }, ctx.icon ? ctx.icon("users", 26) : null),
+      h(
+        "div",
+        { class: "rk-friends-t" },
+        h("b", null, mates.length >= 2 ? t(L("Party zu dritt", "Party of three")) : t(L("Party mit {name}", "Party with {name}"), { name: host.name })),
+        h("small", null, `${t(kind, { name: host.name })} · ${t(phase, { name: host.name })}`)
+      ),
+      h(
+        "div",
+        { class: "rk-friends-r" },
+        mates.map((m) => h("span", { class: ["rk-av", "in", "coop", m.game === "ready" || m.host ? "ready" : "wait"], title: `${m.name}${m.host ? " · Host" : ""}` }, initials(m.name))),
+        h("span", { class: ["rk-av", "in", "coop", "ready"], title: t(L("Du", "You")) }, t(L("Du", "You"))),
+        h("span", { class: "rk-friends-sep" }),
+        h(
+          "button",
+          { class: "rk-ghost big", "data-focus-key": "ranked/coopparty/leave", onclick: async () => (await ctx.invoke("coopLeave").catch(() => null), refresh()) },
+          ctx.icon ? ctx.icon("exit", 17) : null,
+          t(L("Party verlassen", "Leave the party"))
+        )
+      )
+    );
+  }
+
+  /** the bar when we host a co-op party for the career's matches: who is in it (managed in the Co-op panel) */
+  function coopHostBar(cp) {
+    const names = cp.mates.map((m) => m.name);
+    return h(
+      "div",
+      { class: ["rk-friends", "on"] },
+      h("span", { class: "rk-friends-i" }, ctx.icon ? ctx.icon("users", 26) : null),
+      h(
+        "div",
+        { class: "rk-friends-t" },
+        h("b", null, names.length >= 2 ? t(L("Party zu dritt", "Party of three")) : t(L("Party mit {name}", "Party with {name}"), { name: names[0] })),
+        h("small", null, t(L("Eure Karriere-Spiele · du bist Host. Ranked suchst du hier mit ihnen, sobald du sie in die Ranked-Party holst.", "Your career's matches · you host. For ranked, bring them into the ranked party here.")))
+      ),
+      h(
+        "div",
+        { class: "rk-friends-r" },
+        h("span", { class: ["rk-av", "in", "coop", "ready"], title: t(L("Du (Host)", "You (host)")) }, t(L("Du", "You"))),
+        cp.mates.map((m) => h("span", { class: ["rk-av", "in", "coop", m.game === "ready" ? "ready" : "wait"], title: `${m.name}${m.online ? "" : " · offline"}` }, initials(m.name))),
+        h("span", { class: "rk-friends-sep" }),
+        h("button", { class: "rk-round", "data-focus-key": "ranked/party/add", title: t(L("Mate einladen", "Invite a mate")), onclick: () => openInvite(2) }, "+")
+      )
+    );
+  }
+
   /** the bar at the bottom: queue with friends (the party, friends asking to play, invite, leave) */
   function friendsBar(v) {
+    // in a friend's co-op party (ranked or their career): that party, not an empty "queue with friends" (ikwy:
+    // in a party the bar showed nobody)
+    if (v.coopFriend) return coopFriendBar(v.coopFriend);
+    // our co-op party for the career's matches (no ranked party of ours): its friends in the bar
+    if (!v.party && v.coopHost && v.coopHost.kind === "career") return coopHostBar(v.coopHost);
     const p = v.parties !== false ? v.party : null;
     // co-op friends are invited without the daily count
     const canAsk = !!(v.asks && v.asks.left > 0) || Number(v.coopFriends) > 0;
