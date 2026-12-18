@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Match report after every match, with a heatmap** *(not released; tests and self test pass; the screen checked in the hub with an example, the in-game part waits for BakkesMod's update)*
+- New built-in plugin **Match report**: after every match played in Rocket League (career, ranked, co-op, Kick Off) the hub shows the result big, your heatmap on the field (your goal at the bottom, like a football heatmap: cold to hot where your car was), your numbers (average speed in km/h, supersonic, in the air, average boost, time in defence / midfield / attack) and both teams' scoreboard with the MVP. Setting: open it by itself or only a notice with "View".
+- Our BakkesMod plugin samples your car every 0.2 s of a running round (not between rounds, not in replays) and sends the report at full time (car presets 0.4.22).
+
 **Rocket League starts with the hub and stays open; another team size without a restart** *(not released; tests pass; not yet checked in the game: Rocket League's update of 2026-12-18 keeps BakkesMod out until BakkesMod has its update)*
 - **Start Rocket League with the hub** (Keep RL Open, on by default): as soon as the hub is up it opens Rocket League the way every match needs it (signed in through Epic, RLBot's link, no anti-cheat, BakkesMod in it) and keeps it open; the hub comes back to the front. The first match, a drill or a co-op lobby then starts in it without the launch. A Rocket League that was started for RLBot before (a hub restart while the game stays open) is used as it is; one started by hand is left alone. Only with the community bots installed and BakkesMod set up (keep-rl-open 0.4.0).
 - **Another team size without a restart:** a 2v2 after a 3v3 no longer closes and reopens Rocket League; the open game goes back to its menu and the new match starts in it. Only if that fails, the restart as before (hidden setting "sizeRestart" for the old way).

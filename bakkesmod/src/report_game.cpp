@@ -1,0 +1,108 @@
+// The match report in the game (game thread): every 0.2 s of a running round the user's car is sampled (where,
+// how fast, on the ground or not, its boost) into report::Heat; at full time the scoreboard of every player and the
+// heatmap go to the core as one "match-report" event. Any match the user plays in: the hub's offline matches, a
+// co-op lobby this game hosts, or one it joined (then the match is the online game). Replays and the time between
+// rounds are not counted.
+#include "plugin.h"
+#include "util.h"
+
+#include <cmath>
+
+#include "bakkesmod/wrappers/includes.h"
+
+namespace rlcc {
+
+namespace {
+ServerWrapper reportServer(std::shared_ptr<GameWrapper> gw, int where) {
+	if (where == static_cast<int>(Where::Offline)) return gw->GetGameEventAsServer();
+	if (where == static_cast<int>(Where::Online)) return gw->GetOnlineGame();
+	return ServerWrapper(0);
+}
+}  // namespace
+
+void RLCareerCore::reportTick(int64_t now) {
+	if (now - heatAt_ < 200) return;
+	heatAt_ = now;
+	ServerWrapper sw = reportServer(gameWrapper, static_cast<int>(where_));
+	if (sw.IsNull()) return;
+	const uintptr_t addr = static_cast<uintptr_t>(sw.memory_address);
+	if (addr != heatServer_) {  // a new match: a fresh report
+		heatServer_ = addr;
+		heat_.clear();
+		heatSent_ = false;
+	}
+	if (sw.GetbMatchEnded() || !sw.GetbRoundActive()) return;  // between rounds, replays, the podium
+	CarWrapper car = gameWrapper->GetLocalCar();
+	if (car.IsNull()) return;
+	PriWrapper pri = car.GetPRI();
+	const int team = pri.IsNull() ? 0 : pri.GetTeamNum();
+	if (team != 0 && team != 1) return;
+	heatTeam_ = team;
+	report::Sample s;
+	const Vector loc = car.GetLocation();
+	const Vector v = car.GetVelocity();
+	s.x = loc.X;
+	s.y = loc.Y;
+	s.speed = std::sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+	s.ground = car.IsOnGround() != 0;
+	BoostWrapper b = car.GetBoostComponent();
+	if (!b.IsNull()) s.boost = b.GetCurrentBoostAmount() * 100.f;
+	heat_.add(s, team);
+}
+
+void RLCareerCore::reportMatchEnded() {
+	if (heatSent_) return;
+	ServerWrapper sw = reportServer(gameWrapper, static_cast<int>(where_));
+	if (sw.IsNull() || heat_.samples() < 25) return;  // under 5 s of play: no report
+	heatSent_ = true;
+	Json players = Json::array();
+	std::string me;
+	{
+		CarWrapper car = gameWrapper->GetLocalCar();
+		PriWrapper mine = car.IsNull() ? PriWrapper(0) : car.GetPRI();
+		if (!mine.IsNull()) {
+			UnrealStringWrapper n = mine.GetPlayerName();
+			if (!n.IsNull()) me = toUtf8(n.ToWideString());
+		}
+	}
+	ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
+	for (int i = 0; i < pris.Count(); i++) {
+		PriWrapper p = pris.Get(i);
+		if (p.IsNull() || p.IsSpectator()) continue;
+		const int team = p.GetTeamNum();
+		if (team != 0 && team != 1) continue;
+		Json l = Json::object();
+		UnrealStringWrapper n = p.GetPlayerName();
+		const std::string name = n.IsNull() ? std::string() : toUtf8(n.ToWideString());
+		l.set("name", name);
+		l.set("team", team);
+		l.set("bot", p.GetbBot() != 0);
+		l.set("you", !me.empty() && name == me);
+		l.set("score", p.GetMatchScore());
+		l.set("goals", p.GetMatchGoals());
+		l.set("assists", p.GetMatchAssists());
+		l.set("saves", p.GetMatchSaves());
+		l.set("shots", p.GetMatchShots());
+		players.push(l);
+	}
+	int score[2] = {0, 0};
+	ArrayWrapper<TeamWrapper> teams = sw.GetTeams();
+	for (int i = 0; i < teams.Count(); i++) {
+		TeamWrapper t = teams.Get(i);
+		if (!t.IsNull() && (t.GetTeamNum() == 0 || t.GetTeamNum() == 1)) score[t.GetTeamNum()] = t.GetScore();
+	}
+	Json ev = Json::object();
+	ev.set("team", heatTeam_);
+	Json sc = Json::array();
+	sc.push(score[0]);
+	sc.push(score[1]);
+	ev.set("score", sc);
+	ev.set("overtime", sw.GetbOverTime() != 0);
+	ev.set("online", where_ == Where::Online);
+	ev.set("players", players);
+	ev.set("heat", heat_.toJson());
+	box_.sendEvent("match-report", ev);
+	logLine("report: the match's report went to the hub (" + std::to_string(heat_.samples()) + " samples)");
+}
+
+}  // namespace rlcc

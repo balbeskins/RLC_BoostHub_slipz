@@ -1,0 +1,47 @@
+{
+  "id": "match-report",
+  "name": "Match-Bericht",
+  "version": "0.1.0",
+  "description": {
+    "de": "Nach jedem Spiel in Rocket League: das Ergebnis, die Zahlen aller Spieler, deine Heatmap (wo du gefahren bist) und deine Werte (Tempo, Überschall, Luft, Boost).",
+    "en": "After every match in Rocket League: the score, every player's numbers, your heatmap (where you drove) and your numbers (speed, supersonic, air, boost)."
+  },
+  "features": [
+    {
+      "de": "Ergebnis und Scoreboard aller Spieler",
+      "en": "Score and every player's scoreboard"
+    },
+    {
+      "de": "Heatmap: wo dein Auto war, wie beim Fussball",
+      "en": "Heatmap: where your car was, like in football"
+    },
+    {
+      "de": "Deine Werte: Tempo, Überschall, Luft, Boost, Drittel",
+      "en": "Your numbers: speed, supersonic, air, boost, thirds"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "autoOpen",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Bericht nach dem Spiel zeigen",
+        "en": "Show the report after the match"
+      },
+      "description": {
+        "de": "Der Bericht öffnet sich im Hub, sobald das Spiel vorbei ist. Aus: nur eine Meldung mit «Ansehen».",
+        "en": "The report opens in the hub as soon as the match is over. Off: only a notice with \"View\"."
+      }
+    }
+  ],
+  "renderer": [
+    "ui.js"
+  ]
+}

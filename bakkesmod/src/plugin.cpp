@@ -119,6 +119,7 @@ void RLCareerCore::onLoad() {
 		}
 		endMatchBinds("full time");
 		coopMatchEnded();  // a co-op match this game hosts: its result to the core
+		reportMatchEnded();  // the match report (heatmap, every player's numbers) to the core
 		if (ffTeam_ < 0 && !ffTracking_) return;
 		logLine("forfeit: the game's EventMatchEnded fired (a normal match end)");
 		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
@@ -270,6 +271,7 @@ void RLCareerCore::tick() {
 	teamNamesTick();
 	botNamesTick();
 	coopTick();
+	reportTick(now);
 
 	// a look waiting (the editor waits until the pointer rests a moment, so moving across tiles stays smooth)
 	std::optional<LiveRequest> req;

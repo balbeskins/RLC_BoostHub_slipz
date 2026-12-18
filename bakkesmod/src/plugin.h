@@ -32,6 +32,7 @@
 #include "loadout_code.h"
 #include "preset.h"
 #include "protocol.h"
+#include "report.h"
 #include "forfeit.h"
 #include "kickoff.h"
 #include "binds.h"
@@ -365,6 +366,15 @@ private:
 	std::set<std::string> botChatNoted_;      // log lines said once per match: first line shown, why one was dropped
 	void botChatNote(const std::string& key, const std::string& line);
 	void coopChatToFriends(const std::string& name, const std::string& text, int team, bool teamOnly);  // co-op host
+
+	// ------------------------------------------------------------ report_game.cpp: the match report (heatmap, stats)
+	void reportTick(int64_t now);  // a sample of the user's car every 0.2 s of a running round
+	void reportMatchEnded();       // full time: the report to the core ("match-report")
+	report::Heat heat_;
+	uintptr_t heatServer_ = 0;
+	int heatTeam_ = 0;
+	int64_t heatAt_ = 0;
+	bool heatSent_ = false;
 	int64_t coopChatAt_ = 0;                  // the last bot line in a co-op match (one per kCoopChatGapMs)
 
 	// ------------------------------------------------------------ matchlen_game.cpp: matches shorter than 5 minutes

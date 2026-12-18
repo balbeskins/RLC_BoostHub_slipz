@@ -320,6 +320,16 @@ module.exports = function bakkes(ctx, api) {
       const players = (Array.isArray(ev.players) ? ev.players : []).slice(0, 8).map((p) => ({ name: String((p && p.name) || "").slice(0, 40), team: p && p.team === 1 ? 1 : 0, bot: !!(p && p.bot), score: Math.max(0, Math.min(9999, Math.round(Number(p && p.score) || 0))), goals: n(p && p.goals), assists: n(p && p.assists), saves: n(p && p.saves), shots: n(p && p.shots) }));
       log.info(`Rocket League: co-op match ${ev.match} ended ${n(ev.blue)}:${n(ev.orange)}${ev.overtime ? " OT" : ""}`);
       ctx.events.emit("bm:coop-result", { match: ev.match, blue: n(ev.blue), orange: n(ev.orange), overtime: !!ev.overtime, players });
+    } else if (ev.event === "match-report") {
+      // the match report (any match played in the game): every player's numbers and the user's heatmap, checked
+      const n = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
+      const players = (Array.isArray(ev.players) ? ev.players : []).slice(0, 8).map((p) => ({ name: String((p && p.name) || "").slice(0, 40), team: p && p.team === 1 ? 1 : 0, bot: !!(p && p.bot), you: !!(p && p.you), score: n(p && p.score, 9999), goals: n(p && p.goals, 99), assists: n(p && p.assists, 99), saves: n(p && p.saves, 99), shots: n(p && p.shots, 99) }));
+      const h = ev.heat && typeof ev.heat === "object" ? ev.heat : {};
+      const cols = n(h.cols, 64), rows = n(h.rows, 64);
+      const grid = Array.isArray(h.grid) && h.grid.length === cols * rows ? h.grid.map((x) => n(x, 1e6)) : [];
+      const heat = { cols, rows, grid, samples: n(h.samples, 1e6), avgSpeed: n(h.avgSpeed, 3000), supersonicPct: n(h.supersonicPct, 100), groundPct: n(h.groundPct, 100), airPct: n(h.airPct, 100), boostAvg: Number(h.boostAvg) >= 0 ? n(h.boostAvg, 100) : null, thirds: (Array.isArray(h.thirds) ? h.thirds : []).slice(0, 3).map((x) => n(x, 100)) };
+      const score = Array.isArray(ev.score) ? [n(ev.score[0], 99), n(ev.score[1], 99)] : [0, 0];
+      ctx.events.emit("bm:match-report", { team: ev.team === 1 ? 1 : 0, score, overtime: !!ev.overtime, online: !!ev.online, players, heat, at: Date.now() });
     } else if (ev.event === "kickoff-released") {
       // the held first kickoff of the hub's match goes on: a key or button ("input"), the "timeout", or "failed"
       const how = typeof ev.how === "string" ? ev.how : "";

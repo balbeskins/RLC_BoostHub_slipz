@@ -19,6 +19,7 @@
 #include "stream.h"
 #include "match_length.h"
 #include "coop.h"
+#include "report.h"
 #include "binds.h"
 #include "json.h"
 #include "loadout_code.h"
@@ -852,6 +853,37 @@ static void testCoop() {
 	CHECK(r["players"].size() == 3 && r["players"][size_t(2)]["bot"].asBool() && r["players"][size_t(0)]["name"].str() == "ikwy");
 }
 
+static void testReport() {
+	using namespace report;
+	// blue at its own goal (y -5000) is row 0; orange at its own goal (y +5000) is row 0 too (the field turned)
+	CHECK(Heat::cell(0.f, -5000.f, 0) / kCols == 0);
+	CHECK(Heat::cell(0.f, 5000.f, 1) / kCols == 0);
+	CHECK(Heat::cell(0.f, 5000.f, 0) / kCols == kRows - 1);
+	CHECK(Heat::cell(-4096.f, 0.f, 0) % kCols == 0 && Heat::cell(4095.f, 0.f, 0) % kCols == kCols - 1);
+	CHECK(Heat::cell(99999.f, -99999.f, 0) == kCols - 1);  // off the field: the nearest cell
+	Heat h;
+	Sample a;
+	a.x = 0.f;
+	a.y = -4000.f;
+	a.speed = 2300.f;
+	a.ground = false;
+	a.boost = 50.f;
+	Sample b;
+	b.x = 0.f;
+	b.y = 4000.f;
+	b.speed = 1000.f;
+	b.ground = true;
+	b.boost = 100.f;
+	h.add(a, 0);
+	h.add(b, 0);
+	Json j = h.toJson();
+	CHECK(j["samples"].asInt() == 2 && j["avgSpeed"].asInt() == 1650 && j["supersonicPct"].asInt() == 50 && j["airPct"].asInt() == 50);
+	CHECK(j["boostAvg"].asInt() == 75 && j["thirds"][static_cast<size_t>(0)].asInt() == 50 && j["thirds"][static_cast<size_t>(2)].asInt() == 50);
+	CHECK(j["grid"].size() == static_cast<size_t>(kCols * kRows));
+	h.clear();
+	CHECK(h.samples() == 0 && h.toJson()["boostAvg"].asInt() == -1);
+}
+
 int main(int argc, char** argv) {
 	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
@@ -872,6 +904,7 @@ int main(int argc, char** argv) {
 	testBotNames();
 	testBinds();
 	testCoop();
+	testReport();
 	{
 		auto b = parseMenuBinds("bind F2 \"togglemenu settings\"\n  bind F6 \"togglemenu console2; \"\r\nbind W \"togglemenu x\"\nbind F3 \"say hi\"\nbind F13 \"togglemenu y\"\n");
 		CHECK(b.size() == 2 && b[0].vk == 0x71 && b[0].command == "togglemenu settings" && b[1].vk == 0x75 && b[1].command == "togglemenu console2");
