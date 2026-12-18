@@ -62,6 +62,43 @@ function hexToRgb(v) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+/** [229, 180, 83] -> "#e5b453" */
+function rgbToHex(c) {
+  if (!Array.isArray(c) || c.length < 3) return null;
+  return "#" + c.slice(0, 3).map((x) => Math.max(0, Math.min(255, Math.round(Number(x) || 0))).toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * A preset from a decoded item mod code (the game's locker.decode: { blue: { items: { <slot index>: { id, paint } },
+ * colors }, orange? }): what a code from BakkesMod's car designer, a friend or a design site wears. Items the game
+ * does not know are left out (the slot keeps your own item). Returns null when nothing in it is known.
+ */
+function fromLoadout(decoded, cat, name) {
+  if (!decoded || !decoded.blue || !cat || !Array.isArray(cat.slots)) return null;
+  const side = (s) => {
+    const out = {};
+    for (const slot of cat.slots) {
+      const v = s && s.items ? s.items[slot.index] : null;
+      if (!v || !(Number(v.id) > 0)) continue;
+      const item = cleanItem(slot, { id: Number(v.id), paint: Number(v.paint) || 0 }, cat);
+      if (item) out[slot.key] = item;
+    }
+    return out;
+  };
+  const items = side(decoded.blue);
+  let orange = null;
+  if (decoded.orange) {
+    const o = side(decoded.orange);
+    const diff = {};
+    for (const [k, v] of Object.entries(o)) if (!items[k] || items[k].id !== v.id || items[k].paint !== v.paint) diff[k] = v;
+    if (Object.keys(diff).length) orange = diff;
+  }
+  if (!Object.keys(items).length && !orange) return null;
+  const bc = decoded.blue.colors, oc = decoded.orange && decoded.orange.colors;
+  const colors = bc && bc.primary ? { blue: rgbToHex(bc.primary), orange: rgbToHex((oc && oc.primary) || bc.primary), accent: rgbToHex(bc.secondary) } : null;
+  return { name: String(name || "Import").slice(0, 32), items, orange, colors };
+}
+
 function emptyPreset(n) {
   return { name: `Auto ${n}`, items: {}, orange: null, colors: null };
 }
@@ -316,6 +353,8 @@ function proKey(name) {
 }
 
 module.exports = {
+  fromLoadout,
+  rgbToHex,
   MAX_PRESETS,
   NAME_MAX,
   PAINT_MAX,

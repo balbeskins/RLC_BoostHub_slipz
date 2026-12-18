@@ -629,6 +629,50 @@ module.exports = function activate(ctx) {
     return { index, ...view(state) };
   });
 
+  /**
+   * A preset from an item mod code (BakkesMod's car designer, a friend, a design site such as modifyapp.com: their
+   * "Copy code"). Added as a new car, or in place of one (replace: index).
+   */
+  ctx.actions.register("importCode", (p) => {
+    const state = career();
+    const lk = locker();
+    if (!lk || typeof lk.decode !== "function") throw new Error("the game cannot read codes");
+    const text = String((p && p.code) || "").replace(/\s+/g, "");
+    if (!/^[A-Za-z0-9+/=_-]{8,400}$/.test(text)) return { ok: false, error: "code" };
+    let decoded = null;
+    try {
+      decoded = lk.decode(text);
+    } catch (e) {
+      decoded = null;
+    }
+    const preset = model.fromLoadout(decoded, cat(), (p && p.name) || null);
+    if (!preset) return { ok: false, error: "code" };
+    const d = JSON.parse(JSON.stringify(dataOf(state)));
+    if (!p || !p.name) preset.name = `Import ${d.presets.length + 1}`;
+    let index;
+    if (Number.isInteger(p && p.replace) && p.replace >= 0 && p.replace < d.presets.length) {
+      index = p.replace;
+      d.presets[index] = preset;
+    } else {
+      if (d.presets.length >= model.MAX_PRESETS) return { ok: false, error: "full" };
+      d.presets.push(preset);
+      index = d.presets.length - 1;
+    }
+    setData(state, d);
+    log.info(`a preset from a code: ${Object.keys(preset.items).join(", ") || "orange only"}`);
+    return { ok: true, index, ...view(state) };
+  });
+  /** the design site in the player's own browser (a link only: their pictures are theirs) */
+  ctx.actions.register("openDesigns", () => {
+    try {
+      const e = require("electron");
+      if (e && e.shell && typeof e.shell.openExternal === "function") e.shell.openExternal("https://modifyapp.com/rocket-league/car-designs");
+      return { ok: true };
+    } catch (err) {
+      return { ok: false };
+    }
+  });
+
   // Kick Off's "My car"
   ctx.actions.register("kickoff", () => {
     const d = koStore();

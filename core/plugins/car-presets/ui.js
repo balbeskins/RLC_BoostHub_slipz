@@ -503,6 +503,8 @@ module.exports = function activate(ctx) {
       { label: L("Umbenennen", "Rename"), value: "rename" },
       !full ? { label: L("Duplizieren", "Duplicate"), hint: L("Eine Kopie zum Ausprobieren", "A copy to try things"), value: "copy" } : null,
       { label: L("Look eines Pros übernehmen", "Take a pro's look"), hint: L("Echte Designs der Profis aus den Daten des Spiels", "Real designs of the pros from the game's data"), value: "pro" },
+      { label: L("Code einfügen", "Paste a code"), hint: L("Ein Design-Code aus BakkesMod, von Freunden oder einer Design-Seite", "A design code from BakkesMod, friends or a design site"), value: "code" },
+      { label: L("Designs auf Modify ansehen", "Browse designs on Modify"), hint: L("Öffnet modifyapp.com im Browser: «Copy code» und hier einfügen", "Opens modifyapp.com in your browser: \"Copy code\" and paste it here"), value: "designs" },
       d.presets.length > 1 ? { label: L("Löschen", "Delete"), value: "delete", kind: "danger" } : null,
     ].filter(Boolean);
     const pick = await ctx.ui.choice({ kicker: L("Preset", "Preset"), title: presetName(preset()), options });
@@ -510,7 +512,46 @@ module.exports = function activate(ctx) {
     if (pick === "rename") rename();
     else if (pick === "copy") duplicate();
     else if (pick === "pro") openPros();
+    else if (pick === "code") pasteCode();
+    else if (pick === "designs") ctx.invoke("openDesigns").catch(() => null);
     else if (pick === "delete") remove();
+  }
+
+  /** a preset from a code: a new car (or in place of this one when the garage is full) */
+  function pasteCode() {
+    let input;
+    const go = async () => {
+      const d = data();
+      const full = d.presets.length >= cat.max;
+      if (saveTimer) await flush();
+      const r = await ctx.invoke("importCode", { code: input ? input.value : "", replace: full ? st.edit : null }).catch(() => null);
+      if (!r || !r.ok) {
+        ctx.ui.toast(t(r && r.error === "full" ? L("Alle Plätze belegt.", "All slots are taken.") : L("Das ist kein gültiger Code.", "That is not a valid code.")), "error");
+        return false;
+      }
+      view = { ...view, ...r };
+      st.edit = r.index;
+      st.view = "cats";
+      st.preview = null;
+      ctx.ui.toast(t(L("Design übernommen.", "Design taken over.")), "ok");
+      if (els) drawAll();
+      return true;
+    };
+    ctx.ui.overlay({
+      kind: "popup",
+      kicker: L("Preset", "Preset"),
+      title: L("Code einfügen", "Paste a code"),
+      text: L("Ein Code wie aus BakkesMods Auto-Designer («Copy code» auf modifyapp.com). Teile, die das Spiel nicht kennt, bleiben bei deinem eigenen Auto.", "A code like from BakkesMod's car designer (\"Copy code\" on modifyapp.com). Parts the game does not know stay as your own car has them."),
+      render(body, handle) {
+        input = h("input", { class: "rlc-input", placeholder: "hAZKC1wAHESq…", spellcheck: "false", onkeydown: async (e) => { if (e.key === "Enter" && (await go())) handle.close(true); } });
+        body.append(input);
+        setTimeout(() => input.focus(), 50);
+      },
+      buttons: [
+        { label: L("Abbrechen", "Cancel"), value: false },
+        { label: L("Übernehmen", "Take over"), kind: "gold", onClick: () => go() },
+      ],
+    });
   }
 
   function rename() {

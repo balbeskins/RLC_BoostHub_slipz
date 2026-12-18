@@ -694,3 +694,28 @@ test("decal pictures without the game's reader: one made from the game's module,
   g3.vars.app = { getPath: () => dir };
   assert.equal(g3.actions.decalArt({ id: 103 }).asset, "skin_octane_FazeClan_A");
 });
+
+test("car presets: a preset from a design code (decoded): known items in their slots, orange only where it differs, colours", () => {
+  const M = require("../core/plugins/car-presets/model");
+  const known = { bodies: [23, 4284], decals: [500], wheels: [376], boosts: [63] };
+  const cat = {
+    slots: [
+      { key: "body", index: 0, list: "bodies", paint: true },
+      { key: "decal", index: 1, list: "decals", paint: true },
+      { key: "wheels", index: 2, list: "wheels", paint: true },
+      { key: "boost", index: 3, list: "boosts", paint: false },
+    ],
+    has: (list, id) => (known[list] || []).includes(id),
+  };
+  const decoded = {
+    blue: { items: { 0: { id: 4284, paint: 0 }, 1: { id: 500, paint: 3 }, 2: { id: 376, paint: 0 }, 3: { id: 63, paint: 0 }, 7: { id: 99999, paint: 0 } }, colors: { primary: [20, 184, 122], secondary: [16, 16, 16] } },
+    orange: { items: { 0: { id: 4284, paint: 0 }, 1: { id: 500, paint: 3 }, 2: { id: 376, paint: 5 }, 3: { id: 63, paint: 0 } }, colors: { primary: [255, 120, 0], secondary: [16, 16, 16] } },
+  };
+  const p = M.fromLoadout(decoded, cat, "Mine");
+  assert.equal(p.name, "Mine");
+  assert.deepEqual(p.items, { body: { id: 4284, paint: 0 }, decal: { id: 500, paint: 3 }, wheels: { id: 376, paint: 0 }, boost: { id: 63, paint: 0 } });
+  assert.deepEqual(p.orange, { wheels: { id: 376, paint: 5 } }, "orange keeps only what differs");
+  assert.deepEqual(p.colors, { blue: "#14b87a", orange: "#ff7800", accent: "#101010" });
+  assert.equal(M.fromLoadout({ blue: { items: { 0: { id: 7, paint: 0 } } } }, cat, "x"), null, "nothing known: no preset");
+  assert.equal(M.fromLoadout(null, cat), null);
+});
