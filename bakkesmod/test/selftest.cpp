@@ -1060,6 +1060,23 @@ static void testGameMenu() {
 	CHECK(s.root == "PostGameMenu" && visible(s));
 	resuming(s, 6000);
 	CHECK(!takesInput(s));
+	// Rocket League's own menu taken away: ours stays when its stack goes empty; the settings put it back, and ours
+	// comes back with it (not in the same moment it is put back)
+	CHECK(coversMenu(Context::Pause, "MidGameMenuMovie") && coversMenu(Context::Post, "EndGameMenuMovie"));
+	CHECK(!coversMenu(Context::Pause, "EndGameMenuMovie") && !coversMenu(Context::Post, "MidGameMenuMovie") && !coversMenu(Context::Pause, "OptionsMenuMovie"));
+	{
+		State o;
+		open(o, Context::Pause, "MidGameMenuMovie", 10000);
+		o.own = true;
+		CHECK(!topChanged(o, "None", 10010) && visible(o));  // ours took it away: stays
+		away(o, 10100);
+		o.own = false;
+		CHECK(!topChanged(o, "MidGameMenuMovie", 10110) && !visible(o));  // put back for the settings: not yet ours
+		CHECK(!topChanged(o, "OptionsMenuMovie", 10500));
+		CHECK(topChanged(o, "MidGameMenuMovie", 11000) && visible(o));  // back from the settings: ours again
+		topChanged(o, "None", 11500);  // resumed in Rocket League's own menu: ours closes
+		CHECK(o.shown == Shown::Closed && !o.own);
+	}
 	// the controller through Rocket League: Xbox names for every controller (a PlayStation Cross is "XboxTypeS_A")
 	CHECK(buttonOf("XboxTypeS_A") == Btn::A && buttonOf("XboxTypeS_B") == Btn::B && buttonOf("XboxTypeS_Start") == Btn::Start);
 	CHECK(buttonOf("XboxTypeS_DPad_Up") == Btn::Up && buttonOf("Gamepad_LeftStick_Down") == Btn::Down && buttonOf("XboxTypeS_DPad_Right") == Btn::Right);

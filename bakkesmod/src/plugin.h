@@ -269,6 +269,16 @@ private:
 	int64_t gmGoalsAt_ = 0;                    // game thread: that look
 	int gmStatsSeen_ = 0;                      // game thread: the game's stat events (the first few in the log)
 	int gmGoalsSaid_ = 0;                      // game thread: goals from the score (the first few in the log)
+	void gameMenuTakeRlMenu(const std::string& menu);  // game thread: Rocket League's menu under ours off its stack
+	bool gameMenuPop(const std::string& menu);         // game thread: PopMenu on Rocket League's menu stack
+	bool gameMenuPush(const std::string& menu);        // game thread: PushMenu
+	std::string gmTaken_;                      // game thread: the menu of Rocket League's ours took away
+	int gmTakeFails_ = 0, gmTakenSaid_ = 0;    // game thread: the log, a few times
+	uintptr_t gmPostServer_ = 0;               // game thread: the match the end screen opened for
+	int64_t gmResumedAt_ = 0;                  // game thread: our last resume (the resume key may reopen the pause)
+	bool gmSwallowPause_ = false;              // game thread: that reopened pause is closed again when it shows
+	bool gmCursor_ = false;                    // render thread: ImGui draws the mouse cursor for our menu
+	bool gmGameClick_ = false;                 // under mx_: a left click Rocket League gave its menus (our menu's click)
 	struct GmPad {                             // render thread
 		uint16_t buttons = 0, prev = 0;
 		int lastDir = 0;
@@ -282,6 +292,9 @@ private:
 	// ------------------------------------------------------------ titlefx_game.cpp: animated titles in game
 	void handleTitleFx(const Json& c);         // the core's "title-fx" command (game thread)
 	void titleFxHud(void* caller);             // the HUD handed itself to a hook (game thread)
+	void* hudNow();                            // game thread: the GFx HUD (from a hook, else from the player's controller)
+	bool tfxHudSaid_ = false;                  // game thread: the log said how the HUD was found
+	bool tfxRowsSaid_ = false;                 // game thread: the log said the HUD's player rows were missing
 	void titleFxFrame(int64_t now);            // every frame (game thread): the frames into the title rows
 	std::vector<titlefx::Wear> tfxWear_;       // game thread
 	void* tfxHud_ = nullptr;                   // game thread: the GFxHUD_TA

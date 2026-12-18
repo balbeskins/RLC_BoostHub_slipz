@@ -58,16 +58,62 @@ void RLCareerCore::titleFxHud(void* caller) {
 	if (caller != tfxHud_ && reflect_->isA(caller, "GFxHUD_TA")) tfxHud_ = caller;
 }
 
+void* RLCareerCore::hudNow() {
+	if (tfxHud_ && uobjReady() && reflect_->isA(tfxHud_, "GFxHUD_TA")) return tfxHud_;
+	// none of the HUD's own calls came yet (the plugin loaded mid-match): from the player's controller, its HUD actor,
+	// that one's GFx HUD
+	if (!uobjReady()) return nullptr;
+	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
+	if (pc.IsNull()) {
+		if (!tfxHudSaid_) tfxHudSaid_ = true, logLine("HUD: no player controller yet");
+		return nullptr;
+	}
+	void* ctrl = reinterpret_cast<void*>(pc.memory_address);
+	void* hud = nullptr;
+	for (const char* n : {"myHUD", "MyHUD", "HUD"})
+		if (!hud) hud = reflect_->object(ctrl, n);
+	if (!hud) {
+		if (!tfxHudSaid_)
+			tfxHudSaid_ = true, logLine("HUD: the player's controller (" + reflect_->className(ctrl) + ", myHUD at " + std::to_string(reflect_->property(ctrl, "myHUD")) +
+			                            ") has no HUD yet: found at its first own call");
+		return nullptr;
+	}
+	if (!tfxHudSaid_) logLine("HUD: the player's HUD is " + reflect_->className(hud));
+	// the HUD actor's movie (RLSDK names differ between seasons: the first that is a GFxHUD_TA)
+	void* gfx = nullptr;
+	std::string found;
+	for (const char* n : {"HUDMovie", "GFxHUD", "GFxHUDMovie", "HudMovie", "Movie", "GFxMovie", "HUDGFx"}) {
+		void* m = reflect_->object(hud, n);
+		if (m && reflect_->isA(m, "GFxHUD_TA")) {
+			gfx = m, found = n;
+			break;
+		}
+	}
+	if (!gfx) {
+		if (!tfxHudSaid_) tfxHudSaid_ = true, logLine("HUD: the player's HUD has no GFx HUD under the names tried: found at its first own call");
+		return nullptr;
+	}
+	if (!tfxHudSaid_) tfxHudSaid_ = true, logLine("HUD: found through the player's HUD (" + found + ")");
+	tfxHud_ = gfx;
+	return tfxHud_;
+}
+
 void RLCareerCore::titleFxFrame(int64_t now) {
 	if (tfxWear_.empty() || tfxFails_ >= kMaxFails || now - tfxAt_ < kFrameMs) return;
 	tfxAt_ = now;
-	if (!tfxHud_ || !uobjReady() || !reflect_->isA(tfxHud_, "GFxHUD_TA")) {
+	if (!hudNow()) {
 		tfxHud_ = nullptr;
 		return;
 	}
 	const int off = reflect_->property(tfxHud_, "PRIData");
 	TArrayRaw rows{};
-	if (off < 0 || !uobj::get(tfxHud_, static_cast<size_t>(off), &rows) || !rows.data || rows.count <= 0 || rows.count > 16) return;
+	if (off < 0 || !uobj::get(tfxHud_, static_cast<size_t>(off), &rows) || !rows.data || rows.count <= 0 || rows.count > 16) {
+		if (!tfxRowsSaid_) {
+			tfxRowsSaid_ = true;
+			logLine("title effects: the HUD's player rows are not there yet (PRIData at " + std::to_string(off) + ", " + std::to_string(rows.count) + " rows)");
+		}
+		return;
+	}
 	// the user's own player (its PRI): "@you"
 	void* myPri = nullptr;
 	{

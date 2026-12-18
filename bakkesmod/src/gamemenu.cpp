@@ -43,6 +43,7 @@ void open(State& s, Context c, const std::string& top, int64_t now) {
 	s.at = now;
 	s.holdSince = 0;
 	s.searching = false;
+	s.own = false;
 }
 
 void move(State& s, const std::vector<Item>& list, int dir) {
@@ -81,16 +82,25 @@ Action pick(const State& s, const std::vector<Item>& list) {
 	return it.enabled ? it.action : Action::Cancel;
 }
 
+bool coversMenu(Context c, const std::string& top) {
+	if (c == Context::Pause) return top.find("MidGame") != std::string::npos;
+	if (c == Context::Post) return top.find("EndGame") != std::string::npos;
+	return false;
+}
+
 bool topChanged(State& s, const std::string& top, int64_t now) {
 	if (s.shown == Shown::Closed) return false;
 	const bool none = top.empty() || top == "None";
+	// ours took Rocket League's menu away itself: its stack is empty now, ours stays
+	if (none && s.own && s.shown == Shown::Open) return false;
 	if (none) {
 		// Rocket League's menu went: the game runs again (resumed there, or by us)
 		close(s);
 		return false;
 	}
 	if (s.root.empty()) s.root = top;  // opened before the first menu change: the first one is the root
-	if (s.shown == Shown::Away && top == s.root) {
+	// back at the root after the settings (not the root put back for them in the same moment)
+	if (s.shown == Shown::Away && top == s.root && now - s.at >= 250) {
 		s.shown = Shown::Open;
 		s.at = now;
 		return true;
@@ -115,6 +125,7 @@ void close(State& s) {
 	s.ctx = Context::None;
 	s.holdSince = 0;
 	s.searching = false;
+	s.own = false;
 	s.root.clear();
 }
 

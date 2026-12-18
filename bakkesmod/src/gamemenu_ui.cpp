@@ -171,13 +171,19 @@ void RLCareerCore::loadMenuFonts(float s) {
 
 void RLCareerCore::renderGameMenu() {
 	using namespace gamemenu;
+	ImGuiIO& io = ImGui::GetIO();
+	// Rocket League's menu taken away: its mouse pointer may go with it, ours is drawn while our menu is alone
+	const bool cursor = visible(gms_) && gms_.own;
+	if (cursor != gmCursor_) {
+		io.MouseDrawCursor = cursor;
+		gmCursor_ = cursor;
+	}
 	if (!visible(gms_)) {
 		gmAnim_ = 0.f, gmFocusY_ = -1.f;
 		return;
 	}
 	gameMenuInput();
 	if (!visible(gms_)) return;
-	ImGuiIO& io = ImGui::GetIO();
 	if (io.DisplaySize.x <= 0.f || io.DisplaySize.y <= 0.f) return;
 	const float W = io.DisplaySize.x, H = io.DisplaySize.y, s = H / 1080.f;
 	const bool de = lang_de();
@@ -208,7 +214,8 @@ void RLCareerCore::renderGameMenu() {
 	in.fonts = {fBlack, fItalic, menuFont_[1] ? menuFont_[1] : fBody, fSmall, menuFont_[0], menuFont_[2]};
 	in.mouse = io.MousePos;
 	in.mouseMoved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;
-	in.click = ImGui::IsMouseClicked(0);
+	in.click = ImGui::IsMouseClicked(0) || gmGameClick_;  // or the click Rocket League gave its menus
+	gmGameClick_ = false;
 	gamemenu::DrawOut out;
 	gamemenu::draw(dl, in, out);
 	if (out.hoverFocus >= 0) gms_.focus = out.hoverFocus;

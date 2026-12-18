@@ -59,7 +59,12 @@ struct State {
 	int64_t at = 0;           // when the current shown-state began
 	int64_t holdSince = 0;    // the forfeit is held since
 	bool searching = false;   // after "Search again": the hub searches (the next-match stages)
+	bool own = false;         // Rocket League's menu was taken off its stack: ours alone is on the screen (and its
+	                          // menu stack being empty then does not close ours)
 };
+
+/** is `top` the Rocket League menu ours covers in this context (its pause menu, its end-of-match menu) */
+bool coversMenu(Context c, const std::string& top);
 
 /** the actions of a context (in order) with what is possible now */
 std::vector<Item> items(Context c, const Profile& p, bool behind, bool searching);

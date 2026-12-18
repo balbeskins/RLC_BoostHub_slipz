@@ -90,6 +90,41 @@ void RLCareerCore::onLoad() {
 	    "BoostHub: let a held first kickoff go (and the game run again)", PERMISSION_ALL);
 	cvarManager->registerNotifier(
 	    "rlcc_status", [this](std::vector<std::string>) { writeStatus(true); logLine(lastStatusText_); }, "BoostHub: show the plugin's state", PERMISSION_ALL);
+	// trying our menu without the hub (an exhibition match): it shows as in a hub match; only in offline matches
+	cvarManager->registerNotifier(
+	    "rlcc_gamemenu_test",
+	    [this](std::vector<std::string> args) {
+		    const bool on = args.size() < 2 || args[1] != "0";
+		    Json c = Json::object();
+		    c.set("on", on);
+		    c.set("title", std::string(lang_de() ? "TESTSPIEL" : "TEST MATCH"));
+		    c.set("kind", std::string("test"));
+		    c.set("canSearch", true);
+		    handleGameMenu(c);
+	    },
+	    "BoostHub: our pause and end menu in this offline match, for a test [0|1]", PERMISSION_OFFLINE);
+	cvarManager->registerNotifier(
+	    "rlcc_gamemenu_pause",
+	    [this](std::vector<std::string>) {
+		    // Rocket League's own way to its pause (what Escape / Start do): the HUD opens its midgame menu
+		    if (!gameWrapper->IsInGame()) return logLine("rlcc_gamemenu_pause: only in an offline match");
+		    uint8_t none[64] = {};
+		    void* hud = hudNow();
+		    if (hud && reflect_->call(hud, "OpenMidgameMenu", none, sizeof none)) return;
+		    logLine("rlcc_gamemenu_pause: the HUD was not found: press Escape");
+	    },
+	    "BoostHub: open the pause as Escape does (to try our menu)", PERMISSION_OFFLINE);
+	cvarManager->registerNotifier(
+	    "rlcc_gamemenu_endtest",
+	    [this](std::vector<std::string>) {
+		    if (!gameWrapper->IsInGame()) return logLine("rlcc_gamemenu_endtest: only in an offline match");
+		    ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+		    if (sw.IsNull()) return;
+		    sw.SetGameTimeRemaining(3.f);
+		    sw.SetSecondsRemaining(3);
+		    logLine("rlcc_gamemenu_endtest: 3 seconds left");
+	    },
+	    "BoostHub: 3 seconds left in this offline match (to try the end menu)", PERMISSION_OFFLINE);
 
 	loadCatalogFile();
 	loadPresetsFile();

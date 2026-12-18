@@ -76,6 +76,23 @@ bool RLCareerCore::uobjReady() {
 // ------------------------------------------------------------------ the command
 
 void RLCareerCore::handleGameMenu(const Json& c) {
+	// a test of the menu without pressing keys (tools, offline matches only): "pause" opens Rocket League's pause as
+	// Escape does, "end" leaves 3 seconds on the clock
+	const std::string test = c["test"].str("");
+	if (!test.empty()) {
+		if (!gameWrapper->IsInGame()) return logLine("game menu test: only in an offline match");
+		if (test == "pause") {
+			uint8_t none[64] = {};
+			void* hud = hudNow();
+			const bool ok = hud && reflect_->call(hud, "OpenMidgameMenu", none, sizeof none);
+			logLine(std::string("game menu test: pause ") + (ok ? "opened" : !hud ? "not opened (no HUD yet)" : "not opened (the HUD " + reflect_->className(hud) + (reflect_->function(hud, "OpenMidgameMenu") ? " refused OpenMidgameMenu)" : " has no OpenMidgameMenu)")));
+		} else if (test == "end") {
+			ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+			if (!sw.IsNull()) sw.SetGameTimeRemaining(3.f), sw.SetSecondsRemaining(3);
+			logLine("game menu test: 3 seconds left");
+		}
+		return;
+	}
 	gamemenu::Profile p;
 	p.on = c["on"].asBool(false);
 	p.title = c["title"].str("").substr(0, 80);
@@ -110,6 +127,13 @@ void RLCareerCore::gameMenuHooks() {
 			want = gm_.on && where_ == Where::Offline && gms_.shown == gamemenu::Shown::Closed;
 		}
 		if (!want) return;
+		// the key that resumed from ours (Start, Escape) also reached Rocket League, which opened its pause again: that
+		// one is closed again as soon as it shows (gameMenuTop), ours stays closed
+		if (gmResumedAt_ && nowMs() - gmResumedAt_ < 900) {
+			gmSwallowPause_ = true;
+			logLine("game menu: the resume key opened Rocket League's pause again: closed again");
+			return;
+		}
 		if (caller && !gmShell_) {
 			// the HUD knows the shell: Rocket League's menus (needed for the pause and the menu stack)
 			void* shell = reflect_->object(caller, "Shell");
@@ -145,7 +169,12 @@ void RLCareerCore::gameMenuHooks() {
 		const std::string name = f->button.index > 0 ? gameWrapper->GetFNameByIndex(f->button.index) : "";
 		const gamemenu::Btn b = gamemenu::buttonOf(name);
 		if (!name.empty() && gmBtnNames_.size() < 24 && gmBtnNames_.insert(name).second)
-			logLine("game menu: Rocket League's button \"" + name + "\"" + (b == gamemenu::Btn::None ? " (not ours)" : ""));
+			logLine("game menu: Rocket League's button \"" + name + "\"" + (b == gamemenu::Btn::None && name != "LeftMouseButton" ? " (not ours)" : ""));
+		// a mouse click: ImGui does not always get it (BakkesMod hands it the mouse only with one of its windows open)
+		if (name == "LeftMouseButton" && f->event == gamemenu::kPressed) {
+			Lock lk(mx_);
+			gmGameClick_ = true;
+		}
 		if (b == gamemenu::Btn::None || (f->event != gamemenu::kPressed && f->event != gamemenu::kReleased && f->event != gamemenu::kRepeat)) return;
 		Lock lk(mx_);
 		// the stick is marked by its own kind of event (the menu then leaves XInput's stick alone)
@@ -192,6 +221,83 @@ void RLCareerCore::gameMenuTop(void* caller, void* params, bool stack) {
 	if (reopen) logLine("game menu: back from Rocket League's menus");
 	// after the final whistle: Rocket League's end menu comes up: ours over it
 	if (gmEndedAt_ && !gmPostDone_ && !top.empty() && nowMs() - gmEndedAt_ >= kPostEarliestMs) gameMenuOpen(gamemenu::Context::Post);
+
+	// the pause the resume key reopened: closed again (its menu off the stack, the game running)
+	if (gmSwallowPause_ && top.find("MidGame") != std::string::npos) {
+		gmSwallowPause_ = false;
+		const std::string menu = top;
+		gameWrapper->SetTimeout(
+		    [this, menu](GameWrapper*) {
+			    gameMenuPop(menu);
+			    uint32_t paused = 0;
+			    if (!(gmShell_ && reflect_->call(gmShell_, "SetGamePaused", &paused, sizeof paused))) setGamePaused(false, false);
+		    },
+		    0.f);
+		return;
+	}
+	// Rocket League's own menu under ours (its pause menu, its end menu): off its stack, ours alone on the screen
+	bool cover;
+	{
+		Lock lk(mx_);
+		cover = gms_.shown == gamemenu::Shown::Open && gamemenu::coversMenu(gms_.ctx, top);
+	}
+	if (cover) {
+		const std::string menu = top;
+		gameWrapper->SetTimeout([this, menu](GameWrapper*) { gameMenuTakeRlMenu(menu); }, 0.f);
+	}
+}
+
+bool RLCareerCore::gameMenuPop(const std::string& menu) {
+	if (!gmStack_ || menu.empty()) return false;
+	struct {
+		FNameRaw name;
+		uint32_t clearing;
+	} pop{{gameWrapper->GetFNameIndexByString(menu), 0}, 0};
+	return pop.name.index > 0 && reflect_->call(gmStack_, "PopMenu", &pop, sizeof pop);
+}
+
+bool RLCareerCore::gameMenuPush(const std::string& menu) {
+	if (!gmStack_ || menu.empty()) return false;
+	FNameRaw n{gameWrapper->GetFNameIndexByString(menu), 0};
+	return n.index > 0 && reflect_->call(gmStack_, "PushMenu", &n, sizeof n);
+}
+
+void RLCareerCore::gameMenuTakeRlMenu(const std::string& menu) {
+	{
+		Lock lk(mx_);
+		if (gms_.shown != gamemenu::Shown::Open || !gamemenu::coversMenu(gms_.ctx, menu)) return;
+	}
+	const bool paused = gamePausedNow();
+	// marked first: the pop tells the menu change (an empty stack) right away, and that must not close ours
+	{
+		Lock lk(mx_);
+		gms_.own = true;
+	}
+	if (!gameMenuPop(menu)) {
+		{
+			Lock lk(mx_);
+			gms_.own = false;
+		}
+		if (++gmTakeFails_ <= 2) logLine("game menu: Rocket League's menu \"" + menu + "\" could not be taken away: it stays under ours");
+		return;
+	}
+	gmTaken_ = menu;
+	if (++gmTakenSaid_ <= 4) logLine("game menu: Rocket League's \"" + menu + "\" taken away, ours alone on the screen" + (paused ? " (the game stays paused)" : ""));
+	// the pause is the game's own (its menu only showed it): it stays; should taking the menu away have ended it, again
+	if (paused)
+		gameWrapper->SetTimeout(
+		    [this](GameWrapper*) {
+			    bool open;
+			    {
+				    Lock lk(mx_);
+				    open = gms_.shown == gamemenu::Shown::Open && gms_.ctx == gamemenu::Context::Pause;
+			    }
+			    if (open && !gamePausedNow()) {
+				    setGamePaused(true, false);
+				    logLine("game menu: the pause went with Rocket League's menu: paused again");
+			    }
+		    },
+		    0.1f);
 }
 
 void RLCareerCore::gameMenuStat(void* params) {
@@ -233,7 +339,11 @@ void RLCareerCore::gameMenuOpen(gamemenu::Context c) {
 		gamemenu::open(gms_, c, gmTop_, nowMs());
 		gm_.canForfeit = ff_.you;
 	}
-	if (c == gamemenu::Context::Post) gmPostDone_ = true;
+	if (c == gamemenu::Context::Post) {
+		gmPostDone_ = true;
+		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+		gmPostServer_ = sw.IsNull() ? 0 : sw.memory_address;
+	}
 	gameMenuFrame();  // the snapshot at once
 	showNoticeWindow();
 	logLine(std::string("game menu: open (") + (c == gamemenu::Context::Pause ? "pause" : "end of the match") + ")");
@@ -245,22 +355,21 @@ void RLCareerCore::gameMenuDo(gamemenu::Action a) {
 	switch (a) {
 	case Action::Resume: {
 		std::string root;
+		bool own;
 		{
 			Lock lk(mx_);
 			root = gms_.root;
+			own = gms_.own;
 			gamemenu::resuming(gms_, nowMs());
 		}
 		if (root.empty() && gmTop_.find("MidGame") != std::string::npos) root = gmTop_;
-		gmResumeRoot_ = root;
+		gmResumedAt_ = nowMs();
 		bool done = false;
-		// the menu stack: Rocket League's pause menu off (as its own "Resume" does), then the pause itself
-		if (gmStack_ && !root.empty()) {
-			struct {
-				FNameRaw name;
-				uint32_t clearing;
-			} pop{{gameWrapper->GetFNameIndexByString(root), 0}, 0};
-			done = reflect_->call(gmStack_, "PopMenu", &pop, sizeof pop);
-		}
+		// the menu stack: Rocket League's pause menu off (as its own "Resume" does; taken away already: only if it came
+		// back, the resume key may have opened it), then the pause itself
+		const bool rlMenuUp = !root.empty() && (!own || gmTop_ == root);
+		gmResumeRoot_ = rlMenuUp ? root : "";
+		if (rlMenuUp) done = gameMenuPop(root);
 		if (gmShell_) {
 			uint32_t paused = 0;
 			done = reflect_->call(gmShell_, "SetGamePaused", &paused, sizeof paused) || done;
@@ -270,15 +379,20 @@ void RLCareerCore::gameMenuDo(gamemenu::Action a) {
 		break;
 	}
 	case Action::Settings: {
+		bool own;
+		std::string root;
 		{
 			Lock lk(mx_);
+			own = gms_.own;
+			root = gms_.root;
 			gamemenu::away(gms_, nowMs());
+			gms_.own = false;
 		}
-		// the settings menu known: straight into it; else Rocket League's own menu has the screen (its "Settings")
-		if (gmStack_ && !gmSettingsMenu_.empty()) {
-			FNameRaw n{gameWrapper->GetFNameIndexByString(gmSettingsMenu_), 0};
-			if (n.index > 0 && reflect_->call(gmStack_, "PushMenu", &n, sizeof n)) break;
-		}
+		// taken away: Rocket League's menu back first (the settings come back to it, and ours with it)
+		const std::string back = !gmTaken_.empty() ? gmTaken_ : root;
+		if (own && !back.empty() && !gameMenuPush(back)) logLine("game menu: Rocket League's \"" + back + "\" could not be put back for the settings");
+		// Rocket League's own menu has the screen, its "Settings" leads on. Pushing its settings menu ourselves puts it
+		// on the stack without showing it (tried in the game: an invisible top menu), so that is not done.
 		break;
 	}
 	case Action::Forfeit: {
@@ -363,6 +477,15 @@ void RLCareerCore::gameMenuFrame() {
 	const bool ended = sw.GetbMatchEnded() != 0;
 	if (!ended) gmEndedAt_ = 0, gmPostDone_ = false;
 	else if (!gmEndedAt_) gmEndedAt_ = now;
+	// the end screen belongs to the match that ended: a new one (a new map, the team selection, a restart) closes it
+	{
+		Lock lk(mx_);
+		if (gms_.ctx == gamemenu::Context::Post && gms_.shown != gamemenu::Shown::Closed && (!ended || (gmPostServer_ && gmPostServer_ != sw.memory_address))) {
+			gamemenu::close(gms_);
+			shown = false;
+			logLine("game menu: a new match began: the end screen closed");
+		}
+	}
 	// the goals from the score (5 times a second): the end screen's highlights even when the game's stat events do
 	// not come (gameMenuStat)
 	if (now - gmGoalsAt_ >= 200) {
