@@ -31,9 +31,10 @@ function fakeCtx(state) {
   const sent = [];
   const after = {};
   const around = {};
+  const provided = {};
   const ctx = {
     hooks: { has: () => true, after: (id, fn) => (after[id] = fn), around: (id, fn) => (around[id] = fn) },
-    services: { has: (n) => n === "bm-plugin", get: () => ({ send: (cmd, p) => sent.push({ cmd, ...p }) && true }) },
+    services: { has: (n) => n === "bm-plugin", get: () => ({ send: (cmd, p) => sent.push({ cmd, ...p }) && true }), provide: (n, s) => (provided[n] = s) },
     log: { info: (m) => logs.push(m), warn: (m) => logs.push("WARN " + m) },
     game: {
       state: () => state,
@@ -51,7 +52,7 @@ function fakeCtx(state) {
       onChange: (fn) => changed.push(fn),
     },
   };
-  return { ctx, emit: (name, e) => (handlers[name] || []).forEach((fn) => fn(e)), values, logs, saves: () => saves, sent, locker: (m) => after["main:exportLocker"](undefined, [m]), around };
+  return { ctx, emit: (name, e) => (handlers[name] || []).forEach((fn) => fn(e)), values, logs, saves: () => saves, sent, locker: (m) => after["main:exportLocker"](undefined, [m]), around, provided };
 }
 
 const career = () => ({

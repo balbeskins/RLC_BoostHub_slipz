@@ -483,6 +483,10 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ service
 
   ctx.services.provide("world-plus", {
+    /** the career setup: an org of your own ("My world"), saved like the editor saves it; { ok, error, message } */
+    saveOwnOrg: (q) => saveMineOrg(q),
+    /** is World plus on for new careers (an org of your own needs it) */
+    activeForNew: () => !!active(),
     /** a staff name from the packs that `used` does not have yet, or null (the caller then uses its own pool) */
     staffName(used, rand = Math.random) {
       if (S("staffNames", true) === false || !active()) return null;
@@ -630,14 +634,15 @@ module.exports = function activate(ctx) {
   }
   const mineResult = (r) => (r && r.ok ? (writeMine(r.pack), mineView({ moved: r.moved || [] })) : { ok: false, error: r.error, message: { de: r.de, en: r.en } });
   ctx.actions.register("mine.get", () => mineView(), { duringMatch: true });
-  ctx.actions.register("mine.saveOrg", (q) => {
+  function saveMineOrg(q) {
     const world = gameWorld();
     const name = String((q && q.name) || "");
     if (world.orgs.has(fold(name)) && fold(name) !== fold((q && q.was) || "")) {
       return { ok: false, error: "game-org", message: { de: `«${name.trim()}» gibt es im Spiel schon. Wähle einen anderen Namen: eigene Orgs kommen dazu, sie ersetzen keine.`, en: `"${name.trim()}" is already in the game. Pick another name: your orgs come in addition, they replace none.` } };
     }
     return mineResult(mine.saveOrg(readMine(), q, { known: knownPlayer(world), today: today() }));
-  });
+  }
+  ctx.actions.register("mine.saveOrg", (q) => saveMineOrg(q));
   ctx.actions.register("mine.deleteOrg", (q) => mineResult(mine.deleteOrg(readMine(), q && q.name, { today: today() })));
   ctx.actions.register("mine.saveStaff", (q) => mineResult(mine.saveStaff(readMine(), q, { today: today() })));
   ctx.actions.register("mine.deleteStaff", (q) => mineResult(mine.deleteStaff(readMine(), q && q.name, { today: today() })));

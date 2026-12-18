@@ -1050,7 +1050,12 @@ module.exports = function activate(ctx) {
     }
   }
   ctx.actions.register("difficultyRanks", () => ({ ok: true, list: difficultyRanks(ctx.game.state()) }));
-  ctx.services.provide("bot-ranks", { difficultyRanks: (state) => difficultyRanks(state || ctx.game.state()) });
+  ctx.services.provide("bot-ranks", {
+    difficultyRanks: (state) => difficultyRanks(state || ctx.game.state()),
+    /** the career setup: weaker bots like people, on or off (a setting of every career) */
+    setHumanBots: (on) => ctx.settings.set("humanBots", !!on),
+    humanBots: () => ctx.settings.get("humanBots") !== false,
+  });
 
   log.info("ready");
 

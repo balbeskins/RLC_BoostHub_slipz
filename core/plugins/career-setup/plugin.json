@@ -1,0 +1,40 @@
+{
+  "id": "career-setup",
+  "name": "Karriere-Einrichtung",
+  "version": "0.1.0",
+  "description": {
+    "de": "Eine neue Karriere Schritt für Schritt: Modus, Welt, Team (auch dein eigenes mit deinen Freunden) und die wichtigsten Einstellungen auf einen Blick.",
+    "en": "A new career step by step: mode, world, team (your own with your friends too) and the most important settings at a glance."
+  },
+  "features": [
+    {
+      "de": "Schrittleiste über der Einrichtung: Modus, Welt, Team, Start",
+      "en": "A step bar over the setup: mode, world, team, start"
+    },
+    {
+      "de": "Eigenes Team mit deinen Freunden: Name, Kürzel, Farben, Spieler und ihre Stärke",
+      "en": "Your own team with your friends: name, tag, colours, players and their strength"
+    },
+    {
+      "de": "Karriere-Einstellungen beim Start: Kalender, Geld, Finanzspritze, Kader-Sperre, Spiellänge, Bots",
+      "en": "Career settings at the start: calendar, money, start money, roster lock, match length, bots"
+    },
+    {
+      "de": "Bei der Schwierigkeit: wie stark die Gegner etwa spielen (Rang)",
+      "en": "Beside the difficulty: how strong the opponents play (rank)"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "styles": [
+    "setup.css"
+  ],
+  "defaultEnabled": true,
+  "settings": []
+}

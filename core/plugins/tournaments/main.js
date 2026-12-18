@@ -1119,6 +1119,12 @@ module.exports = function activate(ctx) {
 
   // for other plugins: what runs and what the user hosted
   ctx.services.provide("tournaments", {
+    /** the career setup (career-setup): a new career's calendar and money ({ circuit, money }); unknown values stay */
+    configureNew: (state, o) => {
+      const ok = { circuit: ["realistic", "advanced", "off"], money: ["normal", "easy"] };
+      for (const k of Object.keys(ok)) if (o && ok[k].includes(o[k])) ctx.settings.set(k, o[k], state);
+      return true;
+    },
     list: () => {
       const state = ctx.game.state();
       return state && on(state) ? T.view(state, store.get(state), env(state, store.get(state))).list : [];

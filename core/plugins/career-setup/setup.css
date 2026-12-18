@@ -1,0 +1,22 @@
+/* career setup: the step bar over the game's new-career screens, the own-team button, the settings block */
+.rlc-setup-steps { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 10px 16px; width: fit-content; border-radius: 999px; background: rgba(12, 14, 19, 0.72); border: 1px solid rgba(255, 255, 255, 0.06); backdrop-filter: blur(6px); z-index: 50; }
+.rlc-setup-step { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px; border: 0; background: none; color: #8d919a; font: 700 13px/1 var(--rlc-font-num, inherit); letter-spacing: .06em; text-transform: uppercase; cursor: default; }
+.rlc-setup-step .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid currentColor; font-size: 12px; }
+.rlc-setup-step.on { color: #f2cf83; }
+.rlc-setup-step.on .n { background: #e5b453; border-color: #e5b453; color: #1c1406; }
+.rlc-setup-step.done { color: #d6d8dc; cursor: pointer; }
+.rlc-setup-step.done:hover, .rlc-setup-step.done:focus-visible { color: #f2cf83; outline: none; }
+.rlc-setup-line { width: 34px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.12); }
+.rlc-setup-line.done { background: rgba(229, 180, 83, 0.6); }
+.rlc-setup-own { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px; border: 1.5px dashed rgba(229, 180, 83, 0.55); background: rgba(229, 180, 83, 0.06); color: #f3f3f5; text-align: left; cursor: pointer; }
+.rlc-setup-own:hover, .rlc-setup-own:focus-visible { background: rgba(229, 180, 83, 0.14); outline: none; }
+.rlc-setup-own .plus { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #e5b453; color: #1c1406; font: 800 24px/1 sans-serif; flex: none; }
+.rlc-setup-own b { display: block; font-size: 16px; }
+.rlc-setup-own small { display: block; color: #a3a6ad; font-size: 12.5px; margin-top: 2px; }
+.rlc-setup-block { grid-column: 1 / -1; margin-top: 8px; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.rlc-setup-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; }
+.rlc-setup-head b { font-size: 18px; color: #f3f3f5; }
+.rlc-setup-head span { font-size: 12.5px; color: #8d919a; }
+.rlc-setup-hint { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: rgba(229, 180, 83, 0.1); color: #f2cf83; font-size: 13.5px; font-weight: 600; }
+
+.rlc-setup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }

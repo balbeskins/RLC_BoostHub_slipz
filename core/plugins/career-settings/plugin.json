@@ -37,7 +37,9 @@
     "player",
     "manager"
   ],
-  "provides": [],
+  "provides": [
+    "career-settings"
+  ],
   "defaultEnabled": true,
   "settings": [
     {

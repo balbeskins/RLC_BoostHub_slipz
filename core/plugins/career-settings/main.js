@@ -293,6 +293,22 @@ module.exports = function activate(ctx) {
     });
   } else log.warn("the game's transfer window was not found: the first season keeps its pre-season window");
 
+  // ---- the career setup (career-setup plugin): a new career's own settings, and its start money once
+  ctx.services.provide("career-settings", {
+    configureNew: (state, o) => {
+      if (!state || !o) return false;
+      if (typeof o.firstSplitLock === "boolean") ctx.settings.set("firstSplitLock", o.firstSplitLock, state);
+      if (MINUTES.includes(Number(o.matchLength))) ctx.settings.set("matchLength", Number(o.matchLength), state);
+      const money = Math.max(0, Math.min(1000000, Math.round(Number(o.startMoney) || 0)));
+      if (money > 0) {
+        const lang = String((ctx.game.language && ctx.game.language()) || "en").startsWith("de");
+        ctx.career.money(money, lang ? "Startkapital (Karriere-Einrichtung)" : "Start money (career setup)", state, "career-settings");
+        log.info(`career setup: ${money} start money`);
+      }
+      return true;
+    },
+  });
+
   return {
     deactivate() {
       for (const fn of undo.splice(0)) {
