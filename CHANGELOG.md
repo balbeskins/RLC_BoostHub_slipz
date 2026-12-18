@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Training: arenas and workshop maps** *(not released; tests pass; the Training Center checked in the hub; loading a workshop map waits for an in-game test)*
+- Free play now starts in the arena you pick (DFH Stadium, Mannfield at night, Champions Field, Neo Tokyo, AquaDome, Forbidden Temple, Starbase ARC and more), right beside "Start free play".
+- **Workshop maps** in the Training Center: the community's obstacle courses, ring and dribble maps you downloaded yourself (.udk / .upk, also in sub-folders) are listed with "Load"; your Steam workshop subscriptions are found by themselves, any other folder is set in Settings → Training. Our BakkesMod plugin loads the map into the open Rocket League (BakkesMod's load_workshop; if that does not answer within 6 s, the engine's own start), free play counts there as everywhere. We ship no map files (training 0.2.4).
+- The plugin link's command list now has every command the hub sends (title effects, next match, game menu, workshop): before, the title effects' command would have been refused.
+
 **Career setup: step by step, with your own team** *(not released; tests pass; checked in the hub: the steps, an own team made and picked, a career started with the settings)*
 - A new plugin, **Career setup**, leads through the game's new-career screens: a step bar at the top (Mode, World, Team, Start; a click goes back), and on the club step **"Your own team"**: a name, a tag, two colours and your players with their strength. In a player career your three friends, you join as the fourth; in a manager career three and a sub. The team is saved as an org of "My world" (World plus) and picked at once.
 - On the start step, above the start button: **Career settings** with the most important choices at once: money (normal or easy), **start money** (none, 25,000, 100,000 or 250,000 once), the roster lock of the first season, the match length and the weaker bots (like people, or as before). The season calendar is the tournaments plugin's field in the same form. Beside it the line "Opponents here play about like Diamond I to Champion I" for the difficulty picked (bot-tuning's estimate).

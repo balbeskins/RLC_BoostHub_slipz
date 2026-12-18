@@ -144,3 +144,13 @@
   .rtr-center { grid-template-columns: minmax(0, 1fr) 320px; }
   .rtr-title { font-size: 30px; }
 }
+
+/* free play: the arena and the workshop maps */
+.rtr-arena { display: inline-flex; align-items: center; gap: 8px; margin-right: 10px; font-size: 12px; color: var(--rtr-dim, #a3a6ad); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.rtr-arena select { background: rgba(255, 255, 255, 0.05); color: #f3f3f5; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 8px 10px; font: 600 13px inherit; }
+.rtr-ws { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.06); background: rgba(255, 255, 255, 0.02); }
+.rtr-ws-h { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.rtr-ws-h small, .rtr-ws-more { color: #8d919a; font-size: 12px; }
+.rtr-ws-row { display: grid; grid-template-columns: 1fr 70px auto; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.rtr-ws-name { font-weight: 700; text-transform: capitalize; }
+.rtr-ws-size { color: #8d919a; font-size: 12px; text-align: right; }

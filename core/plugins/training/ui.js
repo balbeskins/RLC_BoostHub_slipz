@@ -311,7 +311,56 @@ module.exports = function activate(ctx) {
     );
   }
 
+  // ---- maps for free play: the arena (Rocket League's own) and the workshop maps the player has
+  let maps = null;
+  let mapsAsked = false;
+  function loadMaps() {
+    if (mapsAsked) return;
+    mapsAsked = true;
+    ctx
+      .invoke("maps")
+      .then((r) => {
+        if (r && r.ok) {
+          maps = r;
+          redraw();
+        }
+      })
+      .catch(() => {});
+  }
+  function arenaPick() {
+    if (!maps || !Array.isArray(maps.arenas)) return "";
+    return (
+      `<label class="rtr-arena"><span>${tx("Arena", "Arena")}</span><select data-rtr-arena="1">` +
+      maps.arenas.map((a) => `<option value="${esc(a.id)}"${a.id === maps.map ? " selected" : ""}>${esc(a.name)}</option>`).join("") +
+      `</select></label>`
+    );
+  }
+  function workshopRows() {
+    if (!maps) return "";
+    const list = maps.workshop || [];
+    if (!list.length) {
+      return (
+        `<div class="rtr-item"><div class="rtr-item-pic icon">${ICON.ball}</div><div class="rtr-grow"><b>${tx("Workshop-Maps", "Workshop maps")}</b>` +
+        `<small>${tx("Parkours, Ringe, Dribbel-Maps der Community: lege heruntergeladene Maps (.udk/.upk) in einen Ordner und wähle ihn unter Einstellungen → Training. Deine Steam-Workshop-Abos findet der Hub von selbst.", "The community's obstacle courses, rings and dribble maps: put maps you downloaded (.udk/.upk) in a folder and pick it in Settings → Training. Your Steam workshop subscriptions the hub finds by itself.")}</small></div></div>`
+      );
+    }
+    return (
+      `<div class="rtr-ws"><div class="rtr-ws-h"><b>${tx("Workshop-Maps", "Workshop maps")}</b><small>${tx("{n} Maps · Freeplay zählt auch dort", "{n} maps · free play counts there too", { n: list.length })}</small></div>` +
+      list
+        .slice(0, 12)
+        .map(
+          (m) =>
+            `<div class="rtr-ws-row"><span class="rtr-ws-name">${esc(m.name)}</span><span class="rtr-ws-size">${Math.round(m.size / (1024 * 1024))} MB</span>` +
+            `<button class="rtr-btn" data-action="rtr-ws-start" data-file="${esc(m.file)}">${tx("Laden", "Load")}${ICON.arrow}</button></div>`
+        )
+        .join("") +
+      (list.length > 12 ? `<small class="rtr-ws-more">${tx("und {n} weitere", "and {n} more", { n: list.length - 12 })}</small>` : "") +
+      `</div>`
+    );
+  }
+
   function freeplayRow(s) {
+    loadMaps();
     const fp = s.freeplay;
     const full = s.xp >= s.cap;
     const busy = !!s.launching;
@@ -322,7 +371,8 @@ module.exports = function activate(ctx) {
       `<div class="rtr-item"><div class="rtr-item-pic icon">${ICON.ball}</div>` +
       `<div class="rtr-grow"><b>${tx("Freeplay", "Free play")}</b><small id="rtr-fp-line">${status}</small>` +
       `<small>${tx("{xp} XP für alle 5 Minuten mit mindestens {n} Ballkontakten, bis {cap} XP am Tag.", "{xp} XP for every 5 minutes with at least {n} touches, up to {cap} XP a day.", { n: fp.blockTouches, xp: s.blockXp, cap: s.cap })}</small>${bar(fp.activeMs / fp.blockMs, "rtr-fp-bar")}</div>` +
-      `<div class="rtr-item-act"><button class="rtr-btn gold" data-action="rtr-fp-start"${dis ? ` disabled title="${dis}"` : ""}>${dis || tx("Freeplay starten", "Start free play")}${dis ? "" : ICON.arrow}</button></div></div>`
+      `<div class="rtr-item-act">${arenaPick()}<button class="rtr-btn gold" data-action="rtr-fp-start"${dis ? ` disabled title="${dis}"` : ""}>${dis || tx("Freeplay starten", "Start free play")}${dis ? "" : ICON.arrow}</button></div></div>` +
+      workshopRows()
     );
   }
 
@@ -464,10 +514,21 @@ module.exports = function activate(ctx) {
         run("heat-start", { level: el.getAttribute("data-level") }, L("Heatseeker startet: Rocket League kommt gleich", "Heatseeker is starting: Rocket League is coming up"));
       } else if (a === "rtr-fp-start") {
         run("freeplay-start", null, L("Freeplay startet: Rocket League kommt gleich", "Free play is starting: Rocket League is coming up"));
+      } else if (a === "rtr-ws-start") {
+        run("workshop-start", { file: el.getAttribute("data-file") }, L("Die Map lädt in Rocket League", "The map is loading in Rocket League"));
       }
     },
     true
   );
+
+  // the arena for free play: kept in the main part until the hub closes
+  document.addEventListener("change", (ev) => {
+    const el = ev.target;
+    if (!el || !el.getAttribute || !el.getAttribute("data-rtr-arena")) return;
+    ctx.invoke("freeplay-map", { map: el.value }).then((r) => {
+      if (maps && r && r.ok) maps.map = r.map;
+    }).catch(() => {});
+  });
 
   // ------------------------------------------------------------------ live: free play in place, results with a note
 

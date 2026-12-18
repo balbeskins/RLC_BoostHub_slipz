@@ -11,6 +11,8 @@
 // "training" command says whether to show it and the day's numbers (XP today and the day's most, where the current
 // 5 minutes began in the totals); "training-toast" shows "+30 XP" for a few seconds when a block is done.
 #include "plugin.h"
+
+#include <cctype>
 #include "util.h"
 
 #include <algorithm>
@@ -82,6 +84,32 @@ void RLCareerCore::handleTraining(const Json& c) {
 	tr_.today = c["today"].asInt(0);
 	tr_.cap = c["cap"].asInt(0);
 	tr_.full = c["full"].asBool(false);
+}
+
+// a workshop map for free play (the training plugin): BakkesMod's own loader; if the game is not on a map a moment
+// later (an older BakkesMod without it), the map is started the engine's way
+void RLCareerCore::handleWorkshop(const Json& c) {
+	const std::string file = c["file"].str("");
+	if (file.empty() || file.size() > 400 || file.find('"') != std::string::npos) return;
+	const std::string low = [&] {
+		std::string x = file;
+		for (char& ch : x) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+		return x;
+	}();
+	if (low.size() < 5 || (low.compare(low.size() - 4, 4, ".udk") != 0 && low.compare(low.size() - 4, 4, ".upk") != 0)) return;
+	workshopFile_ = file;
+	workshopAt_ = nowMs();
+	cvarManager->executeCommand("load_workshop \"" + file + "\"", false);
+	logLine("workshop: loading " + file);
+}
+
+void RLCareerCore::workshopTick(int64_t now) {
+	if (workshopFile_.empty() || now - workshopAt_ < 6000) return;
+	const std::string file = workshopFile_;
+	workshopFile_.clear();
+	if (where_ == Where::Freeplay || where_ == Where::Training) return;  // it loaded
+	cvarManager->executeCommand("unreal_command \"start \\\"" + file + "\\\"?Game=TAGame.GameInfo_Tutorial_TA?GameTags=Freeplay\"", false);
+	logLine("workshop: the loader did not answer, the engine starts the map");
 }
 
 void RLCareerCore::handleTrainingToast(const Json& c) {

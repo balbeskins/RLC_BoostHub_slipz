@@ -412,6 +412,10 @@ private:
 	void trainingStatus(Json& st);                                // "freeplay": { touches, activeMs } in status.json
 	void handleTraining(const Json& c);                           // the core's "training" command
 	void handleTrainingToast(const Json& c);                      // the core's "training-toast" command
+	void handleWorkshop(const Json& c);                           // the core's "workshop" command: a workshop map
+	std::string workshopFile_;                                    // game thread: the map asked for
+	int64_t workshopAt_ = 0;                                      // game thread: when (the fallback looks after it)
+	void workshopTick(int64_t now);                               // from tick(): the fallback start
 	void drawTrainingCanvas(CanvasWrapper canvas);                // the line on the screen (render thread)
 	std::atomic<int64_t> fpTouches_{0}, fpActiveMs_{0}, fpLastTouch_{0};  // running totals since the plugin loaded
 	int64_t fpLastTick_ = 0;

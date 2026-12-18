@@ -359,6 +359,93 @@ module.exports = function activate(ctx) {
     return { type: "rlbot", botToml: file.replace(/\\/g, "/"), name: "Heatseeker Bot" };
   }
 
+  // ---- maps for free play: Rocket League's arenas (picked by the player) and workshop maps the player downloaded
+  /** the arenas free play can use (RLBot's map names; a short list that loads for sure) */
+  const ARENAS = [
+    ["Stadium_P", "DFH Stadium"],
+    ["EuroStadium_Night_P", "Mannfield (Night)"],
+    ["cs_p", "Champions Field"],
+    ["TrainStation_Night_P", "Urban Central (Night)"],
+    ["Park_Night_P", "Beckwith Park (Midnight)"],
+    ["NeoTokyo_Standard_P", "Neo Tokyo"],
+    ["beach_night_p", "Salty Shores (Night)"],
+    ["Underwater_P", "AquaDome"],
+    ["ChinaTown_P", "Forbidden Temple"],
+    ["arc_standard_p", "Starbase ARC"],
+    ["Farm_Night_P", "Farmstead (Night)"],
+    ["UtopiaStadium_Dusk_P", "Utopia Coliseum (Dusk)"],
+    ["Wasteland_Night_P", "Wasteland (Night)"],
+    ["outlaw_p", "Deadeye Canyon"],
+  ];
+  let freeplayMap = "Stadium_P";
+  /** where workshop maps are: the Steam workshop folder of Rocket League, and the player's own folder (setting) */
+  function workshopFolders() {
+    const out = [];
+    const own = String(setting("workshopFolder") || "").trim();
+    if (own) out.push(own);
+    const machine = mainGet("machine");
+    const dir = machine && machine.rl && machine.rl.dir ? String(machine.rl.dir) : "";
+    const i = dir.toLowerCase().lastIndexOf("steamapps");
+    if (i > 0) out.push(path.join(dir.slice(0, i), "steamapps", "workshop", "content", "252950"));
+    return out;
+  }
+  /** the workshop maps found (.udk / .upk), each with its folder's name as the map's name; at most 200 */
+  function workshopMaps() {
+    const found = [];
+    const walk = (dir, depth) => {
+      if (depth > 3 || found.length >= 200) return;
+      let list = [];
+      try {
+        list = fs.readdirSync(dir, { withFileTypes: true });
+      } catch (e) {
+        return;
+      }
+      for (const e of list) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full, depth + 1);
+        else if (/\.(udk|upk)$/i.test(e.name) && found.length < 200) {
+          let size = 0;
+          try {
+            size = fs.statSync(full).size;
+          } catch (err) {
+            size = 0;
+          }
+          if (size < 200 * 1024) continue; // a package of the map, not the map
+          const parent = path.basename(path.dirname(full));
+          const name = /^\d+$/.test(parent) ? e.name.replace(/\.(udk|upk)$/i, "") : parent;
+          found.push({ name: name.replace(/[_-]+/g, " ").trim(), file: full, size });
+        }
+      }
+    };
+    for (const f of workshopFolders()) walk(f, 0);
+    return found;
+  }
+  ctx.actions.register("maps", () => ({ ok: true, arenas: ARENAS.map(([id, name]) => ({ id, name })), map: freeplayMap, workshop: workshopMaps(), folders: workshopFolders() }));
+  ctx.actions.register("freeplay-map", (q) => {
+    const id = q && ARENAS.some(([a]) => a === q.map) ? q.map : "Stadium_P";
+    freeplayMap = id;
+    return { ok: true, map: id };
+  });
+  /** a workshop map: our BakkesMod plugin loads it into the open Rocket League (free play there counts as always) */
+  ctx.actions.register("workshop-start", async (q) => {
+    const state = ctx.game.state();
+    if (!on(state)) return { ok: false, error: "career" };
+    const file = q && typeof q.file === "string" ? q.file : "";
+    if (!workshopMaps().some((m) => m.file === file)) return { ok: false, error: "map" };
+    if (state.pendingMatch != null || drillBusy() || heat.child) return { ok: false, error: "busy" };
+    const rl = await running("RocketLeague.exe");
+    if (!rl) {
+      const open = mainGet("openGameInMenu");
+      const machine = mainGet("machine");
+      if (typeof open !== "function") return { ok: false, error: "rlbot" };
+      const opened = await open(() => true, { steam: !(machine && machine.rl && machine.rl.platform === "epic"), plugin: true });
+      if (!opened) return { ok: false, error: "rlbot" };
+    }
+    const sent = toGame("workshop", { file });
+    log.info(`workshop map: ${path.basename(file)} ${sent ? "sent to the game" : "not sent (no plugin)"}`);
+    return sent ? { ok: true } : { ok: false, error: "plugin" };
+  });
+
   /** RLBot launches: a Heatseeker match ("heatseeker", watched to the end) or free play ("freeplay", ends once up) */
   async function launch(mode, level) {
     const state = ctx.game.state();
@@ -421,7 +508,7 @@ module.exports = function activate(ctx) {
     fs.mkdirSync(dir, { recursive: true });
     const id = `${mode}-${Date.now()}`;
     const files = { spec: path.join(dir, `${id}.json`), out: path.join(dir, `${id}-result.json`), live: path.join(dir, `${id}-live.json`) };
-    const spec = { mode, rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), launcher, map: "Stadium_P", matchLength: "FiveMinutes", bot: mode === "heatseeker" ? botFor(level, r.python, dir) : null, out: files.out, live: files.live };
+    const spec = { mode, rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), launcher, map: mode === "freeplay" ? freeplayMap : "Stadium_P", matchLength: "FiveMinutes", bot: mode === "heatseeker" ? botFor(level, r.python, dir) : null, out: files.out, live: files.live };
     fs.writeFileSync(files.spec, JSON.stringify(spec, null, 1), "utf8");
     const envFn = mainGet("rlbotEnv");
     const env = typeof envFn === "function" ? safe("rlbotEnv", () => envFn(), null) : null;

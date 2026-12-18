@@ -276,6 +276,7 @@ void RLCareerCore::tick() {
 	coopTick();
 	reportTick(now);
 	nextMatchTick(now);
+	workshopTick(now);
 
 	// a look waiting (the editor waits until the pointer rests a moment, so moving across tiles stays smooth)
 	std::optional<LiveRequest> req;
@@ -387,6 +388,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleTraining(c);
 	} else if (cmd == "training-toast") {
 		handleTrainingToast(c);
+	} else if (cmd == "workshop") {
+		handleWorkshop(c);
 	} else if (cmd == "coop") {
 		handleCoop(c);
 	} else if (cmd == "showroom") {

@@ -1,7 +1,7 @@
 {
   "id": "training",
   "name": "Training",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": {
     "de": "Das Training des Spiels, neu: Freeplay zählt, Heatseeker gegen einen Bot, Rekorde für jeden Drill, Wochenziele und Drills, die du dir durch Leistung erspielst. Alles auf der Trainingsseite des Spiels.",
     "en": "The game's training, renewed: free play counts, Heatseeker against a bot, records for every drill, weekly goals and drills you earn by playing. All on the game's Training page."
@@ -194,6 +194,23 @@
       "section": {
         "de": "Training",
         "en": "Training"
+      }
+    },
+    {
+      "key": "workshopFolder",
+      "type": "text",
+      "default": "",
+      "section": {
+        "de": "Training",
+        "en": "Training"
+      },
+      "label": {
+        "de": "Ordner mit Workshop-Maps",
+        "en": "Folder with workshop maps"
+      },
+      "description": {
+        "de": "Ein Ordner mit Workshop-Maps, die du selbst heruntergeladen hast (.udk oder .upk, auch in Unterordnern). Die Maps aus deinem Steam-Workshop findet der Hub von selbst. Das Training lädt sie über unser BakkesMod-Plugin.",
+        "en": "A folder with workshop maps you downloaded yourself (.udk or .upk, also in sub-folders). Your Steam workshop maps the hub finds by itself. Training loads them through our BakkesMod plugin."
       }
     },
     {
