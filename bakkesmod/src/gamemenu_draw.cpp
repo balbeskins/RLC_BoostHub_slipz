@@ -85,7 +85,127 @@ ImVec2 onField(float x, float y, int myTeam, ImVec2 a, ImVec2 b) {
 
 }  // namespace
 
+namespace {
+
+/**
+ * The pause: a small box in the middle of the screen, where Rocket League's own pause box is (it covers that box,
+ * nothing else: the match stays in sight around it). The score, the clock, the actions, a short scoreboard.
+ */
+void drawPause(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
+	const State& st = *in.st;
+	const Profile& pr = *in.profile;
+	const Snap& sn = *in.snap;
+	const float W = in.W, H = in.H, s = H / 1080.f;
+	const bool de = in.de;
+	const int64_t now = in.now;
+	const float a = in.anim;
+	ImFont* fBlack = in.fonts.black;
+	ImFont* fItalic = in.fonts.italic ? in.fonts.italic : fBlack;
+	ImFont* fBody = in.fonts.body;
+	ImFont* fSmall = in.fonts.light ? in.fonts.light : fBody;
+
+	const bool behind = sn.score[1 - sn.myTeam] > sn.score[sn.myTeam];
+	const auto list = items(Context::Pause, pr, behind, false);
+	// the box: as wide and as high as Rocket League's pause box at least (centred), a little up while it fades in
+	const float bw = 640.f * s, ih = 56.f * s, gap = 8.f * s;
+	int rows = 0;
+	for (const Player& p : sn.players) rows += p.team == 0 || p.team == 1;
+	const float bh = 150.f * s + list.size() * (ih + gap) + 46.f * s + rows * 34.f * s + 70.f * s;
+	const float bx = (W - bw) * 0.5f, by = std::max(40.f * s, (H - bh) * 0.5f) + (1.f - a) * 16.f * s;
+	dl->AddRectFilled(ImVec2(bx + 4.f * s, by + 10.f * s), ImVec2(bx + bw + 4.f * s, by + bh + 14.f * s), fadeCol(0x000000, 0.35f * a), 20.f * s);  // shadow
+	dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), fadeCol(0x0e1117, 0.97f * a), 18.f * s);  // Rocket League's box under it stays hidden
+	dl->AddRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), fadeCol(0xffffff, 0.08f * a), 18.f * s, ImDrawCornerFlags_All, 1.f);
+	dl->AddRectFilled(ImVec2(bx + 28.f * s, by), ImVec2(bx + 120.f * s, by + 3.f * s), fadeCol(kGold, a), 2.f * s);
+	const float L = bx + 28.f * s, R = bx + bw - 28.f * s;
+
+	// the head: PAUSE · the match's title, the clock on the right
+	std::string kicker = de ? "PAUSE" : "PAUSED";
+	if (!pr.title.empty()) kicker += "  \xC2\xB7  " + board::upper(pr.title);
+	label(dl, fSmall, 16.f * s, ImVec2(L, by + 22.f * s), fadeCol(kGold, a), kicker);
+	char clock[24];
+	std::snprintf(clock, sizeof clock, "%s%d:%02d", sn.ot ? "+" : "", sn.secs / 60, sn.secs % 60);
+	label(dl, fBlack, 20.f * s, ImVec2(R - textW(fBlack, 20.f * s, clock), by + 18.f * s), fadeCol(sn.ot ? kGold2 : kText, a), clock);
+	// the score: both teams on one line, their colours, the numbers big in the middle
+	const float sy = by + 56.f * s, mid = (L + R) * 0.5f;
+	char sc[16];
+	std::snprintf(sc, sizeof sc, "%d - %d", sn.score[0], sn.score[1]);
+	const float scw = textW(fItalic, 52.f * s, sc);
+	label(dl, fItalic, 52.f * s, ImVec2(mid - scw * 0.5f, sy - 4.f * s), fadeCol(kText, a), sc);
+	for (int t = 0; t < 2; t++) {
+		const std::string nm = ellipsize(fBlack, 18.f * s, board::upper(sn.names[t]), (R - L) * 0.5f - scw * 0.5f - 40.f * s);
+		const float w = textW(fBlack, 18.f * s, nm);
+		const float x = t == 0 ? mid - scw * 0.5f - 22.f * s - w : mid + scw * 0.5f + 22.f * s;
+		label(dl, fBlack, 18.f * s, ImVec2(x, sy + 18.f * s), fadeCol(t == sn.myTeam ? kText : kDim, a), nm);
+		const float bx0 = t == 0 ? x + w + 8.f * s : x - 14.f * s;
+		dl->AddRectFilled(ImVec2(bx0, sy + 20.f * s), ImVec2(bx0 + 6.f * s, sy + 42.f * s), fadeCol(sn.cols[t], a), 3.f * s);
+	}
+
+	// the actions
+	float iy = by + 136.f * s;
+	const float targetY = iy + st.focus * (ih + gap);
+	*in.focusY = *in.focusY < 0.f ? targetY : *in.focusY + (targetY - *in.focusY) * std::min(1.f, in.dt * 18.f);
+	dl->AddRectFilled(ImVec2(L, *in.focusY), ImVec2(R, *in.focusY + ih), fadeCol(0xffffff, 0.08f * a), 12.f * s);
+	dl->AddRectFilled(ImVec2(L, *in.focusY + 12.f * s), ImVec2(L + 4.f * s, *in.focusY + ih - 12.f * s), fadeCol(kGold, a), 2.f * s);
+	for (size_t i = 0; i < list.size(); i++) {
+		const Item& it = list[i];
+		const bool focus = static_cast<int>(i) == st.focus;
+		if (in.mouse.x >= L && in.mouse.x <= R && in.mouse.y >= iy && in.mouse.y <= iy + ih && it.enabled) {
+			if (in.mouseMoved) out.hoverFocus = static_cast<int>(i);
+			if (in.click && it.action != Action::Forfeit) out.clicked.push_back(it.action);
+		}
+		const uint32_t col = !it.enabled ? kFaint : focus ? kText : kDim;
+		label(dl, fBlack, 23.f * s, ImVec2(L + 24.f * s, iy + 15.f * s), fadeCol(col, a), board::upper(label(it.action, de)));
+		std::string why;
+		if (it.why == "behind") why = de ? "Nur im R\xC3\xBC" "ckstand" : "Only while behind";
+		if (it.action == Action::Forfeit && it.enabled) why = de ? "Halten" : "Hold";
+		if (it.action == Action::Settings) why = "Rocket League";
+		if (!why.empty()) label(dl, fSmall, 15.f * s, ImVec2(R - 16.f * s - textW(fSmall, 15.f * s, why), iy + 20.f * s), fadeCol(kFaint, a), why);
+		if (it.action == Action::Forfeit && focus && st.holdSince) {
+			const float f = std::min(1.f, (now - st.holdSince) / static_cast<float>(kForfeitHoldMs));
+			dl->AddRectFilled(ImVec2(L, iy + ih - 4.f * s), ImVec2(L + (R - L) * f, iy + ih), fadeCol(0xe04848, a), 2.f * s);
+		}
+		iy += ih + gap;
+	}
+
+	// a short scoreboard: every player, goals, assists, saves, shots
+	iy += 12.f * s;
+	dl->AddLine(ImVec2(L, iy), ImVec2(R, iy), fadeCol(0xffffff, 0.07f * a), 1.f);
+	iy += 12.f * s;
+	const char* heads[] = {de ? "T" : "G", de ? "V" : "A", "SV", de ? "SCH" : "SH"};
+	const float cols[] = {R - 190.f * s, R - 136.f * s, R - 82.f * s, R - 28.f * s};
+	for (int c = 0; c < 4; c++) label(dl, fSmall, 13.f * s, ImVec2(cols[c], iy), fadeCol(kFaint, a), heads[c]);
+	iy += 22.f * s;
+	for (int t = 0; t < 2; t++)
+		for (const Player& p : sn.players) {
+			if (p.team != t) continue;
+			dl->AddRectFilled(ImVec2(L, iy + 7.f * s), ImVec2(L + 4.f * s, iy + 23.f * s), fadeCol(sn.cols[t], a), 2.f * s);
+			label(dl, fBody, 18.f * s, ImVec2(L + 14.f * s, iy + 3.f * s), fadeCol(p.me ? kGold2 : kText, a), ellipsize(fBody, 18.f * s, p.name, cols[0] - L - 30.f * s));
+			const int v[] = {p.goals, p.assists, p.saves, p.shots};
+			for (int c = 0; c < 4; c++) {
+				char n[8];
+				std::snprintf(n, sizeof n, "%d", v[c]);
+				label(dl, fBlack, 18.f * s, ImVec2(cols[c], iy + 3.f * s), fadeCol(kDim, a), n);
+			}
+			iy += 34.f * s;
+		}
+
+	// the buttons at the bottom of the box
+	float hx = L;
+	const float hy = by + bh - 44.f * s;
+	auto hint = [&](const char* g, const std::string& t) {
+		glyph(dl, fSmall, 16.f * s, ImVec2(hx, hy), g, kText, a);
+		hx += 32.f * s;
+		label(dl, fBody, 17.f * s, ImVec2(hx, hy), fadeCol(kDim, a), t);
+		hx += textW(fBody, 17.f * s, t) + 28.f * s;
+	};
+	hint("A", de ? "Ausw\xC3\xA4hlen" : "Select");
+	hint("B", de ? "Weiterspielen" : "Resume");
+}
+
+}  // namespace
+
 void draw(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
+	if (in.st->ctx == Context::Pause) return drawPause(dl, in, out);
 	const State& st = *in.st;
 	const Profile& pr = *in.profile;
 	const Snap& sn = *in.snap;

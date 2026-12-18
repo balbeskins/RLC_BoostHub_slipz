@@ -159,10 +159,9 @@ int wmain(int argc, wchar_t** argv) {
 		int focus;
 		int next;  // the next-match stage
 	};
-	const Scene scenes[] = {{L"pause-overview", gamemenu::Context::Pause, gamemenu::Page::Overview, 0, 0},
-	                        {L"pause-heatmap", gamemenu::Context::Pause, gamemenu::Page::Heatmap, 1, 0},
-	                        {L"pause-shots", gamemenu::Context::Pause, gamemenu::Page::Shots, 0, 0},
+	const Scene scenes[] = {{L"pause", gamemenu::Context::Pause, gamemenu::Page::Overview, 0, 0},
 	                        {L"post-overview", gamemenu::Context::Post, gamemenu::Page::Overview, 0, 1},
+	                        {L"post-heatmap", gamemenu::Context::Post, gamemenu::Page::Heatmap, 1, 1},
 	                        {L"post-searching", gamemenu::Context::Post, gamemenu::Page::Shots, 1, 3}};
 	for (const Scene& sc : scenes) {
 		gamemenu::Profile pr;
@@ -185,7 +184,14 @@ int wmain(int argc, wchar_t** argv) {
 			ImGui::NewFrame();
 			ImDrawList* dl = ImGui::GetForegroundDrawList();
 			if (bgTex) dl->AddImage(bgTex, ImVec2(0, 0), ImVec2(static_cast<float>(W), static_cast<float>(H)));
-			else dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(static_cast<float>(W), static_cast<float>(H)), IM_COL32(40, 70, 110, 255), IM_COL32(60, 90, 60, 255), IM_COL32(30, 50, 40, 255), IM_COL32(20, 30, 60, 255));
+			else {
+				// a stand-in for the match behind: sky, stands, the pitch
+				const float fw = static_cast<float>(W), fh = static_cast<float>(H);
+				dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(fw, fh * 0.45f), IM_COL32(70, 110, 170, 255), IM_COL32(90, 130, 190, 255), IM_COL32(60, 70, 90, 255), IM_COL32(50, 60, 80, 255));
+				dl->AddRectFilledMultiColor(ImVec2(0, fh * 0.45f), ImVec2(fw, fh), IM_COL32(40, 110, 60, 255), IM_COL32(40, 110, 60, 255), IM_COL32(25, 80, 40, 255), IM_COL32(25, 80, 40, 255));
+				for (int i = 0; i < 9; i++) dl->AddLine(ImVec2(0, fh * (0.5f + i * 0.06f)), ImVec2(fw, fh * (0.5f + i * 0.06f)), IM_COL32(255, 255, 255, 18), 2.f);
+				dl->AddCircleFilled(ImVec2(fw * 0.62f, fh * 0.62f), 40.f, IM_COL32(230, 230, 230, 255), 40);
+			}
 			gamemenu::DrawIn in;
 			in.st = &st, in.profile = &pr, in.snap = &sn, in.next = &nx;
 			in.de = de, in.now = 4200, in.W = static_cast<float>(W), in.H = static_cast<float>(H), in.anim = 1.f, in.dt = 1.f, in.focusY = &focusY;

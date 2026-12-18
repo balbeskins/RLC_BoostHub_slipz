@@ -63,8 +63,9 @@ void RLCareerCore::gameMenuInput() {
 	if (key(ImGuiKey_DownArrow)) step = 1;
 	if (step) move(gms_, list, step);
 
-	if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) || ImGui::IsKeyPressed('Q', false)) page(gms_, -1);
-	if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER) || ImGui::IsKeyPressed('E', false)) page(gms_, 1);
+	// the pages (overview, heatmap, shots) are the end screen's; the pause is one small box
+	if (gms_.ctx == Context::Post && (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) || ImGui::IsKeyPressed('Q', false))) page(gms_, -1);
+	if (gms_.ctx == Context::Post && (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER) || ImGui::IsKeyPressed('E', false))) page(gms_, 1);
 
 	const Action a = pick(gms_, list);
 	const bool aDown = (gmPad_.buttons & XINPUT_GAMEPAD_A) || ImGui::IsKeyDown(ImGui::GetKeyIndex(ImGuiKey_Enter));
