@@ -731,7 +731,7 @@ function lifeOfRandoms(world, today, rand) {
  * The season calendar, like Rocket League's: a ranked season runs a fixed stretch of the in-game calendar, then the
  * next one starts with a soft reset and new placements. cycle: "off" (one endless season), "career" (with the
  * career's own season), a number 1-12 (seasons per in-game year, on fixed dates: with 4 a year they start on
- * 1 January, 1 April, 1 July and 1 October) or { days: n } (every n in-game days from the season's start).
+ * 14 March, June, September and December, as in Rocket League) or { days: n } (every n in-game days from the season's start).
  */
 const SEASON_DAYS = { min: 7, max: 365 };
 function seasonCycle(value, days) {
@@ -740,10 +740,21 @@ function seasonCycle(value, days) {
   const n = Math.round(Number(value));
   return Number.isFinite(n) && n >= 1 && n <= 12 ? n : 4;
 }
-/** the first day of season `k` (0-based) of `year` when a year has `n` seasons */
+/**
+ * The first day of season `k` (0-based) of `year` when a year has `n` seasons. Rocket League's seasons change in the
+ * middle of a month and one ends in mid-December (Season 24: 14 December 2026, slipz): with a number of seasons that
+ * divides the year they start on the 14th, counted back from December (4 a year: 14 March, June, September and
+ * December). Other numbers share the year out from 1 January.
+ */
+const SEASON_DAY = 14;
 function seasonStartOf(year, n, k) {
   const y = String(year).padStart(4, "0");
-  if (12 % n === 0) return `${y}-${String(1 + (k * 12) / n).padStart(2, "0")}-01`;
+  if (12 % n === 0) {
+    const step = 12 / n;
+    const months = [];
+    for (let m = 1; m <= 12; m++) if ((12 - m) % step === 0) months.push(m);
+    return `${y}-${String(months[k]).padStart(2, "0")}-${SEASON_DAY}`;
+  }
   const len = daysBetween(`${y}-01-01`, `${String(year + 1).padStart(4, "0")}-01-01`);
   return addDays(`${y}-01-01`, Math.floor((k * len) / n));
 }

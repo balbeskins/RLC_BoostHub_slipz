@@ -12,6 +12,9 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 **After beta.64** *(not released yet; tests pass)*
 - **Ranked rewards:** the Top 10 row said "Top 100" with a "100" badge; it reads "Top 10" with a "10" now.
 - **slipz in the crew** as a Developer: a real player in every career, "slipz | Developer" in Rocket League.
+- **Ranked history shows the MMR you played at** (slipz: "must have"): each recent game has your MMR after it, "Placement" while you are placing.
+- **The peak as a rank** (slipz): wherever a peak MMR shows, its rank and division come with it ("1,550 · Grand Champion I · Div II").
+- **Ranked seasons change on the 14th, as in Rocket League** (slipz: Season 24 ended on 14 Dec 2026): with 4 a year on 14 March, June, September and December (was 1 January, April, July, October). A running season ends on the next of those dates; a save already past it ends its season at the next day.
 
 **Fixes from the first round of beta.62 tests** *(released in v0.2.0-beta.64; tests pass, the plugin's self test 890; the menu pictures checked in the preview tool; in Rocket League it waits for the next test)*
 - **Our menu in Rocket League with a PlayStation controller:** the menu read the controller through XInput, which sees only Xbox controllers. It now takes the buttons Rocket League gives its own menus, so every controller Rocket League knows works (Cross, Circle, Options, the D-pad, L1/R1, L2/R2), XInput only where they do not come.

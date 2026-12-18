@@ -40,6 +40,8 @@ module.exports = function activate(ctx) {
     none: ["#5b616c", "#2b2f36"],
   };
   const ROMAN = ["I", "II", "III", "IV"];
+  /** a peak with its rank: "1,550 · Grand Champion I · Div II" (slipz: the peak as a rank too) */
+  const peakText = (mmr, pr) => (mmr == null ? "–" : pr ? `${fmt(mmr)} · ${rankLabel(pr.tier, pr.div)}` : fmt(mmr));
   const rankLabel = (tier, div, withDiv = true) => {
     if (tier == null || tier < 0) return t(L("Nicht platziert", "Unranked"));
     const fam = FAMILY[tier];
@@ -505,7 +507,7 @@ module.exports = function activate(ctx) {
           ? kv(t(L("Niederlagen in Folge", "Losses in a row")), String(-m.streak), "down")
           : kv(t(L("Siege in Folge", "Wins in a row")), String(m.streak > 0 ? m.streak : 0), m.streak > 0 ? "up" : "")
       );
-      if (placed) rows.push(kv(t(L("Bestwert", "Peak")), nf(m.peak)));
+      if (placed) rows.push(kv(t(L("Bestwert", "Peak")), m.peakRank ? `${nf(m.peak)} · ${rankLabel(m.peakRank.tier, m.peakRank.div)}` : nf(m.peak)));
       if (placed && m.pos) rows.push(kv(t(L("Weltweit", "Worldwide")), `#${nf(m.pos)}${m.regionPos ? ` · #${nf(m.regionPos)} ${REGION[m.region] || ""}` : ""}`));
     }
     return h(
@@ -866,7 +868,7 @@ module.exports = function activate(ctx) {
         h("span", null, placed ? `${fmt(m.mmr)} MMR` : t(L("Platzierung {a}/{b}", "Placement {a}/{b}"), { a: m.placement.played, b: m.placement.of })),
         placed ? h("span", null, `${pos(m.pos)} ${t(L("weltweit", "worldwide"))}${m.regionPos ? ` · ${pos(m.regionPos)} ${REGION[m.region] || ""}` : ""}`) : h("span"),
         h("span", null, `${m.w}-${m.l}${m.streak ? ` · ${m.streak > 0 ? t(L("{n} S in Folge", "{n} W in a row"), { n: m.streak }) : t(L("{n} N in Folge", "{n} L in a row"), { n: -m.streak })}` : ""}`),
-        h("span", { class: "rk-faint" }, placed && m.peak ? t(L("Bestwert {n}", "Peak {n}"), { n: fmt(m.peak) }) : ""),
+        h("span", { class: "rk-faint" }, placed && m.peak ? t(L("Bestwert {n}", "Peak {n}"), { n: peakText(m.peak, m.peakRank) }) : ""),
         m.bonus ? bonusChip(m.bonus, L("+{n} Bonus", "+{n} bonus")) : h("span")
       );
     };
@@ -1402,7 +1404,7 @@ module.exports = function activate(ctx) {
   const recOf = (r) => (Array.isArray(r) && r[0] + r[1] > 0 ? `${r[0]}:${r[1]}` : "–");
   const streakShort = (n) => (!n ? "–" : n > 0 ? t(L("{n} S", "{n} W"), { n }) : t(L("{n} N", "{n} L"), { n: -n }));
   function statRow(items) {
-    return h("div", { class: "rk-pb-stats" }, items.map(([k, v, cls]) => h("div", { class: ["rk-pb-stat", cls || ""] }, h("small", null, k), h("b", null, v))));
+    return h("div", { class: "rk-pb-stats" }, items.map(([k, v, cls, sub]) => h("div", { class: ["rk-pb-stat", cls || ""] }, h("small", null, k), h("b", null, v), sub ? h("small", { class: "rk-pb-sub" }, sub) : null)));
   }
   function playerBlock(e, role, big) {
     const placed = e.tier != null && e.tier >= 0;
@@ -1411,7 +1413,7 @@ module.exports = function activate(ctx) {
       role === "me"
         ? [t(L("Serie", "Streak")), streakShort(e.streak), e.streak > 0 ? "up" : e.streak < 0 ? "down" : ""]
         : [role === "opp" ? t(L("Gegen dich", "Vs you")) : t(L("Zusammen", "Together")), recOf(e.rec)];
-    const stats = statRow([["MMR", fmt(e.mmr)], [t(L("Bestwert", "Peak")), e.peak != null ? fmt(e.peak) : "–"], third]);
+    const stats = statRow([["MMR", fmt(e.mmr)], [t(L("Bestwert", "Peak")), e.peak != null ? fmt(e.peak) : "–", "", e.peakRank ? rankLabel(e.peakRank.tier, e.peakRank.div) : null], third]);
     const tags = h(
       "div",
       { class: "rk-pb-tags" },
@@ -1918,6 +1920,8 @@ module.exports = function activate(ctx) {
               h("span", null, MODE[g.mode]),
               h("span", null, Array.isArray(g.score) ? `${g.score[0]}-${g.score[1]}${g.ot ? " OT" : ""}` : ""),
               h("span", { class: "rk-log-o" }, g.opps.map((o) => o.name).join(", ")),
+              // the MMR you played at (slipz): after the game, as a tracker shows it; "Placement" while placing
+              h("span", { class: "rk-log-mmr" }, g.pl ? t(L("Platzierung", "Placement")) : g.mmr != null ? `${fmt(g.mmr)} MMR` : ""),
               h("span", { class: g.delta >= 0 ? "up" : "down", title: g.bonus ? t(L("davon +{n} Serien-Bonus", "incl. +{n} streak bonus"), { n: g.bonus }) : undefined }, sign(g.delta), g.bonus ? h("i", { class: "rk-log-bonus" }, ` +${g.bonus}`) : null),
               h("small", null, g.how === "sim" ? t(L("Sim", "Sim")) : g.ff ? "RL · FF" : "RL")
             )
@@ -2469,7 +2473,7 @@ module.exports = function activate(ctx) {
                     ? [
                         h("div", null, rankLabel(x.tier, x.div)),
                         h("div", { class: "rk-faint" }, `${fmt(x.mmr)} MMR · ${pos(x.pos)}`),
-                        h("div", { class: "rk-faint" }, t((x.games || 0) === 1 ? L("Bestwert {n} · {g} Spiel", "Peak {n} · {g} game") : L("Bestwert {n} · {g} Spiele", "Peak {n} · {g} games"), { n: fmt(x.peak), g: x.games || 0 })),
+                        h("div", { class: "rk-faint" }, t((x.games || 0) === 1 ? L("Bestwert {n} · {g} Spiel", "Peak {n} · {g} game") : L("Bestwert {n} · {g} Spiele", "Peak {n} · {g} games"), { n: peakText(x.peak, x.peakRank), g: x.games || 0 })),
                         x.trend ? h("div", { class: x.trend > 0 ? "up" : "down" }, `${x.trend > 0 ? "▲" : "▼"} ${Math.abs(x.trend)} ${t(L("diese Woche", "this week"))}`) : null,
                       ]
                     : h("div", { class: "rk-faint" }, t(L("Spielt diesen Modus nicht", "Does not play this mode")))
@@ -3065,9 +3069,11 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .down { color: var(--rlc-bad, #e8665f); }
 .rk-cols { display: grid; grid-template-columns: 3fr 2fr; gap: 22px; }
 .rk-log h3, .rk-seasons h3 { margin: 0 0 8px; font-size: 15px; }
-.rk-log-r { display: grid; grid-template-columns: 26px 42px 58px minmax(0, 1fr) 52px max-content; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--rlc-line); font-size: 13.5px; }
+.rk-log-r { display: grid; grid-template-columns: 26px 42px 58px minmax(0, 1fr) max-content 52px max-content; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--rlc-line); font-size: 13.5px; }
 .rk-log-r b { text-align: center; border-radius: 6px; }
 .rk-log-r small { white-space: nowrap; color: var(--rlc-text-faint); }
+.rk-log-mmr { white-space: nowrap; color: var(--rlc-text-dim, var(--rlc-text-faint)); font-variant-numeric: tabular-nums; }
+.rk-pb-sub { display: block; margin-top: 2px; font-size: 11px; color: var(--rlc-text-faint); white-space: nowrap; }
 .rk-log-r.w b { color: var(--rlc-ok, #59c27a); }
 .rk-log-r.l b { color: var(--rlc-bad, #e8665f); }
 .rk-log-o { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rlc-text-dim); }

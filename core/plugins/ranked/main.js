@@ -1,6 +1,8 @@
 "use strict";
 
 const R = require("./rating");
+/** the rank of a peak MMR for the views ({ tier, div }), null without one (slipz: "peak X MMR, GC1 Div 2") */
+const peakRank = (mmr, mode) => (mmr == null || !Number.isFinite(Number(mmr)) ? null : ((r) => ({ tier: r.i, div: r.div }))(R.rankOf(mmr, mode)));
 const W = require("./world");
 const RP = require("./real");
 const X = require("./texts");
@@ -1185,6 +1187,7 @@ module.exports = function activate(ctx) {
         orgName: e.orgName || null,
         region: e.region || (pro ? regionOf(state, pro) : null),
         peak: st ? st.peak : null,
+        peakRank: st ? peakRank(st.peak, p.mode) : null,
         trend: st ? st.mmr - st.prev : null,
         games: st ? st.games : null,
         rec: Array.isArray(r) ? [r[0] | 0, r[1] | 0] : null,
@@ -1217,6 +1220,7 @@ module.exports = function activate(ctx) {
             orgName: ut ? ut.name : null,
             region: regionOf(state, u),
             peak: mm.peak,
+            peakRank: pl.done ? peakRank(mm.peak, p.mode) : null,
             streak: mm.streak || 0,
             hist: (mm.hist || []).slice(0, 5),
             rec: [mm.w || 0, mm.l || 0],
@@ -1375,6 +1379,8 @@ module.exports = function activate(ctx) {
       delta: out.delta,
       bonus: out.bonus || 0,
       mmr: out.after,
+      // still placing in this mode after the game: Rocket League shows no MMR yet (the history says "Placement")
+      pl: !placed,
       how: res.how,
       mates: p.mates.map((e) => ({ key: e.key, name: e.name })),
       opps: p.opps.map((e) => ({ key: e.key, name: e.name })),
@@ -3379,6 +3385,7 @@ module.exports = function activate(ctx) {
       next: r.hi,
       lo: r.lo,
       peak: m.peak,
+      peakRank: pl.done ? peakRank(m.peak, mode) : null,
       w: m.w,
       l: m.l,
       streak: m.streak,
@@ -3539,7 +3546,7 @@ module.exports = function activate(ctx) {
       Object.assign(out, { name: u.name, org: (teamOf(state, u.teamId) || {}).name || null, region: regionOf(state, u), rating: Number(u.rating) || null, followers: u.followers || 0, age: u.age });
       for (const mode of R.MODES) {
         const s = modeSummary(state, d, w, mode);
-        out.modes[mode] = s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, peak: s.peak, games: s.w + s.l, trend: 0, pos: s.pos, placement: s.placement };
+        out.modes[mode] = s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, peak: s.peak, peakRank: s.peakRank, games: s.w + s.l, trend: 0, pos: s.pos, placement: s.placement };
       }
       out.seasons = d.me.seasons.slice(0, 8);
       return out;
@@ -3610,7 +3617,7 @@ module.exports = function activate(ctx) {
       }
       const sorted = W.ladder(w, mode).map((e) => e.mmr);
       const r = R.rankOf(s.mmr, mode);
-      out.modes[mode] = { mmr: s.mmr, tier: r.i, div: r.div, peak: s.peak, games: s.games, trend: s.mmr - s.prev, pos: R.position(s.mmr, sorted.filter((x, i) => i !== sorted.indexOf(s.mmr)), mode, { dense: W.denseOf(w), top: w.top }) };
+      out.modes[mode] = { mmr: s.mmr, tier: r.i, div: r.div, peak: s.peak, peakRank: peakRank(s.peak, mode), games: s.games, trend: s.mmr - s.prev, pos: R.position(s.mmr, sorted.filter((x, i) => i !== sorted.indexOf(s.mmr)), mode, { dense: W.denseOf(w), top: w.top }) };
     }
     for (const [season, modes] of Object.entries(w.hall || {}).sort((a, b) => Number(b[0]) - Number(a[0]))) {
       const row = { s: Number(season), m: {} };
