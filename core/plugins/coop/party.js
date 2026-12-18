@@ -45,6 +45,25 @@ const pick = (v, list, d) => (list.includes(v) ? v : d);
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
 
 /** the body of a message as we take it; null when the type is unknown or the body does not fit */
+/** a title line without its key: "title id\ttext" (no tabs or line breaks in either part), or null */
+function titleLine(x) {
+  if (typeof x !== "string") return null;
+  const [id, text] = x.split("\t");
+  const part = (v, n) => String(v == null ? "" : v).replace(/[\t\r\n]/g, " ").trim().slice(0, n);
+  const a = part(id, 80);
+  return a ? `${a}\t${part(text, 80)}` : null;
+}
+/** a whole line: "key\ttitle id\ttext"; the key is plain (letters, digits, @) */
+function keyedTitle(x) {
+  if (typeof x !== "string") return null;
+  const i = x.indexOf("\t");
+  if (i <= 0) return null;
+  const key = x.slice(0, i).trim();
+  if (!/^[@\p{L}\p{N}_ .-]{1,40}$/u.test(key)) return null;
+  const rest = titleLine(x.slice(i + 1));
+  return rest ? `${key}\t${rest}` : null;
+}
+
 function clean(type, body) {
   const b = obj(body) || {};
   switch (type) {
@@ -72,7 +91,13 @@ function clean(type, body) {
     case "match:join":
       return MODES.includes(Number(b.mode)) ? { match: str(b.match, 24), mode: Number(b.mode) } : null;
     case "match:joined":
-      return { match: str(b.match, 24), name: str(b.name, 40) };
+      // title: the friend's own title line without its key ("title id\ttext"), for the host's titles file
+      return { match: str(b.match, 24), name: str(b.name, 40), title: titleLine(b.title) };
+    case "match:titles": {
+      // the host's title lines for the friend's titles file: everybody in the match, keyed by name
+      const lines = Array.isArray(b.lines) ? b.lines.slice(0, 16).map(keyedTitle).filter(Boolean) : [];
+      return { match: str(b.match, 24), lines };
+    }
     case "match:failed":
       return { match: str(b.match, 24), why: str(b.why, 40) };
     case "match:stage":

@@ -189,7 +189,9 @@ module.exports = function makeCoop(api) {
     if (deps.forfeit) safe("coop forfeit", () => deps.forfeit(state, d, p, bots.filter((b) => b.team === 1)));
     ctx.log.info(`ranked ${R.MODE_KEYS[p.mode]} co-op: ${u ? u.name : "?"} with ${list.map((f) => f.name).join(", ")}, bots ${ratings.join("/")}`);
     const id = p.id;
-    Promise.resolve(s.startMatch({ id, mode: p.mode, friends: list.map((f) => ({ id: f.id, name: f.name })), cars, seconds: 300 })).then(
+    // the bots who are career players: their titles over their cars (the coop plugin writes the titles file)
+    const pids = bots.map((b) => Number(b.id)).filter((x) => Number.isInteger(x) && x > 0);
+    Promise.resolve(s.startMatch({ id, mode: p.mode, friends: list.map((f) => ({ id: f.id, name: f.name })), cars, seconds: 300, pids })).then(
       (r) => deps.started(id, r || { ok: false, why: "error" }),
       (e) => deps.started(id, { ok: false, why: (e && e.message) || "error" })
     );

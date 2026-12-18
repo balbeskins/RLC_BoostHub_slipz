@@ -364,8 +364,68 @@ module.exports = function activate(ctx) {
     }
   });
 
+  // ---- co-op: the title lines go over the link (coop plugin), so everybody in the match sees everybody's title
+  /** the lines Rocket League's titles file takes for these players ("key\ttitle id\ttext"; the user is "@you") */
+  function linesFor(ids) {
+    const state = ctx.game.state();
+    const fn = ctx.game.get("league", "matchTitleLines");
+    if (!state || typeof fn !== "function") return [];
+    const list = (Array.isArray(ids) ? ids : []).map(Number).filter(Number.isFinite);
+    if (!list.includes(state.userPlayerId)) list.push(state.userPlayerId);
+    try {
+      const out = fn(state, list);
+      return Array.isArray(out) ? out.filter((l) => typeof l === "string" && l.split("\t").length >= 2) : [];
+    } catch (e) {
+      ctx.log.warn("title lines failed:", e);
+      return [];
+    }
+  }
+  /** the title file of the game's BakkesMod plugin, written like the game writes it (main.js exportTitles) */
+  function writeLines(lines) {
+    const file = ctx.game.get("main", "bmDataFile");
+    const at = typeof file === "function" ? file("titles.txt") : null;
+    if (!at) return false;
+    const fs = require("fs");
+    const path = require("path");
+    const clean = [];
+    const seen = new Set();
+    for (const l of Array.isArray(lines) ? lines : []) {
+      if (typeof l !== "string") continue;
+      const parts = l.replace(/[\r\n]/g, " ").split("\t");
+      const key = String(parts[0] || "").trim();
+      if (!key || seen.has(key) || parts.length < 2) continue;
+      seen.add(key);
+      clean.push([key, String(parts[1] || "").slice(0, 80), String(parts[2] || "").slice(0, 80)].join("\t"));
+    }
+    try {
+      fs.mkdirSync(path.dirname(at), { recursive: true });
+      fs.writeFileSync(at, "// key\ttitle id\ttext (empty: the game's own)\n" + clean.join("\n") + "\n", "utf8");
+      return true;
+    } catch (e) {
+      ctx.log.warn("titles not written:", e);
+      return false;
+    }
+  }
+
   ctx.services.provide("titles", {
     version: 1,
+    /** the title lines of these players (and the user) as the game's titles file takes them; [] without a career */
+    linesFor: (ids) => linesFor(ids),
+    /** the user's own title line without its key: "title id\ttext", or null when the user shows none */
+    ownLine: () => {
+      const l = linesFor([]).find((x) => x.startsWith("@you\t"));
+      return l ? l.slice(5) : null;
+    },
+    /** the key a player's name has in the titles file */
+    keyOf: (name) => {
+      try {
+        return game.keyOf(String(name || "")) || null;
+      } catch (e) {
+        return null;
+      }
+    },
+    /** write the game's titles file (co-op: the lines of everybody in the match) */
+    writeLines: (lines) => writeLines(lines),
     /** give a player a title: { code, text, look, rank, src } (rewards.js); false when they have it already */
     award: (state, pid, t) => award(state, pid, t),
     /** give every player of a club a title */

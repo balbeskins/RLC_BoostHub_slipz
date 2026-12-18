@@ -321,6 +321,39 @@ module.exports = function activate(ctx) {
   };
   const say = (msg) => ctx.ui.push("game", { msg: String(msg || "") });
 
+  // ---- titles in co-op: everybody's title over everybody's car. The host's titles file gets the host's career lines
+  // (bots and the host) and each friend's own title under the friend's name in Rocket League; each friend's file gets
+  // the host's lines (the host under its name, not "@you") and the friend's own title as "@you".
+  const titlesSvc = () => (ctx.services.has("titles") ? safe("titles", () => ctx.services.get("titles"), null) : null);
+  function hostTitles(run) {
+    const T = titlesSvc();
+    if (!T || !run.titleLines) return;
+    const lines = run.titleLines.slice();
+    for (const f of run.friendTitles.values()) {
+      const key = f.name && f.line ? T.keyOf(f.name) : null;
+      if (key) lines.push(`${key}\t${f.line}`);
+    }
+    safe("host titles", () => T.writeLines(lines));
+    // to each friend: the host under its in-game name, the other friends under theirs (the friend is "@you" itself)
+    const me = safe("plugin status", () => (game.pluginStatus().coop || {}).me, "") || (run.names && run.names.me) || "";
+    const meKey = me ? T.keyOf(me) : null;
+    for (const f of run.friends) {
+      const out = [];
+      for (const l of run.titleLines) {
+        if (!l.startsWith("@you\t")) out.push(l);
+        else if (meKey) out.push(meKey + l.slice(4));
+      }
+      for (const [id, t] of run.friendTitles) {
+        const key = id !== f.id && t.name && t.line ? T.keyOf(t.name) : null;
+        if (key) out.push(`${key}\t${t.line}`);
+      }
+      const text = JSON.stringify(out);
+      if (run.titleSent.get(f.id) === text) continue;
+      run.titleSent.set(f.id, text);
+      tell(f.id, "match:titles", { match: run.id, lines: out });
+    }
+  }
+
   const host = {
     invited: new Map(), // pairing id -> { mode, at }
     members: new Set(), // pairing ids in the party (they said yes)
@@ -408,7 +441,13 @@ module.exports = function activate(ctx) {
       ctx.ui.push("party", { kind: "game" });
       partyToAll();
     } else if (type === "match:joined") {
-      if (host.match && host.match.id === b.match) host.match.joined.set(id, { name: b.name });
+      if (host.match && host.match.id === b.match) {
+        host.match.joined.set(id, { name: b.name });
+        if (host.match.titleLines) {
+          host.match.friendTitles.set(id, { name: b.name, line: b.title || null });
+          hostTitles(host.match);
+        }
+      }
     } else if (type === "match:failed") {
       if (host.match && host.match.id === b.match) host.match.failed.set(id, b.why || "join");
       rlJoinLines(`${name || "a friend"}'s failed join`);
@@ -442,6 +481,14 @@ module.exports = function activate(ctx) {
       if (friend.match && friend.match.id === b.match) friend.match.stage = b.stage;
       else friend.match = { id: b.match, num: M.numOf(b.match), stage: b.stage, cancelled: false, why: "" };
       pushView();
+    } else if (type === "match:titles") {
+      if (friend.party !== id) return;
+      const T = titlesSvc();
+      if (!T) return;
+      const own = safe("own title", () => T.ownLine(), null);
+      const lines = b.lines.filter((l) => !l.startsWith("@you\t"));
+      if (own) lines.push(`@you\t${own}`);
+      if (safe("friend titles", () => T.writeLines(lines), false)) log.info(`co-op: ${lines.length} title(s) of the match written`);
     } else if (type === "match:over") {
       if (friend.match && friend.match.id === b.match) {
         friend.match.cancelled = true;
@@ -558,7 +605,8 @@ module.exports = function activate(ctx) {
     log.info(`co-op: join ${b.match}: ${r.ok ? `in the host's match as ${r.name || "?"}` : `failed (${r.why})`}`);
     if (r.ok) {
       m.stage = "joined";
-      tell(l.entry.id, "match:joined", { match: b.match, name: r.name || "" });
+      const T = titlesSvc();
+      tell(l.entry.id, "match:joined", { match: b.match, name: r.name || "", title: (T && safe("own title", () => T.ownLine(), null)) || null });
     } else {
       m.why = r.why || "join";
       tell(l.entry.id, "match:failed", { match: b.match, why: m.why });
@@ -643,6 +691,12 @@ module.exports = function activate(ctx) {
   async function startMatch(m) {
     if (host.match) return { ok: false, why: "busy" };
     const run = { ...m, num: M.numOf(m.id), cancelled: false, joined: new Map(), failed: new Map(), stage: "game", names: null };
+    // the title lines of the host's career for this match (the host and the bots who are career players)
+    const T0 = titlesSvc();
+    run.titleLines = T0 ? safe("title lines", () => T0.linesFor(Array.isArray(m.pids) ? m.pids : []), []) : null;
+    run.friendTitles = new Map(); // friend id -> { name, line }
+    run.titleSent = new Map(); // friend id -> the lines last sent
+    if (run.titleLines) hostTitles(run);
     host.match = run;
     host.phase = "starting";
     partyToAll();
@@ -657,6 +711,7 @@ module.exports = function activate(ctx) {
         log.info(`co-op: ${run.id} -> ${st}`);
         run.stage = st;
         for (const f of run.friends) tell(f.id, "match:stage", { match: run.id, stage: st });
+        if (run.titleLines) hostTitles(run);
       }
       ctx.events.emit("coop:stage", { match: run.id, stage: st, msg: (info && info.msg) || "" });
     };

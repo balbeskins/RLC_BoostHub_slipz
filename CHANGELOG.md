@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Titles in co-op** *(not released; tests pass; how the game's plugin picks the file up mid-match waits for an in-game test)*
+- In a co-op match everybody sees everybody's title: the host's game shows the host's career titles (the host, the bots who are career players) and each friend's own title under the friend's name; each friend's game gets the same lines from the host (the host under its name) plus the friend's own title over its own car. The lines go over the co-op link with the match (sent again when a friend joins), and each side writes the game's titles file. Before, co-op matches wrote no titles at all (coop 0.4.6).
+
 **Search again from inside Rocket League** *(not released; tests pass, the plugin's self test 784; the notice and the key wait for an in-game test)*
 - After a ranked match in Rocket League our BakkesMod plugin shows your result under the scoreboard: win or loss, the score, the MMR change and your rank (or the placement). **Hold Square (X) or F** and the hub queues the same mode again: the search, the match found (with the opponents) and the start show in the game too, and the next match loads in the open game. No window switch between matches.
 - While that offer shows (2 minutes) or a search from it runs, the hub stays behind the game after the series instead of coming to the front (keep-rl-open 0.4.1). Queuing in the hub, starting any match or leaving the search takes the notice away. A hold the hub cannot serve (a party, the daily limit ...) shows "Could not search: more in the hub". Co-op matches keep the hub's way.

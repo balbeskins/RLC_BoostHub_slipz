@@ -794,3 +794,13 @@ test("link: a party message over the link arrives sealed and fast; a stranger's 
     b.stop();
   }
 });
+
+test("coop: title lines travel clean (match:titles, the title of match:joined)", () => {
+  const P = require("../core/plugins/coop/party");
+  const t = P.clean("match:titles", { match: "m1", lines: ["jyzz\tRLCS_2026_Regional_Champion\tRLCS 2026 Regional Champion", "no-tab", "@you\tA\tB\textra", "bad key!\tX\tY", 5] });
+  assert.deepEqual(t.lines, ["jyzz\tRLCS_2026_Regional_Champion\tRLCS 2026 Regional Champion", "@you\tA\tB"]);
+  assert.deepEqual(P.clean("match:titles", { match: "m1" }).lines, []);
+  assert.equal(P.clean("match:joined", { match: "m1", name: "ikwy", title: "ID\tMy title" }).title, "ID\tMy title");
+  assert.equal(P.clean("match:joined", { match: "m1", name: "ikwy" }).title, null);
+  assert.equal(P.clean("match:joined", { match: "m1", name: "ikwy", title: "\tno id" }).title, null);
+});
