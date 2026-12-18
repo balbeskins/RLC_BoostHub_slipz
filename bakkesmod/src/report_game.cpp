@@ -101,6 +101,25 @@ void RLCareerCore::reportMatchEnded() {
 	ev.set("online", where_ == Where::Online);
 	ev.set("players", players);
 	ev.set("heat", heat_.toJson());
+	// the goals in order (team, game second): comebacks and the like (the titles' challenges)
+	{
+		Json goals = Json::array();
+		if (gmMarksServer_ == sw.memory_address)
+			for (const auto& m : gmMarks_)
+				if (m.stat == gamemenu::Stat::Goal) {
+					Json g = Json::object();
+					g.set("team", m.team);
+					g.set("t", static_cast<int>(m.t));
+					goals.push(g);
+				}
+		ev.set("goals", goals);
+		bool hub;
+		{
+			std::lock_guard<std::recursive_mutex> lk(mx_);
+			hub = gm_.on;
+		}
+		ev.set("hub", hub);  // a match the hub started (not one the user plays on his own)
+	}
 	box_.sendEvent("match-report", ev);
 	logLine("report: the match's report went to the hub (" + std::to_string(heat_.samples()) + " samples)");
 }

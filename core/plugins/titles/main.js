@@ -364,6 +364,148 @@ module.exports = function activate(ctx) {
     }
   });
 
+  // ---- animated effects (fx.js): earned by challenges, kept signed in the hub's data (every career), worn in game
+  const FX = require("./fx");
+  const fxKey = FX.keyOf();
+  let fxRec = null;
+  function fxData() {
+    const d = ctx.data.get();
+    if (!fxRec) {
+      const r = FX.load(d.fx, fxKey);
+      fxRec = r.rec;
+      if (r.tampered) {
+        ctx.log.warn("title effects: the record was changed outside the hub: it starts over");
+        d.fx = FX.seal(fxRec, fxKey);
+        ctx.data.save();
+      }
+    }
+    return { d, rec: fxRec };
+  }
+  function fxSave() {
+    const { d, rec } = fxData();
+    d.fx = FX.seal(rec, fxKey);
+    ctx.data.save();
+  }
+  const today = () => {
+    const st = ctx.game.state();
+    return (st && st.currentDate) || new Date().toISOString().slice(0, 10);
+  };
+  function fxUnlocked(ids) {
+    if (!ids.length) return;
+    fxSave();
+    const de = lang() === "de";
+    for (const id of ids) {
+      const e = FX.byId(id);
+      const name = e ? (de ? e.name.de : e.name.en) : id;
+      ctx.log.info(`title effect unlocked: ${id}`);
+      ctx.ui.push("fxUnlocked", { id, name });
+      // in the game too, where it was earned (the plugin's toast)
+      const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+      try {
+        if (bm && typeof bm.send === "function") bm.send("training-toast", { title: de ? "TITEL-EFFEKT FREIGESCHALTET" : "TITLE EFFECT UNLOCKED", line: name });
+      } catch (e2) {
+        /* the hub says it anyway */
+      }
+    }
+  }
+  ctx.events.on("bm:match-report", (rep) => {
+    try {
+      const { rec } = fxData();
+      const ids = FX.fromReport(rec, rep, today());
+      if (ids.length) fxUnlocked(ids);
+      else fxSave();
+    } catch (e) {
+      ctx.log.warn("title effects (match):", e);
+    }
+  });
+  let rankR = null;
+  const rankRating = () => {
+    if (rankR === null) {
+      try {
+        rankR = require("../ranked/rating");
+      } catch (e) {
+        rankR = false;
+      }
+    }
+    return rankR || null;
+  };
+  ctx.events.on("ranked:game", (ev) => {
+    try {
+      const R2 = rankRating();
+      const tier = R2 && ev && Number.isFinite(Number(ev.mmr)) ? R2.rankOf(Number(ev.mmr), Number(ev.mode) || 2).i : -1;
+      const { rec } = fxData();
+      fxUnlocked(FX.fromRanked(rec, { ...ev, tier }, R2 ? R2.GC1 : NaN, today()));
+    } catch (e) {
+      ctx.log.warn("title effects (ranked):", e);
+    }
+  });
+  /** the career's big titles (Major, Worlds): the "Eternal" effect */
+  function fxFromCareer(state) {
+    if (!state || !ctx.game.runsFor(state)) return;
+    const me = playerById(state, state.userPlayerId);
+    if (!me) return;
+    let kinds = [];
+    try {
+      kinds = (game.choices(me) || []).map((c) => c && c.kind).filter(Boolean);
+    } catch (e) {
+      kinds = [];
+    }
+    const { rec } = fxData();
+    const ids = [];
+    for (const k of kinds) ids.push(...FX.fromTitle(rec, k, today()));
+    fxUnlocked(ids);
+  }
+  ctx.events.on("game:career-loaded", ({ state }) => fxFromCareer(state));
+  ctx.events.on("game:match-finished", ({ state }) => fxFromCareer(state || ctx.game.state()));
+
+  /** the user's own title as Rocket League shows it: { text, color, glow } (hex without #), or null */
+  function ownTitle() {
+    const line = linesFor([]).find((x) => x.startsWith("@you\t"));
+    if (!line) return null;
+    const [, id, text] = line.split("\t");
+    const cat = catalog();
+    const x = cat.byId.get(id);
+    const col = x ? cat.colors[x[2]] || {} : {};
+    const shown = (text || (x ? String(x[1]).replace(/[{}]/g, "") : "")).trim();
+    if (!shown) return null;
+    // a custom title: its own colour (the "my:" entries carry it)
+    const st = ctx.game.state();
+    const mine = st ? customOf(st).map((c) => logic.myEntry(cat, c)).find((c) => c.display === shown) : null;
+    return { text: shown.toUpperCase(), color: (mine && mine.color) || col.c || "FFFFFF", glow: (mine && mine.glow) || col.g || "" };
+  }
+  /** the game wears the user's effect: the "title-fx" command (before every match and when it changes) */
+  function sendFx(why) {
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (!bm || typeof bm.send !== "function") return false;
+    const { d, rec } = fxData();
+    const fx = d.fxWear && rec.unlocked.includes(d.fxWear) ? d.fxWear : null;
+    const t = fx && on("fxInGame") ? ownTitle() : null;
+    const list = t ? [{ key: "@you", text: t.text, fx, color: "#" + t.color, glow: t.glow ? "#" + t.glow : "" }] : [];
+    try {
+      bm.send("title-fx", { on: list.length > 0, list });
+      if (list.length) ctx.log.info(`title effects: ${fx} on "${t.text}" (${why})`);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  ctx.events.on("game:match-starting", () => sendFx("match"));
+
+  ctx.actions.register("fxView", () => {
+    const { d, rec } = fxData();
+    return { ok: true, effects: FX.view(rec, lang()), wear: d.fxWear && rec.unlocked.includes(d.fxWear) ? d.fxWear : null, inGame: on("fxInGame"), title: ownTitle() };
+  });
+  /** wear an unlocked effect on the own title (in the game and in the hub), or none */
+  ctx.actions.register("fxWear", (q) => {
+    const { d, rec } = fxData();
+    const id = q && q.id ? String(q.id) : null;
+    if (id && !rec.unlocked.includes(id)) return { ok: false, error: "locked" };
+    d.fxWear = id;
+    ctx.data.save();
+    sendFx("picked");
+    return { ok: true, wear: id };
+  });
+
   // ---- co-op: the title lines go over the link (coop plugin), so everybody in the match sees everybody's title
   /** the lines Rocket League's titles file takes for these players ("key\ttitle id\ttext"; the user is "@you") */
   function linesFor(ids) {

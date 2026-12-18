@@ -117,8 +117,10 @@ void RLCareerCore::gameMenuHooks() {
 		if (sw.IsNull() || sw.GetbMatchEnded()) return;  // the end has its own menu
 		gameMenuOpen(gamemenu::Context::Pause);
 	};
-	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxHUD_TA.OpenMidgameMenu",
-	                                                   [this, pauseOpened](ActorWrapper caller, void*, std::string) { pauseOpened(reinterpret_cast<void*>(caller.memory_address)); });
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxHUD_TA.OpenMidgameMenu", [this, pauseOpened](ActorWrapper caller, void*, std::string) {
+		titleFxHud(reinterpret_cast<void*>(caller.memory_address));
+		pauseOpened(reinterpret_cast<void*>(caller.memory_address));
+	});
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.PlayerController_TA.OnOpenPauseMenu",
 	                                                   [pauseOpened](ActorWrapper, void*, std::string) { pauseOpened(nullptr); });
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxShell_TA.HandleTopMenuChange",
@@ -138,6 +140,10 @@ void RLCareerCore::gameMenuHooks() {
 		f->ret = 1;
 		if (++gmFiltered_ == 1) logLine("game menu: Rocket League's menu buttons are kept while ours shows");
 	});
+	// the HUD hands itself to these: the animated titles write into its player rows (titlefx_game.cpp)
+	for (const char* fn : {"Function TAGame.GFxHUD_TA.UpdateCarData", "Function TAGame.GFxHUD_TA.HandleStatTickerMessage", "Function TAGame.GFxHUD_TA.OpenScoreboard",
+	                       "Function TAGame.GFxHUD_TA.UpdatePRIData"})
+		gameWrapper->HookEventWithCallerPost<ActorWrapper>(fn, [this](ActorWrapper caller, void*, std::string) { titleFxHud(reinterpret_cast<void*>(caller.memory_address)); });
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.PRI_TA.EventStatEvent",
 	                                                   [this](ActorWrapper, void* params, std::string) { gameMenuStat(params); });
 }

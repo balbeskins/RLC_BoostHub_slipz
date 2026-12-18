@@ -24,6 +24,7 @@
 #include "next_match.h"
 #include "uobj.h"
 #include "gamemenu.h"
+#include "titlefx.h"
 #include "binds.h"
 #include "json.h"
 #include "loadout_code.h"
@@ -1042,6 +1043,35 @@ static void testGameMenu() {
 	CHECK(label(Action::SearchAgain, true) == "Erneut suchen" && pageLabel(Page::Shots, false) == "Shots");
 }
 
+static void testTitleFx() {
+	using namespace titlefx;
+	auto list = parse(Json::parse(R"({"cmd":"title-fx","list":[{"key":"@you","text":"RLCS WORLD CHAMPION","fx":"glitch","color":"#e5b453","glow":"#8a5a10"},
+	  {"key":"Atow.","text":"Grand Champion","fx":"fire"},{"key":"x","text":"t","fx":"nope"},{"key":"y","text":"","fx":"pulse"}]})"));
+	CHECK(list.size() == 2 && list[0].key == "@you" && list[0].fx == Effect::Glitch && list[0].color == 0xe5b453 && list[0].glow == 0x8a5a10);
+	CHECK(list[1].key == "atow" && list[1].color == 0xffffff);  // the name as a key
+	CHECK(parse(Json::parse(R"({"on":false,"list":[{"key":"@you","text":"a","fx":"fire"}]})")).empty());
+	// glitch: calm most of the time, broken letters in its burst
+	Wear g = list[0];
+	CHECK(frame(g, 1000, 0).text == g.text && frame(g, 1000, 0).color == g.color);
+	bool broke = false;
+	for (int64_t ms = 0; ms < 260; ms += 15) broke = broke || frame(g, ms, 0).text != g.text;
+	CHECK(broke);
+	for (int64_t ms = 0; ms < 260; ms += 15) CHECK(frame(g, ms, 0).text.size() == g.text.size());  // the length stays
+	// fire, frost, rainbow: the colour moves, the text stays
+	Wear f{"@you", "ON FIRE", Effect::Fire, 0xffffff, 0};
+	CHECK(frame(f, 0).color != frame(f, 450).color && frame(f, 300).text == "ON FIRE");
+	Wear r{"@you", "RGB", Effect::Rainbow, 0xffffff, 0};
+	CHECK(frame(r, 0).color != frame(r, 1000).color);
+	// the typewriter types and then shows it whole
+	Wear tw{"@you", "CHAMPION", Effect::Typewriter, 0xffffff, 0};
+	CHECK(frame(tw, 100).text.size() < 5 && frame(tw, 5000).text == "CHAMPION");
+	// pulse: its own colour towards white and back
+	Wear p{"@you", "X", Effect::Pulse, 0x2f6fe0, 0};
+	CHECK(frame(p, 0).color != frame(p, 400).color);
+	CHECK(keyOf("Atow. #1") == "atow1" && gameColor(0xe5b453) == 0xe5b453);
+	CHECK(std::string(effectName(effectOf("eternal"))) == "eternal");
+}
+
 int main(int argc, char** argv) {
 	if (argc > 1 && std::string(argv[1]) == "--print-codes") {
 		std::printf("%s\n%s\n", encodeLoadout(sampleSame()).c_str(), encodeLoadout(sampleTeams()).c_str());
@@ -1066,6 +1096,7 @@ int main(int argc, char** argv) {
 	testNextMatch();
 	testUObj();
 	testGameMenu();
+	testTitleFx();
 	{
 		auto b = parseMenuBinds("bind F2 \"togglemenu settings\"\n  bind F6 \"togglemenu console2; \"\r\nbind W \"togglemenu x\"\nbind F3 \"say hi\"\nbind F13 \"togglemenu y\"\n");
 		CHECK(b.size() == 2 && b[0].vk == 0x71 && b[0].command == "togglemenu settings" && b[1].vk == 0x75 && b[1].command == "togglemenu console2");

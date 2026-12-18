@@ -36,6 +36,7 @@
 #include "next_match.h"
 #include "gamemenu.h"
 #include "uobj.h"
+#include "titlefx.h"
 #include "forfeit.h"
 #include "kickoff.h"
 #include "binds.h"
@@ -267,6 +268,16 @@ private:
 	} gmPad_;
 	float gmAnim_ = 0.f;                       // render thread: 0..1 as the menu fades in
 	float gmFocusY_ = -1.f;                    // render thread: the focus bar glides to its item
+
+	// ------------------------------------------------------------ titlefx_game.cpp: animated titles in game
+	void handleTitleFx(const Json& c);         // the core's "title-fx" command (game thread)
+	void titleFxHud(void* caller);             // the HUD handed itself to a hook (game thread)
+	void titleFxFrame(int64_t now);            // every frame (game thread): the frames into the title rows
+	std::vector<titlefx::Wear> tfxWear_;       // game thread
+	void* tfxHud_ = nullptr;                   // game thread: the GFxHUD_TA
+	int64_t tfxAt_ = 0;                        // game thread: the last frame written
+	int tfxFails_ = 0;                         // game thread: writes that failed in a row
+	std::map<void*, std::string> tfxLast_;     // game thread: row -> the frame last written
 
 	// ------------------------------------------------------------ nextmatch_game.cpp: the next ranked match from in game
 	void handleNextMatch(const Json& c);  // the core's "next-match" command (game thread)

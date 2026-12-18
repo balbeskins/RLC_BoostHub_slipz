@@ -1,7 +1,7 @@
 {
   "id": "titles",
   "name": "Titel",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": {
     "de": "Titel über dem Auto in Rocket League: selbst wählen, jeder echte Rocket-League-Titel, eigene Titel mit Text und Farbe, 1v1- und 2v2-Titel für die Sieger, \"Nx RLCS World Champion\" für mehrfache Weltmeister.",
     "en": "Titles above your car in Rocket League: pick your own, every real Rocket League title, your own titles with text and colour, 1v1 and 2v2 titles for the winners, \"Nx RLCS World Champion\" for multiple world champions."
@@ -137,6 +137,20 @@
       "description": {
         "de": "Unter Garage → Titel → «Eigene» schreibst du eigene Titel (bis 32 Zeichen) und gibst ihnen eine der Farben, die Titel in Rocket League haben.",
         "en": "Under Garage → Title → \"Own\" you write your own titles (up to 32 characters) in one of the colours titles have in Rocket League."
+      }
+    },
+    {
+      "key": "fxInGame",
+      "type": "boolean",
+      "default": true,
+      "section": "Your choice",
+      "label": {
+        "de": "Titel-Effekte im Spiel",
+        "en": "Title effects in the game"
+      },
+      "description": {
+        "de": "Ein freigeschalteter Effekt (Herzschlag, On Fire, Eiskalt ...) bewegt deinen Titel auch in Rocket League: Farbe, Leuchten und Text, etwa 30-mal pro Sekunde. Die Effekte schaltest du durch Herausforderungen frei.",
+        "en": "An unlocked effect (Heartbeat, On Fire, Ice Cold ...) makes your title move in Rocket League too: colour, glow and text, about 30 times a second. The effects are unlocked through challenges."
       }
     },
     {

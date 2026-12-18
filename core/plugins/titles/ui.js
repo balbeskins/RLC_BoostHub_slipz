@@ -31,6 +31,18 @@ module.exports = function activate(ctx) {
     });
   });
 
+  // an effect earned (a challenge done): a notice that leads to the effects
+  ctx.on("fxUnlocked", (m) => {
+    if (!m || !m.name) return;
+    ctx.ui.notify({
+      kicker: L("Titel-Effekt freigeschaltet", "Title effect unlocked"),
+      title: m.name,
+      text: L("Trag ihn auf deinem Titel: im Hub und in Rocket League.", "Wear it on your title: in the hub and in Rocket League."),
+      action: { label: L("Effekte", "Effects"), run: () => ctx.ui.select("titles.pick") },
+      timeout: 12000,
+    });
+  });
+
   ctx.ui.addTab({
     id: "titles.pick",
     section: "garage",
@@ -74,6 +86,18 @@ module.exports = function activate(ctx) {
     let current = players[0];
     let mode = "earned";
     let customs = view.custom || [];
+    // the effects (fx.js): earned by challenges, the user's title wears one
+    let fx = { effects: [], wear: null, inGame: true };
+    const loadFx = () =>
+      ctx
+        .invoke("fxView")
+        .then((r) => {
+          if (r && r.ok) fx = r;
+        })
+        .catch(() => {});
+    loadFx().then(() => {
+      if (current && current.isUser) drawDetail();
+    });
     let editing = null;
     const allQ = { q: "", group: null, offset: 0 };
     let allTicket = 0;
@@ -140,16 +164,22 @@ module.exports = function activate(ctx) {
             { class: "titles-plate-text" },
             h("span", { class: "titles-plate-club" }, (view.club || "").toUpperCase()),
             h("b", { class: "titles-plate-name" }, p.name),
-            h("span", { class: ["titles-plate-title", tone(title), title && title.fx && title.fx !== "none" ? `titles-fx-${title.fx}` : ""], style: look(title) }, title ? title.display.toUpperCase() : t(L("Kein Titel", "No title")).toUpperCase())
+            h("span", { class: ["titles-plate-title", tone(title), plateFx(title) ? `titles-fx-${plateFx(title)}` : ""], style: look(title) }, title ? title.display.toUpperCase() : t(L("Kein Titel", "No title")).toUpperCase())
           )
         );
       };
+      /** the effect the plate shows: the title's own (a custom one), else the one the user wears on his */
+      function plateFx(title) {
+        if (title && title.fx && title.fx !== "none") return title.fx;
+        return p.isUser && fx.wear && title ? fx.wear : null;
+      }
       drawPlate(shownTitle(p));
 
       // three lists: the titles he has won, every title of Rocket League, your own titles
       const tabs = [["earned", L("Verdient", "Earned"), p.choices.length + 1]];
       if (view.settings.all) tabs.push(["all", L("Alle Titel", "All titles"), view.total]);
       if (view.settings.custom) tabs.push(["custom", L("Eigene", "Own"), customs.length]);
+      if (p.isUser && fx.effects.length) tabs.push(["fx", L("Effekte", "Effects"), fx.effects.filter((e) => e.unlocked).length]);
       if (!tabs.some((x) => x[0] === mode)) mode = "earned";
       // the core's switch (.rlc-pills, like Ranked's 1v1 / 2v2 / 3v3), each with its count
       const tabRow = h(
@@ -346,7 +376,7 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "titles-fx-pick" },
-            FX.map((f) =>
+            FX.filter((f) => f.k === "none" || fx.effects.some((e) => e.id === f.k && e.unlocked)).map((f) =>
               h(
                 "button",
                 {
@@ -428,7 +458,46 @@ module.exports = function activate(ctx) {
         drawPlate(previewOf());
       }
 
-      if (mode === "all") allList();
+      /** the effects: each with its challenge and progress; an unlocked one can be worn on the own title */
+      function fxList() {
+        const grid = h("div", { class: "titles-fx-grid" });
+        for (const e of fx.effects) {
+          const worn = fx.wear === e.id;
+          const pct = Math.round((Math.min(e.goal, e.progress) / e.goal) * 100);
+          const wear = () =>
+            ctx.invoke("fxWear", { id: worn ? null : e.id }).then((r) => {
+              if (!r || !r.ok) return ctx.ui.toast(t(L("Noch nicht freigeschaltet.", "Not unlocked yet.")), "error");
+              fx.wear = r.wear;
+              ctx.ui.toast(t(r.wear ? L("Effekt aktiv: ab dem nächsten Match auch in Rocket League.", "Effect on: in Rocket League from the next match.") : L("Kein Effekt mehr.", "No effect any more.")));
+              drawDetail();
+            });
+          grid.append(
+            h(
+              "button",
+              {
+                type: "button",
+                class: ["titles-fx-card", e.unlocked ? "open" : "locked", worn ? "on" : ""],
+                "data-focus-key": "titles/fx/" + e.id,
+                onfocus: () => drawPlate({ ...(shownTitle(p) || { display: e.name, kind: "custom" }), fx: e.id }),
+                onmouseenter: () => drawPlate({ ...(shownTitle(p) || { display: e.name, kind: "custom" }), fx: e.id }),
+                onclick: () => (e.unlocked ? wear() : null),
+              },
+              h("b", { class: ["titles-fx-name", e.unlocked ? `titles-fx-${e.id}` : ""] }, e.name.toUpperCase()),
+              h("span", { class: "titles-fx-task" }, e.task),
+              e.unlocked
+                ? h("span", { class: "titles-fx-state" }, worn ? t(L("Getragen", "Worn")) : t(L("Freigeschaltet · tragen", "Unlocked · wear")))
+                : h("span", { class: "titles-fx-bar" }, h("i", { style: { width: pct + "%" } }), h("em", null, `${e.progress} / ${e.goal}`))
+            )
+          );
+        }
+        options.append(
+          h("p", { class: "titles-tip" }, t(fx.inGame ? L("Effekte schaltest du durch Herausforderungen frei. Getragen bewegt sich dein Titel im Hub und in Rocket League (ab dem nächsten Match).", "Effects are unlocked through challenges. Worn, your title moves in the hub and in Rocket League (from the next match).") : L("Effekte im Spiel sind in den Einstellungen aus: sie zeigen sich nur im Hub.", "Effects in the game are off in the settings: they show in the hub only."))),
+          grid
+        );
+      }
+
+      if (mode === "fx") fxList();
+      else if (mode === "all") allList();
       else if (mode === "custom") customList();
       else earnedList();
 
@@ -631,6 +700,22 @@ module.exports = function activate(ctx) {
 .titles-fx-void { color: #c9a6ff !important; animation: tfx-void 3s ease-in-out infinite; }
 @keyframes tfx-eternal { from { filter: drop-shadow(0 0 6px rgba(229,180,83,.55)); } to { filter: drop-shadow(0 0 14px rgba(255,214,120,.95)); } }
 .titles-fx-eternal { background: linear-gradient(90deg, #b8862b, #ffe39a, #e5b453, #fff3c4, #b8862b) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; animation: tfx-shine 3.4s linear infinite, tfx-eternal 1.7s ease-in-out infinite alternate; }
+@keyframes tfx-rainbow { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
+.titles-fx-rainbow { background: linear-gradient(90deg, #ff5f6d, #ffc371, #5fff9b, #5fd7ff, #b45fff, #ff5f6d) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; text-shadow: none !important; animation: tfx-shine 3s linear infinite; }
+@keyframes tfx-type { 0% { clip-path: inset(0 100% 0 0); } 30%, 100% { clip-path: inset(0 0 0 0); } }
+.titles-fx-typewriter { display: inline-block; animation: tfx-type 7s steps(18) infinite; }
+.titles-fx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.titles-fx-card { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; text-align: left; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--rlc-line-1); background: rgba(255,255,255,.03); color: var(--rlc-text); cursor: default; }
+.titles-fx-card.open { cursor: pointer; }
+.titles-fx-card.open:hover, .titles-fx-card.open:focus-visible { border-color: rgba(229,180,83,.55); outline: none; }
+.titles-fx-card.on { border-color: var(--rlc-gold); background: linear-gradient(90deg, rgba(229,180,83,.14), rgba(229,180,83,.03)); }
+.titles-fx-card.locked .titles-fx-name { color: var(--rlc-text-faint); }
+.titles-fx-name { font: 800 17px var(--rlc-font-num); letter-spacing: .05em; color: var(--rlc-text); }
+.titles-fx-task { font-size: 12.5px; color: var(--rlc-text-dim); line-height: 1.35; }
+.titles-fx-state { font-size: 12px; font-weight: 700; color: var(--rlc-gold-2); }
+.titles-fx-bar { position: relative; width: 100%; height: 18px; border-radius: 9px; background: rgba(255,255,255,.06); overflow: hidden; }
+.titles-fx-bar i { position: absolute; inset: 0 auto 0 0; background: rgba(229,180,83,.45); }
+.titles-fx-bar em { position: relative; font-style: normal; font-size: 11px; font-weight: 700; padding-left: 8px; line-height: 18px; color: var(--rlc-text); }
 @media (prefers-reduced-motion: reduce) { [class*="titles-fx-"] { animation: none !important; } }
 .titles-note { margin: 10px 0 0; color: var(--rlc-text-dim); font-size: 13px; }
 

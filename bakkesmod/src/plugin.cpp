@@ -104,6 +104,7 @@ void RLCareerCore::onLoad() {
 		if (khHolding_) kickoffFrame();
 		teamNamesFrame();  // the hub's team names back in the same frame the game resets them (teamnames_game.cpp)
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
+		titleFxFrame(now); // animated titles (titlefx_game.cpp)
 		static int64_t last = 0;
 		if (now - last >= 200) {
 			last = now;
@@ -368,6 +369,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleNextMatch(c);
 	} else if (cmd == "game-menu") {
 		handleGameMenu(c);
+	} else if (cmd == "title-fx") {
+		handleTitleFx(c);
 	} else if (cmd == "notices") {
 		handleNotices(c);
 	} else if (cmd == "stream") {

@@ -117,7 +117,7 @@ test("titles: plugin.json is valid and has its switches", () => {
   const { manifest, errors } = validateManifest(raw);
   assert.deepEqual(errors, []);
   assert.equal(manifest.id, "titles");
-  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["all", "custom", "duels", "earned", "lobby", "multi", "pick", "trackers"]);
+  assert.deepEqual(manifest.settings.map((s) => s.key).sort(), ["all", "custom", "duels", "earned", "fxInGame", "lobby", "multi", "pick", "trackers"]);
   for (const s of manifest.settings) assert.ok(s.label.de && s.label.en, `${s.key} has German and English labels`);
 });
 

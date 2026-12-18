@@ -47,7 +47,8 @@ add_library(rlcc_core STATIC
   src/report.cpp
   src/next_match.cpp
   src/uobj.cpp
-  src/gamemenu.cpp)
+  src/gamemenu.cpp
+  src/titlefx.cpp)
 target_include_directories(rlcc_core PUBLIC src)
 
 add_executable(rlcc_selftest test/selftest.cpp)
@@ -85,6 +86,7 @@ if(RLCC_PLUGIN)
     src/gamemenu_game.cpp
     src/gamemenu_ui.cpp
     src/gamemenu_draw.cpp
+    src/titlefx_game.cpp
     src/teamnames_game.cpp
     src/botnames_game.cpp
     src/coop_game.cpp

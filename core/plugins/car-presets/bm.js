@@ -336,7 +336,8 @@ module.exports = function bakkes(ctx, api) {
       const grid = Array.isArray(h.grid) && h.grid.length === cols * rows ? h.grid.map((x) => n(x, 1e6)) : [];
       const heat = { cols, rows, grid, samples: n(h.samples, 1e6), avgSpeed: n(h.avgSpeed, 3000), supersonicPct: n(h.supersonicPct, 100), groundPct: n(h.groundPct, 100), airPct: n(h.airPct, 100), boostAvg: Number(h.boostAvg) >= 0 ? n(h.boostAvg, 100) : null, thirds: (Array.isArray(h.thirds) ? h.thirds : []).slice(0, 3).map((x) => n(x, 100)) };
       const score = Array.isArray(ev.score) ? [n(ev.score[0], 99), n(ev.score[1], 99)] : [0, 0];
-      ctx.events.emit("bm:match-report", { team: ev.team === 1 ? 1 : 0, score, overtime: !!ev.overtime, online: !!ev.online, players, heat, at: Date.now() });
+      const goals = (Array.isArray(ev.goals) ? ev.goals : []).slice(0, 60).map((g) => ({ team: g && g.team === 1 ? 1 : 0, t: n(g && g.t, 36000) }));
+      ctx.events.emit("bm:match-report", { team: ev.team === 1 ? 1 : 0, score, overtime: !!ev.overtime, online: !!ev.online, hub: !!ev.hub, players, heat, goals, at: Date.now() });
     } else if (ev.event === "kickoff-released") {
       // the held first kickoff of the hub's match goes on: a key or button ("input"), the "timeout", or "failed"
       const how = typeof ev.how === "string" ? ev.how : "";
