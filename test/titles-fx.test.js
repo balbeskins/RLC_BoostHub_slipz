@@ -52,3 +52,19 @@ test("title effects: the record is signed: written into the file by hand it star
   assert.equal(FX.load(null, key).tampered, false);
   assert.equal(FX.load({ progress: {}, unlocked: [] }, key).tampered, false, "nothing yet: nothing to check");
 });
+
+test("title effects: each effect is an earned title of its own (kept with its effect)", () => {
+  const t = FX.titleOf("fire", "de");
+  assert.equal(t.code, "fx:fire");
+  assert.equal(t.fx, "fire");
+  assert.equal(t.text, "ON FIRE");
+  assert.equal(FX.titleOf("frost", "de").text, "EISKALT");
+  assert.equal(FX.titleOf("frost", "en").text, "ICE COLD");
+  assert.equal(FX.titleOf("nope", "de"), null);
+  const R = require("../core/plugins/titles/rewards");
+  const list = R.addTo([], t, "2026-03-29");
+  assert.equal(list[0].fx, "fire", "the stored title keeps its effect");
+  assert.equal(R.addTo([], { code: "rs:1:gc", text: "S1 GC", look: "red", rank: 40 }, null)[0].fx, undefined);
+  const v = FX.view(FX.blank(), "en");
+  assert.ok(v.every((e) => !e.task.endsWith(".")), "the Objectives page's rows have no full stop");
+});

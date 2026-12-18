@@ -19,16 +19,17 @@ const os = require("os");
 const L = (de, en) => ({ de, en });
 
 /** the effects, in the order they are usually earned */
+// each effect is an earned title of its own (its words over the car, a colour of Rocket League's, the effect)
 const EFFECTS = [
-  { id: "pulse", name: L("Herzschlag", "Heartbeat"), task: L("Gewinne 5 Ranked-Matches in Folge.", "Win 5 ranked matches in a row."), goal: 5 },
-  { id: "fire", name: L("On Fire", "On Fire"), task: L("Schiess einen Hattrick in einem Match in Rocket League.", "Score a hat-trick in one match in Rocket League."), goal: 1 },
-  { id: "frost", name: L("Eiskalt", "Ice Cold"), task: L("Gewinne 3 Matches in Rocket League zu null.", "Win 3 matches in Rocket League without conceding."), goal: 3 },
-  { id: "electric", name: L("Hochspannung", "High Voltage"), task: L("Gewinne 3 Matches in der Verlängerung.", "Win 3 matches in overtime."), goal: 3 },
-  { id: "glitch", name: L("Glitch", "Glitch"), task: L("Dreh ein Match nach zwei Toren Rückstand und gewinne.", "Come back from two goals down and win."), goal: 1 },
-  { id: "void", name: L("Void", "Void"), task: L("Gewinne ein Ranked-Match gegen eine viel stärkere Lobby (+15 MMR oder mehr).", "Win a ranked match against a far stronger lobby (+15 MMR or more)."), goal: 1 },
-  { id: "typewriter", name: L("Chronist", "Chronicler"), task: L("Spiel 50 Matches mit dem Hub in Rocket League.", "Play 50 matches with the hub in Rocket League."), goal: 50 },
-  { id: "eternal", name: L("Ewig", "Eternal"), task: L("Erreiche Grand Champion in Ranked oder gewinne einen Major- oder WM-Titel in der Karriere.", "Reach Grand Champion in ranked, or win a Major or World title in a career."), goal: 1 },
-  { id: "rainbow", name: L("Regenbogen", "Rainbow"), task: L("Schalte alle anderen Effekte frei.", "Unlock every other effect."), goal: 8 },
+  { id: "pulse", title: L("HERZSCHLAG", "HEARTBEAT"), look: "red", name: L("Herzschlag", "Heartbeat"), task: L("Gewinne 5 Ranked-Matches in Folge.", "Win 5 ranked matches in a row."), goal: 5 },
+  { id: "fire", title: L("ON FIRE", "ON FIRE"), look: "gold", name: L("On Fire", "On Fire"), task: L("Schiess einen Hattrick in einem Match in Rocket League.", "Score a hat-trick in one match in Rocket League."), goal: 1 },
+  { id: "frost", title: L("EISKALT", "ICE COLD"), look: "ice", name: L("Eiskalt", "Ice Cold"), task: L("Gewinne 3 Matches in Rocket League zu null.", "Win 3 matches in Rocket League without conceding."), goal: 3 },
+  { id: "electric", title: L("HOCHSPANNUNG", "HIGH VOLTAGE"), look: "ice", name: L("Hochspannung", "High Voltage"), task: L("Gewinne 3 Matches in der Verlängerung.", "Win 3 matches in overtime."), goal: 3 },
+  { id: "glitch", title: L("GLITCH IN DER MATRIX", "GLITCH IN THE MATRIX"), look: "pink", name: L("Glitch", "Glitch"), task: L("Dreh ein Match nach zwei Toren Rückstand und gewinne.", "Come back from two goals down and win."), goal: 1 },
+  { id: "void", title: L("AUS DEM NICHTS", "OUT OF THE VOID"), look: "purple", name: L("Void", "Void"), task: L("Gewinne ein Ranked-Match gegen eine viel stärkere Lobby (+15 MMR oder mehr).", "Win a ranked match against a far stronger lobby (+15 MMR or more)."), goal: 1 },
+  { id: "typewriter", title: L("DER CHRONIST", "THE CHRONICLER"), look: "white", name: L("Chronist", "Chronicler"), task: L("Spiel 50 Matches mit dem Hub in Rocket League.", "Play 50 matches with the hub in Rocket League."), goal: 50 },
+  { id: "eternal", title: L("EWIG", "ETERNAL"), look: "gold", name: L("Ewig", "Eternal"), task: L("Erreiche Grand Champion in Ranked oder gewinne einen Major- oder WM-Titel in der Karriere.", "Reach Grand Champion in ranked, or win a Major or World title in a career."), goal: 1 },
+  { id: "rainbow", title: L("SPEKTRUM", "SPECTRUM"), look: "ssl", name: L("Regenbogen", "Rainbow"), task: L("Schalte alle anderen Effekte frei.", "Unlock every other effect."), goal: 8 },
 ];
 const IDS = EFFECTS.map((e) => e.id);
 const byId = (id) => EFFECTS.find((e) => e.id === id) || null;
@@ -147,10 +148,18 @@ function fromTitle(rec, kind, date) {
   return bump(rec, "eternal", { add: 1, date });
 }
 
-/** what the titles page shows: every effect with its task, progress and whether it is the user's */
+/** every challenge with its task, progress and title (the Objectives page shows them as a group) */
 function view(rec, lang) {
   const t = (o) => (lang === "de" ? o.de : o.en);
-  return EFFECTS.map((e) => ({ id: e.id, name: t(e.name), task: t(e.task), goal: e.goal, progress: Math.min(e.goal, rec.progress[e.id] || 0), unlocked: rec.unlocked.includes(e.id), at: rec.at[e.id] || null }));
+  return EFFECTS.map((e) => ({ id: e.id, name: t(e.name), title: t(e.title), task: t(e.task).replace(/\.$/, ""), goal: e.goal, progress: Math.min(e.goal, rec.progress[e.id] || 0), unlocked: rec.unlocked.includes(e.id), at: rec.at[e.id] || null }));
 }
 
-module.exports = { EFFECTS, IDS, byId, keyOf, blank, load, seal, sign, bump, fromReport, fromRanked, fromTitle, deepestDeficit, view };
+/** the earned title an unlocked effect gives (titles: { code, text, look, rank, src, fx }) */
+function titleOf(id, lang) {
+  const e = byId(id);
+  if (!e) return null;
+  const t = (o) => (lang === "de" ? o.de : o.en);
+  return { code: `fx:${id}`, text: t(e.title), look: e.look, rank: 48, fx: id, src: { de: `Herausforderung: ${e.task.de}`, en: `Challenge: ${e.task.en}` } };
+}
+
+module.exports = { EFFECTS, IDS, byId, titleOf, keyOf, blank, load, seal, sign, bump, fromReport, fromRanked, fromTitle, deepestDeficit, view };

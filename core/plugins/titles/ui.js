@@ -31,18 +31,6 @@ module.exports = function activate(ctx) {
     });
   });
 
-  // an effect earned (a challenge done): a notice that leads to the effects
-  ctx.on("fxUnlocked", (m) => {
-    if (!m || !m.name) return;
-    ctx.ui.notify({
-      kicker: L("Titel-Effekt freigeschaltet", "Title effect unlocked"),
-      title: m.name,
-      text: L("Trag ihn auf deinem Titel: im Hub und in Rocket League.", "Wear it on your title: in the hub and in Rocket League."),
-      action: { label: L("Effekte", "Effects"), run: () => ctx.ui.select("titles.pick") },
-      timeout: 12000,
-    });
-  });
-
   ctx.ui.addTab({
     id: "titles.pick",
     section: "garage",
@@ -86,18 +74,12 @@ module.exports = function activate(ctx) {
     let current = players[0];
     let mode = "earned";
     let customs = view.custom || [];
-    // the effects (fx.js): earned by challenges, the user's title wears one
-    let fx = { effects: [], wear: null, inGame: true };
-    const loadFx = () =>
-      ctx
-        .invoke("fxView")
-        .then((r) => {
-          if (r && r.ok) fx = r;
-        })
-        .catch(() => {});
-    loadFx().then(() => {
-      if (current && current.isUser) drawDetail();
-    });
+    // the effects unlocked (fx.js, the snapshot): an own title may wear one of them
+    const fxNow = () => {
+      const s = ctx.snapshot && ctx.snapshot();
+      return { effects: (s && s.fx) || [] };
+    };
+    const fx = fxNow();
     let editing = null;
     const allQ = { q: "", group: null, offset: 0 };
     let allTicket = 0;
@@ -168,10 +150,9 @@ module.exports = function activate(ctx) {
           )
         );
       };
-      /** the effect the plate shows: the title's own (a custom one), else the one the user wears on his */
+      /** the effect the plate shows: the title's own (an effect title earned by a challenge, an own title) */
       function plateFx(title) {
-        if (title && title.fx && title.fx !== "none") return title.fx;
-        return p.isUser && fx.wear && title ? fx.wear : null;
+        return title && title.fx && title.fx !== "none" ? title.fx : null;
       }
       drawPlate(shownTitle(p));
 
@@ -179,7 +160,6 @@ module.exports = function activate(ctx) {
       const tabs = [["earned", L("Verdient", "Earned"), p.choices.length + 1]];
       if (view.settings.all) tabs.push(["all", L("Alle Titel", "All titles"), view.total]);
       if (view.settings.custom) tabs.push(["custom", L("Eigene", "Own"), customs.length]);
-      if (p.isUser && fx.effects.length) tabs.push(["fx", L("Effekte", "Effects"), fx.effects.filter((e) => e.unlocked).length]);
       if (!tabs.some((x) => x[0] === mode)) mode = "earned";
       // the core's switch (.rlc-pills, like Ranked's 1v1 / 2v2 / 3v3), each with its count
       const tabRow = h(
@@ -458,46 +438,7 @@ module.exports = function activate(ctx) {
         drawPlate(previewOf());
       }
 
-      /** the effects: each with its challenge and progress; an unlocked one can be worn on the own title */
-      function fxList() {
-        const grid = h("div", { class: "titles-fx-grid" });
-        for (const e of fx.effects) {
-          const worn = fx.wear === e.id;
-          const pct = Math.round((Math.min(e.goal, e.progress) / e.goal) * 100);
-          const wear = () =>
-            ctx.invoke("fxWear", { id: worn ? null : e.id }).then((r) => {
-              if (!r || !r.ok) return ctx.ui.toast(t(L("Noch nicht freigeschaltet.", "Not unlocked yet.")), "error");
-              fx.wear = r.wear;
-              ctx.ui.toast(t(r.wear ? L("Effekt aktiv: ab dem nächsten Match auch in Rocket League.", "Effect on: in Rocket League from the next match.") : L("Kein Effekt mehr.", "No effect any more.")));
-              drawDetail();
-            });
-          grid.append(
-            h(
-              "button",
-              {
-                type: "button",
-                class: ["titles-fx-card", e.unlocked ? "open" : "locked", worn ? "on" : ""],
-                "data-focus-key": "titles/fx/" + e.id,
-                onfocus: () => drawPlate({ ...(shownTitle(p) || { display: e.name, kind: "custom" }), fx: e.id }),
-                onmouseenter: () => drawPlate({ ...(shownTitle(p) || { display: e.name, kind: "custom" }), fx: e.id }),
-                onclick: () => (e.unlocked ? wear() : null),
-              },
-              h("b", { class: ["titles-fx-name", e.unlocked ? `titles-fx-${e.id}` : ""] }, e.name.toUpperCase()),
-              h("span", { class: "titles-fx-task" }, e.task),
-              e.unlocked
-                ? h("span", { class: "titles-fx-state" }, worn ? t(L("Getragen", "Worn")) : t(L("Freigeschaltet · tragen", "Unlocked · wear")))
-                : h("span", { class: "titles-fx-bar" }, h("i", { style: { width: pct + "%" } }), h("em", null, `${e.progress} / ${e.goal}`))
-            )
-          );
-        }
-        options.append(
-          h("p", { class: "titles-tip" }, t(fx.inGame ? L("Effekte schaltest du durch Herausforderungen frei. Getragen bewegt sich dein Titel im Hub und in Rocket League (ab dem nächsten Match).", "Effects are unlocked through challenges. Worn, your title moves in the hub and in Rocket League (from the next match).") : L("Effekte im Spiel sind in den Einstellungen aus: sie zeigen sich nur im Hub.", "Effects in the game are off in the settings: they show in the hub only."))),
-          grid
-        );
-      }
-
-      if (mode === "fx") fxList();
-      else if (mode === "all") allList();
+      if (mode === "all") allList();
       else if (mode === "custom") customList();
       else earnedList();
 
@@ -632,47 +573,8 @@ module.exports = function activate(ctx) {
     return (parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2)).toUpperCase();
   }
 
-  ctx.ui.addStyle(`
-.titles-page { min-height: 0; }
-.titles-wrap {
-  display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 34px;
-  height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 222px); min-height: 420px;
-}
-.titles-col, .titles-detail { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.titles-head { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
-.titles-detail .titles-head:not(:first-child) { margin-top: 26px; }
-.titles-count { padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--rlc-text-dim); letter-spacing: 0; }
-.titles-list, .titles-options { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px; margin: -4px; }
-.titles-list::-webkit-scrollbar, .titles-options::-webkit-scrollbar { width: 8px; }
-.titles-list::-webkit-scrollbar-thumb, .titles-options::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 4px; }
-
-.titles-player {
-  display: flex; align-items: center; gap: 14px; width: 100%; flex: none; padding: 10px 14px; text-align: left;
-  border: 1px solid transparent; border-radius: 12px; background: rgba(255,255,255,.03); color: var(--rlc-text);
-}
-.titles-player:hover { background: rgba(255,255,255,.06); }
-.titles-player.on { border-color: rgba(229,180,83,.55); background: linear-gradient(90deg, rgba(229,180,83,.14), rgba(229,180,83,.03)); }
-.titles-player-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.titles-player-text b { font-size: 15.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titles-player-sub { color: var(--rlc-text-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titles-player.on .titles-player-text b { color: var(--rlc-gold-2); }
-
-.titles-face { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: var(--rlc-surface-3); border: 1px solid var(--rlc-line-2); }
-.titles-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.titles-initials { font: 700 14px/1 var(--rlc-font-num); color: var(--rlc-text-dim); }
-
-.titles-plate {
-  display: flex; align-items: center; gap: 20px; flex: none; padding: 18px 22px; border-radius: 14px;
-  background: linear-gradient(180deg, rgba(27,30,37,.94), rgba(18,20,26,.94)); border: 1px solid var(--rlc-line);
-  box-shadow: inset 3px 0 0 var(--rlc-gold);
-}
-.titles-plate-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.titles-plate-club { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .12em; }
-.titles-plate-name { font-size: 24px; font-weight: 750; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titles-plate-title { font: 800 13px/1.25 var(--rlc-font-num); letter-spacing: .07em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.titles-plate-title.gold { color: var(--rlc-gold-2); text-shadow: 0 0 10px rgba(229,180,83,.45); }
-.titles-plate-title.light { color: var(--rlc-text); text-shadow: 0 0 10px rgba(255,255,255,.18); }
-.titles-plate-title.none { color: var(--rlc-text-faint); }
+  /** the effects' lettering: for our pages (addStyle) and the game's own (the Objectives page, document.head) */
+  const FX_CSS = `
 /* own titles' effects (hub only): animated lettering */
 .titles-fx-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
 .titles-fx-b { padding: 7px 11px; border-radius: 10px; border: 1px solid var(--rlc-line-1); background: rgba(255,255,255,.03); cursor: pointer; font: 700 12.5px var(--rlc-font-num); letter-spacing: .04em; }
@@ -717,6 +619,49 @@ module.exports = function activate(ctx) {
 .titles-fx-bar i { position: absolute; inset: 0 auto 0 0; background: rgba(229,180,83,.45); }
 .titles-fx-bar em { position: relative; font-style: normal; font-size: 11px; font-weight: 700; padding-left: 8px; line-height: 18px; color: var(--rlc-text); }
 @media (prefers-reduced-motion: reduce) { [class*="titles-fx-"] { animation: none !important; } }
+`;
+  ctx.ui.addStyle(`
+.titles-page { min-height: 0; }
+.titles-wrap {
+  display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 34px;
+  height: calc(100vh - var(--rlc-header-h) - var(--rlc-tabs-h) - var(--rlc-hints-h) - 222px); min-height: 420px;
+}
+.titles-col, .titles-detail { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.titles-head { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.titles-detail .titles-head:not(:first-child) { margin-top: 26px; }
+.titles-count { padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--rlc-text-dim); letter-spacing: 0; }
+.titles-list, .titles-options { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px; margin: -4px; }
+.titles-list::-webkit-scrollbar, .titles-options::-webkit-scrollbar { width: 8px; }
+.titles-list::-webkit-scrollbar-thumb, .titles-options::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 4px; }
+
+.titles-player {
+  display: flex; align-items: center; gap: 14px; width: 100%; flex: none; padding: 10px 14px; text-align: left;
+  border: 1px solid transparent; border-radius: 12px; background: rgba(255,255,255,.03); color: var(--rlc-text);
+}
+.titles-player:hover { background: rgba(255,255,255,.06); }
+.titles-player.on { border-color: rgba(229,180,83,.55); background: linear-gradient(90deg, rgba(229,180,83,.14), rgba(229,180,83,.03)); }
+.titles-player-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.titles-player-text b { font-size: 15.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titles-player-sub { color: var(--rlc-text-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titles-player.on .titles-player-text b { color: var(--rlc-gold-2); }
+
+.titles-face { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: var(--rlc-surface-3); border: 1px solid var(--rlc-line-2); }
+.titles-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.titles-initials { font: 700 14px/1 var(--rlc-font-num); color: var(--rlc-text-dim); }
+
+.titles-plate {
+  display: flex; align-items: center; gap: 20px; flex: none; padding: 18px 22px; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(27,30,37,.94), rgba(18,20,26,.94)); border: 1px solid var(--rlc-line);
+  box-shadow: inset 3px 0 0 var(--rlc-gold);
+}
+.titles-plate-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.titles-plate-club { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .12em; }
+.titles-plate-name { font-size: 24px; font-weight: 750; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titles-plate-title { font: 800 13px/1.25 var(--rlc-font-num); letter-spacing: .07em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titles-plate-title.gold { color: var(--rlc-gold-2); text-shadow: 0 0 10px rgba(229,180,83,.45); }
+.titles-plate-title.light { color: var(--rlc-text); text-shadow: 0 0 10px rgba(255,255,255,.18); }
+.titles-plate-title.none { color: var(--rlc-text-faint); }
+${FX_CSS}
 .titles-note { margin: 10px 0 0; color: var(--rlc-text-dim); font-size: 13px; }
 
 .titles-opt {
@@ -759,4 +704,60 @@ module.exports = function activate(ctx) {
 .titles-mini-row { display: inline-flex; gap: 6px; flex: none; }
 .titles-mini { padding: 4px 10px; font-size: 12px; }
 `);
+
+  // ---- the title challenges in the game's Objectives page (fx.js): one group beside the season's, its rows like
+  // every objective there; the reward of each is its title (earned like any other, worn in Rocket League with its
+  // effect), shown with the effect instead of XP
+  {
+    const st = document.createElement("style");
+    st.dataset.rlcPlugin = "titles-fx";
+    st.textContent = FX_CSS + `
+.sob-xp.rlc-fx-reward { min-width: 210px; text-align: right; }
+.sob-xp.rlc-fx-reward b { font-weight: 800; letter-spacing: .05em; font-size: 13px; }
+.sob.done .sob-xp.rlc-fx-reward b { opacity: 1; }
+.sob:not(.done) .sob-xp.rlc-fx-reward b { opacity: .55; animation: none; }
+`;
+    document.head.appendChild(st);
+  }
+  const FX_GROUP = "rlc-title-challenges";
+  const escHtml = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  try {
+    ctx.hooks.around("hub:objectivesHtml", (next, ...args) => {
+      const S = ctx.game.has("S") ? ctx.game.get("S") : null;
+      const o = S && S.player && S.player.objectives;
+      const s = ctx.snapshot ? ctx.snapshot() : null;
+      const list = s && Array.isArray(s.fx) ? s.fx : null;
+      if (!o || !Array.isArray(o.groups) || !o.groups.length || !list || !list.length) return next(...args);
+      const done = list.filter((e) => e.unlocked).length;
+      const group = {
+        key: FX_GROUP,
+        name: t(L("Titel-Herausforderungen", "Title challenges")),
+        kind: "rlc",
+        state: done === list.length ? "done" : "open",
+        bonus: 0,
+        done,
+        of: list.length,
+        objectives: list.map((e) => ({ text: e.task, have: e.progress, target: e.goal, done: e.unlocked, xp: 0 })),
+      };
+      const before = o.groups;
+      o.groups = before.concat([group]);
+      let html;
+      try {
+        html = next(...args);
+      } finally {
+        o.groups = before;
+      }
+      if (typeof html !== "string" || ctx.game.get("objGroup") !== FX_GROUP) return html;
+      let i = 0;
+      html = html.replace(/<span class="sob-xp">0<i>[^<]*<\/i><\/span>/g, (m) => {
+        const e = list[i++];
+        return e ? `<span class="sob-xp rlc-fx-reward"><b class="titles-fx-${escHtml(e.id)}">${escHtml(e.title)}</b></span>` : m;
+      });
+      const sub = t(L(`${done} von ${list.length} Titeln. Jede Herausforderung bringt einen Titel mit Effekt, der sich auch in Rocket League bewegt. Nur Matches mit dem Hub zählen.`, `${done} of ${list.length} titles. Each challenge gives a title with an effect that moves in Rocket League too. Only matches with the hub count.`));
+      return html.replace(/(<div class="sob-sub">)[\s\S]*?(<\/div>)/, `$1${escHtml(sub)}$2`);
+    });
+  } catch (e) {
+    ctx.log && ctx.log.warn && ctx.log.warn("the Objectives page was not found: the title challenges show nowhere");
+  }
+
 };

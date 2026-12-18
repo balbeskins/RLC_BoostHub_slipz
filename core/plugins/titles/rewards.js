@@ -326,7 +326,7 @@ function lobbyTitle(seed, tier, pools, lang) {
 /** keep a stored title list tidy: one per code (the newest), at most 200 */
 function addTo(list, t, at) {
   const out = Array.isArray(list) ? list.filter((x) => x && x.code !== t.code) : [];
-  out.push(t.color ? { code: t.code, color: t.color, src: t.src, at: at || null } : { code: t.code, text: t.text, look: t.look, rank: t.rank, src: t.src, at: at || null });
+  out.push(t.color ? { code: t.code, color: t.color, src: t.src, at: at || null } : { code: t.code, text: t.text, look: t.look, rank: t.rank, src: t.src, at: at || null, ...(t.fx ? { fx: t.fx } : {}) });
   return out.slice(-200);
 }
 
