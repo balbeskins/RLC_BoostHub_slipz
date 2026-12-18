@@ -268,7 +268,7 @@ module.exports = function activate(ctx) {
   // one stays shut and the window opens after the first split's Major, as in every later season.
   if (ctx.hooks.has("league:transferWindow")) {
     const midOf = new Map(); // career's season key -> the first day of the mid-season window (or null)
-    const firstSeason = (state) => !!state && Number(state.season) === 1 && ctx.settings.get("firstSplitLock", state) !== false;
+    const firstSeason = (state) => !!state && Number(state.season) === 1 && ctx.settings.get("firstSplitLock", state) === true;
     ctx.hooks.around("league:transferWindow", (next, state, date, ...rest) => {
       const w = next(state, date, ...rest);
       if (!w || !w.open || w.kind !== "pre-season" || !firstSeason(state)) return w;

@@ -496,7 +496,7 @@
       "key": "firstSplitLock",
       "type": "boolean",
       "scope": "save",
-      "default": true,
+      "default": false,
       "section": {
         "de": "Diese Karriere",
         "en": "This career"

@@ -294,6 +294,7 @@ test("career settings: the first season keeps its pre-season window shut until t
   const state = { ...career(), season: 1, startDate: "2025-10-01", currentDate: "2025-10-02", events: [] };
   const f = fakeCtx(state);
   plugin(f.ctx);
+  f.values.set("firstSplitLock", true); // off by default: the player switches it on
   const hook = f.around["league:transferWindow"];
   assert.ok(hook, "the window is hooked");
   const shut = hook(game, state, "2025-10-02");

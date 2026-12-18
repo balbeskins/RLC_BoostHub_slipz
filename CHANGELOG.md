@@ -10,7 +10,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
 **Roster lock in a career's first season** *(not released; tests pass)*
-- SUITRIC's idea: a new career starts with the rosters as they are. The game also opened its transfer window before the season's first event; in a career's first season that window now stays shut, and the first one opens after the first split's Major, as in every later season. Settings → This career → "Roster lock in the first season" (on by default; career settings 0.2.4).
+- SUITRIC's idea: a new career starts with the rosters as they are. The game also opened its transfer window before the season's first event; in a career's first season that window now stays shut, and the first one opens after the first split's Major, as in every later season. Settings → This career → "Roster lock in the first season" (off by default: each player switches it on for themselves; career settings 0.2.4).
 
 **Titles in co-op** *(not released; tests pass; how the game's plugin picks the file up mid-match waits for an in-game test)*
 - In a co-op match everybody sees everybody's title: the host's game shows the host's career titles (the host, the bots who are career players) and each friend's own title under the friend's name; each friend's game gets the same lines from the host (the host under its name) plus the friend's own title over its own car. The lines go over the co-op link with the match (sent again when a friend joins), and each side writes the game's titles file. Before, co-op matches wrote no titles at all (coop 0.4.6).
