@@ -102,6 +102,13 @@ class V4Bridge(unittest.TestCase):
         self.assertFalse(g.game_boosts[0].is_active)
         self.assertEqual(len(g.game_cars), G.MAX_PLAYERS)
 
+    def test_a_bot_may_hang_its_own_values_on_the_data(self):
+        g = G.packet_from_v5(packet())
+        g.game_ball.physics.lastTouch = 1.0  # Kamael does this (v4's ctypes structures allowed it)
+        g.game_cars[0].mine = True
+        g.game_ball.collision_shape.extra = 2
+        self.assertEqual(g.game_ball.physics.lastTouch, 1.0)
+
     def test_prediction(self):
         b = B.prediction_from_v5(prediction())
         self.assertEqual(b.num_slices, 360)  # v4's 1/60 s spacing over the same 6 s

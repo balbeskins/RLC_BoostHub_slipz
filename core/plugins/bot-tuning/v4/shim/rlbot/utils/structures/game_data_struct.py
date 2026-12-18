@@ -1,8 +1,8 @@
 """RLBot v4's game data (GameTickPacket, FieldInfoPacket) as plain objects, filled from RLBot v5's messages.
 
 A v4 bot reads the same names it always did (packet.game_cars[i].physics.location.x, packet.game_info.is_round_active,
-field_info.boost_pads[i].is_full_boost, ...). Only reading is supported: v4's ctypes arrays were written by the
-framework, never by a bot. Arrays are plain lists of v4's fixed lengths, so slicing and indexing behave the same.
+field_info.boost_pads[i].is_full_boost, ...). A bot may hang its own values on them (v4's ctypes
+structures allowed that, and bots like Kamael do), so they are plain objects without __slots__. Arrays are plain lists of v4's fixed lengths, so slicing and indexing behave the same.
 
 v5 -> v4, where they differ:
   air_state OnGround            -> has_wheel_contact
@@ -22,21 +22,18 @@ MAX_TILES = 200
 
 
 class Vector3:
-    __slots__ = ("x", "y", "z")
 
     def __init__(self, x=0.0, y=0.0, z=0.0):
         self.x, self.y, self.z = float(x), float(y), float(z)
 
 
 class Rotator:
-    __slots__ = ("pitch", "yaw", "roll")
 
     def __init__(self, pitch=0.0, yaw=0.0, roll=0.0):
         self.pitch, self.yaw, self.roll = float(pitch), float(yaw), float(roll)
 
 
 class Physics:
-    __slots__ = ("location", "rotation", "velocity", "angular_velocity")
 
     def __init__(self, location=None, rotation=None, velocity=None, angular_velocity=None):
         self.location = location or Vector3()
@@ -46,35 +43,30 @@ class Physics:
 
 
 class ScoreInfo:
-    __slots__ = ("score", "goals", "own_goals", "assists", "saves", "shots", "demolitions")
 
     def __init__(self):
         self.score = self.goals = self.own_goals = self.assists = self.saves = self.shots = self.demolitions = 0
 
 
 class BoxShape:
-    __slots__ = ("length", "width", "height")
 
     def __init__(self, length=118.0, width=84.2, height=36.2):
         self.length, self.width, self.height = float(length), float(width), float(height)
 
 
 class SphereShape:
-    __slots__ = ("diameter",)
 
     def __init__(self, diameter=182.5):
         self.diameter = float(diameter)
 
 
 class CylinderShape:
-    __slots__ = ("diameter", "height")
 
     def __init__(self, diameter=0.0, height=0.0):
         self.diameter, self.height = float(diameter), float(height)
 
 
 class CollisionShape:
-    __slots__ = ("type", "box", "sphere", "cylinder")
     BOX, SPHERE, CYLINDER = 0, 1, 2
 
     def __init__(self):
@@ -85,7 +77,6 @@ class CollisionShape:
 
 
 class Touch:
-    __slots__ = ("player_name", "time_seconds", "hit_location", "hit_normal", "team", "player_index")
 
     def __init__(self):
         self.player_name = ""
@@ -97,7 +88,6 @@ class Touch:
 
 
 class DropShotInfo:
-    __slots__ = ("absorbed_force", "damage_index", "force_accum_recent")
 
     def __init__(self):
         self.absorbed_force = 0.0
@@ -106,8 +96,6 @@ class DropShotInfo:
 
 
 class PlayerInfo:
-    __slots__ = ("physics", "score_info", "is_demolished", "has_wheel_contact", "is_super_sonic", "is_bot", "jumped", "double_jumped",
-                 "name", "team", "boost", "hitbox", "hitbox_offset", "spawn_id")
 
     def __init__(self):
         self.physics = Physics()
@@ -127,7 +115,6 @@ class PlayerInfo:
 
 
 class BallInfo:
-    __slots__ = ("physics", "latest_touch", "drop_shot_info", "collision_shape")
 
     def __init__(self):
         self.physics = Physics()
@@ -137,29 +124,24 @@ class BallInfo:
 
 
 class BoostPadState:
-    __slots__ = ("is_active", "timer")
 
     def __init__(self, is_active=True, timer=0.0):
         self.is_active, self.timer = bool(is_active), float(timer)
 
 
 class TileInfo:
-    __slots__ = ("tile_state",)
 
     def __init__(self):
         self.tile_state = 0
 
 
 class TeamInfo:
-    __slots__ = ("team_index", "score")
 
     def __init__(self, team_index=0, score=0):
         self.team_index, self.score = int(team_index), int(score)
 
 
 class GameInfo:
-    __slots__ = ("seconds_elapsed", "game_time_remaining", "is_overtime", "is_unlimited_time", "is_round_active", "is_kickoff_pause",
-                 "is_match_ended", "world_gravity_z", "game_speed", "frame_num")
 
     def __init__(self):
         self.seconds_elapsed = 0.0
@@ -175,7 +157,6 @@ class GameInfo:
 
 
 class GameTickPacket:
-    __slots__ = ("game_cars", "num_cars", "game_boosts", "num_boost", "game_ball", "game_info", "dropshot_tiles", "num_tiles", "teams", "num_teams")
 
     def __init__(self):
         self.game_cars = [PlayerInfo() for _ in range(MAX_PLAYERS)]
@@ -191,7 +172,6 @@ class GameTickPacket:
 
 
 class BoostPad:
-    __slots__ = ("location", "is_full_boost")
 
     def __init__(self, location=None, is_full_boost=False):
         self.location = location or Vector3()
@@ -199,7 +179,6 @@ class BoostPad:
 
 
 class GoalInfo:
-    __slots__ = ("team_num", "location", "direction", "width", "height")
 
     def __init__(self, team_num=0, location=None, direction=None, width=892.755, height=642.775):
         self.team_num = int(team_num)
@@ -209,7 +188,6 @@ class GoalInfo:
 
 
 class FieldInfoPacket:
-    __slots__ = ("boost_pads", "num_boosts", "goals", "num_goals")
 
     def __init__(self):
         self.boost_pads = [BoostPad() for _ in range(MAX_BOOSTS)]

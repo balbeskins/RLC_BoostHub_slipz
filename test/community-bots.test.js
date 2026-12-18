@@ -29,14 +29,16 @@ test("community bots: the pick fits rank and team size, only installed bots, the
   assert.deepEqual([...seen].sort(), ["kamael", "necto"]); // both Diamond bots get players
 });
 
-test("community bots: the bot.toml starts the bridge (v4) or the RLGym launcher with the player's name", () => {
-  const v4 = CB.tomlFor(CB.BY_ID.get("kamael"), { python: "C:\\Py\\python.exe", botDir: "C:\\cb\\kamael", bridge: "C:\\p\\v4\\v4run.py", name: 'Zen "the kid"', agentId: "boosthub/community/kamael-t1s0" });
+test("community bots: the bot.toml starts the bridge (v4) or the RLGym launcher with the player's name, cmd-safe", () => {
+  const v4 = CB.tomlFor(CB.BY_ID.get("kamael"), { python: "C:\\Program Files\\RL Hub\\python\\python.exe", botDir: "C:\\cb\\kamael", bridge: "C:\\p q\\v4\\v4run.py", name: 'Zen "the kid"', agentId: "boosthub/community/kamael-t1s0" });
   assert.match(v4, /name = "Zen \\"the kid\\""/);
-  assert.match(v4, /run_command = "\\"C:\/Py\/python.exe\\" \\"C:\/p\/v4\/v4run.py\\" \\"C:\/cb\/kamael\/Kamael.cfg\\""/);
-  assert.match(v4, /root_dir = "C:\/cb\/kamael"/);
+  // as the game's own bots: the Python's folder as root, the command starts unquoted (cmd keeps the quotes after it)
+  assert.match(v4, /root_dir = "C:\/Program Files\/RL Hub\/python"/);
+  const cmd = JSON.parse(v4.match(/run_command = (".*")/)[1]);
+  assert.equal(cmd, '.\\python.exe "C:\\p q\\v4\\v4run.py" "C:\\cb\\kamael\\Kamael.cfg"');
   assert.match(v4, /agent_id = "boosthub\/community\/kamael-t1s0"/);
-  const rl = CB.tomlFor(CB.BY_ID.get("necto"), { python: "py", botDir: "/cb/necto", bridge: "/p/v4/rlgym_run.py", name: "Necto", agentId: "x" });
-  assert.match(rl, /run_command = "\\"py\\" \\"\/p\/v4\/rlgym_run.py\\" \\"\/cb\/necto\/bot.py\\""/);
+  const rl = CB.tomlFor(CB.BY_ID.get("necto"), { python: "C:\\py\\python.exe", botDir: "C:\\cb\\necto", bridge: "C:\\p\\v4\\rlgym_run.py", name: "Necto", agentId: "x" });
+  assert.equal(JSON.parse(rl.match(/run_command = (".*")/)[1]), '.\\python.exe "C:\\p\\v4\\rlgym_run.py" "C:\\cb\\necto\\bot.py"');
   assert.match(rl, /CC BY-NC-SA/);
 });
 

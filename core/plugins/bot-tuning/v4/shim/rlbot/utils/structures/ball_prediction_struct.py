@@ -10,7 +10,6 @@ MAX_SLICES = 360
 
 
 class Slice:
-    __slots__ = ("physics", "game_seconds")
 
     def __init__(self, physics=None, game_seconds=0.0):
         self.physics = physics or Physics()
@@ -18,7 +17,6 @@ class Slice:
 
 
 class BallPrediction:
-    __slots__ = ("slices", "num_slices")
 
     def __init__(self):
         self.slices = []
