@@ -99,6 +99,7 @@ function world(o = {}) {
     botCarFor: (p, team, shift, club, home, diff, seat) => ({ type: "rlbot", team, name: p.name, pid: p.id, seat, botToml: `t${team}s${seat}` }),
     sendStatus: (phase, msg) => calls.status.push([phase, msg]),
     tryApplyResultFile: () => {
+      if (o.applyThrows) throw new Error("the game's own bug");
       const file = run("main:readMatchResult", () => null);
       calls.applied.push(file);
       if (!file || file.teamGoals === file.oppGoals) return false;
@@ -119,7 +120,7 @@ function world(o = {}) {
     playMatchRlbot: (id, f) => run("main:playMatchRlbot", () => calls.gameStart++, id, f),
     I18N: { getLanguage: () => "en" },
   };
-  const friend = { id: "f1", entry: { id: "f1" }, pid: 7, name: "Zen", online: true, game: o.game || "ready" };
+  const friend = { id: "f1", entry: { id: "f1" }, pid: 7, name: "Zen", online: true, game: o.game || "ready", canCareer: o.oldHub ? false : true };
   const ctx = {
     settings: { get: (k) => (k === "careerTogether" ? o.on !== false : undefined) },
     game: { get: (ns, n) => (ns === "main" ? main[n] : null) },
@@ -186,7 +187,7 @@ test("co-op career: a match of the club with a friend of the party: played toget
   assert.equal(m.mode, 3);
   assert.equal(m.map, "Stadium_P");
   assert.equal(m.seconds, 300);
-  assert.deepEqual(m.friends, [{ id: "f1", name: "Zen" }]);
+  assert.deepEqual(m.friends, [{ id: "f1", name: "Zen", team: 0 }]);
   // the bots: the club's other player (5) and the three opponents; neither the user nor the friend
   assert.deepEqual(m.cars.map((c) => [c.name, c.team]), [["Mate", 0], ["Atow.", 1], ["Vatira", 1], ["Rise", 1]]);
   assert.match(m.label, /RLCS Open 2 · against Karmine Corp · game 1/);
@@ -290,4 +291,59 @@ test("co-op career: a result of another match is not ours", async () => {
   await p;
   w.ctx.events.emit("coop:result", { match: w.calls.started[0].id, won: false, score: [0, 1], me: {}, friends: {}, bots: [] });
   await until(() => w.calls.applied.length === 1);
+});
+
+test("co-op career: a friend at the opposing club plays against the host (orange), counted on their club's side, their result from their side", async () => {
+  const w = world();
+  // the friend's player moved to the opponent's club
+  w.s.players.find((p) => p.id === 7).teamId = 11;
+  const opp = (st, team, f) => w.run("league:lineupFor", () => [20, 21, 22], st, team, f);
+  // the game asks the opposing line-up through the hook: the friend plays for them
+  assert.deepEqual(opp(w.s, w.s.teams[1], w.fx), [7, 20, 21]);
+  w.main.engine.lineupFor = (st, team, f) => opp(st, team, f);
+  const p = w.main.playMatchRlbot(500, w.fx);
+  await until(() => w.calls.started.length === 1);
+  const m = w.calls.started[0];
+  assert.deepEqual(m.friends, [{ id: "f1", name: "Zen", team: 1 }]);
+  // our club's three (the user is human, 5 and 6 bots), theirs without the friend
+  assert.deepEqual(m.cars.map((c) => [c.name, c.team]), [["Mate", 0], ["Sub", 0], ["Atow.", 1], ["Vatira", 1]]);
+  await p;
+  w.ctx.events.emit("coop:result", { match: m.id, won: false, score: [1, 2], ot: false, me: { goals: 1 }, friends: { f1: { goals: 2 } }, bots: [] });
+  await until(() => w.calls.applied.length === 1);
+  const file = w.calls.applied[0];
+  assert.deepEqual([file.teamGoals, file.oppGoals], [1, 2]);
+  assert.deepEqual(file.players.find((x) => x.name === "Zen").team, 1, "the friend's line on the opposing side");
+  const res = w.calls.tells.find((t) => t.type === "match:result").body;
+  assert.equal(res.won, true, "the friend won");
+  assert.deepEqual(res.score, [2, 1], "their club's score first");
+  assert.deepEqual(res.series, { game: 1, us: 1, them: 0, bestOf: 3, over: false });
+  assert.equal(res.lines.find((l) => l.name === "Zen").team, 0, "their side as 'us'");
+});
+
+test("co-op career: a friend on an older hub (no career matches together): the game's own match, their player a bot", async () => {
+  const w = world({ oldHub: true });
+  assert.deepEqual(w.run("league:sideLineup", () => [1, 5, 6], w.s, w.fx), [1, 5, 6]);
+  await w.main.playMatchRlbot(500, w.fx);
+  assert.equal(w.calls.gameStart, 1);
+  assert.equal(w.calls.tells.length, 0, "nothing sent to the old hub");
+});
+
+test("co-op career: called off while waiting for the friends: they hear it", async () => {
+  const w = world({ game: "off", prepareMs: 5000 });
+  const p = w.main.playMatchRlbot(500, w.fx);
+  await until(() => w.calls.tells.some((t) => t.type === "match:prepare"));
+  w.s.pendingMatch = null;
+  await p;
+  assert.ok(w.calls.tells.some((t) => t.type === "match:over" && t.body.why === "cancelled"));
+  assert.equal(w.calls.started.length, 0);
+});
+
+test("co-op career: the game fails while taking the result: the game's own 'interrupted', not a hanging match", async () => {
+  const w = world({ applyThrows: true });
+  const p = w.main.playMatchRlbot(500, w.fx);
+  await until(() => w.calls.started.length === 1);
+  await p;
+  w.ctx.events.emit("coop:result", { match: w.calls.started[0].id, won: true, score: [1, 0], me: {}, friends: {}, bots: [] });
+  await until(() => w.calls.paused.length === 1);
+  assert.match(w.calls.paused[0], /did not take/);
 });

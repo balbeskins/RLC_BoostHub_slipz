@@ -19,6 +19,9 @@ module.exports = function activate(ctx) {
     .cp-input { width: 100%; box-sizing: border-box; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--rlc-line-2);
       background: rgba(0,0,0,.25); color: var(--rlc-text); font: 600 15px var(--rlc-font-num); letter-spacing: .06em; text-transform: uppercase; }
     .cp-input:focus { outline: none; border-color: var(--rlc-gold); }
+    .cp-select { margin-top: 6px; max-width: 100%; height: 30px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--rlc-line-2);
+      background: rgba(0,0,0,.28); color: var(--rlc-text); font: inherit; font-size: 12.5px; }
+    .cp-select:focus { outline: none; border-color: var(--rlc-gold); }
     .cp-code { display: block; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.3); border: 1px dashed rgba(229,180,83,.5);
       color: var(--rlc-gold-2); font: 700 15px var(--rlc-font-num); letter-spacing: .06em; text-align: center; word-break: break-all; user-select: text; }
     .cp-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.18); flex: none; }
@@ -335,11 +338,37 @@ module.exports = function activate(ctx) {
         : t("Online", "Online")
       : t("Offline", "Offline");
     const canInvite = v.inCareer && !x.code && x.name && x.online && !x.inParty && !x.theirParty;
+    // the friend's club in this career: with you, or another club (then you meet as rivals)
+    const clubPick =
+      v.inCareer && x.club && Array.isArray(v.clubs) && v.clubs.length > 1
+        ? h(
+            "select",
+            {
+              class: "cp-select",
+              "data-focus-key": `coop/club/${x.id}`,
+              title: t("Für welchen Club {name} spielt", "The club {name} plays for", { name: x.name || "?" }),
+              onchange: async (ev) => {
+                const r = await ctx.invoke("friendClub", { id: x.id, teamId: Number(ev.target.value) }).catch(() => null);
+                if (r && r.ok) ui.toast(t("{name} spielt jetzt für {club}.", "{name} plays for {club} now.", { name: x.name || "?", club: r.club || "" }), "ok");
+                else ui.toast(r && r.error === "busy" ? t("Nicht während eines Spiels.", "Not during a match.") : t("Das ging nicht.", "That did not work."), "error");
+                load(api);
+              },
+            },
+            v.clubs.map((c) => h("option", { value: String(c.id), selected: c.id === x.club.id || null }, c.mine ? t("{club} (mit dir)", "{club} (with you)", { club: c.name }) : c.name))
+          )
+        : null;
     return h(
       "div",
       { class: "sx-row" },
       face(x.name),
-      h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, x.name || t("Wartet auf den Code", "Waiting for the code")), x.codeCareer && x.code ? h("small", null, x.codeCareer) : null), h("span", { class: "sx-sub" }, sub)),
+      h(
+        "span",
+        { class: "sx-main" },
+        h("span", { class: "sx-name" }, h("b", null, x.name || t("Wartet auf den Code", "Waiting for the code")), x.codeCareer && x.code ? h("small", null, x.codeCareer) : null),
+        h("span", { class: "sx-sub" }, sub),
+        x.club && !x.club.mine ? h("span", { class: "sx-sub" }, t("Spielt für {club}: ihr trefft euch als Gegner", "Plays for {club}: you meet as rivals", { club: x.club.name })) : null,
+        clubPick
+      ),
       h(
         "span",
         { class: "sx-right" },

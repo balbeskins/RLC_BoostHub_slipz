@@ -92,7 +92,9 @@ async function hostMatch(m, io) {
 
     io.stage("lobby");
     // the arena: the career game's own (its event's arena for this game), else the plugin's default stadium
-    const host = { cmd: "coop", action: "host", match: m.num, teamSize: m.mode, humans, timeout: Math.round(times.joining / 1000) + 60, lan: !!io.lanLobby };
+    // friends at the other club of a career match play orange (team 1): the plugin keeps them there
+    const orangeHumans = m.friends.filter((f) => f.team === 1).length;
+    const host = { cmd: "coop", action: "host", match: m.num, teamSize: m.mode, humans, orangeHumans, timeout: Math.round(times.joining / 1000) + 60, lan: !!io.lanLobby };
     if (typeof m.map === "string" && /^[A-Za-z0-9_]{3,40}$/.test(m.map)) host.map = m.map;
     if (!io.bmSend(host)) throw new Stop("plugin");
     await until(times.lobby, () => {
@@ -101,7 +103,7 @@ async function hostMatch(m, io) {
     }, "lobby");
 
     io.stage("joining");
-    for (const f of m.friends) io.tell(f.id, "match:join", { match: m.id, mode: m.mode, kind: m.kind || "ranked", label: m.label || "" });
+    for (const f of m.friends) io.tell(f.id, "match:join", { match: m.id, mode: m.mode, kind: m.kind || "ranked", label: m.label || "", team: f.team === 1 ? 1 : 0 });
     await until(times.joining, () => {
       const bad = [...io.failed().entries()].find(([id]) => m.friends.some((f) => f.id === id));
       if (bad) throw new Stop(`friend: ${bad[1] || "join"}`);
@@ -145,7 +147,9 @@ async function hostMatch(m, io) {
     const { c } = coop();
     const friends = {};
     for (const f of m.friends) friends[f.id] = (io.joined().get(f.id) || {}).name || "";
-    return { ok: true, names: { me: (c && c.me) || "", friends } };
+    const teams = {};
+    for (const f of m.friends) teams[f.id] = f.team === 1 ? 1 : 0;
+    return { ok: true, names: { me: (c && c.me) || "", friends, teams } };
   } catch (e) {
     const why = e instanceof Stop ? e.why : "error";
     if (!(e instanceof Stop) && io.log) io.log.error("co-op match failed:", e);
@@ -165,7 +169,7 @@ async function joinMatch(m, io) {
   const now = io.now || Date.now;
   const times = { ...T, ...(io.times || {}) };
   if (!(await io.openJoin())) return { ok: false, why: "port" };
-  if (!io.bmSend({ cmd: "coop", action: "join", match: io.num, port: 7777, timeout: Math.round(times.join / 1000) })) return { ok: false, why: "plugin" };
+  if (!io.bmSend({ cmd: "coop", action: "join", match: io.num, port: 7777, team: m.team === 1 ? 1 : 0, timeout: Math.round(times.join / 1000) })) return { ok: false, why: "plugin" };
   const end = now() + times.join;
   let silentSince = 0;
   for (;;) {
@@ -207,16 +211,19 @@ function readResult(ev, names) {
     const i = humans.findIndex((p) => p.name === name);
     return i >= 0 ? humans.splice(i, 1)[0] : null;
   };
-  const nextBlue = () => {
-    const i = humans.findIndex((p) => p.team === 0);
+  const nextOn = (team) => {
+    const i = humans.findIndex((p) => p.team === team);
     return i >= 0 ? humans.splice(i, 1)[0] : null;
   };
+  const nextBlue = () => nextOn(0);
+  const teams = (names && names.teams) || {};
   let me = (names && names.me && take(names.me)) || null;
   const friends = {};
   for (const [id, n] of Object.entries((names && names.friends) || {})) friends[id] = (n && take(n)) || null;
   // a name that did not match (renamed in the game): the humans left on blue, in order
   if (!me) me = nextBlue();
-  for (const id of Object.keys(friends)) if (!friends[id]) friends[id] = nextBlue();
+  // a friend at the other club: the humans left on orange
+  for (const id of Object.keys(friends)) if (!friends[id]) friends[id] = nextOn(teams[id] === 1 ? 1 : 0);
   const blue = Number(ev && ev.blue) || 0;
   const orange = Number(ev && ev.orange) || 0;
   return {

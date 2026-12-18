@@ -32,7 +32,10 @@ bool parse(const Json& cmd, Order* out, std::string* why) {
 	if (o.action == "host") {
 		o.teamSize = cmd["teamSize"].asInt(2);
 		if (o.teamSize < 1 || o.teamSize > 3) return fail("teamSize must be 1-3");
-		o.humans = std::max(1, std::min(o.teamSize, cmd["humans"].asInt(2)));
+		// the friends at the other club (orange): at most a team; the humans: at most a team on blue plus them
+		o.orangeHumans = std::max(0, std::min(o.teamSize, cmd["orangeHumans"].asInt(0)));
+		o.humans = std::max(1, std::min(o.teamSize + o.orangeHumans, cmd["humans"].asInt(2)));
+		o.orangeHumans = std::min(o.orangeHumans, o.humans - 1);  // the host is never one of them
 		if (cmd.has("map")) o.map = cmd["map"].str();
 		if (!safeMap(o.map)) return fail("bad map name");
 		o.tags = cmd["tags"].str();
@@ -42,6 +45,7 @@ bool parse(const Json& cmd, Order* out, std::string* why) {
 	if (o.action == "join") {
 		o.port = cmd["port"].asInt(kDefaultPort);
 		if (o.port < 1024 || o.port > 65535) return fail("bad port");
+		o.team = cmd["team"].asInt(0) == 1 ? 1 : 0;
 	}
 	if (o.action == "start") {
 		o.how = cmd["how"].str("reset");
@@ -93,13 +97,18 @@ Json result(int match, int blue, int orange, bool overtime, const std::vector<Li
 	return r;
 }
 
-std::vector<int> humansToBlue(const std::vector<Line>& lines, int teamSize) {
+std::vector<int> humansToBlue(const std::vector<Line>& lines, int teamSize, int orangeHumans) {
 	int blueHumans = 0;
 	for (const auto& l : lines)
 		if (l.team == 0 && !l.bot) blueHumans++;
 	std::vector<int> out;
+	int keep = std::max(0, orangeHumans);  // the first ones on orange stay there (they are meant to)
 	for (int i = 0; i < static_cast<int>(lines.size()) && blueHumans < teamSize; i++) {
 		if (lines[i].bot || lines[i].team != 1) continue;
+		if (keep > 0) {
+			keep--;
+			continue;
+		}
 		out.push_back(i);
 		blueHumans++;
 	}

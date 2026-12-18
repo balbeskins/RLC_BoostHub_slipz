@@ -96,7 +96,7 @@ function clean(type, body) {
     case "party:game":
       return { state: pick(b.state, GAME, "off"), why: str(b.why, 40) };
     case "match:join":
-      return MODES.includes(Number(b.mode)) ? { match: str(b.match, 24), mode: Number(b.mode), kind: pick(b.kind, KINDS, "ranked"), label: str(b.label, 80) } : null;
+      return MODES.includes(Number(b.mode)) ? { match: str(b.match, 24), mode: Number(b.mode), kind: pick(b.kind, KINDS, "ranked"), label: str(b.label, 80), team: b.team === 1 ? 1 : 0 } : null;
     case "match:prepare":
       return { label: str(b.label, 80) };
     case "match:joined":

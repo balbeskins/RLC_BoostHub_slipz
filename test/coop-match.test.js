@@ -99,7 +99,7 @@ test("host start: game, lobby, the friend joins, bots, kickoff, in that order", 
   const r = await M.hostMatch(MATCH, f.io);
   assert.equal(r.ok, true, r.why);
   assert.deepEqual(f.stages, ["game", "lobby", "joining", "bots", "kickoff", "playing"]);
-  assert.deepEqual(r.names, { me: "ikwy-epic", friends: { pair1: "quin-steam" } });
+  assert.deepEqual(r.names, { me: "ikwy-epic", friends: { pair1: "quin-steam" }, teams: { pair1: 0 } });
   assert.deepEqual(f.sent.map((b) => b.action), ["host", "start"]);
   assert.equal(f.sent[0].teamSize, 2);
   assert.equal(f.sent[0].humans, 2);
@@ -267,6 +267,19 @@ test("ranked: a co-op friend is never drawn by the AI, plays no sim, waits for t
   friend.online = false;
   assert.equal(co.queueCheck(state, d, "rl"), "coopAway");
   assert.equal(co.queueCheck(state, { me: { party: null } }, "sim"), null, "without a co-op friend: as always");
+});
+
+test("a friend at the other club: found on orange (also when renamed in the game), the host's side still blue", () => {
+  const ev = { match: 9, blue: 2, orange: 3, overtime: false, players: [
+    { name: "host-rl", team: 0, bot: false, goals: 1 },
+    { name: "Mate", team: 0, bot: true },
+    { name: "rival-renamed", team: 1, bot: false, goals: 2 },
+    { name: "Opp", team: 1, bot: true, goals: 1 },
+  ] };
+  const r = M.readResult(ev, { me: "host-rl", friends: { f9: "rival-rl" }, teams: { f9: 1 } });
+  assert.equal(r.friends.f9.name, "rival-renamed", "the human left on orange");
+  assert.equal(r.won, false);
+  assert.deepEqual(r.score, [2, 3]);
 });
 
 test("ranked: the plugin's scoreboard becomes ranked's result (lines in the match's order, the bots by their car names)", () => {

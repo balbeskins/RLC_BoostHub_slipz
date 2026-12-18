@@ -10,7 +10,9 @@
  * path, as if the game had tracked it:
  *
  *   line-up   league:sideLineup (around): the party's friends always play for the club (the host first, then the
- *             friends, then the club's best of the rest), as in a co-op career of any sports game
+ *             friends, then the club's best of the rest), as in a co-op career of any sports game; league:lineupFor:
+ *             a friend whose player is at the opposing club (the host moved them there: friendClub) plays for it,
+ *             against the host, on orange
  *   start     main:playMatchRlbot (around): the friends are asked to open Rocket League (match:prepare; a career party
  *             does not open it on joining), the host's screen says whom it waits for; once all are ready (or after
  *             PREPARE_MS without the missing ones: their players are bots then) the cars are built as the game builds
@@ -65,7 +67,7 @@ function secondsOf(matchLength) {
  * The co-op scoreboard (match.js readResult) as the game's result file (the shape of the career plugin's
  * last_result.json, as sim-rest writes it). The host's side is blue; every line carries the name the career knows the
  * player by, so the game places it on its player (matchScoreboard): the host, each friend, each bot.
- * @param {{ matchId: any, seqFloor: number, now: number, ev: any, me: { name: string }, friends: { id: string, name: string }[] }} o
+ * @param {{ matchId: any, seqFloor: number, now: number, ev: any, me: { name: string }, friends: { id: string, name: string, team?: number }[] }} o
  */
 function resultFile(o) {
   const ev = o.ev || {};
@@ -84,7 +86,7 @@ function resultFile(o) {
   });
   const players = [];
   players.push(line(ev.me, o.me.name, 0, true, false));
-  for (const f of o.friends) players.push(line((ev.friends || {})[f.id], f.name, 0, false, false));
+  for (const f of o.friends) players.push(line((ev.friends || {})[f.id], f.name, f.team === 1 ? 1 : 0, false, false));
   for (const b of Array.isArray(ev.bots) ? ev.bots : []) players.push(line(b, b && b.name, b && b.team === 1 ? 1 : 0, false, true));
   const me = players[0];
   return {
@@ -145,14 +147,31 @@ function makeCareerPlay(api) {
   /** a fixture whose start goes to the game's own once (nobody of the party was ready) */
   let ownStart = null;
 
-  /** the party's friends who are players of the user's club in this career (their player id there) */
-  function clubFriends(s) {
+  /** the party's friends whose players are at a club: the user's (default) or another one. A friend whose hub is too
+   *  old for career matches together (no "career-match" in what it publishes) is left out: their player plays as the
+   *  game's bot, as before (an older hub would count the match as ranked, and never open its game for it) */
+  const warnedOld = new Set();
+  function clubFriends(s, teamId) {
     const u = userOf(s);
-    if (!u) return [];
+    const club = teamId != null ? teamId : u && u.teamId;
+    if (club == null) return [];
     return api.partyFriends().filter((f) => {
+      if (f.canCareer === false) {
+        if (!warnedOld.has(f.id)) {
+          warnedOld.add(f.id);
+          log.warn(`co-op career: ${f.name}'s hub is older (no career matches together yet): their player plays as a bot until they update`);
+        }
+        return false;
+      }
       const p = f.pid != null ? playerOf(s, f.pid) : null;
-      return p && Number(p.teamId) === Number(u.teamId);
+      return p && !p.retired && Number(p.teamId) === Number(club);
     });
+  }
+  /** the club the user's club plays in this fixture */
+  function oppOf(s, fx) {
+    const e = engine();
+    const side = e && typeof e.userSideId === "function" ? safe("userSideId", () => e.userSideId(s, fx), null) : null;
+    return side == null ? null : fx.homeId === side ? fx.awayId : fx.homeId;
   }
   /** is this a career match of the user's club the friends can play: not watched, not ranked or a scrim (ranked plays
    *  those its own way, its party is its own), not Kick Off, the user's side known */
@@ -183,16 +202,41 @@ function makeCareerPlay(api) {
     }, { priority: 1000 }); // outermost: after ranked's and the events' own line-ups (their sizes) are made
   } else log.warn("co-op career: league:sideLineup not found: the friends are not put in the line-up");
 
+  // the opposing club's line-up: a friend of the party who plays there is in it (against the host)
+  if (ctx.hooks.has("league:lineupFor")) {
+    ctx.hooks.around("league:lineupFor", (next, s, team, fx, ...rest) => {
+      const list = next(s, team, fx, ...rest);
+      if (!on() || !Array.isArray(list) || !list.length || !team || !fx) return list;
+      return safe(
+        "co-op opposing line-up",
+        () => {
+          if (!ours(s, fx) || Number(team.id) !== Number(oppOf(s, fx))) return list;
+          const friends = clubFriends(s, team.id).map((f) => f.pid);
+          if (!friends.length) return list;
+          const squad = s.players.filter((p) => p && Number(p.teamId) === Number(team.id)).map((p) => p.id);
+          return lineupWith(list, friends, null, squad);
+        },
+        list
+      );
+    }, { priority: 1000 });
+  }
+
   // ---- the result read: our file once
   if (ctx.hooks.has("main:readMatchResult")) {
     ctx.hooks.around("main:readMatchResult", (next, ...args) => (handOver ? handOver : next(...args)));
   }
 
-  /** the friends of this match: the party's, in the line-up the game plays */
+  /** the friends of this match: the party's, in a line-up the game plays; team 0 with the host, 1 against */
   function friendsFor(s, fx) {
     const e = engine();
-    const lineup = e && typeof e.sideLineup === "function" ? safe("sideLineup", () => e.sideLineup(s, fx), []) || [] : [];
-    return clubFriends(s).filter((f) => lineup.includes(f.pid));
+    if (!e) return [];
+    const lineup = typeof e.sideLineup === "function" ? safe("sideLineup", () => e.sideLineup(s, fx), []) || [] : [];
+    const mine = clubFriends(s).filter((f) => lineup.includes(f.pid)).map((f) => ({ ...f, team: 0 }));
+    const opp = oppOf(s, fx);
+    const oppTeam = opp != null && typeof e.teamById === "function" ? e.teamById(s, opp) : null;
+    const theirs = oppTeam && typeof e.lineupFor === "function" ? safe("lineupFor", () => e.lineupFor(s, oppTeam, fx), []) || [] : [];
+    const against = opp != null ? clubFriends(s, opp).filter((f) => theirs.includes(f.pid)).map((f) => ({ ...f, team: 1 })) : [];
+    return [...mine, ...against];
   }
 
   // ---- the start: instead of the game's own RLBot match when friends play
@@ -242,7 +286,11 @@ function makeCareerPlay(api) {
     const end = Date.now() + prepareMs;
     let ready = [];
     for (;;) {
-      if (!live(fx)) return null;
+      if (!live(fx)) {
+        // called off while we waited: the friends' screens hear it (their game stays open, nothing counts)
+        for (const id of ids) api.tell(id, "match:over", { match: `c${fx.id}`, why: "cancelled" });
+        return null;
+      }
       const now = friendsFor(state(), fx).filter((f) => ids.has(f.id));
       ready = now.filter((f) => f.online && f.game === "ready");
       const missing = now.filter((f) => !(f.online && f.game === "ready"));
@@ -303,7 +351,7 @@ function makeCareerPlay(api) {
       const r = await api.startMatch({
         id: run.id,
         mode: Math.max(2, Math.min(3, size || ready.length + 1)),
-        friends: ready.map((f) => ({ id: f.id, name: f.name })),
+        friends: ready.map((f) => ({ id: f.id, name: f.name, team: f.team === 1 ? 1 : 0 })),
         cars,
         seconds: secondsOf(fx.matchLength),
         pids,
@@ -352,7 +400,7 @@ function makeCareerPlay(api) {
     const cars = [];
     const mates = e.sideLineup(s, fx).filter((id) => id !== s.userPlayerId && !humans.has(id)).map((id) => e.playerById(s, id)).filter(Boolean);
     mates.forEach((p, k) => cars.push(carFor(p, 0, Number(shift.mine) || 0, myTeam, home, diff, k, talk(p))));
-    const opps = e.lineupFor(s, oppTeam, fx).map((id) => e.playerById(s, id)).filter(Boolean);
+    const opps = e.lineupFor(s, oppTeam, fx).filter((id) => !humans.has(id)).map((id) => e.playerById(s, id)).filter(Boolean);
     opps.forEach((p, k) => cars.push(carFor(p, 1, Number(shift.opp) || 0, oppTeam, !home, diff, k, talk(p))));
     return cars.filter(Boolean).map((c) => ({ ...c, name: String(c.name || "Bot").slice(0, 32) }));
   }
@@ -395,13 +443,16 @@ function makeCareerPlay(api) {
     const s = state();
     const fx = run.fx;
     const u = userOf(s);
-    const friends = run.friends.map((f) => ({ id: f.id, name: (playerOf(s, f.pid) || {}).name || f.name, pid: f.pid, entry: f.entry }));
+    const friends = run.friends.map((f) => ({ id: f.id, name: (playerOf(s, f.pid) || {}).name || f.name, pid: f.pid, entry: f.entry, team: f.team === 1 ? 1 : 0 }));
     const file = resultFile({ matchId: fx.id, seqFloor: Math.max(Number(s.matchResultAfter) || 0, Number(s.lastResultSeq) || 0), now: Date.now(), ev, me: { name: (u && u.name) || "" }, friends });
     const apply = main("tryApplyResultFile");
     let taken = false;
     handOver = file;
     try {
       taken = typeof apply === "function" && apply() === true;
+    } catch (err) {
+      log.error("co-op career: the game failed to take the result:", err);
+      taken = false;
     } finally {
       handOver = null;
     }
@@ -421,16 +472,18 @@ function makeCareerPlay(api) {
     if (over) series = null;
     const lines = file.players.map((p) => ({ name: p.name, team: p.team, goals: p.goals, assists: p.assists, saves: p.saves, shots: p.shots, score: p.score }));
     for (const f of friends) {
+      // from the friend's side: a friend against the host sees their own club's score first
+      const against = f.team === 1;
       api.tell(f.id, "match:result", {
         match: run.id,
         kind: "career",
         label,
         mode: Math.min(3, Math.max(2, file.players.filter((p) => p.team === 0).length)),
-        won: file.teamGoals > file.oppGoals,
-        score: [file.teamGoals, file.oppGoals],
+        won: against ? file.oppGoals > file.teamGoals : file.teamGoals > file.oppGoals,
+        score: against ? [file.oppGoals, file.teamGoals] : [file.teamGoals, file.oppGoals],
         ot: file.overtime,
-        lines: lines.map((l) => ({ ...l, you: l.name === f.name })),
-        series: { game: run.gameNo, us, them, bestOf, over },
+        lines: lines.map((l) => ({ ...l, team: against ? 1 - l.team : l.team, you: l.name === f.name })),
+        series: against ? { game: run.gameNo, us: them, them: us, bestOf, over } : { game: run.gameNo, us, them, bestOf, over },
       });
       safe("path", () => api.sendYou(f.entry, true));
     }

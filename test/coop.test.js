@@ -880,6 +880,18 @@ test("co-op career party comes back: after the friend's restart and after the ho
     assert.equal((await inv(b, "answer", { id: bInv.id, yes: true })).ok, true);
     assert.ok(await until2(async () => (await inv(a, "view")).mates[0].inParty), "b in a's party");
 
+    // ranked's party of the day ends (it calls remove "closed"): a career party is not ranked's to close
+    const aSvc = a.services.get("coop");
+    const bPid = (await inv(a, "view")).mates[0].playerId;
+    const joins = [];
+    a.events.on("coop:party", (ev) => joins.push(ev));
+    assert.equal(aSvc.remove(bPid, "closed"), false);
+    assert.equal((await inv(a, "view")).mates[0].inParty, true, "still in the career party after ranked's day end");
+    // ranked invites the party friend again the next day: in at once (the party is one)
+    const again = aSvc.invite(bPid, 3);
+    assert.equal(again.ok, true);
+    assert.ok(joins.some((x) => x.kind === "join" && x.playerId === bPid && x.for === "ranked"));
+
     // b's hub restarts (its data kept): b is invited back and takes it at once, no click
     b.stop();
     await wait(300);

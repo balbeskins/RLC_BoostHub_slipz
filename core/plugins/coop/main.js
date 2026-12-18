@@ -285,12 +285,16 @@ module.exports = function activate(ctx) {
       career: open ? careerName(s) : "",
       careerOpen: open,
       you: you ? { playerId: you.id, name: you.name, rating: you.rating, team: careerName(s) } : null,
+      // what this hub can do (an older one sends none): "career-match" = career matches together (match:prepare,
+      // the career kind of a result, a team in match:join)
+      caps: ["career-match"],
     });
   }
 
   function onState(l, st) {
     const was = peerOf(l.entry) || {};
-    const peer = setPeer(l.entry, { name: String(st.name || "").slice(0, 32) || was.name || "", career: String(st.career || ""), careerOpen: !!st.careerOpen, you: st.you || null });
+    const caps = Array.isArray(st.caps) ? st.caps.filter((c) => typeof c === "string").map((c) => c.slice(0, 24)).slice(0, 16) : [];
+    const peer = setPeer(l.entry, { name: String(st.name || "").slice(0, 32) || was.name || "", career: String(st.career || ""), careerOpen: !!st.careerOpen, you: st.you || null, caps });
     if (st.rating) peer.rating = Number(st.rating);
     // the code's own career has the other side as a player at once (as always); other careers at the first invite
     if (isMine(l.entry)) safe("friend player", () => ensureFriendPlayer(l.entry));
@@ -631,7 +635,7 @@ module.exports = function activate(ctx) {
     friend.match = m;
     pushView();
     await freshPlugin();
-    const r = await M.joinMatch({ id: b.match, mode: b.mode }, {
+    const r = await M.joinMatch({ id: b.match, mode: b.mode, team: b.team }, {
       num: m.num,
       openJoin: () => (link ? link.openJoin(l.entry.id.slice(0, 12)) : Promise.resolve(false)),
       bmSend,
@@ -705,6 +709,8 @@ module.exports = function activate(ctx) {
     const box = store.get(s);
     if (!Array.isArray(box.party) || !box.party.includes(id)) return false;
     if (host.members.has(id) || host.invited.has(id) || host.members.size >= 2) return false;
+    // a ranked party on now: not turned into a career party by a friend coming back
+    if (host.members.size && host.kind !== "career") return false;
     const e = entryById(id);
     const l = lineOf(id);
     if (!e || !l || !l.ch.online || pidHere(e) == null) return false;
@@ -891,7 +897,8 @@ module.exports = function activate(ctx) {
           const e = entryById(id);
           if (!e) return null;
           const l = lineOf(id);
-          return { id, entry: e, pid: pidHere(e), name: peerName(e), online: !!(l && l.ch.online), game: (host.game.get(id) || {}).state || "off" };
+          const caps = (peerOf(e) || {}).caps || [];
+          return { id, entry: e, pid: pidHere(e), name: peerName(e), online: !!(l && l.ch.online), game: (host.game.get(id) || {}).state || "off", canCareer: caps.includes("career-match") };
         })
         .filter(Boolean),
     tell,
@@ -1033,6 +1040,54 @@ module.exports = function activate(ctx) {
     pushView();
     return { ok: true };
   });
+  /** the club of a friend's player in this career: { id, name, mine } or null */
+  function clubOfFriend(s, e) {
+    const pid = pidOf(e, careerId(s));
+    const p = pid != null ? playerOf(s, pid) : null;
+    const t = p ? teamOf(s, p.teamId) : null;
+    return t ? { id: t.id, name: String(t.name || ""), mine: t.id === s.userTeamId } : null;
+  }
+  /** the clubs of the host's league (its region), the host's own first */
+  function clubChoices(s) {
+    const mine = teamOf(s, s.userTeamId);
+    if (!mine) return [];
+    const list = s.teams.filter((t) => t && !t.national && t.id !== mine.id && (mine.region == null || t.region === mine.region) && Array.isArray(t.playerIds));
+    list.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return [{ id: mine.id, name: String(mine.name || ""), mine: true }, ...list.slice(0, 60).map((t) => ({ id: t.id, name: String(t.name || ""), mine: false }))];
+  }
+  /**
+   * host: a friend's player to another club of the career, or back to the host's. Then they play for that club: with
+   * the host when it is the host's, against the host when the two clubs meet (career-play.js). A free move on the
+   * same contract, at any time (the friends decide where they play, not the transfer window).
+   */
+  ctx.actions.register("friendClub", (q) => {
+    const s = state();
+    if (!isCareer(s)) return { ok: false, error: "career" };
+    const e = entryById(q && q.id);
+    const pid = e ? pidOf(e, careerId(s)) : null;
+    const p = pid != null ? playerOf(s, pid) : null;
+    const to = teamOf(s, q && q.teamId);
+    if (!p || !to || to.national) return { ok: false, error: "stranger" };
+    if (host.match) return { ok: false, error: "busy" };
+    if (p.teamId === to.id) return { ok: true };
+    const from = teamOf(s, p.teamId);
+    const move = league("completeTransfer");
+    if (typeof move !== "function") return { ok: false, error: "game" };
+    const seasons = Math.max(1, Number(p.contractSeasons) || 1);
+    safe("friend's club", () => move(s, p, from, to, 0, seasons, Number(p.wage) || 0, ctx.career.rand(`coop-club:${e.id}:${to.id}`)));
+    if (p.teamId !== to.id) return { ok: false, error: "game" };
+    ctx.career.remember({ type: "coop.club", text: `${p.name} moved to ${to.name} (co-op)`, players: [p.id], teams: [to.id] });
+    log.info(`co-op: ${p.name} plays for ${to.name} now`);
+    try {
+      ctx.game.save();
+    } catch (err) {
+      /* saved with the game's next save */
+    }
+    sendYou(e, true);
+    pushView();
+    return { ok: true, club: to.name };
+  });
+
   /** host: send a friend out of the party */
   ctx.actions.register("partyRemove", (q) => {
     const e = entryById(q && q.id);
@@ -1079,6 +1134,8 @@ module.exports = function activate(ctx) {
       hostParty: cid ? { kind: host.kind, phase: host.phase, size: host.members.size, max: 2, together: setting("careerTogether") !== false, careerMatch: careerPlay.running() } : null,
       inCareer: !!cid,
       careerName: cid ? careerName(s) : "",
+      // the clubs a friend's player can be moved to (the host's league: its region's clubs)
+      clubs: cid ? clubChoices(s) : [],
       max: MAX_FRIENDS,
       // everyone we are paired with, whoever made the code: each can be invited and can invite us
       mates: allEntries().map((e) => {
@@ -1096,6 +1153,8 @@ module.exports = function activate(ctx) {
           you: peer.you || null,
           path: peer.path || null,
           playerId: cid ? pidOf(e, cid) : null,
+          // the club the friend's player is at in this career (theirs to change: friendClub)
+          club: cid ? clubOfFriend(s, e) : null,
           online: !!(l && l.ch.online),
           linked: !!(link && link.linked(e.id.slice(0, 12))),
           inParty: host.members.has(e.id),
@@ -1319,7 +1378,11 @@ module.exports = function activate(ctx) {
       if (!e) return { ok: false, error: "stranger" };
       const l = lineOf(e.id);
       if (!l || !l.ch.online) return { ok: false, error: "offline" };
-      if (host.members.has(e.id)) return { ok: false, error: "inParty" };
+      // in the (career) party already: ranked's party of the day takes them at once (the party is one)
+      if (host.members.has(e.id)) {
+        ctx.events.emit("coop:party", { kind: "join", id: e.id, playerId: pid, mode: Number(mode) === 3 ? 3 : 2, for: "ranked" });
+        return { ok: true, name: peerName(e), already: true };
+      }
       if (friend.party === e.id) return { ok: false, error: "theirParty" };
       const s = state();
       const u = isCareer(s) ? userOf(s) : null;
@@ -1330,6 +1393,9 @@ module.exports = function activate(ctx) {
     /** host: the friend leaves the party (ranked ended it, or the host sent them off) */
     remove: (pid, why) => {
       const e = entryOfPlayer(pid);
+      // ranked's own party ends every day ("closed"); a career party is not ranked's to close: it stays (only the
+      // friend's place in ranked's party ends, ranked's side)
+      if (e && why === "closed" && host.kind === "career" && host.members.has(e.id)) return false;
       if (!e || !host.members.delete(e.id)) return false;
       host.game.delete(e.id);
       partyTo(e.id, why === "closed" ? { closed: true } : { kicked: true });

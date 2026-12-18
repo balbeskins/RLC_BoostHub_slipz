@@ -3,13 +3,14 @@
 // side is coop_game.cpp.
 //
 // The core sends one command, "coop", with an "action":
-//   host   { match, teamSize (1-3), humans (2..teamSize), map, tags, timeout }
+//   host   { match, teamSize (1-3), humans (2..teamSize), orangeHumans (0..), map, tags, timeout }
 //          make this game the LAN server of the match: once the game is in the menu or free play,
 //          "open <map>?Playtest?game=TAGame.GameInfo_Soccar_TA?GameTags=PlayerCount<n>[,<tags>]?...?Lan?Listen".
 //          The game's own bots never fill the match (bFillWithAI off as soon as it is there); the bots come from
-//          RLBot. The humans are kept together on blue.
-//   join   { match, port, timeout }  once in the menu or free play: "start 127.0.0.1:<port>/?Lan" (the hub's tunnel
-//          there leads to the host's game)
+//          RLBot. The humans are kept together on blue, but for orangeHumans of them: a friend at another club of
+//          the career plays against the host (they pick orange themselves; the host only never moves them).
+//   join   { match, port, team, timeout }  once in the menu or free play: "start 127.0.0.1:<port>/?Lan" (the hub's
+//          tunnel there leads to the host's game); in the team menu onto `team` (0 blue, the default; 1 orange)
 //   start  { match, how, seconds }   the host starts the match once everyone is in:
 //                                    how = "reset" (default: 0:0, the full clock, a fresh kickoff, the game's own
 //                                    SetScoreAndTime) | "round" (scores and clock by hand, StartNewRound) |
@@ -36,6 +37,8 @@ struct Order {
 	int match = -1;
 	int teamSize = 2;
 	int humans = 2;  // host: the humans the match waits for (the host too)
+	int orangeHumans = 0;  // host: of them, the ones who play for orange (friends at the other club)
+	int team = 0;    // join: the team we play for (0 blue, 1 orange)
 	std::string map = "Stadium_P";
 	std::string tags;  // host: more game tags (letters, digits, commas), "" none
 	bool lan = false;  // host: Rocket League's own LAN match (its settings carry our password), else the "open" command
@@ -69,8 +72,9 @@ struct Line {
 /** the event's body when the match ended */
 Json result(int match, int blue, int orange, bool overtime, const std::vector<Line>& lines);
 
-/** which humans to move: the indexes of humans on orange while blue has room (the humans play together on blue) */
-std::vector<int> humansToBlue(const std::vector<Line>& lines, int teamSize);
+/** which humans to move: the indexes of humans on orange while blue has room (the humans play together on blue), but
+ *  for the first `orangeHumans` humans on orange (they play there on purpose: a friend at the other club) */
+std::vector<int> humansToBlue(const std::vector<Line>& lines, int teamSize, int orangeHumans = 0);
 
 /** the humans and bots in the match: { humans, bots } (spectators are not passed in) */
 struct Count {

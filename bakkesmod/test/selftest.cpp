@@ -851,6 +851,19 @@ static void testCoop() {
 	CHECK(humansToBlue(ls, 2).empty());
 	std::vector<Line> three = {{"a", 1, false}, {"b", 1, false}, {"c", 1, false}};
 	CHECK(humansToBlue(three, 2).size() == 2);
+	// a friend at the other club plays orange on purpose: the first orange human stays, a second one goes to blue
+	std::vector<Line> rivals = {{"host", 0, false}, {"rival", 1, false}, {"mate", 1, false}, {"Bot", 1, true}};
+	auto mr = humansToBlue(rivals, 3, 1);
+	CHECK(mr.size() == 1 && mr[0] == 2);
+	CHECK(humansToBlue(rivals, 3, 2).empty());
+	{
+		Order h, j;
+		CHECK(parse(Json::parse(R"({"action":"host","match":5,"teamSize":3,"humans":3,"orangeHumans":1})"), &h, &why) && h.orangeHumans == 1 && h.humans == 3);
+		CHECK(parse(Json::parse(R"({"action":"host","teamSize":2,"humans":2,"orangeHumans":5})"), &h, &why) && h.orangeHumans == 1);  // never the host
+		CHECK(parse(Json::parse(R"({"action":"host","teamSize":2,"humans":4,"orangeHumans":1})"), &h, &why) && h.humans == 3);  // 2 on blue + 1
+		CHECK(parse(Json::parse(R"({"action":"join","port":7777,"team":1})"), &j, &why) && j.team == 1);
+		CHECK(parse(Json::parse(R"({"action":"join","port":7777,"team":7})"), &j, &why) && j.team == 0);
+	}
 	Count c = count(ls);
 	CHECK(c.humans == 2 && c.bots == 1);
 	Json r = result(7, 3, 2, true, ls);

@@ -340,26 +340,31 @@ void RLCareerCore::coopTick() {
 	coopNames_.clear();
 	for (const coop::Line& l : lines)
 		if (!l.bot) coopNames_.push_back(l.name);
-	// a human watching (RLBot or the team menu put them there) plays: to blue while it has room
+	// a human watching (RLBot or the team menu put them there) plays: to blue while blue's humans are not all there,
+	// else to orange while the friends of the other club are not (a friend there picks orange; this only catches one
+	// left watching)
 	{
-		int blueHumans = 0;
+		int blueHumans = 0, orangeHumans = 0;
 		for (const coop::Line& l : lines)
-			if (!l.bot && l.team == 0) blueHumans++;
+			if (!l.bot) (l.team == 0 ? blueHumans : orangeHumans)++;
+		const int blueWanted = std::min(coop_.teamSize, coop_.humans - coop_.orangeHumans);
 		ArrayWrapper<PriWrapper> pris = sw.GetPRIs();
-		for (int i = 0; i < pris.Count() && blueHumans < coop_.teamSize; i++) {
+		for (int i = 0; i < pris.Count(); i++) {
 			PriWrapper p = pris.Get(i);
 			if (p.IsNull() || p.GetbBot() || !p.IsSpectator()) continue;
+			const int to = blueHumans < blueWanted ? 0 : orangeHumans < coop_.orangeHumans ? 1 : -1;
+			if (to < 0) break;
 			if (now - coopSpecAt_ < 3000) break;  // once every 3 s: the change takes a moment
 			coopSpecAt_ = now;
 			UnrealStringWrapper n = p.GetPlayerName();
-			logLine("coop: " + (n.IsNull() ? std::string("?") : toUtf8(n.ToWideString())) + " was watching: to blue");
-			p.ServerChangeTeam(0);
-			blueHumans++;
+			logLine("coop: " + (n.IsNull() ? std::string("?") : toUtf8(n.ToWideString())) + " was watching: to " + (to == 0 ? "blue" : "orange"));
+			p.ServerChangeTeam(to);
+			(to == 0 ? blueHumans : orangeHumans)++;
 		}
 	}
 	if (coopPhase_ == "playing") coopStartWatch(sw, now);
 	// the humans play together on blue (the game puts a joining player on the team with room)
-	for (int i : coop::humansToBlue(lines, coop_.teamSize)) {
+	for (int i : coop::humansToBlue(lines, coop_.teamSize, coop_.orangeHumans)) {
 		PriWrapper p = priAt(sw, lines, i);
 		if (p.IsNull()) continue;
 		logLine("coop: " + lines[static_cast<size_t>(i)].name + " to blue");
@@ -416,8 +421,10 @@ void RLCareerCore::coopTakeBlue(int64_t now) {
 	if (coopBlueTries_ >= 8 || now - coopBlueAt_ < 1500) return;
 	coopBlueAt_ = now;
 	coopBlueTries_++;
-	if (coopBlueTries_ == 1) logLine("coop: in the team menu: onto blue");
-	gameWrapper->ExecuteUnrealCommand("ChangeTeam 0");
+	// our team: blue, or orange for a friend at the other club (the join command's team)
+	const int mine = coopRole_ == "join" && coop_.team == 1 ? 1 : 0;
+	if (coopBlueTries_ == 1) logLine(std::string("coop: in the team menu: onto ") + (mine ? "orange" : "blue"));
+	gameWrapper->ExecuteUnrealCommand(mine ? "ChangeTeam 1" : "ChangeTeam 0");
 }
 
 void RLCareerCore::coopMatchEnded() {

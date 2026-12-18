@@ -80,7 +80,21 @@ morale drama. Only in those functions' own code: every function they reach that 
 ceiling, wages, squad, residency, followers; found by following the game's calls) runs with the marks off, so the
 player develops and is paid as before. The marks never stay (finally).
 
+## Different clubs: friends as rivals (18 Dec 2026)
+
+- The host picks the club of each friend's player in the Co-op tab (`friendClub`: the game's completeTransfer, a free
+  move on the same contract, any time). The guard (career-guard.js) protects them at any club.
+- When the host's club meets a friend's club, `league:lineupFor` (around) puts the friend in their club's line-up and
+  the start plays them against the host: `match:join` carries `team: 1`, the friend's plugin picks orange in the team
+  menu, the host's plugin keeps `orangeHumans` humans on orange (coop.cpp humansToBlue). The result file has their
+  line on the opposing side; their `match:result` is told from their side.
+- Hubs say what they can (`caps` in the published state); a friend without "career-match" is left out of career
+  matches together (their player is a bot), so an older hub never counts one as ranked.
+- Ranked's party of the day no longer closes a career party (the service's remove ignores ranked's "closed" for it).
+
+Still needs a live check with two PCs: the orange pick in the LAN lobby's team menu.
+
 ## Later
 
-Different orgs (each friend their own club, matches between the humans), the friend's own inbox and offers in the
-host's world, more than three humans in a club (rotation).
+The friend's own inbox and offers in the host's world (the friend choosing their club and contract themselves), more
+than three humans in a club (rotation), matches between two friends' clubs (both away from the host).
