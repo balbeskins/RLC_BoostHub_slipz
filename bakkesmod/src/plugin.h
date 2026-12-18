@@ -279,6 +279,9 @@ private:
 	bool gmSwallowPause_ = false;              // game thread: that reopened pause is closed again when it shows
 	bool gmCursor_ = false;                    // render thread: ImGui draws the mouse cursor for our menu
 	bool gmGameClick_ = false;                 // under mx_: a left click Rocket League gave its menus (our menu's click)
+	bool gmResumeKeyed_ = false;               // under mx_: the resume came with a key Rocket League got too (Escape, Start, B)
+	bool gmResumeViaEsc_ = false;              // game thread: our resume pressed Escape for Rocket League (the fallback knows)
+	bool rlInFront();                          // is Rocket League's window the one in front (keys we send reach it)
 	struct GmPad {                             // render thread
 		uint16_t buttons = 0, prev = 0;
 		int lastDir = 0;

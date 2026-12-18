@@ -45,8 +45,10 @@ const LEVELS = [
   { id: "gc", level: 6, color: "red", text: "S{s} GRAND CHAMPION", rank: 40 },
   { id: "ssl", level: 7, color: "ssl", text: "S{s} SUPERSONIC LEGEND", rank: 50 },
 ];
+// the best place only (a #1 is no top 10 as well); from the widest to the narrowest
 const TOP = [
   { id: "top100", max: 100, color: "gold", text: "S{s} TOP 100 {mode}", rank: 55 },
+  { id: "top10", max: 10, color: "ssl", text: "S{s} TOP 10 {mode}", rank: 58 },
   { id: "top1", max: 1, color: "pink", text: "S{s} #1 {mode}", rank: 60 },
 ];
 // what each reward says it needs, for the reward card
@@ -57,6 +59,7 @@ const NEED = {
   gc: { de: "10 Siege als Grand Champion", en: "10 wins as Grand Champion" },
   ssl: { de: "10 Siege als Supersonic Legend", en: "10 wins as Supersonic Legend" },
   top100: { de: "Top 100 der Welt am Saisonende", en: "Top 100 of the world at the season's end" },
+  top10: { de: "Top 10 der Welt am Saisonende", en: "Top 10 of the world at the season's end" },
   top1: { de: "#1 der Welt am Saisonende", en: "#1 of the world at the season's end" },
 };
 const colorCode = (look) => `tc:${look}`;

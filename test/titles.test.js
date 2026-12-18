@@ -381,7 +381,7 @@ test("titles: the plugin wires picks, duel titles and the multiple title into th
   assert.ok(tr, "the goals tracker can be picked once it has a colour");
   assert.match(tr.display, /^(GOALS|TORE): /);
   assert.equal(tr.color, "FF2800");
-  assert.equal(svc.seasonPreview(2, 6, {}).length, 5);
+  assert.equal(svc.seasonPreview(2, 6, {}).length, 6);
   kernel.settings.set("titles", "earned", false);
   assert.deepEqual(svc.seasonPreview(2, 6, {}), []);
   kernel.settings.set("titles", "earned", true);

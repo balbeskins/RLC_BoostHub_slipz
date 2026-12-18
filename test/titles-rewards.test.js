@@ -25,12 +25,16 @@ test("a ranked season gives titles and tracker colours by the reward level and t
   const top = R.seasonTitles(4, -1, { 1: 1, 2: 87, 3: 101 });
   assert.deepEqual(top.filter((t) => t.text).map((t) => t.text), ["S4 #1 1V1", "S4 TOP 100 2V2"], "a #1 is no top 100 as well; #101 is nothing");
   assert.deepEqual(top.filter((t) => t.color).map((t) => t.color), ["pink", "gold"]);
+  // top 10 between #1 and the top 100 (testers: places 2-10 deserved more than a top 100)
+  const ten = R.seasonTitles(4, -1, { 1: 10, 2: 2, 3: 11 });
+  assert.deepEqual(ten.filter((t) => t.text).map((t) => t.text), ["S4 TOP 10 1V1", "S4 TOP 10 2V2", "S4 TOP 100 3V3"]);
   assert.deepEqual(R.seasonTitles(0, 7, {}), [], "no season, nothing");
 });
 
 test("the reward card: every reward with what it gives and whether it is reached", () => {
   const rows = R.seasonRewards(2, 5, { 2: 40 });
-  assert.deepEqual(rows.map((r) => [r.id, r.got]), [["gold", true], ["diamond", true], ["champion", true], ["gc", false], ["ssl", false], ["top100", true], ["top1", false]]);
+  assert.deepEqual(rows.map((r) => [r.id, r.got]), [["gold", true], ["diamond", true], ["champion", true], ["gc", false], ["ssl", false], ["top100", true], ["top10", false], ["top1", false]]);
+  assert.deepEqual(R.seasonRewards(2, 5, { 2: 7 }).filter((r) => r.id.startsWith("top")).map((r) => [r.id, r.got]), [["top100", true], ["top10", true], ["top1", false]]);
   assert.equal(rows.find((r) => r.id === "gold").title, null, "Gold gives a colour only");
   assert.equal(rows.find((r) => r.id === "gc").title, "S2 GRAND CHAMPION");
   assert.ok(rows.every((r) => r.need && r.need.de && r.need.en && R.BRIGHT.includes(r.color)));
@@ -133,4 +137,17 @@ test("event placings: champion always; finalist from mid-size events; semi-final
   const mid = R.eventPlacingTitles("tournaments", 9, "Invitational", 1.0, [10, 20, null, null]);
   assert.deepEqual(mid.map((x) => x.place), [1, 2]);
   assert.deepEqual(R.eventPlacingTitles("tournaments", 9, "  ", 1.3, [1, 2]), [], "no name, no title");
+});
+
+test("ranked season titles: a pro's place counts the user above it (one #1 per mode)", () => {
+  const { placeWithUser } = require("../core/plugins/ranked/main");
+  // the user #1: the best pro is #2 (it was "#1" as well), the next ones one further down
+  assert.equal(placeWithUser(0, 1), 2);
+  assert.equal(placeWithUser(1, 1), 3);
+  // the user #5: the pros above keep their places, from #5 on one further down
+  assert.equal(placeWithUser(3, 5), 4);
+  assert.equal(placeWithUser(4, 5), 6);
+  // no place for the user (not placed, or a manager career): as before
+  assert.equal(placeWithUser(0, null), 1);
+  assert.equal(placeWithUser(99, undefined), 100);
 });

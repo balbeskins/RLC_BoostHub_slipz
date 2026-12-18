@@ -247,6 +247,13 @@ void RLCareerCore::gameMenuTop(void* caller, void* params, bool stack) {
 	}
 }
 
+bool RLCareerCore::rlInFront() {
+	HWND fg = GetForegroundWindow();
+	DWORD pid = 0;
+	if (fg) GetWindowThreadProcessId(fg, &pid);
+	return pid != 0 && pid == GetCurrentProcessId();
+}
+
 bool RLCareerCore::gameMenuPop(const std::string& menu) {
 	if (!gmStack_ || menu.empty()) return false;
 	struct {
@@ -355,15 +362,33 @@ void RLCareerCore::gameMenuDo(gamemenu::Action a) {
 	switch (a) {
 	case Action::Resume: {
 		std::string root;
-		bool own;
+		bool own, keyed;
 		{
 			Lock lk(mx_);
 			root = gms_.root;
 			own = gms_.own;
+			keyed = gmResumeKeyed_;
+			gmResumeKeyed_ = false;
 			gamemenu::resuming(gms_, nowMs());
 		}
 		if (root.empty() && gmTop_.find("MidGame") != std::string::npos) root = gmTop_;
 		gmResumedAt_ = nowMs();
+		// Rocket League's menu taken away, the resume a click / A / Enter: Rocket League still counts its pause menu as
+		// open (a resume by code alone brought it back in hub matches, tried in the game), so it resumes its own way,
+		// the Escape key, as when the player presses it (Escape / Start / B reach it themselves)
+		gmResumeViaEsc_ = false;
+		if (own && !keyed && rlInFront()) {
+			gmResumeViaEsc_ = true;
+			gmResumeRoot_.clear();
+			gmResumeAt_ = nowMs();
+			INPUT in[2] = {};
+			in[0].type = in[1].type = INPUT_KEYBOARD;
+			in[0].ki.wVk = in[1].ki.wVk = VK_ESCAPE;
+			in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+			SendInput(2, in, sizeof(INPUT));
+			logLine("game menu: resumed the way Rocket League does (Escape)");
+			break;
+		}
 		bool done = false;
 		// the menu stack: Rocket League's pause menu off (as its own "Resume" does; taken away already: only if it came
 		// back, the resume key may have opened it), then the pause itself
@@ -441,6 +466,15 @@ void RLCareerCore::gameMenuResumeFallback(int64_t now) {
 	const bool menuUp = !gmResumeRoot_.empty() && gmTop_ == gmResumeRoot_;
 	const bool paused = gamePausedNow();
 	gmResumeRoot_.clear();
+	if (gmResumeViaEsc_) {
+		// our Escape did not resume it: the pause off by code (the game must not stay paused with nothing shown)
+		gmResumeViaEsc_ = false;
+		if (!paused) return;
+		uint32_t off = 0;
+		if (!(gmShell_ && reflect_->call(gmShell_, "SetGamePaused", &off, sizeof off))) setGamePaused(false, false);
+		logLine("game menu: still paused after Escape: the pause off by code");
+		return;
+	}
 	if (!paused && !menuUp) return;
 	// Rocket League's pause menu did not go by our call: its own way, the Escape key (the menu's "Resume")
 	logLine(std::string("game menu: Rocket League's pause ") + (paused ? "still on" : "menu still shown") + " after our resume: Escape");

@@ -135,9 +135,13 @@ void RLCareerCore::gameMenuInput() {
 	} else if (aPressed && a == Action::Stats) {
 		gms_.stats = true;  // shown in the box at once, nothing for the game to do
 	} else if (aPressed && a != Action::Cancel) {
+		if (a == Action::Resume) gmResumeKeyed_ = false;  // A / Enter: Rocket League does not resume by itself
 		gmQueue_.push_back(a);
 	}
-	if (gms_.ctx == Context::Pause && (pressed(Btn::B, XINPUT_GAMEPAD_B) || pressed(Btn::Start, XINPUT_GAMEPAD_START) || key(ImGuiKey_Escape))) gmQueue_.push_back(Action::Resume);
+	if (gms_.ctx == Context::Pause && (pressed(Btn::B, XINPUT_GAMEPAD_B) || pressed(Btn::Start, XINPUT_GAMEPAD_START) || key(ImGuiKey_Escape))) {
+		gmResumeKeyed_ = true;  // Rocket League got the same key: it resumes its own pause itself
+		gmQueue_.push_back(Action::Resume);
+	}
 }
 
 // ------------------------------------------------------------------ fonts (render thread)
@@ -224,7 +228,10 @@ void RLCareerCore::renderGameMenu() {
 	if (out.clickedPlayer >= 0) gms_.who = out.clickedPlayer;
 	for (auto a2 : out.clicked) {
 		if (a2 == Action::Stats) gms_.stats = true;
-		else gmQueue_.push_back(a2);
+		else {
+			if (a2 == Action::Resume) gmResumeKeyed_ = false;  // a click: Rocket League does not resume by itself
+			gmQueue_.push_back(a2);
+		}
 	}
 }
 

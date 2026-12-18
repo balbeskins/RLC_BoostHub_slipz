@@ -533,19 +533,26 @@ module.exports = function activate(ctx) {
   }
   const titlesSvc = () => (ctx.services.has("titles") ? safe("titles service", () => ctx.services.get("titles"), null) : null);
   /** the pros' season titles: their best final rank (Champion and up) and a top 100 or #1 place per mode */
-  function proSeasonTitles(state, w, season) {
+  /**
+   * the pros' season titles: their best final rank (Champion and up) and a top 100, top 10 or #1 place per mode.
+   * `userAt`: the user's final place per mode ({ [mode]: place | null }): the ladder here is everyone but the user,
+   * so a pro at or below the user's place is one further down (else the best pro was "#1" next to a #1 user)
+   */
+  function proSeasonTitles(state, w, season, userAt) {
     const ts = titlesSvc();
     if (!ts) return;
     const byPid = new Map();
     for (const mode of R.MODES) {
       const list = W.ladder(w, mode).sort((a, b) => b.mmr - a.mmr);
+      const up = userAt && Number(userAt[mode]) >= 1 ? Number(userAt[mode]) : null;
       list.forEach((e, i) => {
         if (e.kind !== "p" || !(Number(e.games) > 0)) return;
         const x = byPid.get(e.id) || { level: -1, positions: {} };
         const t = R.rankOf(e.mmr, mode).t;
         const level = t === "ssl" ? 7 : t === "gc" ? 6 : t === "champion" ? 5 : -1;
         x.level = Math.max(x.level, level);
-        if (i < 100) x.positions[mode] = i + 1;
+        const place = module.exports.placeWithUser(i, up);
+        if (place <= 100) x.positions[mode] = place;
         byPid.set(e.id, x);
       });
     }
@@ -613,8 +620,9 @@ module.exports = function activate(ctx) {
       }
     }
     const reset = setting("seasonReset", state) !== "none";
-    // the season's titles for the pros (and co-op friends): from their final ranks and places, before the reset
-    safe("season titles", () => proSeasonTitles(state, w, old));
+    // the season's titles for the pros (and co-op friends): from their final ranks and places (the user's counted),
+    // before the reset
+    safe("season titles", () => proSeasonTitles(state, w, old, isPlayer(state) ? positions : null));
     W.seasonReset(w, next, extra, { reset });
     d.season = { n: next, start: state.currentDate, career: state.season == null ? null : state.season };
     if (!isPlayer(state)) {
@@ -4278,4 +4286,13 @@ module.exports = function activate(ctx) {
     },
     _internal: { data, world, daily, queue, resolve, view, leaderboard, profile, purge, playReal, finishLive, rlStatus, trial, trialsDay, orgsDay, compact, installLive, uninstallLive, isLive: () => !!liveOff, partyCands, invite, endParty, recommend, scrimsDay, scrimPlay, scrimAsk, scrimAnswer, askUser, lineupFor },
   };
+};
+
+/**
+ * A pro's final place on a ladder that leaves the user out: `i` its index there (0 = the best pro), `userAt` the
+ * user's own final place (1 = #1) or null. A pro at or below the user's place is one further down.
+ */
+module.exports.placeWithUser = function placeWithUser(i, userAt) {
+  const place = Number(i) + 1;
+  return Number(userAt) >= 1 && place >= Number(userAt) ? place + 1 : place;
 };
