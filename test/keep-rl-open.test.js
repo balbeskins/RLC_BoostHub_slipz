@@ -229,6 +229,19 @@ test("keep-rl-open: wrapWatchGame on its own", async () => {
   assert.equal(inner[inner.length - 1], null);
 });
 
+test("keep-rl-open: opening Rocket League with the hub keeps the match status bar empty", () => {
+  const { openOptions } = require(path.join(PLUGIN, "main.js"));
+  const logged = [];
+  const epic = openOptions("epic", (m) => logged.push(m));
+  assert.equal(epic.steam, false);
+  assert.equal(epic.plugin, true);
+  assert.equal(typeof epic.say, "function");
+  epic.say("waiting", "Rocket League is open. Waiting for BakkesMod and the career plugin...", "bakkesmod");
+  epic.say("launching", undefined);
+  assert.deepEqual(logged, ["Rocket League is open. Waiting for BakkesMod and the career plugin...", ""]);
+  assert.equal(openOptions("steam", () => {}).steam, true);
+});
+
 test("keep-rl-open: isMatchLoadedStatus picks the hub's match-loaded status only", () => {
   const { isMatchLoadedStatus } = require(path.join(PLUGIN, "main.js"));
   assert.equal(isMatchLoadedStatus(["waiting", "Match loaded! Connecting result tracking (BakkesMod)...", "tracking"]), true);

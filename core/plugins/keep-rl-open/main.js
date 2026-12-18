@@ -201,7 +201,7 @@ module.exports = function activate(ctx) {
     ctx.log.info("Rocket League with the hub: opening it now (signed in, RLBot's link, BakkesMod)");
     let ok = false;
     try {
-      ok = await open(() => !(ctx.game.state() && ctx.game.state().pendingMatch != null), { steam: machine.rl.platform !== "epic", plugin: true });
+      ok = await open(() => !(ctx.game.state() && ctx.game.state().pendingMatch != null), module.exports.openOptions(machine.rl.platform, (msg) => ctx.log.info(`Rocket League with the hub: ${msg}`)));
     } catch (e) {
       ctx.log.warn("Rocket League with the hub: opening failed:", e);
     }
@@ -712,6 +712,17 @@ function rlRunning() {
 }
 
 /**
+ * openGameInMenu's options when the hub opens Rocket League on its own (no match): its steps go to the log, never to
+ * the hub's match status bar. That bar is for a match being started: nothing takes a line there down once the game
+ * is open ("Rocket League is open. Waiting for BakkesMod and the career plugin..." stayed, with a Cancel button for
+ * a match that does not exist).
+ * @param {string} platform @param {(msg: string) => void} log
+ */
+function openOptions(platform, log) {
+  return { steam: platform !== "epic", plugin: true, say: (/** @type {string} */ _phase, /** @type {string} */ msg) => log(String(msg || "")) };
+}
+
+/**
  * The hub's "match loaded" status: sendStatus(phase, message, step) with step "tracking" ("Match loaded!
  * Connecting result tracking" and "Restarting the match so it counts from kickoff"). Rocket League is up and the
  * match is (about to be) on: the moment to bring the game forward.
@@ -795,6 +806,7 @@ module.exports.closeRocketLeague = closeRocketLeague;
 module.exports.focusRocketLeague = focusRocketLeague;
 module.exports.focusWindow = focusWindow;
 module.exports.isMatchLoadedStatus = isMatchLoadedStatus;
+module.exports.openOptions = openOptions;
 module.exports.keepPosters = keepPosters;
 module.exports.rlRunning = rlRunning;
 module.exports.startedForRlbot = startedForRlbot;
