@@ -621,6 +621,41 @@ module.exports = function activate(ctx) {
     return spec.hold > 0 ? `relay hold ${Math.round(spec.hold * 100)}%` : "relay";
   }
 
+  /**
+   * Rocket League's own bots for the lower ranks (setting "rlBots"): a bot whose strength stands for a rank below
+   * the chosen one plays as one of the game's own bots instead (RLBot v5 spawns them: PsyonixBot with its skill;
+   * the game's match starter and the co-op starter take type "psyonix"). Testers find them more like real low-rank
+   * players than a strong bot held back. Which skill a rank gets is an estimate (nobody measured them against people):
+   *   Bronze I-II Beginner, Bronze III-Silver II Rookie, Silver III-Gold II Pro, Gold III and up All-Star.
+   * They wear the game's own cars (no club kit) and pass no relay (no quick chat, no team rules).
+   */
+  const RL_BOTS_BELOW = { off: 0, gold: 6, platinum: 9, diamond: 12 };
+  function psyonixSkill(rankIndex) {
+    if (rankIndex <= 1) return "Beginner";
+    if (rankIndex <= 4) return "Rookie";
+    if (rankIndex <= 7) return "Pro";
+    return "AllStar";
+  }
+  if (ctx.hooks.has("main:botCarFor")) {
+    ctx.hooks.around("main:botCarFor", (next, player, team, points, club, isHome, difficulty, ...rest) => {
+      const car = next(player, team, points, club, isHome, difficulty, ...rest);
+      const below = RL_BOTS_BELOW[String(ctx.settings.get("rlBots") || "off")] || 0;
+      if (!below || !car || typeof car !== "object" || car.type !== "rlbot") return car;
+      try {
+        const botRating = ctx.game.get("league", "botRating");
+        if (typeof botRating !== "function") return car;
+        const est = P.rankOf({ rating: botRating(Number(points) || 0, difficulty) }, scaleNow());
+        if (!est || !est.rank || est.rank.i >= below) return car;
+        const skill = psyonixSkill(est.rank.i);
+        log.info(`rocket league bot: ${car.name} plays as the game's ${skill} bot (${est.rank.id})`);
+        return { type: "psyonix", team: car.team, name: car.name, pid: car.pid, points: car.points, seat: car.seat, skill };
+      } catch (e) {
+        warnOnce("rl bots", e);
+        return car;
+      }
+    });
+  } else log.warn("main:botCarFor not found: Rocket League's own bots are not used for the lower ranks");
+
   /** our BakkesMod plugin's link folder, for the lines in Rocket League's own chat; null: RLBot's text instead */
   function chatBox(cfg) {
     if (cfg.chatAmount === "off" || cfg.chatWhere !== "game") return null;
@@ -1054,6 +1089,8 @@ module.exports = function activate(ctx) {
     difficultyRanks: (state) => difficultyRanks(state || ctx.game.state()),
     /** the career setup: weaker bots like people, on or off (a setting of every career) */
     setHumanBots: (on) => ctx.settings.set("humanBots", !!on),
+    /** the career setup: Rocket League's own bots below a rank ("off", "gold", "platinum", "diamond") */
+    setRlBots: (v) => (Object.keys(RL_BOTS_BELOW).includes(v) ? ctx.settings.set("rlBots", v) : false),
     humanBots: () => ctx.settings.get("humanBots") !== false,
   });
 

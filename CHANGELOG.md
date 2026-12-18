@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Rocket League's own bots for the lower ranks** *(not released; tests pass; in a match it waits for an in-game test)*
+- New setting (Bots, and in the career setup): **Rocket League's own bots for the lower ranks** (off, below Gold, below Platinum, below Diamond). A bot whose strength stands for a rank below the chosen one plays as one of the game's own bots, by its rank: Bronze I-II Beginner, Bronze III-Silver II Rookie, Silver III-Gold II Pro, above that All-Star (an estimate). RLBot v5 spawns them itself; the game's match starter and the co-op starter both take them. They drive the game's own cars (no club kit) and write nothing in the chat (bot-tuning 0.4.4).
+- Looked at for the middle ranks (the owner's list: Necto, Seer, Botimus Prime, Kamael, ReliefBot, Bumblebee, Diablo, Wildfire, Stick): for RLBot v5, which the hub uses, only Necto and Seer exist (in the official v5 botpack, CC BY-NC-SA: non-commercial). Botimus, Bumblebee, Kamael, ReliefBot and Wildfire are RLBot v4 bots and would need porting; Stick and Diablo are in neither pack. Not used yet.
+
 **Training: arenas and workshop maps** *(not released; tests pass; the Training Center checked in the hub; loading a workshop map waits for an in-game test)*
 - Free play now starts in the arena you pick (DFH Stadium, Mannfield at night, Champions Field, Neo Tokyo, AquaDome, Forbidden Temple, Starbase ARC and more), right beside "Start free play".
 - **Workshop maps** in the Training Center: the community's obstacle courses, ring and dribble maps you downloaded yourself (.udk / .upk, also in sub-folders) are listed with "Load"; your Steam workshop subscriptions are found by themselves, any other folder is set in Settings → Training. Our BakkesMod plugin loads the map into the open Rocket League (BakkesMod's load_workshop; if that does not answer within 6 s, the engine's own start), free play counts there as everywhere. We ship no map files (training 0.2.4).

@@ -1,7 +1,7 @@
 {
   "id": "bot-tuning",
   "name": "Bots",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": {
     "de": "Bots, die wie echte Mitspieler spielen: gleichmässig statt zufällig, ein Bot pro Spieler das ganze Match, Mitspieler, die dir den Ball lassen, dich nicht rempeln und dir den Boost lassen, Quick-Chat wie im echten Spiel, leichte Bots für schwache PCs und Bot-Presets für alle Bots, dein Team oder die Gegner, mit Schnelltest. Alles einzeln abschaltbar.",
     "en": "Bots that play like real team-mates: steady instead of random, one bot per player all match, team-mates who leave you the ball, don't bump you and leave you the boost, quick chat like a real game, light bots for slow PCs, and bot presets for every bot, your team or the opponents, with a quick test. Each part can be switched off."
@@ -172,6 +172,53 @@
           "label": {
             "de": "Am leichtesten",
             "en": "Lightest"
+          }
+        }
+      ]
+    },
+    {
+      "key": "rlBots",
+      "type": "select",
+      "default": "off",
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Rocket Leagues eigene Bots für tiefe Ränge",
+        "en": "Rocket League's own bots for the lower ranks"
+      },
+      "description": {
+        "de": "Gegner und Mitspieler unter diesem Rang spielen als die Bots von Rocket League selbst (Beginner, Rookie, Pro, All-Star, je nach Rang). Sie fühlen sich eher wie echte Spieler dieser Ränge an als ein starker Bot mit Bremse. Sie fahren die Autos des Spiels (keine Club-Trikots) und schreiben nichts in den Chat.",
+        "en": "Opponents and team-mates below this rank play as Rocket League's own bots (Beginner, Rookie, Pro, All-Star by rank). They feel more like real players of those ranks than a strong bot held back. They drive the game's own cars (no club kits) and write nothing in the chat."
+      },
+      "options": [
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "gold",
+          "label": {
+            "de": "Unter Gold",
+            "en": "Below Gold"
+          }
+        },
+        {
+          "value": "platinum",
+          "label": {
+            "de": "Unter Platin",
+            "en": "Below Platinum"
+          }
+        },
+        {
+          "value": "diamond",
+          "label": {
+            "de": "Unter Diamant",
+            "en": "Below Diamond"
           }
         }
       ]

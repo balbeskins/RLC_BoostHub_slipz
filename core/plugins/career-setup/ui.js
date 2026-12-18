@@ -37,7 +37,7 @@ module.exports = function activate(ctx) {
 `);
 
   // the choices of the start step (sent to main.js with the game's start button)
-  const sel = { money: "normal", startMoney: 0, rosterLock: false, matchLength: 5, humanBots: true };
+  const sel = { rlBots: "off", money: "normal", startMoney: 0, rosterLock: false, matchLength: 5, humanBots: true };
   let ranks = null; // difficulty id -> { low, mid, high } (rank names)
   let ranksAsked = false;
   function loadRanks() {
@@ -219,6 +219,7 @@ module.exports = function activate(ctx) {
       select("rosterLock", tx("Kader-Sperre in der ersten Saison", "Roster lock in the first season"), [["false", tx("Aus", "Off")], ["true", tx("An: keine Wechsel vor dem ersten Split", "On: no transfers before the first split")]]) +
       select("matchLength", tx("Spiellänge", "Match length"), [3, 4, 5, 10].map((n) => [n, `${n} ${tx("Minuten", "minutes")}`])) +
       select("humanBots", tx("Schwächere Bots", "Weaker bots"), [["true", tx("Spielen wie Menschen ihres Rangs", "Play like people of their rank")], ["false", tx("Wie bisher (Pausen)", "As before (pauses)")]]) +
+      select("rlBots", tx("Rocket Leagues eigene Bots", "Rocket League's own bots"), [["off", tx("Nicht verwenden", "Don't use")], ["gold", tx("Für Gegner unter Gold", "For opponents below Gold")], ["platinum", tx("Für Gegner unter Platin", "For opponents below Platinum")], ["diamond", tx("Für Gegner unter Diamant", "For opponents below Diamond")]], tx("Beginner bis All-Star, je nach Rang. Sie fahren die Autos des Spiels.", "Beginner to All-Star by rank. They drive the game's own cars.")) +
       `</div></div></div>`
     );
   }

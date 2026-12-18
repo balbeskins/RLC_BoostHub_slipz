@@ -448,6 +448,9 @@ function fakeGame(ladder, opts = {}) {
       calls.push({ name: player.name, points: rating - player.rating, slot: slot, system: difficulty && difficulty.botSystem, own: pb.playerStrength(player, rating), standIn: pb.strengthOn(pb.load().ladders.bots.test, rating), nexto: strengthForRating(rating, 0) });
       return writeToml(slot);
     }
+    function botCarFor(player, team, points, club, isHome, difficulty, seat) {
+      return { type: "rlbot", team: team, name: player.name, pid: player.id, points: points, seat: seat || 0, botToml: botTomlFor(player, points, difficulty, "t" + team + "s" + (seat || 0)) };
+    }
   `,
     { require: (p) => (p === "./setup/player-bots" ? pb : null), engine, writeToml }
   );
@@ -842,5 +845,22 @@ test("bot-tuning: weaker bots like weaker people: below Champion the relay shape
   kernel.settings.set("bot-tuning", "humanBots", false);
   const off = build();
   assert.ok(!off || !off.human, "off: no shaping");
+  kernel.stop();
+});
+
+test("bot-tuning: Rocket League's own bots for the lower ranks: below the chosen rank a car becomes the game's bot of its rank", () => {
+  const game = fakeGame(packLadder());
+  const kernel = start(game, { rlBots: "off" });
+  const car = (points) => game.main.run(`botCarFor({ id: 9, name: "Low", rating: 0 }, 1, ${points}, null, false, { id: "professional" }, 0)`);
+  assert.equal(car(30).type, "rlbot", "off: the hub's bot");
+  kernel.settings.set("bot-tuning", "rlBots", "diamond");
+  const low = car(30);
+  assert.equal(low.type, "psyonix");
+  assert.equal(low.name, "Low");
+  assert.equal(low.team, 1);
+  assert.ok(["Beginner", "Rookie", "Pro", "AllStar"].includes(low.skill));
+  assert.equal(car(110).type, "rlbot", "a strong bot stays the hub's");
+  kernel.settings.set("bot-tuning", "rlBots", "gold");
+  assert.equal(car(70).type, "rlbot", "below Gold only");
   kernel.stop();
 });

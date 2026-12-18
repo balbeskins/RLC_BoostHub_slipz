@@ -395,8 +395,8 @@ module.exports = function activate(ctx) {
               { class: "bp-note" },
               t(
                 L(
-                  "Der Rang ist eine Schätzung für die Spieler deiner Liga: von den schwächeren (links) bis zu den besten (rechts), in der Mitte der typische Gegner. Die Bot-Presets können jeden Rang auch fest einstellen.",
-                  "The rank is an estimate for the players of your league: from the weaker ones (left) to the best (right), the typical opponent in the middle. Bot presets can also fix any rank."
+                  "Der Rang ist eine Schätzung für die Spieler deiner Liga: von den schwächeren (links) bis zu den besten (rechts), in der Mitte der typische Gegner. Für tiefere Ränge: Einstellungen → Bots → «Rocket Leagues eigene Bots für tiefe Ränge» (Beginner bis All-Star), oder ein Bot-Preset mit festem Rang.",
+                  "The rank is an estimate for the players of your league: from the weaker ones (left) to the best (right), the typical opponent in the middle. For lower ranks: Settings → Bots → \"Rocket League's own bots for the lower ranks\" (Beginner to All-Star), or a bot preset with a fixed rank."
                 )
               )
             ),

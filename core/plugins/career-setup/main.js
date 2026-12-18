@@ -25,6 +25,7 @@ const SETTINGS = {
   rosterLock: [false, true],
   matchLength: [3, 4, 5, 10],
   humanBots: [true, false],
+  rlBots: ["off", "gold", "platinum", "diamond"],
 };
 const PENDING_MS = 10 * 60 * 1000;
 
@@ -109,6 +110,7 @@ module.exports = function activate(ctx) {
         if (s.calendar || s.money) call("tournaments", "configureNew", [state, { circuit: s.calendar, money: s.money }], "calendar and money");
         if (s.rosterLock !== undefined || s.matchLength || s.startMoney) call("career-settings", "configureNew", [state, { firstSplitLock: s.rosterLock, matchLength: s.matchLength, startMoney: s.startMoney }], "career settings");
         if (s.humanBots !== undefined) call("bot-ranks", "setHumanBots", [s.humanBots], "bots");
+        if (s.rlBots !== undefined) call("bot-ranks", "setRlBots", [s.rlBots], "Rocket League's bots");
         log.info(`career setup: the new career took ${done.join(", ") || "nothing"}`);
         return state;
       },
