@@ -116,18 +116,22 @@ const SERIES = {
   "duo-masters": { name: "Duo Masters", tier: "intl", teamSize: 2, size: 16, lan: true, venue: "hall", prize: 100000, formats: ["de", "gsl"], window: ["07-10", "08-01"], startOn: [5, 6], entry: "invite", prestige: 1.0, from: 2028 },
   "midseason-invitational": { name: "Midseason Invitational", tier: "intl", teamSize: 3, size: 8, lan: true, venue: "arena", prize: 180000, formats: ["gsl", "de"], window: ["04-01", "05-14"], startOn: [4, 5], entry: "invite", prestige: 1.15, from: 2029 },
   "solo-masters": { name: "Solo Masters", tier: "intl", teamSize: 1, size: 16, lan: true, venue: "hall", prize: 50000, formats: ["de", "se"], window: ["06-15", "07-10"], startOn: [5, 6], entry: "invite", prestige: 0.95, from: 2030 },
+  // creator cups: small online cups a content creator hosts (like the scene's Salt Mine or creator 2v2 cups); the host
+  // is a creator of the career's own roster, another one every season ("{host}" in the name)
+  "creator-2v2": { name: "{host} 2v2 Cup", host: true, tier: "region", teamSize: 2, size: 16, lan: false, prize: 3000, formats: ["se", "de"], window: ["11-14", "12-06"], startOn: [5, 6], entry: "open", prestige: 0.45 },
+  "creator-1v1": { name: "{host} 1v1 Showdown", host: true, tier: "region", teamSize: 1, size: 16, lan: false, prize: 1500, formats: ["se", "de"], window: ["03-02", "03-23"], startOn: [5, 6], entry: "open", prestige: 0.4 },
   "region-masters": { name: "Region Masters", tier: "region", teamSize: 3, size: 8, lan: true, venue: "hall", prize: 80000, formats: ["gsl", "de"], window: ["01-02", "01-12"], startOn: [4, 5], entry: "invite", prestige: 1.0, from: 2031 },
 };
 
 /** the series of the two real years (the order is the placing order) */
 const PICKS = {
-  2026: { realistic: ["spring-clash", "summer-invitational", "winter-cup", "solo-showdown", "autumn-arena"], advanced: ["new-year-2v2", "summer-cup", "duo-series", "champions-invitational"] },
-  2027: { realistic: ["summer-invitational", "spring-clash", "winter-cup", "duo-series", "autumn-arena"], advanced: ["new-year-2v2", "solo-showdown", "summer-cup", "champions-invitational"] },
+  2026: { realistic: ["spring-clash", "summer-invitational", "winter-cup", "solo-showdown", "autumn-arena", "creator-2v2"], advanced: ["new-year-2v2", "summer-cup", "duo-series", "champions-invitational", "creator-1v1"] },
+  2027: { realistic: ["summer-invitational", "spring-clash", "winter-cup", "duo-series", "autumn-arena", "creator-1v1"], advanced: ["new-year-2v2", "solo-showdown", "summer-cup", "champions-invitational", "creator-2v2"] },
 };
 /** windows a series takes in a year when its usual one is taken by the RLCS (2027: the Club Finale in March) */
 const MOVED = { 2027: { "spring-clash": ["04-01", "05-14"] } };
 /** later seasons: how many third-party events */
-const SIDE_COUNT = { realistic: 5, advanced: 9 };
+const SIDE_COUNT = { realistic: 6, advanced: 10 };
 const PRIZE_MULT = { realistic: 1, advanced: 1.25 };
 
 /** the free weeks (Monday to Sunday) the circuit leaves open: windows for their Monday */
@@ -429,8 +433,13 @@ function plan(opts) {
   for (const id of picks.list) {
     const s = SERIES[id];
     const spec = Object.assign({ series: id }, s);
-    spec.name = `${s.name} ${year}`;
-    spec.short = s.name;
+    // a creator cup: its host this season (the career's creators, another one each year; none known: "Creator")
+    const hosts = Array.isArray(opts.hosts) ? opts.hosts.filter(Boolean) : [];
+    const host = s.host ? hosts[(year + hash(id)) % (hosts.length || 1)] || "Creator" : null;
+    const base = host ? s.name.replace("{host}", host) : s.name;
+    spec.name = `${base} ${year}`;
+    spec.short = base;
+    if (host) spec.host = host;
     const win = (MOVED[year] && MOVED[year][id]) || s.window;
     spec.window = win;
     spec.format = s.formats[(year + hash(id)) % s.formats.length];

@@ -639,7 +639,17 @@ module.exports = function activate(ctx) {
     if (last < state.currentDate) return null; // the season is over, the next one is not drawn yet
     const sameSeason = !!(c && c.season === state.season);
     const busy = cal.concat(data.list.filter((t) => t.status === "announced" || t.status === "running").map((t) => ({ startDate: t.startDate, endDate: t.endDate })));
-    const p = C.plan({ year: Number(last.slice(0, 4)), mode, region: hostOf(state).region, to: last, busy, today: state.currentDate, seed: seedOf(state), last: c && !sameSeason && c.plan ? c.plan.series : null });
+    // the creator cups' hosts: the scene's creators of this career (the shared roster), the best known first
+    const hosts = (() => {
+      try {
+        const r = ctx.career && ctx.career.creators;
+        const list = r && typeof r.list === "function" ? r.list({}) : [];
+        return list.slice().sort((a, b) => (Number(b.followers) || 0) - (Number(a.followers) || 0)).slice(0, 12).map((x) => x.name).filter(Boolean);
+      } catch (e) {
+        return [];
+      }
+    })();
+    const p = C.plan({ year: Number(last.slice(0, 4)), mode, region: hostOf(state).region, to: last, busy, today: state.currentDate, seed: seedOf(state), last: c && !sameSeason && c.plan ? c.plan.series : null, hosts });
     data.circuit = {
       version: C.PLAN_VERSION,
       season: state.season,

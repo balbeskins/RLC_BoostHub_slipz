@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Creator cups, and three players plus a sub per club** *(not released; tests pass; from SUITRIC's list)*
+- **Creator cups** in the season calendar: a small online 2v2 cup and a 1v1 showdown, each hosted by a content creator of the career's own creator roster, another one every season ("{host} 2v2 Cup", "{host} 1v1 Showdown"), open sign-up. One of them is in every season's plan (tournaments).
+- **Three players and a sub:** a new career's clubs start with at most four players; the extra ones (some clubs had 6 and more) become free agents, the weakest first (world-plus).
+
 **Match report after every match, with a heatmap** *(not released; tests and self test pass; the screen checked in the hub with an example, the in-game part waits for BakkesMod's update)*
 - New built-in plugin **Match report**: after every match played in Rocket League (career, ranked, co-op, Kick Off) the hub shows the result big, your heatmap on the field (your goal at the bottom, like a football heatmap: cold to hot where your car was), your numbers (average speed in km/h, supersonic, in the air, average boost, time in defence / midfield / attack) and both teams' scoreboard with the MVP. Setting: open it by itself or only a notice with "View".
 - Our BakkesMod plugin samples your car every 0.2 s of a running round (not between rounds, not in replays) and sends the report at full time (car presets 0.4.22).

@@ -1023,3 +1023,17 @@ test("my world: your orgs get the region's place first and take their pros first
   assert.ok(!names(findTeam(out, "Team Vitality")).includes("ExoTiiK"));
   assert.ok(findTeam(out, "Team Vitality").players.length >= 3, "Vitality is topped up");
 });
+
+test("merge: three players and a sub per club; the extra ones are free agents, the best stay", () => {
+  const six = [70, 82, 60, 75, 65, 80].map((r, i) => ({ custom: true, customId: `t:${i}`, name: `P${i}`, rating: r, age: 22 }));
+  const game = { regions: [{ id: "eu", name: "Europe", teams: [{ name: "Six Club", strength: 75, players: six }] }] };
+  const out = mergeWorld(game, [], { ...BASE_OPTS, categories: ["rl-active"], maxFreeAgents: 50 });
+  const team = out.real.regions[0].teams[0];
+  assert.equal(team.players.length, 4, "three players and a sub");
+  assert.deepEqual(team.players.map((p) => p.name).sort(), ["P0", "P1", "P3", "P5"], "the best four stay");
+  const fa = (out.real.customFreeAgents || []).map((p) => p.name).sort();
+  assert.deepEqual(fa, ["P2", "P4"], "the others are free agents");
+  assert.equal(out.report.capped, 2);
+  const loose = mergeWorld(game, [], { ...BASE_OPTS, categories: ["rl-active"], maxRoster: 0 });
+  assert.equal(loose.real.regions[0].teams[0].players.length, 6, "0: no cap");
+});

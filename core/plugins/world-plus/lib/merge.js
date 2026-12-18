@@ -30,6 +30,7 @@ const DEFAULTS = {
   maxPerRegion: 24,
   freeAgents: true,
   maxFreeAgents: 400,
+  maxRoster: 4,
   removeCreators: true,
   dropped: "free",
   photos: true,
@@ -480,6 +481,25 @@ function mergeWorld(real, packs, options = {}) {
     for (const k of ["logoLum", "logoLumLo", "logoLumHi", "logoSolid"]) delete team[k];
   }
 
+  // ---------------------------------------------------------------- three players and a sub
+  // a club plays with three and has one sub, as the scene does: more (6 and more in some clubs, SUITRIC) go to the
+  // free agents, the weakest first (when a new career is made: the clubs as they start)
+  const maxRoster = Math.max(MIN_SQUAD, Math.round(Number(opts.maxRoster) || 0));
+  const capped = [];
+  if (opts.maxRoster) {
+    for (const r of out.regions)
+      for (const t of r.teams || []) {
+        if (!Array.isArray(t.players) || t.players.length <= maxRoster || t.locked) continue;
+        const rate = ratingOfEntry(t);
+        const order = t.players.map((p, i) => ({ p, i, r: rate(p) })).sort((a, b) => b.r - a.r || a.i - b.i);
+        const keep = new Set(order.slice(0, maxRoster).map((x) => x.i));
+        for (const x of order.slice(maxRoster)) if (x.p && x.p.name) capped.push({ ...x.p, custom: true, customId: x.p.customId || "wp:capped:" + fold(x.p.name), rating: Math.round(x.r), potential: Math.max(Math.round(x.r), Number(x.p.potential) || 0) });
+        t.players = t.players.filter((_, i) => keep.has(i));
+        t.strength = teamStrength(t.players.map(rate));
+      }
+    report.capped = capped.length;
+  }
+
   // ---------------------------------------------------------------- free agents
   const used = new Set();
   for (const r of out.regions) for (const t of r.teams || []) for (const p of t.players || []) if (p && p.name) used.add(fold(p.name));
@@ -495,6 +515,7 @@ function mergeWorld(real, packs, options = {}) {
       fas.push(e);
     }
   }
+  for (const c of capped) if (!used.has(fold(c.name))) fas.push(c);
   if (opts.dropped === "free") {
     for (const d of report.dropped) {
       const k = fold(d.name);
