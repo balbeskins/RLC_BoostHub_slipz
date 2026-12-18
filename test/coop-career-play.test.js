@@ -219,6 +219,17 @@ test("co-op career: a match of the club with a friend of the party: played toget
   assert.equal(w.calls.started.length, 2, "the series is over: no third game");
 });
 
+test("co-op career: ranked matches, scrims and Kick Off are not the career's: no friend put in, the game's own start", async () => {
+  for (const extra of [{ rlcRanked: { id: "rk3" } }, { rlcRanked: { scrim: 2 } }, { kickoff: true }, { spectating: true }]) {
+    const w = world();
+    Object.assign(w.fx, extra);
+    assert.deepEqual(w.run("league:sideLineup", () => [1, 5, 6], w.s, w.fx), [1, 5, 6], JSON.stringify(extra));
+    await w.main.playMatchRlbot(500, w.fx);
+    assert.equal(w.calls.gameStart, 1, JSON.stringify(extra));
+    assert.equal(w.calls.started.length, 0);
+  }
+});
+
 test("co-op career: no friend of the party in the club, or switched off: the game's own match", async () => {
   const a = world({ party: false });
   await a.main.playMatchRlbot(500, a.fx);

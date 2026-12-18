@@ -154,9 +154,10 @@ function makeCareerPlay(api) {
       return p && Number(p.teamId) === Number(u.teamId);
     });
   }
-  /** is this a match of the user's club the friends can play: not watched, the user's side known */
+  /** is this a career match of the user's club the friends can play: not watched, not ranked or a scrim (ranked plays
+   *  those its own way, its party is its own), not Kick Off, the user's side known */
   function ours(s, fx) {
-    if (!isCareer(s) || !fx || fx.spectating) return false;
+    if (!isCareer(s) || !fx || fx.spectating || fx.rlcRanked || fx.kickoff) return false;
     const e = engine();
     const side = e && typeof e.userSideId === "function" ? safe("userSideId", () => e.userSideId(s, fx), null) : null;
     return side != null;
@@ -179,7 +180,7 @@ function makeCareerPlay(api) {
         },
         list
       );
-    });
+    }, { priority: 1000 }); // outermost: after ranked's and the events' own line-ups (their sizes) are made
   } else log.warn("co-op career: league:sideLineup not found: the friends are not put in the line-up");
 
   // ---- the result read: our file once
@@ -210,7 +211,8 @@ function makeCareerPlay(api) {
       }
       series = { fixtureId: fixture.id };
       return playTogether(fixture);
-    });
+    }, { priority: 1000 }); // outermost: a game together never goes through the hooks of the game's own start
+
   } else log.warn("co-op career: main:playMatchRlbot not found: career matches are not played together");
 
   if (ctx.hooks.has("main:startNextSeriesGame")) {
@@ -223,7 +225,7 @@ function makeCareerPlay(api) {
         return next(fx, ...rest);
       }
       return playTogether(fx);
-    });
+    }, { priority: 1000 });
   } else log.warn("co-op career: main:startNextSeriesGame not found: a series' next game goes without the friends");
 
   log.info(`co-op career: ready (line-up ${ctx.hooks.has("league:sideLineup") ? "yes" : "no"}, start ${ctx.hooks.has("main:playMatchRlbot") ? "yes" : "no"}, series ${ctx.hooks.has("main:startNextSeriesGame") ? "yes" : "no"}, result ${ctx.hooks.has("main:readMatchResult") ? "yes" : "no"})`);
