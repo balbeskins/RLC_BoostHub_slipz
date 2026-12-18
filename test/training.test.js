@@ -447,7 +447,7 @@ test("training screen: the Training Center in the game's own page, only from rea
   assert.ok(!/class="ftr-cards/.test(html), "the game's row of cards gives way to the page");
   assert.match(html, /Player Career/);
   assert.match(html, /Training Center/);
-  assert.match(html, /Training week 4 · Club drill done · grade A/);
+  assert.match(html, /<b class="rtr-h">Training week 4<\/b><div class="rtr-sub">Club drill done · grade A/);
   assert.match(html, /New week in 5 days/);
   assert.match(html, /Recommendation · Club coach/, "no coach of your own: the club coach");
   assert.match(html, /data-area="mechanics"/);

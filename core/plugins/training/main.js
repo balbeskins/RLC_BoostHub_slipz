@@ -209,6 +209,14 @@ module.exports = function activate(ctx) {
     return null;
   }
 
+  /** what free play shows now: the tick's numbers, the reason read again (the tick may still hold the one from
+   * before a career was loaded, up to 5 seconds) */
+  function fpNow(state) {
+    if (fpView.counting) return fpView;
+    const why = safe("free play why", () => freeplayBlocked(state, bmStatus()), fpView.why);
+    return { ...fpView, why: why || fpView.why };
+  }
+
   function freeplayTick() {
     const state = ctx.game.state();
     const st = bmStatus();
@@ -862,7 +870,7 @@ module.exports = function activate(ctx) {
       today: state.currentDate,
       day: { xp: day.xp, cap: Math.round(M.RULES.dayCap * scale()), blocks: day.blocks, heat: day.heat },
       streak: { days: M.streak(d.streak, state.currentDate), best: (d.streak && d.streak.best) || 0, bonus: M.streakBonus(M.streak(d.streak, state.currentDate)) },
-      freeplay: { ...fpView, blockMs: M.RULES.blockMs, blockTouches: M.RULES.blockTouches, plugin: !!st, where: st ? st.where : null, setting: setting("freeplay") !== false },
+      freeplay: { ...fpNow(state), blockMs: M.RULES.blockMs, blockTouches: M.RULES.blockTouches, plugin: !!st, where: st ? st.where : null, setting: setting("freeplay") !== false },
       goals: goalsOf(state, d).map((g) => ({ ...g, ...M.goalProgress(g, w), claimed: w.done.includes(g.id), xp: Math.round(M.GOAL_XP * scale()) })),
       week: w,
       heat: { levels: level, running: !!heat.child, live: heat.live, level: heat.level },
@@ -917,7 +925,7 @@ module.exports = function activate(ctx) {
       blocks: day.blocks,
       streak: st,
       streakBonus: M.streakBonus(st),
-      freeplay: { ...fpView, blockMs: M.RULES.blockMs, blockTouches: M.RULES.blockTouches, on: setting("freeplay") !== false },
+      freeplay: { ...fpNow(state), blockMs: M.RULES.blockMs, blockTouches: M.RULES.blockTouches, on: setting("freeplay") !== false },
       goals,
       goalXp: Math.round(M.GOAL_XP * scale()),
       heat: Object.fromEntries(M.HEAT_ORDER.map((l) => [l, { ...(d.heat[l] || { played: 0, wins: 0, draws: 0, losses: 0 }), open: M.heatOpen(d.heat)[l], maxXp: M.heatXp("A", l, scale()) }])),

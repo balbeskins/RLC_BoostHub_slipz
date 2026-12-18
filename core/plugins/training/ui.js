@@ -103,7 +103,12 @@ module.exports = function activate(ctx) {
   /** the picture of an area: the map picture of its first drill, the kickoff diagram for teamplay */
   function areaPicture(tr, id, kickoffSvg) {
     const a = AREAS[id];
-    if (a.kickoff) return kickoffSvg ? `<div class="rtr-area-pic ko">${kickoffSvg}</div>` : picture(null, "rtr-area-pic");
+    if (a.kickoff) {
+      // the kickoff diagram on a stadium like the other cards have (a map picture of another drill, darker)
+      const stadium = ((tr && tr.maps) || []).find((m) => m && m.image && /sav|shoot|defen/i.test(String(m.kind || m.id || ""))) || ((tr && tr.maps) || []).find((m) => m && m.image);
+      if (!kickoffSvg) return picture(stadium && stadium.image, "rtr-area-pic");
+      return `<div class="rtr-area-pic ko">${stadium ? `<img src="${esc(stadium.image)}" alt="" onerror="this.remove()">` : ""}<div class="rtr-ko-svg">${kickoffSvg}</div></div>`;
+    }
     for (const k of a.drills) {
       const d = drillOf(tr, k);
       const m = d && mapOf(tr, d.map);
@@ -160,11 +165,11 @@ module.exports = function activate(ctx) {
     const club = s.club && s.club.done ? tx("Club-Drill erledigt · Note {g}", "Club drill done · grade {g}", { g: s.club.grade || "–" }) : tx("Club-Drill diese Woche offen", "Club drill open this week");
     return (
       `<div class="rtr-card rtr-week-card"><div class="rtr-icon-box">${ICON.calendar}</div><div class="rtr-grow">` +
-      `<b class="rtr-h">${tx("Wochenfortschritt", "Weekly Progress")}</b>` +
-      `<div class="rtr-sub">${week && week.index != null ? tx("Trainingswoche {n}", "Training week {n}", { n: week.index + 1 }) : ""}${week && week.index != null ? " · " : ""}${club}</div>` +
+      `<b class="rtr-h">${week && week.index != null ? tx("Trainingswoche {n}", "Training week {n}", { n: week.index + 1 }) : tx("Wochenfortschritt", "Weekly Progress")}</b>` +
+      `<div class="rtr-sub">${club}</div>` +
       `<div class="rtr-big">${s.xp}<small>/ ${s.cap} XP ${tx("heute", "today")}</small></div>` +
       bar(s.cap ? s.xp / s.cap : 0) +
-      `<div class="rtr-sub">${ICON.clock}${week && week.daysLeft ? tx("Neue Woche in {n} Tagen", "New week in {n} days", { n: week.daysLeft }) : ""}${s.streak > 1 ? ` · ${tx("{n} Tage in Folge (+{p} % XP)", "{n} days in a row (+{p} % XP)", { n: s.streak, p: Math.round(s.streakBonus * 100) })}` : ""}</div>` +
+      `<div class="rtr-sub">${ICON.clock}${week && week.daysLeft ? (week.daysLeft === 1 ? tx("Neue Woche morgen", "New week tomorrow") : tx("Neue Woche in {n} Tagen", "New week in {n} days", { n: week.daysLeft })) : ""}${s.streak > 1 ? ` · ${tx("{n} Tage in Folge (+{p} % XP)", "{n} days in a row (+{p} % XP)", { n: s.streak, p: Math.round(s.streakBonus * 100) })}` : ""}</div>` +
       `</div></div>`
     );
   }
@@ -177,7 +182,7 @@ module.exports = function activate(ctx) {
       `<div class="rtr-card rtr-coach"${r.area ? ` data-action="rtr-area" data-area="${r.area}" role="button" tabindex="0"` : ""}>` +
       `<div class="rtr-avatar">${s.coach ? esc(initials(s.coach.name)) : ICON.teamplay}</div>` +
       `<div class="rtr-grow"><div class="rtr-kicker">${role} · ${who}</div>` +
-      `<div class="rtr-quote">„${esc(t(r.quote))}“</div><div class="rtr-sub">${esc(t(r.why))}</div></div>` +
+      `<div class="rtr-quote">${tx("„", "\u201C")}${esc(t(r.quote))}${tx("“", "\u201D")}</div><div class="rtr-sub">${esc(t(r.why))}</div></div>` +
       (r.badge ? `<div class="rtr-badge">${ICON.bars}<small>${esc(r.badge.k)}</small><b>${esc(r.badge.v)}</b></div>` : "") +
       `</div>`
     );
@@ -215,7 +220,7 @@ module.exports = function activate(ctx) {
             : tx("{n} Heatseeker-Siege", "{n} Heatseeker wins", { n: g.target })
           : tx("Club-Drill mit Note {g} oder besser", "Club drill at grade {g} or better", { g: g.target });
     const objective =
-      `<div class="rtr-card rtr-side-card"><div class="rtr-side-h">${ICON.target}<b>${tx("Wochenziele", "Weekly Objective")}</b></div>` +
+      `<div class="rtr-card rtr-side-card"><div class="rtr-side-h">${ICON.target}<b>${tx("Wochenziele", "Weekly Objectives")}</b></div>` +
       `<div class="rtr-row-between"><span>${tx("Bis Sonntag schaffen", "Complete by Sunday")}</span><b>${done} / ${goals.length}</b></div>${bar(goals.length ? done / goals.length : 0)}` +
       goals
         .map(
@@ -316,7 +321,7 @@ module.exports = function activate(ctx) {
     return (
       `<div class="rtr-item"><div class="rtr-item-pic icon">${ICON.ball}</div>` +
       `<div class="rtr-grow"><b>${tx("Freeplay", "Free play")}</b><small id="rtr-fp-line">${status}</small>` +
-      `<small>${tx("Alle 5 Minuten mit mindestens {n} Ballkontakten gibt es {xp} XP, bis {cap} XP am Tag.", "Every 5 minutes with at least {n} touches give {xp} XP, up to {cap} XP a day.", { n: fp.blockTouches, xp: s.blockXp, cap: s.cap })}</small>${bar(fp.activeMs / fp.blockMs, "rtr-fp-bar")}</div>` +
+      `<small>${tx("{xp} XP für alle 5 Minuten mit mindestens {n} Ballkontakten, bis {cap} XP am Tag.", "{xp} XP for every 5 minutes with at least {n} touches, up to {cap} XP a day.", { n: fp.blockTouches, xp: s.blockXp, cap: s.cap })}</small>${bar(fp.activeMs / fp.blockMs, "rtr-fp-bar")}</div>` +
       `<div class="rtr-item-act"><button class="rtr-btn gold" data-action="rtr-fp-start"${dis ? ` disabled title="${dis}"` : ""}>${dis || tx("Freeplay starten", "Start free play")}${dis ? "" : ICON.arrow}</button></div></div>`
     );
   }
