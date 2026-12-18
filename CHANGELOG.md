@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**After beta.64** *(not released yet; tests pass)*
+- **Ranked rewards:** the Top 10 row said "Top 100" with a "100" badge; it reads "Top 10" with a "10" now.
+- **slipz in the crew** as a Developer: a real player in every career, "slipz | Developer" in Rocket League.
+
 **Fixes from the first round of beta.62 tests** *(released in v0.2.0-beta.64; tests pass, the plugin's self test 890; the menu pictures checked in the preview tool; in Rocket League it waits for the next test)*
 - **Our menu in Rocket League with a PlayStation controller:** the menu read the controller through XInput, which sees only Xbox controllers. It now takes the buttons Rocket League gives its own menus, so every controller Rocket League knows works (Cross, Circle, Options, the D-pad, L1/R1, L2/R2), XInput only where they do not come.
 - **Only our menu on the screen** (checked in the game, an exhibition match): Rocket League's pause menu and end-of-match menu are taken off its menu stack as soon as they come, so ours is alone (before, Rocket League's showed through and it was unclear where to press). The pause stays; Resume (Escape, B, Start, a click) goes straight back into the match without Rocket League's pause coming back; "Settings" puts Rocket League's pause menu back (its "Settings" leads on) and ours returns when you are back from it. A click reaches our menu through Rocket League's input too, the end screen closes when a new match begins (it stayed over the next team selection), and ours draws its own mouse pointer.

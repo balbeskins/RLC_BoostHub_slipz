@@ -591,11 +591,15 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: ["rk-rw-row", r.got ? "got" : ""] },
-        r.level != null ? emblem(TIER_OF[r.id], 44) : h("span", { class: "rk-rw-top" }, r.id === "top1" ? "#1" : "100"),
+        r.level != null ? emblem(TIER_OF[r.id], 44) : h("span", { class: "rk-rw-top" }, r.id === "top1" ? "#1" : r.id === "top10" ? "10" : "100"),
         h(
           "div",
           { class: "rk-rw-what" },
-          h("b", null, r.level != null ? levelName(TIER_OF[r.id]) : t(r.id === "top1" ? L("Nummer 1", "Number 1") : L("Top 100", "Top 100"))),
+          h(
+            "b",
+            null,
+            r.level != null ? levelName(TIER_OF[r.id]) : t(r.id === "top1" ? L("Nummer 1", "Number 1") : r.id === "top10" ? L("Top 10", "Top 10") : L("Top 100", "Top 100"))
+          ),
           h("small", { class: "rk-faint" }, t(r.need))
         ),
         h(
