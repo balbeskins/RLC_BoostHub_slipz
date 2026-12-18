@@ -31,6 +31,22 @@ co-op).
 9. **Car library** (modifyapp.com designs, if allowed) and **workshop training maps** (research running).
 10. **Research only**: custom car models and decals; other training maps.
 
-## Status
+## Status (end of the loop, 2026-12-18)
 
-Kept in the commits and CHANGELOG.md; this list is the order.
+Done (commits on the branch, CHANGELOG.md under "not released"):
+1. Party bar. 2. Party messages over the direct link. 3. Rocket League with the hub, team-size change through the menu
+(no restart). 4. Match report with heatmap and every player's numbers. 5. Effects for own titles in the hub; titles in
+co-op for everybody. 7. Drill times of the mates by their match strength; the free play HUD redrawn; Training Center
+polish. 8. Creator cups in the circuit; three players and a sub; roster lock in a career's first season. 9. Car
+designs by code and a link to Modify (no scraping: their terms); workshop maps researched. 10. Research written
+(docs/research/car-designs-and-maps.md). New on top: search again from inside Rocket League after a ranked match.
+
+Waits for an in-game test (BakkesMod 231 does not know Rocket League's 2026-12-18 build yet): the free play HUD,
+Rocket League with the hub and the team-size change, the match report's sampling, the next-match notice and its key,
+the drill pace in a real drill, titles in co-op (whether the game's plugin reads the file mid-match).
+
+Left for a decision of the owner: home blue / away orange (every part that knows the user's side would change: the
+forfeit, the board, the kickoff hold, the report, co-op's host team); two logos for custom teams; the menu's car as a
+preset selector; EWC and Club Championship seasons as their own events; the co-op career's orgs. Already in the game:
+player search by club, free agent, nation and region (Scouting → Search players); editing teams and players (World
+Editor).
