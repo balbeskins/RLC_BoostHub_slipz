@@ -71,6 +71,15 @@ hook points present in the real game (the log line "co-op career: ready (line-up
 yes)"). A live match needs two PCs with Rocket League and BakkesMod working (today's Rocket League build is not
 supported by BakkesMod yet).
 
+## A friend's player is guarded from the AI (18 Dec 2026)
+
+`career-guard.js`. While the game's own AI steps run (`startNextSeason`, `maybeAiTransfer`, `resolveTransferRequests`,
+`processMoraleEscalation`), every co-op player counts as a user, the way the game guards its own player: no retirement,
+no free transfer at the end of a contract (renewed for a season), no squad cut, no AI sale, no transfer request, no AI
+morale drama. Only in those functions' own code: every function they reach that reads `isUser` (ageing, potential,
+ceiling, wages, squad, residency, followers; found by following the game's calls) runs with the marks off, so the
+player develops and is paid as before. The marks never stay (finally).
+
 ## Later
 
 Different orgs (each friend their own club, matches between the humans), the friend's own inbox and offers in the

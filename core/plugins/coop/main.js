@@ -804,6 +804,9 @@ module.exports = function activate(ctx) {
     return true;
   }
 
+  // ---- a friend's player is a person's: the game's AI leaves them be (career-guard.js)
+  require("./career-guard").guard({ ctx, log });
+
   // ---- the host's side: the career's matches together (career-play.js)
   const careerPlay = require("./career-play").makeCareerPlay({
     ctx,
