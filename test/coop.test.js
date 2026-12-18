@@ -768,3 +768,29 @@ test("link: the other side's state again and again (every heartbeat, both addres
     friend.stop();
   }
 });
+
+test("link: a party message over the link arrives sealed and fast; a stranger's or a too big one does not", async () => {
+  const id = crypto.randomBytes(6).toString("hex");
+  const key = C.deriveKey(crypto.randomBytes(16), "link");
+  const a = new Link({ port: 0, gamePort: await freePort() });
+  const b = new Link({ port: 0, gamePort: await freePort() });
+  try {
+    const ap = await a.start();
+    const bp = await b.start();
+    a.connect(id, key, "host", [`127.0.0.1:${bp}`]);
+    b.connect(id, key, "friend", [`127.0.0.1:${ap}`]);
+    await until(() => a.linked(id) && b.linked(id));
+    const got = [];
+    b.on("message", (pid, type, body) => got.push([pid, type, body]));
+    const t0 = Date.now();
+    assert.equal(a.sendMsg(id, "party:invite", { mode: 2, host: "ikwy", _m: "m1" }), true);
+    await until(() => got.length === 1, 2000);
+    assert.ok(Date.now() - t0 < 1000, "in a moment");
+    assert.deepEqual(got[0], [id, "party:invite", { mode: 2, host: "ikwy", _m: "m1" }]);
+    assert.equal(a.sendMsg(id, "career:you", { big: "x".repeat(4000) }), false, "too big for one packet: the relays carry it");
+    assert.equal(a.sendMsg("000000000000", "party:invite", {}), false, "no such pairing");
+  } finally {
+    a.stop();
+    b.stop();
+  }
+});

@@ -167,6 +167,12 @@ module.exports = function activate(ctx) {
       ctx.ui.push("link", { id, up: true });
     });
     link.on("down", (id) => pushView());
+    // messages over the link: the same way in as over the relays (the pairing found by the link's id)
+    link.on("message", (id12, type, body) =>
+      safe("link message", () => {
+        for (const l of lines.values()) if (l.entry.id.slice(0, 12) === id12) return onMessage(l, type, body);
+      })
+    );
     await refreshAddrs();
     addrTimer = setInterval(() => refreshAddrs(), ADDR_REFRESH_MS);
     addrTimer.unref && addrTimer.unref();
@@ -279,7 +285,15 @@ module.exports = function activate(ctx) {
     pushView();
   }
 
+  /** message ids seen lately: the same message comes over the link and over the relays */
+  const seenMsgs = new Map();
   function onMessage(l, type, body) {
+    const mid = body && typeof body === "object" && typeof body._m === "string" ? body._m : null;
+    if (mid) {
+      if (seenMsgs.has(mid)) return;
+      seenMsgs.set(mid, Date.now());
+      if (seenMsgs.size > 500) for (const [k, t] of seenMsgs) if (Date.now() - t > 10 * 60 * 1000) seenMsgs.delete(k);
+    }
     if (/^(party|match|career):/.test(type)) {
       const b = P.clean(type, body);
       if (!b) return log.warn(`co-op: a message "${String(type).slice(0, 30)}" that does not fit was dropped`);
@@ -332,9 +346,14 @@ module.exports = function activate(ctx) {
     return (cid && pid != null && allEntries().find((e) => pidOf(e, cid) === Number(pid))) || null;
   };
   const lineOf = (id) => lines.get(id) || null;
+  /** a message to the other side: over the direct link at once when it is up (party invites in a moment, not after
+   *  the relays' seconds to minutes), and over the relays as always; "_m" lets the receiver drop the second copy */
   const tell = (id, type, body) => {
     const l = lineOf(id);
-    if (l) l.ch.send(type, body).catch(() => {});
+    if (!l) return;
+    const b = body && typeof body === "object" && !Array.isArray(body) ? { ...body, _m: require("crypto").randomBytes(6).toString("hex") } : body;
+    if (link) safe("link message", () => link.sendMsg(id.slice(0, 12), type, b));
+    l.ch.send(type, b).catch(() => {});
   };
 
   /** a mate's rank in the party's mode, from ranked (useMateInfo): { mmr, tier, div } or nothing */

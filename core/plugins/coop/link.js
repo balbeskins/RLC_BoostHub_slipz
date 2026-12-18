@@ -24,7 +24,9 @@ const { EventEmitter } = require("events");
 const C = require("./crypto");
 const NET = require("./net");
 
-const T = { HELLO: 1, ACK: 2, DATA: 3, PING: 4 };
+const T = { HELLO: 1, ACK: 2, DATA: 3, PING: 4, MSG: 5 };
+/** a message over the link must fit one packet (bigger ones go over the relays only) */
+const MSG_MAX = 1100;
 const PUNCH_MS = 300;
 const PUNCH_FOR_MS = 120 * 1000;
 const PING_MS = 2000;
@@ -134,6 +136,20 @@ class Link extends EventEmitter {
     this.peers.delete(id);
   }
 
+  /**
+   * A message to the other side over the link (sealed like every link packet): party invites and answers arrive in
+   * a fraction of a second instead of the relays' seconds to minutes. Returns false when not linked or too big
+   * (the caller sends it over the relays anyway: the receiver drops the second copy).
+   */
+  sendMsg(id, type, body) {
+    const p = this.peers.get(id);
+    if (!p || !this.linked(id)) return false;
+    const buf = this.sealed(p, T.MSG, { at: this.now(), type, body });
+    if (buf.length > MSG_MAX) return false;
+    this.sendTo(buf, p.addr);
+    return true;
+  }
+
   /** is this pairing linked right now */
   linked(id) {
     const p = this.peers.get(id);
@@ -225,6 +241,7 @@ class Link extends EventEmitter {
     }
     p.heard = this.now();
     if (type === T.HELLO) this.sendTo(this.sealed(p, T.ACK, { at: this.now() }), from);
+    if (type === T.MSG && typeof m.type === "string") this.emit("message", p.id, m.type, m.body);
   }
 
   // ------------------------------------------------------------------ the game tunnel

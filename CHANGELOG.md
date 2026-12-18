@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op: invites in a moment, and the party where you look for it** *(not released; tests pass)*
+- Party invites, answers and the party's state now also go over the direct link between the two hubs when it is up: they arrive in a moment instead of after the relays' seconds to minutes (ikwy and champ: "3 minutes to invite"). The relays still carry every message; the second copy is dropped (co-op 0.4.5).
+- Ranked's "Queue with friends" bar shows the co-op party you are in (who, what the host does, leave) and the career co-op party you host. Before, it showed nobody while you were in a party (ranked).
+
 **Co-op: the bots never replace the lobby** *(released in v0.2.0-beta.61; from ikwy and champ's next try: in the match for a moment, then "Connection to the game lost (Error 42)")*
 - RLBot did not yet see the 4-second-old lobby as a running match, so instead of adding its bots it loaded a new map of its own: the lobby was gone and the friend thrown out. The bots now wait until RLBot sees the lobby as a running match (up to 30 s) and never start one over it; if it never does, the start gives up with that reason instead of kicking everyone (co-op 0.4.4).
 
