@@ -8,19 +8,19 @@ the owner's answer, what we do. Status: `todo`, `doing`, `done`, `skip` (with th
 
 | # | From slipz | Owner | What we do | Status |
 |---|---|---|---|---|
-| F1 | Ranked history does not show the MMR you played at (list 1, #3) | "Insane point! Must have" | Each game in Recent games shows your MMR after it (and the change), like a tracker | todo |
-| F2 | Peak MMR as a rank too (list 2, #1): "peak X MMR" with "GC1 Div 2" under it | - | Peak shown with its rank label and division, every mode | todo |
-| F3 | Ranked season ends 1 Jan 2027; Rocket League's real one is 14 Dec 2026 (list 1, #6) | "Good point" | Season end on 14 Dec (existing careers too, without breaking a season already past that date) | todo |
-| F4 | German left in English settings (list 1, #8; screenshot: "ALS PROFI SPIELEN", "ARCHIV") | "Fixed" | Check it is fixed in the current build; fix what is left (section and plugin names) | todo |
-| F5 | No "Load" in the editor (list 1, #9) | "Good point" | Find which editor; add Load (from a file / a saved state) next to its Save | todo |
-| F6 | General settings need sections (list 1, #10) | "Search bar already added; suggestions?" | Group the general settings into sections with headers (like the plugin settings) | todo |
-| F7 | Editor → Ranked: the rank label squeezes into a narrow column ("Grand Champion I · Div II" on four lines) | - | Layout: label on its own line or a wider column | todo |
-| F8 | "Major" under a player's photo in the RLCS news card for an Open (list 1, #12) | "Hmmm..." | Find where the label comes from; show the event's real tier or nothing | todo |
-| F9 | Buggy logos: top-left player card, "Next match", the match's scoreboard (list 1, #13) | "Good point" | Logos sized and cropped right in all three places (AG's logo overflowed, Gentle Mates showed "M8" text) | todo |
-| F10 | Y emojis broken (list 1, #14): use the Twemoji Mozilla font | "Good point" | An emoji font for Y (license checked, download only with the owner's yes) | todo |
-| F11 | On the bench, yet told "GGs, you were the better side" (list 1, #15) | "Good point" | Match mentions only for players who played that match | todo |
-| F12 | Y display name: "RL Ranked Watch" ✓ in the post, plain "rlrankedwatch" in the replies (list 2, #10) | - | Replies use the account's display name and checkmark | todo |
-| F13 | Quick chat: the other team's bot (ARCTIC, orange) not in orange (list 2, #5) | - | Check against the beta.64 fix (team colour of bot lines); fix what is left | todo |
+| F1 | Ranked history does not show the MMR you played at (list 1, #3) | "Insane point! Must have" | Each game in Recent games shows your MMR after it (and the change), like a tracker | done |
+| F2 | Peak MMR as a rank too (list 2, #1): "peak X MMR" with "GC1 Div 2" under it | - | Peak shown with its rank label and division, every mode | done |
+| F3 | Ranked season ends 1 Jan 2027; Rocket League's real one is 14 Dec 2026 (list 1, #6) | "Good point" | Season end on 14 Dec (existing careers too, without breaking a season already past that date) | done |
+| F4 | German left in English settings (list 1, #8; screenshot: "ALS PROFI SPIELEN", "ARCHIV") | "Fixed" | Check it is fixed in the current build; fix what is left (section and plugin names) | done |
+| F5 | No "Load" in the editor (list 1, #9) | "Good point" | Our editor saves every change at once (nothing to load); the game's own World editor is meant? Asked the owner | question |
+| F6 | General settings need sections (list 1, #10) | "Search bar already added; suggestions?" | Group the general settings into sections with headers (like the plugin settings) | done |
+| F7 | Editor → Ranked: the rank label squeezes into a narrow column ("Grand Champion I · Div II" on four lines) | - | Layout: label on its own line or a wider column | done |
+| F8 | "Major" under a player's photo in the RLCS news card for an Open (list 1, #12) | "Hmmm..." | The game's own card (slipz saw it in his mod too; the teams carry "major": true in the game's data). Patch it from our side? Asked the owner | question |
+| F9 | Buggy logos: top-left player card, "Next match", the match's scoreboard (list 1, #13) | "Good point" | In Rocket League: SVG logos (95 teams) drawn into PNGs by the hub, logos drawn in their own proportions (built, in-game check open). In the hub: the game's own cards, still to look at | doing |
+| F10 | Y emojis broken (list 1, #14): use the Twemoji Mozilla font | "Good point" | No broken emoji in our texts; Windows draws newer emoji wrong or flat. Twemoji Mozilla (Apache 2.0 / CC-BY 4.0) as Y's emoji font: download needs the owner's yes | question |
+| F11 | On the bench, yet told "GGs, you were the better side" (list 1, #15) | "Good point" | Match mentions only for players who played that match | done |
+| F12 | Y display name: "RL Ranked Watch" ✓ in the post, plain "rlrankedwatch" in the replies (list 2, #10) | - | Replies use the account's display name and checkmark | done |
+| F13 | Quick chat: the other team's bot (ARCTIC, orange) not in orange (list 2, #5) | - | The fix is in beta.64 (slipz likely had an older test ZIP); check in a match with orange bots | check |
 
 Not in part 1 (the owner's answers): #2 the cost of "Help" (work in progress), #4 messages and the Chats button
 (another branch), #7 the live preset preview in free play (Mythos), #11 the circles round the held buttons (they

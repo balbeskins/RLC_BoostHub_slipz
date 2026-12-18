@@ -20,6 +20,18 @@ module.exports = function activate(ctx) {
     en: { "y-social.sec.posts": "Posts", "y-social.sec.replies": "Replies", "y-social.sec.ai": "AI writer (optional)" },
   });
 
+  // the emoji font of Y (style.css names it "BH Emoji" first): Twemoji for the emoji code points only, so letters
+  // stay the game's and emoji look the same on every Windows (slipz: buggy emojis). Its URL is known only here.
+  (function emojiFont() {
+    const url = ctx.ui && typeof ctx.ui.asset === "function" ? ctx.ui.asset("fonts/Twemoji.Mozilla.ttf") : "";
+    if (!url || typeof document === "undefined" || !document.head || document.getElementById("bh-emoji-font")) return;
+    const el = document.createElement("style");
+    el.id = "bh-emoji-font";
+    el.textContent = `@font-face { font-family: "BH Emoji"; src: url("${url.replace(/"/g, "%22")}") format("truetype"); font-display: swap;
+      unicode-range: U+00A9, U+00AE, U+203C, U+2049, U+2122, U+2139, U+2194-2199, U+21A9-21AA, U+231A-231B, U+2328, U+23CF, U+23E9-23F3, U+23F8-23FA, U+24C2, U+25AA-25AB, U+25B6, U+25C0, U+25FB-25FE, U+2600-27BF, U+2934-2935, U+2B05-2B07, U+2B1B-2B1C, U+2B50, U+2B55, U+3030, U+303D, U+3297, U+3299, U+200D, U+20E3, U+FE0F, U+1F000-1FAFF, U+E0020-E007F; }`;
+    document.head.appendChild(el);
+  })();
+
   /** what the main part adds to the snapshot: { open: [{ id, handle, text, where, unseen }], count, feuds } */
   const view = () => {
     const s = ctx.game.snapshot();

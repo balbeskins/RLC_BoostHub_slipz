@@ -16,6 +16,10 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **The peak as a rank** (slipz): wherever a peak MMR shows, its rank and division come with it ("1,550 · Grand Champion I · Div II").
 - **Ranked seasons change on the 14th, as in Rocket League** (slipz: Season 24 ended on 14 Dec 2026): with 4 a year on 14 March, June, September and December (was 1 January, April, July, October). A running season ends on the next of those dates; a save already past it ends its season at the next day.
 - **Settings by topic** (slipz: "they defo need some sections separation"): BoostHub, Rocket League & bots, Your career, Team & club, Tournaments & world, Ranked & social, each with a line of what is in it; a row on top jumps to a topic, and each plugin is one row that opens (closed at first, a search opens what it finds).
+- **Team logos in Rocket League** (slipz: "buggy logos"): 95 teams have an SVG logo, which our plugin cannot read, so their tag showed instead ("M8" for Gentle Mates). The hub now draws each SVG logo once into a PNG for the scoreboard. And every logo keeps its own proportions there (a wide one was squeezed into the square).
+- **Y: emoji look the same on every PC** (slipz): Y uses the Twemoji emoji font (Mozilla's Twemoji font, CC BY 4.0 / Apache 2.0, see THIRD_PARTY_NOTICES) for emoji only; Windows drew some emoji flat or not at all.
+- **On the bench, no "GGs, you were the better side"** (slipz): after a series you sat out, the other side does not talk to you about it (no reactions, no cold words from team-mates, no fan anger aimed at you).
+- **Y: an account keeps its name in its answers** (slipz): "RL Ranked Watch" with its checkmark posted, its answer came as plain "rlrankedwatch"; answers now carry the account's name and checkmark.
 - **Editor → Ranked:** the rank stands above its slider (it wrapped word by word in the narrow card) and is named in German too ("Platin", "Diamant").
 
 **Fixes from the first round of beta.62 tests** *(released in v0.2.0-beta.64; tests pass, the plugin's self test 890; the menu pictures checked in the preview tool; in Rocket League it waits for the next test)*

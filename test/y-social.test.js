@@ -424,6 +424,20 @@ test("y-social in the core: a series of the user's team -> reactions that tag th
   kernel.stop();
 });
 
+test("y-social in the core: on the bench for a whole series, the other side does not talk to you about it (slipz)", () => {
+  const league = fakeLeague();
+  const kernel = boot(league);
+  const state = league.sandbox.state;
+  // the user (id 3) has no line in any game: he sat on the bench
+  const fx = { id: 296, eventId: 1001, stage: "group", homeId: 10, awayId: 15, date: "2026-01-17", played: true, homeWins: 2, awayWins: 0, mvpId: 5,
+    games: [{ homeLines: [{ id: 5, goals: 4 }], awayLines: [{ id: 60, goals: 0 }] }, { homeLines: [{ id: 5, goals: 2 }], awayLines: [] }] };
+  state.fixtures.push(fx);
+  league.run("socialAfterMatch(state, Math.random, __v)", fx);
+  const fromOpponents = state.social.posts.filter((p) => p.targetId === 3 && p.mention && [60, 61, 62].includes(p.authorId));
+  assert.equal(fromOpponents.length, 0, `no "GGs, you were the better side" to a benched player: ${fromOpponents.map((p) => p.text).join(" | ")}`);
+  kernel.stop();
+});
+
 test("y-social in the core: the game's mentions get our words, replies in six tones with consequences", () => {
   const league = fakeLeague();
   const kernel = boot(league);

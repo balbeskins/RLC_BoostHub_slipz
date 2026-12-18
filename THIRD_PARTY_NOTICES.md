@@ -102,6 +102,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### Twemoji Mozilla font (in `core/assets/fonts/Twemoji.Mozilla.ttf`)
+
+The emoji font of the Y pages, unchanged: `Twemoji.Mozilla.ttf` from Mozilla's
+[twemoji-colr](https://github.com/mozilla/twemoji-colr) release v0.7.0. The font's build code is Copyright
+2016-2018 Mozilla Foundation, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The
+emoji art is [Twemoji](https://github.com/twitter/twemoji), Copyright Twitter, Inc and other contributors, used
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). No changes were made to the font.
+
 ### BakkesMod SDK (build time only)
 
 `RLCareerCore.dll` is compiled against the BakkesMod SDK (headers and `pluginsdk.lib`) from the builder's own

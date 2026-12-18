@@ -58,8 +58,9 @@ html:root .xm-wrap {
   --line: #d81f2a !important;
   --head: var(--red) !important;
   --accent-deep: var(--red) !important;
-  /* the game's body font (the site does not set its own) */
-  font-family: "Bahnschrift", "Segoe UI", Arial, sans-serif !important;
+  /* the game's body font (the site does not set its own); emoji from Twemoji (BH Emoji, only emoji code points:
+     ui.js loads it) so they look the same on every Windows (slipz: buggy emojis) */
+  font-family: "BH Emoji", "Bahnschrift", "Segoe UI", Arial, sans-serif !important;
   color: var(--text);
 }
 html:root #office-root .xs.dark,

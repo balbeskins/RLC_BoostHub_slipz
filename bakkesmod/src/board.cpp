@@ -189,6 +189,16 @@ uint32_t textOn(uint32_t rgb) {
 	return lum > 0.6f ? 0x111317u : 0xFFFFFFu;
 }
 
+void fitAspect(float w, float h, float* fx, float* fy) {
+	float x = 1.f, y = 1.f;
+	if (w > 0.f && h > 0.f) {
+		if (w >= h) y = h / w;
+		else x = w / h;
+	}
+	if (fx) *fx = x;
+	if (fy) *fy = y;
+}
+
 uint32_t shade(uint32_t rgb, float amount) {
 	const float a = std::max(-1.f, std::min(1.f, amount));
 	auto ch = [&](int shift) {

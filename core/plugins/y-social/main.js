@@ -342,8 +342,10 @@ module.exports = function activate(ctx) {
       ...extra,
     });
   }
+  /** an account that is no player: its own name and checkmark when it has them (slipz: "RL Ranked Watch" with its
+   *  checkmark posted, its answer came as plain "rlrankedwatch"), else the handle as the name */
   function asAccount(state, acc, text, extra) {
-    return push(state, { kind: "fan", authorId: -1, viewer: true, name: acc.handle, handle: acc.handle, club: "", followers: acc.followers, verified: false, text, ...extra });
+    return push(state, { kind: "fan", authorId: -1, viewer: true, name: acc.name || acc.handle, handle: acc.handle, club: "", followers: acc.followers, verified: !!acc.verified, text, ...extra });
   }
 
   /** the basic slots about the user */
@@ -620,8 +622,10 @@ module.exports = function activate(ctx) {
       .sort((a, b) => b.k - a.k);
     const sit = facts.won ? "lost_to_you" : "beat_you";
     const hostility = setting("hostility", state);
-    const rivalsMet = opp.filter((x) => x.level);
-    const reactors = opp.slice(0, Math.max(rivalsMet.length, f.series >= 3 || (opp[1] && Math.abs(opp[1].rel) >= 40) ? 2 : 1));
+    // on the bench for the whole series: nobody of the other side talks to you about it (slipz: "im on bench yet
+    // im getting told ggs & i was better side")
+    const rivalsMet = facts.played ? opp.filter((x) => x.level) : [];
+    const reactors = facts.played ? opp.slice(0, Math.max(rivalsMet.length, f.series >= 3 || (opp[1] && Math.abs(opp[1].rel) >= 40) ? 2 : 1)) : [];
     for (const r of reactors) {
       const persona = personaOf(r.p);
       // a rival: a GG through gritted teeth or a jab, by how bad it is
@@ -658,7 +662,7 @@ module.exports = function activate(ctx) {
         posts.push({ prio: 6 + chem / 20, sit: "mate_hype", tone: "warm", player: m, slots: { stat: bothStat, streak: bothStreak } });
         break;
       }
-      if (!facts.won && chem <= -20 && rand() < 0.35 + -chem / 120) {
+      if (!facts.won && facts.played && chem <= -20 && rand() < 0.35 + -chem / 120) {
         posts.push({ prio: 7, sit: "mate_cold", tone: chem <= -45 ? "salty" : "neutral", player: m, slots: {} });
         break;
       }
@@ -670,7 +674,7 @@ module.exports = function activate(ctx) {
     else if (facts.big && facts.played) posts.push({ prio: 8, sit: "big_game", tone: fansRel < -25 && rand() < 0.5 ? "salty" : rand() < 0.8 ? "warm" : "neutral", account: logic.fanAccount(`${fixture.id}:big`), slots: { opp: facts.opp.name, stat: bothStat, streak: bothStreak } });
     if (facts.won && facts.streak.n >= 3 && rand() < 0.5) posts.push({ prio: 5, sit: "fan_praise", tone: "warm", account: logic.fanAccount(`${fixture.id}:praise`), slots: { streak: bothStreak } });
     if (!facts.won && fansRel > -15 && rand() < 0.3) posts.push({ prio: 4, sit: "fan_support", tone: "warm", account: logic.fanAccount(`${fixture.id}:support`), slots: {} });
-    if (!facts.won && (facts.streak.n >= 2 || fansRel <= -20) && rand() < 0.45 + facts.streak.n * 0.08) {
+    if (!facts.won && facts.played && (facts.streak.n >= 2 || fansRel <= -20) && rand() < 0.45 + facts.streak.n * 0.08) {
       const tone = facts.streak.n >= 4 || fansRel <= -40 ? "hostile" : "salty";
       posts.push({ prio: 5 + facts.streak.n, sit: "fan_hate", tone, account: logic.fanAccount(`${fixture.id}:hate`), slots: { streak: bothStreak } });
     }
@@ -1383,7 +1387,7 @@ module.exports = function activate(ctx) {
         const more = logic.continues(m.mood, depth + 1);
         // an answer the user can answer again is a mention: the game counts it (badge) until it is seen
         const extra = { targetId: u.id, tone: more ? "callout" : "respect", mention: more, seen: more ? false : undefined, replyTo: reply.id, ...twin(engine.writeAnswer, ao, w) };
-        answer = authorP ? asPlayer(state, authorP, w.text, extra) : creator ? asCreator(state, creator, w.text, extra) : asAccount(state, { handle: post.handle, followers: post.followers || 100 }, w.text, extra);
+        answer = authorP ? asPlayer(state, authorP, w.text, extra) : creator ? asCreator(state, creator, w.text, extra) : asAccount(state, { name: post.name, handle: post.handle, followers: post.followers || 100, verified: !!post.verified }, w.text, extra);
         if (answer && more) setMeta(d, answer.id, { s: "answer", t: "hostile", a: authorP ? authorP.id : creator ? creator.key : "fan", d: depth + 1, f: logic.MOOD_FAMILY[m.mood] || "attack" });
       }
     }

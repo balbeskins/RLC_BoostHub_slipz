@@ -68,6 +68,9 @@ std::string eventLine(const Profile& p);
 int winsNeeded(int bestOf);
 /** black or white text on a colour, whichever reads better */
 uint32_t textOn(uint32_t rgb);
+/** a logo of w x h inside a square: the share of the square's width and height it takes, its proportions kept
+ *  (a wide logo was squeezed into the square: slipz's "buggy logos"). 1, 1 when the size is not known */
+void fitAspect(float w, float h, float* fx, float* fy);
 /** a colour lighter (amount > 0) or darker (< 0), amount -1 .. 1 */
 uint32_t shade(uint32_t rgb, float amount);
 /** how far apart two colours are (0 .. 441); blue and orange too close get pulled apart by the drawing */

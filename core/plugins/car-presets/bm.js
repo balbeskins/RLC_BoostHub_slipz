@@ -601,6 +601,61 @@ module.exports = function bakkes(ctx, api) {
     log.info(`scoreboard: ${p.design}${p.blue ? ` (${p.blue.name} - ${p.orange ? p.orange.name : "?"}${game})` : ""}`);
   }
 
+  // ---------------------------------------------------------------- SVG logos as PNG for the scoreboard
+  // 95 of the game's teams have an SVG logo; the plugin reads PNG and JPEG only, so Rocket League showed their tag
+  // ("M8" for Gentle Mates: slipz). The game window draws each SVG once into a PNG (it can, Node cannot) and hands it
+  // here; it lands in data\rlcareercore\board\ under the name the board asks for, so exportLogo finds it.
+  const SVG_MAX = 512 * 1024;
+  const PNG_MAX = 2 * 1024 * 1024;
+  /** the career's team logos that are SVG and have no PNG in the board folder yet: [{ file, name, svg }] */
+  ctx.actions.register("logoSvgs", () => {
+    const f = files();
+    if (!f) return { ok: true, list: [] };
+    const st = ctx.game.state();
+    const teams = st && Array.isArray(st.teams) ? st.teams : [];
+    const out = [];
+    const seen = new Set();
+    for (const t of teams) {
+      const file = t && typeof t.logo === "string" ? t.logo : "";
+      if (!/\.svg$/i.test(file) || seen.has(file)) continue;
+      seen.add(file);
+      const name = board.logoName(file);
+      if (!name || fs.existsSync(path.join(f.dir, "board", name))) continue;
+      for (const dir of logoDirs()) {
+        const src = path.join(dir, path.basename(file));
+        try {
+          if (!fs.existsSync(src) || fs.statSync(src).size > SVG_MAX) continue;
+          out.push({ file, name, svg: fs.readFileSync(src, "utf8") });
+          break;
+        } catch (e) {
+          /* the next folder */
+        }
+      }
+      if (out.length >= 40) break; // a batch at a time: the window asks again for the rest
+    }
+    return { ok: true, list: out };
+  });
+  /** a logo drawn by the game window: { name, png (base64) } -> written as data\rlcareercore\board\<name> */
+  ctx.actions.register("logoPng", (p) => {
+    const f = files();
+    const name = p && typeof p.name === "string" ? p.name : "";
+    if (!f || !/^[A-Za-z0-9_-]{1,80}\.png$/.test(name)) return { ok: false };
+    const bytes = Buffer.from(String((p && p.png) || ""), "base64");
+    // a PNG and nothing else (its signature), not too big
+    if (bytes.length < 100 || bytes.length > PNG_MAX || bytes.readUInt32BE(0) !== 0x89504e47) return { ok: false };
+    const dst = path.join(f.dir, "board", name);
+    try {
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      const tmp = dst + "." + process.pid + ".tmp";
+      fs.writeFileSync(tmp, bytes);
+      fs.renameSync(tmp, dst);
+      return { ok: true };
+    } catch (e) {
+      log.warn("logo png:", e.message);
+      return { ok: false };
+    }
+  });
+
   ctx.actions.register(
     "bmState",
     () => {

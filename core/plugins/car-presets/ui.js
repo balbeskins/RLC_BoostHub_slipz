@@ -1017,6 +1017,66 @@ module.exports = function activate(ctx) {
     else if (m.kind === "closed" && els) rlRefresh();
   });
 
+  // ---------------------------------------------------------------- SVG team logos as PNG for Rocket League
+  // The in-game scoreboard reads PNG only; a team with an SVG logo showed its tag (slipz: "M8" for Gentle Mates).
+  // This window can draw an SVG: each one once into a PNG (the longer side 256 px, its own proportions), handed to the
+  // main part, which puts it where the scoreboard looks (bm.js "logoSvgs" / "logoPng").
+  const LOGO_PX = 256;
+  /** the proportions of an SVG from its viewBox (or width/height), else square */
+  function svgRatio(svg) {
+    const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(svg);
+    if (vb && Number(vb[1]) > 0 && Number(vb[2]) > 0) return Number(vb[1]) / Number(vb[2]);
+    const w = /<svg[^>]*\swidth\s*=\s*["']([\d.]+)/i.exec(svg);
+    const hh = /<svg[^>]*\sheight\s*=\s*["']([\d.]+)/i.exec(svg);
+    return w && hh && Number(w[1]) > 0 && Number(hh[1]) > 0 ? Number(w[1]) / Number(hh[1]) : 1;
+  }
+  function svgToPng(svg) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const r = Math.max(0.2, Math.min(5, svgRatio(svg)));
+          const w = r >= 1 ? LOGO_PX : Math.round(LOGO_PX * r);
+          const hh = r >= 1 ? Math.round(LOGO_PX / r) : LOGO_PX;
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, w);
+          c.height = Math.max(1, hh);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL("image/png").split(",")[1] || null);
+        } catch (e) {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    });
+  }
+  let logoBusy = false;
+  async function convertLogos() {
+    if (logoBusy || typeof document === "undefined") return;
+    logoBusy = true;
+    try {
+      for (let round = 0; round < 6; round++) {
+        const r = await ctx.invoke("logoSvgs").catch(() => null);
+        const list = r && Array.isArray(r.list) ? r.list : [];
+        if (!list.length) break;
+        let done = 0;
+        for (const x of list) {
+          const png = await svgToPng(x.svg);
+          if (png && (await ctx.invoke("logoPng", { name: x.name, png }).catch(() => null) || {}).ok) done++;
+        }
+        if (!done) break; // none could be drawn: not again and again
+      }
+    } finally {
+      logoBusy = false;
+    }
+  }
+  // a while after the start (a career is loaded by then), then now and then for careers loaded later
+  // (only in a real window: tests load this file without one, and a timer would keep them running)
+  if (typeof window !== "undefined" && typeof document !== "undefined" && typeof Image !== "undefined") {
+    for (const tm of [setTimeout(convertLogos, 15000), setInterval(convertLogos, 10 * 60 * 1000)]) if (tm && typeof tm.unref === "function") tm.unref();
+  }
+
   // ---------------------------------------------------------------- right: categories and lists
 
   function drawPanel() {

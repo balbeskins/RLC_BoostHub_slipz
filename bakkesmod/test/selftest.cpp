@@ -632,6 +632,15 @@ static void testBoard() {
 	uint32_t col = 0;
 	CHECK(parseColor("#FAE100", &col) && col == 0xFAE100u && !parseColor("fae100", &col) && !parseColor("#ggg", &col));
 	CHECK(textOn(0xFAE100u) == 0x111317u && textOn(0x101010u) == 0xFFFFFFu);
+	{
+		float fx = 0.f, fy = 0.f;
+		fitAspect(200.f, 100.f, &fx, &fy);
+		CHECK(fx == 1.f && fy == 0.5f);
+		fitAspect(50.f, 100.f, &fx, &fy);
+		CHECK(fx == 0.5f && fy == 1.f);
+		fitAspect(0.f, 0.f, &fx, &fy);
+		CHECK(fx == 1.f && fy == 1.f);
+	}
 	CHECK(shade(0x808080u, 1.f) == 0xFFFFFFu && shade(0x808080u, -1.f) == 0u && shade(0x123456u, 0.f) == 0x123456u);
 	CHECK(distance(0x000000u, 0x000000u) == 0.f && distance(0xFF0000u, 0x00FF00u) > 300.f);
 	// sizes: on the screen at 16:9, 21:9, 4:3; the opaque middle covers the game's own scorebug at every size

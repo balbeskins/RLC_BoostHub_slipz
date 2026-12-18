@@ -352,13 +352,16 @@ struct Side {
 	std::string name, tag;
 	uint32_t col = 0, col2 = 0;
 	void* logo = nullptr;
+	float lw = 0.f, lh = 0.f;  // the logo's size in pixels (its proportions), 0 when not known
 	int score = 0, wins = 0;
 };
 
 /** a team's logo, or its tag in a badge of its colours, fitted into the square at c with half side r */
 void crest(ImDrawList* dl, const Side& t, ImVec2 c, float r, const Text& font) {
 	if (t.logo) {
-		dl->AddImage(t.logo, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r));
+		float fx = 1.f, fy = 1.f;
+		board::fitAspect(t.lw, t.lh, &fx, &fy);
+		dl->AddImage(t.logo, ImVec2(c.x - r * fx, c.y - r * fy), ImVec2(c.x + r * fx, c.y + r * fy));
 		return;
 	}
 	const float k = std::round(r * 0.16f);
@@ -426,6 +429,14 @@ void RLCareerCore::renderBoard() {
 		// a team colour that is almost black reads as nothing on the dark board: its second colour, else the side's
 		if (lum(s.col) < 0.12f) s.col = lum(s.col2) >= 0.12f ? s.col2 : (i == 0 ? ui::kBlue : ui::kOrange);
 		s.logo = boardLogo(t.logo);
+		if (s.logo) {
+			auto it = boardLogos_.find(t.logo);
+			if (it != boardLogos_.end() && it->second) {
+				const Vector2 z = it->second->GetSize();
+				s.lw = static_cast<float>(z.X);
+				s.lh = static_cast<float>(z.Y);
+			}
+		}
 		s.score = live.score[i];
 		s.wins = p.wins[i];
 	}
