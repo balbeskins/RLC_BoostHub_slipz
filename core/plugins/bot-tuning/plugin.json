@@ -177,6 +177,23 @@
       ]
     },
     {
+      "key": "communityBots",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "Spielgefühl",
+        "en": "How they play"
+      },
+      "label": {
+        "de": "Community-Bots für die mittleren Ränge",
+        "en": "Community bots for the middle ranks"
+      },
+      "description": {
+        "de": "Bots aus der RLBot-Community (Stick, Kamael, Necto) spielen Gegner und Mitspieler von etwa Gold bis Diamant, wenn du sie auf der Bots-Seite installiert hast. Jeder Spieler behält seinen Bot. Ohne installierte Community-Bots ändert sich nichts.",
+        "en": "Bots of the RLBot community (Stick, Kamael, Necto) play opponents and team-mates from about Gold to Diamond, once you installed them on the Bots page. Each player keeps their bot. With none installed nothing changes."
+      }
+    },
+    {
       "key": "rlBots",
       "type": "select",
       "default": "off",

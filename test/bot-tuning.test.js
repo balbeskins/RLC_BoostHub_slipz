@@ -864,3 +864,52 @@ test("bot-tuning: Rocket League's own bots for the lower ranks: below the chosen
   assert.equal(car(70).type, "rlbot", "below Gold only");
   kernel.stop();
 });
+
+test("bot-tuning: community bots: an installed one plays the middle ranks, with its own bot.toml; Rocket League's bots keep the lower ranks", () => {
+  const game = fakeGame(packLadder());
+  const appData = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-cb-"));
+  const before = process.env.APPDATA;
+  process.env.APPDATA = appData; // the plugin's folder for them (no Electron in the test)
+  const kernel = start(game, { rlBots: "off" });
+  try {
+    game.main.run(`machine = { python: { exe: ${JSON.stringify(process.execPath)} } }`);
+    const car = (points, size) => {
+      game.main.run(`fixtures = [{ id: 5, teamSize: ${size} }]; state.pendingMatch = 5;`);
+      return game.main.run(`botCarFor({ id: 9, name: "Mid", rating: 0 }, 1, ${points}, null, false, { id: "professional" }, 0)`);
+    };
+    const dir = path.join(appData, "rl-career-hub", "rlbot", "boosthub-community");
+    // nothing installed: the game's bot
+    const none = game.main.run(`botCarFor({ id: 9, name: "Mid", rating: 0 }, 1, 70, null, false, { id: "professional" }, 0)`);
+    assert.ok(!none.community);
+    // Kamael installed (its files and its packages)
+    fs.mkdirSync(path.join(dir, "kamael"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "kamael", "boosthub-source.json"), "{}");
+    fs.mkdirSync(path.join(dir, "kamael.deps"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "kamael.deps", "boosthub-deps.json"), "{}");
+    // a strength around Platinum / Diamond: Kamael, whatever the exact rank (the scale decides)
+    let k = null;
+    for (let p = 40; p <= 160 && !k; p += 5) {
+      const c = car(p, 3);
+      if (c.community === "kamael") k = c;
+    }
+    assert.ok(k, "some strength of the middle ranks gets Kamael");
+    assert.equal(k.type, "rlbot");
+    assert.equal(k.name, "Mid");
+    const toml = fs.readFileSync(k.botToml, "utf8");
+    assert.match(toml, /v4run\.py/);
+    assert.match(toml, /Kamael\.cfg/);
+    assert.match(toml, /name = "Mid"/);
+    // switched off: the game's bot again
+    kernel.settings.set("bot-tuning", "communityBots", false);
+    assert.ok(!game.main.run(`botCarFor({ id: 9, name: "Mid", rating: 0 }, 1, 70, null, false, { id: "professional" }, 0)`).community);
+    // Rocket League's own bots below Diamond take the lower ranks first
+    kernel.settings.set("bot-tuning", "communityBots", true);
+    kernel.settings.set("bot-tuning", "rlBots", "diamond");
+    assert.equal(car(30, 3).type, "psyonix");
+  } finally {
+    kernel.stop();
+    if (before === undefined) delete process.env.APPDATA;
+    else process.env.APPDATA = before;
+    fs.rmSync(appData, { recursive: true, force: true });
+  }
+});

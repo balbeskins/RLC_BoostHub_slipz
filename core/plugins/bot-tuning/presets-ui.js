@@ -66,6 +66,18 @@ module.exports = function activate(ctx) {
     return loading;
   }
   const reload = () => load(true).then(() => ctx.ui.refresh(), (e) => fail(e));
+  /** install or remove a community bot; the list shows the download while it runs */
+  function communityDo(action, id) {
+    const run = ctx.invoke(action, { id }).then(
+      (r) => {
+        if (r && r.ok === false && r.why && r.why !== "busy") fail(new Error(r.why));
+        return reload();
+      },
+      (e) => fail(e)
+    );
+    setTimeout(() => reload(), 400); // the "Downloading" state at once
+    return run;
+  }
 
   function fail(e) {
     const msg = String((e && e.message) || e || "");
@@ -397,6 +409,54 @@ module.exports = function activate(ctx) {
                 L(
                   "Der Rang ist eine Schätzung für die Spieler deiner Liga: von den schwächeren (links) bis zu den besten (rechts), in der Mitte der typische Gegner. Für tiefere Ränge: Einstellungen → Bots → «Rocket Leagues eigene Bots für tiefe Ränge» (Beginner bis All-Star), oder ein Bot-Preset mit festem Rang.",
                   "The rank is an estimate for the players of your league: from the weaker ones (left) to the best (right), the typical opponent in the middle. For lower ranks: Settings → Bots → \"Rocket League's own bots for the lower ranks\" (Beginner to All-Star), or a bot preset with a fixed rank."
+                )
+              )
+            ),
+          ],
+        })
+      );
+    }
+    // community bots: install, remove, who made them (they come from the RLBot community, on this PC only)
+    if (Array.isArray(st.community) && st.community.length) {
+      const busyText = (b) => (b.busy && b.busy.error ? t(L("Fehler: {e}", "Failed: {e}"), { e: b.busy.error }) : b.busy && b.busy.stage === "packages" ? t(L("Lädt Python-Pakete …", "Loading Python packages …")) : b.busy ? t(L("Lädt …", "Downloading …")) : "");
+      const sizeText = (b) => (b.sizes.length === 1 ? "1v1" : b.sizes.map((n) => `${n}v${n}`).join(", "));
+      right.append(
+        kit.card({
+          title: L("Community-Bots", "Community bots"),
+          className: "rlc-list",
+          body: [
+            ...st.community.map((b) =>
+              kit.row({
+                title: b.name,
+                text: [
+                  b.from && b.to ? t(L("Spielt etwa wie {a} bis {b}", "Plays about like {a} to {b}"), { a: t(b.from.name), b: t(b.to.name) }) : "",
+                  sizeText(b),
+                  t(L("von {by}", "by {by}"), { by: b.by }),
+                  b.license,
+                  busyText(b),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                key: `bp/cb/${b.id}`,
+                right: h(
+                  "span",
+                  { class: "bp-chips" },
+                  b.ready ? kit.chip(t(L("Installiert", "Installed")), "gold") : null,
+                  b.busy && !b.busy.error
+                    ? null
+                    : b.ready
+                      ? kit.button(L("Entfernen", "Remove"), { small: true, kind: "secondary", key: `bp/cb/rm/${b.id}`, onClick: () => communityDo("community.remove", b.id) })
+                      : kit.button(L("Installieren", "Install"), { small: true, key: `bp/cb/in/${b.id}`, onClick: () => communityDo("community.install", b.id), title: b.link })
+                ),
+              })
+            ),
+            h(
+              "p",
+              { class: "bp-note" },
+              t(
+                L(
+                  "Bots der RLBot-Community für die mittleren Ränge. Sie werden erst beim Installieren geladen (von GitHub, auf diesen PC; Kamael braucht dazu Python-Pakete) und spielen dann Gegner und Mitspieler, deren Stärke zu ihnen passt. Jeder Spieler behält seinen Bot. Die Ränge sind eine Schätzung. Ein- und ausschalten: Einstellungen → Bots → «Community-Bots für die mittleren Ränge».",
+                  "Bots of the RLBot community for the middle ranks. They are downloaded only when you install them (from GitHub, onto this PC; Kamael needs Python packages for it) and then play opponents and team-mates whose strength fits them. Each player keeps their bot. The ranks are an estimate. On and off: Settings → Bots → \"Community bots for the middle ranks\"."
                 )
               )
             ),

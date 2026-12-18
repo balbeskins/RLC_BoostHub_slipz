@@ -66,6 +66,20 @@ def load_bot(cfg_path, wanted=None):
     for p in (os.path.dirname(file), root):
         if p not in sys.path:
             sys.path.insert(0, p)
+    # packages: the bot's own (pip, beside its folder: "<folder>.deps") first, then what the game installed for its
+    # bots (numpy and more; RLBotServer passes the game's environment on)
+    extra = []
+    if os.path.isdir(root + ".deps"):
+        extra.append(root + ".deps")
+    for var in ("RLCAREER_DEPS", "RLCAREER_TORCH"):
+        d = os.environ.get(var)
+        if d and os.path.isdir(d):
+            extra.append(d)
+    pos = sys.path.index(root) + 1 if root in sys.path else 0
+    for d in extra:
+        if d not in sys.path:
+            sys.path.insert(pos, d)
+            pos += 1
     os.chdir(os.path.dirname(file))
     spec = importlib.util.spec_from_file_location(os.path.splitext(os.path.basename(file))[0], file)
     module = importlib.util.module_from_spec(spec)
@@ -93,6 +107,25 @@ def to_v5(ctrl):
     return flat.ControllerState(
         throttle=num("throttle"), steer=num("steer"), pitch=num("pitch"), yaw=num("yaw"), roll=num("roll"),
         jump=on("jump"), boost=on("boost"), handbrake=on("handbrake"), use_item=on("use_item"),
+    )
+
+
+def _name(v):
+    return str(v).split(".")[-1] if v is not None else ""
+
+
+def match_config_v4(mc):
+    """v5's match configuration in v4's words, as far as bots read it (game mode, boost amount and strength)"""
+    from rlbot.agents.base_agent import MatchConfig
+
+    mode = {"Soccar": "Soccer", "Hoops": "Hoops", "Dropshot": "Dropshot", "Snowday": "Hockey", "Rumble": "Rumble", "Heatseeker": "Heatseeker"}
+    strength = {"OneX": "1x", "One": "1x", "OneAndAHalfX": "1.5x", "OneAndAHalf": "1.5x", "TwoX": "2x", "Two": "2x", "FiveX": "5x", "Five": "5x", "TenX": "10x", "Ten": "10x"}
+    m = getattr(mc, "mutators", None)
+    amount = _name(getattr(m, "boost_amount", None)) if m is not None else ""
+    return MatchConfig(
+        game_mode=mode.get(_name(getattr(mc, "game_mode", None)), "Soccer"),
+        boost_amount="Unlimited" if "Unlimited" in amount else "No Boost" if amount.startswith("No") else "Default",
+        boost_strength=strength.get(_name(getattr(m, "boost_strength", None)) if m is not None else "", "1x"),
     )
 
 
@@ -128,6 +161,12 @@ def bridge_class(cls, cfg_path):
                 agent.load_config(conf.get_header(BOT_CONFIG_AGENT_HEADER))
             except Exception:  # noqa: BLE001 - a bot whose config fails still plays with its defaults
                 traceback.print_exc()
+            # a bot that reads the match's settings (v4 called it with the match config): v4's words for v5's
+            if callable(getattr(agent, "init_match_config", None)):
+                try:
+                    agent.init_match_config(match_config_v4(self.match_config))
+                except Exception:  # noqa: BLE001
+                    traceback.print_exc()
             agent.initialize_agent()
             self.agent = agent
 

@@ -639,13 +639,21 @@ module.exports = function activate(ctx) {
   if (ctx.hooks.has("main:botCarFor")) {
     ctx.hooks.around("main:botCarFor", (next, player, team, points, club, isHome, difficulty, ...rest) => {
       const car = next(player, team, points, club, isHome, difficulty, ...rest);
+      if (!car || typeof car !== "object" || car.type !== "rlbot") return car;
       const below = RL_BOTS_BELOW[String(ctx.settings.get("rlBots") || "off")] || 0;
-      if (!below || !car || typeof car !== "object" || car.type !== "rlbot") return car;
+      const community = ctx.settings.get("communityBots") !== false;
+      if (!below && !community) return car;
       try {
         const botRating = ctx.game.get("league", "botRating");
         if (typeof botRating !== "function") return car;
         const est = P.rankOf({ rating: botRating(Number(points) || 0, difficulty) }, scaleNow());
-        if (!est || !est.rank || est.rank.i >= below) return car;
+        if (!est || !est.rank) return car;
+        // a community bot for the middle ranks (Gold to Diamond), when one fits and is installed
+        if (community && !(below && est.rank.i < below)) {
+          const own = communityCar(car, est.rank, matchSize());
+          if (own) return own;
+        }
+        if (!below || est.rank.i >= below) return car;
         const skill = psyonixSkill(est.rank.i);
         log.info(`rocket league bot: ${car.name} plays as the game's ${skill} bot (${est.rank.id})`);
         return { type: "psyonix", team: car.team, name: car.name, pid: car.pid, points: car.points, seat: car.seat, skill };
@@ -655,6 +663,127 @@ module.exports = function activate(ctx) {
       }
     });
   } else log.warn("main:botCarFor not found: Rocket League's own bots are not used for the lower ranks");
+
+  // ---------------------------------------------------------------- community bots (community.js)
+
+  const CB = require("./community");
+  const V4_BRIDGE = path.join(__dirname, "v4", "v4run.py");
+  const RLGYM_RUN = path.join(__dirname, "v4", "rlgym_run.py");
+  /** where the community bots live on this PC: beside the game's own bots */
+  function communityDir() {
+    let base = "";
+    try {
+      base = require("electron").app.getPath("userData");
+    } catch (e) {
+      base = process.env.APPDATA ? path.join(process.env.APPDATA, "rl-career-hub") : "";
+    }
+    return base ? path.join(base, "rlbot", "boosthub-community") : "";
+  }
+  /** a bot is ready: its files are there, and the packages it needs */
+  function communityReady(bot) {
+    const dir = communityDir();
+    if (!dir) return false;
+    if (!fs.existsSync(path.join(dir, bot.id, "boosthub-source.json"))) return false;
+    return !bot.pip.length || fs.existsSync(path.join(dir, `${bot.id}.deps`, "boosthub-deps.json"));
+  }
+  const communityInstalling = new Map(); // id -> { stage, error }
+  function communityView() {
+    return CB.CATALOG.map((b) => ({
+      id: b.id,
+      name: b.name,
+      by: b.by,
+      license: b.license,
+      link: b.link,
+      sizes: b.sizes,
+      from: P.RANKS[b.ranks[0]] ? { id: P.RANKS[b.ranks[0]].id, name: P.RANKS[b.ranks[0]].name } : null,
+      to: P.RANKS[b.ranks[1]] ? { id: P.RANKS[b.ranks[1]].id, name: P.RANKS[b.ranks[1]].name } : null,
+      ready: communityReady(b),
+      busy: communityInstalling.get(b.id) || null,
+      pip: b.pip.length > 0,
+    }));
+  }
+  /** the match's team size (ranked has its own; career matches are 3v3 unless the fixture says otherwise) */
+  function matchSize() {
+    try {
+      const f = fixtureOf(ctx.game.state());
+      return Number(f && f.teamSize) || 3;
+    } catch (e) {
+      return 3;
+    }
+  }
+  /** the car of a community bot for this player, or null (none fits, none installed, no Python) */
+  function communityCar(car, rank, size) {
+    const ready = CB.CATALOG.filter(communityReady).map((b) => b.id);
+    if (!ready.length) return null;
+    const bot = CB.pickFor(rank.i, size, car.pid != null ? car.pid : car.name, ready);
+    const python = pythonExe();
+    if (!bot || !python) return null;
+    const dir = communityDir();
+    const tomls = path.join(dir, "tomls");
+    fs.mkdirSync(tomls, { recursive: true });
+    const slot = `${bot.id}-t${car.team}s${car.seat != null ? car.seat : 0}`;
+    const file = path.join(tomls, `${slot}.bot.toml`);
+    const text = CB.tomlFor(bot, {
+      python,
+      botDir: path.join(dir, bot.id),
+      bridge: bot.kind === "v4" ? V4_BRIDGE : RLGYM_RUN,
+      name: car.name,
+      agentId: `boosthub/community/${slot}`,
+    });
+    fs.writeFileSync(file, text, "utf8");
+    log.info(`community bot: ${car.name} plays as ${bot.name} (${rank.id}, ${size}v${size})`);
+    return { ...car, botToml: file, community: bot.id };
+  }
+  /** install: the bot's files from GitHub, then the Python packages it needs (pip, into its own folder) */
+  async function communityInstall(id) {
+    const bot = CB.BY_ID.get(String(id));
+    if (!bot) return { ok: false, why: "unknown bot" };
+    if (communityInstalling.has(bot.id) && !communityInstalling.get(bot.id).error) return { ok: false, why: "busy" };
+    const dir = communityDir();
+    const python = pythonExe();
+    if (!dir || !python) return { ok: false, why: "the game's Python is missing" };
+    const busy = { stage: "files", error: null };
+    communityInstalling.set(bot.id, busy);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const { httpGet } = require("../../boot/self-update");
+      const r = await CB.fetchFolder((u, o) => httpGet(u, o), bot, path.join(dir, bot.id));
+      log.info(`community bot ${bot.name}: ${r.files} files (${Math.round(r.bytes / 1024)} KB)`);
+      if (bot.pip.length) {
+        busy.stage = "packages";
+        const deps = path.join(dir, `${bot.id}.deps`);
+        fs.rmSync(deps, { recursive: true, force: true });
+        await new Promise((resolve, reject) => {
+          const { spawn } = require("child_process");
+          const child = spawn(python, ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--target", deps, ...bot.pip], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+          let tail = "";
+          const take = (d) => (tail = (tail + String(d)).slice(-1500));
+          child.stdout.on("data", take);
+          child.stderr.on("data", take);
+          child.on("error", reject);
+          child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`pip ended with ${code}: ${tail.split(/\r?\n/).filter(Boolean).slice(-2).join(" | ")}`))));
+        });
+        fs.writeFileSync(path.join(deps, "boosthub-deps.json"), JSON.stringify({ pip: bot.pip, at: new Date().toISOString() }), "utf8");
+      }
+      communityInstalling.delete(bot.id);
+      return { ok: true };
+    } catch (e) {
+      busy.error = (e && e.message) || String(e);
+      log.warn(`community bot ${bot.name}: ${busy.error}`);
+      return { ok: false, why: busy.error };
+    }
+  }
+  function communityRemove(id) {
+    const bot = CB.BY_ID.get(String(id));
+    const dir = communityDir();
+    if (!bot || !dir) return { ok: false };
+    for (const f of [bot.id, `${bot.id}.deps`, `${bot.id}.part`]) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+    communityInstalling.delete(bot.id);
+    return { ok: true };
+  }
+  ctx.actions.register("community.install", (p) => communityInstall(p && p.id));
+  ctx.actions.register("community.remove", (p) => communityRemove(p && p.id));
+  ctx.actions.register("community.state", () => ({ ok: true, list: communityView(), on: ctx.settings.get("communityBots") !== false }));
 
   /** our BakkesMod plugin's link folder, for the lines in Rocket League's own chat; null: RLBot's text instead */
   function chatBox(cfg) {
@@ -964,6 +1093,8 @@ module.exports = function activate(ctx) {
       inCareer: !!(s && !s.kickoff),
       kickoff: kickoff !== false,
       difficulty: difficultyRanks(s),
+      community: communityView(),
+      communityOn: ctx.settings.get("communityBots") !== false,
       difficultyNow: s && s.difficulty ? String(s.difficulty) : null,
     };
   });

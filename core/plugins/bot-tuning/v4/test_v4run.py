@@ -148,6 +148,54 @@ class V4Bridge(unittest.TestCase):
             finally:
                 os.chdir(cwd)
 
+    def test_a_standalone_bot_with_match_config(self):
+        code = (
+            "from queue import Empty\n"
+            "from rlbot.agents.base_agent import SimpleControllerState\n"
+            "from rlbot.agents.standalone.standalone_bot import StandaloneBot, run_bot\n"
+            "class Kam(StandaloneBot):\n"
+            "    def init_match_config(self, mc):\n"
+            "        self.rate = 991.67 * float(mc.mutators.boost_strength[:-1])\n"
+            "        self.unlimited = mc.mutators.boost_amount == 'Unlimited'\n"
+            "        self.mode = mc.game_mode\n"
+            "    def get_output(self, packet):\n"
+            "        try:\n"
+            "            self.matchcomms.incoming_broadcast.get_nowait()\n"
+            "        except Empty:\n"
+            "            pass\n"
+            "        self.matchcomms.outgoing_broadcast.put_nowait({'x': 1})\n"
+            "        return SimpleControllerState(throttle=1.0)\n"
+            "if __name__ == '__main__':\n"
+            "    run_bot(Kam)\n"
+        )
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "kam.py"), "w", encoding="utf-8") as fh:
+                fh.write(code)
+            cfg = os.path.join(d, "kam.cfg")
+            with open(cfg, "w", encoding="utf-8") as fh:
+                fh.write("[Locations]\npython_file = ./kam.py\n")
+            cwd = os.getcwd()
+            try:
+                cls, _ = v4run.load_bot(cfg)
+                os.environ.setdefault("RLBOT_AGENT_ID", "boosthub/test")
+                bridge = v4run.bridge_class(cls, cfg)()
+                bridge.name, bridge.team, bridge.index, bridge.player_id = "Kam", 1, 1, 5
+                bridge.match_config = flat.MatchConfiguration(
+                    game_mode=flat.GameMode.Soccar,
+                    mutators=flat.MutatorSettings(boost_strength=flat.BoostStrengthMutator.Two),
+                )
+                bridge.field_info = flat.FieldInfo()
+                bridge.ball_prediction = prediction()
+                bridge.initialize()
+                self.assertEqual(bridge.agent.mode, "Soccer")
+                self.assertAlmostEqual(bridge.agent.rate, 991.67 * 2)
+                self.assertFalse(bridge.agent.unlimited)
+                p = packet()
+                out = bridge.get_output(flat.GamePacket(players=list(p.players), balls=list(p.balls), match_info=p.match_info, teams=list(p.teams)))
+                self.assertEqual(out.throttle, 1.0)
+            finally:
+                os.chdir(cwd)
+
     def test_controls_of_any_shape(self):
         c = v4run.to_v5(None)
         self.assertEqual(c.throttle, 0.0)

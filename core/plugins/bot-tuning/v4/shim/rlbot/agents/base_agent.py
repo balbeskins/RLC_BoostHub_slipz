@@ -5,8 +5,10 @@ get_output(packet) every frame with a v4 GameTickPacket; get_field_info() and ge
 structures. The bridge (v4run.py) fills them from RLBot v5's messages and sends the returned controls on.
 
 Not passed on: rendering (drawn nowhere), quick chat (our relay has its own), game state setting (a hub match is no
-training ground), match settings (None).
+training ground), get_match_settings() (None; init_match_config gets v4's game mode and boost mutators).
 """
+
+import queue
 
 from rlbot.utils.logging_utils import get_logger
 from rlbot.utils.rendering.rendering_manager import RenderingManager
@@ -44,6 +46,29 @@ class SimpleControllerState:
         self.use_item = use_item
 
 
+class MatchComms:
+    """v4's match comms: two queues. What a bot puts out goes nowhere, nothing comes in (team talk of v4 bots is not
+    passed between processes here)."""
+
+    def __init__(self):
+        self.incoming_broadcast = queue.Queue()
+        self.outgoing_broadcast = queue.Queue()
+
+
+class _Mutators:
+    def __init__(self, boost_amount="Default", boost_strength="1x"):
+        self.boost_amount = boost_amount
+        self.boost_strength = boost_strength
+
+
+class MatchConfig:
+    """the part of v4's MatchConfig bots read: game_mode and the boost mutators, in v4's words"""
+
+    def __init__(self, game_mode="Soccer", boost_amount="Default", boost_strength="1x"):
+        self.game_mode = game_mode
+        self.mutators = _Mutators(boost_amount, boost_strength)
+
+
 class BaseAgent:
     def __init__(self, name, team, index):
         self.name = name
@@ -53,6 +78,7 @@ class BaseAgent:
         self.renderer = RenderingManager()
         self.spawn_id = 0
         self.matchcomms_root = None
+        self.matchcomms = MatchComms()
         self._bridge = None  # set by v4run.py: field info, ball prediction
 
     # what the bot overrides
