@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Honest drill board** *(not released; tests pass; the hook points are found in the hub, the drill itself waits for an in-game test)*
+- Your team-mates' times on the drill board now match how strong they play in your matches. The game timed them by career rating, which was flat: a mate who played like Platinum in matches still beat your drill times. Now each mate's match strength (the game's bot strength on your difficulty) gives the rank he plays like (bot-tuning's estimate), and that rank gives his drill pace: close to the pros at the top, about 2.6-3x their time in Platinum, about 6x in Bronze. The game's own drill code still runs the times (mess-ups, the spread between runs); only the rating it reads changes, and only while the board is built. Nothing in the career changes. Setting: Training -> "Team-mates' drill times as in matches" (training 0.2.3).
+
 **Own titles with effects** *(not released; tests pass; the effects checked in the hub)*
 - Your own titles (Garage → Title → own titles) get an effect: Pulse, Chrome, Glitch, Frost, Fire, Electric, Void or Eternal: animated lettering wherever the hub shows the title (the title picker, its name plate). In Rocket League itself a title shows in its colour (the game's titles cannot move). Effects stop for players who asked their system for less motion (titles 0.3.7).
 

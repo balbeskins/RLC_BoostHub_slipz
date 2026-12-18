@@ -1,7 +1,7 @@
 {
   "id": "training",
   "name": "Training",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": {
     "de": "Das Training des Spiels, neu: Freeplay zählt, Heatseeker gegen einen Bot, Rekorde für jeden Drill, Wochenziele und Drills, die du dir durch Leistung erspielst. Alles auf der Trainingsseite des Spiels.",
     "en": "The game's training, renewed: free play counts, Heatseeker against a bot, records for every drill, weekly goals and drills you earn by playing. All on the game's Training page."
@@ -30,6 +30,10 @@
     {
       "de": "Alles auf der Trainingsseite des Spiels: Tabs für Drill der Woche, Freeplay und Heatseeker",
       "en": "All on the game's Training page: tabs for the drill of the week, free play and Heatseeker"
+    },
+    {
+      "de": "Drill-Board ehrlich: Mitspieler sind im Drill so schnell, wie sie im Match spielen",
+      "en": "An honest drill board: team-mates are as fast in drills as they play in matches"
     }
   ],
   "author": "BoostHub",
@@ -129,8 +133,14 @@
       "key": "anytime",
       "type": "boolean",
       "default": true,
-      "section": { "de": "Training", "en": "Training" },
-      "label": { "de": "Drills jeden Tag", "en": "Drills any day" },
+      "section": {
+        "de": "Training",
+        "en": "Training"
+      },
+      "label": {
+        "de": "Drills jeden Tag",
+        "en": "Drills any day"
+      },
       "description": {
         "de": "Der erste Drill der Woche ist der Club-Drill (Form, Vertrauen des Trainers). Jeder weitere zählt als eigenes Training: weniger XP, im Tageslimit. Aus: ein Drill pro Woche wie im Spiel.",
         "en": "The first drill of the week is the club's (form, the coach's trust). Every one after it counts as your own training: less XP, within the daily limit. Off: one drill a week, as in the game."
@@ -140,16 +150,51 @@
       "key": "level",
       "type": "select",
       "default": "results",
-      "section": { "de": "Training", "en": "Training" },
-      "label": { "de": "Drill-Stufe", "en": "Drill level" },
+      "section": {
+        "de": "Training",
+        "en": "Training"
+      },
+      "label": {
+        "de": "Drill-Stufe",
+        "en": "Drill level"
+      },
       "description": {
         "de": "Welche Map ein Drill vorschlägt, wenn du keine gewählt hast. Nach deinen Ergebnissen: jeder Drill beginnt auf der leichten Map, die nächste Stufe kommt, sobald du die Stufe darunter mit B oder besser gespielt hast. Nach Bewertung: wie im Spiel, ab Bewertung 75 mittel und ab 85 schwer, egal wie du die Drills spielst. Eine Map, die du selbst wählst, bleibt immer.",
         "en": "Which map a drill suggests when you have not picked one. By your results: every drill starts on its easy map, and the next level comes once you have played the level below at B or better. By rating: as in the game, medium from a rating of 75 and hard from 85, however you play the drills. A map you pick yourself always stays."
       },
       "options": [
-        { "value": "results", "label": { "de": "Nach deinen Ergebnissen", "en": "By your results" } },
-        { "value": "rating", "label": { "de": "Nach Bewertung (wie im Spiel)", "en": "By rating (as in the game)" } }
+        {
+          "value": "results",
+          "label": {
+            "de": "Nach deinen Ergebnissen",
+            "en": "By your results"
+          }
+        },
+        {
+          "value": "rating",
+          "label": {
+            "de": "Nach Bewertung (wie im Spiel)",
+            "en": "By rating (as in the game)"
+          }
+        }
       ]
+    },
+    {
+      "key": "squadPace",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "de": "Drill-Zeiten der Mitspieler wie im Match",
+        "en": "Team-mates' drill times as in matches"
+      },
+      "description": {
+        "de": "Die Zeiten deiner Mitspieler auf dem Drill-Board passen zu der Stärke, mit der sie in deinen Matches spielen (geschätzt über den Rang, wie der Bot spielt). Aus: die Zeiten des Spiels, nach Karriere-Rating.",
+        "en": "Your team-mates' times on the drill board match the strength they play at in your matches (estimated by the rank the bot plays like). Off: the game's times, by career rating."
+      },
+      "section": {
+        "de": "Training",
+        "en": "Training"
+      }
     },
     {
       "key": "unlock",

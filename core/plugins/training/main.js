@@ -673,6 +673,60 @@ module.exports = function activate(ctx) {
     }
   }
 
+  // ---- the squad's drill times as fast as the mates play in matches (pace.js). The game's drill board reads each
+  // mate's career rating once, when a drill starts (main.js rivals: playerPhotos(), then playerById per mate). While
+  // that runs, and only then, playerById hands the board a copy of each mate with the rating of his match pace.
+  // Nothing is saved: the career's ratings stay as they are.
+  const pace = require("./pace");
+  if (ctx.hooks.has("main:playerPhotos") && ctx.hooks.has("league:playerById")) {
+    let drop = null;
+    ctx.hooks.around("main:playerPhotos", (next, ...args) => {
+      const out = next(...args);
+      if (drop || setting("squadPace") === false) return out;
+      const limit = Error.stackTraceLimit;
+      let fromDrill = false;
+      try {
+        Error.stackTraceLimit = 40;
+        fromDrill = /[\\/]drills\.js[:)]/.test(String(new Error().stack || ""));
+      } catch (e) {
+        fromDrill = false;
+      } finally {
+        Error.stackTraceLimit = limit;
+      }
+      const state = fromDrill ? ctx.game.state() : null;
+      if (!state || !on(state)) return out;
+      safe("drill pace", () => {
+        const diff = league("difficultyOf");
+        const bot = league("botRating");
+        const d = typeof diff === "function" ? diff(state) : null;
+        const team = (state.teams || []).find((t) => t && t.id === state.userTeamId);
+        const mates = new Set(team && Array.isArray(team.playerIds) ? team.playerIds.filter((id) => id !== state.userPlayerId) : []);
+        const seen = new Map();
+        const said = [];
+        drop = ctx.hooks.around("league:playerById", (go, st, id, ...rest) => {
+          const p = go(st, id, ...rest);
+          if (st !== state || !p || !mates.has(p.id) || typeof p.rating !== "number") return p;
+          if (!seen.has(p.id)) {
+            const plays = typeof bot === "function" ? safe("bot rating", () => bot(p.rating, d), null) : null;
+            const r = pace.drillRating(plays, d && d.id);
+            seen.set(p.id, r);
+            if (r != null) said.push(`${p.name} ${p.rating}->${r} (plays ${Math.round(plays * 10) / 10})`);
+          }
+          const r = seen.get(p.id);
+          return r == null ? p : { ...p, rating: r };
+        });
+        // the board is built in one go: the hook goes once the drill start yields
+        queueMicrotask(() => {
+          const off = drop;
+          drop = null;
+          if (typeof off === "function") off();
+          if (said.length) log.info(`drill pace (${(d && d.id) || "?"}): ${said.join(", ")}`);
+        });
+      }, null);
+      return out;
+    });
+  } else log.warn("drill pace: the game has no playerPhotos/playerById hook point: the squad keeps the game's drill times");
+
   if (ctx.hooks.has("league:applyDrillSession")) {
     ctx.hooks.around("league:applyDrillSession", (next, state, session, ...rest) => {
       if (!on(state) || !session || typeof session !== "object") return next(state, session, ...rest);

@@ -609,3 +609,22 @@ test("training: drills suggest their map by the player's results, not by his car
   assert.equal(mapOf("rings"), "rings-09");
   kernel.stop();
 });
+
+test("training: drill pace follows the match strength (rank -> pace -> the game's formula)", () => {
+  const P = require("../core/plugins/training/pace");
+  // the game's formula with the rating handed to it gives the pace of the rank
+  for (const plays of [60, 70, 80]) {
+    for (const d of ["semipro", "professional", "worldclass"]) {
+      const r = P.drillRating(plays, d);
+      assert.ok(Math.abs(P.factorOf(r, d) - P.paceOf(plays)) < 0.01, `${plays} ${d}`);
+    }
+  }
+  // weaker in matches, slower in drills
+  assert.ok(P.paceOf(60) > P.paceOf(70) && P.paceOf(70) > P.paceOf(90));
+  // never faster than the game's own floor for that difficulty (rating 90+)
+  assert.equal(P.factorOf(P.drillRating(120, "professional"), "professional"), 1.5);
+  // unknown: nothing changes
+  assert.equal(P.drillRating(null, "professional"), null);
+  assert.equal(P.stepsOf("nope"), P.stepsOf("professional"));
+  assert.equal(P.PACE.length, require("../core/plugins/bot-tuning/presets").RANKS.length);
+});
