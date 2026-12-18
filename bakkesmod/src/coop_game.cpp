@@ -205,9 +205,11 @@ void RLCareerCore::coopStartWatch(ServerWrapper sw, int64_t now) {
 		coopNudges_ = 3;
 		return;
 	}
-	const int64_t at[] = {4000, 14000, 24000};
-	if (now - coopStartedAt_ < at[coopNudges_]) return;
 	const bool paused = gamePausedNow();
+	// a pause after the start is ended at once (RLBot paused the game for its bots right after our kickoff: the clock
+	// stood 4 s until this watch came); a clock that stands unpaused gets its first push after 4 s (the countdown)
+	const int64_t at[] = {paused ? 300 : 4000, 14000, 24000};
+	if (now - coopStartedAt_ < at[coopNudges_]) return;
 	logLine("coop: the clock stands at " + std::to_string(secs) + " s (paused " + (paused ? "yes" : "no") + ", countdown " +
 	        std::to_string(sw.GetSecondsRemainingCountdown()) + ", humans " + std::to_string(coopCount_.humans) + ", bots " +
 	        std::to_string(coopCount_.bots) + ")");

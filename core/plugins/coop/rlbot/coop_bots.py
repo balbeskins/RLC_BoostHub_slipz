@@ -68,7 +68,9 @@ def main():
     config = flat.MatchConfiguration(
         launcher=flat.Launcher.NoLaunch,
         auto_start_agents=True,
-        wait_for_agents=True,
+        # no pause of RLBot's while the bots load: the hub waits for them itself (the relays' "bot-ready") before
+        # its kickoff, and RLBot's pause came after that kickoff and held the clock (seen live: paused 4 s after the start)
+        wait_for_agents=False,
         game_map_upk=lobby_map,
         player_configurations=players,
         game_mode=flat.GameMode.Soccar,
