@@ -183,8 +183,10 @@ module.exports = function activate(ctx) {
       ctx.log.warn("Rocket League with the hub: the game's session flag could not be set:", e);
     }
   };
-  async function openWithHub() {
-    if (!setting("enabled") || setting("withHub") === false || testRun()) return;
+  /** force: the player asked for it (the header's Rocket League chip), so "start with the hub" being off does not stop it */
+  async function openWithHub(force = false) {
+    if (testRun() || opening) return;
+    if (!force && (!setting("enabled") || setting("withHub") === false)) return;
     const machine = ctx.game.get("main", "machine");
     const open = mainFn("openGameInMenu");
     if (!machine || !machine.rl || !open) return;
@@ -200,10 +202,20 @@ module.exports = function activate(ctx) {
     if (state && state.pendingMatch != null) return; // a match is being started right now: the game opens it its way
     ctx.log.info("Rocket League with the hub: opening it now (signed in, RLBot's link, BakkesMod)");
     let ok = false;
+    opening = "launching";
+    rlTick();
     try {
-      ok = await open(() => !(ctx.game.state() && ctx.game.state().pendingMatch != null), module.exports.openOptions(machine.rl.platform, (msg) => ctx.log.info(`Rocket League with the hub: ${msg}`)));
+      const said = (/** @type {string} */ phase, /** @type {string} */ msg) => {
+        ctx.log.info(`Rocket League with the hub: ${msg}`);
+        opening = phase === "waiting" ? "waiting" : "launching";
+        rlTick();
+      };
+      ok = await open(() => !(ctx.game.state() && ctx.game.state().pendingMatch != null), module.exports.openOptions(machine.rl.platform, said));
     } catch (e) {
       ctx.log.warn("Rocket League with the hub: opening failed:", e);
+    } finally {
+      opening = null;
+      rlTick();
     }
     if (!ok) return ctx.log.info("Rocket League with the hub: it did not open; the first match opens it as before");
     trust("open and ready for every match");
@@ -232,6 +244,69 @@ module.exports = function activate(ctx) {
 
   const startTimer = setTimeout(() => openWithHub().catch((e) => ctx.log.warn("Rocket League with the hub:", e)), 6000);
   if (startTimer.unref) startTimer.unref();
+
+  // ---- Rocket League's state for the hub's header (ui.js): closed, starting, waiting for BakkesMod, ready, in a match.
+  // Our BakkesMod plugin's heartbeat (status.json, a file read) says "ready" and where the game is; the process list is
+  // asked only while it does not, and at most every few seconds.
+  /** @type {null|"launching"|"waiting"} the step while the hub opens Rocket League itself */
+  let opening = null;
+  let rlShown = "";
+  let rlNow = module.exports.rlView({});
+  let running = /** @type {boolean|null} */ (null);
+  let runningAt = 0;
+  let asking = false;
+  const bmStatus = () => {
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (!bm || typeof bm.state !== "function" || typeof bm.status !== "function") return null;
+    try {
+      const st = bm.state();
+      return st && st.enabled && st.dll ? bm.status() : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  function rlTick() {
+    const plugin = bmStatus();
+    const st = ctx.game.state();
+    const view = module.exports.rlView({ opening, running, plugin, pending: !!(st && st.pendingMatch != null), hasPlugin: plugin !== null });
+    rlNow = view;
+    const key = JSON.stringify(view);
+    if (key !== rlShown) {
+      rlShown = key;
+      try {
+        ctx.ui.push("rl", view);
+      } catch (e) {
+        /* no window yet: the header asks when it opens */
+      }
+    }
+    // the process list: only while the plugin's heartbeat does not say it all, never two at once
+    if ((plugin && plugin.alive) || asking || Date.now() - runningAt < 5000 || testRun()) return;
+    asking = true;
+    module.exports
+      .rlRunningAsync()
+      .then((r) => {
+        running = r;
+      })
+      .catch(() => {
+        running = null;
+      })
+      .finally(() => {
+        asking = false;
+        runningAt = Date.now();
+      });
+  }
+  ctx.actions.register("rl", () => rlNow, { duringMatch: true });
+  ctx.actions.register("open", () => {
+    if (rlNow.state !== "closed") return { ok: false, state: rlNow.state };
+    openWithHub(true).catch((e) => ctx.log.warn("Rocket League with the hub:", e));
+    return { ok: true };
+  });
+  const rlWatch = setInterval(rlTick, 2000);
+  if (rlWatch && typeof rlWatch.unref === "function") rlWatch.unref();
+  undo.push(() => {
+    clearInterval(rlWatch);
+    clearTimeout(startTimer);
+  });
 
   // An open Rocket League with RLBot running keeps the match it has: after a 3v3 series the next 2v2 or 1v1 (a ranked
   // game) would load into the old 3v3 lobby with the club's players (the loading screen already showing the new
@@ -712,6 +787,46 @@ function rlRunning() {
 }
 
 /**
+ * What the header's Rocket League chip shows. In: opening (the hub opens it now: "launching" | "waiting"), running
+ * (the process list: true | false | null unknown), plugin (our BakkesMod plugin's status: { alive, where } or null
+ * when it is off or not installed), pending (a match is being started), hasPlugin (the plugin is on and installed).
+ * Out: { state, where?, step? } with state
+ *   closed    Rocket League is not running
+ *   starting  it is being opened (step launching | waiting: open, waiting for BakkesMod)
+ *   waiting   it runs, our plugin has not answered yet (BakkesMod is still coming in)
+ *   open      it runs and there is no plugin to ask (switched off): nothing more to know
+ *   ready     our plugin answers: menu, freeplay, training or replay
+ *   match     our plugin answers from a match (offline-match, online)
+ * @param {{ opening?: string|null, running?: boolean|null, plugin?: any, pending?: boolean, hasPlugin?: boolean }} p
+ */
+function rlView({ opening = null, running = null, plugin = null, pending = false, hasPlugin = false }) {
+  if (plugin && plugin.alive) {
+    const where = String(plugin.where || "");
+    if (where === "offline-match" || where === "online") return { state: "match", where };
+    return { state: "ready", where: ["freeplay", "training", "replay"].includes(where) ? where : "menu" };
+  }
+  if (opening) return { state: "starting", step: opening === "waiting" ? "waiting" : "launching" };
+  if (running === true) return hasPlugin ? { state: pending ? "starting" : "waiting", step: "waiting" } : { state: "open" };
+  if (pending) return { state: "starting", step: "launching" };
+  return { state: "closed" };
+}
+
+/** is Rocket League running (the process list, without blocking the hub); null when it cannot be told */
+function rlRunningAsync() {
+  const forced = process.env.RLC_KEEP_RL_RUNNING;
+  if (forced === "1" || forced === "0") return Promise.resolve(forced === "1");
+  if (process.platform !== "win32") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    require("child_process").execFile(
+      "tasklist",
+      ["/FI", "IMAGENAME eq RocketLeague.exe", "/NH", "/FO", "CSV"],
+      { windowsHide: true, timeout: 5000, encoding: "utf8" },
+      (/** @type {any} */ err, /** @type {string} */ out) => resolve(err ? null : /"RocketLeague\.exe"/i.test(String(out)))
+    );
+  });
+}
+
+/**
  * openGameInMenu's options when the hub opens Rocket League on its own (no match): its steps go to the log, never to
  * the hub's match status bar. That bar is for a match being started: nothing takes a line there down once the game
  * is open ("Rocket League is open. Waiting for BakkesMod and the career plugin..." stayed, with a Cancel button for
@@ -807,6 +922,8 @@ module.exports.focusRocketLeague = focusRocketLeague;
 module.exports.focusWindow = focusWindow;
 module.exports.isMatchLoadedStatus = isMatchLoadedStatus;
 module.exports.openOptions = openOptions;
+module.exports.rlView = rlView;
+module.exports.rlRunningAsync = rlRunningAsync;
 module.exports.keepPosters = keepPosters;
 module.exports.rlRunning = rlRunning;
 module.exports.startedForRlbot = startedForRlbot;

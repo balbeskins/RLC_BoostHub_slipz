@@ -242,6 +242,41 @@ test("keep-rl-open: opening Rocket League with the hub keeps the match status ba
   assert.equal(openOptions("steam", () => {}).steam, true);
 });
 
+test("keep-rl-open: the header's Rocket League state", () => {
+  const { rlView } = require(path.join(PLUGIN, "main.js"));
+  assert.deepEqual(rlView({}), { state: "closed" });
+  assert.deepEqual(rlView({ opening: "launching" }), { state: "starting", step: "launching" });
+  assert.deepEqual(rlView({ opening: "waiting", running: true, hasPlugin: true }), { state: "starting", step: "waiting" });
+  // open, our plugin not answering yet: waiting for BakkesMod; with a match being started it is still starting
+  assert.deepEqual(rlView({ running: true, hasPlugin: true }), { state: "waiting", step: "waiting" });
+  assert.deepEqual(rlView({ running: true, hasPlugin: true, pending: true }), { state: "starting", step: "waiting" });
+  // the plugin switched off: open is all there is to know
+  assert.deepEqual(rlView({ running: true, hasPlugin: false }), { state: "open" });
+  // the plugin's heartbeat wins over everything (also over a stale "opening")
+  assert.deepEqual(rlView({ opening: "waiting", plugin: { alive: true, where: "menu" }, hasPlugin: true }), { state: "ready", where: "menu" });
+  assert.deepEqual(rlView({ plugin: { alive: true, where: "freeplay" }, hasPlugin: true }), { state: "ready", where: "freeplay" });
+  assert.deepEqual(rlView({ plugin: { alive: true, where: "unknown" }, hasPlugin: true }), { state: "ready", where: "menu" });
+  assert.deepEqual(rlView({ plugin: { alive: true, where: "offline-match" }, hasPlugin: true }), { state: "match", where: "offline-match" });
+  assert.deepEqual(rlView({ plugin: { alive: true, where: "online" }, hasPlugin: true }), { state: "match", where: "online" });
+  // a stale heartbeat is no answer
+  assert.deepEqual(rlView({ plugin: { alive: false, where: "menu" }, hasPlugin: true, running: false }), { state: "closed" });
+  assert.deepEqual(rlView({ pending: true }), { state: "starting", step: "launching" });
+});
+
+test("keep-rl-open: the process check never blocks and can be forced in tests", async () => {
+  const { rlRunningAsync } = require(path.join(PLUGIN, "main.js"));
+  const was = process.env.RLC_KEEP_RL_RUNNING;
+  try {
+    process.env.RLC_KEEP_RL_RUNNING = "1";
+    assert.equal(await rlRunningAsync(), true);
+    process.env.RLC_KEEP_RL_RUNNING = "0";
+    assert.equal(await rlRunningAsync(), false);
+  } finally {
+    if (was === undefined) delete process.env.RLC_KEEP_RL_RUNNING;
+    else process.env.RLC_KEEP_RL_RUNNING = was;
+  }
+});
+
 test("keep-rl-open: isMatchLoadedStatus picks the hub's match-loaded status only", () => {
   const { isMatchLoadedStatus } = require(path.join(PLUGIN, "main.js"));
   assert.equal(isMatchLoadedStatus(["waiting", "Match loaded! Connecting result tracking (BakkesMod)...", "tracking"]), true);
