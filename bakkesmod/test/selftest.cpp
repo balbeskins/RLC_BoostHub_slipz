@@ -749,9 +749,16 @@ static void testBinds() {
 	CHECK(!parse(Json::parse(R"({"mode":"own","keys":{"tacticUp":"F5; quit"}})"), &c, &why));
 	CHECK(parse(Json::parse(R"({"mode":"off"})"), &c, &why) && c.mode == "off" && c.key[0].empty());
 
-	// "hub": nothing changes
+	// "hub": the keyboard's 1..4 stay the hub's; the D-pad is always yours (quick chat: testers)
 	Config hubMode;
-	CHECK(planMatch(hubMode, user, hub).set.empty());
+	{
+		Plan hp = planMatch(hubMode, user, hub);
+		CHECK(hp.set.size() == 4 && !hp.ours.count("One") && hp.ours["XboxTypeS_DPad_Up"] == user["XboxTypeS_DPad_Up"]);
+		for (auto& kv : hp.set) CHECK(kv.first.rfind("XboxTypeS_DPad_", 0) == 0);
+		// your binds not known: the D-pad unbound (Rocket League's own quick chat)
+		Plan hu = planMatch(hubMode, {}, hub);
+		CHECK(hu.ours.size() == 4 && hu.ours["XboxTypeS_DPad_Left"].empty() && !hu.ours.count("Three"));
+	}
 
 	// "off": the 8 keys back to yours, nothing else; after the match nothing more to do (the hub puts back the same)
 	Config off;
@@ -811,9 +818,15 @@ static void testBinds() {
 	onHub.key[TacticUp] = "One";
 	p = planMatch(onHub, user, hub);
 	CHECK(p.ours["One"] == "rlcareer_tactic up" && p.restore["One"] == "default_down" && p.set.size() == 7);
-	// your binds from before are not known: the hub's keys stay, the chosen keys still work
+	// your binds from before are not known: 1..4 stay the hub's, the D-pad is free, the chosen keys still work
 	p = planMatch(own, {}, now);
-	CHECK(!p.ours.count("One") && p.ours.count("F5") && !p.notes.empty());
+	CHECK(!p.ours.count("One") && p.ours.count("F5") && p.ours["XboxTypeS_DPad_Down"].empty() && !p.notes.empty());
+	// a D-pad key chosen for an action (an older setting): it stays yours, the action has no key
+	Config onPad;
+	onPad.mode = "own";
+	onPad.key[TacticUp] = "XboxTypeS_DPad_Up";
+	p = planMatch(onPad, user, hub);
+	CHECK(p.ours["XboxTypeS_DPad_Up"] == user["XboxTypeS_DPad_Up"] && !p.notes.empty());
 }
 
 

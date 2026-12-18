@@ -305,6 +305,8 @@ private:
 	int tfxFails_ = 0;                         // game thread: writes that failed in a row
 	std::map<void*, std::string> tfxLast_;     // game thread: row -> the frame last written
 	std::map<void*, int64_t> tfxWrote_;        // game thread: row -> when it was last written
+	std::map<void*, int64_t> tfxChecked_;      // game thread: row -> when a held title was last looked at
+	int32_t tfxCols_[3] = {0, 0, 0};           // game thread: the name indices of XPTitle, TitleColor, TitleGlowColor
 	int tfxHeldSaid_ = 0;                      // game thread: held titles said in the log (the first few)
 
 	// ------------------------------------------------------------ nextmatch_game.cpp: the next ranked match from in game
@@ -463,6 +465,14 @@ private:
 	std::set<std::string> botChatMissed_;     // names not found in the match, said once (game thread)
 	std::set<std::string> botChatNoted_;      // log lines said once per match: first line shown, why one was dropped
 	void botChatNote(const std::string& key, const std::string& line);
+	void botChatHooks();                      // the bots' lines in their team's colour (game thread)
+	struct BcLine {
+		std::string sender, text;
+		int team = 0;
+		int64_t at = 0;
+	};
+	std::vector<BcLine> bcPending_;           // our lines on their way to the chat feed (game thread)
+	int bcSeen_ = 0;                          // the game's chat lines logged (the first few)
 	void coopChatToFriends(const std::string& name, const std::string& text, int team, bool teamOnly);  // co-op host
 
 	// ------------------------------------------------------------ report_game.cpp: the match report (heatmap, stats)

@@ -10,10 +10,11 @@
  *   D-pad left  / 3: rlcareer_kickoff left   (the first of your two kickoff calls from the hub's tactics screen,
  *                                             "3 / D-pad Left" there), plus the team talk between watched games
  *   D-pad right / 4: rlcareer_kickoff right  (the second one, "4 / D-pad Right"), plus team talk
- * Quick chat on the D-pad (and 1..4) is gone for the match. The setting:
- *   hub: as the hub does it (nothing changes)
- *   own: the 8 keys keep your binds, the four career buttons go on keys you choose
- *   off: the 8 keys keep your binds, the career buttons only in the hub
+ * Our plugin gives the D-pad back in every mode (quick chat on the controller; testers), and a career button never
+ * goes on it. The setting, for the rest:
+ *   hub: the keyboard's 1..4 keep the hub's buttons
+ *   own: 1..4 keep your binds, the four career buttons go on keys you choose
+ *   off: 1..4 keep your binds, the career buttons only in the hub
  */
 
 const MODES = ["hub", "own", "off"];
@@ -32,10 +33,6 @@ const KEYS = [
   { value: "XboxTypeS_Back", de: "Controller: View/Back", en: "Controller: View/Back", rl: { de: "Punktetafel", en: "scoreboard" } },
   { value: "XboxTypeS_LeftShoulder", de: "Controller: LB", en: "Controller: LB", rl: { de: "Luftrolle", en: "air roll" } },
   { value: "XboxTypeS_RightShoulder", de: "Controller: RB", en: "Controller: RB", rl: { de: "oft belegt (Luftrolle, Boost)", en: "often bound (air roll, boost)" } },
-  { value: "XboxTypeS_DPad_Up", de: "Controller: Steuerkreuz oben", en: "Controller: D-pad up", rl: { de: "Schnellchat", en: "quick chat" }, hub: true },
-  { value: "XboxTypeS_DPad_Down", de: "Controller: Steuerkreuz unten", en: "Controller: D-pad down", rl: { de: "Schnellchat", en: "quick chat" }, hub: true },
-  { value: "XboxTypeS_DPad_Left", de: "Controller: Steuerkreuz links", en: "Controller: D-pad left", rl: { de: "Schnellchat", en: "quick chat" }, hub: true },
-  { value: "XboxTypeS_DPad_Right", de: "Controller: Steuerkreuz rechts", en: "Controller: D-pad right", rl: { de: "Schnellchat", en: "quick chat" }, hub: true },
   { value: "One", de: "Tastatur: 1", en: "Keyboard: 1", rl: { de: "Schnellchat", en: "quick chat" }, hub: true },
   { value: "Two", de: "Tastatur: 2", en: "Keyboard: 2", rl: { de: "Schnellchat", en: "quick chat" }, hub: true },
   { value: "Three", de: "Tastatur: 3", en: "Keyboard: 3", rl: { de: "Schnellchat", en: "quick chat" }, hub: true },

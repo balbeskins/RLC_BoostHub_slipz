@@ -181,6 +181,7 @@ void RLCareerCore::onLoad() {
 	});
 	trainingLoad();
 	gameMenuHooks();
+	botChatHooks();  // the bots' chat lines in their team's colour (botchat_game.cpp)
 	// the item database is ready a moment after the game starts
 	gameWrapper->SetTimeout([this](GameWrapper*) {
 		if (unloading_) return;

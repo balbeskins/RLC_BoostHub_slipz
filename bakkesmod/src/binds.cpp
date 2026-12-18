@@ -93,21 +93,29 @@ Json toJson(const Config& c) {
 	return j;
 }
 
+bool isPadKey(const std::string& key) { return key.rfind("XboxTypeS_DPad_", 0) == 0; }
+
 Plan planMatch(const Config& c, const Binds& user, const Binds& now, const Binds& keep) {
 	Plan p;
-	if (c.mode != "own" && c.mode != "off") return p;
-	// the hub's keys get back what you had on them
-	if (!user.empty()) {
-		for (const std::string& k : hubKeys()) p.ours[k] = get(user, k);
-	} else {
-		p.notes.push_back("your binds from before the match are not known: the hub's keys stay as the hub set them");
+	const bool all = c.mode == "own" || c.mode == "off";
+	// the D-pad is always the player's (quick chat), in every mode; the keyboard's 1..4 with "own" and "off". Your
+	// binds from before the match back on them; not known: none (Rocket League's own quick chat then)
+	for (const std::string& k : hubKeys()) {
+		if (!all && !isPadKey(k)) continue;
+		if (!user.empty()) p.ours[k] = get(user, k);
+		else if (isPadKey(k)) p.ours[k] = "";
 	}
-	// your keys carry the career's commands (two actions on one key: both)
+	if (user.empty() && all) p.notes.push_back("your binds from before the match are not known: the D-pad is free, 1..4 stay as the hub set them");
+	// your keys carry the career's commands (two actions on one key: both); never the D-pad
 	if (c.mode == "own") {
 		Binds byAction;
 		for (int a = 0; a < kActions; a++) {
 			const std::string& k = c.key[a];
 			if (k.empty()) continue;
+			if (isPadKey(k)) {
+				p.notes.push_back(k + " stays yours (quick chat): " + actionKey(a) + " has no key this match");
+				continue;
+			}
 			std::string cmd = actionCommand(a, now);
 			auto it = byAction.find(k);
 			if (it != byAction.end()) {

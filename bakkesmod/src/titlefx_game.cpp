@@ -21,6 +21,7 @@ using Lock = std::lock_guard<std::recursive_mutex>;
 
 namespace {
 constexpr int64_t kFrameMs = 33;
+constexpr int64_t kHeldMs = 250;  // a held title (no effect): looked at four times a second
 constexpr int kMaxFails = 10;
 
 struct FNameRaw {
@@ -51,6 +52,7 @@ void RLCareerCore::handleTitleFx(const Json& c) {
 	tfxFails_ = 0;
 	tfxLast_.clear();
 	tfxWrote_.clear();
+	tfxChecked_.clear();
 	tfxHeldSaid_ = 0;
 	logLine("title effects: " + std::to_string(list.size()) + " player(s)");
 }
@@ -101,7 +103,12 @@ void* RLCareerCore::hudNow() {
 }
 
 void RLCareerCore::titleFxFrame(int64_t now) {
-	if (tfxWear_.empty() || tfxFails_ >= kMaxFails || now - tfxAt_ < kFrameMs) return;
+	if (tfxWear_.empty() || tfxFails_ >= kMaxFails) return;
+	// an effect moves about 30 times a second; held titles only need a look four times a second (every frame for
+	// every player cost frames: testers saw their frame rate drop)
+	bool moving = false;
+	for (const auto& x : tfxWear_) moving = moving || x.fx != titlefx::Effect::None;
+	if (now - tfxAt_ < (moving ? kFrameMs : kHeldMs)) return;
 	tfxAt_ = now;
 	if (!hudNow()) {
 		tfxHud_ = nullptr;
@@ -125,9 +132,13 @@ void RLCareerCore::titleFxFrame(int64_t now) {
 			if (!pri.IsNull()) myPri = reinterpret_cast<void*>(pri.memory_address);
 		}
 	}
-	const int32_t colText = gameWrapper->GetFNameIndexByString("XPTitle");
-	const int32_t colColor = gameWrapper->GetFNameIndexByString("TitleColor");
-	const int32_t colGlow = gameWrapper->GetFNameIndexByString("TitleGlowColor");
+	// the column names once (looking a name up is a search through all of the game's names)
+	if (!tfxCols_[0]) {
+		tfxCols_[0] = gameWrapper->GetFNameIndexByString("XPTitle");
+		tfxCols_[1] = gameWrapper->GetFNameIndexByString("TitleColor");
+		tfxCols_[2] = gameWrapper->GetFNameIndexByString("TitleGlowColor");
+	}
+	const int32_t colText = tfxCols_[0], colColor = tfxCols_[1], colGlow = tfxCols_[2];
 	for (int i = 0; i < rows.count; i++) {
 		void* row = nullptr;
 		if (!uobj::read(rows.data + i, &row, sizeof row) || !row) continue;
@@ -137,14 +148,18 @@ void RLCareerCore::titleFxFrame(int64_t now) {
 		for (const auto& x : tfxWear_)
 			if (x.key == key || (key == "@you" && x.key == "@you")) w = &x;
 		if (!w) continue;
+		const bool held = w->fx == titlefx::Effect::None;
+		auto& checked = tfxChecked_[row];
+		if (held && now - checked < kHeldMs) continue;  // a held title among moving ones: four looks a second too
+		checked = now;
 		const titlefx::Frame f = titlefx::frame(*w, now, static_cast<uint32_t>(i * 7919));
 		const std::string sig = f.text + "|" + std::to_string(f.color) + "|" + std::to_string(f.glow);
 		auto& last = tfxLast_[row];
 		auto& wrote = tfxWrote_[row];
 		// written again when the frame changed, when Rocket League put its own title back (opening the scoreboard
-		// does: the titles flickered between ours and the one equipped in Rocket League), and twice a second anyway
+		// does: the titles flickered between ours and the one equipped in Rocket League), and now and then anyway
 		// (its colour can go back alone)
-		bool due = last != sig || now - wrote >= 500;
+		bool due = last != sig || now - wrote >= (held ? 3000 : 1000);
 		if (!due) {
 			const std::string shown = reflect_->string(row, "XPTitle");
 			due = !shown.empty() && shown != f.text;
@@ -181,7 +196,7 @@ void RLCareerCore::titleFxFrame(int64_t now) {
 			logLine(std::string("title effects: ") + (w->fx == titlefx::Effect::None ? "held" : titlefx::effectName(w->fx)) + " on " + (key == "@you" ? "you" : key));
 		last = sig;
 	}
-	if (tfxLast_.size() > 64) tfxLast_.clear(), tfxWrote_.clear();
+	if (tfxLast_.size() > 64) tfxLast_.clear(), tfxWrote_.clear(), tfxChecked_.clear();
 }
 
 }  // namespace rlcc

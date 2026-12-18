@@ -8,7 +8,9 @@
 //   "own": the 8 keys get your binds back and the keys you chose carry the career's commands (copied from what the
 //          hub put on its D-pad, so the team talk comes along),
 //   "off": the 8 keys get your binds back, nothing else,
-//   "hub": nothing is touched.
+//   "hub": the keyboard's 1..4 keep the hub's buttons.
+// In every mode the D-pad gets your binds back (none when they are not known): it is the controller's quick chat
+// (testers), and a career button never goes on it.
 // If the hub sets its keys again during the match, ours are put again. After the match (full time, leaving the
 // match, or no match within 3 minutes of the hub taking the keys) and when the plugin unloads, every key we changed
 // gets back what it had, unless you bound it again yourself meanwhile. binds-active.json keeps that record while a
@@ -138,8 +140,7 @@ void RLCareerCore::bindsTick() {
 			for (auto& kv : hub) list += " " + kv.first + "=\"" + kv.second + "\"";
 			logLine("binds: the hub's plugin took its keys for a match:" + list);
 		}
-		if (bdCfg_.mode == "hub") return;
-		// ours for this match
+		// ours for this match ("hub" too: the D-pad is always the player's, for quick chat)
 		binds::Binds cur = hub;
 		for (int a = 0; a < binds::kActions; a++)
 			if (!bdCfg_.key[a].empty() && !cur.count(bdCfg_.key[a])) cur[bdCfg_.key[a]] = cvarManager->getBindStringForKey(bdCfg_.key[a]);
@@ -173,6 +174,8 @@ void RLCareerCore::bindsTick() {
 		for (auto& kv : bdOurs_)
 			if (!cur.count(kv.first)) cur[kv.first] = cvarManager->getBindStringForKey(kv.first);
 		binds::Plan p = binds::planMatch(bdCfg_, bdUser_, cur, bdRestore_);
+		// "hub" keeps the hub's 1..4: they hold its buttons all match long, nothing to do unless the D-pad changed
+		if (p.set.empty()) return;
 		applyBinds(p.set);
 		for (auto& kv : p.ours) bdOurs_[kv.first] = kv.second;
 		for (auto& kv : p.restore) bdRestore_.emplace(kv.first, kv.second);

@@ -350,15 +350,15 @@
         "en": "Tactic and kickoff keys in career matches"
       },
       "description": {
-        "de": "Das Hub-Plugin legt in jedem Karriere-Spiel Taktik und Anstoss-Ansagen auf das Steuerkreuz und die Tasten 1–4; dein Schnellchat dort ist dann weg. \"Eigene Tasten\": Steuerkreuz und 1–4 behalten deine Belegung, die vier Knöpfe liegen auf Tasten deiner Wahl. \"Aus\": Steuerkreuz und 1–4 bleiben frei, Taktik und Ansagen nur im Hub. Nach dem Spiel kommt alles zurück, wie es war.",
-        "en": "The hub plugin puts tactics and kickoff calls on the D-pad and the keys 1–4 in every career match; your quick chat there is gone then. \"My own keys\": the D-pad and 1–4 keep your binds, the four buttons go on keys you choose. \"Off\": the D-pad and 1–4 stay free, tactics and calls only in the hub. After the match everything is back as it was."
+        "de": "Das Steuerkreuz bleibt immer deins (Schnellchat am Controller): der Hub legt dort nichts mehr hin. Das Hub-Plugin legt Taktik und Anstoss-Ansagen auf die Tasten 1–4. \"Eigene Tasten\": 1–4 behalten deine Belegung, die vier Knöpfe liegen auf Tasten deiner Wahl (auch Controller: L3, R3, LB, RB). \"Aus\": 1–4 bleiben frei, Taktik und Ansagen nur im Hub. Nach dem Spiel kommt alles zurück, wie es war.",
+        "en": "The D-pad always stays yours (quick chat on the controller): the hub puts nothing there any more. The hub plugin puts tactics and kickoff calls on the keys 1–4. \"My own keys\": 1–4 keep your binds, the four buttons go on keys you choose (on the controller too: L3, R3, LB, RB). \"Off\": 1–4 stay free, tactics and calls only in the hub. After the match everything is back as it was."
       },
       "options": [
         {
           "value": "hub",
           "label": {
-            "de": "Wie der Hub (Steuerkreuz und 1–4)",
-            "en": "As the hub does it (D-pad and 1–4)"
+            "de": "Wie der Hub (Tasten 1–4)",
+            "en": "As the hub does it (keys 1–4)"
           }
         },
         {
@@ -371,8 +371,8 @@
         {
           "value": "off",
           "label": {
-            "de": "Aus (Steuerkreuz und 1–4 frei, Taktik nur im Hub)",
-            "en": "Off (D-pad and 1–4 free, tactics only in the hub)"
+            "de": "Aus (1–4 frei, Taktik nur im Hub)",
+            "en": "Off (1–4 free, tactics only in the hub)"
           }
         }
       ]
@@ -431,34 +431,6 @@
           "label": {
             "de": "Controller: RB (in RL: oft belegt (Luftrolle, Boost))",
             "en": "Controller: RB (in RL: often bound (air roll, boost))"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Up",
-          "label": {
-            "de": "Controller: Steuerkreuz oben (in RL: Schnellchat)",
-            "en": "Controller: D-pad up (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Down",
-          "label": {
-            "de": "Controller: Steuerkreuz unten (in RL: Schnellchat)",
-            "en": "Controller: D-pad down (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Left",
-          "label": {
-            "de": "Controller: Steuerkreuz links (in RL: Schnellchat)",
-            "en": "Controller: D-pad left (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Right",
-          "label": {
-            "de": "Controller: Steuerkreuz rechts (in RL: Schnellchat)",
-            "en": "Controller: D-pad right (in RL: quick chat)"
           }
         },
         {
@@ -758,34 +730,6 @@
           }
         },
         {
-          "value": "XboxTypeS_DPad_Up",
-          "label": {
-            "de": "Controller: Steuerkreuz oben (in RL: Schnellchat)",
-            "en": "Controller: D-pad up (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Down",
-          "label": {
-            "de": "Controller: Steuerkreuz unten (in RL: Schnellchat)",
-            "en": "Controller: D-pad down (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Left",
-          "label": {
-            "de": "Controller: Steuerkreuz links (in RL: Schnellchat)",
-            "en": "Controller: D-pad left (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Right",
-          "label": {
-            "de": "Controller: Steuerkreuz rechts (in RL: Schnellchat)",
-            "en": "Controller: D-pad right (in RL: quick chat)"
-          }
-        },
-        {
           "value": "One",
           "label": {
             "de": "Tastatur: 1 (in RL: Schnellchat)",
@@ -1082,34 +1026,6 @@
           }
         },
         {
-          "value": "XboxTypeS_DPad_Up",
-          "label": {
-            "de": "Controller: Steuerkreuz oben (in RL: Schnellchat)",
-            "en": "Controller: D-pad up (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Down",
-          "label": {
-            "de": "Controller: Steuerkreuz unten (in RL: Schnellchat)",
-            "en": "Controller: D-pad down (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Left",
-          "label": {
-            "de": "Controller: Steuerkreuz links (in RL: Schnellchat)",
-            "en": "Controller: D-pad left (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Right",
-          "label": {
-            "de": "Controller: Steuerkreuz rechts (in RL: Schnellchat)",
-            "en": "Controller: D-pad right (in RL: quick chat)"
-          }
-        },
-        {
           "value": "One",
           "label": {
             "de": "Tastatur: 1 (in RL: Schnellchat)",
@@ -1403,34 +1319,6 @@
           "label": {
             "de": "Controller: RB (in RL: oft belegt (Luftrolle, Boost))",
             "en": "Controller: RB (in RL: often bound (air roll, boost))"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Up",
-          "label": {
-            "de": "Controller: Steuerkreuz oben (in RL: Schnellchat)",
-            "en": "Controller: D-pad up (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Down",
-          "label": {
-            "de": "Controller: Steuerkreuz unten (in RL: Schnellchat)",
-            "en": "Controller: D-pad down (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Left",
-          "label": {
-            "de": "Controller: Steuerkreuz links (in RL: Schnellchat)",
-            "en": "Controller: D-pad left (in RL: quick chat)"
-          }
-        },
-        {
-          "value": "XboxTypeS_DPad_Right",
-          "label": {
-            "de": "Controller: Steuerkreuz rechts (in RL: Schnellchat)",
-            "en": "Controller: D-pad right (in RL: quick chat)"
           }
         },
         {

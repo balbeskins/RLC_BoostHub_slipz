@@ -14,6 +14,7 @@
 #include "util.h"
 
 #include <cctype>
+#include <cstring>
 
 #include "bakkesmod/wrappers/includes.h"
 #include "bakkesmod/wrappers/Engine/EnumWrapper.h"
@@ -47,6 +48,60 @@ unsigned char channel(const char* label, unsigned char def) {
 	return def;
 }
 }  // namespace
+
+namespace {
+struct FStringRaw {
+	wchar_t* data;
+	int32_t count, max;
+};
+/** a chat line as Rocket League's HUD gets it (HUDBase_TA.OnChatMessage's FChatMessage, its first fields) */
+struct ChatRaw {
+	int32_t team;
+	int32_t pad;
+	FStringRaw name;
+	FStringRaw message;
+};
+std::string readF(const FStringRaw& s) {
+	if (!s.data || s.count <= 0 || s.count > 400) return "";
+	std::wstring w;
+	for (int32_t i = 0; i < s.count - 1; i++) w.push_back(s.data[i]);  // count includes the closing 0
+	return toUtf8(w);
+}
+}  // namespace
+
+/**
+ * The team colour of the bots' lines: BakkesMod's chat line (LogToChatbox) reaches Rocket League's chat
+ * (GFxData_Chat_TA.OnChatMessage, found in the game: the line of ours went through it, team 0 first, then the name)
+ * as a message of team 0, so every bot line was blue (testers: an orange bot's "Nice shot!" in blue). Before the
+ * chat shows it, a line that is one of ours (the same sender and text, a moment ago) gets its bot's team. The layout
+ * is checked before anything is written (a team of -1..3, two readable texts), and the first lines are logged, so a
+ * game build that changed it shows in bakkesmod.log instead of breaking anything.
+ */
+void RLCareerCore::botChatHooks() {
+	gameWrapper->HookEventWithCaller<ActorWrapper>("Function TAGame.GFxData_Chat_TA.OnChatMessage", [this](ActorWrapper, void* params, std::string) {
+		if (!params || bcPending_.empty()) return;
+		ChatRaw m{};
+		std::memcpy(&m, params, sizeof m);
+		if (m.team < -1 || m.team > 3) {
+			botChatNote("layout-team", "the game's chat line does not start with a team (" + std::to_string(m.team) + "): bot lines keep BakkesMod's colour");
+			return;
+		}
+		const std::string name = readF(m.name), text = readF(m.message);
+		if (bcSeen_ < 3) bcSeen_++, logLine("bot chat: the game's chat line: team " + std::to_string(m.team) + ", \"" + name + "\": \"" + text + "\"");
+		if (name.empty() || text.empty()) return;
+		const int64_t now = nowMs();
+		for (auto it = bcPending_.begin(); it != bcPending_.end(); ++it) {
+			if (now - it->at > 3000) continue;
+			if (it->sender != name || it->text != text) continue;
+			if (m.team != it->team) {
+				static_cast<ChatRaw*>(params)->team = it->team;
+				botChatNote("colour", "bot lines get their team's colour (" + name + ": team " + std::to_string(it->team) + ")");
+			}
+			bcPending_.erase(it);
+			break;
+		}
+	});
+}
 
 void RLCareerCore::botChatNote(const std::string& key, const std::string& line) {
 	if (botChatNoted_.insert(key).second) logLine("bot chat: " + line);
@@ -118,7 +173,13 @@ void RLCareerCore::handleBotChat(const Json& c) {
 		}
 		coopChatAt_ = now;
 	}
-	gameWrapper->LogToChatbox(text, teamOnly ? "[TEAM] " + name : name);
+	// its team for the chat's colour (OnChatMessage below gives it to the line: BakkesMod's chat line is always blue)
+	const std::string sender = teamOnly ? "[TEAM] " + name : name;
+	if (team == 0 || team == 1) {
+		bcPending_.push_back({sender, text, team, nowMs()});
+		if (bcPending_.size() > 16) bcPending_.erase(bcPending_.begin());
+	}
+	gameWrapper->LogToChatbox(text, sender);
 	botChatNote("first", "first line in the chat feed (" + name + ": " + text + ")");
 	if (coopHost) coopChatToFriends(name, text, team, teamOnly);
 }
