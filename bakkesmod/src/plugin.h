@@ -506,6 +506,21 @@ private:
 	void clearKickoffHold(const char* why);   // disarm; a running hold is released first (no event)
 	bool setGamePaused(bool paused, bool adminPath);
 	bool gamePausedNow();
+	/** the match of this game event is over: its end flag, a winner set, or the event finished (after the podium the
+	 *  end flag alone was found false again on the end screen: a co-op host could not open the next lobby from it) */
+	static bool matchOver(ServerWrapper sw, std::string* why = nullptr);
+	/** this game event is the co-op match that just ended here (Rocket League's LAN lobby restarts it by itself after
+	 *  the podium: still "over" for us, until the next co-op match) */
+	bool coopDone(ServerWrapper sw) const { return coopDoneServer_ && !sw.IsNull() && static_cast<uintptr_t>(sw.memory_address) == coopDoneServer_; }
+	/** the match our game menu belongs to: the offline match, or a friend's side of a co-op LAN match */
+	ServerWrapper menuServer();
+	bool menuHere() const { return where_ == Where::Offline || (where_ == Where::Online && coopGuestServer_ != 0); }
+	void coopPostTick(int64_t now);  // the finished co-op match: its restart held, the marks cleared when it is left
+	uintptr_t coopDoneServer_ = 0;   // the co-op match that ended here (host: its server; friend: the online game)
+	uintptr_t coopGuestServer_ = 0;  // a friend: the online game of the co-op match it joined (the game menu runs there)
+	bool coopDoneHeld_ = false;      // its restart was paused by us
+	int64_t coopDoneAt_ = 0;         // when it ended
+	Where coopDoneWhere_ = Where::Menu;  // host (Offline) or friend (Online)
 	void renderKickoffNotice();               // render thread, under mx_
 	kickoff::Hold kh_;                        // kh_.on: armed for the next offline match
 	bool khSkipMatch_ = false;    // the command came during a match past its first kickoff: wait for the next one

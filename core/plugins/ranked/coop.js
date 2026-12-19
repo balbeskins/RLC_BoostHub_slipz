@@ -125,9 +125,10 @@ module.exports = function makeCoop(api) {
     return out;
   }
 
-  const phase = (ph, mode) => {
+  /** the party's phase for the friends; view: the match as their guest screens show it (search, found) */
+  const phase = (ph, mode, view) => {
     const s = v2();
-    if (s) safe("coop phase", () => s.phase(ph, mode));
+    if (s) safe("coop phase", () => s.phase(ph, mode, view || null));
   };
 
   /**

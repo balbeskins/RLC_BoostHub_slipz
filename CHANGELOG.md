@@ -9,6 +9,17 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Co-op ranked: one strict flow for everyone** *(not released yet; tests pass, the plugin's self test 913; the host's side checked in the game: two matches in a row from the end screen, the lobby's restart held, no crash; the friends' side waits for a test with two PCs)*
+- **No restart after a minute** (the owner and two friends): the bots' relays wrote their own process as `pid`, which the plugin's inbox reads as "for another game": every "bot started / loaded" was skipped, so the start waited a full minute while everyone played in the lobby, then reset the match. The relay's field is `relay` now.
+- **Nobody is pushed into a new match after the end:** Rocket League's LAN lobby starts the next game by itself about a minute after the podium (seen in the game). That restart is held at once, the match stays the finished one, and our end screen stays open, until the host searches again.
+- **Everyone sees the search and the opponents:** the friends' hubs come to the front with the same match screen as the host (the search's clock, the teams, the chance, the stakes, the countdown, the start's steps), as guests (no buttons that steer it, "hide" only).
+- **Everyone is put into the game:** at the kickoff Rocket League comes to the front on every PC.
+- **The end menu for everyone:** the friends' game now runs our menu in the co-op match too (it ran in offline matches only), and their end screen says who searches next ("Waiting for ikwy").
+- **Search again from the game:** after a co-op match the host can hold to search again, as after a solo match; every hub comes to the front with the search, the game again at the kickoff. A friend on the end screen counts as ready (they were "still in a game"), and joins the next lobby straight from there.
+- **A friend no longer shows "in a match" for ever:** a late message of a finished match made a new one on their side; finished matches are remembered now.
+- **The LAN-match lobby is the standard** (the way it worked for champ): every co-op match, ranked and career, opens its lobby the way Rocket League's own LAN menu does. From the end screen the host first leaves the finished match (the LAN match is made from the menu).
+- **A crash on the end screen fixed:** a menu font that had not loaded closed Rocket League (found in the crash dump: text measured with a missing font); every font has a fallback now.
+
 **After beta.64** *(not released yet; tests pass)*
 - **Ranked rewards:** the Top 10 row said "Top 100" with a "100" badge; it reads "Top 10" with a "10" now.
 - **slipz in the crew** as a Developer: a real player in every career, "slipz | Developer" in Rocket League.

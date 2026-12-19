@@ -111,6 +111,17 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 
 // ------------------------------------------------------------------ hooks
 
+/** the match our game menu belongs to: the offline match, or a friend's side of a co-op LAN match (its end screen;
+ *  the pause stays offline only: a friend cannot pause the host's game) */
+ServerWrapper RLCareerCore::menuServer() {
+	if (where_ == Where::Offline) return gameWrapper->GetGameEventAsServer();
+	if (where_ == Where::Online && coopGuestServer_) {
+		ServerWrapper og = gameWrapper->GetOnlineGame();
+		if (!og.IsNull() && static_cast<uintptr_t>(og.memory_address) == coopGuestServer_) return og;
+	}
+	return ServerWrapper(0);
+}
+
 void RLCareerCore::gameMenuHooks() {
 	uobjReady();
 	// learned once: the name of Rocket League's settings menu (so "Settings" can open it directly next time)
@@ -308,12 +319,12 @@ void RLCareerCore::gameMenuTakeRlMenu(const std::string& menu) {
 }
 
 void RLCareerCore::gameMenuStat(void* params) {
-	if (!params || where_ != Where::Offline) return;
+	if (!params || !menuHere()) return;
 	StatParams p{};
 	if (!uobj::read(params, &p, sizeof p) || !p.pri || !p.stat) return;
 	const gamemenu::Stat st = gamemenu::statOf(reflect_->name(p.stat));
 	if (st == gamemenu::Stat::None) return;
-	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	ServerWrapper sw = menuServer();
 	if (sw.IsNull()) return;
 	BallWrapper ball = sw.GetBall();
 	PriWrapper pri(reinterpret_cast<uintptr_t>(p.pri));
@@ -348,7 +359,7 @@ void RLCareerCore::gameMenuOpen(gamemenu::Context c) {
 	}
 	if (c == gamemenu::Context::Post) {
 		gmPostDone_ = true;
-		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+		ServerWrapper sw = menuServer();
 		gmPostServer_ = sw.IsNull() ? 0 : sw.memory_address;
 	}
 	gameMenuFrame();  // the snapshot at once
@@ -496,24 +507,28 @@ void RLCareerCore::gameMenuFrame() {
 		todo.swap(gmQueue_);
 		shown = gms_.shown != gamemenu::Shown::Closed;
 		// back in the main menu (or freeplay): nothing of the last match stays
-		if (where_ != Where::Offline && shown) gamemenu::close(gms_), shown = false;
+		if (!menuHere() && shown) gamemenu::close(gms_), shown = false;
 		// our resume went through: closed
 		if (gms_.shown == gamemenu::Shown::Resuming && now - gms_.at > gamemenu::kResumeMs) gamemenu::close(gms_), shown = false;
 	}
 	for (auto a : todo) gameMenuDo(a);
 	gameMenuResumeFallback(now);
 
-	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
-	if (sw.IsNull() || where_ != Where::Offline) {
+	coopPostTick(now);  // a co-op lobby's restart is known before the end screen looks at the match
+	ServerWrapper sw = menuServer();
+	if (sw.IsNull() || !menuHere()) {
 		gmEndedAt_ = 0, gmPostDone_ = false;
 		return;
 	}
-	const bool ended = sw.GetbMatchEnded() != 0;
+	// a finished co-op match stays ended for its end screen when the lobby restarts it by itself (coopPostTick)
+	const bool ended = sw.GetbMatchEnded() != 0 || coopDone(sw);
 	if (!ended) gmEndedAt_ = 0, gmPostDone_ = false;
 	else if (!gmEndedAt_) gmEndedAt_ = now;
 	// the end screen belongs to the match that ended: a new one (a new map, the team selection, a restart) closes it
 	{
 		Lock lk(mx_);
+		// the finished co-op match restarted by its lobby (a new game event, coopDone): the same end screen goes on
+		if (coopDone(sw) && gmPostServer_ && gmPostServer_ != sw.memory_address) gmPostServer_ = sw.memory_address;
 		if (gms_.ctx == gamemenu::Context::Post && gms_.shown != gamemenu::Shown::Closed && (!ended || (gmPostServer_ && gmPostServer_ != sw.memory_address))) {
 			gamemenu::close(gms_);
 			shown = false;

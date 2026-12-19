@@ -22,7 +22,7 @@ State parse(const Json& cmd) {
 	State st;
 	if (!cmd.isObject()) return st;
 	const std::string s = cmd["stage"].str("off");
-	st.stage = s == "offer" ? Stage::Offer : s == "search" ? Stage::Search : s == "found" ? Stage::Found : Stage::Off;
+	st.stage = s == "offer" ? Stage::Offer : s == "search" ? Stage::Search : s == "found" ? Stage::Found : s == "wait" ? Stage::Wait : Stage::Off;
 	if (st.stage == Stage::Off) return st;
 	st.title = cut(cmd["title"].str(""), kTextMax);
 	st.head = cut(cmd["head"].str(""), kTextMax);
@@ -40,6 +40,7 @@ const char* name(Stage s) {
 	case Stage::Asked: return "asked";
 	case Stage::Search: return "search";
 	case Stage::Found: return "found";
+	case Stage::Wait: return "wait";
 	default: return "off";
 	}
 }

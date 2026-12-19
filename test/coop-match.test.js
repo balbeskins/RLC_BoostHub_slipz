@@ -47,8 +47,36 @@ test("the friend's game from the plugin's status", () => {
   assert.equal(P.gameState(null, true), "starting");
   // the game open, our plugin silent (started by hand, with anti-cheat): not "closed"
   assert.equal(P.gameState({ alive: false }, false, true), "normal");
+  // the end screen of the last match: ready for the next one (the host could not search again: "still in a game")
+  assert.equal(P.gameState({ alive: true, where: "online", over: true }), "ready");
+  assert.equal(P.gameState({ alive: true, where: "online", over: false }), "busy");
   assert.equal(P.gameState({ alive: true, where: "menu" }, false, true), "ready", "the plugin answers: ready");
   assert.equal(P.clean("party:game", { state: "normal" }).state, "normal", "the host takes the new state");
+  // the match view for the friends' guest screens: cleaned on arrival, the friend's own id kept
+  const st = P.clean("party:state", {
+    mode: 2,
+    phase: "found",
+    mates: [],
+    view: {
+      mode: 2,
+      me: { kind: "u", name: "ikwy", mmr: 2047, tier: 18, div: 2, peak: 2100, peakRank: { tier: 18, div: 3 } },
+      mates: [{ kind: "p", id: 1049, name: "Xolden", mmr: 1990, tier: 17, div: 4 }],
+      opps: [{ kind: "r", id: 7, name: "Astroz\u0000", mmr: 2001, tier: 18, div: 1, evil: "<script>" }, { kind: "p", id: 8, name: "Hashir.", mmr: 1980 }],
+      chance: 52,
+      winGain: 11,
+      lossCost: -10,
+      wait: 7000,
+      autoStart: 5,
+      age: 1200,
+      you: 1049,
+    },
+  });
+  assert.equal(st.view.you, 1049);
+  assert.equal(st.view.opps.length, 2);
+  assert.equal(st.view.opps[0].name, "Astroz", "control characters out");
+  assert.equal(st.view.opps[0].evil, undefined, "only known fields");
+  assert.equal(st.view.me.peakRank.div, 3);
+  assert.equal(P.clean("party:state", { mode: 2, phase: "idle", mates: [] }).view, null, "no view: null");
 });
 
 /** a fake game for the host: the plugin's status follows the commands, a friend joins, RLBot brings the bots */

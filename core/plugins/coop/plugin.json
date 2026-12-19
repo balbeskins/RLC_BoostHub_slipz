@@ -137,14 +137,14 @@
     {
       "key": "lanLobby",
       "type": "boolean",
-      "default": false,
+      "default": true,
       "label": {
-        "de": "Ersatzweg: Lobby über Rocket Leagues LAN-Match",
-        "en": "Backup: lobby through Rocket League's LAN match"
+        "de": "Lobby über Rocket Leagues LAN-Match",
+        "en": "Lobby through Rocket League's LAN match"
       },
       "description": {
-        "de": "Nur für den Host, und nur wenn Freunde beim Beitritt «Passwort stimmt nicht überein» sehen. Dann öffnet der Hub die Lobby wie Rocket Leagues eigenes LAN-Menü, mit dem Passwort des Matches. Sonst aus lassen.",
-        "en": "For the host only, and only when friends get \"Password does not match\" when joining. The hub then opens the lobby the way Rocket League's own LAN menu does, with the match's password. Otherwise leave it off."
+        "de": "Für den Host: Der Hub öffnet die Lobby jedes Co-op-Matches (Ranked und Karriere) wie Rocket Leagues eigenes LAN-Menü, mit dem Passwort des Matches. Der verlässliche Weg: Freunde sehen kein «Passwort stimmt nicht überein». Aus: der alte Weg über die Konsole des Spiels.",
+        "en": "For the host: the hub opens every co-op match's lobby (ranked and career) the way Rocket League's own LAN menu does, with the match's password. The reliable way: friends get no \"Password does not match\". Off: the old way through the game's console."
       }
     },
     {

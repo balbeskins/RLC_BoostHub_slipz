@@ -121,6 +121,14 @@ void RLCareerCore::renderNextMatch() {
 	case nextmatch::Stage::Asked:
 		b.headline(de ? "Suche startet ..." : "Starting the search ...", rgb(kText));
 		break;
+	case nextmatch::Stage::Wait:
+		// a co-op friend: the result, and who searches the next match (no hold: the host does)
+		if (!nm_.head.empty()) b.headline(nm_.head, rgb(kText));
+		if (!nm_.sub.empty()) {
+			b.gap(6.f);
+			b.sub(nm_.sub, rgb(kGold2));
+		}
+		break;
 	case nextmatch::Stage::Search: {
 		b.headline((de ? "Suche läuft  " : "Searching  ") + nextmatch::clock(now - nmAt_), rgb(kText));
 		if (!nm_.sub.empty()) {

@@ -1154,10 +1154,18 @@ module.exports = function activate(ctx) {
       fixtureId: null,
       started: false,
     };
-    if (CO().coopMates(state, d).length) CO().phase("searching", mode);
+    if (CO().coopMates(state, d).length) CO().phase("searching", mode, guestView(state, d));
     return { ok: true, match: pendingView(state, d) };
   }
 
+  /** the match as the co-op friends' guest screens show it (the host's screen, trimmed): the teams with the host as
+   *  "me", the stakes, the search's length and the countdown (coop party.js viewOf cleans it on the friend's side) */
+  function guestView(state, d) {
+    const v = safe("guest view", () => pendingView(state, d), null);
+    const p = d.pending;
+    if (!v || !p || !v.me) return null;
+    return { mode: p.mode, me: v.me, mates: v.mates, opps: v.opps, chance: v.chance, winGain: v.winGain, lossCost: v.lossCost, wait: v.wait, autoStart: v.autoStart };
+  }
   function pendingView(state, d) {
     const p = d.pending;
     if (!p) return null;
@@ -2983,6 +2991,9 @@ module.exports = function activate(ctx) {
     CO().phase("result");
     d.last = { ...r, seen: false };
     ctx.ui.push("result", r);
+    // the next match from the game, as after a solo match: the host holds to search again (the owner: "searching
+    // again did not work", the hold had no offer behind it in co-op)
+    safe("next offer", () => nextOffer(state, { ...r, how: "rl" }));
     saveQuietly();
   }
 
@@ -3808,14 +3819,23 @@ module.exports = function activate(ctx) {
       next.offerAt = Date.now();
       return nextSend("offer", { title: modeTitle(mode), head: de ? "Suche nicht möglich" : "Could not search", sub: de ? "Mehr dazu im Hub" : "More in the hub", mode });
     }
-    next = { offerAt: Date.now(), mode, live: true };
     const p = data(state).pending;
+    // together: the search shows on every hub (the owner: "the hub opens with the search and the opponents, then the
+    // game again"); the game comes back at the kickoff. Solo: the hub stays behind the game, the search shows there.
+    const together = CO().coopMates(state, data(state)).length > 0;
+    next = { offerAt: together ? 0 : Date.now(), mode, live: !together };
     nextSend("search", { title: modeTitle(mode), sub: lang() === "de" ? "Gegner werden gesucht" : "Looking for opponents", mode, waitMs: Number(p && p.wait) || 6000 });
+    if (together) {
+      const w = ctx.services.has("rl-window") ? safe("rl-window", () => ctx.services.get("rl-window"), null) : null;
+      if (w && typeof w.toHub === "function") safe("rl-window", () => w.toHub("co-op: the next match is searched"));
+    }
     ctx.ui.push("nextQueued", { mode });
     ctx.log.info(`next match in game: ${R.MODE_KEYS[mode]} queued from Rocket League`);
     saveQuietly();
   }
   ctx.events.on("bm:next-match", (ev) => safe("next match", () => (ev && ev.action === "queue" ? nextQueue(ev) : null)));
+  /** the friend's guest screen: the host's party and its match as they are now (no career of ours needed) */
+  ctx.actions.register("coopGuest", () => ({ ok: true, fp: friendParty() }), READ);
   /** the friend opens Rocket League for the host's party (the Play page's button) */
   ctx.actions.register("coopGame", () => {
     const s = CO().svc();
@@ -3900,7 +3920,7 @@ module.exports = function activate(ctx) {
       return X.ERR("coopGone");
     }
     d.pending.found = true;
-    if (CO().coopMates(state, d).length) CO().phase("found");
+    if (CO().coopMates(state, d).length) CO().phase("found", d.pending.mode, guestView(state, d));
     if (next.live) {
       const p = d.pending;
       const de = lang() === "de";

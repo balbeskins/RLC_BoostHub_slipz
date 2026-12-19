@@ -117,6 +117,16 @@ void RLCareerCore::handleCoop(const Json& c) {
 	if (o.action == "stop") {
 		if (coopRole_.empty()) return;
 		logLine("coop: stop (match " + std::to_string(o.match) + ")");
+		// a friend in the host's match: it is the finished one now (the end screen stays, the next lobby is joined from it)
+		if (coopRole_ == "join" && where_ == Where::Online) {
+			ServerWrapper og = gameWrapper->GetOnlineGame();
+			if (!og.IsNull()) {
+				coopDoneServer_ = static_cast<uintptr_t>(og.memory_address);
+				coopDoneAt_ = nowMs();
+				coopDoneWhere_ = Where::Online;
+				coopDoneHeld_ = false;
+			}
+		}
 		coopLobbyRelease();  // a lobby on hold is never left paused
 		coopPasswordBack();
 		coopRole_.clear();
@@ -227,6 +237,49 @@ void RLCareerCore::coopStartWatch(ServerWrapper sw, int64_t now) {
 	coopNudges_++;
 }
 
+/**
+ * After a co-op match: Rocket League's LAN lobby starts the next game by itself a while after the podium (the clock
+ * back at 5:00, everyone on the field again: the owner and his friends were "taken out after a minute and pushed into
+ * a new match", and then could not search, being "in a match"). The host holds that restart (paused) and the match
+ * stays the finished one for us (its end screen, "over" in the status) until the next co-op match or until it is left.
+ * Runs whatever the co-op role is: the hub stops the role at the result.
+ */
+void RLCareerCore::coopPostTick(int64_t now) {
+	const bool inMatch = where_ == Where::Offline || where_ == Where::Online;
+	ServerWrapper sw = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : where_ == Where::Online ? gameWrapper->GetOnlineGame() : ServerWrapper(0);
+	const uintptr_t addr = sw.IsNull() ? 0 : static_cast<uintptr_t>(sw.memory_address);
+	if (coopDoneServer_) {
+		if (!inMatch) {
+			// left for the menu or free play: nothing of the finished match stays
+			coopDoneServer_ = 0, coopDoneHeld_ = false, coopGuestServer_ = 0;
+			return;
+		}
+		if (!addr) return;  // a moment without a game event (the podium, a restart): no news
+		if (addr != coopDoneServer_) {
+			// The lobby's restart is a new game event in the same match (seen in the game: 68 s after the end). It
+			// stays the finished match for us, unless a new co-op match of ours is on its way (then that one counts).
+			const bool ours = !coopRole_.empty() && coopPhase_ != "ended" && coopPhase_ != "idle" && coopPhase_ != "left" && coopPhase_ != "failed";
+			const bool restart = !ours && now - coopDoneAt_ < 15 * 60 * 1000 && where_ == coopDoneWhere_;
+			if (!restart) {
+				coopDoneServer_ = 0, coopDoneHeld_ = false;
+			} else {
+				coopDoneServer_ = addr;
+				coopDoneHeld_ = false;
+				if (where_ == Where::Online && coopGuestServer_) coopGuestServer_ = addr;  // the end screen goes on there
+				logLine("coop: the lobby began a new game in the finished match: it stays finished for us");
+			}
+		}
+	}
+	if (coopGuestServer_ && (where_ != Where::Online || (addr && addr != coopGuestServer_ && addr != coopDoneServer_))) coopGuestServer_ = 0;
+	if (!coopDoneServer_ || addr != coopDoneServer_) return;
+	// the host: the lobby began a new game in the finished match (no end flag, no winner any more): held at once
+	if (where_ == Where::Offline && !coopDoneHeld_ && !matchOver(sw) && !gamePausedNow()) {
+		setGamePaused(true, true);
+		coopDoneHeld_ = true;
+		logLine("coop: Rocket League's lobby restarted the finished match by itself: held until the next co-op match");
+	}
+}
+
 void RLCareerCore::coopTick() {
 	if (coopRole_.empty()) return;
 	const int64_t now = nowMs();
@@ -244,11 +297,17 @@ void RLCareerCore::coopTick() {
 
 	if (coopRole_ == "join") {
 		if (coopPhase_ == "wait") {
-			if (coop::canTravel(where)) {
+			// the menu or free play, or the end screen of a match that is over (the last co-op match: the next lobby is
+			// joined straight from it, as the host opens it straight from there; it waited for the menu before)
+			ServerWrapper cur = where_ == Where::Online ? gameWrapper->GetOnlineGame() : where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
+			const bool over = matchOver(cur) || coopDone(cur);
+			if (coop::canTravel(where) || over) {
 				coopTries_++;
 				const std::string cmd = coop::joinCommand(coop_);
 				coopPassword(coop::password(coop_));
 				logLine("coop: join try " + std::to_string(coopTries_) + ": " + cmd);
+				// the match we leave (an end screen): "joined" only counts in another one
+				coopPrev_ = cur.IsNull() ? 0 : static_cast<uintptr_t>(cur.memory_address);
 				gameWrapper->ExecuteUnrealCommand(cmd);  // the game's own console: BakkesMod's does not know "start"
 				coopDeadline_ = now + kJoinMs;
 				coopPhase("joining", "");
@@ -256,7 +315,13 @@ void RLCareerCore::coopTick() {
 				coopPhase("failed", "busy (" + where + ")");
 			}
 		} else if (coopPhase_ == "joining") {
-			if (where_ == Where::Online) coopPhase("joined", "");
+			ServerWrapper og = where_ == Where::Online ? gameWrapper->GetOnlineGame() : ServerWrapper(0);
+			const uintptr_t at = og.IsNull() ? 0 : static_cast<uintptr_t>(og.memory_address);
+			// another match than the one left, or one that is not over (the game may reuse an object's address)
+			if (at && (at != coopPrev_ || (!matchOver(og) && !coopDone(og)))) {
+				coopGuestServer_ = at;  // our game menu runs in this match (the end screen for the friends too)
+				coopPhase("joined", "");
+			}
 			else if (now > coopDeadline_) {
 				if (coopTries_ >= kJoinTries) coopPhase("failed", "no answer from the host");
 				else {
@@ -277,7 +342,18 @@ void RLCareerCore::coopTick() {
 	if (coopPhase_ == "wait") {
 		// the menu or free play, or a match that is over (the last co-op match's end screen: the next one follows)
 		ServerWrapper cur = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
-		const bool over = !cur.IsNull() && cur.GetbMatchEnded() != 0;
+		const bool over = matchOver(cur) || coopDone(cur);
+		// Rocket League's LAN match is made from the menu (its matchmaking): from the end screen of the last match the
+		// host first leaves it (once; the friends on it follow to the new lobby), then opens the next one from the menu
+		if (coop_.lan && over && !coop::canTravel(where)) {
+			if (coopTries_ == 0) {
+				coopTries_ = 1;
+				logLine("coop: host: leaving the finished match for the menu (the LAN match is made from there)");
+				gameWrapper->ExecuteUnrealCommand("disconnect");
+			}
+			if (now > coopDeadline_) coopPhase("failed", "busy (" + where + ")");
+			return;
+		}
 		if (coop::canTravel(where) || over) {
 			ServerWrapper before = gameWrapper->GetGameEventAsServer();
 			coopPrev_ = before.IsNull() ? 0 : static_cast<uintptr_t>(before.memory_address);
@@ -450,6 +526,11 @@ void RLCareerCore::coopMatchEnded() {
 	box_.sendEvent("coop-result", coop::result(coop_.match, blue, orange, ot, lines));
 	logLine("coop: result " + std::to_string(blue) + ":" + std::to_string(orange) + (ot ? " OT" : "") + " sent");
 	coopPhase("ended", "");
+	// this match stays the finished one (its end screen, its restart held) until the next co-op match
+	coopDoneServer_ = coopServer_;
+	coopDoneHeld_ = false;
+	coopDoneAt_ = nowMs();
+	coopDoneWhere_ = Where::Offline;
 }
 
 void RLCareerCore::coopStatus(Json& st) {

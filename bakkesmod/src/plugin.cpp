@@ -300,6 +300,7 @@ void RLCareerCore::tick() {
 
 	std::vector<std::string> bad;
 	for (auto& c : box_.takeCommands(&bad)) handleCommand(c);
+	coopPostTick(now);
 	for (auto& b : bad) logLine("BoostHub: a command was dropped: " + b);
 	forfeitTick();
 	kickoffTick();
@@ -435,6 +436,13 @@ void RLCareerCore::handleCommand(const Json& c) {
 	}
 }
 
+bool RLCareerCore::matchOver(ServerWrapper sw, std::string* why) {
+	if (sw.IsNull()) return false;
+	const char* w = sw.GetbMatchEnded() ? "ended" : !sw.GetMatchWinner().IsNull() ? "winner" : sw.HasWinner() ? "has winner" : sw.IsFinished() ? "finished" : nullptr;
+	if (why) *why = w ? w : "";
+	return w != nullptr;
+}
+
 void RLCareerCore::writeStatus(bool force) {
 	int64_t now = nowMs();
 	Json st = Json::object();
@@ -442,6 +450,16 @@ void RLCareerCore::writeStatus(bool force) {
 	st.set("loaded", true);
 	st.set("pid", static_cast<double>(GetCurrentProcessId()));
 	st.set("where", whereName(where_));
+	// the match we are in is over (its end screen): a co-op party counts that as ready for the next one (a friend on
+	// the end screen was "still in a game", and the host could not search again)
+	if (where_ == Where::Offline || where_ == Where::Online) {
+		ServerWrapper sw = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : gameWrapper->GetOnlineGame();
+		std::string why;
+		const bool done = coopDone(sw);
+		st.set("over", matchOver(sw, &why) || done);
+		st.set("overWhy", done && why.empty() ? std::string("co-op over") : why);
+
+	}
 	trainingStatus(st);
 	coopStatus(st);
 	Json live = Json::object();

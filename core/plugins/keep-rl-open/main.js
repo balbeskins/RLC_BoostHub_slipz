@@ -476,6 +476,73 @@ module.exports = function activate(ctx) {
       gameTimers.push(t);
     }
   };
+  // ---- the windows for other plugins (co-op: the search on every hub, then the game on every PC) ----
+  // toGame: Rocket League to the front (a few tries while it loads: it may take the focus back once); toHub: the hub
+  // now (no waiting for a podium, no "the game holds it": the caller knows the player wants the hub). Each answer
+  // goes to the log once. The player's own focus is never fought: a few tries, then it is left as it is.
+  /** @type {any[]} */
+  const svcTimers = [];
+  let svcSeq = 0;
+  const hubHandle = () => {
+    try {
+      const w = ctx.game.get("main", "win");
+      if (!w || typeof w.getNativeWindowHandle !== "function" || (w.isDestroyed && w.isDestroyed())) return null;
+      const b = w.getNativeWindowHandle();
+      if (!b || !b.length) return null;
+      const n = b.length >= 8 ? b.readBigUInt64LE(0) : BigInt(b.readUInt32LE(0));
+      return n > 0n ? n.toString() : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  /** @param {"game"|"hub"} to @param {string} why @param {number[]} delays */
+  const svcFocus = (to, why, delays) => {
+    if (!setting("enabled")) return false;
+    if (to === "game" && !setting("gameToFront")) return false;
+    for (const t of svcTimers.splice(0)) clearTimeout(t);
+    if (to === "game") {
+      for (const t of hubTimers.splice(0)) clearTimeout(t);
+    } else for (const t of gameTimers.splice(0)) clearTimeout(t);
+    const seq = ++svcSeq;
+    let told = false;
+    const once = () => {
+      if (seq !== svcSeq || told) return;
+      const done = (/** @type {string} */ res) => {
+        if (seq !== svcSeq || told || res !== "ok") return;
+        told = true;
+        ctx.log.info(`${why}: ${to === "game" ? "Rocket League" : "the hub"} comes to the front`);
+      };
+      if (to === "game") module.exports.focusRocketLeague(done);
+      else {
+        const back = mainFn("hubBack");
+        try {
+          if (back) back();
+        } catch (e) {
+          /* the window is gone */
+        }
+        const h = hubHandle();
+        if (h) module.exports.focusWindow(h, done);
+      }
+    };
+    for (const ms of delays) {
+      if (ms <= 0) {
+        once();
+        continue;
+      }
+      const t = setTimeout(once, ms);
+      if (t && typeof t.unref === "function") t.unref();
+      svcTimers.push(t);
+    }
+    return true;
+  };
+  ctx.services.provide("rl-window", {
+    toGame: (/** @type {string} */ why) => svcFocus("game", String(why || "asked"), [0, 1500, 4000]),
+    toHub: (/** @type {string} */ why) => svcFocus("hub", String(why || "asked"), [0, 1200]),
+  });
+  undo.push(() => {
+    for (const t of svcTimers.splice(0)) clearTimeout(t);
+  });
+
   const onEvent = ctx.events && typeof ctx.events.on === "function" ? ctx.events.on.bind(ctx.events) : () => null;
   const offMatch = onEvent("game:match-starting", () => bringGame([400, 2500, 6000], "next match"));
   undo.push(() => {

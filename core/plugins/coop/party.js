@@ -76,6 +76,61 @@ function keyedTitle(x) {
   return rest ? `${key}\t${rest}` : null;
 }
 
+/** a player of the match screen as the host's ranked shows it (what ranked's playerBlock reads), or null */
+function viewPlayer(v) {
+  const x = obj(v);
+  if (!x) return null;
+  const num = (y, lo, hi) => (y == null || !Number.isFinite(Number(y)) ? null : int(y, lo, hi, null));
+  const pr = obj(x.peakRank);
+  const out = {
+    kind: pick(x.kind, ["p", "r", "c", "u"], "r"),
+    id: num(x.id, 0, 1e9),
+    name: str(x.name, 32),
+    mmr: num(x.mmr, 0, 5000),
+    tier: int(x.tier, -1, 30, -1),
+    div: int(x.div, 0, 4, 0),
+    peak: num(x.peak, 0, 5000),
+    peakRank: pr ? { tier: int(pr.tier, -1, 30, -1), div: int(pr.div, 0, 4, 0) } : null,
+    region: str(x.region, 8),
+    org: str(x.org, 40) || null,
+    age: num(x.age, 0, 99),
+    games: num(x.games, 0, 100000),
+    trend: num(x.trend, -2000, 2000),
+    streak: num(x.streak, -99, 99),
+    party: x.party === true,
+    rec: Array.isArray(x.rec) && x.rec.length === 2 ? [int(x.rec[0], 0, 99999, 0), int(x.rec[1], 0, 99999, 0)] : null,
+    hist: Array.isArray(x.hist) ? x.hist.slice(0, 5).map((h) => (h ? 1 : 0)) : null,
+  };
+  const cr = obj(x.creator);
+  if (cr) out.creator = { followers: int(cr.followers, 0, 1e9, 0) };
+  return out;
+}
+/**
+ * The match as the host's ranked shows it, for a friend's guest screen: the teams (me: the host), the stakes, the
+ * search's clock (wait: how long it runs, age: how old this view is), the countdown, you: the friend's player id in the
+ * host's career (the guest screen puts them on the left). null when there is none.
+ */
+function viewOf(v) {
+  const x = obj(v);
+  if (!x) return null;
+  const list = (a) => (Array.isArray(a) ? a.slice(0, 3).map(viewPlayer).filter(Boolean) : []);
+  const me = viewPlayer(x.me);
+  if (!me) return null;
+  return {
+    mode: MODES.includes(Number(x.mode)) ? Number(x.mode) : 2,
+    me,
+    mates: list(x.mates),
+    opps: list(x.opps),
+    chance: int(x.chance, 0, 100, 50),
+    winGain: int(x.winGain, -200, 200, 0),
+    lossCost: int(x.lossCost, -200, 200, 0),
+    wait: int(x.wait, 0, 120000, 6000),
+    autoStart: int(x.autoStart, 0, 60, 0),
+    age: int(x.age, 0, 3600000, 0),
+    you: x.you == null ? null : int(x.you, 0, 1e9, null),
+  };
+}
+
 function clean(type, body) {
   const b = obj(body) || {};
   switch (type) {
@@ -99,7 +154,7 @@ function clean(type, body) {
         const mmr = x.mmr == null ? null : int(x.mmr, 0, 5000, null);
         return { name: str(x.name, 32), game: pick(x.game, GAME, "off"), you: x.you === true, host: x.host === true, mmr, tier: mmr == null ? -1 : int(x.tier, -1, 30, -1), div: mmr == null ? 0 : int(x.div, 0, 4, 0), ready: pick(x.ready, life.READY, "ready") };
       });
-      return { mode: MODES.includes(mode) ? mode : 2, kind: pick(b.kind, KINDS, "ranked"), phase: pick(b.phase, PHASES, "idle"), mates, kicked: b.kicked === true, closed: b.closed === true };
+      return { mode: MODES.includes(mode) ? mode : 2, kind: pick(b.kind, KINDS, "ranked"), phase: pick(b.phase, PHASES, "idle"), mates, view: viewOf(b.view), kicked: b.kicked === true, closed: b.closed === true };
     }
     case "party:game":
       return { state: pick(b.state, GAME, "off"), why: str(b.why, 40) };
@@ -165,15 +220,17 @@ function clean(type, body) {
 }
 
 /**
- * The friend's Rocket League from our BakkesMod plugin's status (bm-plugin's status()): ready only when the plugin
- * answers in the menu or free play (where a join command can run); in a match it is busy.
+ * The friend's Rocket League from our BakkesMod plugin's status (bm-plugin's status()): ready when the plugin
+ * answers in the menu or free play (where a join command can run), or on the end screen of a match that is over
+ * (the last co-op match: the next lobby is joined straight from it); in a match that runs it is busy.
  */
 function gameState(status, starting, rlOpen) {
   const s = status || {};
   if (s.alive && (s.where === "menu" || s.where === "freeplay")) return "ready";
+  if (s.alive && s.over === true && (s.where === "offline-match" || s.where === "online")) return "ready";
   if (s.alive) return "busy";
   if (starting) return "starting";
   return rlOpen ? "normal" : "off";
 }
 
-module.exports = { clean, gameState, MODES, KINDS, PHASES, GAME, STAGES };
+module.exports = { clean, gameState, viewOf, MODES, KINDS, PHASES, GAME, STAGES };

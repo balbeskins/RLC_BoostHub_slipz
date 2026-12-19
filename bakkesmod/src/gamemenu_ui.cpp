@@ -215,7 +215,9 @@ void RLCareerCore::renderGameMenu() {
 	in.anim = gmAnim_;
 	in.dt = io.DeltaTime;
 	in.focusY = &gmFocusY_;
-	in.fonts = {fBlack, fItalic, menuFont_[1] ? menuFont_[1] : fBody, fSmall, menuFont_[0], menuFont_[2]};
+	// every font has a fallback: a font that did not load (seen after a plugin reload) measured text as null and
+	// closed Rocket League on the end screen (ImFont::CalcTextSizeA from ellipsize)
+	in.fonts = {fBlack ? fBlack : fBody, fItalic ? fItalic : fBody, menuFont_[1] ? menuFont_[1] : fBody, fSmall, menuFont_[0] ? menuFont_[0] : fBody, menuFont_[2] ? menuFont_[2] : fBody};
 	in.mouse = io.MousePos;
 	in.mouseMoved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;
 	in.click = ImGui::IsMouseClicked(0) || gmGameClick_;  // or the click Rocket League gave its menus

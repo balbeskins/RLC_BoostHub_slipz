@@ -42,7 +42,8 @@
     "manager"
   ],
   "provides": [
-    "rl-close-control"
+    "rl-close-control",
+    "rl-window"
   ],
   "defaultEnabled": true,
   "settings": [

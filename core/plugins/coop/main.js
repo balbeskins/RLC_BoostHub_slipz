@@ -145,7 +145,9 @@ module.exports = function activate(ctx) {
     // other plugins (ranked: the friend's Play page) follow the party, only when it really changed: this runs on every
     // relay and link status too, and a Play page drawn again each time cannot be clicked (beta.52: inviting failed)
     const st = friend.state || {};
-    const sig = friend.party ? JSON.stringify([friend.party, st.mode, st.kind, st.phase, st.mates, friend.game && friend.game.state, friend.match && friend.match.stage]) : "";
+    const opps = st.view ? st.view.opps.map((o) => o.name).join(",") : "";
+    const sig = friend.party ? JSON.stringify([friend.party, st.mode, st.kind, st.phase, st.mates, opps, friend.game && friend.game.state, friend.match && friend.match.stage]) : "";
+    safe("friend flow", () => friendFlow());
     if (sig === partySig) return;
     partySig = sig;
     safe("party event", () => ctx.events.emit("coop:friend-party", { in: !!friend.party }));
@@ -410,6 +412,8 @@ module.exports = function activate(ctx) {
     mode: 2,
     kind: "ranked", // what the party is for: ranked (a queue) or career (the career's matches)
     match: null, // { id, num, mode, friends, cancelled, joined: Map, failed: Map, stage, names }
+    view: null, // the match as ranked shows it, for the friends' guest screens (phase(..., view))
+    viewAt: 0,
   };
   const friend = {
     invites: new Map(), // pairing id -> { mode, host, career, at }
@@ -418,6 +422,10 @@ module.exports = function activate(ctx) {
     game: { state: "off", why: "" },
     preparing: false,
     match: null, // { id, num, stage, cancelled, why }
+    shown: "", // the guest screen's last step, pushed to the window once each
+    // the host's matches that are over here (result or called off): a stage message for one of them that comes late
+    // (the messages take different ways) must not bring it back. It did: a friend showed "in a match" for ever
+    done: new Set(),
     result: null, // the last match:result
     away: false, // we said we are not ready (the party's calendar waits)
     readySent: null, // what we last told the host about us
@@ -441,6 +449,18 @@ module.exports = function activate(ctx) {
     l.ch.send(type, b).catch(() => {});
   };
 
+  /** Rocket League or the hub to the front (keep-rl-open's "rl-window"; nothing when it is off or not there) */
+  const toFront = (to, why) => {
+    const w = ctx.services.has("rl-window") ? safe("rl-window", () => ctx.services.get("rl-window"), null) : null;
+    if (w && typeof w[to === "game" ? "toGame" : "toHub"] === "function") safe("rl-window", () => w[to === "game" ? "toGame" : "toHub"](why));
+  };
+  /** our menu in Rocket League for a co-op match (pause and end screen), on every PC: the friends' plugins never got
+   *  its settings (only the host had the end menu). canSearch: the host searches again from the end screen. */
+  function coopMenu(mode, canSearch) {
+    const de = lang() === "de";
+    bmSend({ cmd: "game-menu", on: true, title: `Ranked ${mode}v${mode} · Co-op`, kind: "ranked", canSearch: !!canSearch, lang: de ? "de" : "en" });
+  }
+
   /** a mate's rank in the party's mode, from ranked (useMateInfo): { mmr, tier, div } or nothing */
   let mateInfo = null;
   const rankOf = (pid) => {
@@ -456,7 +476,9 @@ module.exports = function activate(ctx) {
       const e = entryById(m);
       if (e) mates.push({ name: peerName(e), game: (host.game.get(m) || {}).state || "off", you: m === id, host: false, ready: host.ready.get(m) || "ready", ...rankOf(pidHere(e)) });
     }
-    tell(id, "party:state", { mode: host.mode, kind: host.kind, phase: host.phase, mates, ...(extra || {}) });
+    const e0 = entryById(id);
+    const view = host.view ? { ...host.view, age: Date.now() - host.viewAt, you: e0 ? pidHere(e0) : null } : null;
+    tell(id, "party:state", { mode: host.mode, kind: host.kind, phase: host.phase, mates, view, ...(extra || {}) });
   }
   const partyToAll = () => host.members.forEach((id) => partyTo(id));
 
@@ -549,10 +571,14 @@ module.exports = function activate(ctx) {
         friend.party = null;
         friend.state = null;
         ctx.ui.push("party", { kind: b.kicked ? "kicked" : "closed", name: hostName });
-      } else friend.state = b;
+      } else {
+        friend.state = b;
+        // the view's birth on our clock (its age came with it): the guest screen's search clock and countdown
+        if (b.view) b.view.at = Date.now() - (Number(b.view.age) || 0);
+      }
       pushView();
     } else if (type === "match:join") {
-      if (friend.party !== id) return;
+      if (friend.party !== id || friend.done.has(b.match)) return;
       joinNow(l, b);
     } else if (type === "train:got") {
       if (friend.party !== id) return;
@@ -572,6 +598,7 @@ module.exports = function activate(ctx) {
       ctx.ui.push("party", { kind: "prepare", label: b.label || "", name: hostName });
       if (friend.game.state !== "ready" && !friend.preparing) prepareFriendGame().catch((e) => log.warn("co-op: game: " + (e && e.message)));
     } else if (type === "match:stage") {
+      if (friend.done.has(b.match)) return;
       if (friend.match && friend.match.id === b.match) friend.match.stage = b.stage;
       else friend.match = { id: b.match, num: M.numOf(b.match), stage: b.stage, cancelled: false, why: "" };
       pushView();
@@ -584,6 +611,7 @@ module.exports = function activate(ctx) {
       if (own) lines.push(`@you\t${own}`);
       if (safe("friend titles", () => T.writeLines(lines), false)) log.info(`co-op: ${lines.length} title(s) of the match written`);
     } else if (type === "match:over") {
+      endedHere(b.match);
       if (friend.match && friend.match.id === b.match) {
         friend.match.cancelled = true;
         friend.match.why = b.why || "";
@@ -600,7 +628,10 @@ module.exports = function activate(ctx) {
       if (had && had.last && b.last && b.last[0] && (!had.last[0] || had.last[0].date !== b.last[0].date)) ctx.ui.push("career", { host: hostName, last: b.last[0], team: b.team && b.team.name });
       pushView();
     } else if (type === "match:result") {
+      endedHere(b.match);
       friend.result = { ...b, host: hostName, at: Date.now() };
+      // the end screen's notice again, now with our result in it
+      flow.phase = "";
       // ranked counts it in our own save too (the game was ours as much as the host's)
       ctx.events.emit("coop:friend-result", { ...b, host: hostName });
       friend.match = null;
@@ -611,6 +642,71 @@ module.exports = function activate(ctx) {
   }
 
   // ---- the friend's side
+
+  /**
+   * The friend's part of the co-op flow (the owner: "everyone sees the search and the opponents, everyone is put into
+   * the game, everyone has the end menu"): the host searches -> our hub comes to the front with the guest screen
+   * (ranked shows it from friendParty().view) and our game shows the search under its scoreboard; found -> the
+   * opponents there too; the kickoff -> our Rocket League to the front; the result -> "waiting for the host" on our
+   * end screen. Each step once.
+   */
+  const flow = { phase: "", stage: "", party: null };
+  function nextNotice(stage, extra) {
+    safe("next notice", () => bmSend({ cmd: "next-match", stage, ...(extra || {}) }));
+  }
+  function friendFlow() {
+    if (!friend.party) {
+      if (flow.party) nextNotice("off");
+      flow.party = null;
+      flow.phase = flow.stage = "";
+      return;
+    }
+    if (flow.party !== friend.party) {
+      flow.party = friend.party;
+      flow.phase = flow.stage = "";
+    }
+    const st = friend.state || {};
+    if (st.kind === "career") return; // a career match has the career's own screens
+    const hostName = peerName(entryById(friend.party)) || "Host";
+    const de = lang() === "de";
+    const mode = st.mode === 3 ? 3 : 2;
+    const title = `RANKED ${mode}V${mode} · CO-OP`;
+    const ph = st.phase || "idle";
+    if (ph !== flow.phase) {
+      const was = flow.phase;
+      flow.phase = ph;
+      if (ph === "searching") {
+        toFront("hub", "co-op: the host searches");
+        nextNotice("search", { title, sub: de ? `${hostName} sucht ein Match` : `${hostName} is looking for a match`, mode, waitMs: st.view ? st.view.wait : 6000 });
+      } else if (ph === "found") {
+        const names = st.view ? st.view.opps.map((o) => o.name).filter(Boolean).join(" & ") : "";
+        nextNotice("found", { title, head: de ? "Match gefunden" : "Match found", sub: names ? `vs ${names}` : "", mode });
+      } else if (ph === "starting" || ph === "playing") nextNotice("off");
+      else if (ph === "result" || (ph === "idle" && (was === "searching" || was === "found"))) {
+        // on the end screen of the match: the result, and who searches the next one
+        const g = game.pluginStatus();
+        const onEnd = g && g.alive && g.over === true;
+        const r = friend.result;
+        const verdict = r ? (r.won ? (de ? "SIEG" : "WIN") : de ? "NIEDERLAGE" : "LOSS") : "";
+        const sc = r && Array.isArray(r.score) ? ` ${r.score[0]}:${r.score[1]}${r.ot ? (de ? " n.V." : " OT") : ""}` : "";
+        const mm = r && r.mmr && Number.isFinite(Number(r.mmr.delta)) ? ` · ${r.mmr.delta >= 0 ? "+" : ""}${Math.round(r.mmr.delta)} MMR` : "";
+        if (onEnd) nextNotice("wait", { title, head: r ? `${verdict}${sc}${mm}` : "", sub: de ? `Warte auf ${hostName}: die Suche startet bei ${hostName}` : `Waiting for ${hostName}: ${hostName} starts the search`, mode });
+        else nextNotice("off");
+      } else if (ph === "idle") nextNotice("off");
+    }
+    const stage = friend.match ? friend.match.stage : "";
+    if (stage !== flow.stage) {
+      flow.stage = stage;
+      if (stage === "kickoff") toFront("game", "co-op kickoff");
+    }
+  }
+
+  /** a host's match is over here: its late stage messages are ignored (the last few are kept) */
+  function endedHere(id) {
+    if (typeof id !== "string" || !id) return;
+    friend.done.add(id);
+    if (friend.done.size > 20) friend.done.delete(friend.done.values().next().value);
+  }
 
   /** the friend's Rocket League: opened by the hub when they join a party, its state sent to the host */
   async function prepareFriendGame() {
@@ -704,6 +800,8 @@ module.exports = function activate(ctx) {
     friend.match = m;
     pushView();
     await freshPlugin();
+    // our menu in Rocket League for this match: the pause box and the end screen (the host searches again)
+    coopMenu(b.mode, false);
     const r = await M.joinMatch({ id: b.match, mode: b.mode, team: b.team }, {
       num: m.num,
       openJoin: () => (link ? link.openJoin(l.entry.id.slice(0, 12)) : Promise.resolve(false)),
@@ -874,10 +972,13 @@ module.exports = function activate(ctx) {
         run.stage = st;
         for (const f of run.friends) tell(f.id, "match:stage", { match: run.id, stage: st });
         if (run.titleLines) hostTitles(run);
+        // the kickoff: everyone into the game (the friends' hubs do the same on this stage)
+        if (st === "kickoff") toFront("game", "co-op kickoff");
       }
       ctx.events.emit("coop:stage", { match: run.id, stage: st, msg: (info && info.msg) || "" });
     };
     await freshPlugin();
+    coopMenu(run.mode, true);
     // the link: these friends' game data goes to our Rocket League (we host this one, whoever made the code)
     if (link) for (const f of run.friends) link.openHost(String(f.id).slice(0, 12));
     const r = await M.hostMatch(run, {
@@ -1637,10 +1738,18 @@ module.exports = function activate(ctx) {
       partyToAll();
       return true;
     },
-    /** host: the party's phase for the friends' screens (idle, searching, found, result) */
-    phase: (ph, mode) => {
+    /**
+     * host: the party's phase for the friends' screens (idle, searching, found, result), with the match as ranked
+     * shows it (view: the teams, the stakes, the search's clock): the friends see the same screen as guests. A view
+     * stays until the match is over.
+     */
+    phase: (ph, mode, view) => {
       if (P.PHASES.includes(ph)) host.phase = ph;
       if (mode) host.mode = Number(mode) === 3 ? 3 : 2;
+      if (view && typeof view === "object") {
+        host.view = view;
+        host.viewAt = Date.now();
+      } else if (ph === "idle" || ph === "result") host.view = null;
       partyToAll();
     },
     /** host: start a match with the friends of the party; resolves { ok, why } once it is on (or given up) */
@@ -1662,7 +1771,7 @@ module.exports = function activate(ctx) {
     friendParty: () => {
       if (!friend.party) return null;
       const st = friend.state || {};
-      return { id: friend.party, host: peerName(entryById(friend.party)), mode: st.mode || 2, kind: st.kind || "ranked", phase: st.phase || "idle", mates: st.mates || [], game: friend.game, match: friend.match ? { stage: friend.match.stage } : null };
+      return { id: friend.party, host: peerName(entryById(friend.party)), mode: st.mode || 2, kind: st.kind || "ranked", phase: st.phase || "idle", mates: st.mates || [], game: friend.game, match: friend.match ? { stage: friend.match.stage } : null, view: st.view || null };
     },
     /** the friend: open (or try again to open) Rocket League for the host's party, the hub's own way */
     prepareGame: () => {

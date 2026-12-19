@@ -14,7 +14,8 @@
 namespace rlcc {
 namespace nextmatch {
 
-enum class Stage { Off, Offer, Asked, Search, Found };
+// Wait: a co-op friend's notice after the match (the result, "waiting for the host"): no hold, the host searches
+enum class Stage { Off, Offer, Asked, Search, Found, Wait };
 
 constexpr int64_t kHoldMs = 700;        // the key held this long searches again
 constexpr int64_t kAskedMs = 8000;      // no answer of the hub after the hold: the offer comes back
@@ -33,7 +34,7 @@ struct State {
  *  kTextMax (whole UTF-8 characters). */
 State parse(const Json& cmd);
 
-/** the stage's name ("off", "offer", "asked", "search", "found") */
+/** the stage's name ("off", "offer", "asked", "search", "found", "wait") */
 const char* name(Stage s);
 
 /** the hold: the key held since `since` (0: not held), now `now`. 0..1 filled; done at 1 */

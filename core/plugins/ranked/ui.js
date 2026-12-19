@@ -1244,15 +1244,18 @@ module.exports = function activate(ctx) {
     const o = ctx.ui.overlay({
       kind: "full",
       className: "rk-ms-ov",
-      dismiss: searching,
+      // a guest (a co-op friend) may always hide the screen: it is the host's match, nothing of it is left by that
+      dismiss: searching || !!self.guest,
       render: (body) => drawMatchInto(body),
       onClose: () => {
         // an overlay that was swapped for a new one, or a screen that is already gone
         if (ms !== self || self.o !== o) return;
         if (self.timer) clearInterval(self.timer);
         ms = null;
+        // a guest hid it: not again for this step (the next step opens it again)
+        if (self.guest) guestHidden = self.guestKey || "";
         // "back" while searching: leave the queue
-        if (!self.closing && self.stage === "search" && !self.locking) leaveQueue();
+        else if (!self.closing && self.stage === "search" && !self.locking) leaveQueue();
       },
     });
     self.o = o;
@@ -1629,7 +1632,95 @@ module.exports = function activate(ctx) {
         h("button", { class: "rlc-btn", "data-focus-key": "ranked/ms/rescue", disabled: !!ms.busy, onclick: () => armed() && recover("sim") }, ctx.icon ? ctx.icon("forward", 16) : null, t(L("Simulieren (zählt)", "Simulate (counts)"))),
       ];
     }
+    // a co-op friend's screen: the host's match as it is, no buttons that would steer it (only "hide")
+    if (ms.guest) {
+      const host = (p.guest && p.guest.host) || "Host";
+      const note =
+        stage === "search"
+          ? L("{host} sucht ein Match. Die Suche startet und endet bei {host}.", "{host} is looking for a match. The search starts and ends with {host}.")
+          : stage === "found"
+          ? L("Match gefunden: {host} startet es gleich, ihr spielt zusammen in Rocket League.", "Match found: {host} starts it in a moment, you play together in Rocket League.")
+          : stage === "loading"
+          ? L("Das Match startet. Beim Anstoss kommt dein Rocket League nach vorne.", "The match is starting. At the kickoff your Rocket League comes to the front.")
+          : L("Ihr spielt zusammen in Rocket League. Das Ergebnis kommt hierher und zählt für euch alle.", "You are playing together in Rocket League. The result comes here and counts for all of you.");
+      const cd = stage === "found" && ms.cdUntil && ms.refs.cdFill ? h("div", { class: "rk-cd" }, h("div", { class: "rk-cd-track" }, ms.refs.cdFill)) : null;
+      acts = [
+        h("div", { class: "rk-go rk-guest" }, cd, h("small", { class: "rk-faint" }, t(note, { host }))),
+        h("button", { class: "rlc-btn small", "data-focus-key": "ranked/guest/hide", onclick: () => closeMatch() }, t(L("Ausblenden", "Hide"))),
+      ];
+    }
     body.append(h("div", { class: ["rk-ms", stage] }, top, vsBlock(p, stage === "search"), mid, h("div", { class: "rk-ms-actions" }, acts)));
+  }
+
+  // ------------------------------------------------------------------ the co-op friend's guest screen
+  // In a friend's co-op party (this hub is the friend) the host searches: this screen shows the host's match as it is
+  // (coop: the host sends the view with the party), the search's clock, the opponents, the countdown, the start's
+  // steps, live. It opens by itself for each step; "hide" keeps it closed until the next step.
+  let guestHidden = "";
+  function guestPending(fp) {
+    const v = fp.view;
+    const you = v.mates.find((e) => e.kind === "p" && v.you != null && e.id === v.you) || null;
+    const others = v.mates.filter((e) => e !== you);
+    return {
+      id: `guest:${fp.id}:${Math.round(v.at || 0)}`,
+      mode: v.mode,
+      me: you ? { ...you, kind: "u" } : { name: t(L("Du", "You")), mmr: null, tier: -1, kind: "u" },
+      mates: [{ ...v.me, kind: "p" }, ...others],
+      opps: v.opps,
+      chance: v.chance,
+      winGain: v.winGain,
+      lossCost: v.lossCost,
+      wait: v.wait,
+      autoStart: v.autoStart,
+      how: "rl",
+      coop: { stage: (fp.match && fp.match.stage) || "game", msg: "", why: "", friends: [] },
+      guest: { host: fp.host || "Host", at: Number(v.at) || Date.now() },
+    };
+  }
+  function guestSync(fp) {
+    if (isCard()) return;
+    const live = fp && fp.kind !== "career" && fp.view && ["searching", "found", "starting", "playing"].includes(fp.phase);
+    if (!live) {
+      if (ms && ms.guest) closeMatch();
+      if (!fp || fp.phase === "idle") guestHidden = "";
+      return;
+    }
+    if (ms && !ms.guest) return; // a screen of our own (never as a friend): it stays
+    const stage = fp.phase === "searching" ? "search" : fp.phase === "found" ? "found" : fp.phase === "playing" || (fp.match && fp.match.stage === "playing") ? "live" : "loading";
+    const p = guestPending(fp);
+    const key = `${p.id}:${stage}`;
+    if (guestHidden === key) return;
+    const v = { pending: p, rl: {} };
+    if (ms) {
+      const was = ms.stage;
+      ms.stage = stage;
+      ms.v = v;
+      ms.guestKey = key;
+      if (stage === "found" && was !== "found") guestCountdown(p);
+      if ((was === "search") !== (stage === "search")) mountOverlay();
+      else drawMatch();
+      return;
+    }
+    ms = { stage, v, busy: false, guest: true, guestKey: key, t0: p.guest.at, until: Infinity, timer: null, refs: {}, err: null, errAt: 0 };
+    if (stage === "found") guestCountdown(p);
+    mountOverlay();
+    ms.timer = setInterval(tickMatch, 150);
+  }
+  /** the host's countdown on the guest's clock (the found view's birth plus the host's seconds) */
+  function guestCountdown(p) {
+    const secs = Number(p.autoStart) || 0;
+    if (!ms || secs <= 0) return;
+    ms.cdTotal = secs * 1000;
+    ms.cdUntil = p.guest.at + ms.cdTotal;
+  }
+  async function guestLook() {
+    if (isCard()) return;
+    try {
+      const r = await ctx.invoke("coopGuest");
+      guestSync(r && r.fp);
+    } catch (e) {
+      /* the next push looks again */
+    }
   }
 
   /** how: "rl" (Rocket League) or "sim" (the quick sim), chosen on the mode card before the search */
@@ -1641,7 +1732,7 @@ module.exports = function activate(ctx) {
   }
   /** the search is over: the main part locks the match (no leaving from here on), then the found screen */
   async function lockFound() {
-    if (!ms || ms.locking) return;
+    if (!ms || ms.locking || ms.guest) return;
     const self = ms;
     self.locking = true;
     const r = await call("found", null, true);
@@ -1667,7 +1758,7 @@ module.exports = function activate(ctx) {
   }
   /** the countdown ran out, or "start now" */
   function startNow() {
-    if (!ms || ms.busy || ms.stage !== "found") return;
+    if (!ms || ms.busy || ms.stage !== "found" || ms.guest) return;
     const p = ms.v && ms.v.pending;
     if (howOf(p) === "sim") playSim(false);
     else playRL();
@@ -2788,6 +2879,8 @@ module.exports = function activate(ctx) {
   ctx.on("party", () => {
     if (isCard()) return;
     refresh();
+    // a co-op friend: the host's match on our guest screen (every page, not only Play)
+    guestLook();
   });
   ctx.on("cancelled", (m) => {
     if (isCard()) return;

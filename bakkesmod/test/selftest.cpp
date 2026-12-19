@@ -940,6 +940,9 @@ static void testNextMatch() {
 	CHECK(parse(Json::parse(R"({"stage":"search","waitMs":7000,"mode":3})")).waitMs == 7000);
 	CHECK(parse(Json::parse(R"({"stage":"search","waitMs":-5})")).waitMs == 0);
 	CHECK(parse(Json::parse(R"({"stage":"found","mode":9})")).mode == 0);   // no such mode
+	// a co-op friend's notice: the result and "waiting for the host", no hold
+	CHECK(parse(Json::parse(R"({"stage":"wait","head":"WIN 3:1","sub":"Waiting for ikwy","mode":2})")).stage == Stage::Wait);
+	CHECK(std::string(name(Stage::Wait)) == "wait");
 	CHECK(parse(Json::parse(R"({"stage":"nope","title":"x"})")).stage == Stage::Off);
 	CHECK(parse(Json::parse(R"({"stage":"off"})")).title.empty());
 	CHECK(parse(Json::parse("[1]")).stage == Stage::Off);
