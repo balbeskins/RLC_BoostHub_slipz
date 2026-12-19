@@ -26,7 +26,13 @@ void RLCareerCore::handleNextMatch(const Json& c) {
 	{
 		Lock lk(mx_);
 		const bool was = nm_.stage != nextmatch::Stage::Off;
-		nm_ = st;
+		if (c["report"].isObject()) {
+            auto report = readRankedReport(c["report"]);
+            if (gm_.kind == "ranked" && (gm_.report.id.empty() || gm_.report.id == report.id))
+                gm_.report = std::move(report);
+        }
+        nm_ = st;
+		if (st.stage == nextmatch::Stage::Off || st.stage == nextmatch::Stage::Offer) gms_.searching = false;
 		nmAt_ = nowMs();
 		nmHoldSince_ = 0;
 		nmKeyDown_ = false;

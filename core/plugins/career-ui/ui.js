@@ -1512,10 +1512,76 @@ module.exports = function activate(ctx) {
   }
   // right away, not a frame later: the core's focus looks for the pressed arrow again in the next frame
   const appRoot = document.getElementById("app");
+  // ---- News fixes: (1) hide phantom "Major" player stat card, (2) preserve scroll position when clicking news rows
+  let savedNewsScroll = null;
+  function captureNewsScroll() {
+    const desk = $("#app .news-desk");
+    if (!desk) return;
+    const list = desk.querySelector(".nd-list, .news-list") || desk.firstElementChild;
+    const scroller = document.scrollingElement || document.documentElement;
+    savedNewsScroll = {
+      at: Date.now(),
+      winY: scroller ? scroller.scrollTop : 0,
+      appY: appRoot ? appRoot.scrollTop : 0,
+      deskY: desk.scrollTop || 0,
+      listY: list ? list.scrollTop || 0 : 0,
+    };
+  }
+  function restoreNewsScroll() {
+    if (!savedNewsScroll || Date.now() - savedNewsScroll.at > 800) {
+      savedNewsScroll = null;
+      return;
+    }
+    const snap = savedNewsScroll;
+    requestAnimationFrame(() => {
+      const desk = $("#app .news-desk");
+      if (!desk) return;
+      const list = desk.querySelector(".nd-list, .news-list") || desk.firstElementChild;
+      const scroller = document.scrollingElement || document.documentElement;
+      if (scroller && snap.winY) scroller.scrollTop = snap.winY;
+      if (appRoot && snap.appY) appRoot.scrollTop = snap.appY;
+      if (snap.deskY) desk.scrollTop = snap.deskY;
+      if (list && snap.listY) list.scrollTop = snap.listY;
+    });
+  }
+  function hidePhantomMajorInNews() {
+    const desk = $("#app .news-desk");
+    if (!desk) return;
+    const candidates = desk.querySelectorAll("span, div, b, p, a, button");
+    for (const el of candidates) {
+      if (el.children.length > 0) continue;
+      if (String(el.textContent || "").trim().toLowerCase() !== "major") continue;
+      const card = el.closest(".nd-player, .news-player, .player-card, .nd-card, .card, section, article") || el.parentElement?.parentElement;
+      if (card && card !== desk && !card.classList.contains("news-desk") && /series played|goals|assists|mvps/i.test(card.textContent || "")) {
+        card.style.display = "none";
+      }
+    }
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener(
+      "pointerdown",
+      (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest('[data-action="news-open"], .nd-row')) captureNewsScroll();
+      },
+      true
+    );
+    document.addEventListener(
+      "click",
+      (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest('[data-action="news-open"], .nd-row')) {
+          if (!savedNewsScroll || Date.now() - savedNewsScroll.at > 400) captureNewsScroll();
+          restoreNewsScroll();
+        }
+      },
+      true
+    );
+  }
   if (appRoot)
     new MutationObserver(() => {
       try {
         syncKickoff();
+        hidePhantomMajorInNews();
+        restoreNewsScroll();
       } catch (e) {
         ctx.log.warn("kick off: " + (e && e.message));
       }
@@ -1990,24 +2056,26 @@ module.exports.koModeLine = koModeLine;
 module.exports.koSizeNote = koSizeNote;
 
 const CSS = `
-/* player badge */
-.cu-badge { display: flex; align-items: stretch; height: 56px; transform: skewX(-14deg); margin-left: 10px; position: relative; border-radius: 10px; }
+/* player badge (compact so top HUD fits money pill & avatar on all widths) */
+.cu-badge { display: flex; align-items: stretch; height: 46px; transform: skewX(-14deg); margin-left: 8px; position: relative; border-radius: 10px; flex-shrink: 1; min-width: 0; }
 .cu-badge::before {
   content: ""; position: absolute; inset: 0; border-radius: 10px; padding: 1.5px; pointer-events: none;
   background: linear-gradient(100deg, #f2c46a 0%, rgba(242,196,106,.6) 14%, rgba(255,255,255,.42) 34%, rgba(255,255,255,.3) 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
 }
 .cu-badge::after { content: ""; position: absolute; left: -2px; top: 6px; bottom: 6px; width: 10px; border-radius: 10px; box-shadow: -4px 0 16px rgba(242,196,106,.55); pointer-events: none; }
-.cu-badge-in { display: flex; align-items: center; gap: 14px; padding: 0 20px 0 18px; border-radius: 10px 0 0 10px; background: linear-gradient(100deg, rgba(24,29,42,.95), rgba(36,44,64,.85)); }
+.cu-badge-in { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 12px; border-radius: 10px 0 0 10px; background: linear-gradient(100deg, rgba(24,29,42,.95), rgba(36,44,64,.85)); min-width: 0; }
 .cu-badge-in > * { transform: skewX(14deg); }
-.cu-logo { width: 38px; height: 38px; display: grid; place-items: center; }
-.cu-logo img { max-width: 100%; max-height: 100%; }
-.cu-sep { width: 1px; height: 32px; background: rgba(255,255,255,.22); }
-.cu-names { display: flex; flex-direction: column; line-height: 1.1; }
-.cu-names b { font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
-.cu-names span { font-size: 13px; color: #a8adb8; font-weight: 600; letter-spacing: .02em; }
-.cu-ovr { display: grid; place-items: center; min-width: 64px; padding: 0 16px; border-radius: 0 10px 10px 0; background: linear-gradient(100deg, rgba(120,126,140,.55), rgba(150,156,170,.45)); font-size: 30px; font-weight: 700; }
+.cu-logo { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; }
+.cu-logo img, .cu-logo svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
+.cu-sep { width: 1px; height: 26px; background: rgba(255,255,255,.22); flex: none; }
+.cu-names { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+.cu-names b { font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-names span { font-size: 11.5px; color: #a8adb8; font-weight: 600; letter-spacing: .02em; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-ovr { display: grid; place-items: center; min-width: 48px; padding: 0 10px; border-radius: 0 10px 10px 0; background: linear-gradient(100deg, rgba(120,126,140,.55), rgba(150,156,170,.45)); font-size: 23px; font-weight: 700; flex: none; }
 .cu-ovr span { display: inline-block; transform: skewX(14deg); }
+.cu-crest { overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.cu-crest img, .cu-crest svg, .cu-form-crest img, .cu-form-crest svg { display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
 
 /* home: exactly one window high (the page is "full": no header or hints space of its own), so it never scrolls.
    Everything below the hero keeps its own height (the cards grow with what the game shows: the season card in a
@@ -2052,8 +2120,8 @@ const CSS = `
 .cu-vs { flex: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 .cu-team { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
 .cu-team b { font-size: 17px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.cu-crest { width: 72px; height: 72px; display: grid; place-items: center; }
-.cu-crest img { max-width: 100%; max-height: 100%; filter: drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
+.cu-crest { width: 68px; height: 68px; display: flex; align-items: center; justify-content: center; padding: 4px; box-sizing: border-box; overflow: hidden; flex: none; }
+.cu-crest img, .cu-crest svg { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
 .cu-vs-x { font-family: var(--rlc-font-num); font-weight: 700; color: var(--rlc-text-dim); font-size: 20px; }
 .cu-when { display: flex; justify-content: center; align-items: center; gap: 8px; color: #c4c7cf; font-size: 14px; }
 .cu-when .rlc-icon { color: var(--rlc-text-dim); }

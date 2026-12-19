@@ -12,8 +12,8 @@
  * each match. Pure functions, so they are tested without the hub (test/car-presets-board.test.js).
  */
 
-const DESIGNS = ["auto", "game", "hub", "pro", "minimal", "cyber"];
-const DEFAULT = "auto";
+const DESIGNS = ["ivory", "auto", "game", "hub", "pro", "minimal", "cyber"];
+const DEFAULT = "ivory";
 /** the setting's key (plugin.json) */
 const SETTING = "scoreboard";
 
@@ -43,6 +43,7 @@ function design(v) {
 function choose(setting, eventKind, international) {
   const d = design(setting);
   if (d === "game" || d === "hub") return "off";
+  if (d === "ivory") return "minimal";
   if (d !== "auto") return d;
   const k = String(eventKind || "").toLowerCase();
   if (BIG.has(k) || international === true) return "pro";
@@ -104,6 +105,7 @@ function profile(state, fixtureId, opts = {}) {
   const ev = fx ? events.find((e) => e && e.id === fx.eventId) : null;
   const ranked = !!(fx && fx.rlcRanked);
   const out = { design: choose(opts.setting, ranked ? "ranked" : ev ? ev.kind : opts.kind, ev ? ev.international : undefined) };
+  if (design(opts.setting) === "ivory") out.ivory = true;
   if (Number.isFinite(id)) out.match = id;
   if (out.design === "off") {
     // our board draws nothing: "hubLine" says whether RL Career Hub's own score line stays (only for "hub")

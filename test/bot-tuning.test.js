@@ -623,6 +623,13 @@ test("bot-tuning: the toml the game writes is chained through our relay, with a 
   assert.equal(spec.rules.passHelp, false);
   assert.equal(spec.rules.noBump, true);
   assert.ok(spec.hold >= 0 && spec.hold < 1);
+  assert.equal(spec.timeline, undefined);
+  const token = "c".repeat(32);
+  game.main.run(`Object.assign(state.fixtures[0], {rlcRanked:{timeline:"${token}"}, lineups:{20:[4,5]}})`);
+  const opponent = game.main.run(`botTomlFor(state.players[3], 0, {}, "t1s0")`);
+  const observer = JSON.parse(fs.readFileSync(opponent.replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
+  assert.equal(observer.timeline, path.join(os.tmpdir(), "boosthub-" + token + ".json"));
+  assert.equal(specOf().timeline, undefined);
   kernel.stop();
 });
 

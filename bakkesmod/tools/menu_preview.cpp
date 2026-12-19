@@ -136,7 +136,7 @@ int wmain(int argc, wchar_t** argv) {
 		std::fprintf(stderr, "no D3D11 device\n");
 		return 1;
 	}
-	const UINT W = 1920, H = 1080;
+	const UINT W = argc>6 ? 1600 : 1920, H = W*9/16;
 	D3D11_TEXTURE2D_DESC td{};
 	td.Width = W, td.Height = H, td.MipLevels = 1, td.ArraySize = 1, td.Format = DXGI_FORMAT_R8G8B8A8_UNORM, td.SampleDesc.Count = 1;
 	td.Usage = D3D11_USAGE_DEFAULT, td.BindFlags = D3D11_BIND_RENDER_TARGET;
@@ -160,7 +160,24 @@ int wmain(int argc, wchar_t** argv) {
 	ImFont* semi = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\seguisb.ttf", 34.f);
 	ImFont* hero = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\seguibli.ttf", 92.f);
 	if (!black || !body) io.Fonts->AddFontDefault();
-	ImGui_ImplDX11_Init(dev, ctx);
+	ImFont *grotesk=nullptr, *manrope=nullptr, *wide=nullptr, *mono=nullptr;
+    ID3D11ShaderResourceView *arena=nullptr, *rank=nullptr, *portrait=nullptr, *nexus=nullptr;
+    if(argc>4){
+        std::wstring assets=argv[4];
+        auto font=[&](const char* name,int size){
+            const auto file=std::string("../core/assets/ranked/postmatch/")+name+".ttf";
+            return io.Fonts->AddFontFromFileTTF(file.c_str(),float(size));
+        };
+        grotesk=font("space-grotesk",42);manrope=font("manrope",42);
+        wide=font("unbounded",68);mono=font("ibm-plex-mono",22);
+        std::vector<uint8_t> pixels;
+        UINT w=0,h=0;
+        if(loadImage(assets+L"/ranked/postmatch/nexus.png",pixels,w,h)) nexus=texture(pixels,w,h);
+        if(argc>5 && loadImage(argv[5],pixels,w,h)) portrait=texture(pixels,w,h);
+        if(loadImage(assets+L"/ranked/postmatch/arena.jpg",pixels,w,h)) arena=texture(pixels,w,h);
+        if(loadImage(assets+L"/ranks/rl/grand-champion-3.png",pixels,w,h)) rank=texture(pixels,w,h);
+    }
+    ImGui_ImplDX11_Init(dev, ctx);
 
 	ID3D11ShaderResourceView* bgTex = nullptr;
 	if (!bg.empty()) {
@@ -178,7 +195,8 @@ int wmain(int argc, wchar_t** argv) {
 	};
 	const Scene scenes[] = {{L"pause", gamemenu::Context::Pause, gamemenu::Page::Result, 0, 0},
 	                        {L"pause-stats", gamemenu::Context::Pause, gamemenu::Page::Result, 2, -1},
-	                        {L"post-result", gamemenu::Context::Post, gamemenu::Page::Result, 0, 1},
+	                        {L"post-aero", gamemenu::Context::Post, gamemenu::Page::Result, 0, 1},
+                            {L"post-result", gamemenu::Context::Post, gamemenu::Page::Result, 0, 1},
 	                        {L"post-stats", gamemenu::Context::Post, gamemenu::Page::Stats, 0, 1},
 	                        {L"post-analysis", gamemenu::Context::Post, gamemenu::Page::Analysis, 0, 1},
 	                        {L"post-highlights", gamemenu::Context::Post, gamemenu::Page::Highlights, 1, 1},
@@ -196,7 +214,11 @@ int wmain(int argc, wchar_t** argv) {
 		if (sc.next == -2) st.who = 2;  // another player picked (LT / RT)
 		gamemenu::Snap sn = sampleSnap(sc.c == gamemenu::Context::Post);
 		if (sc.c == gamemenu::Context::Pause) sn.score[0] = 1, sn.score[1] = 2;  // behind: the forfeit is open
-		gamemenu::Next nx;
+		pr.report.moments.push_back({"slipz","zen",0,102,45.f,true});
+        pr.report.rank = "Grand Champion III · Div IV";
+        pr.report.lo = 1715; pr.report.hi = 1860; pr.report.delta = 11;
+        for (const auto& p : sn.players) pr.report.people.push_back({p.me ? "slipz":p.name,"GC3 DIV4","",p.me,p.team,1834});
+        gamemenu::Next nx;
 		nx.stage = sc.next < 0 ? 0 : sc.next;
 		nx.head = de ? "SIEG 3:2  \xC2\xB7  +11 MMR" : "WIN 3:2  \xC2\xB7  +11 MMR";
 		nx.sub = "Champion II  \xC2\xB7  Div III  \xC2\xB7  1214 MMR";
@@ -233,7 +255,11 @@ int wmain(int argc, wchar_t** argv) {
 				dl->AddRectFilled(ImVec2(fw * 0.53f, 0), ImVec2(fw * 0.59f, fh * 0.065f), IM_COL32(220, 120, 40, 230), 4.f);
 			}
 			gamemenu::DrawIn in;
-			in.st = &st, in.profile = &pr, in.snap = &sn, in.next = &nx;
+			in.aero = std::wstring(sc.name) == L"post-aero";
+            in.design=in.aero?manrope:grotesk;in.display=in.aero?wide:grotesk;in.mono=mono;
+            in.nexus=nexus;in.arena=arena;in.avatar=portrait;
+            if(rank) in.logos.assign(sn.players.size(),rank);
+            in.st = &st, in.profile = &pr, in.snap = &sn, in.next = &nx;
 			in.de = de, in.now = 4200, in.W = static_cast<float>(W), in.H = static_cast<float>(H), in.anim = 1.f, in.dt = 1.f, in.focusY = &focusY;
 			in.fonts = {black, italic, body, light, semi, hero};
 			gamemenu::DrawOut o;
@@ -258,7 +284,11 @@ int wmain(int argc, wchar_t** argv) {
 			std::fwprintf(stdout, L"%ls %ls\n", savePng(file, px.data(), W, H, W * 4) ? L"saved" : L"FAILED", file.c_str());
 		}
 	}
-	ImGui_ImplDX11_Shutdown();
+	if(nexus) nexus->Release();
+    if(portrait) portrait->Release();
+    if(arena) arena->Release();
+    if(rank) rank->Release();
+    ImGui_ImplDX11_Shutdown();
 	ImGui::DestroyContext();
 	return 0;
 }

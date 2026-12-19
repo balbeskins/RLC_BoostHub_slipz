@@ -14,19 +14,33 @@ module.exports = function activate(ctx) {
     return d;
   };
   /** the career's view of the match: the user's name and team in it (to label "you" when the game knows better) */
-  function careerSide() {
+  function careerSide(r) {
     try {
       const s = ctx.game.state();
       const u = s && Array.isArray(s.players) ? s.players.find((p) => p && p.id === s.userPlayerId) : null;
       const t = s && Array.isArray(s.teams) && u ? s.teams.find((x) => x && x.id === u.teamId) : null;
-      return { name: (u && u.name) || null, team: (t && t.name) || null, date: (s && s.currentDate) || null };
+      const fixtures = s && Array.isArray(s.fixtures) ? s.fixtures : [];
+      const fx =
+        (s && s.pendingMatch != null ? fixtures.find((f) => f && f.id === s.pendingMatch) : null) ||
+        (fixtures.length ? fixtures[fixtures.length - 1] : null);
+      const ranked = !!(fx && fx.rlcRanked);
+      let team = (t && t.name) || null;
+      if (ranked && r && Array.isArray(r.players) && Array.isArray(r.score)) {
+        const winTeam = r.score[1] > r.score[0] ? 1 : 0;
+        const winners = r.players
+          .filter((p) => p && p.team === winTeam)
+          .map((p) => (p.you && u && u.name ? u.name : p.name))
+          .filter(Boolean);
+        if (winners.length) team = `${winners.join(" / ")} win!`;
+      }
+      return { name: (u && u.name) || null, team, ranked, date: (s && s.currentDate) || null };
     } catch (e) {
       return {};
     }
   }
   ctx.events.on("bm:match-report", (r) => {
     try {
-      const rep = { ...r, career: careerSide(), id: `mr${Date.now()}` };
+      const rep = { ...r, career: careerSide(r), id: `mr${Date.now()}` };
       const d = data();
       d.reports.unshift(rep);
       d.reports = d.reports.slice(0, KEEP);

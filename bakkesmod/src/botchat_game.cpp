@@ -13,6 +13,8 @@
 #include "plugin.h"
 #include "util.h"
 
+#include <windows.h>
+#include <xinput.h>
 #include <cctype>
 #include <cstring>
 
@@ -20,6 +22,8 @@
 #include "bakkesmod/wrappers/Engine/EnumWrapper.h"
 
 namespace rlcc {
+
+using Lock = std::lock_guard<std::recursive_mutex>;
 
 namespace {
 constexpr int64_t kStaleMs = 4000;    // older lines are dropped
@@ -110,7 +114,8 @@ void RLCareerCore::botChatNote(const std::string& key, const std::string& line) 
 void RLCareerCore::handleBotChat(const Json& c) {
 	const std::string name = c["name"].str();
 	const std::string text = cutUtf8(c["text"].str(), kTextMax);
-	if (name.empty() || text.empty()) return;
+	const bool botGoal = c["botGoal"].asBool(false);
+	if (name.empty() || (text.empty() && !botGoal)) return;
 	const double at = c["at"].asNumber(0);
 	if (at > 0 && nowMs() - static_cast<int64_t>(at) > kStaleMs) {
 		botChatNote("stale", "a line came " + std::to_string(nowMs() - static_cast<int64_t>(at)) + " ms late and was dropped");
@@ -119,6 +124,10 @@ void RLCareerCore::handleBotChat(const Json& c) {
 	if (gameWrapper->IsInOnlineGame()) return;
 	if (where_ != Where::Offline) {
 		botChatNote("where", std::string("a line came outside a match (") + whereName(where_) + "), dropped");
+		return;
+	}
+	if (botGoal) {
+		openQuickReply(1, true, c["scorer"].str(name), c["scorerTeam"].asInt(c["team"].asInt(0)), 5000);
 		return;
 	}
 	const bool teamOnly = c["teamOnly"].asBool(false);
@@ -182,6 +191,147 @@ void RLCareerCore::handleBotChat(const Json& c) {
 	gameWrapper->LogToChatbox(text, sender);
 	botChatNote("first", "first line in the chat feed (" + name + ": " + text + ")");
 	if (coopHost) coopChatToFriends(name, text, team, teamOnly);
+
+	// Show "Reply to quickchat" prompt when a bot compliments the player
+	const bool compliment = c["compliment"].asBool(false) ||
+	    text == "Nice shot!" || text == "Nice one!" || text == "What a shot!" || text == "Great shot!" ||
+	    text == "Great pass!" || text == "Nice pass!";
+	if (compliment) {
+		const std::string asst = c["assister"].str("");
+		openQuickReply(0, c["assisted"].asBool(false), asst.empty() ? name : asst, c["assisterTeam"].asInt(team >= 0 ? team : 0), 5000);
+	}
+}
+
+void RLCareerCore::openQuickReply(int mode, bool assisted, const std::string& botName, int botTeam, int64_t durationMs) {
+	if (ed_.open) return;
+	bool showQr = false;
+	const int64_t now = nowMs();
+	{
+		Lock lk(mx_);
+		if (!notice_.on || notice_.kind == Notice::QuickReply) {
+			qrActive_ = true;
+			qrMode_ = mode;
+			qrAssisted_ = assisted;
+			qrAssister_ = botName;
+			qrAssisterTeam_ = botTeam;
+			qrDuration_ = durationMs > 0 ? durationMs : 5000;
+			qrUntil_ = now + qrDuration_;
+			notice_.on = true;
+			notice_.kind = Notice::QuickReply;
+			notice_.at = now;
+			notice_.doneAt = 0;
+			showQr = true;
+		}
+	}
+	if (showQr) showNoticeWindow();
+}
+
+bool RLCareerCore::quickReplyKey(void* params) {
+	if (!params || where_ != Where::Offline || gameWrapper->IsInOnlineGame()) return false;
+	bool active = false, assisted = false;
+	int mode = 0;
+	int64_t until = 0;
+	const int64_t now = nowMs();
+	{
+		Lock lk(mx_);
+		active = qrActive_;
+		assisted = qrAssisted_;
+		mode = qrMode_;
+		until = qrUntil_;
+	}
+	if (!active || now >= until) return false;
+	if (!qrKeys_[0]) {
+		qrKeys_[0] = gameWrapper->GetFNameIndexByString("One");
+		qrKeys_[1] = gameWrapper->GetFNameIndexByString("Two");
+		qrKeys_[2] = gameWrapper->GetFNameIndexByString("XboxTypeS_DPad_Up");
+		qrKeys_[3] = gameWrapper->GetFNameIndexByString("XboxTypeS_DPad_Left");
+	}
+	unsigned char* p = static_cast<unsigned char*>(params);
+	const int key = *reinterpret_cast<const int*>(p + 4);
+	const unsigned char type = p[12];
+	const bool isFirst = (key == qrKeys_[0] || key == qrKeys_[2]);
+	const bool isSecond = (assisted || mode == 1) && (key == qrKeys_[1] || key == qrKeys_[3]);
+	if (!isFirst && !isSecond) return false;
+	// Consume key press/release so Rocket League tactics binds (1/2/D-Pad) do NOT fire while quick-reply is active
+	p[12] = 255;
+	if (type == 0) triggerQuickReply(isSecond, now);
+	return true;
+}
+
+void RLCareerCore::triggerQuickReply(bool second, int64_t now) {
+	int mode = 0;
+	std::string meName;
+	int meTeam = 0;
+	{
+		Lock lk(mx_);
+		if (!qrActive_) return;
+		mode = qrMode_;
+		meName = careerName_;
+	}
+	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
+	if (!pc.IsNull()) {
+		PriWrapper pri = pc.GetPRI();
+		if (!pri.IsNull()) {
+			meTeam = pri.GetTeamNum();
+			if (meName.empty()) {
+				UnrealStringWrapper n = pri.GetPlayerName();
+				if (!n.IsNull()) meName = toUtf8(n.ToWideString());
+			}
+		}
+	}
+	if (meName.empty()) meName = "You";
+	const std::string replyText =
+	    mode == 2 ? "gg" : mode == 3 ? "What a save!" : mode == 1 ? (second ? "Nice one!" : "Nice shot!") : (second ? "Great pass!" : "Thanks!");
+	if (meTeam == 0 || meTeam == 1) {
+		bcPending_.push_back({meName, replyText, meTeam, now});
+		if (bcPending_.size() > 16) bcPending_.erase(bcPending_.begin());
+	}
+	gameWrapper->LogToChatbox(replyText, meName);
+	if (mode == 1 || mode == 2 || mode == 3 || second) {
+		Lock lk(mx_);
+		qrBotReplyAt_ = now + 850;
+		qrBotReplyName_ = qrAssister_;
+		qrBotReplyTeam_ = qrAssisterTeam_;
+		qrBotReplyText_ = (mode == 2) ? "gg" : "Thanks!";
+	}
+	{
+		Lock lk(mx_);
+		qrActive_ = false;
+		if (notice_.on && notice_.kind == Notice::QuickReply) notice_.on = false;
+	}
+	closeNoticeWindowIfDone();
+}
+
+void RLCareerCore::quickReplyFrame(int64_t now) {
+	if (qrBotReplyAt_ && now >= qrBotReplyAt_) {
+		const std::string nm = qrBotReplyName_;
+		const std::string txt = qrBotReplyText_.empty() ? "Thanks!" : qrBotReplyText_;
+		const int tm = qrBotReplyTeam_;
+		qrBotReplyAt_ = 0;
+		if (where_ == Where::Offline && !gameWrapper->IsInOnlineGame() && !nm.empty()) {
+			if (tm == 0 || tm == 1) {
+				bcPending_.push_back({nm, txt, tm, now});
+				if (bcPending_.size() > 16) bcPending_.erase(bcPending_.begin());
+			}
+			gameWrapper->LogToChatbox(txt, nm);
+		}
+	}
+	bool active = false;
+	int64_t until = 0;
+	{
+		Lock lk(mx_);
+		active = qrActive_;
+		until = qrUntil_;
+	}
+	if (!active) return;
+	if (where_ != Where::Offline || gameWrapper->IsInOnlineGame() || now >= until) {
+		{
+			Lock lk(mx_);
+			qrActive_ = false;
+			if (notice_.on && notice_.kind == Notice::QuickReply) notice_.on = false;
+		}
+		closeNoticeWindowIfDone();
+	}
 }
 
 /**

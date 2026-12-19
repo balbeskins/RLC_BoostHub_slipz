@@ -481,6 +481,12 @@ module.exports = function activate(ctx) {
   });
   ctx.events.on("game:match-finished", ({ state }) => fxFromCareer(state || ctx.game.state()));
 
+  /** uppercase a title while keeping Rocket League's native {RankIcon} tokens intact */
+  const upperKeepTokens = (s) =>
+    String(s || "")
+      .split(/(\{[A-Za-z0-9_]+\})/)
+      .map((part) => (part.startsWith("{") && part.endsWith("}") ? part : part.toUpperCase()))
+      .join("");
   /** a title line ("key\ttitle id\ttext") as Rocket League shows it: { key, text, color, glow } (hex without #), or null */
   function lookOfLine(line) {
     const [key, id, text] = String(line || "").split("\t");
@@ -488,12 +494,13 @@ module.exports = function activate(ctx) {
     const cat = catalog();
     const x = cat.byId.get(id);
     const col = x ? cat.colors[x[2]] || {} : {};
-    const shown = (text || (x ? String(x[1]).replace(/[{}]/g, "") : "")).trim();
-    if (!shown) return null;
+    const raw = (text || (x ? String(x[1]) : "")).trim();
+    if (!raw) return null;
+    const shown = raw.replace(/[{}]/g, "");
     // a custom title: its own colour (the "my:" entries carry it)
     const st = ctx.game.state();
     const mine = st ? customOf(st).map((c) => logic.myEntry(cat, c)).find((c) => c.display === shown) : null;
-    return { key, text: shown.toUpperCase(), color: (mine && mine.color) || col.c || "FFFFFF", glow: (mine && mine.glow) || col.g || "" };
+    return { key, text: upperKeepTokens(raw), color: (mine && mine.color) || col.c || "FFFFFF", glow: (mine && mine.glow) || col.g || "" };
   }
   /** the user's own title as Rocket League shows it: { text, color, glow } (hex without #), or null */
   function ownTitle() {
@@ -503,13 +510,14 @@ module.exports = function activate(ctx) {
   /** the effect of the title the user shows: an effect title (earned by a challenge) or an own title with one */
   function shownFx(t) {
     if (!t) return null;
+    const plain = String(t.text || "").replace(/[{}]/g, "");
     const { rec } = fxData();
     for (const id of rec.unlocked) {
       const e = FX.byId(id);
-      if (e && (t.text === e.title.de || t.text === e.title.en)) return id;
+      if (e && (plain === e.title.de || plain === e.title.en)) return id;
     }
     const st = ctx.game.state();
-    const mine = st ? customOf(st).map((c) => logic.myEntry(catalog(), c)).find((c) => String(c.display).toUpperCase() === t.text) : null;
+    const mine = st ? customOf(st).map((c) => logic.myEntry(catalog(), c)).find((c) => String(c.display).toUpperCase() === plain) : null;
     return mine && mine.fx && mine.fx !== "none" && rec.unlocked.includes(mine.fx) ? mine.fx : null;
   }
   let fxSaid = null; // the title the log last said "no effect" for (once each)

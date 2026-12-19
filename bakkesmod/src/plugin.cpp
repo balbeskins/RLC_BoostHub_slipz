@@ -139,6 +139,7 @@ void RLCareerCore::onLoad() {
 		if (khHolding_) kickoffFrame();
 		teamNamesFrame();  // the hub's team names back in the same frame the game resets them (teamnames_game.cpp)
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
+		quickReplyFrame(now);  // quick-reply prompt after bot compliments (botchat_game.cpp)
 		titleFxFrame(now); // animated titles (titlefx_game.cpp)
 		static int64_t last = 0;
 		if (now - last >= 200) {
@@ -152,11 +153,32 @@ void RLCareerCore::onLoad() {
 		if (kh_.on || khHolding_) clearKickoffHold("match ended");
 		{
 			Lock lk(mx_);
-			boardLive_.show = false;  // the podium: no board
+			if (boardLive_.ivory) {
+				if (!boardLive_.finalAt) boardLive_.finalAt = nowMs();
+			} else {
+				boardLive_.show = false;  // the podium: no board
+			}
 		}
 		endMatchBinds("full time");
 		coopMatchEnded();  // a co-op match this game hosts: its result to the core
 		reportMatchEnded();  // the match report (heatmap, every player's numbers) to the core
+		if (where_ == Where::Offline && !gameWrapper->IsInOnlineGame()) {
+			// Offer "[Up / 1] gg" for 6 seconds at full time
+			std::string botName;
+			int botTeam = 1;
+			ServerWrapper swEnd = gameWrapper->GetGameEventAsServer();
+			if (!swEnd.IsNull()) {
+				ArrayWrapper<PriWrapper> pris = swEnd.GetPRIs();
+				for (int i = 0; i < pris.Count(); ++i) {
+					PriWrapper p = pris.Get(i);
+					if (!p.IsNull() && p.GetbBot() != 0 && !p.IsLocalPlayerPRI()) {
+						UnrealStringWrapper n = p.GetPlayerName();
+						if (!n.IsNull()) { botName = toUtf8(n.ToWideString()); botTeam = p.GetTeamNum(); break; }
+					}
+				}
+			}
+			openQuickReply(2, false, botName, botTeam, 6000);
+		}
 		if (ffTeam_ < 0 && !ffTracking_) return;
 		logLine("forfeit: the game's EventMatchEnded fired (a normal match end)");
 		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
@@ -168,6 +190,11 @@ void RLCareerCore::onLoad() {
 		kickoffCountdownStarted();
 		boardCountdown();
 	});
+	// Pre-hook HandleKeyPress so active quick-reply prompt consumes 1/2/DPad_Up/DPad_Left before tactics binds fire
+	gameWrapper->HookEventWithCaller<ActorWrapper>("Function TAGame.GameViewportClient_TA.HandleKeyPress",
+	                                               [this](ActorWrapper, void* params, std::string) {
+		                                               quickReplyKey(params);
+	                                               });
 	// a controller the game reads itself (not XInput) releases the hold too: only read, nothing taken
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GameViewportClient_TA.HandleKeyPress",
 	                                                   [this](ActorWrapper, void* params, std::string) {
@@ -178,7 +205,18 @@ void RLCareerCore::onLoad() {
 	gameWrapper->RegisterDrawable([this](CanvasWrapper canvas) {
 		drawStageCanvas(canvas);
 		drawTrainingCanvas(canvas);
+		drawCareerPortrait(canvas);
 	});
+	gameWrapper->HookEventPost("Function TAGame.GFxData_GameEvent_TA.OnOpenScoreboard", [this](std::string) {
+		scoreboardOpen_ = true;
+		portraitCheckAt_ = 0;
+	});
+	gameWrapper->HookEvent("Function TAGame.GFxData_GameEvent_TA.OnCloseScoreboard", [this](std::string) {
+		scoreboardOpen_ = false;
+		portraitBoxX_ = portraitBoxY_ = portraitBoxSide_ = 0;
+	});
+	gameWrapper->HookEventPost("Function TAGame.GameEvent_Soccar_TA.OnAllTeamsCreated", [this](std::string) { applyCareerName(); });
+	gameWrapper->HookEventPost("Function TAGame.GameEvent_Soccar_TA.EventMatchCountdownBegin", [this](std::string) { applyCareerName(); });
 	trainingLoad();
 	gameMenuHooks();
 	botChatHooks();  // the bots' chat lines in their team's colour (botchat_game.cpp)
@@ -215,6 +253,8 @@ void RLCareerCore::onUnload() {
 	st.set("loaded", false);
 	box_.writeStatus(st);
 	Lock lk(mx_);
+	scoreboardOpen_ = false;
+	careerPortrait_.reset();
 	thumbs_.clear();
 }
 

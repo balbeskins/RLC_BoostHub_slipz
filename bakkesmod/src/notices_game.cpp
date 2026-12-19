@@ -53,8 +53,13 @@ void RLCareerCore::drawNotice(const ui::NoticeBlock& b) {
 	const ImVec2 size = b.size();
 	if (size.x <= 0.f || size.y <= 0.f || io.DisplaySize.x <= 0.f || io.DisplaySize.y <= 0.f) return;
 	const notices::Spot at = notices::place(noticePos_, io.DisplaySize.x, io.DisplaySize.y, size.x, size.y, noticeStacked_);
+	float y = at.y;
+	if (boardBottom_ > 0.f && noticePos_ == notices::Pos::TopCenter) {
+		const float minY = boardBottom_ + notices::gap(io.DisplaySize.y) + noticeStacked_;
+		if (y < minY) y = minY;
+	}
 	noticeStacked_ += size.y + notices::gap(io.DisplaySize.y);
-	b.draw(ImGui::GetForegroundDrawList(), ImVec2(at.x, at.y), notices::align(noticePos_));
+	b.draw(ImGui::GetForegroundDrawList(), ImVec2(at.x, y), notices::align(noticePos_));
 }
 
 }  // namespace rlcc

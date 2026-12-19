@@ -32,6 +32,11 @@ struct DrawIn {
 	float dt = 0.016f;             // the frame's seconds (the focus bar glides)
 	float* focusY = nullptr;       // where the focus bar is (kept between frames)
 	Fonts fonts;
+    bool aero = false, hidden = false, sideOpen = false;
+    void* nexus = nullptr;
+    ImFont *design = nullptr, *mono = nullptr, *display = nullptr;
+    void *avatar = nullptr, *arena = nullptr;
+    std::vector<void*> logos;
 	ImVec2 mouse = ImVec2(-1.f, -1.f);
 	bool mouseMoved = false, click = false;
 };
@@ -40,6 +45,7 @@ struct DrawOut {
 	std::vector<Action> clicked;  // actions clicked with the mouse
 	int hoverFocus = -1;          // the action under the moving mouse
 	int clickedPage = -1;         // a page tab clicked
+	bool toggleDesign = false, toggleHide = false, toggleSide = false;
 	bool back = false;            // the pause's stats view clicked: back to the rows
 	int clickedPlayer = -1;       // a player chip of the end screen clicked
 };

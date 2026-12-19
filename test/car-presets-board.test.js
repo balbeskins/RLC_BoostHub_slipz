@@ -36,8 +36,8 @@ test("automatic picks the design by the competition", () => {
   assert.equal(board.choose("minimal", "major"), "minimal");
   assert.equal(board.choose("game", "major"), "off");
   assert.equal(board.choose("hub", "major"), "off");
-  assert.equal(board.choose("nonsense", "open"), "cyber");
-  assert.equal(board.design(undefined), "auto");
+  assert.equal(board.choose("nonsense", "open"), "minimal");
+  assert.equal(board.design(undefined), "ivory");
 });
 
 test("the user's team is blue, the series is seen from blue", () => {
@@ -72,7 +72,7 @@ test("home is blue when the user is home or not playing", () => {
 test("a match without a fixture (ranked, Kick Off) gets the design only", () => {
   const p = board.profile(state, 9999, { setting: "minimal" });
   assert.deepEqual(p, { design: "minimal", match: 9999, event: "RLCS" });
-  assert.deepEqual(board.profile(null, undefined, {}), { design: "minimal" });
+  assert.deepEqual(board.profile(null, undefined, {}), { design: "minimal", ivory: true });
   // "Game default": only Rocket League's own, the hub's score line off too; "RL Career's score line": it stays
   assert.deepEqual(board.profile(state, 618, { setting: "game" }), { design: "off", match: 618, hubLine: false });
   assert.deepEqual(board.profile(state, 618, { setting: "hub" }), { design: "off", match: 618, hubLine: true });

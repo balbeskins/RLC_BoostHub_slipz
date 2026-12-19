@@ -71,8 +71,8 @@ button { cursor: pointer; }
 .rlc-chrome { position: fixed; left: 0; right: 0; top: 0; pointer-events: none; z-index: 2; }
 .rlc-chrome.hidden { display: none; }
 .rlc-header {
-  pointer-events: auto; height: var(--rlc-header-h); padding: 0 var(--rlc-pad-x) 0 calc(var(--rlc-pad-x) - 12px);
-  display: flex; align-items: center; gap: 34px;
+  pointer-events: auto; height: var(--rlc-header-h); padding: 0 clamp(14px, 1.8vw, var(--rlc-pad-x)) 0 clamp(10px, 1.2vw, calc(var(--rlc-pad-x) - 12px));
+  display: flex; align-items: center; gap: clamp(8px, 1.2vw, 20px);
   background: transparent;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
@@ -99,24 +99,24 @@ button { cursor: pointer; }
 .rlc-nav-item:focus-visible { box-shadow: none !important; outline: none; background: none; }
 /* every section names itself: the icon with its name under it, like the top bar of Rocket League (players could not
    tell the icons apart); the section you are in is gold with the bar under it */
-.rlc-nav { gap: 2px; }
-.rlc-nav-item { flex-direction: column; justify-content: center; gap: 3px; padding: 0 12px; min-width: 64px; }
-.rlc-nav-item.active { padding: 0 12px; }
-.rlc-nav-label { display: block; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; line-height: 1; white-space: nowrap; }
+.rlc-nav { gap: 2px; min-width: 0; flex-shrink: 1; }
+.rlc-nav-item { flex-direction: column; justify-content: center; gap: 3px; padding: 0 clamp(6px, 0.7vw, 11px); min-width: clamp(46px, 4.2vw, 62px); }
+.rlc-nav-item.active { padding: 0 clamp(6px, 0.7vw, 11px); }
+.rlc-nav-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .02em; line-height: 1; white-space: nowrap; }
 .rlc-nav-item.active .rlc-nav-label { color: var(--rlc-text); font-weight: 700; }
 .rlc-nav-item.active::after { left: 10px; right: 10px; }
 .rlc-nav-item .badge { position: absolute; top: 50%; left: 50%; margin: -24px 0 0 4px; transform: scale(.85); transform-origin: left center; }
 .rlc-nav-tip { display: none; }
 :host(:not(.keys)) .rlc-nav-item.gp-focus:not(.active)::after { display: none; }
 
-.rlc-head-right { margin-left: auto; display: flex; align-items: center; gap: 18px; }
-.rlc-head-item { display: flex; align-items: center; gap: 10px; color: var(--rlc-text); font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+.rlc-head-right { margin-left: auto; display: flex; align-items: center; gap: clamp(8px, 0.9vw, 14px); flex-shrink: 0; }
+.rlc-head-item { display: flex; align-items: center; gap: 7px; color: var(--rlc-text); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
 .rlc-head-item .rlc-icon { color: var(--rlc-text-dim); }
-.rlc-head-sep { width: 1px; height: 28px; background: var(--rlc-line-2); }
-.rlc-coin { padding: 8px 16px 8px 12px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--rlc-line); }
+.rlc-head-sep { width: 1px; height: 24px; background: var(--rlc-line-2); }
+.rlc-coin { padding: 6px 12px 6px 10px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid var(--rlc-line); }
 .rlc-coin .rlc-icon { color: var(--rlc-gold); }
 .rlc-avatar {
-  position: relative; z-index: 1; width: 46px; height: 46px; border-radius: 50%; padding: 0; border: 1px solid var(--rlc-line-2);
+  position: relative; z-index: 1; width: 40px; height: 40px; border-radius: 50%; padding: 0; border: 1px solid var(--rlc-line-2);
   background: var(--rlc-surface-2) center/cover no-repeat; display: grid; place-items: center; color: var(--rlc-text-dim);
 }
 .rlc-avatar::after { content: ""; position: absolute; right: 0; bottom: 1px; width: 11px; height: 11px; border-radius: 50%; background: var(--rlc-ok); border: 2px solid #0b0d11; }
@@ -154,9 +154,11 @@ button { cursor: pointer; }
 .rlc-bumper { pointer-events: auto; align-self: center; display: inline-flex; padding: 0; border: 0; background: none; opacity: .8; cursor: pointer; }
 .rlc-bumper:hover { opacity: 1; }
 .rlc-bumper.hidden { display: none; }
-.rlc-header .rlc-bumper:first-of-type { margin-left: 18px; }
-.rlc-header .rlc-bumper + .rlc-nav { margin-left: 6px; }
-.rlc-nav + .rlc-bumper { margin-left: 6px; }
+.rlc-header .rlc-bumper:first-of-type { margin-left: auto; }
+.rlc-header .rlc-bumper + .rlc-nav { margin-left: 4px; }
+.rlc-nav + .rlc-bumper { margin-left: 4px; }
+.rlc-header .rlc-key { min-width: 22px; height: 22px; padding: 0 5px; font-size: 10.5px; border-radius: 6px; }
+.rlc-header .rlc-hold-key { width: 30px; height: 30px; }
 
 /* quick navigation */
 .rlc-quick { position: fixed; inset: 0; z-index: 8; pointer-events: auto; background: rgba(5, 6, 9, .55); }
@@ -200,8 +202,8 @@ button { cursor: pointer; }
 :host(.lite) .rlc-hold-note i { height: 9px; }
 .rlc-hold:hover { color: var(--rlc-text); background: rgba(255,255,255,.04); border-color: var(--rlc-line); }
 .rlc-ident-slot { flex: none; }
-.rlc-header .rlc-hold.nav { margin-left: -14px; }
-.rlc-header .rlc-hold.nav + .rlc-bumper { margin-left: -8px; }
+.rlc-header .rlc-hold.nav { margin-left: 4px; margin-right: 42px; }
+.rlc-header .rlc-hold.nav + .rlc-bumper { margin-left: auto; }
 .rlc-header .rlc-hold.social { margin-left: auto; }
 .rlc-header .rlc-hold.social:not(.hidden) + .rlc-head-right { margin-left: 0; }
 .rlc-hold-key { position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; }
@@ -228,8 +230,8 @@ button { cursor: pointer; }
 /* the key in its ring (it fills while held) and a small icon, no words: the header stays calm (the tip names it) */
 .rlc-hold-mini { display: inline-flex; color: var(--rlc-gold); }
 .rlc-hold-text { display: none; }
-.rlc-hold { padding: 4px 8px 4px 4px; gap: 4px; }
-.rlc-header .rlc-hold.nav { margin-left: -20px; }
+.rlc-hold { padding: 3px 6px 3px 3px; gap: 3px; }
+.rlc-header .rlc-hold.nav { margin-left: 4px; margin-right: 42px; }
 /* the ring on its own, near the edge where the panel opens (when the header is not on screen) */
 .rlc-hold-float { position: fixed; top: 50%; right: 34px; z-index: 5; transform: translateY(-50%); pointer-events: none;
   padding: 10px; border-radius: 50%; background: rgba(13,15,20,.88); border: 1px solid var(--rlc-line-2); box-shadow: var(--rlc-shadow); }

@@ -20,13 +20,17 @@ KINDS = {
     "centering": (0.8, False),
     "sorry": (0.9, True),
     "thanks": (0.8, True),
+    "toxic_save": (1.0, True),
+    "toxic_reply": (1.0, True),
 }
+
+REACTIVE_KINDS = frozenset({"nice_shot", "what_save", "sorry", "thanks"})
 
 LINES = {
     "got_it": {"en": ["I got it!", "Mine!", "Got it!"], "de": ["Hab ihn!", "Meiner!", "Ich geh!"]},
     "yours": {"en": ["All yours.", "Yours!", "Go!"], "de": ["Gehört dir.", "Deiner!", "Geh du!"]},
     "take_shot": {"en": ["Take the shot!", "Shoot!", "Go for it!"], "de": ["Schiess!", "Hau drauf!", "Mach ihn!"]},
-    "nice_shot": {"en": ["Nice shot!", "What a shot!", "Great shot!", "Wow!"],
+    "nice_shot": {"en": ["Nice shot!", "Nice one!", "What a shot!", "Great shot!"],
                   "de": ["Schöner Schuss!", "Was für ein Schuss!", "Stark!", "Wow!"]},
     "what_save": {"en": ["What a save!", "Nice block!", "Great save!"],
                   "de": ["Was für eine Parade!", "Starker Block!", "Super gehalten!"]},
@@ -35,7 +39,18 @@ LINES = {
     "centering": {"en": ["Centering!", "Incoming!", "In front!"], "de": ["Flanke!", "Kommt rein!", "Vors Tor!"]},
     "sorry": {"en": ["Sorry!", "My bad.", "Oops!"], "de": ["Sorry!", "Mein Fehler.", "Ups!"]},
     "thanks": {"en": ["Thanks!", "Great pass!", "Nice pass!"], "de": ["Danke!", "Super Pass!", "Schöner Pass!"]},
+    "toxic_save": {"en": ["What a save!", "Close one!", "Noooo!"], "de": ["Was für eine Parade!", "Knapp!", "Neeeein!"]},
+    "toxic_reply": {"en": ["Wow!", "Okay.", "..."], "de": ["Wow!", "Okay.", "..."]},
 }
+
+def delay_for(kind, rng=None):
+    """Human-like reaction delay: tactical lines are instant, reactive lines take 0.5-1.0s (rarely 2.0-3.0s)."""
+    if kind not in REACTIVE_KINDS:
+        return 0.0
+    r = rng if rng is not None else random
+    if r.random() < 0.12:
+        return r.uniform(2.0, 3.0)
+    return r.uniform(0.5, 1.0)
 
 # How much a bot talks: (share of its chances it takes, seconds between two of its lines)
 AMOUNTS = {"off": (0.0, 1e9), "few": (0.4, 25.0), "normal": (0.75, 12.0), "many": (1.0, 6.0)}

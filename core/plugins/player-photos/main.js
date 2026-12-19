@@ -34,6 +34,14 @@ module.exports = function activate(ctx) {
     return /** @type {Record<string, string>} */ (d.pictures);
   };
 
+  ctx.services?.provide("career-portrait", {
+    forPlayer: (/** @type {string} */ name) => {
+      if (ctx.settings.get("own") === false) return null;
+      const k = M.keyOf(name);
+      return own()[k] || folderPictures()[k] || null;
+    },
+  });
+
   /** the pictures in the plugin's folder: name key -> file URL (with the file's time, so a new one shows) */
   function folderPictures() {
     const out = /** @type {Record<string, string>} */ ({});

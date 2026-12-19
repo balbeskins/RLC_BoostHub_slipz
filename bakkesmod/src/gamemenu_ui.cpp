@@ -183,7 +183,9 @@ void RLCareerCore::renderGameMenu() {
 		gmCursor_ = cursor;
 	}
 	if (!visible(gms_)) {
-		gmAnim_ = 0.f, gmFocusY_ = -1.f;
+		gmHidden_ = false;
+		gmSideOpen_ = false;
+        gmAnim_ = 0.f, gmFocusY_ = -1.f;
 		return;
 	}
 	gameMenuInput();
@@ -218,12 +220,45 @@ void RLCareerCore::renderGameMenu() {
 	// every font has a fallback: a font that did not load (seen after a plugin reload) measured text as null and
 	// closed Rocket League on the end screen (ImFont::CalcTextSizeA from ellipsize)
 	in.fonts = {fBlack ? fBlack : fBody, fItalic ? fItalic : fBody, menuFont_[1] ? menuFont_[1] : fBody, fSmall, menuFont_[0] ? menuFont_[0] : fBody, menuFont_[2] ? menuFont_[2] : fBody};
-	in.mouse = io.MousePos;
+	if (gm_.kind == "ranked" && gms_.ctx == Context::Post && !gm_.report.people.empty()) {
+        auto gui = gameWrapper->GetGUIManager();
+        if (gui.memory_address) {
+            static const char* names[] = {"space-grotesk", "manrope", "unbounded", "ibm-plex-mono"};
+            static const ImWchar ranges[] = {0x0020,0x00ff,0x2010,0x205e,0};
+            for (int i=0; i<4; ++i) {
+                std::string key = std::string("bh-") + names[i];
+                if (!gmDesignQueued_) {
+                    std::string path = "../rlcareercore/board/" + key + ".ttf";
+                    auto [result, font] = gui.LoadFont(key.c_str(), path.c_str(), i==2 ? 68 : i==3 ? 22 : 42, nullptr, ranges);
+                    if (result == 2) gmDesignFonts_[i] = font;
+                } else if (!gmDesignFonts_[i]) gmDesignFonts_[i] = gui.GetFont(key.c_str());
+            }
+            gmDesignQueued_ = true;
+        }
+        in.aero = false;
+        in.design = gmDesignFonts_[0];
+        in.display = gmDesignFonts_[0];
+        in.mono = gmDesignFonts_[3];
+        in.avatar = boardLogo(gm_.report.avatar);
+        in.nexus = boardLogo("bh-nexus-v2.png");
+        in.hidden = gmHidden_;
+        in.sideOpen = gmSideOpen_;
+        for (auto& p : gm_.report.people) in.logos.push_back(boardLogo(p.logo));
+    }
+    in.mouse = io.MousePos;
 	in.mouseMoved = io.MouseDelta.x != 0.f || io.MouseDelta.y != 0.f;
 	in.click = ImGui::IsMouseClicked(0) || gmGameClick_;  // or the click Rocket League gave its menus
 	gmGameClick_ = false;
 	gamemenu::DrawOut out;
 	gamemenu::draw(dl, in, out);
+	if (out.toggleHide && in.now - gmHideAt_ >= 300) {
+		gmHidden_ = !gmHidden_;
+		gmHideAt_ = in.now;
+	}
+	if (out.toggleSide && in.now - gmSideAt_ >= 300) {
+		gmSideOpen_ = !gmSideOpen_;
+		gmSideAt_ = in.now;
+	}
 	if (out.hoverFocus >= 0) gms_.focus = out.hoverFocus;
 	if (out.clickedPage >= 0) gms_.page = static_cast<gamemenu::Page>(out.clickedPage);
 	if (out.back) gms_.stats = false;

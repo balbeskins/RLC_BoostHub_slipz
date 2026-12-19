@@ -804,6 +804,9 @@ test("ranked: in Rocket League the players show instead of clubs; no game screen
   assert.equal(bug.right.name, opp.name, "the opponent, not his club");
   assert.notEqual(bug.right.name, teamOfState(s, fx.awayId).name);
   // the result
+  const report = path.join(os.tmpdir(), "boosthub-" + fx.rlcRanked.timeline + ".json");
+  const events = [{kind:"Goal", at:32, team:0, me:true, speed:110}];
+  fs.writeFileSync(report, JSON.stringify(events));
   game.run(`resultIn(${fx.id}, 9, 2)`);
   // the window's state right away: no played ranked fixture in it (the game's full-time screen finds nothing)
   const snap = { career: { ...s } };
@@ -820,6 +823,11 @@ test("ranked: in Rocket League the players show instead of clubs; no game screen
   const v = await inv("view");
   assert.ok(v.last && v.last.won && v.last.fixtureId === fx.id && v.last.mmr > before);
   assert.ok(v.last.lines && v.last.lines.mine[0].me && v.last.lines.mine[0].goals === 2, "stat lines for the result screen");
+  assert.equal(v.last.playerName, "Me");
+  assert.deepEqual(plain(v.last.events), events);
+  assert.equal(fs.existsSync(report), false);
+  assert.ok(Number.isFinite(v.last.opps[0].mmr));
+  assert.equal(v.last.opps[0].i, R.rankOf(v.last.opps[0].mmr, 1).i);
   assert.ok(v.last.rankAfter && "lo" in v.last.rankAfter, "division bounds for the bar");
   const savesBefore = game.run("savedCount");
   await inv("resultSeen");
@@ -3100,11 +3108,22 @@ test("ranked: the next match from inside Rocket League: the offer after a result
   assert.equal(svc().nextHolds(), false);
   await inv("queue", { mode: 2 });
   const r = await inv("play", { how: "rl" });
+  const fx = game.state().fixtures.find(f=>f.id===r.fixtureId);
+  kernel.services.provide("career-portrait","player-photos",{forPlayer:name=>name==="Me"?"data:image/jpeg;base64,/9j/2Q==":null});
+  const initial = svc().menuReport(game.state(),fx);
+  assert.match(initial.avatar,/^bh-user-[0-9a-f]+\.jpg$/);
+  assert.ok(fs.existsSync(path.join(root,"board",initial.avatar)));
+  assert.equal(initial.people[0].name,"Me");
+  assert.ok(initial.people[0].mmr > 0);
+  assert.equal(initial.people.length,4);
   game.run(`resultIn(${r.fixtureId}, 3, 1)`);
   const offer = next().filter((c) => c.stage === "offer").pop();
   assert.ok(offer, "the offer went to the game");
   assert.equal(offer.mode, 2);
   assert.equal(offer.title, "RANKED 2V2");
+  assert.equal(offer.report.id,initial.id);
+  assert.equal(offer.report.people[0].mmr,initial.people[0].mmr + offer.report.delta);
+  assert.ok(offer.report.people.every(p => p.logo.startsWith("bh-") && p.mmr > 0));
   assert.match(offer.head, /^(WIN|SIEG) 3:1/);
   assert.ok(offer.sub, "rank or placement under it");
   assert.equal(svc().nextHolds(), true, "the hub stays behind the game while it shows");

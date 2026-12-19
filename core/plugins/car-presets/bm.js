@@ -545,11 +545,58 @@ module.exports = function bakkes(ctx, api) {
     if (ranked) title = `Ranked ${Number(fx.teamSize) || 2}v${Number(fx.teamSize) || 2}`;
     else if (ev) title = String(ev.name || ev.short || "").slice(0, 60);
     else if (fx && fx.kickoff) title = "Kick Off";
+    const mePlayer = st && Array.isArray(st.players) ? st.players.find((x) => x && x.id === st.userPlayerId) : null;
+    const playerName = mePlayer && typeof mePlayer.name === "string" ? mePlayer.name.trim().slice(0, 32) : "";
+    let playerAvatar = "";
+    try {
+      const portraitSvc = ctx.services && typeof ctx.services.has === "function" && ctx.services.has("career-portrait") ? ctx.services.get("career-portrait") : null;
+      const img =
+        (st && st.profile && st.profile.avatar) ||
+        (st && st.social && st.social.avatar) ||
+        (mePlayer && (mePlayer.avatar || mePlayer.photo)) ||
+        (portraitSvc && playerName ? portraitSvc.forPlayer(playerName) : null);
+      let bytes = null;
+      let ext = ".png";
+      if (typeof img === "string" && /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(img) && img.length < 6000000) {
+        bytes = Buffer.from(img.slice(img.indexOf(",") + 1), "base64");
+        if (/^data:image\/jpe?g/i.test(img)) ext = ".jpg";
+      } else if (typeof img === "string" && (img.startsWith("file://") || fs.existsSync(img))) {
+        const cleanPath = img.startsWith("file://") ? require("url").fileURLToPath(img.split("?")[0]) : img;
+        if (fs.existsSync(cleanPath)) {
+          bytes = fs.readFileSync(cleanPath);
+          if (/\.jpe?g$/i.test(cleanPath)) ext = ".jpg";
+        }
+      }
+      if (bytes && bytes.length > 0 && bytes.length < 6000000) {
+        try {
+          const { nativeImage } = require("electron");
+          const ni = nativeImage && nativeImage.createFromBuffer(bytes);
+          if (ni && !ni.isEmpty()) {
+            bytes = ni.resize({ width: 128, height: 128 }).toPNG();
+            ext = ".png";
+          }
+        } catch (e) {
+          /* outside Electron (tests): keep original bytes */
+        }
+        const hash = require("crypto").createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+        playerAvatar = `bh-user-${hash}${ext}`;
+        const bdir = path.join(f.root, "board");
+        fs.mkdirSync(bdir, { recursive: true });
+        const dst = path.join(bdir, playerAvatar);
+        if (!fs.existsSync(dst)) fs.writeFileSync(dst, bytes);
+      }
+    } catch (e) {
+      /* avatar export is optional */
+    }
     const p = {
       on: ctx.settings.get("gameMenu") !== false,
       match: Number.isFinite(id) ? id : undefined,
       title,
       kind: ranked ? "ranked" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
+      matchKind: ranked ? "ranked" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
+      report: ranked && rk?.menuReport ? rk.menuReport(st, fx) : undefined,
+      playerName: playerName || undefined,
+      playerAvatar: playerAvatar || undefined,
       canSearch: ranked && !!(rk && typeof rk.nextOn === "function" && rk.nextOn()),
       lang: de ? "de" : "en",
     };
@@ -579,6 +626,19 @@ module.exports = function bakkes(ctx, api) {
       log.warn("game menu:", e);
     }
     const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang() });
+    if (p && p.ivory) {
+      try {
+        const src = path.join(__dirname, "..", "..", "assets", "ranked", "postmatch", "IvorySaira.png");
+        const bdir = path.join(f.root, "board");
+        const dst = path.join(bdir, "IvorySaira.png");
+        if (fs.existsSync(src) && !fs.existsSync(dst)) {
+          fs.mkdirSync(bdir, { recursive: true });
+          fs.copyFileSync(src, dst);
+        }
+      } catch (e) {
+        /* font atlas optional: falls back to ImGui font */
+      }
+    }
     // the match start and the first game's locker both send: the same profile goes once
     const sig = JSON.stringify(p);
     if (sig === boardSent) return;
