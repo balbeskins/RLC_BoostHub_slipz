@@ -273,6 +273,8 @@ private:
 	bool qrActive_ = false, qrAssisted_ = false;
 	int qrMode_ = 0;  // 0 = compliment, 1 = teammate bot scored, 2 = end-of-match gg, 3 = bot epic save
 	int64_t qrUntil_ = 0, qrDuration_ = 5000;
+	bool qrQueuedThanks_ = false;
+	int64_t qrQueuedAt_ = 0;
 	std::string qrAssister_;
 	int qrAssisterTeam_ = 0;
 	int qrKeys_[4] = {0, 0, 0, 0};  // One, Two, XboxTypeS_DPad_Up, XboxTypeS_DPad_Left

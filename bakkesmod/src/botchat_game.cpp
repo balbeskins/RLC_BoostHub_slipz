@@ -208,6 +208,11 @@ void RLCareerCore::openQuickReply(int mode, bool assisted, const std::string& bo
 	const int64_t now = nowMs();
 	{
 		Lock lk(mx_);
+		// Don't let an incoming "Great pass!" compliment overwrite an active "Nice shot!" prompt; queue it for right after
+		if (qrActive_ && qrMode_ == 1 && mode == 0) {
+			qrQueuedThanks_ = true;
+			return;
+		}
 		if (!notice_.on || notice_.kind == Notice::QuickReply) {
 			qrActive_ = true;
 			qrMode_ = mode;
@@ -298,11 +303,19 @@ void RLCareerCore::triggerQuickReply(bool second, int64_t now) {
 		Lock lk(mx_);
 		qrActive_ = false;
 		if (notice_.on && notice_.kind == Notice::QuickReply) notice_.on = false;
+		if (mode == 1 && qrQueuedThanks_) {
+			qrQueuedThanks_ = false;
+			qrQueuedAt_ = now + 600;
+		}
 	}
 	closeNoticeWindowIfDone();
 }
 
 void RLCareerCore::quickReplyFrame(int64_t now) {
+	if (qrQueuedAt_ && now >= qrQueuedAt_) {
+		qrQueuedAt_ = 0;
+		openQuickReply(0, false, qrAssister_, qrAssisterTeam_, 5000);
+	}
 	if (qrBotReplyAt_ && now >= qrBotReplyAt_) {
 		const std::string nm = qrBotReplyName_;
 		const std::string txt = qrBotReplyText_.empty() ? "Thanks!" : qrBotReplyText_;
