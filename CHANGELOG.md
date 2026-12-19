@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**After beta.65** *(tests pass)*
+- **Editor: MMR up to 3,000 in every mode** (was 2,400): the top of 2v2 is about 2,700 (Zen), so your own MMR can now go there and beyond.
+
 **Co-op ranked: one strict flow for everyone** *(released in v0.2.0-beta.65; tests pass, the plugin's self test 919; the host's side checked in the game: matches in a row from the end screen and from free play, the lobby's restart held, no crash; the friends' side waits for a test with two PCs)*
 - **No restart after a minute** (the owner and two friends): the bots' relays wrote their own process as `pid`, which the plugin's inbox reads as "for another game": every "bot started / loaded" was skipped, so the start waited a full minute while everyone played in the lobby, then reset the match. The relay's field is `relay` now.
 - **Nobody is pushed into a new match after the end:** Rocket League's LAN lobby starts the next game by itself about a minute after the podium (seen in the game). Now (the owner's choice) everyone goes to their own free play after the end scene and 10 s of the scoreboard (the friends first, so the host's server never closes under them) and drives while the host searches; the next lobby opens straight from there (checked in the game, three matches in a row). Setting "After the co-op match": free play after 10, 20 or 30 s, or stay on the end screen (then the restart is held, as before). In free play "search again" is held on the scoreboard key (Touchpad/View or Tab): Square/X is the powerslide there.

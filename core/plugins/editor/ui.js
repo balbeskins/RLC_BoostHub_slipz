@@ -176,7 +176,7 @@ module.exports = function activate(ctx) {
         control: kit.slider({
           value: m.mmr == null ? 600 : m.mmr,
           min: 0,
-          max: Math.min(rk.max || 2400, 2400),
+          max: Math.min(rk.max || 3000, 3000), // the top of every mode's ladder (2v2's #1 is about 2,700) with room above
           step: 5,
           key: `ed/mmr/${mode}`,
           format: (x) => `${x} MMR`,
