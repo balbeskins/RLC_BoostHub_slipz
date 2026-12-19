@@ -438,7 +438,9 @@ void RLCareerCore::handleCommand(const Json& c) {
 
 bool RLCareerCore::matchOver(ServerWrapper sw, std::string* why) {
 	if (sw.IsNull()) return false;
-	const char* w = sw.GetbMatchEnded() ? "ended" : !sw.GetMatchWinner().IsNull() ? "winner" : sw.HasWinner() ? "has winner" : sw.IsFinished() ? "finished" : nullptr;
+	// not HasWinner(): in the game's script that is "a team leads on the score" (it decides overtime at 0:00), true in
+	// the middle of a match at 1:0
+	const char* w = sw.GetbMatchEnded() ? "ended" : !sw.GetMatchWinner().IsNull() ? "winner" : sw.IsFinished() ? "finished" : nullptr;
 	if (why) *why = w ? w : "";
 	return w != nullptr;
 }

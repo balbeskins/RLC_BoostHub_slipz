@@ -77,6 +77,18 @@ test("the friend's game from the plugin's status", () => {
   assert.equal(st.view.opps[0].evil, undefined, "only known fields");
   assert.equal(st.view.me.peakRank.div, 3);
   assert.equal(P.clean("party:state", { mode: 2, phase: "idle", mates: [] }).view, null, "no view: null");
+  // packed for the direct link (one packet, about 1 KB; the full 3v3 view was 2.6 KB and went over the relays only)
+  const pl = (i, kind) => ({ kind, id: 1000 + i, key: `p${i}`, name: `AVeryLongPlayerName${i}xx`, mmr: 1500 + i, tier: 17, div: 3, peak: 1600 + i, peakRank: { tier: 18, div: 1 }, region: "eu", org: "Karmine Corp Academy", orgName: "Karmine Corp Academy", age: 21, games: 120, trend: 14, rec: [3, 2], crew: { role: "x" } });
+  const big = { mode: 3, me: pl(0, "u"), mates: [pl(1, "p"), pl(2, "p")], opps: [pl(3, "r"), pl(4, "p"), pl(5, "c")], chance: 48, winGain: 9, lossCost: -11, wait: 8000, autoStart: 5, age: 300, you: 1001 };
+  const mates3 = [0, 1, 2].map((i) => ({ name: `AVeryLongPlayerName${i}xx`, game: "ready", you: i === 1, host: i === 0, ready: "ready", mmr: 1500, tier: 17, div: 3 }));
+  const body = { mode: 3, kind: "ranked", phase: "found", mates: mates3, view: P.packView(big), _m: "abcdef012345" };
+  assert.ok(JSON.stringify(body).length < 950, `party:state with the view fits the link: ${JSON.stringify(body).length} bytes`);
+  const back = P.clean("party:state", body).view;
+  assert.equal(back.you, 1001);
+  assert.equal(back.opps[2].kind, "c");
+  assert.equal(back.mates[0].name, "AVeryLongPlayerName1xx");
+  assert.equal(back.me.peakRank.tier, 18);
+  assert.equal(back.opps[0].org, null, "no org over the link");
   // titles in co-op: each player's look with its effect travels with the join and the host's titles (the owner's
   // animated title showed as his Rocket League title for the others)
   const j = P.clean("match:joined", { match: "rk9", name: "Xolden", title: "x\tHEARTBEAT", look: { text: "HEARTBEAT", color: "#ff3355", glow: "", fx: "heartbeat" } });

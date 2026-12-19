@@ -207,6 +207,8 @@ module.exports = function bakkes(ctx, api) {
   if (ctx.services && typeof ctx.services.provide === "function") {
     ctx.services.provide("bm-plugin", {
       state: bmPluginState,
+      /** the user's "our menu in Rocket League" setting (co-op sends the menu itself and must honour it) */
+      gameMenuOn: () => ctx.settings.get("gameMenu") !== false,
       async installNow() {
         if (enabled()) await ensureInstalled();
         return bmPluginState();

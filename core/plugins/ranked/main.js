@@ -3823,7 +3823,8 @@ module.exports = function activate(ctx) {
     // together: the search shows on every hub (the owner: "the hub opens with the search and the opponents, then the
     // game again"); the game comes back at the kickoff. Solo: the hub stays behind the game, the search shows there.
     const together = CO().coopMates(state, data(state)).length > 0;
-    next = { offerAt: together ? 0 : Date.now(), mode, live: !together };
+    // live in both: the game's notice follows the search (found) and goes off when the match starts
+    next = { offerAt: Date.now(), mode, live: true };
     nextSend("search", { title: modeTitle(mode), sub: lang() === "de" ? "Gegner werden gesucht" : "Looking for opponents", mode, waitMs: Number(p && p.wait) || 6000 });
     if (together) {
       const w = ctx.services.has("rl-window") ? safe("rl-window", () => ctx.services.get("rl-window"), null) : null;

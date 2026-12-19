@@ -122,9 +122,34 @@ function viewPlayer(v) {
  * search's clock (wait: how long it runs, age: how old this view is), the countdown, you: the friend's player id in the
  * host's career (the guest screen puts them on the left). null when there is none.
  */
-function viewOf(v) {
+/**
+ * The view packed small for the hubs' direct link (a message there must fit one packet, about 1 KB; the whole view
+ * of a 3v3 was 2.6 KB and went over the slow relays only): each player as [kind, id, name, mmr, tier, div, region,
+ * peak, peak tier, peak div] (empty ends left off), the rest in short keys. viewOf reads both forms.
+ */
+const packPlayer = (e) => {
+  const x = obj(e) || {};
+  const pr = obj(x.peakRank) || {};
+  // no org (the guest screen shows "free agent" then): the bytes go to the names
+  const a = [String(x.kind || "r").slice(0, 1), x.id == null ? null : x.id, str(x.name, 24), x.mmr == null ? null : x.mmr, x.tier == null ? -1 : x.tier, x.div || 0, str(x.region, 4), x.peak == null ? null : x.peak, pr.tier == null ? null : pr.tier, pr.div == null ? null : pr.div];
+  while (a.length > 6 && (a[a.length - 1] == null || a[a.length - 1] === "")) a.pop();
+  return a;
+};
+function packView(v) {
   const x = obj(v);
+  if (!x || !x.me) return null;
+  const list = (a) => (Array.isArray(a) ? a.slice(0, 3).map(packPlayer) : []);
+  return { k: 1, m: x.mode, me: packPlayer(x.me), ma: list(x.mates), op: list(x.opps), c: x.chance, w: x.winGain, l: x.lossCost, wt: x.wait, as: x.autoStart, age: x.age, you: x.you == null ? null : x.you };
+}
+const unpackPlayer = (a) =>
+  Array.isArray(a) ? { kind: a[0], id: a[1], name: a[2], mmr: a[3], tier: a[4], div: a[5], region: a[6], peak: a[7], peakRank: a[8] == null ? null : { tier: a[8], div: a[9] }, org: a[10] } : null;
+function viewOf(v) {
+  let x = obj(v);
   if (!x) return null;
+  if (x.k === 1) {
+    const many = (a) => (Array.isArray(a) ? a.map(unpackPlayer) : []);
+    x = { mode: x.m, me: unpackPlayer(x.me), mates: many(x.ma), opps: many(x.op), chance: x.c, winGain: x.w, lossCost: x.l, wait: x.wt, autoStart: x.as, age: x.age, you: x.you };
+  }
   const list = (a) => (Array.isArray(a) ? a.slice(0, 3).map(viewPlayer).filter(Boolean) : []);
   const me = viewPlayer(x.me);
   if (!me) return null;
@@ -248,4 +273,4 @@ function gameState(status, starting, rlOpen) {
   return rlOpen ? "normal" : "off";
 }
 
-module.exports = { clean, gameState, viewOf, titleLook, MODES, KINDS, PHASES, GAME, STAGES };
+module.exports = { clean, gameState, viewOf, packView, titleLook, MODES, KINDS, PHASES, GAME, STAGES };

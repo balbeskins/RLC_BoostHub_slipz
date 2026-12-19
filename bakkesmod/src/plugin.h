@@ -520,6 +520,11 @@ private:
 	uintptr_t coopGuestServer_ = 0;  // a friend: the online game of the co-op match it joined (the game menu runs there)
 	bool coopDoneHeld_ = false;      // its restart was paused by us
 	int64_t coopDoneAt_ = 0;         // when it ended
+	uintptr_t coopEndedServer_ = 0;  // the game event that really ended (the restart is another one): its end screen data
+	std::string coopDoneMap_;        // the map it ended on (the lobby's restart keeps it)
+	bool coopDoneAdopted_ = false;   // the lobby's restart was taken as the finished match (once only)
+	/** this game event is the finished co-op match's restart, not the match that ended (its data is 0:0, 5:00) */
+	bool coopRestarted(ServerWrapper sw) const { return coopDone(sw) && coopEndedServer_ && static_cast<uintptr_t>(sw.memory_address) != coopEndedServer_; }
 	Where coopDoneWhere_ = Where::Menu;  // host (Offline) or friend (Online)
 	void renderKickoffNotice();               // render thread, under mx_
 	kickoff::Hold kh_;                        // kh_.on: armed for the next offline match

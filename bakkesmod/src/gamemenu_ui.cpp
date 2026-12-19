@@ -206,7 +206,7 @@ void RLCareerCore::renderGameMenu() {
 	in.profile = &gm_;
 	in.snap = &gmSnap_;
 	gamemenu::Next nx;
-	nx.stage = nm_.stage == nextmatch::Stage::Offer ? 1 : nm_.stage == nextmatch::Stage::Asked ? 2 : nm_.stage == nextmatch::Stage::Search ? 3 : nm_.stage == nextmatch::Stage::Found ? 4 : 0;
+	nx.stage = nm_.stage == nextmatch::Stage::Offer ? 1 : nm_.stage == nextmatch::Stage::Asked ? 2 : nm_.stage == nextmatch::Stage::Search ? 3 : nm_.stage == nextmatch::Stage::Found ? 4 : nm_.stage == nextmatch::Stage::Wait ? 5 : 0;
 	nx.head = nm_.head, nx.sub = nm_.sub, nx.since = nmAt_, nx.waitMs = nm_.waitMs;
 	in.next = &nx;
 	in.de = de;

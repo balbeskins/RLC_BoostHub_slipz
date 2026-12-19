@@ -27,12 +27,15 @@ void RLCareerCore::reportTick(int64_t now) {
 	ServerWrapper sw = reportServer(gameWrapper, static_cast<int>(where_));
 	if (sw.IsNull()) return;
 	const uintptr_t addr = static_cast<uintptr_t>(sw.memory_address);
-	if (addr != heatServer_) {  // a new match: a fresh report
+	// the lobby's restart of a finished co-op match is not a new match for the report (its heatmap stays for the end
+	// screen); a new match is
+	if (addr != heatServer_ && !(coopDone(sw) && heatServer_ == coopEndedServer_)) {  // a new match: a fresh report
 		heatServer_ = addr;
 		heat_.clear();
 		heats_.clear();
 		heatSent_ = false;
 	}
+	if (addr != heatServer_) return;  // the restart of a finished co-op match: nothing of it is recorded
 	if (sw.GetbMatchEnded() || !sw.GetbRoundActive()) return;  // between rounds, replays, the podium
 	// every car of the match, by its player's name
 	ArrayWrapper<CarWrapper> cars = sw.GetCars();

@@ -1662,7 +1662,7 @@ module.exports = function activate(ctx) {
     const you = v.mates.find((e) => e.kind === "p" && v.you != null && e.id === v.you) || null;
     const others = v.mates.filter((e) => e !== you);
     return {
-      id: `guest:${fp.id}:${Math.round(v.at || 0)}`,
+      id: `guest:${fp.id}`,
       mode: v.mode,
       me: you ? { ...you, kind: "u" } : { name: t(L("Du", "You")), mmr: null, tier: -1, kind: "u" },
       mates: [{ ...v.me, kind: "p" }, ...others],
@@ -1682,7 +1682,7 @@ module.exports = function activate(ctx) {
     const live = fp && fp.kind !== "career" && fp.view && ["searching", "found", "starting", "playing"].includes(fp.phase);
     if (!live) {
       if (ms && ms.guest) closeMatch();
-      if (!fp || fp.phase === "idle") guestHidden = "";
+      if (!fp || fp.phase === "idle" || fp.phase === "result") guestHidden = "";
       return;
     }
     if (ms && !ms.guest) return; // a screen of our own (never as a friend): it stays

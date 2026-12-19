@@ -468,9 +468,23 @@ module.exports = function activate(ctx) {
   };
   /** our menu in Rocket League for a co-op match (pause and end screen), on every PC: the friends' plugins never got
    *  its settings (only the host had the end menu). canSearch: the host searches again from the end screen. */
-  function coopMenu(mode, canSearch) {
+  function coopMenu(mode, canSearch, kind, label) {
+    // the user's "our menu in Rocket League" setting (car-presets) is honoured: off, nothing is sent
+    const bm = bmSvc();
+    if (bm && typeof bm.gameMenuOn === "function" && !safe("game menu setting", () => bm.gameMenuOn(), true)) return;
     const de = lang() === "de";
-    bmSend({ cmd: "game-menu", on: true, title: `Ranked ${mode}v${mode} · Co-op`, kind: "ranked", canSearch: !!canSearch, lang: de ? "de" : "en" });
+    const career = kind === "career";
+    // search again from the game: ranked only, and only with ranked's "next match in the game" on
+    const rk = ctx.services.has("ranked") ? safe("ranked", () => ctx.services.get("ranked"), null) : null;
+    const nextOn = !!(rk && typeof rk.nextOn === "function" && safe("ranked nextOn", () => rk.nextOn(), false));
+    bmSend({
+      cmd: "game-menu",
+      on: true,
+      title: career ? String(label || "Co-op").slice(0, 60) : `Ranked ${mode}v${mode} · Co-op`,
+      kind: career ? "career" : "ranked",
+      canSearch: !career && !!canSearch && nextOn,
+      lang: de ? "de" : "en",
+    });
   }
 
   /** a mate's rank in the party's mode, from ranked (useMateInfo): { mmr, tier, div } or nothing */
@@ -489,7 +503,8 @@ module.exports = function activate(ctx) {
       if (e) mates.push({ name: peerName(e), game: (host.game.get(m) || {}).state || "off", you: m === id, host: false, ready: host.ready.get(m) || "ready", ...rankOf(pidHere(e)) });
     }
     const e0 = entryById(id);
-    const view = host.view ? { ...host.view, age: Date.now() - host.viewAt, you: e0 ? pidHere(e0) : null } : null;
+    // packed small: it travels over the direct link (one packet), not only over the slow relays
+    const view = host.view ? P.packView({ ...host.view, age: Date.now() - host.viewAt, you: e0 ? pidHere(e0) : null }) : null;
     tell(id, "party:state", { mode: host.mode, kind: host.kind, phase: host.phase, mates, view, ...(extra || {}) });
   }
   const partyToAll = () => host.members.forEach((id) => partyTo(id));
@@ -590,7 +605,9 @@ module.exports = function activate(ctx) {
       }
       pushView();
     } else if (type === "match:join") {
-      if (friend.party !== id || friend.done.has(b.match)) return;
+      if (friend.party !== id) return;
+      // a new start of the same match (ranked "start again" after a failure keeps its id): it is not over any more
+      friend.done.delete(b.match);
       joinNow(l, b);
     } else if (type === "train:got") {
       if (friend.party !== id) return;
@@ -703,7 +720,7 @@ module.exports = function activate(ctx) {
         // on the end screen of the match: the result, and who searches the next one
         const g = game.pluginStatus();
         const onEnd = g && g.alive && g.over === true;
-        const r = friend.result;
+        const r = ph === "result" ? friend.result : null; // after a search that was left: no old result
         const verdict = r ? (r.won ? (de ? "SIEG" : "WIN") : de ? "NIEDERLAGE" : "LOSS") : "";
         const sc = r && Array.isArray(r.score) ? ` ${r.score[0]}:${r.score[1]}${r.ot ? (de ? " n.V." : " OT") : ""}` : "";
         const mm = r && r.mmr && Number.isFinite(Number(r.mmr.delta)) ? ` · ${r.mmr.delta >= 0 ? "+" : ""}${Math.round(r.mmr.delta)} MMR` : "";
@@ -751,7 +768,10 @@ module.exports = function activate(ctx) {
       safe("game watch", () => {
         if (!friend.party || friend.preparing || friend.game.state === "failed") return;
         const st = game.pluginStatus();
-        if (st && st.alive) return setGame(P.gameState(st, false), "");
+        if (st && st.alive) {
+          rlLook.open = false;
+          return setGame(P.gameState(st, false), "");
+        }
         // our plugin is silent: is the game open all the same? (asked at most every 10 s: tasklist is not free)
         const now = Date.now();
         if (now - rlLook.at >= 10000 && !rlLook.busy) {
@@ -765,7 +785,8 @@ module.exports = function activate(ctx) {
               if (friend.party && !friend.preparing && friend.game.state !== "failed") setGame(P.gameState(game.pluginStatus(), false, rlLook.open), "");
             });
         }
-        setGame(P.gameState(st, false, rlLook.open), "");
+        // the last look counts only while it is fresh (an old one told a fine game to close: a map load without heartbeat)
+        setGame(P.gameState(st, false, rlLook.open && Date.now() - rlLook.at < 15000), "");
       }),
     3000
   );
@@ -818,7 +839,7 @@ module.exports = function activate(ctx) {
     pushView();
     await freshPlugin();
     // our menu in Rocket League for this match: the pause box and the end screen (the host searches again)
-    coopMenu(b.mode, false);
+    coopMenu(b.mode, false, b.kind, b.label);
     const r = await M.joinMatch({ id: b.match, mode: b.mode, team: b.team }, {
       num: m.num,
       openJoin: () => (link ? link.openJoin(l.entry.id.slice(0, 12)) : Promise.resolve(false)),
@@ -995,7 +1016,7 @@ module.exports = function activate(ctx) {
       ctx.events.emit("coop:stage", { match: run.id, stage: st, msg: (info && info.msg) || "" });
     };
     await freshPlugin();
-    coopMenu(run.mode, true);
+    coopMenu(run.mode, true, run.kind, run.label);
     // the link: these friends' game data goes to our Rocket League (we host this one, whoever made the code)
     if (link) for (const f of run.friends) link.openHost(String(f.id).slice(0, 12));
     const r = await M.hostMatch(run, {

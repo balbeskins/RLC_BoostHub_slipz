@@ -662,6 +662,8 @@ void drawPost(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
 		if (it.why == "searching") textR(dl, fBody, 16.f * s, L + iw - 70.f * s, y + 18.f * s, col(kGold2, a), de ? "Suche l\xC3\xA4uft" : "Searching");
 	}
 	iy += list.size() * (ih + gap);
+	// a co-op friend: who searches the next match ("Waiting for ikwy")
+	if (!st.searching && nx.stage == 5 && !nx.sub.empty()) text(dl, fSemi, 19.f * s, V(L + 6.f * s, iy + 10.f * s), col(kGold2, a), ellipsize(fSemi, 19.f * s, nx.sub, iw - skew));
 	// the search from the end screen: its stage
 	if (st.searching) {
 		const std::string stage = nx.stage == 4 ? (de ? "Match gefunden" : "Match found")

@@ -537,7 +537,8 @@ void RLCareerCore::gameMenuFrame() {
 	}
 	// the goals from the score (5 times a second): the end screen's highlights even when the game's stat events do
 	// not come (gameMenuStat)
-	if (now - gmGoalsAt_ >= 200) {
+	// (not from the lobby's restart of a finished co-op match: its 0:0 would wipe the highlights)
+	if (!coopRestarted(sw) && now - gmGoalsAt_ >= 200) {
 		gmGoalsAt_ = now;
 		if (gmMarksServer_ != sw.memory_address) gmMarks_.clear(), gmGoalSeen_.clear(), gmMarksServer_ = sw.memory_address;
 		std::vector<gamemenu::Player> goals;
@@ -564,6 +565,8 @@ void RLCareerCore::gameMenuFrame() {
 	}
 	if (on && ended && !gmPostDone_ && now - gmEndedAt_ >= kPostAfterMs) gameMenuOpen(gamemenu::Context::Post);
 	if (!shown) return;
+	// the lobby restarted the finished co-op match: the end screen keeps what it showed (the restart is 0:0 and 5:00)
+	if (coopRestarted(sw)) return;
 
 	// the snapshot: the score, the clock, every player, the heatmap, the shots
 	gamemenu::Snap snap;

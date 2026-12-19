@@ -117,14 +117,19 @@ void RLCareerCore::handleCoop(const Json& c) {
 	if (o.action == "stop") {
 		if (coopRole_.empty()) return;
 		logLine("coop: stop (match " + std::to_string(o.match) + ")");
-		// a friend in the host's match: it is the finished one now (the end screen stays, the next lobby is joined from it)
-		if (coopRole_ == "join" && where_ == Where::Online) {
+		// a friend in the host's match: it is the finished one now (the end screen stays, the next lobby is joined from it).
+		// Only the co-op match itself: a stop after a join that failed or was called off must never mark another
+		// online match (a ranked match of the friend's own) as finished
+		if (coopRole_ == "join" && coopPhase_ == "joined" && where_ == Where::Online && coopGuestServer_) {
 			ServerWrapper og = gameWrapper->GetOnlineGame();
-			if (!og.IsNull()) {
-				coopDoneServer_ = static_cast<uintptr_t>(og.memory_address);
+			if (!og.IsNull() && static_cast<uintptr_t>(og.memory_address) == coopGuestServer_) {
+				coopDoneServer_ = coopGuestServer_;
+				coopEndedServer_ = coopGuestServer_;
 				coopDoneAt_ = nowMs();
 				coopDoneWhere_ = Where::Online;
 				coopDoneHeld_ = false;
+				coopDoneAdopted_ = false;
+				coopDoneMap_ = gameWrapper->GetCurrentMap();
 			}
 		}
 		coopLobbyRelease();  // a lobby on hold is never left paused
@@ -251,7 +256,7 @@ void RLCareerCore::coopPostTick(int64_t now) {
 	if (coopDoneServer_) {
 		if (!inMatch) {
 			// left for the menu or free play: nothing of the finished match stays
-			coopDoneServer_ = 0, coopDoneHeld_ = false, coopGuestServer_ = 0;
+			coopDoneServer_ = 0, coopEndedServer_ = 0, coopDoneHeld_ = false, coopGuestServer_ = 0;
 			return;
 		}
 		if (!addr) return;  // a moment without a game event (the podium, a restart): no news
@@ -259,12 +264,15 @@ void RLCareerCore::coopPostTick(int64_t now) {
 			// The lobby's restart is a new game event in the same match (seen in the game: 68 s after the end). It
 			// stays the finished match for us, unless a new co-op match of ours is on its way (then that one counts).
 			const bool ours = !coopRole_.empty() && coopPhase_ != "ended" && coopPhase_ != "idle" && coopPhase_ != "left" && coopPhase_ != "failed";
-			const bool restart = !ours && now - coopDoneAt_ < 15 * 60 * 1000 && where_ == coopDoneWhere_;
+			// Strict, so a new match loaded straight from the end screen is never taken for it: once only, on the same
+			// map, within 3 minutes of the end (it came 68 s after), without leaving for the menu, no co-op match of ours
+			const bool restart = !ours && !coopDoneAdopted_ && now - coopDoneAt_ < 3 * 60 * 1000 && where_ == coopDoneWhere_ && gameWrapper->GetCurrentMap() == coopDoneMap_;
 			if (!restart) {
-				coopDoneServer_ = 0, coopDoneHeld_ = false;
+				coopDoneServer_ = 0, coopEndedServer_ = 0, coopDoneHeld_ = false;
 			} else {
 				coopDoneServer_ = addr;
 				coopDoneHeld_ = false;
+				coopDoneAdopted_ = true;
 				if (where_ == Where::Online && coopGuestServer_) coopGuestServer_ = addr;  // the end screen goes on there
 				logLine("coop: the lobby began a new game in the finished match: it stays finished for us");
 			}
@@ -528,9 +536,12 @@ void RLCareerCore::coopMatchEnded() {
 	coopPhase("ended", "");
 	// this match stays the finished one (its end screen, its restart held) until the next co-op match
 	coopDoneServer_ = coopServer_;
+	coopEndedServer_ = coopServer_;
 	coopDoneHeld_ = false;
+	coopDoneAdopted_ = false;
 	coopDoneAt_ = nowMs();
 	coopDoneWhere_ = Where::Offline;
+	coopDoneMap_ = gameWrapper->GetCurrentMap();
 }
 
 void RLCareerCore::coopStatus(Json& st) {
