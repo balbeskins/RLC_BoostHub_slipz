@@ -9,12 +9,22 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**After beta.65** *(tests pass)*
+**After beta.65** *(released in v0.2.0-beta.66; tests pass; the preset editor checked in the preview tool)*
 - **Editor: MMR up to 3,000 in every mode** (was 2,400): the top of 2v2 is about 2,700 (Zen), so your own MMR can now go there and beyond.
 - **Bot presets easier to understand** (testers kept asking whether a preset overrides the difficulty and what counts in ranked). Nothing changed in how the bots play, only the page:
   - The editor has a **Simple** view (the strength from your save or a fixed rank, stronger or weaker shown in rank divisions, steady or with chance, your team-mates' behaviour as one choice: give you room, balanced, play actively, as in the game, and quick chat) and an **Advanced** view with every setting as before.
   - **"In short":** the preset in plain words (strength, bot, how they play, your team-mates, chat), updated as you change it.
   - **"Where it applies":** career, tournaments and Kick Off take the whole preset; ranked takes the strength from your MMR and the difficulty, and the bot, how they play, team play and chat from the preset. The same card is on the overview, and each side there says what plays now.
+- **No black window at the start:** `Start RLC BoostHub.bat` opens BoostHub through its shortcut; started from a console the game printed its log into a window that stayed open (a tester took a log line for an error).
+
+**slipz's pull request #1: a ranked post-match screen, an animated scoreboard, quick-chat replies** *(released in v0.2.0-beta.66; the plugin built here from slipz's source, its self test 921; tests pass, two of them brought up to the new chat lines)*
+- **Ranked post-match screen in Rocket League** ("Nexus"): result, stats, analysis and highlights tabs, the players with rank and MMR, "Next match" (the hub comes to the front with the search) and "Back to the hub", a side rail, Hide UI; it stays open while you are away (Rocket League's countdown no longer drops you into an empty private match). The match's goals, saves and assists come from one bot's observer (relay/timeline.py).
+- **"Ivory Dark" broadcast scoreboard**, now the default: goal, overtime and match/series winner animations; a short pause before the next game of a series so they finish.
+- **Bot quick chat:** reactions ("Nice shot!", "Thanks!") come a human moment later, calls ("Take the shot!", "I got it!") at once; in ranked now and then a bot spams "What a save!" (more in the lower ranks, rare at GC/SSL) and gets an annoyed answer.
+- **Answer the bots:** after a compliment, a team-mate's goal, an epic save or at full time a prompt offers a reply on D-pad Up/Left or 1/2 (those keys do nothing else while it shows), and the bot answers back.
+- **Your career name and picture** on Rocket League's scoreboard in offline matches; real rank emblems in in-game titles.
+- **Ranked in the hub:** the world and region position under each player's MMR on the match screen, the winners' names as the match report's title, leaving a match by hand keeps Rocket League open for "Start again".
+- **Hub:** the top bar centred and more compact (money and avatar always fit), team logos no longer clipped, no phantom "Major" card in the news, the news keep their scroll position; accented names (e.g. "Zamué") no longer stop a match on non-UTF-8 Windows.
 
 **Co-op ranked: one strict flow for everyone** *(released in v0.2.0-beta.65; tests pass, the plugin's self test 919; the host's side checked in the game: matches in a row from the end screen and from free play, the lobby's restart held, no crash; the friends' side waits for a test with two PCs)*
 - **No restart after a minute** (the owner and two friends): the bots' relays wrote their own process as `pid`, which the plugin's inbox reads as "for another game": every "bot started / loaded" was skipped, so the start waited a full minute while everyone played in the lobby, then reset the match. The relay's field is `relay` now.
@@ -749,6 +759,16 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.66] – slipz's ranked post-match screen and scoreboard, simpler bot presets (2026-12-19)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **From slipz (pull request #1):** a new ranked post-match screen in Rocket League with result, stats, analysis and highlights, an animated "Ivory Dark" scoreboard (the new default), bots that react to chat a human moment later and that you can answer (D-pad Up/Left or 1/2), your career name and picture on Rocket League's scoreboard, world and region positions on the ranked match screen, and a tidier top bar in the hub.
+- **Bot presets easier to understand:** a Simple and an Advanced view, the preset in plain words, and where it applies (ranked takes the strength from your MMR and the difficulty).
+- **Editor:** your MMR up to 3,000 in every mode.
+- **No black window** when starting with `Start RLC BoostHub.bat`.
+
+---
 ## [0.2.0-beta.65] – Co-op as one flow for everyone, and slipz's fixes (2026-12-19)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates.
