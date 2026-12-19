@@ -76,6 +76,18 @@ function keyedTitle(x) {
   return rest ? `${key}\t${rest}` : null;
 }
 
+/** a title as Rocket League shows it, for our plugin's rows: { key?, text, color, glow, fx } (hex without #), or null */
+function titleLook(v, withKey) {
+  const x = obj(v);
+  if (!x) return null;
+  const hex = (c) => (/^#?[0-9A-Fa-f]{6}$/.test(String(c || "")) ? String(c).replace(/^#/, "").toUpperCase() : "");
+  const text = String(x.text == null ? "" : x.text).replace(/[\t\r\n\u0000-\u001f]/g, " ").trim().slice(0, 60);
+  const key = withKey ? String(x.key == null ? "" : x.key).trim() : "";
+  if (!text || (withKey && !/^[@\p{L}\p{N}_ .-]{1,40}$/u.test(key))) return null;
+  const out = { text, color: hex(x.color) || "FFFFFF", glow: hex(x.glow), fx: /^[a-z0-9_-]{1,32}$/.test(String(x.fx || "")) ? String(x.fx) : null };
+  return withKey ? { key, ...out } : out;
+}
+
 /** a player of the match screen as the host's ranked shows it (what ranked's playerBlock reads), or null */
 function viewPlayer(v) {
   const x = obj(v);
@@ -164,11 +176,14 @@ function clean(type, body) {
       return { label: str(b.label, 80) };
     case "match:joined":
       // title: the friend's own title line without its key ("title id\ttext"), for the host's titles file
-      return { match: str(b.match, 24), name: str(b.name, 40), title: titleLine(b.title) };
+      // look: the same title as Rocket League shows it, with its effect (the others' plugins hold it and animate it)
+      return { match: str(b.match, 24), name: str(b.name, 40), title: titleLine(b.title), look: titleLook(b.look, false) };
     case "match:titles": {
       // the host's title lines for the friend's titles file: everybody in the match, keyed by name
       const lines = Array.isArray(b.lines) ? b.lines.slice(0, 16).map(keyedTitle).filter(Boolean) : [];
-      return { match: str(b.match, 24), lines };
+      // looks: everybody's title as Rocket League shows it, with effects, keyed like the lines
+      const looks = Array.isArray(b.looks) ? b.looks.slice(0, 16).map((x) => titleLook(x, true)).filter(Boolean) : [];
+      return { match: str(b.match, 24), lines, looks };
     }
     case "match:failed":
       return { match: str(b.match, 24), why: str(b.why, 40) };
@@ -233,4 +248,4 @@ function gameState(status, starting, rlOpen) {
   return rlOpen ? "normal" : "off";
 }
 
-module.exports = { clean, gameState, viewOf, MODES, KINDS, PHASES, GAME, STAGES };
+module.exports = { clean, gameState, viewOf, titleLook, MODES, KINDS, PHASES, GAME, STAGES };

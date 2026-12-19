@@ -367,6 +367,16 @@ module.exports = function activate(ctx) {
       if (key) lines.push(`${key}\t${f.line}`);
     }
     safe("host titles", () => T.writeLines(lines));
+    // our plugin's title rows: everybody as the hub has them, held, with effects (the friends' looks came with their join)
+    const looksOn = typeof T.looks === "function" && typeof T.sendLooks === "function";
+    const own = looksOn ? safe("own look", () => T.ownLook(), null) : null;
+    const lineLooks = looksOn ? safe("looks", () => T.looks(run.titleLines.filter((l) => !l.startsWith("@you\t"))), []) : [];
+    const friendLooks = [];
+    for (const [fid, t] of run.friendTitles) {
+      const key = t.name && t.look ? T.keyOf(t.name) : null;
+      if (key) friendLooks.push({ fid, look: { key, ...t.look } });
+    }
+    if (looksOn) safe("host looks", () => T.sendLooks([...(own ? [{ key: "@you", ...own }] : []), ...lineLooks, ...friendLooks.map((x) => x.look)], "co-op match"));
     // to each friend: the host under its in-game name, the other friends under theirs (the friend is "@you" itself)
     const me = safe("plugin status", () => (game.pluginStatus().coop || {}).me, "") || (run.names && run.names.me) || "";
     const meKey = me ? T.keyOf(me) : null;
@@ -380,10 +390,12 @@ module.exports = function activate(ctx) {
         const key = id !== f.id && t.name && t.line ? T.keyOf(t.name) : null;
         if (key) out.push(`${key}\t${t.line}`);
       }
-      const text = JSON.stringify(out);
+      // the looks for this friend: the host under its in-game name, the bots, the other friends (the friend adds itself)
+      const looks = looksOn ? [...(own && meKey ? [{ key: meKey, ...own }] : []), ...lineLooks, ...friendLooks.filter((x) => x.fid !== f.id).map((x) => x.look)] : [];
+      const text = JSON.stringify([out, looks]);
       if (run.titleSent.get(f.id) === text) continue;
       run.titleSent.set(f.id, text);
-      tell(f.id, "match:titles", { match: run.id, lines: out });
+      tell(f.id, "match:titles", { match: run.id, lines: out, looks });
     }
   }
 
@@ -531,7 +543,7 @@ module.exports = function activate(ctx) {
       if (host.match && host.match.id === b.match) {
         host.match.joined.set(id, { name: b.name });
         if (host.match.titleLines) {
-          host.match.friendTitles.set(id, { name: b.name, line: b.title || null });
+          host.match.friendTitles.set(id, { name: b.name, line: b.title || null, look: b.look || null });
           hostTitles(host.match);
         }
       }
@@ -610,6 +622,11 @@ module.exports = function activate(ctx) {
       const lines = b.lines.filter((l) => !l.startsWith("@you\t"));
       if (own) lines.push(`@you\t${own}`);
       if (safe("friend titles", () => T.writeLines(lines), false)) log.info(`co-op: ${lines.length} title(s) of the match written`);
+      // our plugin's rows: everybody's title held in place, effects included, and ours as "@you"
+      if (typeof T.sendLooks === "function") {
+        const mine = typeof T.ownLook === "function" ? safe("own look", () => T.ownLook(), null) : null;
+        safe("friend looks", () => T.sendLooks([...(mine ? [{ key: "@you", ...mine }] : []), ...(b.looks || []).filter((x) => x.key !== "@you")], "co-op match"));
+      }
     } else if (type === "match:over") {
       endedHere(b.match);
       if (friend.match && friend.match.id === b.match) {
@@ -814,7 +831,7 @@ module.exports = function activate(ctx) {
     if (r.ok) {
       m.stage = "joined";
       const T = titlesSvc();
-      tell(l.entry.id, "match:joined", { match: b.match, name: r.name || "", title: (T && safe("own title", () => T.ownLine(), null)) || null });
+      tell(l.entry.id, "match:joined", { match: b.match, name: r.name || "", title: (T && safe("own title", () => T.ownLine(), null)) || null, look: (T && typeof T.ownLook === "function" && safe("own look", () => T.ownLook(), null)) || null });
     } else {
       m.why = r.why || "join";
       tell(l.entry.id, "match:failed", { match: b.match, why: m.why });

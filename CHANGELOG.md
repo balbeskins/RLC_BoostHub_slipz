@@ -18,6 +18,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Search again from the game:** after a co-op match the host can hold to search again, as after a solo match; every hub comes to the front with the search, the game again at the kickoff. A friend on the end screen counts as ready (they were "still in a game"), and joins the next lobby straight from there.
 - **A friend no longer shows "in a match" for ever:** a late message of a finished match made a new one on their side; finished matches are remembered now.
 - **The LAN-match lobby is the standard** (the way it worked for champ): every co-op match, ranked and career, opens its lobby the way Rocket League's own LAN menu does. From the end screen the host first leaves the finished match (the LAN match is made from the menu).
+- **Animated titles in co-op:** everybody's title (the hub's, not Rocket League's) is held on every player's screen, effects included: the host's "heartbeat" now animates for the friends too (they saw his Rocket League title before). Each player's look and effect travel with the join and the host's titles.
 - **A crash on the end screen fixed:** a menu font that had not loaded closed Rocket League (found in the crash dump: text measured with a missing font); every font has a fallback now.
 
 **After beta.64** *(not released yet; tests pass)*

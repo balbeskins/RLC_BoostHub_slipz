@@ -77,6 +77,14 @@ test("the friend's game from the plugin's status", () => {
   assert.equal(st.view.opps[0].evil, undefined, "only known fields");
   assert.equal(st.view.me.peakRank.div, 3);
   assert.equal(P.clean("party:state", { mode: 2, phase: "idle", mates: [] }).view, null, "no view: null");
+  // titles in co-op: each player's look with its effect travels with the join and the host's titles (the owner's
+  // animated title showed as his Rocket League title for the others)
+  const j = P.clean("match:joined", { match: "rk9", name: "Xolden", title: "x\tHEARTBEAT", look: { text: "HEARTBEAT", color: "#ff3355", glow: "", fx: "heartbeat" } });
+  assert.deepEqual({ ...j.look }, { text: "HEARTBEAT", color: "FF3355", glow: "", fx: "heartbeat" });
+  const tl = P.clean("match:titles", { match: "rk9", lines: [], looks: [{ key: "ikwyyy", text: "GLITCH", color: "00FF88", fx: "glitch" }, { key: "bad\tkey", text: "X" }, { key: "Bot", text: "", fx: "x" }, { key: "Bot2", text: "PRO", fx: "<b>" }] });
+  assert.equal(tl.looks.length, 2, "a broken key and an empty text are left out");
+  assert.equal(tl.looks[0].fx, "glitch");
+  assert.equal(tl.looks[1].fx, null, "an effect that is no id: none");
 });
 
 /** a fake game for the host: the plugin's status follows the commands, a friend joins, RLBot brings the bots */

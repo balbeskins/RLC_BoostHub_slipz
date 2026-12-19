@@ -552,6 +552,37 @@ module.exports = function activate(ctx) {
       return false;
     }
   }
+  const safeLook = (l) => {
+    try {
+      return lookOfLine(l);
+    } catch (e) {
+      return null;
+    }
+  };
+  /** co-op: [{ key, text, color, glow, fx }] -> our plugin's title rows (hold, or the effect) */
+  function sendLooks(list, why) {
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    if (!bm || typeof bm.send !== "function" || !Array.isArray(list)) return false;
+    const hold = on("holdInGame");
+    const fxOn = on("fxInGame");
+    const seen = new Set();
+    const out = [];
+    for (const t of list) {
+      if (!t || typeof t.key !== "string" || !t.key || seen.has(t.key) || !t.text) continue;
+      seen.add(t.key);
+      const fx = fxOn && typeof t.fx === "string" && t.fx ? t.fx : null;
+      if (!fx && !hold) continue;
+      out.push({ key: t.key, text: String(t.text), fx: fx || "hold", color: "#" + String(t.color || "FFFFFF").replace(/^#/, ""), glow: t.glow ? "#" + String(t.glow).replace(/^#/, "") : "" });
+      if (out.length >= 16) break;
+    }
+    try {
+      bm.send("title-fx", { on: out.length > 0, list: out });
+      ctx.log.info(`titles in Rocket League (co-op): ${out.length} held${out.some((x) => x.fx !== "hold") ? `, effects: ${out.filter((x) => x.fx !== "hold").map((x) => `${x.key} ${x.fx}`).join(", ")}` : ""} (${why || "co-op"})`);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
   /** the game wrote the match's title lines (main.js exportTitles, through our hook): sent a moment later */
   function linesWritten(lines) {
     if (ownCall || !Array.isArray(lines)) return;
@@ -650,6 +681,21 @@ module.exports = function activate(ctx) {
     },
     /** write the game's titles file (co-op: the lines of everybody in the match) */
     writeLines: (lines) => writeLines(lines),
+    /** co-op: how these title lines look in Rocket League: [{ key, text, color, glow }] (hex without #) */
+    looks: (lines) => (Array.isArray(lines) ? lines : []).map((l) => safeLook(l)).filter(Boolean),
+    /** co-op: the user's own title as it shows, with its effect when it has one: { text, color, glow, fx } or null */
+    ownLook: () => {
+      const t = ownTitle();
+      if (!t) return null;
+      const fx = on("fxInGame") ? shownFx(t) : null;
+      return { text: t.text, color: t.color, glow: t.glow || "", fx: fx || null };
+    },
+    /**
+     * co-op: the titles of everybody in the match to our plugin, held in place, effects where they have one ("@you"
+     * is this game's player). Without this the friends saw a player's title from Rocket League instead of the hub's,
+     * and no effect at all (the owner: "with heartbeat, the others saw my real title").
+     */
+    sendLooks: (list, why) => sendLooks(list, why),
     /** give a player a title: { code, text, look, rank, src } (rewards.js); false when they have it already */
     award: (state, pid, t) => award(state, pid, t),
     /** give every player of a club a title */
