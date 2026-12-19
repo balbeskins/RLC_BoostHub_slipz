@@ -17,7 +17,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **The end menu for everyone:** the friends' game now runs our menu in the co-op match too (it ran in offline matches only), and their end screen says who searches next ("Waiting for ikwy").
 - **Search again from the game:** after a co-op match the host can hold to search again, as after a solo match; every hub comes to the front with the search, the game again at the kickoff. A friend on the end screen counts as ready (they were "still in a game"), and joins the next lobby straight from there.
 - **A friend no longer shows "in a match" for ever:** a late message of a finished match made a new one on their side; finished matches are remembered now.
-- **The LAN-match lobby is the standard** (the way it worked for champ): every co-op match, ranked and career, opens its lobby the way Rocket League's own LAN menu does. From the end screen the host first leaves the finished match (the LAN match is made from the menu).
+- **The other lobby (Rocket League's LAN match) for the whole game** (the way it worked for champ): the setting stays off by default; switched on by the host, every co-op match opens its lobby that way, ranked, career matches and tournaments alike. From the end screen the host first leaves the finished match (the LAN match is made from the menu).
 - **Animated titles in co-op:** everybody's title (the hub's, not Rocket League's) is held on every player's screen, effects included: the host's "heartbeat" now animates for the friends too (they saw his Rocket League title before). Each player's look and effect travel with the join and the host's titles.
 - **A crash on the end screen fixed:** a menu font that had not loaded closed Rocket League (found in the crash dump: text measured with a missing font); every font has a fallback now.
 
@@ -747,7 +747,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates.
 
 - **Co-op ranked, one flow for everyone:** no restart after a minute any more, nobody pushed into a new match after the end; every hub shows the search and the opponents, Rocket League comes to the front on every PC at the kickoff, everyone gets our end menu, and the host searches again straight from the game.
-- **The LAN-match lobby is the standard** for every co-op match (ranked and career), the way it worked for champ.
+- **The other lobby (Rocket League's LAN match)**, the way it worked for champ: off by default; switched on by the host it holds for every co-op match, ranked, career matches and tournaments.
 - **Animated titles in co-op:** everyone sees everyone's hub title, effects included.
 - **Ranked:** your MMR in the recent games, the peak with its rank, seasons change on the 14th (14 December, as in Rocket League), the Top 10 reward named right.
 - **Settings by topic**, the editor's ranked rows readable, team logos (SVG) in Rocket League's scoreboard, emoji in Y, no "GGs" to a benched player, Y accounts keep their name.
