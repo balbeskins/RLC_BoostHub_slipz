@@ -933,6 +933,7 @@ module.exports = function activate(ctx) {
     busy: L("ist noch in einem Spiel", "is still in a game"),
     failed: L("Rocket League ging nicht auf", "Rocket League did not open"),
     off: L("Rocket League ist zu", "Rocket League is closed"),
+    normal: L("Rocket League läuft ohne BoostHub-Plugin: schliessen und über den Hub öffnen", "Rocket League runs without BoostHub's plugin: close it and open it from the hub"),
   };
   const coopLine = (m) => (!m.coop ? null : !m.coop.online || !m.coop.inParty ? t(L("offline", "offline")) : t(COOP_GAME[m.coop.game] || COOP_GAME.off));
   const coopReady = (m) => !m.coop || (m.coop.online && m.coop.inParty && m.coop.game === "ready");

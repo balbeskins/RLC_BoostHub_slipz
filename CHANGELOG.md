@@ -20,6 +20,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Y: emoji look the same on every PC** (slipz): Y uses the Twemoji emoji font (Mozilla's Twemoji font, CC BY 4.0 / Apache 2.0, see THIRD_PARTY_NOTICES) for emoji only; Windows drew some emoji flat or not at all.
 - **On the bench, no "GGs, you were the better side"** (slipz): after a series you sat out, the other side does not talk to you about it (no reactions, no cold words from team-mates, no fan anger aimed at you).
 - **Y: an account keeps its name in its answers** (slipz): "RL Ranked Watch" with its checkmark posted, its answer came as plain "rlrankedwatch"; answers now carry the account's name and checkmark.
+- **Co-op party: "Rocket League is closed" when it was open** (the owner, with a new friend): the party only asked our plugin in the friend's game, so a game started by hand (with anti-cheat, BakkesMod cannot load) read as closed. Now it says "Rocket League runs without BoostHub's plugin: close it and open it from the hub".
 - **Editor → Ranked:** the rank stands above its slider (it wrapped word by word in the narrow card) and is named in German too ("Platin", "Diamant").
 
 **Fixes from the first round of beta.62 tests** *(released in v0.2.0-beta.64; tests pass, the plugin's self test 890; the menu pictures checked in the preview tool; in Rocket League it waits for the next test)*

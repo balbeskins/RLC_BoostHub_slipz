@@ -75,6 +75,7 @@ module.exports = function activate(ctx) {
     ready: L("Rocket League bereit", "Rocket League ready"),
     busy: L("Rocket League ist noch in einem Spiel: geh ins Hauptmenü", "Rocket League is still in a game: go to the main menu"),
     failed: L("Rocket League ging nicht auf", "Rocket League did not open"),
+    normal: L("Rocket League läuft ohne BoostHub-Plugin: schliessen und über den Hub öffnen", "Rocket League runs without BoostHub's plugin: close it and open it from the hub"),
   };
   const GAME_WHY = {
     normal: L("Es läuft im normalen Modus (mit Anti-Cheat). Schliess Rocket League, dann «Nochmals».", "It runs in normal mode (with anti-cheat). Close Rocket League, then \"Try again\"."),

@@ -631,12 +631,28 @@ module.exports = function activate(ctx) {
     if (friend.party) tell(friend.party, "party:game", friend.game);
     pushView();
   }
+  const rlLook = { at: 0, open: false, busy: false };
   // while in a party: the game's state follows the plugin (closed, back in the menu, in a match)
   const gameWatch = setInterval(
     () =>
       safe("game watch", () => {
         if (!friend.party || friend.preparing || friend.game.state === "failed") return;
-        setGame(P.gameState(game.pluginStatus(), false), "");
+        const st = game.pluginStatus();
+        if (st && st.alive) return setGame(P.gameState(st, false), "");
+        // our plugin is silent: is the game open all the same? (asked at most every 10 s: tasklist is not free)
+        const now = Date.now();
+        if (now - rlLook.at >= 10000 && !rlLook.busy) {
+          rlLook.busy = true;
+          game
+            .running("RocketLeague.exe")
+            .then((open) => (rlLook.open = open === true), () => (rlLook.open = false))
+            .finally(() => {
+              rlLook.at = Date.now();
+              rlLook.busy = false;
+              if (friend.party && !friend.preparing && friend.game.state !== "failed") setGame(P.gameState(game.pluginStatus(), false, rlLook.open), "");
+            });
+        }
+        setGame(P.gameState(st, false, rlLook.open), "");
       }),
     3000
   );

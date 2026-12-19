@@ -45,6 +45,10 @@ test("the friend's game from the plugin's status", () => {
   assert.equal(P.gameState({ alive: true, where: "online" }), "busy");
   assert.equal(P.gameState({ alive: false }), "off");
   assert.equal(P.gameState(null, true), "starting");
+  // the game open, our plugin silent (started by hand, with anti-cheat): not "closed"
+  assert.equal(P.gameState({ alive: false }, false, true), "normal");
+  assert.equal(P.gameState({ alive: true, where: "menu" }, false, true), "ready", "the plugin answers: ready");
+  assert.equal(P.clean("party:game", { state: "normal" }).state, "normal", "the host takes the new state");
 });
 
 /** a fake game for the host: the plugin's status follows the commands, a friend joins, RLBot brings the bots */

@@ -42,7 +42,9 @@ const life = require("./career-life");
 /** the phases of the host's party, as the friend sees them */
 const PHASES = ["idle", "searching", "found", "starting", "playing", "result"];
 /** the friend's game, as the host sees it */
-const GAME = ["off", "starting", "ready", "busy", "failed"];
+// "normal": Rocket League runs, but our plugin does not answer in it (started by hand, with anti-cheat, so BakkesMod
+// cannot load; or the plugin is not installed yet): "closed" said the wrong thing (the owner: "his RL is open")
+const GAME = ["off", "starting", "ready", "busy", "failed", "normal"];
 /** the steps of a match start (host), as both screens show them */
 const STAGES = ["game", "lobby", "joining", "bots", "kickoff", "playing"];
 
@@ -166,11 +168,12 @@ function clean(type, body) {
  * The friend's Rocket League from our BakkesMod plugin's status (bm-plugin's status()): ready only when the plugin
  * answers in the menu or free play (where a join command can run); in a match it is busy.
  */
-function gameState(status, starting) {
+function gameState(status, starting, rlOpen) {
   const s = status || {};
   if (s.alive && (s.where === "menu" || s.where === "freeplay")) return "ready";
   if (s.alive) return "busy";
-  return starting ? "starting" : "off";
+  if (starting) return "starting";
+  return rlOpen ? "normal" : "off";
 }
 
 module.exports = { clean, gameState, MODES, KINDS, PHASES, GAME, STAGES };
