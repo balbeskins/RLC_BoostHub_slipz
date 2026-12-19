@@ -7,7 +7,9 @@
  *    in, your own from the bot-presets folder) with where each is used; new preset, paste a shared code, open the folder.
  *  - Bots & ranks: the eleven bots by strength with the rank each plays at by itself (an estimate), and how far the
  *    strongest is above a Supersonic Legend; the ranks with their level on the bot scale.
- *  - The editor (a sub-page): every setting of a preset, the quick test (a Kick Off match 1v1/2v2/3v3 with the preset
+ *  - The editor (a sub-page): a simple view (strength from the save or a fixed rank, steady or with chance, the
+ *    team-mates' behaviour as one style, chat) and an advanced one (every setting), the preset in plain words and
+ *    where it applies (ranked takes the strength from the MMR), the quick test (a Kick Off match 1v1/2v2/3v3 with the preset
  *    as it is now, saved or not), then save, assign, share or delete. Work in progress is kept as a draft in the main
  *    part, so it is still there after the test match.
  */
@@ -28,6 +30,11 @@ module.exports = function activate(ctx) {
     .bp-sum b { font-size: 18px; }
     .bp-test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .bp-dim { opacity: 0.55; }
+    .bp-viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
+    .bp-viewbar .bp-note { margin: 0; }
+    .bp-choice { flex-wrap: wrap; }
+    .rlc-row.bp-stack { flex-direction: column; align-items: stretch; gap: 10px; }
+    .rlc-row.bp-stack > .rlc-field-control { justify-content: flex-start; }
     .bp-row-rank { min-width: 150px; justify-content: flex-end; }
     .bp-wide { width: min(420px, 46vw) !important; }
     .bp-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; align-items: start; }
@@ -122,13 +129,13 @@ module.exports = function activate(ctx) {
     const img = ctx.ui.picture ? ctx.ui.picture(r.icon) : null;
     return h("span", { class: "bp-rank" }, img, h("span", null, t(r.name)));
   }
-  /** "Diamant II" for a preset that ignores skill, "Spielerstärke +3" otherwise */
+  /** "Diamant II" for a preset with a fixed rank, "Spielstand +3" (or "Wie im Spielstand") for one that follows the save */
   function strengthWord(p) {
     if (p.ignoreSkill) {
       const r = rankById(p.rank);
       return `${r ? t(r.name) : p.rank}${p.fine ? ` ${signed(p.fine)}` : ""}`;
     }
-    return `${t(L("Spielerstärke", "Player strength"))} ${signed(p.offset)}`;
+    return p.offset ? `${t(L("Spielstand", "Save"))} ${signed(p.offset)}` : t(L("Wie im Spielstand", "As in the save"));
   }
   function botWord(p) {
     if (p.bot === "auto") return t(L("Bot automatisch", "Bot automatic"));
@@ -211,12 +218,24 @@ module.exports = function activate(ctx) {
       { value: "", label: L("Keins (normale Bot-Einstellungen)", "None (normal bot settings)") },
       ...allPresets().map((p) => ({ value: p.id, label: p.builtin ? `${t(p.preset.name)} · ${t(L("eingebaut", "built in"))}` : t(p.preset.name) })),
     ];
+    // what a side plays by now: its own preset, else the one for every bot, else the normal bot settings
+    const playsNow = (k) => {
+      for (const id of [st.assign[k], st.assign.all]) {
+        const p = id ? presetById(id) : null;
+        if (p) return t(L("Spielt jetzt: «{name}» · {what}", "Plays now: \"{name}\" · {what}"), { name: nameOf(p.preset), what: strengthWord(p.preset) });
+      }
+      return t(L("Spielt jetzt: normale Bot-Einstellungen (Einstellungen → Bots)", "Plays now: the normal bot settings (Settings → Bots)"));
+    };
     const rows = ["all", "mates", "opponents"].map((k) => {
       const id = st.assign[k] || "";
       const missing = id && !presetById(id);
       return kit.field({
         label: TARGET[k],
-        text: missing ? t(L("Preset «{id}» fehlt im Ordner: es gelten die normalen Einstellungen.", "Preset \"{id}\" is missing from the folder: the normal settings apply."), { id }) : TARGET_TEXT[k],
+        text: missing
+          ? t(L("Preset «{id}» fehlt im Ordner: es gelten die normalen Einstellungen.", "Preset \"{id}\" is missing from the folder: the normal settings apply."), { id })
+          : k === "all"
+            ? TARGET_TEXT[k]
+            : `${t(TARGET_TEXT[k])} ${playsNow(k)}`,
         control: kit.select({
           value: missing ? "" : id,
           options,
@@ -268,13 +287,24 @@ module.exports = function activate(ctx) {
         ],
       })
     );
+    // where a preset counts (the question that comes up most)
+    right.append(
+      kit.list(
+        [
+          kit.row({ title: L("Karriere, Turniere, Kick Off", "Career, tournaments, Kick Off"), text: L("Das ganze Preset gilt: Stärke, Bot, Spielweise, Teamspiel und Chat.", "The whole preset applies: strength, bot, how they play, team play and chat."), right: kit.chip(L("Alles", "All"), "ok") }),
+          kit.row({ title: L("Ranked", "Ranked"), text: L("Die Stärke kommt aus deinem MMR und der Schwierigkeit. Bot, Spielweise, Teamspiel und Chat kommen aus dem Preset.", "The strength comes from your MMR and the difficulty. The bot, how they play, team play and chat come from the preset."), right: kit.chip(L("Ohne Stärke", "No strength"), "warn") }),
+          kit.row({ title: L("Ohne Preset", "Without a preset"), text: L("Es gelten Einstellungen → Bots, die Stärke kommt aus deinem Spielstand.", "Settings → Bots apply, the strength comes from your save.") }),
+        ],
+        { title: L("Wo ein Preset gilt", "Where a preset applies") }
+      )
+    );
     right.append(
       kit.card({
         title: L("Eingebaut", "Built in"),
         className: "rlc-list",
         body: [
           h("p", { class: "bp-note" }, t(L("Fertige Presets pro Rang (gleichmässige Bots auf diesem Niveau, egal welcher Spieler) und eins wie im Spiel. Zum Anpassen öffnen und als eigenes speichern.", "Ready presets per rank (steady bots at that level, whatever the player) and one as in the game. Open one to adjust it and save it as your own."))),
-          h("div", { class: "bp-scroll" }, st.builtin.map(row)),
+          h("div", { class: "bp-scroll short" }, st.builtin.map(row)),
         ],
       })
     );
@@ -515,6 +545,127 @@ module.exports = function activate(ctx) {
     ctx.ui.refresh();
   }
 
+  // ------------------------------------------------------------------ the preset in plain words
+
+  /**
+   * The team-mates' behaviour as one choice in the simple view. Each style is a set of the team rules the advanced
+   * view shows one by one; a preset whose rules match none of them shows "Own" (nothing is changed by looking).
+   */
+  const STYLES = [
+    {
+      id: "room",
+      title: L("Lassen dir Platz", "Give you room"),
+      text: L("Sie lassen dir den Ball schon, wenn du knapp vorne bist, weichen dir aus und lassen dir das grosse Boost-Pad.", "They leave you the ball when you are just ahead, steer around you and leave you the big boost pad."),
+      team: { noBump: true, yieldBall: true, yieldWhen: "early", boostDiscipline: true, passHelp: true, teamwork: true },
+    },
+    {
+      id: "balanced",
+      title: L("Ausgewogen", "Balanced"),
+      text: L("Bist du klar zuerst am Ball, lassen sie ihn dir, sonst spielen sie ihn selbst. Kein Rempeln, Flanken, wenn du frei stehst.", "When you are clearly first they leave you the ball, otherwise they play it. No bumping, a centre when you are open."),
+      team: { noBump: true, yieldBall: true, yieldWhen: "normal", boostDiscipline: true, passHelp: true, teamwork: true },
+    },
+    {
+      id: "active",
+      title: L("Spielen aktiv", "Play actively"),
+      text: L("Sie gehen selbst auf den Ball, auch wenn du oder ein anderer Bot nah dran seid. Kein Rempeln, Flanken, wenn du frei stehst.", "They go for the ball themselves, even when you or another bot are close. No bumping, a centre when you are open."),
+      team: { noBump: true, yieldBall: false, yieldWhen: "normal", boostDiscipline: true, passHelp: true, teamwork: false },
+    },
+    {
+      id: "game",
+      title: L("Wie im Spiel", "As in the game"),
+      text: L("Keine Teamspiel-Regeln: die Bots spielen so, wie sie es gelernt haben.", "No team play rules: the bots play the way they learned."),
+      team: { noBump: false, yieldBall: false, yieldWhen: "normal", boostDiscipline: false, passHelp: false, teamwork: false },
+    },
+  ];
+  const TEAM_KEYS = ["noBump", "yieldBall", "boostDiscipline", "passHelp", "teamwork"];
+  const styleOf = (tm) => STYLES.find((s) => TEAM_KEYS.every((key) => !!tm[key] === s.team[key]) && (!tm.yieldBall || tm.yieldWhen === s.team.yieldWhen)) || null;
+
+  /** how steady, as one choice in the simple view (the advanced view has the slider) */
+  const FEELS = [
+    { id: "steady", value: 100, title: L("Gleichmässig", "Steady"), text: L("Kein Zufall: ein schwächerer Bot reagiert etwas später, spielt aber jedes Mal gleich gut.", "No chance: a weaker bot reacts a little later but plays equally well every time.") },
+    { id: "mixed", value: 50, title: L("Etwas Zufall", "Some chance"), text: L("Meist gleichmässig, ab und zu ein Aussetzer.", "Mostly steady, a slip now and then.") },
+    { id: "game", value: 0, title: L("Wie im Spiel", "As in the game"), text: L("Wie RL Career Hub: zufällige Aussetzer, mal top, mal daneben.", "As RL Career Hub has it: random freezes, sometimes great, sometimes off.") },
+  ];
+  const feelOf = (p) => FEELS.find((f) => f.value === p.steady) || null;
+
+  const CHATS = [
+    { value: "off", label: L("Aus", "Off") },
+    { value: "few", label: L("Wenig", "A little") },
+    { value: "normal", label: L("Normal", "Normal") },
+    { value: "many", label: L("Viel", "A lot") },
+  ];
+  const chatWord = (v) => t((CHATS.find((c) => c.value === v) || CHATS[2]).label);
+
+  /** the strength steps as divisions: about 3 steps are one rank division (tuning.js withSteps) */
+  function divisions(steps) {
+    const d = Math.round((Math.abs(steps) / 3) * 10) / 10;
+    const n = String(d).replace(".", t(L(",", ".")));
+    return steps > 0 ? t(L("etwa {n} Div. stärker", "about {n} div. stronger"), { n }) : t(L("etwa {n} Div. schwächer", "about {n} div. weaker"), { n });
+  }
+  const stepsText = (v) => (v ? `${signed(v)} · ${divisions(v)}` : t(L("±0 · wie im Spielstand", "±0 · as in the save")));
+
+  /** the preset in a few plain sentences: how strong, which bot, how they play, the team-mates and the chat */
+  function sentences(p) {
+    const out = [];
+    if (p.ignoreSkill) {
+      const r = rankById(p.rank);
+      out.push([L("Stärke", "Strength"), t(L("wie {rank}{fine}, egal welche Schwierigkeit und welcher Spieler", "like {rank}{fine}, whatever the difficulty and the player"), { rank: r ? t(r.name) : p.rank, fine: p.fine ? ` (${signed(p.fine)})` : "" })]);
+    } else {
+      out.push([
+        L("Stärke", "Strength"),
+        p.offset
+          ? t(L("wie in deinem Spielstand (Schwierigkeit, Rating und Form der Spieler), {d}", "as in your save (the difficulty, the players' rating and form), {d}"), { d: divisions(p.offset) })
+          : t(L("wie in deinem Spielstand (Schwierigkeit, Rating und Form der Spieler)", "as in your save (the difficulty, the players' rating and form)")),
+      ]);
+    }
+    const b = p.bot === "auto" ? null : botById(p.bot);
+    out.push([L("Bot", "Bot"), b ? b.name : t(L("automatisch, der zur Stärke passt", "automatic, the one that suits the strength"))]);
+    const m = p.manual;
+    const f = feelOf(p);
+    out.push([
+      L("Spielweise", "How they play"),
+      m.on
+        ? t(L("eigene Handicaps: {r} ms Reaktion, {p} % Pausen, {f} % Aussetzer, {x} % Zufall", "own handicaps: {r} ms reaction, {p} % pauses, {f} % freezes, {x} % chance"), { r: m.reaction, p: m.pauses, f: m.freezes, x: m.random })
+        : f
+          ? `${t(f.title)} (${p.steady} %)`
+          : t(L("{v} % gleichmässig", "{v} % steady"), { v: p.steady }),
+    ]);
+    const s = styleOf(p.team);
+    out.push([L("Deine Mitspieler", "Your team-mates"), s ? t(s.title) : t(L("eigene Teamspiel-Regeln", "own team play rules"))]);
+    out.push([L("Quick-Chat", "Quick chat"), chatWord(p.chat)]);
+    return out;
+  }
+
+  /** where the preset counts: everything in the career, tournaments and Kick Off; in ranked the MMR decides the strength */
+  function whereCard(p) {
+    const used = draft.id ? usedFor(draft.id) : [];
+    const rankedText = p.manual.on
+      ? L("Die Stärke kommt aus deinem MMR und der Schwierigkeit, nicht aus dem Preset. Es gelten Bot, Gleichmässigkeit, Teamspiel und Chat (die eigenen Handicaps nicht).", "The strength comes from your MMR and the difficulty, not from the preset. The bot, steadiness, team play and chat apply (the own handicaps do not).")
+      : L("Die Stärke kommt aus deinem MMR und der Schwierigkeit, nicht aus dem Preset. Es gelten Bot, Spielweise, Teamspiel und Chat.", "The strength comes from your MMR and the difficulty, not from the preset. The bot, how they play, team play and chat apply.");
+    return kit.list(
+      [
+        kit.row({ title: L("Karriere, Turniere, Kick Off", "Career, tournaments, Kick Off"), text: L("Das ganze Preset gilt.", "The whole preset applies."), right: kit.chip(L("Alles", "All"), "ok") }),
+        kit.row({ title: L("Ranked", "Ranked"), text: rankedText, right: kit.chip(L("Ohne Stärke", "No strength"), "warn") }),
+        kit.row({
+          title: L("Zugewiesen", "Assigned"),
+          text: used.length ? null : draft.id ? L("Noch nirgends: unter «Presets» einer Seite zuweisen.", "Nowhere yet: assign it to a side under \"Presets\".") : L("Erst speichern, dann einer Seite zuweisen.", "Save it first, then assign it to a side."),
+          right: used.length ? h("div", { class: "bp-chips" }, used.map((x) => kit.chip(TARGET[x], "gold"))) : null,
+        }),
+        h("p", { class: "bp-note" }, t(L("Das Verhalten der Mitspieler wirkt nur, wenn das Preset für dein Team spielt.", "The team-mates' behaviour only acts when the preset plays for your team."))),
+      ],
+      { title: L("Wo es gilt", "Where it applies") }
+    );
+  }
+
+  // ------------------------------------------------------------------ the editor's page
+
+  /** the editor's view: simple (the main choices) or advanced (every setting); kept while the game runs */
+  let editView = "simple";
+  const EDIT_VIEWS = [
+    { id: "simple", title: L("Einfach", "Simple") },
+    { id: "advanced", title: L("Erweitert", "Advanced") },
+  ];
+
   function editor(body, params) {
     if (!st) {
       body.append(kit.empty({ size: "inline", text: L("Lädt …", "Loading …") }));
@@ -524,187 +675,265 @@ module.exports = function activate(ctx) {
     if (!draft) startDraft(params && params.id ? params.id : null);
     const p = draft.preset;
     const k = (s) => `bp/ed/${s}`;
+    const simple = editView === "simple";
     const sw = (key, label, text, get, set, disabled) =>
       kit.field({ label, text, disabled, control: kit.toggle({ value: get(), key: k(key), label, disabled, onChange: (v) => change(() => set(v)) }) });
     const sl = (key, label, text, value, min, max, step, format, set, disabled) =>
       kit.field({ label, text, disabled, control: disabled ? h("span", { class: "rlc-value num" }, format(value)) : kit.slider({ value, min, max, step, format, key: k(key), onChange: (v) => change(() => set(v)) }) });
     const wide = (el) => (el.classList.add("bp-wide"), el);
     const sel = (key, label, text, value, options, set) => kit.field({ label, text, control: kit.select({ value, options, key: k(key), onChange: (v) => change(() => set(v)) }) });
-    // two columns so the editor fits the screen: what it is and how strong (left), team play, test and save (right)
+    // a choice of a few: the label and its text on top, the choices below them (the text has room to explain)
+    const choose = (key, label, text, items, value, set) => {
+      const f = kit.field({ label, text, control: kit.pills({ items, value, key: k(key), className: "bp-choice", onSelect: (id) => change(() => set(id)) }) });
+      f.classList.add("bp-stack");
+      return f;
+    };
+
+    // the view switch: the main choices or every setting (the same preset either way)
+    body.append(
+      h(
+        "div",
+        { class: "bp-viewbar" },
+        kit.pills({ items: EDIT_VIEWS, value: editView, key: k("view"), onSelect: (id) => ((editView = id), ctx.ui.refresh()) }),
+        h(
+          "span",
+          { class: "bp-note" },
+          t(simple ? L("Die wichtigsten Einstellungen. Alles Weitere unter «Erweitert».", "The main settings. Everything else under \"Advanced\".") : L("Jede Einstellung des Presets einzeln.", "Every setting of the preset on its own."))
+        )
+      )
+    );
+    // two columns so the editor fits the screen: the settings (left), what it does, the test and save (right)
     const left = h("div", { class: "bp-col" });
     const right = h("div", { class: "bp-col" });
     body.append(h("div", { class: "bp-cols" }, left, right));
 
-    // name, note and the bot: one card
-    const presetCard = kit.list(
-      [
-        kit.field({
-          label: L("Name", "Name"),
-          control: wide(kit.input({ value: typeof p.name === "string" ? p.name : t(p.name), maxLength: 40, placeholder: L("z. B. Diamant-Gegner", "e.g. Diamond opponents"), key: k("name"), onChange: (v) => change((x) => (x.name = v)) })),
-        }),
+    // name (and in the advanced view the note and the bot)
+    const nameField = kit.field({
+      label: L("Name", "Name"),
+      control: wide(kit.input({ value: typeof p.name === "string" ? p.name : t(p.name), maxLength: 40, placeholder: L("z. B. Diamant-Gegner", "e.g. Diamond opponents"), key: k("name"), onChange: (v) => change((x) => (x.name = v)) })),
+    });
+    const presetRows = [nameField];
+    if (!simple) {
+      presetRows.push(
         kit.field({
           label: L("Notiz", "Note"),
           control: wide(kit.input({ value: typeof p.note === "string" ? p.note : t(p.note), maxLength: 240, placeholder: L("Wofür ist es gedacht?", "What is it for?"), key: k("note"), onChange: (v) => change((x) => (x.note = v)) })),
+        })
+      );
+      const botOptions = [
+        { value: "auto", label: L("Automatisch (passend zur Stärke)", "Automatic (to suit the strength)") },
+        ...st.bots.list.map((b) => {
+          const r = rankById(b.rank);
+          return { value: b.id, label: `${b.name} · ${fmt1(b.native)} · ~${r ? t(r.name) : ""}${b.installed === false ? ` · ${t(L("nicht installiert", "not installed"))}` : ""}` };
         }),
-      ],
-      { title: L("Preset", "Preset") }
-    );
-    left.append(presetCard);
+      ];
+      const chosen = p.bot !== "auto" ? botById(p.bot) : null;
+      presetRows.push(
+        sel(
+          "bot",
+          L("Spielt mit", "Played by"),
+          chosen && chosen.installed === false
+            ? L("Nicht installiert: es spielt der automatisch gewählte Bot.", "Not installed: the automatic pick plays instead.")
+            : p.bot === "nexto"
+              ? L("Nexto spielt höchstens auf seiner eigenen Stufe (90) und nicht schwächer als etwa Gold II.", "Nexto plays at most at its own level (90) and no weaker than about Gold II.")
+              : p.bot === "auto"
+                ? L("Automatisch: der Bot, der von sich aus knapp über der Stärke liegt, wenig gebremst.", "Automatic: the bot whose own level is just above the strength, held back a little.")
+                : L("Dieser Bot spielt immer, auf die Stärke gebremst, wenn er stärker ist. Die Zahl ist seine eigene Stufe.", "This bot always plays, held back to the strength when it is stronger. The number is its own level."),
+          p.bot,
+          botOptions,
+          (v) => (p.bot = v)
+        )
+      );
+    }
+    left.append(kit.list(presetRows, { title: L("Preset", "Preset") }));
 
-    // the bot
-    const botOptions = [
-      { value: "auto", label: L("Automatisch (passend zur Stärke)", "Automatic (to suit the strength)") },
-      ...st.bots.list.map((b) => {
-        const r = rankById(b.rank);
-        return { value: b.id, label: `${b.name} · ${fmt1(b.native)} · ~${r ? t(r.name) : ""}${b.installed === false ? ` · ${t(L("nicht installiert", "not installed"))}` : ""}` };
-      }),
-    ];
-    const chosen = p.bot !== "auto" ? botById(p.bot) : null;
-    presetCard.append(
-      sel(
-        "bot",
-        L("Spielt mit", "Played by"),
-        chosen && chosen.installed === false
-          ? L("Nicht installiert: es spielt der automatisch gewählte Bot.", "Not installed: the automatic pick plays instead.")
-          : p.bot === "nexto"
-            ? L("Nexto spielt höchstens auf seiner eigenen Stufe (90) und nicht schwächer als etwa Gold II.", "Nexto plays at most at its own level (90) and no weaker than about Gold II.")
-            : L("Automatisch: der Bot, der von sich aus knapp über der Stärke liegt, wenig gebremst.", "Automatic: the bot whose own level is just above the strength, held back a little."),
-        p.bot,
-        botOptions,
-        (v) => (p.bot = v)
-      )
-    );
-
-    // strength
+    // strength: from the save (the difficulty, the players) or a fixed rank
+    const r = rankById(p.rank);
     const sRows = [
-      sw(
-        "ignore",
-        L("Spielerstärke ignorieren", "Ignore the player's strength"),
+      choose(
+        "source",
+        L("Stärke kommt von", "Strength comes from"),
         p.ignoreSkill
-          ? L("An: fester Rang. Rating, Form, Teamchemie und Schwierigkeit zählen nicht, der Bot spielt nur nach diesem Preset.", "On: a fixed rank. Rating, form, team chemistry and difficulty do not count: the bot plays only by this preset.")
-          : L("Aus: die Stärke kommt vom Spieler hinter dem Bot (Rating, Form, Schwierigkeit), plus deine Anpassung.", "Off: the strength comes from the player behind the bot (rating, form, difficulty), plus your adjustment."),
-        () => p.ignoreSkill,
-        (v) => (p.ignoreSkill = v)
+          ? L("Fester Rang: Schwierigkeit, Rating, Form und Teamchemie zählen nicht. Jeder Bot mit diesem Preset spielt so stark.", "A fixed rank: the difficulty, rating, form and team chemistry do not count. Every bot with this preset plays this strong.")
+          : L("Dein Spielstand: wie ohne Preset, nach Schwierigkeit und den Spielern hinter den Bots (Rating, Form). Stärker oder schwächer stellst du darunter ein.", "Your save: as without a preset, by the difficulty and the players behind the bots (rating, form). Stronger or weaker is set below."),
+        [
+          { id: "save", title: L("Spielstand", "My save") },
+          { id: "rank", title: L("Fester Rang", "Fixed rank") },
+        ],
+        p.ignoreSkill ? "rank" : "save",
+        (id) => (p.ignoreSkill = id === "rank")
       ),
     ];
     if (p.ignoreSkill) {
-      const r = rankById(p.rank);
       sRows.push(
-        sel(
-          "rank",
-          L("Rang", "Rank"),
-          r ? t(L("Bot-Stufe {v} (Schätzung)", "Bot level {v} (estimate)"), { v: fmt1(r.rating + p.fine) }) : "",
-          p.rank,
-          st.ranks.map((x) => ({ value: x.id, label: `${t(x.name)} · ${fmt1(x.rating)}` })),
-          (v) => (p.rank = v)
-        ),
-        sl("fine", L("Feinjustierung", "Fine adjustment"), L("Punkte auf der Bot-Skala, etwa 3 sind spürbar.", "Points on the bot scale, about 3 are noticeable."), p.fine, -10, 10, 0.5, (v) => signed(v), (v) => (p.fine = v))
+        kit.field({
+          label: L("Rang", "Rank"),
+          text: r ? t(L("Bot-Stufe {v} (Schätzung)", "Bot level {v} (estimate)"), { v: fmt1(r.rating + p.fine) }) : "",
+          control: [
+            r && ctx.ui.picture ? h("span", { class: "bp-rank" }, ctx.ui.picture(r.icon)) : null,
+            kit.select({
+              value: p.rank,
+              options: st.ranks.map((x) => ({ value: x.id, label: simple ? t(x.name) : `${t(x.name)} · ${fmt1(x.rating)}` })),
+              key: k("rank"),
+              onChange: (v) => change(() => (p.rank = v)),
+            }),
+          ],
+        })
+      );
+      if (!simple) sRows.push(sl("fine", L("Feinjustierung", "Fine adjustment"), L("Punkte auf der Bot-Skala, etwa 3 sind spürbar.", "Points on the bot scale, about 3 are noticeable."), p.fine, -10, 10, 0.5, (v) => signed(v), (v) => (p.fine = v)));
+    } else {
+      sRows.push(sl("offset", L("Stärker oder schwächer", "Stronger or weaker"), L("Auf jeder Stärke gleich spürbar: 3 Stufen sind etwa eine Rang-Division.", "The same at every strength: 3 steps are about one rank division."), p.offset, -20, 20, 1, stepsText, (v) => (p.offset = v)));
+      if (!simple) {
+        sRows.push(
+          sel(
+            "form",
+            L("Tagesform", "Form of the day"),
+            L("Pro Match etwas besser oder schlechter, das ganze Match gleich.", "A little better or worse per match, the same all match."),
+            p.form,
+            [
+              { value: "off", label: L("Aus", "Off") },
+              { value: "light", label: L("Leicht", "Light") },
+              { value: "normal", label: L("Normal", "Normal") },
+              { value: "strong", label: L("Stark", "Strong") },
+            ],
+            (v) => (p.form = v)
+          ),
+          sw("chem", L("Teamchemie (Mitspieler)", "Team chemistry (team-mates)"), L("Gute Chemie: ruhiger und schärfer, schlechte: fahriger.", "Good chemistry: calmer and sharper, poor: more erratic."), () => p.chemistry, (v) => (p.chemistry = v)),
+          sw("rival", L("Rivalen geben alles (Gegner)", "Rivals go all out (opponents)"), L("Spielt dein Rivale mit, spielt sein Team ohne Zufall.", "When your rival plays, his team plays without the randomness."), () => p.rival, (v) => (p.rival = v))
+        );
+      }
+    }
+    left.append(kit.list(sRows, { title: L("Wie stark?", "How strong?") }));
+
+    // how they play: steady or with chance (simple), the slider and the own handicaps (advanced)
+    const m = p.manual;
+    if (simple) {
+      const f = feelOf(p);
+      const items = FEELS.map((x) => ({ id: x.id, title: x.title }));
+      if (!f) items.push({ id: "own", title: t(L("Eigen ({v} %)", "Own ({v} %)"), { v: p.steady }) });
+      left.append(
+        kit.list(
+          [
+            m.on
+              ? kit.field({
+                  label: L("Eigene Handicaps sind an", "Own handicaps are on"),
+                  text: L("Reaktionszeit, Pausen, Aussetzer und Zufall sind von Hand gesetzt. Ändern unter «Erweitert».", "Reaction time, pauses, freezes and chance are set by hand. Change them under \"Advanced\"."),
+                  control: kit.button(L("Erweitert", "Advanced"), { small: true, key: k("toAdvanced"), onClick: () => ((editView = "advanced"), ctx.ui.refresh()) }),
+                })
+              : choose(
+                  "feel",
+                  L("Gleichmässig oder mit Zufall", "Steady or with chance"),
+                  f ? f.text : L("Eigener Wert aus «Erweitert».", "Your own value from \"Advanced\"."),
+                  items,
+                  f ? f.id : "own",
+                  (id) => {
+                    const x = FEELS.find((y) => y.id === id);
+                    if (x) p.steady = x.value;
+                  }
+                ),
+          ],
+          { title: L("Wie spielen sie?", "How do they play?") }
+        )
       );
     } else {
-      sRows.push(
-        sl("offset", L("Stärke", "Strength"), L("Stufen dazu oder weg, auf jeder Stärke gleich spürbar, etwa 3 sind eine Rang-Division.", "Steps up or down, the same at every strength, about 3 are one rank division."), p.offset, -20, 20, 1, (v) => signed(v), (v) => (p.offset = v)),
-        sel(
-          "form",
-          L("Tagesform", "Form of the day"),
-          L("Pro Match etwas besser oder schlechter, das ganze Match gleich.", "A little better or worse per match, the same all match."),
-          p.form,
+      left.append(
+        kit.list(
           [
-            { value: "off", label: L("Aus", "Off") },
-            { value: "light", label: L("Leicht", "Light") },
-            { value: "normal", label: L("Normal", "Normal") },
-            { value: "strong", label: L("Stark", "Strong") },
+            sl(
+              "steady",
+              L("Gleichmässig", "Steady"),
+              m.on
+                ? L("Aus, solange eigene Handicaps an sind (ausser in Ranked).", "Off while your own handicaps are on (except in ranked).")
+                : L("100 %: kein Zufall, schwächer heisst später reagieren. 0 %: wie im Spiel, mit zufälligen Aussetzern.", "100 %: no chance, weaker means reacting later. 0 %: as in the game, with random freezes."),
+              p.steady,
+              0,
+              100,
+              5,
+              (v) => `${v} %`,
+              (v) => (p.steady = v),
+              m.on
+            ),
+            sw(
+              "manual",
+              L("Eigene Handicaps", "Own handicaps"),
+              L("Für Experten: Reaktionszeit, Pausen, Aussetzer und Zufall selbst setzen, statt sie aus der Stärke zu rechnen. Nicht in Ranked.", "For experts: set reaction time, pauses, freezes and randomness yourself instead of working them out from the strength. Not in ranked."),
+              () => m.on,
+              (v) => (m.on = v)
+            ),
+            ...(m.on
+              ? [
+                  sl("reaction", L("Reaktionszeit", "Reaction time"), L("So spät sieht der Bot Ball und Autos (0 = sofort).", "How late the bot sees the ball and the cars (0 = at once)."), m.reaction, 0, 500, 10, (v) => `${v} ms`, (v) => (m.reaction = v)),
+                  sl("pauses", L("Gleichmässige Pausen", "Even pauses"), L("Anteil der Momente, in denen er seine Eingaben hält, gleichmässig verteilt.", "Share of moments in which he keeps his inputs, spread evenly."), m.pauses, 0, 90, 5, (v) => `${v} %`, (v) => (m.pauses = v)),
+                  sl("freezes", L("Zufällige Aussetzer", "Random freezes"), L("Wie oben, aber zufällig verteilt: das «komische» Spielgefühl. Bei Nexto gleichmässig.", "As above but at random: the \"weird\" feel. Even for Nexto."), m.freezes, 0, 90, 5, (v) => `${v} %`, (v) => (m.freezes = v)),
+                  sl("random", L("Zufällige Entscheidungen", "Random decisions"), L("Wie oft er würfelt statt das Beste zu tun (Nexto, Ripple; die anderen Bots haben das nicht).", "How often he rolls the dice instead of doing the best (Nexto, Ripple; the other bots have none)."), m.random, 0, 100, 5, (v) => `${v} %`, (v) => (m.random = v)),
+                ]
+              : []),
           ],
-          (v) => (p.form = v)
-        ),
-        sw("chem", L("Teamchemie (Mitspieler)", "Team chemistry (team-mates)"), L("Gute Chemie: ruhiger und schärfer, schlechte: fahriger.", "Good chemistry: calmer and sharper, poor: more erratic."), () => p.chemistry, (v) => (p.chemistry = v)),
-        sw("rival", L("Rivalen geben alles (Gegner)", "Rivals go all out (opponents)"), L("Spielt dein Rivale mit, spielt sein Team ohne Zufall.", "When your rival plays, his team plays without the randomness."), () => p.rival, (v) => (p.rival = v))
+          { title: L("Wie spielen sie?", "How do they play?") }
+        )
       );
     }
-    left.append(kit.list(sRows, { title: L("Stärke", "Strength") }));
 
-    // how they play
-    const m = p.manual;
-    left.append(
-      kit.list(
-        [
-          sl(
-            "steady",
-            L("Gleichmässig", "Steady"),
-            m.on
-              ? L("Aus, solange eigene Handicaps an sind.", "Off while your own handicaps are on.")
-              : L("100 %: kein Zufall, schwächer heisst später reagieren. 0 %: wie im Spiel, mit zufälligen Aussetzern.", "100 %: no chance, weaker means reacting later. 0 %: as in the game, with random freezes."),
-            p.steady,
-            0,
-            100,
-            5,
-            (v) => `${v} %`,
-            (v) => (p.steady = v),
-            m.on
-          ),
-          sw(
-            "manual",
-            L("Eigene Handicaps", "Own handicaps"),
-            L("Für Experten: Reaktionszeit, Pausen, Aussetzer und Zufall selbst setzen, statt sie aus der Stärke zu rechnen.", "For experts: set reaction time, pauses, freezes and randomness yourself instead of working them out from the strength."),
-            () => m.on,
-            (v) => (m.on = v)
-          ),
-          ...(m.on
-            ? [
-                sl("reaction", L("Reaktionszeit", "Reaction time"), L("So spät sieht der Bot Ball und Autos (0 = sofort).", "How late the bot sees the ball and the cars (0 = at once)."), m.reaction, 0, 500, 10, (v) => `${v} ms`, (v) => (m.reaction = v)),
-                sl("pauses", L("Gleichmässige Pausen", "Even pauses"), L("Anteil der Momente, in denen er seine Eingaben hält, gleichmässig verteilt.", "Share of moments in which he keeps his inputs, spread evenly."), m.pauses, 0, 90, 5, (v) => `${v} %`, (v) => (m.pauses = v)),
-                sl("freezes", L("Zufällige Aussetzer", "Random freezes"), L("Wie oben, aber zufällig verteilt: das «komische» Spielgefühl. Bei Nexto gleichmässig.", "As above but at random: the \"weird\" feel. Even for Nexto."), m.freezes, 0, 90, 5, (v) => `${v} %`, (v) => (m.freezes = v)),
-                sl("random", L("Zufällige Entscheidungen", "Random decisions"), L("Wie oft er würfelt statt das Beste zu tun (Nexto, Ripple; die anderen Bots haben das nicht).", "How often he rolls the dice instead of doing the best (Nexto, Ripple; the other bots have none)."), m.random, 0, 100, 5, (v) => `${v} %`, (v) => (m.random = v)),
-              ]
-            : []),
-        ],
-        { title: L("Spielgefühl", "How they play") }
-      )
-    );
-
-    // team play
+    // the team-mates and the chat: one style (simple) or every rule (advanced)
     const tm = p.team;
-    const teamCard = kit.list(
-      [
-        sw("teamBots", L("Teamspieler als Mitspieler", "Team players as team-mates"), L("Bei «Automatisch» nur Bots, die Teamspiel gelernt haben (Ripple, Nexto, Seer).", "With \"Automatic\" only bots that learned team play (Ripple, Nexto, Seer)."), () => tm.teamBots, (v) => (tm.teamBots = v), p.bot !== "auto"),
-        sw("noBump", L("Kein Rempeln", "No bumping"), L("Mitspieler weichen dir aus.", "Team-mates steer around you."), () => tm.noBump, (v) => (tm.noBump = v)),
-        sw("yield", L("Ball lassen", "Leave you the ball"), L("Bist du klar zuerst am Ball, lässt er ihn dir.", "When you are clearly first, he leaves it to you."), () => tm.yieldBall, (v) => (tm.yieldBall = v)),
-        ...(tm.yieldBall
-          ? [
-              sel(
-                "yieldWhen",
-                L("Ball lassen ab", "Leave the ball from"),
-                null,
-                tm.yieldWhen,
-                [
-                  { value: "early", label: L("Früh (knapp vorne)", "Early (just ahead)") },
-                  { value: "normal", label: L("Normal", "Normal") },
-                  { value: "late", label: L("Spät (klar vorne)", "Late (well ahead)") },
-                ],
-                (v) => (tm.yieldWhen = v)
-              ),
-            ]
-          : []),
-        sw("boost", L("Boost-Disziplin", "Boost discipline"), L("Mit genug Boost lässt er dir das grosse Pad.", "With enough boost he leaves you the big pad."), () => tm.boostDiscipline, (v) => (tm.boostDiscipline = v)),
-        sw("pass", L("Flanken", "Centring"), L("Stehst du frei, legt er eher in die Mitte.", "When you are open, he rather centres."), () => tm.passHelp, (v) => (tm.passHelp = v)),
-        sw("teamwork", L("Bots unter sich", "Bots among themselves"), L("Zwei Bots im selben Team gehen nicht beide auf den Ball.", "Two bots in the same team don't both go for the ball."), () => tm.teamwork, (v) => (tm.teamwork = v)),
-        sel(
-          "chat",
-          L("Quick-Chat", "Quick chat"),
-          L("Wie oft sie etwas sagen.", "How often they say something."),
-          p.chat,
+    if (simple) {
+      const s = styleOf(tm);
+      const items = STYLES.map((x) => ({ id: x.id, title: x.title }));
+      if (!s) items.push({ id: "own", title: L("Eigen", "Own") });
+      left.append(
+        kit.list(
           [
-            { value: "off", label: L("Aus", "Off") },
-            { value: "few", label: L("Wenig", "A little") },
-            { value: "normal", label: L("Normal", "Normal") },
-            { value: "many", label: L("Viel", "A lot") },
+            choose("style", L("Verhalten", "Behaviour"), s ? s.text : L("Eigene Regeln aus «Erweitert».", "Your own rules from \"Advanced\"."), items, s ? s.id : "own", (id) => {
+              const x = STYLES.find((y) => y.id === id);
+              if (x) Object.assign(tm, x.team);
+            }),
+            sel("chat", L("Quick-Chat", "Quick chat"), L("Wie oft sie etwas sagen.", "How often they say something."), p.chat, CHATS, (v) => (p.chat = v)),
           ],
-          (v) => (p.chat = v)
-        ),
-      ],
-      { title: L("Teamspiel und Chat", "Team play and chat") }
+          { title: L("Deine Mitspieler", "Your team-mates") }
+        )
+      );
+    } else {
+      left.append(
+        kit.list(
+          [
+            sw("teamBots", L("Teamspieler als Mitspieler", "Team players as team-mates"), L("Bei «Automatisch» nur Bots, die Teamspiel gelernt haben (Ripple, Nexto, Seer).", "With \"Automatic\" only bots that learned team play (Ripple, Nexto, Seer)."), () => tm.teamBots, (v) => (tm.teamBots = v), p.bot !== "auto"),
+            sw("noBump", L("Kein Rempeln", "No bumping"), L("Mitspieler weichen dir aus.", "Team-mates steer around you."), () => tm.noBump, (v) => (tm.noBump = v)),
+            sw("yield", L("Ball lassen", "Leave you the ball"), L("Bist du klar zuerst am Ball, lässt er ihn dir.", "When you are clearly first, he leaves it to you."), () => tm.yieldBall, (v) => (tm.yieldBall = v)),
+            ...(tm.yieldBall
+              ? [
+                  sel(
+                    "yieldWhen",
+                    L("Ball lassen ab", "Leave the ball from"),
+                    null,
+                    tm.yieldWhen,
+                    [
+                      { value: "early", label: L("Früh (knapp vorne)", "Early (just ahead)") },
+                      { value: "normal", label: L("Normal", "Normal") },
+                      { value: "late", label: L("Spät (klar vorne)", "Late (well ahead)") },
+                    ],
+                    (v) => (tm.yieldWhen = v)
+                  ),
+                ]
+              : []),
+            sw("boost", L("Boost-Disziplin", "Boost discipline"), L("Mit genug Boost lässt er dir das grosse Pad.", "With enough boost he leaves you the big pad."), () => tm.boostDiscipline, (v) => (tm.boostDiscipline = v)),
+            sw("pass", L("Flanken", "Centring"), L("Stehst du frei, legt er eher in die Mitte.", "When you are open, he rather centres."), () => tm.passHelp, (v) => (tm.passHelp = v)),
+            sw("teamwork", L("Bots unter sich", "Bots among themselves"), L("Zwei Bots im selben Team gehen nicht beide auf den Ball: der spätere bleibt hinten. Für beide Teams.", "Two bots in the same team don't both go for the ball: the later one stays back. For both teams."), () => tm.teamwork, (v) => (tm.teamwork = v)),
+            sel("chat", L("Quick-Chat", "Quick chat"), L("Wie oft sie etwas sagen.", "How often they say something."), p.chat, CHATS, (v) => (p.chat = v)),
+          ],
+          { title: L("Teamspiel und Chat", "Team play and chat") }
+        )
+      );
+    }
+
+    // what the preset does, in plain words, and where it counts
+    right.append(
+      kit.card({
+        title: L("Kurz gesagt", "In short"),
+        icon: "info",
+        body: kit.kv(sentences(p).map(([a, b]) => [a, b])),
+      }),
+      whereCard(p)
     );
-    teamCard.append(h("p", { class: "bp-note" }, t(L("Teamspiel-Regeln wirken bei deinen Mitspielern. In Ranked bestimmt dein MMR die Stärke: dort gelten nur Bot, Gleichmässigkeit, Teamspiel und Chat.", "Team play rules act for your team-mates. In ranked your MMR decides the strength: there only the bot, steadiness, team play and chat apply."))));
-    right.append(teamCard);
 
     // the quick test
     const sizes = [1, 2, 3].map((n) => ({ id: String(n), title: `${n}v${n}` }));

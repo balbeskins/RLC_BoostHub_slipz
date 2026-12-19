@@ -40,6 +40,9 @@ kernel.game = {
   state: () => state,
   careerType: (s) => (s ? (s.mode === "player" ? "player" : "manager") : null),
   save: () => true,
+  // the game's own modules are not here: nothing to read or change in them
+  scopeGet: () => undefined,
+  scopeSet: () => false,
   status: () => ({
     probes: [
       { id: "engine:advance", required: true, what: "calendar advance", ok: false },

@@ -11,6 +11,10 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 
 **After beta.65** *(tests pass)*
 - **Editor: MMR up to 3,000 in every mode** (was 2,400): the top of 2v2 is about 2,700 (Zen), so your own MMR can now go there and beyond.
+- **Bot presets easier to understand** (testers kept asking whether a preset overrides the difficulty and what counts in ranked). Nothing changed in how the bots play, only the page:
+  - The editor has a **Simple** view (the strength from your save or a fixed rank, stronger or weaker shown in rank divisions, steady or with chance, your team-mates' behaviour as one choice: give you room, balanced, play actively, as in the game, and quick chat) and an **Advanced** view with every setting as before.
+  - **"In short":** the preset in plain words (strength, bot, how they play, your team-mates, chat), updated as you change it.
+  - **"Where it applies":** career, tournaments and Kick Off take the whole preset; ranked takes the strength from your MMR and the difficulty, and the bot, how they play, team play and chat from the preset. The same card is on the overview, and each side there says what plays now.
 
 **Co-op ranked: one strict flow for everyone** *(released in v0.2.0-beta.65; tests pass, the plugin's self test 919; the host's side checked in the game: matches in a row from the end screen and from free play, the lobby's restart held, no crash; the friends' side waits for a test with two PCs)*
 - **No restart after a minute** (the owner and two friends): the bots' relays wrote their own process as `pid`, which the plugin's inbox reads as "for another game": every "bot started / loaded" was skipped, so the start waited a full minute while everyone played in the lobby, then reset the match. The relay's field is `relay` now.
