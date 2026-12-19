@@ -310,8 +310,12 @@ void RLCareerCore::youKey(void* params) {
 	const unsigned char* p = static_cast<const unsigned char*>(params);
 	int key = *reinterpret_cast<const int*>(p + 4);
 	unsigned char type = p[12];
-	if (key <= 0 || (key != youKeys_[0] && key != youKeys_[1])) return;
-	if (type == 0 || type == 1) nextMatchKey(key, type == 0);  // the next ranked match (nextmatch_game.cpp)
+	if (key <= 0) return;
+	// the next ranked match (nextmatch_game.cpp): in free play by the scoreboard key (Square/X is the powerslide there)
+	const bool free = where_ == Where::Freeplay;
+	const bool nextKey = free ? (key == freeKeys_[0] || key == freeKeys_[1]) : (key == youKeys_[0] || key == youKeys_[1]);
+	if (nextKey && (type == 0 || type == 1)) nextMatchKey(key, type == 0);
+	if (key != youKeys_[0] && key != youKeys_[1]) return;
 	if (!youOffer_) return;
 	if (type == 0) youKeyDown_ = true;
 	else if (type == 1) youKeyDown_ = false;

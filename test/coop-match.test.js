@@ -158,6 +158,11 @@ test("host start: game, lobby, the friend joins, bots, kickoff, in that order", 
   assert.equal(f.sent[1].how, "reset");
   assert.equal(f.sent[1].seconds, 300);
   assert.deepEqual(f.told[0].slice(0, 2), ["pair1", "match:join"]);
+  assert.equal(f.sent[0].freeplay, 0, "no setting given: stays on the end screen");
+  // the owner: after the end everyone into their own free play (the setting "after the co-op match")
+  const g = fakeHost();
+  await M.hostMatch(MATCH, { ...g.io, freeplay: 10 });
+  assert.equal(g.sent[0].freeplay, 10);
 });
 
 test("host start: a friend who cannot join, a lobby that never opens, a cancel: given up, the plugin told to stop", async () => {
@@ -224,6 +229,9 @@ test("friend join: the port, the plugin's join, the name back", async () => {
   };
   assert.deepEqual(await M.joinMatch({ id: "rk7", mode: 2 }, io), { ok: true, name: "quin-steam" });
   assert.equal(sent[0].port, 7777);
+  assert.equal(sent[0].freeplay, 0);
+  await M.joinMatch({ id: "rk7", mode: 2 }, { ...io, freeplay: 20 });
+  assert.equal(sent[sent.length - 1].freeplay, 20, "the friend goes to free play too");
   assert.deepEqual(await M.joinMatch({ id: "rk7", mode: 2 }, { ...io, openJoin: async () => false }), { ok: false, why: "port" });
   st.coop = null;
   const never = await M.joinMatch({ id: "rk7", mode: 2 }, { ...io, bmSend: (b) => (sent.push(b), true) });

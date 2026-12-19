@@ -148,6 +148,25 @@
       }
     },
     {
+      "key": "afterMatch",
+      "type": "select",
+      "default": "10",
+      "label": {
+        "de": "Nach dem Co-op-Match",
+        "en": "After the co-op match"
+      },
+      "description": {
+        "de": "Was Rocket League nach dem Ende eines Co-op-Matches zeigt, wenn Endszene und Tabelle durch sind: Jeder kommt in sein eigenes Freies Spiel und kann fahren, während der Host neu sucht. Ohne das startet Rocket Leagues Lobby das Match nach etwa einer Minute von selbst neu; der Hub hält diesen Neustart dann an.",
+        "en": "What Rocket League shows after a co-op match's end, once the end scene and the scoreboard are through: everyone goes to their own free play and can drive while the host searches again. Without it Rocket League's lobby starts the match again by itself after about a minute; the hub then holds that restart."
+      },
+      "options": [
+        { "value": "10", "label": { "de": "Nach 10 Sekunden ins Freie Spiel", "en": "Free play after 10 seconds" } },
+        { "value": "20", "label": { "de": "Nach 20 Sekunden ins Freie Spiel", "en": "Free play after 20 seconds" } },
+        { "value": "30", "label": { "de": "Nach 30 Sekunden ins Freie Spiel", "en": "Free play after 30 seconds" } },
+        { "value": "0", "label": { "de": "Auf dem Endbildschirm bleiben", "en": "Stay on the end screen" } }
+      ]
+    },
+    {
       "key": "stun",
       "type": "boolean",
       "default": true,

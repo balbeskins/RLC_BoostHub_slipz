@@ -861,6 +861,12 @@ static void testCoop() {
 	CHECK(!parse(Json::parse(R"({"action":"host","tags":"A?Listen"})"), &o, &why));  // no second option smuggled in
 	CHECK(!parse(Json::parse(R"({"action":"host","map":"Stadium_P?x"})"), &o, &why));
 	CHECK(!parse(Json::parse(R"({"action":"host","teamSize":4})"), &o, &why));
+	// after the end: into our own free play (seconds), 0 stays, at most 5 minutes; the map name kept to a safe one
+	CHECK(parse(Json::parse(R"({"action":"host","freeplay":10})"), &o, &why) && o.freeplayS == 10);
+	CHECK(parse(Json::parse(R"({"action":"join","freeplay":9999})"), &o, &why) && o.freeplayS == 300);
+	CHECK(parse(Json::parse(R"({"action":"join","freeplay":-3})"), &o, &why) && o.freeplayS == 0);
+	CHECK(parse(Json::parse(R"({"action":"host"})"), &o, &why) && o.freeplayS == 0);
+	CHECK(safeMapName("Stadium_P") && !safeMapName("Stadium_P?Game=x") && !safeMapName(""));
 	CHECK(!parse(Json::parse(R"({"action":"dance"})"), &o, &why) && why == "unknown action");
 	CHECK(parse(Json::parse(R"({"action":"join","port":7777})"), &o, &why) && joinCommand(o) == "start 127.0.0.1:7777/?Lan?Password=boosthub0");
 	{
@@ -957,6 +963,8 @@ static void testNextMatch() {
 	CHECK(holdFrac(1000, 1000 + kHoldMs * 3) == 1.f);
 	CHECK(clock(0) == "0:00" && clock(7400) == "0:07" && clock(65000) == "1:05" && clock(-3) == "0:00");
 	CHECK(std::string(name(Stage::Asked)) == "asked" && holdLine(true).find("F") != std::string::npos);
+	// in free play another key: Square/X is the powerslide there
+	CHECK(holdLine(true, true).find("Tab") != std::string::npos && holdLine(false, true).find("Square") == std::string::npos);
 }
 
 static void testUObj() {

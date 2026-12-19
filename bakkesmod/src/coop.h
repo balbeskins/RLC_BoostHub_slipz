@@ -46,7 +46,12 @@ struct Order {
 	std::string how = "reset";
 	int seconds = kDefaultSeconds;
 	int timeoutS = kDefaultTimeoutS;
+	// host and join: seconds after the end until this game goes to its own free play (0: it stays on the end screen)
+	int freeplayS = 0;
 };
+
+/** a map name we may put into an Unreal command: letters, digits and "_" */
+bool safeMapName(const std::string& m);
 
 /** reads a "coop" command; false (and why) when it is not one we can run */
 bool parse(const Json& cmd, Order* out, std::string* why);

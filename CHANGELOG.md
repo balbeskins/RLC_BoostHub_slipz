@@ -9,9 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op ranked: one strict flow for everyone** *(not released yet; tests pass, the plugin's self test 913; the host's side checked in the game: two matches in a row from the end screen, the lobby's restart held, no crash; the friends' side waits for a test with two PCs)*
+**Co-op ranked: one strict flow for everyone** *(not released yet; tests pass, the plugin's self test 919; the host's side checked in the game: matches in a row from the end screen and from free play, the lobby's restart held, no crash; the friends' side waits for a test with two PCs)*
 - **No restart after a minute** (the owner and two friends): the bots' relays wrote their own process as `pid`, which the plugin's inbox reads as "for another game": every "bot started / loaded" was skipped, so the start waited a full minute while everyone played in the lobby, then reset the match. The relay's field is `relay` now.
-- **Nobody is pushed into a new match after the end:** Rocket League's LAN lobby starts the next game by itself about a minute after the podium (seen in the game). That restart is held at once, the match stays the finished one, and our end screen stays open, until the host searches again.
+- **Nobody is pushed into a new match after the end:** Rocket League's LAN lobby starts the next game by itself about a minute after the podium (seen in the game). Now (the owner's choice) everyone goes to their own free play after the end scene and 10 s of the scoreboard (the friends first, so the host's server never closes under them) and drives while the host searches; the next lobby opens straight from there (checked in the game, three matches in a row). Setting "After the co-op match": free play after 10, 20 or 30 s, or stay on the end screen (then the restart is held, as before). In free play "search again" is held on the scoreboard key (Touchpad/View or Tab): Square/X is the powerslide there.
 - **Everyone sees the search and the opponents:** the friends' hubs come to the front with the same match screen as the host (the search's clock, the teams, the chance, the stakes, the countdown, the start's steps), as guests (no buttons that steer it, "hide" only).
 - **Everyone is put into the game:** at the kickoff Rocket League comes to the front on every PC.
 - **The end menu for everyone:** the friends' game now runs our menu in the co-op match too (it ran in offline matches only), and their end screen says who searches next ("Waiting for ikwy").
@@ -746,7 +746,7 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates.
 
-- **Co-op ranked, one flow for everyone:** no restart after a minute any more, nobody pushed into a new match after the end; every hub shows the search and the opponents, Rocket League comes to the front on every PC at the kickoff, everyone gets our end menu, and the host searches again straight from the game.
+- **Co-op ranked, one flow for everyone:** no restart after a minute any more, nobody pushed into a new match after the end (everyone goes to their own free play after the scoreboard, a setting); every hub shows the search and the opponents, Rocket League comes to the front on every PC at the kickoff, everyone gets our end menu, and the host searches again straight from the game.
 - **The other lobby (Rocket League's LAN match)**, the way it worked for champ: off by default; switched on by the host it holds for every co-op match, ranked, career matches and tournaments.
 - **Animated titles in co-op:** everyone sees everyone's hub title, effects included.
 - **Ranked:** your MMR in the recent games, the peak with its rank, the season of December 2026 ends on 14 December as in Rocket League, the Top 10 reward named right.

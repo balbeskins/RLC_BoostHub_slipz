@@ -18,6 +18,8 @@ bool safeTags(const std::string& t) {
 }
 }  // namespace
 
+bool safeMapName(const std::string& m) { return safeMap(m); }
+
 bool parse(const Json& cmd, Order* out, std::string* why) {
 	auto fail = [&](const char* w) {
 		if (why) *why = w;
@@ -29,6 +31,7 @@ bool parse(const Json& cmd, Order* out, std::string* why) {
 	if (o.action != "host" && o.action != "join" && o.action != "start" && o.action != "stop") return fail("unknown action");
 	o.match = cmd["match"].asInt(-1);
 	o.timeoutS = std::max(30, std::min(3600, cmd["timeout"].asInt(kDefaultTimeoutS)));
+	o.freeplayS = std::max(0, std::min(300, cmd["freeplay"].asInt(0)));
 	if (o.action == "host") {
 		o.teamSize = cmd["teamSize"].asInt(2);
 		if (o.teamSize < 1 || o.teamSize > 3) return fail("teamSize must be 1-3");

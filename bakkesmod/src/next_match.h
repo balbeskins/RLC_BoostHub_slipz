@@ -43,8 +43,9 @@ float holdFrac(int64_t since, int64_t now);
 /** the clock of the search: "0:07" (seconds since it began) */
 std::string clock(int64_t ms);
 
-/** the line that says what to hold, in the user's language */
-std::string holdLine(bool de);
+/** the line that says what to hold, in the user's language; in free play another key (the scoreboard's: Square/X
+ *  is the powerslide there, a long slide would search by accident) */
+std::string holdLine(bool de, bool freeplay = false);
 
 }  // namespace nextmatch
 }  // namespace rlcc

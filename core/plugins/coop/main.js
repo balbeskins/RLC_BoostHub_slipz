@@ -57,6 +57,11 @@ module.exports = function activate(ctx) {
     }
   };
   const setting = (k) => ctx.settings.get(k);
+  /** seconds after a co-op match's end until each game goes to its own free play (0: it stays on the end screen) */
+  const freeplayAfter = () => {
+    const v = Math.round(Number(setting("afterMatch")));
+    return Number.isFinite(v) && v >= 0 && v <= 60 ? v : 10;
+  };
 
   const store = ctx.store.define({ version: 1, defaults: () => ({ careerId: null }) });
 
@@ -842,6 +847,7 @@ module.exports = function activate(ctx) {
     coopMenu(b.mode, false, b.kind, b.label);
     const r = await M.joinMatch({ id: b.match, mode: b.mode, team: b.team }, {
       num: m.num,
+      freeplay: freeplayAfter(),
       openJoin: () => (link ? link.openJoin(l.entry.id.slice(0, 12)) : Promise.resolve(false)),
       bmSend,
       status: () => game.pluginStatus(),
@@ -1021,6 +1027,7 @@ module.exports = function activate(ctx) {
     if (link) for (const f of run.friends) link.openHost(String(f.id).slice(0, 12));
     const r = await M.hostMatch(run, {
       lanLobby: setting("lanLobby") === true,
+      freeplay: freeplayAfter(),
       prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
       spawnBots: (cars, map) => game.spawnBots(cars, run.num, map),
       bmSend,

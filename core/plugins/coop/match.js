@@ -94,7 +94,7 @@ async function hostMatch(m, io) {
     // the arena: the career game's own (its event's arena for this game), else the plugin's default stadium
     // friends at the other club of a career match play orange (team 1): the plugin keeps them there
     const orangeHumans = m.friends.filter((f) => f.team === 1).length;
-    const host = { cmd: "coop", action: "host", match: m.num, teamSize: m.mode, humans, orangeHumans, timeout: Math.round(times.joining / 1000) + 60, lan: !!io.lanLobby };
+    const host = { cmd: "coop", action: "host", match: m.num, teamSize: m.mode, humans, orangeHumans, timeout: Math.round(times.joining / 1000) + 60, lan: !!io.lanLobby, freeplay: io.freeplay | 0 };
     if (typeof m.map === "string" && /^[A-Za-z0-9_]{3,40}$/.test(m.map)) host.map = m.map;
     if (!io.bmSend(host)) throw new Stop("plugin");
     await until(times.lobby, () => {
@@ -170,7 +170,7 @@ async function joinMatch(m, io) {
   const now = io.now || Date.now;
   const times = { ...T, ...(io.times || {}) };
   if (!(await io.openJoin())) return { ok: false, why: "port" };
-  if (!io.bmSend({ cmd: "coop", action: "join", match: io.num, port: 7777, team: m.team === 1 ? 1 : 0, timeout: Math.round(times.join / 1000) })) return { ok: false, why: "plugin" };
+  if (!io.bmSend({ cmd: "coop", action: "join", match: io.num, port: 7777, team: m.team === 1 ? 1 : 0, timeout: Math.round(times.join / 1000), freeplay: io.freeplay | 0 })) return { ok: false, why: "plugin" };
   const end = now() + times.join;
   let silentSince = 0;
   for (;;) {

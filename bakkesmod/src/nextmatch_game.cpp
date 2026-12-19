@@ -69,8 +69,12 @@ void RLCareerCore::nextMatchTick(int64_t now) {
 		youKeys_[0] = gameWrapper->GetFNameIndexByString("XboxTypeS_X");  // Square on a PlayStation controller
 		youKeys_[1] = gameWrapper->GetFNameIndexByString("F");
 	}
+	if (freeKeys_[0] < 0) {
+		freeKeys_[0] = gameWrapper->GetFNameIndexByString("XboxTypeS_Back");  // View / the touchpad: the scoreboard
+		freeKeys_[1] = gameWrapper->GetFNameIndexByString("Tab");
+	}
 	bool held = false;
-	for (int k : youKeys_)
+	for (int k : where_ == Where::Freeplay ? freeKeys_ : youKeys_)
 		if (k > 0 && gameWrapper->IsKeyPressed(k)) held = true;
 	{
 		Lock lk(mx_);
@@ -114,7 +118,7 @@ void RLCareerCore::renderNextMatch() {
 			b.sub(nm_.sub, rgb(kText, 0.85f));
 		}
 		b.gap(10.f);
-		b.sub(nextmatch::holdLine(de), rgb(kGold2));
+		b.sub(nextmatch::holdLine(de, where_ == Where::Freeplay), rgb(kGold2));
 		b.gap(10.f);
 		b.bar(nextmatch::holdFrac(nmHoldSince_, now), rgb(kGold));
 		break;

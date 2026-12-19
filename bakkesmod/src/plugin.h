@@ -196,7 +196,8 @@ private:
 	bool youOffer_ = false;       // the offer shows (paused, behind)
 	bool ffYou_ = false;          // the team giving up is the user's
 	int64_t youHoldSince_ = 0;    // the key is held since (0: not held)
-	int youKeys_[2] = {-1, -1};   // the game's names of the keys (Square/X, F)
+	int youKeys_[2] = {-1, -1};
+	int freeKeys_[2] = {-1, -1};  // the hold to search again in free play: the scoreboard keys (View, Tab)   // the game's names of the keys (Square/X, F)
 	bool youKeyDown_ = false;     // one of them is down (from the game's own input, menus included)
 	void youKey(void* params);    // the game's key input (only read)
 	void forfeitEnding(ServerWrapper& sw, const int score[2], int64_t now);
@@ -523,6 +524,8 @@ private:
 	uintptr_t coopEndedServer_ = 0;  // the game event that really ended (the restart is another one): its end screen data
 	std::string coopDoneMap_;        // the map it ended on (the lobby's restart keeps it)
 	bool coopDoneAdopted_ = false;   // the lobby's restart was taken as the finished match (once only)
+	int coopFreeplayS_ = 0;          // from the last co-op order: seconds after the end until our own free play (0: stay)
+	bool coopFreeplayGone_ = false;  // the finished match was left for free play
 	/** this game event is the finished co-op match's restart, not the match that ended (its data is 0:0, 5:00) */
 	bool coopRestarted(ServerWrapper sw) const { return coopDone(sw) && coopEndedServer_ && static_cast<uintptr_t>(sw.memory_address) != coopEndedServer_; }
 	Where coopDoneWhere_ = Where::Menu;  // host (Offline) or friend (Online)

@@ -129,6 +129,7 @@ void RLCareerCore::handleCoop(const Json& c) {
 				coopDoneWhere_ = Where::Online;
 				coopDoneHeld_ = false;
 				coopDoneAdopted_ = false;
+				coopFreeplayGone_ = false;
 				coopDoneMap_ = gameWrapper->GetCurrentMap();
 			}
 		}
@@ -152,6 +153,7 @@ void RLCareerCore::handleCoop(const Json& c) {
 	}
 	coop_ = o;
 	coopRole_ = o.action == "host" ? "host" : "join";
+	coopFreeplayS_ = o.freeplayS;  // kept after the hub's stop: the end of this match counts from it
 	coopServer_ = 0;
 	coopBase_.clear();
 	coopBotsReady_.clear();
@@ -260,6 +262,8 @@ void RLCareerCore::coopPostTick(int64_t now) {
 			return;
 		}
 		if (!addr) return;  // a moment without a game event (the podium, a restart): no news
+		// on its way to our free play: its game event (same map, still "offline" for a moment) is no restart to hold
+		if (coopFreeplayGone_) return;
 		if (addr != coopDoneServer_) {
 			// The lobby's restart is a new game event in the same match (seen in the game: 68 s after the end). It
 			// stays the finished match for us, unless a new co-op match of ours is on its way (then that one counts).
@@ -280,6 +284,23 @@ void RLCareerCore::coopPostTick(int64_t now) {
 	}
 	if (coopGuestServer_ && (where_ != Where::Online || (addr && addr != coopGuestServer_ && addr != coopDoneServer_))) coopGuestServer_ = 0;
 	if (!coopDoneServer_ || addr != coopDoneServer_) return;
+	// The owner: a little after the end scene and the scoreboard, everyone into their own free play (they drive while
+	// the host searches; the search and the next lobby start from there). The friends go first: when the host's
+	// server closes under them, they would land in the menu with "connection lost". Not when a co-op match of ours is
+	// already on its way.
+	if (coopFreeplayS_ > 0 && !coopFreeplayGone_) {
+		const bool next = !coopRole_.empty() && coopPhase_ != "ended" && coopPhase_ != "idle" && coopPhase_ != "left" && coopPhase_ != "failed";
+		// counted from the scoreboard (about 10 s of end scene first, seen in the game: the end screen opened 9 s after
+		// the end); the host 6 s after the friends (their stop comes with the result over the link, a second or two late)
+		const int64_t after = 10000 + static_cast<int64_t>(coopFreeplayS_) * 1000 + (coopDoneWhere_ == Where::Offline ? 6000 : 0);
+		if (!next && now - coopDoneAt_ >= after) {
+			coopFreeplayGone_ = true;
+			const std::string map = coop::safeMapName(coopDoneMap_) ? coopDoneMap_ : std::string("Stadium_P");
+			logLine("coop: the match is over: into our own free play (" + map + ")");
+			gameWrapper->ExecuteUnrealCommand("start " + map + "?Game=TAGame.GameInfo_Tutorial_TA?GameTags=Freeplay");
+			return;
+		}
+	}
 	// the host: the lobby began a new game in the finished match (no end flag, no winner any more): held at once
 	if (where_ == Where::Offline && !coopDoneHeld_ && !matchOver(sw) && !gamePausedNow()) {
 		setGamePaused(true, true);
@@ -539,6 +560,7 @@ void RLCareerCore::coopMatchEnded() {
 	coopEndedServer_ = coopServer_;
 	coopDoneHeld_ = false;
 	coopDoneAdopted_ = false;
+	coopFreeplayGone_ = false;
 	coopDoneAt_ = nowMs();
 	coopDoneWhere_ = Where::Offline;
 	coopDoneMap_ = gameWrapper->GetCurrentMap();
