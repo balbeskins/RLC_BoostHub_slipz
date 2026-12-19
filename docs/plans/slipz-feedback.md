@@ -33,14 +33,13 @@ show the hold, kept), #16 RLCS UI in the match (the owner works on it).
 | N1 | Card design looks "sloppy" (list 1, #1; owner: "good point") | A calmer player card (fewer effects, clear numbers) | todo |
 | N2 | House and car with a use (list 1, #5; owner: "some good ideas") | Invite team-mates home: morale and chemistry up (once a week or so) | todo |
 | N3 | Own clan tag for your team (list 2, #2) | A setting on your team: a tag of your own ("AG", "ALGG"), used by your team-mates too | todo |
-| N4 | Bots' quick chat a little later (list 2, #3) | A short human delay for reactions ("Nice one!" half a second after the goal), none for calls ("I got it", "Take the shot") | todo |
+| N4 | Bots' quick chat a little later (list 2, #3) | A short human delay for reactions ("Nice one!" half a second after the goal), none for calls ("I got it", "Take the shot") | done in v0.2.0-beta.66 (slipz, PR #1) |
 | N5 | "Sim the rest" (list 2, #4) | While watching a series: sim the remaining games | todo |
-| N6 | Answer the bots' quick chat (list 2, #6) | "Nice shot!" → "Thanks!" chains; now and then a bot spams "What a save!" | todo |
+| N6 | Answer the bots' quick chat (list 2, #6) | "Nice shot!" → "Thanks!" chains; now and then a bot spams "What a save!" | done in v0.2.0-beta.66 (slipz, PR #1) |
 | N7 | Faster placements (list 2, #7) | Editor → Ranked: "faster placements" (5 games, double MMR steps) | todo |
 | N8 | Platforms and avatars in ranked (list 2, #8) | Each player a platform; most Steam players with a picture (our own generated pictures, nothing taken from the internet) | todo |
 | N9 | Video thumbnails (list 2, #9) | A Fennec with an empty nameplate filled with the player's name, the title beside it; three for a match recap | todo |
-| N10 | Your career name and picture in Rocket League (the owner's file: name override and scoreboard portrait) | In offline matches your name instead of the Epic name, your picture over the scoreboard avatar | todo |
-
+| N10 | Your career name and picture in Rocket League (the owner's file: name override and scoreboard portrait) | In offline matches your name instead of the Epic name, your picture over the scoreboard avatar | done in v0.2.0-beta.66 (slipz, PR #1) |
 ## Notes
 
 - Nothing breaks another system: each change is checked against ranked, co-op, Y and the editor (`systems as one`).
