@@ -612,7 +612,7 @@ test("bot-tuning: the toml the game writes is chained through our relay, with a 
   const spec = JSON.parse(fs.readFileSync(file.replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
   assert.equal(spec.cmd, ".\\python.exe hub_bot.py t0s0");
   assert.equal(spec.cwd, "C:/Hub/python");
-  assert.deepEqual(spec.chat, { amount: "few", lang: "de", opponents: false, where: "game", box: null }, "no BakkesMod plugin: RLBot's text");
+  assert.deepEqual(spec.chat, { amount: "few", lang: "de", opponents: false, where: "game", box: null, ranked: false, tier: 19 }, "no BakkesMod plugin: RLBot's text (not ranked: no banter)");
   // with our BakkesMod plugin: its link folder goes to the relay, for the lines in Rocket League's own chat
   const specOf = () => JSON.parse(fs.readFileSync(game.main.run(`botTomlFor(state.players[1], 0, {}, "t0s0")`).replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
   kernel.services.provide("bm-plugin", "car-presets", { linkDir: () => "C:/BM/data/rlcareercore" });

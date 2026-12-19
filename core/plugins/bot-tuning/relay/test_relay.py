@@ -20,6 +20,7 @@ except ImportError:          # not the hub's Python
     flat = None
 
 import bots_relay as B  # noqa: E402
+import chat as C  # noqa: E402
 
 FAKE_BOT = r'''
 import os, socket, sys
@@ -176,7 +177,7 @@ class Relay(unittest.TestCase):
         lines = [c.display for c in said]
         self.assertTrue(lines, "a quick chat line")
         self.assertTrue(all(c.index == 1 and c.team == 0 for c in said))
-        self.assertTrue(set(lines) <= {"Nice shot!", "What a shot!", "Great shot!", "Wow!"}, lines)
+        self.assertTrue(set(lines) <= set(C.LINES["nice_shot"]["en"]), lines)
 
         # the server hangs up: the relay and the bot end
         conn.close()
@@ -239,7 +240,7 @@ class Relay(unittest.TestCase):
             with open(os.path.join(box, "to-game", name), encoding="utf-8") as f:
                 cmd = json.load(f)
             self.assertEqual((cmd["cmd"], cmd["name"], cmd["team"]), ("bot-chat", "Ripple", 0))
-            self.assertIn(cmd["text"], {"Nice shot!", "What a shot!", "Great shot!", "Wow!"})
+            self.assertIn(cmd["text"], set(C.LINES["nice_shot"]["en"]))
             self.assertFalse(cmd["teamOnly"], "praise goes to the whole match")
 
         plugin(False)                     # Rocket League closed, or an older plugin: RLBot's text as before

@@ -70,6 +70,17 @@ The 23 rank emblems (Unranked, Bronze I to Grand Champion III, Supersonic Legend
 256 pixels. BoostHub is not affiliated with, endorsed or sponsored by Psyonix or Epic Games. BoostHub's own emblems
 (`core/assets/ranks/*.png`) can be chosen instead in the Ranked settings.
 
+### Rocket League arena artwork (in `core/assets/ranked/postmatch/arena.jpg`)
+
+The background of the ranked post-match screen in Rocket League is Rocket League key art, © Psyonix LLC / Epic Games,
+Inc., used as fan content. BoostHub is not affiliated with, endorsed or sponsored by Psyonix or Epic Games.
+
+### Fonts of the ranked post-match screen (in `core/assets/ranked/postmatch/`)
+
+Space Grotesk (Copyright 2020 The Space Grotesk Project Authors), Manrope (Copyright 2019 The Manrope Project
+Authors), Unbounded (Copyright 2022 The Unbounded Project Authors) and IBM Plex Mono (Copyright IBM Corp.), each under
+the [SIL Open Font License 1.1](https://openfontlicense.org); the licence texts are next to the fonts.
+
 ### Light Bots (in `core/plugins/bot-tuning/relay/light.py`)
 
 The "Light bots" levels of the `bot-tuning` plugin adapt ideas and code from Light Bots by r1nnit
