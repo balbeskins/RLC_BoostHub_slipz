@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Co-op ranked: one strict flow for everyone** *(not released yet; tests pass, the plugin's self test 919; the host's side checked in the game: matches in a row from the end screen and from free play, the lobby's restart held, no crash; the friends' side waits for a test with two PCs)*
+**Co-op ranked: one strict flow for everyone** *(released in v0.2.0-beta.65; tests pass, the plugin's self test 919; the host's side checked in the game: matches in a row from the end screen and from free play, the lobby's restart held, no crash; the friends' side waits for a test with two PCs)*
 - **No restart after a minute** (the owner and two friends): the bots' relays wrote their own process as `pid`, which the plugin's inbox reads as "for another game": every "bot started / loaded" was skipped, so the start waited a full minute while everyone played in the lobby, then reset the match. The relay's field is `relay` now.
 - **Nobody is pushed into a new match after the end:** Rocket League's LAN lobby starts the next game by itself about a minute after the podium (seen in the game). Now (the owner's choice) everyone goes to their own free play after the end scene and 10 s of the scoreboard (the friends first, so the host's server never closes under them) and drives while the host searches; the next lobby opens straight from there (checked in the game, three matches in a row). Setting "After the co-op match": free play after 10, 20 or 30 s, or stay on the end screen (then the restart is held, as before). In free play "search again" is held on the scoreboard key (Touchpad/View or Tab): Square/X is the powerslide there.
 - **Everyone sees the search and the opponents:** the friends' hubs come to the front with the same match screen as the host (the search's clock, the teams, the chance, the stakes, the countdown, the start's steps), as guests (no buttons that steer it, "hide" only).
@@ -21,7 +21,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Animated titles in co-op:** everybody's title (the hub's, not Rocket League's) is held on every player's screen, effects included: the host's "heartbeat" now animates for the friends too (they saw his Rocket League title before). Each player's look and effect travel with the join and the host's titles.
 - **A crash on the end screen fixed:** a menu font that had not loaded closed Rocket League (found in the crash dump: text measured with a missing font); every font has a fallback now.
 
-**After beta.64** *(not released yet; tests pass)*
+**After beta.64** *(released in v0.2.0-beta.65; tests pass)*
 - **Ranked rewards:** the Top 10 row said "Top 100" with a "100" badge; it reads "Top 10" with a "10" now.
 - **slipz in the crew** as a Developer: a real player in every career, "slipz | Developer" in Rocket League.
 - **Ranked history shows the MMR you played at** (slipz: "must have"): each recent game has your MMR after it, "Placement" while you are placing.
