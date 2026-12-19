@@ -742,6 +742,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 
 ---
 
+## [0.2.0-beta.65] – Co-op as one flow for everyone, and slipz's fixes (2026-12-19)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates.
+
+- **Co-op ranked, one flow for everyone:** no restart after a minute any more, nobody pushed into a new match after the end; every hub shows the search and the opponents, Rocket League comes to the front on every PC at the kickoff, everyone gets our end menu, and the host searches again straight from the game.
+- **The LAN-match lobby is the standard** for every co-op match (ranked and career), the way it worked for champ.
+- **Animated titles in co-op:** everyone sees everyone's hub title, effects included.
+- **Ranked:** your MMR in the recent games, the peak with its rank, seasons change on the 14th (14 December, as in Rocket League), the Top 10 reward named right.
+- **Settings by topic**, the editor's ranked rows readable, team logos (SVG) in Rocket League's scoreboard, emoji in Y, no "GGs" to a benched player, Y accounts keep their name.
+- **slipz** in the crew as a Developer.
+
+---
 ## [0.2.0-beta.64] – Career matches together in co-op, community bots, a career setup and our own menu in Rocket League (2026-12-18)
 
 Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates (a friend on an older hub is left out of career matches together).
