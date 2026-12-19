@@ -49,7 +49,13 @@ std::vector<Json> Mailbox::takeCommands(std::vector<std::string>* bad) {
 		if (!text) continue;  // locked for a moment: next time
 		std::string err;
 		Json j = Json::parse(*text, &err);
-		if (err.empty() && pid_ && j.isObject() && j.has("pid") && j["pid"].asInt(0) != pid_) continue;  // another game's
+		if (err.empty() && pid_ && j.isObject() && j.has("pid") && j["pid"].asInt(0) != pid_) {
+			// another game's: left for it, unless it is old (that game is gone; the bots' relays also wrote their
+			// own process as "pid" before beta.65, and 168 of their lines were lying here unread)
+			const double at = j["at"].asNumber(0);
+			if (at > 0 && static_cast<double>(nowMs()) - at > kForeignMaxMs) removeFile(f);
+			continue;
+		}
 		removeFile(f);
 		std::string why;
 		if (!err.empty()) why = "not JSON (" + err + ")";

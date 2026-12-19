@@ -205,6 +205,15 @@ static void testProtocol() {
 		box.setPid(2222);
 		auto theirs = box.takeCommands();
 		CHECK(theirs.size() == 1 && theirs[0]["cmd"].str() == "theirs");
+		// another game's command from long ago: that game is gone, it does not lie there for ever
+		box.setPid(1111);
+		const std::string old = std::to_string(static_cast<long long>(nowMs() - kForeignMaxMs - 1000));
+		writeTextAtomic(box.inbox() / L"0000000000006-0000.json", "{\"v\":1,\"kind\":\"rlcareercore-command\",\"cmd\":\"stale\",\"pid\":3333,\"at\":" + old + "}");
+		writeTextAtomic(box.inbox() / L"0000000000007-0000.json", "{\"v\":1,\"kind\":\"rlcareercore-command\",\"cmd\":\"fresh\",\"pid\":3333,\"at\":" + std::to_string(static_cast<long long>(nowMs())) + "}");
+		CHECK(box.takeCommands().empty());
+		CHECK(!fs::exists(box.inbox() / L"0000000000006-0000.json"));
+		CHECK(fs::exists(box.inbox() / L"0000000000007-0000.json"));
+		removeFile(box.inbox() / L"0000000000007-0000.json");
 	}
 	CHECK(box.sendEvent("saved", Json::parse(R"({"index":2})")));
 	int events = 0;

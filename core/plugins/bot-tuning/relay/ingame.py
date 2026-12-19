@@ -51,7 +51,10 @@ def write_command(box, cmd, fields, clock=time.time):
     write_command.count = getattr(write_command, "count", 0) + 1
     file = os.path.join(inbox, f"{ms:013d}-{os.getpid()}-l{write_command.count}.json")
     tmp = file + ".tmp"
-    body = {"v": PROTOCOL, "kind": "rlcareercore-command", "cmd": str(cmd), "at": ms, "pid": os.getpid()}
+    # "relay": this relay's process. Not "pid": in the plugin's inbox "pid" names the game a command is for (two games
+    # on one PC), so the plugin skipped every "bot-start" / "bot-ready" as another game's: the kickoff never knew its
+    # bots had loaded, and a co-op start waited a full minute, then reset the match everyone was already playing
+    body = {"v": PROTOCOL, "kind": "rlcareercore-command", "cmd": str(cmd), "at": ms, "relay": os.getpid()}
     body.update(fields or {})
     try:
         os.makedirs(inbox, exist_ok=True)

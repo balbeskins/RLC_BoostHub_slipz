@@ -19,6 +19,8 @@
 namespace rlcc {
 
 constexpr int kProtocol = 1;
+/** a command for another game (its "pid") older than this is removed from the inbox: that game is not coming */
+constexpr int64_t kForeignMaxMs = 10 * 60 * 1000;
 
 class Mailbox {
 public:

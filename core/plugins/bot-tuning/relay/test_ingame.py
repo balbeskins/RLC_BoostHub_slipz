@@ -114,7 +114,9 @@ class BotLoadTest(unittest.TestCase):
         cmds = self.commands()
         self.assertEqual([c["cmd"] for c in cmds], ["bot-start", "bot-ready"])
         self.assertEqual(cmds[0]["name"], "Nexto (t1s0)")
-        self.assertEqual(cmds[0]["pid"], os.getpid())
+        self.assertEqual(cmds[0]["relay"], os.getpid())
+        # never "pid": in the plugin's inbox that names the game a command is for, and it skipped these as another's
+        self.assertNotIn("pid", cmds[0])
         self.assertEqual(cmds[0]["kind"], "rlcareercore-command")
         self.assertEqual(cmds[1]["at"] - cmds[0]["at"], 4200)
         self.assertFalse(any(n.endswith(".tmp") for n in os.listdir(os.path.join(self.box, "to-game"))))
