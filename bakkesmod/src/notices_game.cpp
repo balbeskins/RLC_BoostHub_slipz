@@ -54,9 +54,15 @@ void RLCareerCore::drawNotice(const ui::NoticeBlock& b) {
 	if (size.x <= 0.f || size.y <= 0.f || io.DisplaySize.x <= 0.f || io.DisplaySize.y <= 0.f) return;
 	const notices::Spot at = notices::place(noticePos_, io.DisplaySize.x, io.DisplaySize.y, size.x, size.y, noticeStacked_);
 	float y = at.y;
-	if (boardBottom_ > 0.f && noticePos_ == notices::Pos::TopCenter) {
-		const float minY = boardBottom_ + notices::gap(io.DisplaySize.y) + noticeStacked_;
-		if (y < minY) y = minY;
+	if (noticePos_ == notices::Pos::TopCenter) {
+		float floorY = boardBottom_;
+		if (boardLive_.show && boardLive_.ivory && boardLive_.finalAt) {
+			floorY = std::max(floorY, io.DisplaySize.y * 0.27f);
+		}
+		if (floorY > 0.f) {
+			const float minY = floorY + notices::gap(io.DisplaySize.y) + noticeStacked_;
+			if (y < minY) y = minY;
+		}
 	}
 	noticeStacked_ += size.y + notices::gap(io.DisplaySize.y);
 	b.draw(ImGui::GetForegroundDrawList(), ImVec2(at.x, y), notices::align(noticePos_));

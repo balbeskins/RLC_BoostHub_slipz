@@ -1444,7 +1444,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: ["rk-pb", big ? "big" : "row", e.kind === "p" ? "pro" : e.kind === "c" ? "creator" : "", role] },
-      h("div", { class: "rk-pb-e" }, emblem(placed ? e.tier : -1, big ? 124 : 76)),
+      h("div", { class: "rk-pb-e" }, emblem(placed ? e.tier : -1, big ? 124 : 56)),
       h("div", { class: "rk-pb-t" }, h("b", { class: "rk-pb-n" }, e.name || "?", crewBadge(e.crew)), h("span", { class: "rk-pb-r" }, rankText), tags),
       stats,
       extra
@@ -3347,7 +3347,7 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-pb { display: grid; gap: 10px; }
 .rk-pb.big { justify-items: center; text-align: center; padding: 4px 6px 8px; gap: 12px; }
 .rk-pb.big .rk-pb-e { filter: drop-shadow(0 12px 30px rgba(0,0,0,.5)); }
-.rk-pb.row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 10px 16px; border-radius: 16px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.05); }
+.rk-pb.row { grid-template-columns: auto minmax(145px, 1fr) auto; align-items: center; gap: 6px 10px; padding: 10px 16px; border-radius: 16px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.05); }
 .rk-pb.row .rk-pb-x { grid-column: 2 / 4; }
 .rk-sd.mine .rk-pb.row { box-shadow: inset 4px 0 0 #2f74d8; }
 .rk-sd.theirs .rk-pb.row { box-shadow: inset 4px 0 0 #e07b2c; }
@@ -3365,7 +3365,8 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-pb-tags i { font-style: normal; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--rlc-line); font-size: 12.5px; color: var(--rlc-text-dim); }
 .rk-pb-tags i.org { color: var(--rlc-text); }
 .rk-pb-tags i.fa { color: var(--rlc-text-faint); }
-.rk-pb-stats { display: flex; gap: 12px; justify-content: center; }
+.rk-pb-stats { display: flex; gap: 8px; justify-content: center; }
+.rk-pb.row .rk-pb-n { font-size: 18px; }
 .rk-pb.big .rk-pb-stats { gap: 46px; margin-top: 4px; }
 .rk-pb-stat { display: grid; justify-items: center; gap: 2px; min-width: 52px; }
 .rk-pb-stat small { color: var(--rlc-text-faint); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }

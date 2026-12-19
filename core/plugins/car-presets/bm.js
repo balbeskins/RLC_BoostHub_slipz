@@ -580,7 +580,8 @@ module.exports = function bakkes(ctx, api) {
         }
         const hash = require("crypto").createHash("sha256").update(bytes).digest("hex").slice(0, 16);
         playerAvatar = `bh-user-${hash}${ext}`;
-        const bdir = path.join(f.root, "board");
+        const baseDir = f.root || f.dir || (f.inbox ? path.dirname(f.inbox) : "");
+        const bdir = path.join(baseDir, "board");
         fs.mkdirSync(bdir, { recursive: true });
         const dst = path.join(bdir, playerAvatar);
         if (!fs.existsSync(dst)) fs.writeFileSync(dst, bytes);
