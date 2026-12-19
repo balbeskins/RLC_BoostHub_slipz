@@ -26,7 +26,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **slipz in the crew** as a Developer: a real player in every career, "slipz | Developer" in Rocket League.
 - **Ranked history shows the MMR you played at** (slipz: "must have"): each recent game has your MMR after it, "Placement" while you are placing.
 - **The peak as a rank** (slipz): wherever a peak MMR shows, its rank and division come with it ("1,550 · Grand Champion I · Div II").
-- **Ranked seasons change on the 14th, as in Rocket League** (slipz: Season 24 ended on 14 Dec 2026): with 4 a year on 14 March, June, September and December (was 1 January, April, July, October). A running season ends on the next of those dates; a save already past it ends its season at the next day.
+- **Ranked: the season of December 2026 ends on 14 December 2026, as Rocket League's did** (slipz; the owner: only for 2026): the season running then ends on the 14th instead of on 1 January 2027, the one starting then runs to the next usual date. Every other season keeps the usual dates (with 4 a year 1 January, April, July, October).
 - **Settings by topic** (slipz: "they defo need some sections separation"): BoostHub, Rocket League & bots, Your career, Team & club, Tournaments & world, Ranked & social, each with a line of what is in it; a row on top jumps to a topic, and each plugin is one row that opens (closed at first, a search opens what it finds).
 - **Team logos in Rocket League** (slipz: "buggy logos"): 95 teams have an SVG logo, which our plugin cannot read, so their tag showed instead ("M8" for Gentle Mates). The hub now draws each SVG logo once into a PNG for the scoreboard. And every logo keeps its own proportions there (a wide one was squeezed into the square).
 - **Y: emoji look the same on every PC** (slipz): Y uses the Twemoji emoji font (Mozilla's Twemoji font, CC BY 4.0 / Apache 2.0, see THIRD_PARTY_NOTICES) for emoji only; Windows drew some emoji flat or not at all.
@@ -749,7 +749,7 @@ Installs with automatic updates on (and **Beta versions too**) get it by themsel
 - **Co-op ranked, one flow for everyone:** no restart after a minute any more, nobody pushed into a new match after the end; every hub shows the search and the opponents, Rocket League comes to the front on every PC at the kickoff, everyone gets our end menu, and the host searches again straight from the game.
 - **The other lobby (Rocket League's LAN match)**, the way it worked for champ: off by default; switched on by the host it holds for every co-op match, ranked, career matches and tournaments.
 - **Animated titles in co-op:** everyone sees everyone's hub title, effects included.
-- **Ranked:** your MMR in the recent games, the peak with its rank, seasons change on the 14th (14 December, as in Rocket League), the Top 10 reward named right.
+- **Ranked:** your MMR in the recent games, the peak with its rank, the season of December 2026 ends on 14 December as in Rocket League, the Top 10 reward named right.
 - **Settings by topic**, the editor's ranked rows readable, team logos (SVG) in Rocket League's scoreboard, emoji in Y, no "GGs" to a benched player, Y accounts keep their name.
 - **slipz** in the crew as a Developer.
 

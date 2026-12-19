@@ -370,8 +370,8 @@
         "en": "Ranked seasons"
       },
       "description": {
-        "de": "Wie oft eine Ranked-Saison endet, nach dem Spielkalender der Karriere. Wie in Rocket League: Am Saisonende gibt es die Saison-Belohnung, alle bekommen einen Soft Reset und spielen die Platzierungsspiele neu. Wie in Rocket League wechseln die Saisons Mitte Monat: bei 4× pro Jahr am 14. März, 14. Juni, 14. September und 14. Dezember. «Aus»: keine Resets mehr.",
-        "en": "How often a ranked season ends, on the career's in-game calendar. Like Rocket League: at the season end you get the season reward, everyone gets a soft reset and plays the placement matches again. As in Rocket League the seasons change in the middle of a month: with 4 a year on 14 March, 14 June, 14 September and 14 December. \"Off\": no more resets."
+        "de": "Wie oft eine Ranked-Saison endet, nach dem Spielkalender der Karriere. Wie in Rocket League: Am Saisonende gibt es die Saison-Belohnung, alle bekommen einen Soft Reset und spielen die Platzierungsspiele neu. Bei 4× pro Jahr beginnen die Saisons am 1. Januar, 1. April, 1. Juli und 1. Oktober. Einzige Ausnahme, wie in Rocket League: Die Saison im Dezember 2026 endet am 14. Dezember 2026. «Aus»: keine Resets mehr.",
+        "en": "How often a ranked season ends, on the career's in-game calendar. Like Rocket League: at the season end you get the season reward, everyone gets a soft reset and plays the placement matches again. With 4 a year the seasons start on 1 January, 1 April, 1 July and 1 October. The one exception, as in Rocket League: the season in December 2026 ends on 14 December 2026. \"Off\": no more resets."
       },
       "options": [
         {

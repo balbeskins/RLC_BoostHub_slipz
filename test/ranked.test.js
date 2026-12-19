@@ -2819,26 +2819,30 @@ test("ranked seasons: the calendar like Rocket League's (1-12 a year on fixed da
   assert.equal(W.seasonCycle("career"), "career");
   assert.deepEqual(W.seasonCycle("days", 30), { days: 30 });
   assert.deepEqual(W.seasonCycle("days", 2), { days: W.SEASON_DAYS.min });
-  // like Rocket League: seasons change on the 14th, one ends on 14 December (slipz: Season 24 ended on 14 Dec 2026)
-  assert.equal(W.seasonEndAfter("2026-01-10", 4), "2026-03-14");
-  assert.equal(W.seasonEndAfter("2026-04-01", 4), "2026-06-14");
-  assert.equal(W.seasonEndAfter("2026-09-23", 4), "2026-12-14", "the season ends on 14 December");
-  assert.equal(W.seasonEndAfter("2026-12-14", 4), "2027-03-14", "over the new year");
+  assert.equal(W.seasonEndAfter("2026-01-10", 4), "2026-04-01");
+  assert.equal(W.seasonEndAfter("2026-04-01", 4), "2026-07-01");
+  assert.equal(W.seasonEndAfter("2027-11-20", 4), "2028-01-01", "over the new year");
+  assert.equal(W.seasonEndAfter("2027-03-05", 1), "2028-01-01");
+  assert.equal(W.seasonEndAfter("2026-03-05", 12), "2026-04-01");
+  // Rocket League's own date, only in 2026 (slipz; the owner: "only for the season 2026"): the December season ends on
+  // 14 December 2026, the one starting then runs to the next usual date
+  assert.equal(W.seasonEndAfter("2026-10-01", 4), "2026-12-14", "14 December 2026");
+  assert.equal(W.seasonEndAfter("2026-11-20", 4), "2026-12-14");
+  assert.equal(W.seasonEndAfter("2026-12-14", 4), "2027-04-01", "not a two-week season");
   assert.equal(W.seasonEndAfter("2026-03-05", 1), "2026-12-14");
-  assert.equal(W.seasonEndAfter("2026-12-20", 1), "2027-12-14");
-  assert.equal(W.seasonEndAfter("2026-03-05", 12), "2026-03-14");
+  assert.equal(W.seasonEndAfter("2027-10-01", 4), "2028-01-01", "2027: the usual 1 January again")
   assert.equal(W.seasonEndAfter("2026-01-10", 5), "2026-03-15", "5 a year: a fifth of the year each");
-  assert.equal(W.seasonEndAfter("2026-12-31", 7), "2027-01-01");
+  assert.equal(W.seasonEndAfter("2027-12-31", 7), "2028-01-01");
   assert.equal(W.seasonEndAfter("2026-01-10", { days: 30 }), "2026-02-09");
   assert.equal(W.seasonEndAfter("2026-01-10", "off"), null);
   assert.equal(W.seasonEndAfter("2026-01-10", "career"), null);
   // every n a year: exactly n season starts in a year
   for (let n = 1; n <= 12; n++) {
-    let d = "2025-12-31";
+    let d = "2027-12-31"; // a year without the 2026 exception
     let starts = 0;
     for (;;) {
       d = W.seasonEndAfter(d, n);
-      if (d >= "2027-01-01") break;
+      if (d >= "2029-01-01") break;
       starts++;
     }
     assert.equal(starts, n, `${n} a year`);
@@ -2882,9 +2886,9 @@ test("ranked seasons: on the career's calendar, the settings, the reset button, 
   await inv("play", { how: "sim" });
   let v = await inv("view");
   assert.equal(v.ranked.n, 1);
-  assert.equal(v.ranked.end, "2026-03-14");
+  assert.equal(v.ranked.end, "2026-04-01");
   assert.equal(v.ranked.cycle, 4);
-  assert.equal(v.ranked.left, 63);
+  assert.equal(v.ranked.left, 81);
   assert.equal(v.modes[2].placement.played, 1);
   const day = (date) => {
     game.run(`state.currentDate = '${date}'`);
@@ -2964,7 +2968,7 @@ test("ranked seasons: the Ranked screen shows the season, its end and the season
     win.tabs.find((d) => d.id === "ranked.play").render(host);
     await wait(60);
     const text = win.textOf(host);
-    assert.match(text, /Season 1Soft reset after63days leftuntil March 14, 2026/);
+    assert.match(text, /Season 1Soft reset after81days leftuntil April 1, 2026/);
     assert.match(text, /Season reward0 \/ 10/);
     // off: no end
     kernel.settings.set("ranked", "seasonCycle", "off");

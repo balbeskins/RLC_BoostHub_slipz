@@ -731,30 +731,23 @@ function lifeOfRandoms(world, today, rand) {
  * The season calendar, like Rocket League's: a ranked season runs a fixed stretch of the in-game calendar, then the
  * next one starts with a soft reset and new placements. cycle: "off" (one endless season), "career" (with the
  * career's own season), a number 1-12 (seasons per in-game year, on fixed dates: with 4 a year they start on
- * 14 March, June, September and December, as in Rocket League) or { days: n } (every n in-game days from the season's start).
+ * 1 January, 1 April, 1 July and 1 October) or { days: n } (every n in-game days from the season's start).
+ * One date is Rocket League's own (slipz; the owner: "only for the season 2026"): the season running in December
+ * 2026 ends on 14 December 2026, as Rocket League's Season 24 did, instead of on 1 January 2027; the season that
+ * starts then runs to the next usual date. Every other year keeps the usual dates.
  */
 const SEASON_DAYS = { min: 7, max: 365 };
+const RL_END_2026 = { from: "2027-01-01", to: "2026-12-14" };
 function seasonCycle(value, days) {
   if (value === "off" || value === "career") return value;
   if (value === "days") return { days: Math.round(R.clamp(Number(days) || 90, SEASON_DAYS.min, SEASON_DAYS.max)) };
   const n = Math.round(Number(value));
   return Number.isFinite(n) && n >= 1 && n <= 12 ? n : 4;
 }
-/**
- * The first day of season `k` (0-based) of `year` when a year has `n` seasons. Rocket League's seasons change in the
- * middle of a month and one ends in mid-December (Season 24: 14 December 2026, slipz): with a number of seasons that
- * divides the year they start on the 14th, counted back from December (4 a year: 14 March, June, September and
- * December). Other numbers share the year out from 1 January.
- */
-const SEASON_DAY = 14;
+/** the first day of season `k` (0-based) of `year` when a year has `n` seasons */
 function seasonStartOf(year, n, k) {
   const y = String(year).padStart(4, "0");
-  if (12 % n === 0) {
-    const step = 12 / n;
-    const months = [];
-    for (let m = 1; m <= 12; m++) if ((12 - m) % step === 0) months.push(m);
-    return `${y}-${String(months[k]).padStart(2, "0")}-${SEASON_DAY}`;
-  }
+  if (12 % n === 0) return `${y}-${String(1 + (k * 12) / n).padStart(2, "0")}-01`;
   const len = daysBetween(`${y}-01-01`, `${String(year + 1).padStart(4, "0")}-01-01`);
   return addDays(`${y}-01-01`, Math.floor((k * len) / n));
 }
@@ -762,14 +755,15 @@ function seasonStartOf(year, n, k) {
 function seasonEndAfter(start, cycle) {
   if (!isDate(start) || cycle === "off" || cycle === "career" || cycle == null) return null;
   if (typeof cycle === "object") return addDays(start, Math.max(1, cycle.days));
-  const year = Number(start.slice(0, 4));
+  // the season that began on 14 December 2026 runs to the first usual date after 1 January 2027
+  const from = start >= RL_END_2026.to && start < RL_END_2026.from ? RL_END_2026.from : start;
+  const year = Number(from.slice(0, 4));
   for (let y = year; y <= year + 1; y++) for (let k = 0; k < cycle; k++) {
     const d = seasonStartOf(y, cycle, k);
-    if (d > start) return d;
+    if (d > from) return d === RL_END_2026.from && start < RL_END_2026.to ? RL_END_2026.to : d;
   }
   return null;
 }
-
 /**
  * Season reward levels, like Rocket League's: once placed, every win at a rank counts towards that rank's reward
  * level, 10 wins per level, from Bronze up to Supersonic Legend; a level is never higher than the rank the wins
