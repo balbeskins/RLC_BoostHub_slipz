@@ -1,4 +1,8 @@
 "use strict";
+// Ensure all Python child processes (start_match.py, pro_liveries.py, bots_relay.py) use UTF-8 on non-UTF-8 Windows locales (e.g. cp1251)
+// so accented player names like "Zamué" never crash match launch with UnicodeEncodeError.
+if (!process.env.PYTHONUTF8) process.env.PYTHONUTF8 = "1";
+if (!process.env.PYTHONIOENCODING) process.env.PYTHONIOENCODING = "utf-8:replace";
 
 /**
  * Bots (main process).
@@ -317,6 +321,10 @@ module.exports = function activate(ctx) {
       manual: null, // handicaps set by hand (presets.js manualStrength)
       preset: "",
     };
+    // A single opponent sees both teams, including the human player.
+    const token = fx?.rlcRanked?.timeline;
+    if (token && /^[a-f0-9]{32}$/.test(token) && fx.lineups[fx.awayId][0] === player.id)
+      out.timeline = path.join(require("os").tmpdir(), "boosthub-" + token + ".json");
     let dayForm = cfg.dayForm;
     let chemOn = cfg.chem;
     let rivalOn = cfg.rival;
@@ -605,13 +613,14 @@ module.exports = function activate(ctx) {
     }
     const spec = {
       v: 1,
+      timeline: p.timeline,
       cmd: out.cmd,
       cwd: out.cwd,
       // people at that rank do not freeze: with the shaping on, no pauses of our own
       hold: p.hold > 0 && p.humanRank == null ? p.hold : 0,
       human: p.humanRank != null ? { rank: p.humanRank } : null,
       rules: cfg.rules,
-      chat: { amount: cfg.chatAmount, lang, opponents: cfg.chatOpponents, where: cfg.chatWhere, box: chatBox(cfg) },
+      chat: { amount: cfg.chatAmount, lang, opponents: cfg.chatOpponents, where: cfg.chatWhere, box: chatBox(cfg), ranked: Boolean(p.timeline), tier: p.humanRank != null ? p.humanRank : (p.tier != null ? p.tier : 19) },
       ready: { box: readyBox(cfg) },
       log: logFile(),
       perf: { level: cfg.light, label: `${p.name}${p.slot ? ` (${p.slot})` : ""}` },
@@ -941,7 +950,7 @@ module.exports = function activate(ctx) {
       } finally {
         current = outer;
       }
-      if (mine.relay) {
+      if (mine.relay || mine.timeline) {
         try {
           mine.relayed = chain(result, cfg, mine);
         } catch (e) {

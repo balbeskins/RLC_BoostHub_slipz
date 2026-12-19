@@ -190,6 +190,33 @@ Stat statOf(const std::string& n) {
 	return Stat::None;
 }
 
+// Some modes omit stat notifications. Match changes in the scoreboard to nearby native marks.
+void scoreDetails(std::vector<Mark>& marks, std::map<std::string,Counts>& seen,
+                  const std::vector<Player>& players, float t, int speed) {
+    for (auto& m : marks)
+        if (m.stat == Stat::Goal && !m.speed && std::fabs(m.t-t) < .3f) m.speed = speed;
+    for (const auto& p : players) {
+        if (p.name.empty() || (p.team != 0 && p.team != 1)) continue;
+        auto [it, first] = seen.emplace(p.name, Counts{p.saves,p.assists});
+        if (first) continue;
+        const Counts old = it->second;
+        it->second = {p.saves,p.assists};
+        if (p.saves > old.saves) {
+            bool recorded = false;
+            for (const auto& m : marks)
+                if (m.stat == Stat::Save && m.who == p.name && std::fabs(m.t-t) < .5f) recorded = true;
+            if (!recorded) addMark(marks,{Stat::Save,p.team,0,0,p.name,t});
+        }
+        if (p.assists > old.assists) {
+            for (auto m=marks.rbegin();m!=marks.rend();++m)
+                if (m->stat==Stat::Goal && m->team==p.team && m->who!=p.name && std::fabs(m->t-t)<=2.f) {
+                    m->assist=p.name;
+                    break;
+                }
+        }
+    }
+}
+
 void addMark(std::vector<Mark>& list, const Mark& m) {
 	if (m.stat == Stat::None) return;
 	if (m.stat == Stat::Goal) {

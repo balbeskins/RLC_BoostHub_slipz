@@ -199,7 +199,7 @@
     {
       "key": "scoreboard",
       "type": "select",
-      "default": "auto",
+      "default": "ivory",
       "section": "car-presets.rl",
       "label": {
         "de": "Anzeigetafel im Spiel",
@@ -210,6 +210,13 @@
         "en": "The board at the top centre, with team names, logos and colours from your career, the series and the competition. \"Automatic\" picks by the competition: Majors and Worlds get \"Esports Pro\", Opens and cups \"Cyber Tournament\", everything else \"Minimal Broadcast\". \"Game default\" shows only Rocket League's own, without RL Career's score line; \"RL Career's score line\" keeps the hub's line. Needs the BakkesMod plugin; applies from the next match."
       },
       "options": [
+        {
+          "value": "ivory",
+          "label": {
+            "de": "Ivory Dark (Broadcast)",
+            "en": "Ivory Dark (Broadcast)"
+          }
+        },
         {
           "value": "auto",
           "label": {

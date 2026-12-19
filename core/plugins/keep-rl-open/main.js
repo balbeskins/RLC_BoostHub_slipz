@@ -222,9 +222,8 @@ module.exports = function activate(ctx) {
     // the hub is where the player is now: back in front of the game that just opened
     if (setting("hubToFront") !== false) setTimeout(() => toHub(), 1500);
   }
-  // "Back to the hub" in our menu in Rocket League: the hub to the front at once (the player asked for it)
-  ctx.events.on("bm:game-menu", (ev) => {
-    if (!ev || ev.action !== "hub") return;
+  // Bring the hub window to the front immediately (e.g. "Back to the hub" or "Next match" search in hub)
+  function bringHubFront(reason) {
     const back = mainFn("hubBack");
     try {
       if (back) back();
@@ -239,7 +238,17 @@ module.exports = function activate(ctx) {
     } catch (e) {
       /* the focus is a nicety */
     }
-    ctx.log.info("the game menu asked for the hub: it comes to the front");
+    ctx.log.info(reason);
+  }
+  // "Back to the hub" in our menu in Rocket League: the hub to the front at once (the player asked for it)
+  ctx.events.on("bm:game-menu", (ev) => {
+    if (!ev || ev.action !== "hub") return;
+    bringHubFront("the game menu asked for the hub: it comes to the front");
+  });
+  // "Next match" in our ranked post-match menu: start searching and bring the hub to the front so the search screen shows there
+  ctx.events.on("bm:next-match", (ev) => {
+    if (!ev || ev.action !== "queue") return;
+    bringHubFront("next match search started from game menu: the hub comes to the front");
   });
 
   const startTimer = setTimeout(() => openWithHub().catch((e) => ctx.log.warn("Rocket League with the hub:", e)), 6000);
@@ -313,8 +322,20 @@ module.exports = function activate(ctx) {
   // match). So when the team size changes we close Rocket League and RLBot first, the way the game would have after
   // the series, and the game starts them again for the new match.
   let lastSize = null;
+  let lastMapEndAt = 0;
+  ctx.events.on("bm:match-report", () => {
+    lastMapEndAt = Date.now();
+  });
+  ctx.events.on("game:match-finished", () => {
+    lastMapEndAt = Date.now();
+  });
   if (mainFn("playMatchRlbot")) {
     ctx.hooks.around("main:playMatchRlbot", async (/** @type {Function} */ next, /** @type {any[]} */ ...args) => {
+      // Give Rocket League ~3 seconds after a map win so the Ivory Dark map/series winner animation finishes before the next game starts
+      const sinceEnd = Date.now() - lastMapEndAt;
+      if (lastMapEndAt && sinceEnd >= 0 && sinceEnd < 3000 && !testRun()) {
+        await new Promise((r) => setTimeout(r, 3000 - sinceEnd));
+      }
       const size = module.exports.sizeOf(ctx.game.get("league", "teamSizeOf"), args[1]);
       const was = lastSize;
       lastSize = size;

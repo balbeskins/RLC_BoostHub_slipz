@@ -1388,14 +1388,14 @@ module.exports = function activate(ctx) {
     ms.cancelling = true;
     let ok = false;
     try {
-      ok = await stopLive();
+      ok = await stopLive(true);
     } finally {
       if (ms) ms.cancelling = false;
     }
     const v = await freshView();
     if (!ms) return;
     if (!v || !v.pending) closeMatch();
-    else if (ok && !v.pending.started) openMatch("error", v, t(L("Das Match ist in Rocket League ohne Ergebnis zu Ende gegangen. Bisher zählt nichts.", "The match ended in Rocket League without a result. Nothing counts so far.")));
+    else if (ok && !v.pending.started) openMatch("error", v, t(L("Das Match wurde abgebrochen. Klicke auf «Erneut starten», um es neu zu laden.", "Match aborted. Click Start again to relaunch the match.")));
   }
   const clock = (ms0) => {
     const s = Math.max(0, Math.floor(ms0 / 1000));
@@ -1417,7 +1417,14 @@ module.exports = function activate(ctx) {
       role === "me"
         ? [t(L("Serie", "Streak")), streakShort(e.streak), e.streak > 0 ? "up" : e.streak < 0 ? "down" : ""]
         : [role === "opp" ? t(L("Gegen dich", "Vs you")) : t(L("Zusammen", "Together")), recOf(e.rec)];
-    const stats = statRow([["MMR", fmt(e.mmr)], [t(L("Bestwert", "Peak")), e.peak != null ? fmt(e.peak) : "–", "", e.peakRank ? rankLabel(e.peakRank.tier, e.peakRank.div) : null], third]);
+    const regLabel = regionOf(e);
+    const posSub =
+      e.worldPos != null
+        ? e.regionPos != null && regLabel
+          ? h("span", { style: { display: "block", lineHeight: "1.25", textAlign: "center" } }, `#${fmt(e.worldPos)} world`, h("br"), `#${fmt(e.regionPos)} ${regLabel}`)
+          : `#${fmt(e.worldPos)} world`
+        : null;
+    const stats = statRow([["MMR", fmt(e.mmr), "", posSub], [t(L("Bestwert", "Peak")), e.peak != null ? fmt(e.peak) : "–", "", e.peakRank ? rankLabel(e.peakRank.tier, e.peakRank.div) : null], third]);
     const tags = h(
       "div",
       { class: "rk-pb-tags" },
@@ -1437,7 +1444,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: ["rk-pb", big ? "big" : "row", e.kind === "p" ? "pro" : e.kind === "c" ? "creator" : "", role] },
-      h("div", { class: "rk-pb-e" }, emblem(placed ? e.tier : -1, big ? 124 : 76)),
+      h("div", { class: "rk-pb-e" }, emblem(placed ? e.tier : -1, big ? 124 : 56)),
       h("div", { class: "rk-pb-t" }, h("b", { class: "rk-pb-n" }, e.name || "?", crewBadge(e.crew)), h("span", { class: "rk-pb-r" }, rankText), tags),
       stats,
       extra
@@ -1840,8 +1847,8 @@ module.exports = function activate(ctx) {
    * After a failure only: stop what the game still holds of the match (the game's own cancel, what its "Cancel
    * match" does) and keep the found match. Never offered as a button.
    */
-  async function stopLive() {
-    let r = await call("cancel", { keep: true }, true);
+  async function stopLive(soft = false) {
+    let r = await call("cancel", { keep: true, soft: !!soft }, true);
     if (r && r.live) {
       const hub = typeof window !== "undefined" ? window.hub : null;
       if (hub && typeof hub.cancelPlay === "function") {
@@ -3167,7 +3174,7 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-log-r b { text-align: center; border-radius: 6px; }
 .rk-log-r small { white-space: nowrap; color: var(--rlc-text-faint); }
 .rk-log-mmr { white-space: nowrap; color: var(--rlc-text-dim, var(--rlc-text-faint)); font-variant-numeric: tabular-nums; }
-.rk-pb-sub { display: block; margin-top: 2px; font-size: 11px; color: var(--rlc-text-faint); white-space: nowrap; }
+.rk-pb-sub { display: block; margin-top: 2px; font-size: 9.5px; letter-spacing: 0.01em; color: var(--rlc-text-faint); white-space: nowrap; }
 .rk-log-r.w b { color: var(--rlc-ok, #59c27a); }
 .rk-log-r.l b { color: var(--rlc-bad, #e8665f); }
 .rk-log-o { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rlc-text-dim); }
@@ -3340,7 +3347,7 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-pb { display: grid; gap: 10px; }
 .rk-pb.big { justify-items: center; text-align: center; padding: 4px 6px 8px; gap: 12px; }
 .rk-pb.big .rk-pb-e { filter: drop-shadow(0 12px 30px rgba(0,0,0,.5)); }
-.rk-pb.row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 18px; padding: 10px 16px; border-radius: 16px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.05); }
+.rk-pb.row { grid-template-columns: auto minmax(145px, 1fr) auto; align-items: center; gap: 6px 10px; padding: 10px 16px; border-radius: 16px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.05); }
 .rk-pb.row .rk-pb-x { grid-column: 2 / 4; }
 .rk-sd.mine .rk-pb.row { box-shadow: inset 4px 0 0 #2f74d8; }
 .rk-sd.theirs .rk-pb.row { box-shadow: inset 4px 0 0 #e07b2c; }
@@ -3358,7 +3365,8 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-pb-tags i { font-style: normal; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--rlc-line); font-size: 12.5px; color: var(--rlc-text-dim); }
 .rk-pb-tags i.org { color: var(--rlc-text); }
 .rk-pb-tags i.fa { color: var(--rlc-text-faint); }
-.rk-pb-stats { display: flex; gap: 20px; justify-content: center; }
+.rk-pb-stats { display: flex; gap: 8px; justify-content: center; }
+.rk-pb.row .rk-pb-n { font-size: 18px; }
 .rk-pb.big .rk-pb-stats { gap: 46px; margin-top: 4px; }
 .rk-pb-stat { display: grid; justify-items: center; gap: 2px; min-width: 52px; }
 .rk-pb-stat small { color: var(--rlc-text-faint); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }

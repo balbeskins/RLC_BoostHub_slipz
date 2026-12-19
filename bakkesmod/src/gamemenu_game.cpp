@@ -15,6 +15,8 @@
 #include <windows.h>
 
 #include "plugin.h"
+#include "local-portrait.h"
+#include <cmath>
 
 #include <algorithm>
 #include <cstring>
@@ -75,6 +77,26 @@ bool RLCareerCore::uobjReady() {
 
 // ------------------------------------------------------------------ the command
 
+gamemenu::Report RLCareerCore::readRankedReport(const Json& c) {
+    gamemenu::Report r;
+    auto asset = [](std::string s) {
+        return s.size() < 80 && s.rfind("bh-", 0) == 0 && s.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") == std::string::npos ? s : std::string();
+    };
+    r.id = c["id"].str();
+    r.avatar = asset(c["avatar"].str());
+    r.rank = c["rank"].str();
+    r.delta = c["delta"].asInt();
+    r.today = c["today"].asInt();
+    r.lo = c["lo"].asInt();
+    r.hi = c["hi"].asInt();
+    r.ot = c["ot"].asBool();
+    for (const auto& p : c["people"].items())
+        r.people.push_back({p["name"].str(),p["code"].str(),asset(p["logo"].str()),p["me"].asBool(),p["team"].asInt(),p["mmr"].asInt()});
+    for (const auto& e : c["moments"].items())
+        r.moments.push_back({e["who"].str(),e["assist"].str(),e["team"].asInt()==1 ? 1:0,e["speed"].asInt(),float(e["at"].asNumber()),e["goal"].asBool()});
+    return r;
+}
+
 void RLCareerCore::handleGameMenu(const Json& c) {
 	// a test of the menu without pressing keys (tools, offline matches only): "pause" opens Rocket League's pause as
 	// Escape does, "end" leaves 3 seconds on the clock
@@ -94,19 +116,119 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 		return;
 	}
 	gamemenu::Profile p;
+	p.report = readRankedReport(c["report"]);
 	p.on = c["on"].asBool(false);
 	p.title = c["title"].str("").substr(0, 80);
-	p.kind = c["kind"].str("").substr(0, 20);
+	p.kind = c["matchKind"].str(c["kind"].str("")).substr(0, 20);
 	p.canSearch = c["canSearch"].asBool(false);
 	p.sub = c["sub"].str("").substr(0, 80);
 	p.tag = c["tag"].str("").substr(0, 8);
+	const std::string pName = c["playerName"].str("").substr(0, 32);
+	std::string pAvatar = c["playerAvatar"].str("");
+	if (!(pAvatar.size() < 80 && pAvatar.rfind("bh-", 0) == 0 && pAvatar.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-.") == std::string::npos))
+		pAvatar.clear();
+	if (pAvatar.empty() && !p.report.avatar.empty()) pAvatar = p.report.avatar;
 	{
 		Lock lk(mx_);
 		gm_ = p;
 		gm_.canForfeit = ff_.you;  // the forfeit profile says whether the user may give up (forfeit_game.cpp)
 		if (!p.on && gms_.shown != gamemenu::Shown::Closed) gamemenu::close(gms_);
+		if (!pName.empty()) careerName_ = pName;
+		if (pAvatar != careerAvatar_) {
+			careerAvatar_ = pAvatar;
+			careerPortrait_.reset();
+			portraitBoxX_ = portraitBoxY_ = portraitBoxSide_ = 0;
+			if (!careerAvatar_.empty()) {
+				const fs::path imgPath = box_.dir() / L"board" / fs::u8path(careerAvatar_);
+				if (fs::exists(imgPath)) careerPortrait_ = std::make_unique<ImageWrapper>(imgPath.wstring(), true, false);
+			}
+		}
 	}
-	logLine(std::string("game menu: ") + (p.on ? "on" : "off") + (p.title.empty() ? "" : " (" + p.title + ")"));
+	applyCareerName();
+	logLine(std::string("game menu: ") + (p.on ? "on" : "off") + (p.title.empty() ? "" : " (" + p.title + ")") +
+	        (pName.empty() ? "" : " [name=" + pName + "]") + (pAvatar.empty() ? "" : " [avatar=" + pAvatar + "]"));
+}
+
+void RLCareerCore::applyCareerName() {
+	std::string name;
+	{
+		Lock lk(mx_);
+		name = careerName_;
+	}
+	if (name.empty() || !gameWrapper->IsInGame() || gameWrapper->IsInOnlineGame()) return;
+	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
+	if (pc.IsNull()) return;
+	PriWrapper pri = pc.GetPRI();
+	if (!pri.IsNull() && !pri.GetbDeleteMe() && pri.IsLocalPlayerPRI()) {
+		UnrealStringWrapper cur = pri.GetPlayerName();
+		if (cur.IsNull() || toUtf8(cur.ToWideString()) != name) pri.eventSetPlayerName(name);
+	}
+}
+
+void RLCareerCore::drawCareerPortrait(CanvasWrapper canvas) {
+	if (!scoreboardOpen_ || !gameWrapper->IsInGame() || gameWrapper->IsInOnlineGame()) return;
+	ImageWrapper* img = nullptr;
+	{
+		Lock lk(mx_);
+		img = careerPortrait_.get();
+	}
+	if (!img) return;
+	const uint64_t now = GetTickCount64();
+	if (now >= portraitCheckAt_) {
+		portraitCheckAt_ = now + 140;
+		const Vector2 size = canvas.GetSize();
+		HWND window = GetForegroundWindow();
+		DWORD pid = 0;
+		GetWindowThreadProcessId(window, &pid);
+		RECT client{};
+		PortraitBox found{};
+		if (window && pid == GetCurrentProcessId() && GetClientRect(window, &client) &&
+		    client.right == size.X && client.bottom == size.Y && size.Y >= 360) {
+			const int unit = std::min(size.Y, size.X * 9 / 16);
+			if (unit >= 360) {
+				const int left = size.X / 2 - unit * 54 / 100;
+				const int top = size.Y / 2 - unit * 40 / 100;
+				const int width = unit * 24 / 100;
+				const int height = unit * 80 / 100;
+				HDC dc = GetDC(window);
+				if (dc) {
+					HDC mem = CreateCompatibleDC(dc);
+					BITMAPINFO info{};
+					info.bmiHeader = {sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB};
+					void* bits = nullptr;
+					HBITMAP bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+					if (bmp && mem) {
+						auto old = SelectObject(mem, bmp);
+						if (BitBlt(mem, 0, 0, width, height, dc, left, top, SRCCOPY)) {
+							GdiFlush();
+							found = findPortrait(static_cast<uint32_t*>(bits), width, height, unit * 32 / 1000, unit * 59 / 1000);
+							if (found.side) {
+								found.x += left;
+								found.y += top;
+							}
+						}
+						SelectObject(mem, old);
+					}
+					if (bmp) DeleteObject(bmp);
+					if (mem) DeleteDC(mem);
+					ReleaseDC(window, dc);
+				}
+			}
+		}
+		portraitBoxX_ = found.x;
+		portraitBoxY_ = found.y;
+		portraitBoxSide_ = found.side;
+	}
+	if (!portraitBoxSide_ || !img->IsLoadedForCanvas()) return;
+	const int w = img->GetSize().X;
+	if (w <= 0) return;
+	const LinearColor col = canvas.GetColor();
+	const Vector2 pos = canvas.GetPosition();
+	canvas.SetColor(255, 255, 255, 255);
+	canvas.SetPosition(Vector2{portraitBoxX_, portraitBoxY_});
+	canvas.DrawTexture(img, static_cast<float>(portraitBoxSide_) / static_cast<float>(w));
+	canvas.SetPosition(pos);
+	canvas.SetColor(col);
 }
 
 // ------------------------------------------------------------------ hooks
@@ -322,14 +444,15 @@ void RLCareerCore::gameMenuStat(void* params) {
 	if (!params || !menuHere()) return;
 	StatParams p{};
 	if (!uobj::read(params, &p, sizeof p) || !p.pri || !p.stat) return;
-	const gamemenu::Stat st = gamemenu::statOf(reflect_->name(p.stat));
+	const std::string statName = reflect_->name(p.stat);
+	const gamemenu::Stat st = gamemenu::statOf(statName);
 	if (st == gamemenu::Stat::None) return;
 	ServerWrapper sw = menuServer();
 	if (sw.IsNull()) return;
 	BallWrapper ball = sw.GetBall();
 	PriWrapper pri(reinterpret_cast<uintptr_t>(p.pri));
 	if (ball.IsNull() || pri.IsNull()) return;
-	if (gmMarksServer_ != sw.memory_address) gmMarks_.clear(), gmMarksServer_ = sw.memory_address;
+	if (gmMarksServer_ != sw.memory_address) gmMarks_.clear(), gmGoalSeen_.clear(), gmCounts_.clear(), gmLastSpeed_=0, gmMarksServer_ = sw.memory_address;
 	gamemenu::Mark m;
 	m.stat = st;
 	m.team = pri.GetTeamNum() == 1 ? 1 : 0;
@@ -338,10 +461,14 @@ void RLCareerCore::gameMenuStat(void* params) {
 	// where on the goal it went (shots and goals; a save is the other team's shot, already marked)
 	if (st != gamemenu::Stat::Save) {
 		const Vector v = ball.GetVelocity();
+		m.speed = int(std::sqrt(v.X*v.X + v.Y*v.Y + v.Z*v.Z)*0.036f + 0.5f);
 		m.onGoal = gamemenu::goalPoint(m.team, at.X, at.Y, at.Z, v.X, v.Y, v.Z, st == gamemenu::Stat::Goal, m.gx, m.gz);
 	}
 	UnrealStringWrapper n = pri.GetPlayerName();
 	m.who = n.IsNull() ? "" : n.ToString();
+	if (statName == "EpicSave" && pri.GetbBot() != 0 && where_ == Where::Offline && !gameWrapper->IsInOnlineGame()) {
+		openQuickReply(3, false, m.who, m.team, 3000);
+	}
 	// the seconds played (GetGameTime is the match's length, the same for every mark)
 	m.t = gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, sw.GetOvertimeTimePlayed());
 	gamemenu::addMark(gmMarks_, m);
@@ -524,6 +651,26 @@ void RLCareerCore::gameMenuFrame() {
 	const bool ended = sw.GetbMatchEnded() != 0 || coopDone(sw);
 	if (!ended) gmEndedAt_ = 0, gmPostDone_ = false;
 	else if (!gmEndedAt_) gmEndedAt_ = now;
+	// Keep the ranked post-match screen open while AFK by preventing Rocket League's post-match countdown
+	// from reaching 0 and dumping the player into an empty private match.
+	{
+		bool holdPost = false;
+		{
+			Lock lk(mx_);
+			holdPost = ended && gms_.ctx == gamemenu::Context::Post && gms_.shown == gamemenu::Shown::Open && gm_.kind == "ranked";
+		}
+		if (holdPost && !coopDone(sw)) {
+			const int gsRem = sw.GetGameStateTimeRemaining();
+			if (gsRem > 0 && gsRem < 55) {
+				sw.SetGameStateTimeRemaining(60);
+				sw.SetReplicatedGameStateTimeRemaining(60);
+			}
+			const int wRem = sw.GetWaitTimeRemaining();
+			if (wRem > 0 && wRem < 55) sw.SetWaitTimeRemaining(60);
+			const int lRem = sw.GetLobbyEndCountdown();
+			if (lRem > 0 && lRem < 55) sw.SetLobbyEndCountdown(60);
+		}
+	}
 	// the end screen belongs to the match that ended: a new one (a new map, the team selection, a restart) closes it
 	{
 		Lock lk(mx_);
@@ -540,7 +687,7 @@ void RLCareerCore::gameMenuFrame() {
 	// (not from the lobby's restart of a finished co-op match: its 0:0 would wipe the highlights)
 	if (!coopRestarted(sw) && now - gmGoalsAt_ >= 200) {
 		gmGoalsAt_ = now;
-		if (gmMarksServer_ != sw.memory_address) gmMarks_.clear(), gmGoalSeen_.clear(), gmMarksServer_ = sw.memory_address;
+		if (gmMarksServer_ != sw.memory_address) gmMarks_.clear(), gmGoalSeen_.clear(), gmCounts_.clear(), gmLastSpeed_=0, gmMarksServer_ = sw.memory_address;
 		std::vector<gamemenu::Player> goals;
 		ArrayWrapper<PriWrapper> all = sw.GetPRIs();
 		for (int i = 0; i < all.Count(); i++) {
@@ -551,11 +698,20 @@ void RLCareerCore::gameMenuFrame() {
 			g.name = n.IsNull() ? "" : n.ToString();
 			g.team = p.GetTeamNum();
 			g.goals = p.GetMatchGoals();
+            g.saves = p.GetMatchSaves();
+            g.assists = p.GetMatchAssists();
 			goals.push_back(g);
 		}
 		const size_t before = gmMarks_.size();
-		gamemenu::scoreGoals(gmMarks_, gmGoalSeen_, goals, gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, sw.GetOvertimeTimePlayed()));
-		if (gmMarks_.size() > before && ++gmGoalsSaid_ <= 3) logLine("game menu: a goal from the score (" + gmMarks_.back().who + ")");
+		const float played = gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, sw.GetOvertimeTimePlayed());
+        gamemenu::scoreGoals(gmMarks_, gmGoalSeen_, goals, played);
+        gamemenu::scoreDetails(gmMarks_, gmCounts_, goals, played, gmLastSpeed_);
+        BallWrapper ball = sw.GetBall();
+        if (!ball.IsNull()) {
+            const Vector v = ball.GetVelocity();
+            gmLastSpeed_ = int(std::sqrt(v.X*v.X + v.Y*v.Y + v.Z*v.Z)*0.036f + 0.5f);
+        }
+		if (gmMarks_.size() > before && ++gmGoalsSaid_ <= 3) logLine("game menu: an event from the score (" + gmMarks_.back().who + ")");
 	}
 	// the end menu: when Rocket League's end menu came (gameMenuTop), else at the latest after the podium
 	bool on;
@@ -567,6 +723,13 @@ void RLCareerCore::gameMenuFrame() {
 	if (!shown) return;
 	// the lobby restarted the finished co-op match: the end screen keeps what it showed (the restart is 0:0 and 5:00)
 	if (coopRestarted(sw)) return;
+	// Once the post-match snapshot is captured with players and heatmap, keep it frozen until the next match
+	{
+		Lock lk(mx_);
+		if (gms_.ctx == gamemenu::Context::Post && gmSnap_.ended && !gmSnap_.players.empty() && gmSnap_.myTeam >= 0 &&
+		    gmSnap_.players[0].heatSamples > 0)
+			return;
+	}
 
 	// the snapshot: the score, the clock, every player, the heatmap, the shots
 	gamemenu::Snap snap;

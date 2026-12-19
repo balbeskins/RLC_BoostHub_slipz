@@ -37,9 +37,14 @@ def team_only(kind, same_team):
     return bool(same_team) and kind in TEAM_KINDS
 
 
-def command(name, team, text, only_team, at_ms):
-    return {"v": PROTOCOL, "kind": "rlcareercore-command", "cmd": "bot-chat", "at": at_ms,
-            "name": str(name), "team": int(team), "text": str(text), "teamOnly": bool(only_team)}
+def command(name, team, text, only_team, at_ms, extra=None):
+    out = {"v": PROTOCOL, "kind": "rlcareercore-command", "cmd": "bot-chat", "at": at_ms,
+           "name": str(name), "team": int(team), "text": str(text), "teamOnly": bool(only_team)}
+    if isinstance(extra, dict):
+        for k, v in extra.items():
+            if k not in out and v is not None:
+                out[k] = v
+    return out
 
 
 def write_command(box, cmd, fields, clock=time.time):
@@ -112,7 +117,7 @@ class GameChat:
             self.ok = plugin_ready(self.status, now * 1000.0)
         return self.ok
 
-    def send(self, name, team, text, only_team):
+    def send(self, name, team, text, only_team, extra=None):
         """Writes the line for the plugin; False when that failed (then it is not tried again until the next look)."""
         ms = int(self.clock() * 1000)
         self.count += 1
@@ -122,7 +127,7 @@ class GameChat:
         try:
             os.makedirs(self.inbox, exist_ok=True)
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(command(name, team, text, only_team, ms), f, ensure_ascii=False)
+                json.dump(command(name, team, text, only_team, ms, extra), f, ensure_ascii=False)
             os.replace(tmp, file)
             return True
         except OSError:

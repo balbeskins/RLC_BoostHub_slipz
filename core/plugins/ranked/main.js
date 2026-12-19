@@ -1178,22 +1178,34 @@ module.exports = function activate(ctx) {
     const pl = R.placement(mm.placed, placements(state));
     const ut = u ? teamOf(state, u.teamId) : null;
     const w = world(state, d);
+    const mmrCache = new Map();
+    const posFor = (mmrVal, reg) => {
+      if (mmrVal == null || !Number.isFinite(Number(mmrVal))) return null;
+      const key = reg || "*";
+      if (!mmrCache.has(key)) mmrCache.set(key, sortedMmrs(state, w, p.mode, reg || null));
+      const res = R.position(Number(mmrVal), mmrCache.get(key), p.mode, { dense: W.denseOf(w), top: w.top, share: reg ? W.REGION_SHARE[reg] || 0.1 : 1 });
+      const n = typeof res === "number" ? res : res && typeof res.pos === "number" ? res.pos : NaN;
+      return Number.isFinite(n) ? Math.round(n) : null;
+    };
     // for the match screen: each player's rank, region, peak, trend and the record with the user (the form stays hidden)
     const show = (e, rec) => {
       const pro = e.kind === "p" ? playerOf(state, e.id) : null;
       const st = e.kind === "p" || e.kind === "r" ? W.statsOf(w, e.key, p.mode) : null;
       const r = rec && rec[e.key];
+      const reg = e.region || (pro ? regionOf(state, pro) : null);
       return {
         key: e.key,
         kind: e.kind,
         id: e.id,
         name: e.name,
         mmr: e.mmr,
+        worldPos: posFor(e.mmr, null),
+        regionPos: reg ? posFor(e.mmr, reg) : null,
         tier: R.rankOf(e.mmr, p.mode).i,
         div: R.rankOf(e.mmr, p.mode).div,
         org: e.org || null,
         orgName: e.orgName || null,
-        region: e.region || (pro ? regionOf(state, pro) : null),
+        region: reg,
         peak: st ? st.peak : null,
         peakRank: st ? peakRank(st.peak, p.mode) : null,
         trend: st ? st.mmr - st.prev : null,
@@ -1221,6 +1233,8 @@ module.exports = function activate(ctx) {
             id: u.id,
             name: u.name,
             mmr: p.userMmr,
+            worldPos: pl.done ? posFor(p.userMmr, null) : null,
+            regionPos: pl.done && u ? posFor(p.userMmr, regionOf(state, u)) : null,
             tier: pl.done ? R.rankOf(p.userMmr, p.mode).i : -1,
             div: pl.done ? R.rankOf(p.userMmr, p.mode).div : 0,
             placement: pl,
@@ -1411,9 +1425,19 @@ module.exports = function activate(ctx) {
     d.pending = null;
     const rb = R.rankOf(out.before, mode);
     const ra = R.rankOf(out.after, mode);
+    const rated = (e) => {
+      const mmr = W.statsOf(w, e.key, mode)?.mmr ?? e.mmr;
+      const { i, div } = R.rankOf(mmr, mode);
+      return { key: e.key, name: e.name, mmr, i, div };
+    };
     const result = {
       ok: true,
       ...entry,
+      playerName: u?.name,
+      mates: p.mates.map(rated),
+      opps: p.opps.map(rated),
+      events: res.events || [],
+      mvpId: res.mvpId,
       placed,
       placedNow,
       placement: R.placement(mm.placed, placements(state)),
@@ -2624,6 +2648,52 @@ module.exports = function activate(ctx) {
   }
   /** a rank for the scoreboard: its name with the division in both languages and its picture */
   const rankPart = (r) => (r ? { i: r.i, div: r.div, de: R.rankName(r, "de", true), en: R.rankName(r, "en", true), icon: rankIcon(r) } : null);
+  // The game reads only the board folder. Keep career images and paths out of command files.
+  function menuReport(state, r) {
+    const folder = bmFolder();
+    if (!folder) return null;
+    const dir = path.join(folder.root, "board");
+    fs.mkdirSync(dir, {recursive:true});
+    const assets = path.join(__dirname, "..", "..", "assets");
+    const exportAsset = (src, file) => {
+      const dst = path.join(dir, file);
+      if (!fs.existsSync(dst) && fs.existsSync(src)) fs.copyFileSync(src, dst);
+    };
+    for (const font of ["space-grotesk", "manrope", "unbounded", "ibm-plex-mono"])
+      exportAsset(path.join(assets, "ranked", "postmatch", font + ".ttf"), "bh-" + font + ".ttf");
+    exportAsset(path.join(assets, "ranked", "postmatch", "arena.jpg"), "bh-arena.jpg");
+    exportAsset(path.join(assets, "ranked", "postmatch", "nexus.png"), "bh-nexus-v2.png");
+    const image = state.profile?.avatar || (ctx.services.has("career-portrait")
+      ? ctx.services.get("career-portrait").forPlayer(userOf(state)?.name)
+      : null);
+    let avatar = "";
+    if (typeof image === "string" && /^data:image\/(png|jpeg|webp);base64,/i.test(image) && image.length < 6000000) {
+      const bytes = Buffer.from(image.slice(image.indexOf(",")+1), "base64");
+      avatar = "bh-user-" + require("crypto").createHash("sha256").update(bytes).digest("hex").slice(0,16) + (image.startsWith("data:image/jpeg") ? ".jpg" : ".png");
+      const file = path.join(dir, avatar);
+      if (!fs.existsSync(file)) fs.writeFileSync(file, bytes);
+    }
+    const row = (p,team,me=false) => {
+      const rank = me && !r.placed ? null : R.rankOf(p.mmr,r.mode);
+      const icon = rankIcon(rank);
+      const logo = "bh-" + icon.replace("/", "-") + ".png";
+      exportAsset(path.join(assets,"ranks",icon+".png"),logo);
+      const tier = rank ? rank.i : -1;
+      const code = tier < 0 ? "Unranked" : tier === 21 ? "SSL" :
+        ["B","S","G","P","D","C","GC"][Math.floor(tier/3)] + (tier%3+1) + " DIV" + rank.div;
+      return {team, me, name:p.name, mmr:Math.round(p.mmr), code, logo};
+    };
+    const people = [row({name:userOf(state)?.name, mmr:r.mmr},0,true),
+      ...r.mates.map(p=>row(p,0)), ...r.opps.map(p=>row(p,1))];
+    const who = e => e.me ? people[0].name : people.find(p=>p.team===e.team && p.name===e.name)?.name ||
+      people.filter(p=>p.team===e.team)[e.slot]?.name || e.name;
+    const moments = (r.events || []).filter(e=>e.kind!=="OT").map(e=>({
+      goal:e.kind==="Goal", team:e.team, at:e.at, who:who(e), speed:e.speed, assist:e.assist && who(e.assist)
+    }));
+    const rank = R.rankOf(r.mmr,r.mode);
+    return {id:String(r.id), today:r.today ?? data(state).me.today?.games ?? 0, people, avatar, moments, ot:!!r.ot, delta:r.delta,
+      rank:r.placed ? R.rankName(rank,"en",true) : "Placement matches", lo:rank.lo, hi:rank.hi};
+  }
   function myRankPart(state, d, p) {
     const pl = R.placement(W.userMode(d.me, p.mode).placed, placements(state));
     if (pl.done && p.userMmr != null) return rankPart(R.rankOf(p.userMmr, p.mode));
@@ -2787,7 +2857,7 @@ module.exports = function activate(ctx) {
       round: 0,
       botShift: { mine: shiftOf(mates), opp: shiftOf(opps) },
       // for the scoreboard in Rocket League (car-presets board.js): your rank with its division, the opponents' average
-      rlcRanked: { id: p.id, mode: p.mode, ghosts: gs, bots, tiers, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p) },
+      rlcRanked: { id: p.id, timeline: require("crypto").randomBytes(16).toString("hex"), mode: p.mode, ghosts: gs, bots, tiers, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p) },
     };
     state.fixtures.push(fx);
     if (!installLive()) {
@@ -2997,6 +3067,18 @@ module.exports = function activate(ctx) {
     saveQuietly();
   }
 
+  function readTimeline(token) {
+    if (!token || !/^[a-f0-9]{32}$/.test(token)) return [];
+    const file = path.join(require("os").tmpdir(), "boosthub-" + token + ".json");
+    try {
+      const events = JSON.parse(fs.readFileSync(file, "utf8"));
+      fs.unlinkSync(file);
+      return Array.isArray(events) ? events : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
   let purgeTimer = null;
   function finishLive(state, fx, ffOnly) {
     if (fx.rlcRanked && fx.rlcRanked.scrim != null) return finishScrim(state, fx);
@@ -3020,7 +3102,7 @@ module.exports = function activate(ctx) {
         ? { team: "blue", mine: true, names: [], votes: 1, elapsed: ffOnly.elapsed, score: ffOnly.score }
         : { team: "orange", names: p.opps.map((e) => e.name), votes: p.opps.length, elapsed: ffOnly.elapsed, score: ffOnly.score }
       : forfeitOf(fx, p, won);
-    const r = resolve(state, d, { won, score, ot: !ffOnly && !!g.overtime, how: "rl", line: line ? { goals: line.goals | 0, assists: line.assists | 0, saves: line.saves | 0, shots: line.shots | 0, mvp: fx.mvpId === state.userPlayerId } : null, lines, forfeit });
+    const r = resolve(state, d, { events: readTimeline(fx.rlcRanked.timeline), mvpId: fx.mvpId, won, score, ot: !ffOnly && !!g.overtime, how: "rl", line: line ? { goals: line.goals | 0, assists: line.assists | 0, saves: line.saves | 0, shots: line.shots | 0, mvp: fx.mvpId === state.userPlayerId } : null, lines, forfeit });
     clearForfeit(d, "match over");
     ffReports.delete(fx.id);
     ffDone = { fid: fx.id, logId: r.id, won: !!r.won, forfeit: !!forfeit };
@@ -3790,7 +3872,12 @@ module.exports = function activate(ctx) {
   const modeTitle = (mode) => `RANKED ${String(R.MODE_KEYS[mode] || "").toUpperCase()}`;
   /** the offer after a ranked match in Rocket League: the result, the rank, and the hold to search again */
   function nextOffer(state, r) {
-    if (!nextOn(state) || !r || r.how !== "rl" || !R.MODES.includes(r.mode)) return;
+    if (!r || r.how !== "rl" || !R.MODES.includes(r.mode)) return;
+    const report = safe("ranked postmatch", () => menuReport(state, r), null);
+    if (!nextOn(state)) {
+      if (report) nextSend("off", {report});
+      return;
+    }
     const de = lang() === "de";
     const sc = Array.isArray(r.score) ? `${r.score[0]}:${r.score[1]}${r.ot ? (de ? " n.V." : " OT") : ""}` : "";
     const verdict = r.won ? (de ? "SIEG" : "WIN") : de ? "NIEDERLAGE" : "LOSS";
@@ -3802,7 +3889,7 @@ module.exports = function activate(ctx) {
           : `Placement ${r.placement.played} / ${r.placement.of}`
         : `${R.rankName(R.rankOf(r.mmr, r.mode), lang(), true)} · ${Math.round(r.mmr)} MMR`;
     next = { offerAt: Date.now(), mode: r.mode, live: false };
-    if (nextSend("offer", { title: modeTitle(r.mode), head, sub, mode: r.mode })) ctx.log.info(`next match in game: offered (${R.MODE_KEYS[r.mode]})`);
+    if (nextSend("offer", { title: modeTitle(r.mode), head, sub, mode: r.mode, report })) ctx.log.info(`next match in game: offered (${R.MODE_KEYS[r.mode]})`);
   }
   /** the user held the key in the game: the same mode again, as the window's own button queues it */
   function nextQueue(ev) {
@@ -3876,13 +3963,30 @@ module.exports = function activate(ctx) {
         return saved({ ok: true, kept: true });
       }
       if (!keep && (p.found || p.started)) return X.ERR("locked");
+      const soft = !!(q && q.soft);
       if (p.started && p.fixtureId != null && state.pendingMatch === p.fixtureId) {
+        if (soft && keep) {
+          // Manual exit from Rocket League: abort cleanly without closing/crashing RL so "Start again" works immediately
+          if (ffWait && ffWait.fid === p.fixtureId) {
+            clearTimeout(ffWait.timer);
+            ffWait = null;
+          }
+          state.pendingMatch = null;
+          clearForfeit(d, "manual exit");
+          purge(state, d);
+          ctx.log.info("ranked match aborted after manual exit: Rocket League stays open for relaunch");
+          return saved({ ok: true, kept: !!d.pending, live: false });
+        }
         if (!keep) p.abort = true;
         return { ok: true, live: true };
       }
       if (p.started) {
         // the window stopped a match that already ended by a forfeit (the game had no result): it counts
         if (keep && countReport(state, d, rankedFixtures(state).find((f) => !f.played && f.id === p.fixtureId))) return saved({ ok: true, counted: true });
+        if (keep && ffWait && ffWait.fid === p.fixtureId) {
+          clearTimeout(ffWait.timer);
+          ffWait = null;
+        }
         if (!keep) p.abort = true;
         purge(state, d);
       }
@@ -4065,6 +4169,11 @@ module.exports = function activate(ctx) {
     /** the game shows the next-match offer (or a search started from it): the hub stays behind the game */
     nextHolds: () => !!(next.live || (next.offerAt && Date.now() - next.offerAt < NEXT_HOLD_MS)),
     /** may a ranked match offer the next one from inside Rocket League (the setting) */
+    menuReport: (state, fx) => safe("ranked game menu", () => {
+      const p = data(state).pending;
+      if (!p || p.id !== fx.rlcRanked.id) return null;
+      return menuReport(state, {...p, mmr:p.userMmr, placed:fx.rlcRanked.rank?.i >= 0});
+    }, null),
     nextOn: () => safe("service nextOn", () => nextOn(ctx.game.state()), false),
     /** a player's ranked numbers over every game (the user's; pros keep none here): the titles' trackers */
     statsOf: (pid) =>

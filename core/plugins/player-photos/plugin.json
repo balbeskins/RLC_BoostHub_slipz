@@ -35,7 +35,8 @@
     "ui.js"
   ],
   "provides": [
-    "player-photos"
+    "player-photos",
+    "career-portrait"
   ],
   "careers": [
     "player",

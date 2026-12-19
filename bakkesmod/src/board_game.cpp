@@ -155,6 +155,7 @@ void RLCareerCore::handleBoard(const Json& c) {
 		board_ = p;
 		boardSince_ = nowMs();
 		boardLive_ = BoardLive{};
+		boardLive_.ivory = c["ivory"].asBool(false);
 	}
 	if (!p.on) {
 		hubLineOff_ = !p.hubLine;
@@ -240,11 +241,13 @@ void RLCareerCore::boardTick() {
 			Lock lk(mx_);
 			boardLive_.show = false;
 		}
-		if (seen && now - seen > kForgetAfterLeftMs) endBoard("the match was left");
+		// Keep a freshly received board profile alive during a disconnect/map-change transition (e.g. 2v2 -> 3v3)
+		if (seen && now - seen > kForgetAfterLeftMs && now - since > 25000) endBoard("the match was left");
 		else if (!seen && now - since > kForgetUnusedMs) endBoard("no match came for it");
 		else closeNoticeWindowIfDone();
 		return;
 	}
+	applyCareerName();
 	int score[2] = {0, 0};
 	readScores(sw, score);
 	const bool ot = sw.GetbOverTime() != 0;
@@ -267,8 +270,15 @@ void RLCareerCore::boardTick() {
 	{
 		Lock lk(mx_);
 		BoardLive& b = boardLive_;
-		b.score[0] = score[0];
-		b.score[1] = score[1];
+		if (b.seenAt && !ended) {
+			if (score[0] > b.score[0]) b.goal = 0, b.goalAt = now;
+			else if (score[1] > b.score[1]) b.goal = 1, b.goalAt = now;
+			if (ot && !b.ot) b.otAt = now;
+		}
+		if (!ended || score[0] != 0 || score[1] != 0 || (b.score[0] == 0 && b.score[1] == 0)) {
+			b.score[0] = score[0];
+			b.score[1] = score[1];
+		}
 		if (!ot) b.otBase = -1.f;
 		else if (b.otBase < 0.f) b.otBase = played;
 		b.secs = ot ? static_cast<int>(std::max(0.f, played - b.otBase)) : secs;
@@ -280,9 +290,15 @@ void RLCareerCore::boardTick() {
 		b.seenAt = now;
 		// not before the first kickoff countdown: until then the hub's match card (teams, game of the series) is up
 		const uintptr_t addr = static_cast<uintptr_t>(sw.memory_address);
-		if (ended) b.countdownOn = 0;
-		else if (b.countdownOn != addr && (sw.GetbRoundActive() != 0 || played > 0.5f)) b.countdownOn = addr;
-		b.show = !ended && b.countdownOn == addr;
+		if (ended) {
+			if (b.ivory && !b.finalAt) b.finalAt = now;
+			b.countdownOn = 0;
+		} else {
+			b.finalAt = 0;
+			if (b.countdownOn != addr && (sw.GetbRoundActive() != 0 || played > 0.5f)) b.countdownOn = addr;
+		}
+		const bool holdFinal = b.ivory && ended && b.finalAt && (now - b.finalAt < 4200);
+		b.show = (!ended && b.countdownOn == addr) || holdFinal;
 		wantWindow = b.show && !ed_.menuOpen && b.opens < kMaxOpens && now - boardOpenAsked_ > kReopenEveryMs;
 		if (wantWindow) {
 			boardOpenAsked_ = now;
@@ -290,7 +306,7 @@ void RLCareerCore::boardTick() {
 		}
 	}
 	if (wantWindow) showNoticeWindow();
-	if (ended) closeNoticeWindowIfDone();
+	if (ended && !boardLive_.show) closeNoticeWindowIfDone();
 }
 
 // ------------------------------------------------------------------ fonts and logos (render thread)
@@ -453,7 +469,9 @@ void RLCareerCore::renderBoard() {
 	const std::string clockText = board::clock(live.secs, live.ot);
 	ImDrawList* dl = ImGui::GetBackgroundDrawList();
 
-	if (p.design == board::Design::Pro) {
+	if (live.ivory) {
+#include "ivory.inl"
+	} else if (p.design == board::Design::Pro) {
 		const float k = std::round(mh * 0.32f);
 		const float scoreW = std::round(cw * 0.25f), clockW = cw - 2.f * scoreW;
 		const float c0 = cx - cw * 0.5f, c1 = cx + cw * 0.5f;

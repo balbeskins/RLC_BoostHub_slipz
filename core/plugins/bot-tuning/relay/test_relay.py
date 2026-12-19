@@ -55,17 +55,18 @@ def vec(x=0.0, y=0.0, z=0.0):
     return flat.Vector3(x, y, z)
 
 
-def player(team, human, x, y, yaw, speed, goals=0, name="p"):
+def player(team, human, x, y, yaw, speed, goals=0, name="p", saves=0, assists=0):
     phys = flat.Physics(location=vec(x, y, 17.0), rotation=flat.Rotator(0.0, yaw, 0.0),
                         velocity=vec(math.cos(yaw) * speed, math.sin(yaw) * speed, 0.0), angular_velocity=vec())
     return flat.PlayerInfo(physics=phys, team=team, is_bot=not human, boost=50.0, name=name,
-                           score_info=flat.ScoreInfo(goals=goals), air_state=flat.AirState.OnGround)
+                           score_info=flat.ScoreInfo(goals=goals, saves=saves, assists=assists), air_state=flat.AirState.OnGround)
 
 
-def packet(frame, cars, ball=(0.0, 3000.0, 93.0, 0.0, 500.0, 0.0)):
+def packet(frame, cars, ball=(0.0, 3000.0, 93.0, 0.0, 500.0, 0.0), remaining=300, overtime=False):
     b = flat.BallInfo(physics=flat.Physics(location=vec(*ball[:3]), rotation=flat.Rotator(0.0, 0.0, 0.0),
                                            velocity=vec(*ball[3:]), angular_velocity=vec()))
-    info = flat.MatchInfo(seconds_elapsed=frame / 120.0, match_phase=flat.MatchPhase.Active, frame_num=frame)
+    info = flat.MatchInfo(seconds_elapsed=frame / 120.0, match_phase=flat.MatchPhase.Active, frame_num=frame,
+                          game_time_remaining=remaining, is_overtime=overtime)
     return flat.GamePacket(players=cars, balls=[b], match_info=info, teams=[flat.TeamInfo(0, 0), flat.TeamInfo(1, 0)])
 
 
@@ -75,6 +76,35 @@ def send(sock, msg):
 
 @unittest.skipIf(flat is None, "needs the rlbot package (run with the hub's bundled Python)")
 class Relay(unittest.TestCase):
+    def test_ranked_timeline(self):
+        with tempfile.TemporaryDirectory() as folder:
+            filename = os.path.join(folder, "events.json")
+            brain = B.Brain({"timeline": filename}, flat)
+            brain.own = {2}
+            cars = [player(0, True, 0, 0, 0, 0), player(0, False, 0, 0, 0, 0, name="Mate"),
+                    player(1, False, 0, 0, 0, 0, name="Keeper")]
+
+            def tick(seconds, remaining, overtime=False):
+                msg = packet(seconds * 120, cars, remaining=remaining, overtime=overtime)
+                brain.observe(flat.CorePacket.unpack(flat.CorePacket(msg).pack()).message)
+
+            tick(1, 300)
+            cars[2] = player(1, False, 0, 0, 0, 0, name="Keeper", saves=1)
+            tick(21, 280)
+            tick(301, 0, True)
+            cars[0] = player(0, True, 0, 0, 0, 0, goals=1)
+            tick(312, 11, True)
+            cars[1] = player(0, False, 0, 0, 0, 0, name="Mate", assists=1)
+            tick(313, 11, True)
+            tick(314, 11, True)
+            with open(filename, encoding="utf8") as report:
+                events = json.load(report)
+            self.assertEqual([(e["kind"], e["at"]) for e in events], [("Save", 20), ("OT", 300), ("Goal", 311)])
+            self.assertEqual(events[0]["team"], 1)
+            self.assertTrue(events[-1]["me"])
+            self.assertEqual(events[-1]["assist"]["name"], "Mate")
+            self.assertEqual(events[-1]["speed"], 18)
+
     def test_passes_through_steers_clear_and_talks(self):
         tmp = tempfile.mkdtemp(prefix="bots-relay-test-")
         script = os.path.join(tmp, "fake_bot.py")

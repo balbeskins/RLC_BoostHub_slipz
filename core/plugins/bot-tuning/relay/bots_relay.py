@@ -35,6 +35,7 @@ is run directly, as if we were not there. A bot must never stand still because o
 
 import json
 import os
+import random
 import socket
 import subprocess
 import sys
@@ -98,6 +99,10 @@ class Brain:
 
     def __init__(self, spec, flat):
         self.flat = flat
+        self.timeline = None
+        if spec.get("timeline"):
+            from timeline import Timeline
+            self.timeline = Timeline(spec["timeline"])
         self.cfg = R.Config(spec.get("rules"))
         self.rules = R.Rules(self.cfg)
         self.moments = R.Moments()
@@ -105,7 +110,14 @@ class Brain:
         self.chat_amount = str(talk.get("amount", "off"))
         self.chat_lang = str(talk.get("lang", "en"))
         self.chat_opponents = bool(talk.get("opponents", False))
+        self.chat_ranked = bool(talk.get("ranked", bool(spec.get("timeline"))))
+        self.chat_tier = int(talk.get("tier", 19)) if talk.get("tier") is not None else 19
         self.chatters = {}
+        self.pending_chats = []
+        self.last_scores = None
+        self.toxic_role = {}       # car index -> ("none"|"opp_always"|"mate_always"|"opp_once"|"mate_once")
+        self.toxic_used = set()    # car indices that used their one-off toxic line
+        self.chat_rng = random.Random(os.getpid() * 9973 + 17)
         self.chat_noted = set()    # what the log has been told about the chat (once per relay)
         box = talk.get("box")
         self.game_chat = G.GameChat(box) if talk.get("where", "game") == "game" and isinstance(box, str) and box else None
@@ -223,6 +235,12 @@ class Brain:
         if said:
             note(f"{self.load.name}: {said}")
         world = self.world_of(packet)
+        if self.timeline:
+            try:
+                self.timeline.observe(packet, world.live)
+            except Exception as exc:
+                note(f"ranked timeline unavailable: {exc!r}")
+                self.timeline = None
         self.live = world.live
         if self.human.on:
             b = world.ball
@@ -246,22 +264,107 @@ class Brain:
             self.overrides = overrides
         return self.lines(world, path)
 
+    def _deliver_chat(self, world, index, name, team, line, team_only, extra=None):
+        if self.game_chat is not None:
+            if self.game_chat.ready() and self.game_chat.send(name, team, line, team_only, extra):
+                self.chat_note("game", f"chat: first line into Rocket League's chat ({name}: {line})")
+                return None
+            self.chat_note("not-ready", "chat: the BakkesMod plugin does not answer (status.json old or without "
+                                        "botChat), lines go to RLBot's text instead")
+        else:
+            self.chat_note("rlbot", f"chat: first line as RLBot's text ({name}: {line})")
+        if line and index is not None:
+            comm = self.flat.MatchComm(index=index, team=team, team_only=False, display=line, content=b"")
+            return self.flat.InterfacePacket(comm).pack()
+        return None
+
     def lines(self, world, path):
         if self.chat_amount == "off" or world.human() is None:
             self.rules.take_events()
+            self.pending_chats.clear()
             return []
+        out = []
+        # Flush any delayed quick-chat lines whose time has arrived
+        if self.pending_chats:
+            due = [item for item in self.pending_chats if world.time >= item[0]]
+            if due:
+                self.pending_chats = [item for item in self.pending_chats if world.time < item[0]]
+                for _, idx, nm, tm, ln, to, ex in due:
+                    pkt = self._deliver_chat(world, idx, nm, tm, ln, to, ex)
+                    if pkt:
+                        out.append(pkt)
+        # Track goals for rank-scaled sarcastic "What a save!" banter + annoyed reply
+        cur_scores = (sum(c.goals for c in world.cars if c.team == 0), sum(c.goals for c in world.cars if c.team == 1))
+        prev_world = self.moments.prev
+        if self.last_scores is not None and cur_scores != self.last_scores and self.chat_ranked:
+            conceded_team = 1 if cur_scores[0] > self.last_scores[0] else (0 if cur_scores[1] > self.last_scores[1] else -1)
+            if conceded_team >= 0:
+                bots_own = [c for c in world.cars if c.index in self.own and not c.human]
+                # Roll a persistent/one-off toxic persona once per bot per match, scaled by rank tier
+                tier = self.chat_tier
+                p_toxic = 0.06 if tier <= 14 else (0.025 if tier <= 17 else (0.012 if tier <= 20 else 0.005))
+                for c in bots_own:
+                    if c.index not in self.toxic_role:
+                        if self.chat_rng.random() < p_toxic:
+                            target = "opp" if self.chat_rng.random() < 0.65 else "mate"
+                            mode = "once" if self.chat_rng.random() < 0.28 else "always"
+                            self.toxic_role[c.index] = f"{target}_{mode}"
+                        else:
+                            self.toxic_role[c.index] = "none"
+                for spammer in bots_own:
+                    role = self.toxic_role.get(spammer.index, "none")
+                    if role == "none":
+                        continue
+                    if role.endswith("_once") and spammer.index in self.toxic_used:
+                        continue
+                    target_matches = (role.startswith("opp_") and spammer.team != conceded_team) or (
+                        role.startswith("mate_") and spammer.team == conceded_team
+                    )
+                    if not target_matches:
+                        continue
+                    if role.endswith("_once"):
+                        self.toxic_used.add(spammer.index)
+                    t0 = world.time + self.chat_rng.uniform(0.6, 1.1)
+                    burst = self.chat_rng.choice((2, 3))
+                    save_line = C.LINES["toxic_save"][self.chat_lang][0]
+                    for b in range(burst):
+                        self.pending_chats.append((t0 + b * self.chat_rng.uniform(0.28, 0.42), spammer.index, spammer.name, spammer.team, save_line, False, None))
+                    victims = [c for c in bots_own if c.team == conceded_team and c.index != spammer.index]
+                    if victims and self.chat_rng.random() < 0.65:
+                        victim = self.chat_rng.choice(victims)
+                        reply_line = self.chat_rng.choice(C.LINES["toxic_reply"][self.chat_lang])
+                        self.pending_chats.append((t0 + burst * 0.35 + self.chat_rng.uniform(0.9, 1.9), victim.index, victim.name, victim.team, reply_line, False, None))
+                    break
+        self.last_scores = cur_scores
+
         said = []
         for kind, data in self.rules.take_events():
             k = C.kind_for(kind, data)
             if k:
                 said.append((k, data["index"]))
         said += self.moments.update(world, self.own, self.chat_opponents, self.cfg.margin, path)
-        out = []
+        # Check if a teammate bot scored a goal right now -> let human praise with Nice shot! / Nice one!
+        human = next((c for c in world.cars if c.human), None)
+        if human is not None and prev_world is not None and self.game_chat is not None and self.game_chat.ready():
+            for c in world.cars:
+                if c.index in self.own and c.team == human.team and not c.human:
+                    c0 = prev_world.car(c.index)
+                    if c0 is not None and c.goals > c0.goals:
+                        self.game_chat.send(c.name, c.team, "", False, {"botGoal": True, "scorer": c.name, "scorerTeam": c.team})
+                        break
+        # Check if a teammate bot assisted the human's goal right now
+        assister = None
+        if human is not None and prev_world is not None:
+            for c in world.cars:
+                if c.team == human.team and not c.human:
+                    c0 = prev_world.car(c.index)
+                    if c0 is not None and c.assists > c0.assists:
+                        assister = c
+                        break
         for kind, index in said:
             me = world.car(index)
             if me is None:
                 continue
-            human = next((c for c in world.cars if c.human), None)
             if human is not None and me.team != human.team and kind not in ("nice_shot", "what_save"):
                 continue                  # opponents only acknowledge the human's play
             chatter = self.chatters.get(index)
@@ -271,18 +374,22 @@ class Brain:
             line = chatter.say(kind, world.time)
             if not line:
                 continue
-            if self.game_chat is not None:
-                if self.game_chat.ready() and self.game_chat.send(
-                        me.name, me.team, line, G.team_only(kind, human is not None and me.team == human.team)):
-                    self.chat_note("game", f"chat: first line into Rocket League's chat ({me.name}: {line})")
-                    continue              # in Rocket League's own chat
-                self.chat_note("not-ready", "chat: the BakkesMod plugin does not answer (status.json old or without "
-                                            "botChat), lines go to RLBot's text instead")
+            team_only = G.team_only(kind, human is not None and me.team == human.team)
+            extra = None
+            if kind in ("nice_shot", "what_save", "thanks"):
+                extra = {
+                    "compliment": True,
+                    "assisted": bool(assister is not None and kind == "nice_shot"),
+                    "assister": assister.name if assister is not None else "",
+                    "assisterTeam": assister.team if assister is not None else me.team,
+                }
+            delay = C.delay_for(kind, self.chat_rng)
+            if delay > 0.0:
+                self.pending_chats.append((world.time + delay, index, me.name, me.team, line, team_only, extra))
             else:
-                self.chat_note("rlbot", f"chat: first line as RLBot's text ({me.name}: {line})")
-            if line:
-                comm = self.flat.MatchComm(index=index, team=me.team, team_only=False, display=line, content=b"")
-                out.append(self.flat.InterfacePacket(comm).pack())
+                pkt = self._deliver_chat(world, index, me.name, me.team, line, team_only, extra)
+                if pkt:
+                    out.append(pkt)
         return out
 
     def chat_note(self, key, msg):

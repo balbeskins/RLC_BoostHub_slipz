@@ -38,6 +38,24 @@ struct Item {
 };
 
 /** what the hub says about this match ("game-menu" command): may the menu show, what it may offer */
+struct Rating {
+    std::string name, code, logo;
+    bool me = false;
+    int team = 0, mmr = 0;
+};
+struct Moment {
+    std::string who, assist;
+    int team = 0, speed = 0;
+    float at = 0;
+    bool goal = false;
+};
+struct Report {
+    std::string id, avatar, rank;
+    std::vector<Rating> people;
+    std::vector<Moment> moments;
+    int lo = 0, hi = 0, delta = 0, today = 0;
+    bool ot = false;
+};
 struct Profile {
 	bool on = false;          // a hub match: our menu replaces the look of Rocket League's pause and end screens
 	std::string title;        // "RANKED 2V2", "RLCS OPEN 4 · GRAND FINAL"
@@ -45,6 +63,7 @@ struct Profile {
 	bool canSearch = false;   // after the match: "Search again" (ranked)
 	bool canForfeit = false;  // the user may give up (forfeit profile "you")
 	std::string sub;          // the user's card after the match: "CHAMPION II · 1214 MMR", "SEASON 2 · TEAM VITALITY"
+	Report report;
 	std::string tag;          // the badge on the card: the club's tag or the rank's short form ("VIT", "C2")
 };
 
@@ -123,6 +142,8 @@ struct Mark {
 	std::string who;     // the player's name
 	float t = 0.f;       // game seconds played
 	bool onGoal = false; // where it went on the goal it was aimed at is known (gx, gz)
+	int speed = 0;
+    std::string assist;
 	float gx = 0.f, gz = 0.f;  // across the goal (-kGoalHalfW..kGoalHalfW, seen from the shooter: left negative) and up
 };
 constexpr float kGoalHalfW = 892.755f;
@@ -154,6 +175,9 @@ struct Player {
 	int heatSamples = 0;
 	float km = 0.f, kmh = 0.f, boostUsed = 0.f, airSecs = 0.f;
 };
+struct Counts { int saves = 0, assists = 0; };
+void scoreDetails(std::vector<Mark>& marks, std::map<std::string,Counts>& seen,
+                  const std::vector<Player>& players, float t, int speed);
 struct Snap {
 	std::vector<Player> players;
 	int score[2] = {0, 0};

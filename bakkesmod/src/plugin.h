@@ -216,7 +216,7 @@ private:
 	bool ffEnding_ = false;       // the clock was set: the match is ending
 	float ffElapsed_ = 0.f;       // game seconds played when they gave up
 	struct Notice {               // under mx_
-		enum Kind { Forfeit, Kickoff, Offer } kind = Forfeit;
+		enum Kind { Forfeit, Kickoff, Offer, QuickReply } kind = Forfeit;
 		int64_t holdSince = 0;    // offer: the key is held since (0: not held)
 		bool waitPause = false;   // the user gave up in the pause: the match ends once the pause is closed
 		bool on = false, ended = false;
@@ -249,12 +249,44 @@ private:
 	gamemenu::Profile gm_;                     // under mx_
 	gamemenu::State gms_;                      // under mx_
 	std::vector<gamemenu::Action> gmQueue_;    // actions picked on the render thread (under mx_)
-	gamemenu::Snap gmSnap_;                    // under mx_ (filled on the game thread)
+	static gamemenu::Report readRankedReport(const Json& c);
+    bool gmAero_ = false, gmHidden_ = false, gmSideOpen_ = false;
+    int64_t gmHideAt_ = 0, gmSideAt_ = 0;
+    ImFont* gmDesignFonts_[4] = {};
+    bool gmDesignQueued_ = false;
+    gamemenu::Snap gmSnap_;                    // under mx_ (filled on the game thread)
 	std::vector<gamemenu::Mark> gmMarks_;      // game thread: this match's shots, goals, saves
 	uintptr_t gmMarksServer_ = 0;              // game thread: the match they belong to
 	void* gmShell_ = nullptr;                  // game thread: Rocket League's menu shell (GFxShell_TA)
 	void* gmStack_ = nullptr;                  // game thread: its menu stack (GFxData_MenuStack_TA)
 	std::string gmTop_;                        // game thread: Rocket League's top menu now
+	// career nickname & local scoreboard avatar override (offline matches only)
+	std::string careerName_;
+	std::string careerAvatar_;
+	bool scoreboardOpen_ = false;
+	std::unique_ptr<ImageWrapper> careerPortrait_;
+	int portraitBoxX_ = 0, portraitBoxY_ = 0, portraitBoxSide_ = 0;
+	uint64_t portraitCheckAt_ = 0;
+	void applyCareerName();
+	void drawCareerPortrait(CanvasWrapper canvas);
+	// quick-reply prompt when a bot compliments the player or a teammate bot scores
+	bool qrActive_ = false, qrAssisted_ = false;
+	int qrMode_ = 0;  // 0 = compliment, 1 = teammate bot scored, 2 = end-of-match gg, 3 = bot epic save
+	int64_t qrUntil_ = 0, qrDuration_ = 5000;
+	bool qrQueuedThanks_ = false;
+	int64_t qrQueuedAt_ = 0;
+	std::string qrAssister_;
+	int qrAssisterTeam_ = 0;
+	int qrKeys_[4] = {0, 0, 0, 0};  // One, Two, XboxTypeS_DPad_Up, XboxTypeS_DPad_Left
+	bool qrKey1Was_ = false, qrKey2Was_ = false, qrPadUpWas_ = false, qrPadLeftWas_ = false;
+	int64_t qrBotReplyAt_ = 0;
+	std::string qrBotReplyName_, qrBotReplyText_;
+	int qrBotReplyTeam_ = 0;
+	void openQuickReply(int mode, bool assisted, const std::string& botName, int botTeam, int64_t durationMs);
+	bool quickReplyKey(void* params);
+	void triggerQuickReply(bool second, int64_t now);
+	void quickReplyFrame(int64_t now);
+	void renderQuickReplyNotice();
 	std::string gmSettingsMenu_;               // the name of Rocket League's settings menu, once seen (menus.json)
 	std::set<std::string> gmSeenMenus_;        // menu names said in the log once
 	int64_t gmEndedAt_ = 0;                    // game thread: the match ended (the end menu opens after the podium)
@@ -266,7 +298,9 @@ private:
 	std::set<std::string> gmBtnNames_;         // game thread: button names said in the log once
 	bool gmGameButtons_ = false;               // render thread: the controller comes through Rocket League (not XInput)
 	bool gmGameStick_ = false;                 // render thread: its left stick too
-	std::map<std::string, int> gmGoalSeen_;    // game thread: each player's goals at the last look (scoreGoals)
+	std::map<std::string, gamemenu::Counts> gmCounts_;
+    int gmLastSpeed_ = 0;
+    std::map<std::string, int> gmGoalSeen_;    // game thread: each player's goals at the last look (scoreGoals)
 	int64_t gmGoalsAt_ = 0;                    // game thread: that look
 	int gmStatsSeen_ = 0;                      // game thread: the game's stat events (the first few in the log)
 	int gmGoalsSaid_ = 0;                      // game thread: goals from the score (the first few in the log)
@@ -349,6 +383,9 @@ private:
 		float otBase = -1.f;      // the game time played when overtime began (the overtime clock counts from it)
 		int opens = 0;            // how often our window was opened for this profile (a few times at most)
 		uintptr_t countdownOn = 0;  // the match (server) whose first kickoff countdown began: the board shows from then
+		bool ivory = false;
+		int goal = -1;
+		int64_t goalAt = 0, otAt = 0, finalAt = 0;
 	} boardLive_;
 	bool scorebugHidden_ = false;             // game thread: we turned rlcareer_scorebug off
 	bool hubLineOff_ = false;                 // game thread: the setting "Game default" wants the hub's score line off too

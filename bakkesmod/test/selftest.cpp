@@ -1134,7 +1134,17 @@ static void testGameMenu() {
 		std::vector<Player> ps(2);
 		ps[0].name = "ikwy", ps[0].team = 0, ps[0].goals = 1;  // a goal before the plugin looked
 		ps[1].name = "Sypical", ps[1].team = 1, ps[1].goals = 0;
-		scoreGoals(gm, seen, ps, 30.f);
+		std::map<std::string, Counts> counts;
+        std::vector<Mark> moments;
+        scoreDetails(moments,counts,ps,10.f,0);
+        addMark(moments,{Stat::Goal,0,0,0,"Alex",25.f});
+        ps[0].assists=1;
+        ps[1].saves=1;
+        scoreDetails(moments,counts,ps,25.f,104);
+        scoreDetails(moments,counts,ps,25.2f,0);
+        CHECK(moments.size()==2 && moments[0].speed==104 && moments[0].assist=="ikwy");
+        CHECK(moments[1].stat==Stat::Save && moments[1].who=="Sypical");
+        scoreGoals(gm, seen, ps, 30.f);
 		CHECK(gm.empty());
 		ps[0].goals = 2;
 		scoreGoals(gm, seen, ps, 61.f);
