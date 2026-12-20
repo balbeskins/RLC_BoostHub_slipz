@@ -6,7 +6,9 @@
  *
  * Every line is written for this plugin. A line may hold the stream's facts: {name} (the streamer), {opp} (the
  * opposing team), {oppStar} (their best-known player), {mate} (a team-mate), {score}, {series} (the series score),
- * {mvp}, {goals}, {saves}, {visitor} (a pro or creator in the chat), {troll} (the troll among the regulars).
+ * {mvp}, {goals}, {saves}, {visitor} (a pro or creator in the chat), {troll} (the troll among the regulars),
+ * {star} (a pro or creator across the table), {club} (a club the streamer trials with or signed for), {rank},
+ * {streak}.
  * A line whose fact is not known for this moment (a ranked game has no {opp}) is left out.
  * A line may also hold slots the picker fills itself ({place}, {thing}, {car}, {mech}), so the chatter between
  * games has thousands of shapes.
@@ -50,10 +52,25 @@ const CHAT_TRIGGERS = [
   "sub",
   "raid",
   "visitor", // a pro or creator writes in the chat: the chat notices
+  "bigKickoff", // the kickoff of a final or a series decider
+  "lateGoal", // our goal in the last minute that levelled or won it (match report)
+  "zeroSecond", // our goal as the clock ran out (match report)
+  "lateSave", // a one-goal win held by the streamer's saves (match report)
+  "title", // the team won a final
+  "rankDown", // ranked: a rank lost
+  "placementDone", // ranked: the placement games are done
+  "winStreak", // ranked: three wins or more in a row
+  "lossStreak", // ranked: three losses or more in a row
+  "vsPro", // a known pro in the lobby or across the table
+  "vsCreator", // a content creator in the lobby
+  "showmatch", // a rival's showmatch
+  "signing", // the streamer signed with a club
+  "trial", // Road to Pro: a trial with a club
+  "road", // Road to Pro: the chat talks about getting signed
 ];
 
 /** what a moment counts as for viewers, gains and the size of the chat burst */
-const BASE = { goAhead: "goalFor", equalize: "goalFor", otWinner: "goalFor", theyLevel: "goalAgainst", otLoser: "goalAgainst", shutout: "win", seriesWin: "win", seriesLoss: "loss" };
+const BASE = { goAhead: "goalFor", equalize: "goalFor", otWinner: "goalFor", theyLevel: "goalAgainst", otLoser: "goalAgainst", shutout: "win", seriesWin: "win", seriesLoss: "loss", title: "win" };
 const baseOf = (trigger) => BASE[trigger] || trigger;
 /** the moments that are a goal */
 const GOALS = new Set(["goalFor", "goAhead", "equalize", "goalAgainst", "theyLevel", "bigLead", "bigDeficit", "comeback", "otWinner", "otLoser"]);
@@ -177,6 +194,66 @@ const CHAT = {
   saves: {
     de: ["{saves} Paraden, die Mauer", "{name} der Keeper", "{saves} Paraden??", "hinten alles dicht", "Torwart des Spiels"],
     en: ["{saves} saves, the wall", "{name} the keeper", "{saves} saves??", "locked down at the back", "keeper of the match"],
+  },
+  bigKickoff: {
+    de: ["FINALE, chat", "alles auf diesen Kickoff", "das ist das Spiel des Jahres", "ich kann nicht mehr sitzen", "Entscheidungsspiel, los {name}", "für alles, was wir haben", "jetzt zählt nur noch das hier", "Gänsehaut beim Kickoff"],
+    en: ["THE FINAL, chat", "everything on this kickoff", "this is the game of the year", "i can't sit down anymore", "decider, let's go {name}", "for everything we've got", "nothing else matters now", "goosebumps at kickoff"],
+  },
+  lateGoal: {
+    de: ["in der letzten Minute!!", "spät, aber wie", "{name} in der Schlussminute", "die letzte Minute gehört uns", "wer hat noch an das Ende geglaubt", "Last-Minute-Tor, ich bin weg"],
+    en: ["in the last minute!!", "late, but what a goal", "{name} in the final minute", "the last minute is ours", "who still believed at the end", "last-minute goal, i'm gone"],
+  },
+  zeroSecond: {
+    de: ["NULL SEKUNDEN", "die Uhr war schon bei 0!!", "Ball liegt auf dem Boden, Tor zählt", "0-Sekunden-Tor, das gibt's nicht", "zero second goal, ich liege am Boden"],
+    en: ["ZERO SECONDS", "the clock was already at 0!!", "ball on the ground, goal counts", "0 second goal, no way", "zero second goal, i'm on the floor"],
+  },
+  lateSave: {
+    de: ["diese Paraden am Ende 🧱", "{name} hat den Sieg festgehalten", "hinten dicht bis zum Schluss", "{saves} Paraden, und jede hat gezählt", "Nerven aus Stahl in der Schlussphase"],
+    en: ["those saves at the end 🧱", "{name} held on to the win", "locked down to the very end", "{saves} saves and every one counted", "nerves of steel at the end"],
+  },
+  title: {
+    de: ["CHAMPIONS 🏆", "WIR HABEN DEN POKAL", "{name} hebt die Trophäe", "verdienter Titel", "ich weine gerade", "dieser Stream geht in die Geschichte ein", "Titel gegen {opp}!!"],
+    en: ["CHAMPIONS 🏆", "WE HAVE THE TROPHY", "{name} lifts the trophy", "deserved title", "i'm actually crying", "this stream goes down in history", "title against {opp}!!"],
+  },
+  rankDown: {
+    de: ["Derank 💀", "das tut weh, Rang weg", "holen wir uns morgen zurück", "nur kurz runter", "Rang verloren, Kopf hoch"],
+    en: ["derank 💀", "that hurts, rank gone", "we'll get it back tomorrow", "only down for a moment", "rank lost, chin up"],
+  },
+  placementDone: {
+    de: ["Platzierung durch!", "und, welcher Rang?", "{rank} zum Start, nicht schlecht", "die Platzierungen sind vorbei, jetzt der Grind", "{rank}, ich hab's gewusst"],
+    en: ["placements done!", "so, what rank?", "{rank} to start, not bad", "placements over, now the grind", "{rank}, called it"],
+  },
+  winStreak: {
+    de: ["{streak} Siege in Folge 🔥", "die Serie läuft", "niemand stoppt das gerade", "{streak} am Stück, weiter so", "heiss heute"],
+    en: ["{streak} wins in a row 🔥", "the streak is on", "nobody stops this right now", "{streak} straight, keep going", "on fire today"],
+  },
+  lossStreak: {
+    de: ["{streak} Niederlagen am Stück…", "Pause, bitte", "das ist ein Tilt-Moment", "einmal durchatmen", "morgen ist ein neuer Tag"],
+    en: ["{streak} losses in a row…", "take a break please", "that's a tilt moment", "take a breath", "tomorrow is a new day"],
+  },
+  vsPro: {
+    de: ["{star} in der Lobby?!", "gegen {star}!!", "das ist der echte {star}", "{name} gegen einen Pro, Popcorn 🍿", "jetzt zeigen, was du kannst", "{star} ist auf einem anderen Level"],
+    en: ["{star} in the lobby?!", "vs {star}!!", "that's the real {star}", "{name} vs a pro, popcorn 🍿", "show them what you've got", "{star} is on another level"],
+  },
+  vsCreator: {
+    de: ["ist das {star}??", "{star} streamt das bestimmt auch", "chat, geht in {star}s Stream und sagt hallo", "Creator-Duell 🍿", "{star} in deiner Lobby, das gibt Content"],
+    en: ["is that {star}??", "{star} is probably streaming this too", "chat, go say hi in {star}'s stream", "creator duel 🍿", "{star} in your lobby, that's content"],
+  },
+  showmatch: {
+    de: ["Showmatch gegen {star} 🍿", "das ist persönlich", "{star} hat das so gewollt", "1v1 gegen {star}, jetzt zählt's", "wer redet nach dem Spiel noch?"],
+    en: ["showmatch vs {star} 🍿", "this is personal", "{star} asked for this", "1v1 vs {star}, this is it", "who's still talking after this one?"],
+  },
+  signing: {
+    de: ["UNTERSCHRIEBEN!!", "{club}, willkommen!", "Pro {name} 🎉", "wir haben es geschafft, chat", "der Grind hat sich gelohnt", "{club} hat einen Steal gemacht"],
+    en: ["SIGNED!!", "{club}, welcome!", "pro {name} 🎉", "we made it, chat", "the grind paid off", "{club} got a steal"],
+  },
+  trial: {
+    de: ["Probetraining bei {club}!", "die Scouts schauen zu", "jetzt nicht nervös werden", "zeig {club}, wer du bist", "das ist die Chance, {name}", "Vertrag oder nichts"],
+    en: ["trial with {club}!", "the scouts are watching", "don't get nervous now", "show {club} who you are", "this is the chance, {name}", "contract or nothing"],
+  },
+  road: {
+    de: ["welcher Club holt dich?", "jemand muss {name} endlich verpflichten", "die Scouts schauen bestimmt zu", "mit dem Rang kommt bald ein Angebot", "chat, welcher Club passt zu {name}?", "Free Agent, aber nicht mehr lange", "wann kommt das erste Probetraining?"],
+    en: ["which club is getting you?", "someone sign {name} already", "scouts are watching for sure", "with that rank an offer is coming", "chat, which club fits {name}?", "free agent, but not for long", "when's the first trial?"],
   },
   rival: {
     de: ["gegen {opp}?? 🍿", "die Fehde geht weiter", "zeig's ihnen", "{opp} redet zu viel", "persönlich heute", "Rivalen-Game LETS GO", "das Spiel wollte ich sehen", "{opp} schon wieder 🍿"],
@@ -309,6 +386,41 @@ const VISIT = {
 };
 const VISIT_GOOD = new Set(["goalFor", "goAhead", "equalize", "bigLead", "comeback", "otWinner", "win", "shutout", "seriesWin", "save", "mvp", "hatTrick"]);
 const VISIT_BAD = new Set(["goalAgainst", "theyLevel", "bigDeficit", "otLoser", "loss", "seriesLoss"]);
+/**
+ * The chat spam of a big moment: short tokens many viewers post at once. Unlike sentences they may repeat (that is
+ * what spam is); `waveToken` stretches letters, adds "!!!" and caps, or a plain text emote.
+ */
+const WAVE = {
+  hype: {
+    de: ["W", "WWWW", "LETS GO", "NEIN WAS", "WAHNSINN", "GGGG", "ALTER", "KRANK", "CLIP IT", "JAAA", "WIE", "HOLY", "NO WAY", "{NAME}"],
+    en: ["W", "WWWW", "LETS GO", "NO WAY", "HOLY", "GGGG", "INSANE", "CLIP IT", "YESSS", "WHAT", "OMG", "BRO", "LETS GOOO", "{NAME}"],
+  },
+  ot: {
+    de: ["OVERTIME", "OT!!!", "JETZT", "HERZINFARKT", "GOLDEN GOAL", "COME ON", "LOS LOS LOS"],
+    en: ["OVERTIME", "OT!!!", "NOW", "HEART ATTACK", "GOLDEN GOAL", "COME ON", "GO GO GO"],
+  },
+  sad: {
+    de: ["L", "NEIN", "NEEEIN", "unlucky", "vorbei", "pain", "F", "rip", "warum", "nicht so"],
+    en: ["L", "NOOO", "NO", "unlucky", "it's over", "pain", "F", "rip", "why", "not like this"],
+  },
+};
+const EMOTES = { hype: [":O", ":D", "<3", "o7", "xD"], ot: [":O", "D:", ">_<"], sad: ["D:", ":(", "o7", "T_T"] };
+/** one spam token: stretched letters, caps, "!!!" or an emote (never an emote name of a brand) */
+function waveToken(mood, lang, rand, name) {
+  const set = WAVE[mood] || WAVE.hype;
+  const list = set[langOf(lang)] || set.en;
+  let tok = list[Math.floor(rand() * list.length) % list.length].replace("{NAME}", String(name || "GG").toUpperCase());
+  const r = rand();
+  if (r < 0.3) tok = tok.replace(/([AEIOUWSNGL])(?!.*[AEIOUWSNGL])/i, (m) => m.repeat(2 + Math.floor(rand() * 6)));
+  else if (r < 0.5) tok += "!".repeat(1 + Math.floor(rand() * 4));
+  else if (r < 0.62) tok = `${tok} ${tok}`;
+  else if (r < 0.75) {
+    const e = EMOTES[mood] || EMOTES.hype;
+    tok = `${tok} ${e[Math.floor(rand() * e.length) % e.length]}`;
+  }
+  return tok.slice(0, 40);
+}
+
 /** the visitor's pack for a moment, or "" when they say nothing to it */
 function visitKey(trigger) {
   if (VISIT_GOOD.has(trigger)) return "good";
@@ -506,7 +618,7 @@ function allChatTexts() {
   const add = (set) => {
     for (const l of [...(set.de || []), ...(set.en || [])]) out.push(l);
   };
-  for (const pack of [CHAT, VISIT, SLOTS, ...Object.values(ROLE_CHAT)]) for (const set of Object.values(pack)) add(set);
+  for (const pack of [CHAT, VISIT, SLOTS, WAVE, ...Object.values(ROLE_CHAT)]) for (const set of Object.values(pack)) add(set);
   for (const d of Object.values(DECO)) out.push(...d.pre, ...d.post);
   return out;
 }
@@ -533,5 +645,7 @@ module.exports = {
   fill,
   lineKey,
   usable,
+  WAVE,
+  waveToken,
   allChatTexts,
 };

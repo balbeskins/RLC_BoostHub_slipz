@@ -29,7 +29,14 @@ const PRESETS = [
   { id: "setup", careers: ["player"], rate: 0.14, cat: "question", icon: "gear", evergreen: true },
   { id: "qa", careers: ["player", "manager"], rate: 0.12, cat: "question", icon: "chat" },
   { id: "custom", careers: ["player", "manager"], rate: 0.15, cat: "gameplay", icon: "play" },
+  // Road to Pro only (road: shown while on the road, the signing for a month after it): more views than a vlog
+  { id: "roadTrial", careers: ["player"], rate: 0.3, cat: "vlog", icon: "target", road: true },
+  { id: "roadOffer", careers: ["player"], rate: 0.36, cat: "vlog", icon: "medal", road: true },
+  { id: "roadSigned", careers: ["player"], rate: 0.5, cat: "champion", icon: "trophy", road: true },
 ];
+/** the Road to Pro history entries each road preset is about (road-to-pro's service: history) */
+const ROAD_KINDS = { roadTrial: ["trial-passed", "trial-failed"], roadOffer: ["trial-passed"], roadSigned: ["signed"] };
+const ROAD_DAYS = 30;
 const PRESET = Object.fromEntries(PRESETS.map((p) => [p.id, p]));
 
 /** mechanics for tutorials; level: how hard (a weak player's tutorial convinces less) */
@@ -60,6 +67,9 @@ const NAMES = {
   setup: { de: "Settings & Kamera", en: "Settings & camera" },
   qa: { de: "Q&A mit der Community", en: "Community Q&A" },
   custom: { de: "Eigenes Video", en: "Your own video" },
+  roadTrial: { de: "Mein Probetraining", en: "My trial" },
+  roadOffer: { de: "Mein erstes Angebot", en: "My first offer" },
+  roadSigned: { de: "Ich bin Pro", en: "I went pro" },
 };
 const NEEDS = {
   recent: { de: "Braucht eine gespielte Serie in den letzten 14 Tagen.", en: "Needs a series played in the last 14 days." },
@@ -69,6 +79,9 @@ const NEEDS = {
   ranked: { de: "Braucht einen Ranked-Rang (Plugin Ranked).", en: "Needs a ranked rank (Ranked plugin)." },
   vlog: { de: "Braucht ein Event, an dem dein Team gerade spielt oder vor Kurzem gespielt hat.", en: "Needs an event your team plays now or played lately." },
   roster: { de: "Braucht Spieler im Kader.", en: "Needs players in the squad." },
+  roadTrial: { de: "Braucht ein Probetraining in den letzten 30 Tagen (Road to Pro).", en: "Needs a trial in the last 30 days (Road to Pro)." },
+  roadOffer: { de: "Braucht ein Vertragsangebot in den letzten 30 Tagen (Road to Pro).", en: "Needs a contract offer in the last 30 days (Road to Pro)." },
+  roadSigned: { de: "Braucht deine Unterschrift bei einem Club in den letzten 30 Tagen (Road to Pro).", en: "Needs your signing with a club in the last 30 days (Road to Pro)." },
 };
 
 /** titles: several per preset, {vars} filled from the facts */
@@ -123,6 +136,18 @@ const TITLES = {
     de: ["Meine Settings, Kamera und Controller", "Diese Settings spiele ich als Pro", "Setup-Tour {year}"],
     en: ["My settings, camera and controller", "The settings I play as a pro", "Setup tour {year}"],
   },
+  roadTrial: {
+    de: ["Mein Probetraining bei {club}", "Ein Spiel, um Pro zu werden: {club}", "So lief mein Probetraining bei {club}", "Free Agent im Probetraining bei {club}"],
+    en: ["My trial with {club}", "One game to go pro: {club}", "How my trial with {club} went", "Free agent on trial with {club}"],
+  },
+  roadOffer: {
+    de: ["{club} will mich verpflichten!", "Mein erstes Vertragsangebot: {club}", "Unterschreibe ich bei {club}?", "Vom Ranked-Grind zum Angebot von {club}"],
+    en: ["{club} want to sign me!", "My first contract offer: {club}", "Should I sign with {club}?", "From the ranked grind to an offer from {club}"],
+  },
+  roadSigned: {
+    de: ["ICH BIN PRO: unterschrieben bei {club}", "Von null zu {club}: meine Road to Pro", "Offiziell: ich spiele für {club}", "Der Tag, an dem ich bei {club} unterschrieb"],
+    en: ["I WENT PRO: signed with {club}", "From zero to {club}: my road to pro", "Official: I play for {club}", "The day I signed with {club}"],
+  },
   qa: {
     de: ["Q&A: eure Fragen, meine Antworten", "Ich beantworte eure Fragen", "{subs} Abos – Q&A!"],
     en: ["Q&A: your questions, my answers", "Answering your questions", "{subs} subs – Q&A!"],
@@ -163,8 +188,11 @@ function presetsFor(facts, lang, t) {
     setup: true,
     qa: true,
     custom: true,
+    roadTrial: !!roadMoment("roadTrial", facts),
+    roadOffer: !!roadMoment("roadOffer", facts),
+    roadSigned: !!roadMoment("roadSigned", facts),
   };
-  return PRESETS.filter((p) => p.careers.includes(club ? "manager" : "player")).map((p) => {
+  return PRESETS.filter((p) => p.careers.includes(club ? "manager" : "player") && (!p.road || roadShown(p.id, facts))).map((p) => {
     const n = NAMES[p.id];
     const out = { id: p.id, name: textOf(club && n.club ? n.club : n, L, t), ok: !!okOf[p.id], need: okOf[p.id] || !NEEDS[p.id] ? "" : textOf(NEEDS[p.id], L, t), pick: p.pick || null, cat: p.cat, icon: p.icon };
     if (p.pick === "mechanic") out.options = MECHANICS.map((m) => ({ id: m.id, name: textOf({ de: m.de, en: m.en }, L, t) }));
@@ -174,8 +202,27 @@ function presetsFor(facts, lang, t) {
   });
 }
 
+/** the newest Road to Pro history entry a road preset is about (last 30 days), or null */
+function roadMoment(id, facts) {
+  const kinds = ROAD_KINDS[id];
+  const road = facts && facts.road;
+  if (!kinds || !road || !Array.isArray(road.history)) return null;
+  const hit = road.history
+    .filter((x) => x && kinds.includes(x.kind) && daysBetween(x.date, facts.date) >= 0 && daysBetween(x.date, facts.date) <= ROAD_DAYS)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+  return hit ? { club: hit.club || "?", date: hit.date, passed: hit.kind !== "trial-failed", kind: hit.kind } : null;
+}
+/** a road preset is offered while the user is on the road; the signing one for a month after signing */
+function roadShown(id, facts) {
+  const road = facts && facts.road;
+  if (!road) return false;
+  if (id === "roadSigned") return !!roadMoment(id, facts);
+  return !!road.on;
+}
+
 /** the moment a preset is about: the newest fitting fact */
 function momentOf(id, facts, pick) {
+  if (ROAD_KINDS[id]) return roadMoment(id, facts);
   const newest = (list) => (list || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
   if (id === "recent") {
     const list = (facts.recent || []).filter((x) => daysBetween(x.date, facts.date) <= 14);
@@ -218,6 +265,7 @@ function titleFor(id, facts, o, lang, rand, t) {
     n: m.n,
     event: m.event || m.name,
     rival: m.name,
+    club: m.club,
     player: m.name,
     mech: m.en != null ? textOf({ de: m.de, en: m.en }, L, t) : undefined,
     partner: party && party.names[1],
@@ -252,6 +300,7 @@ function expectedViews(o, rand) {
   const m = o.moment || {};
   if (o.preset === "title") quality *= m.kind === "worlds" ? 1.8 : m.kind === "major" ? 1.45 : m.kind === "lcq" ? 1.1 : 1;
   if (o.preset === "recent") quality *= 0.8 + 0.4 * (m.n ? m.wins / m.n : 0.5);
+  if (o.preset === "roadTrial") quality *= m.passed ? 1.15 : 0.85; // a trial that worked is the better story
   if (o.preset === "tutorial") {
     const mech = MECHANICS.find((x) => x.id === o.pick) || MECHANICS[0];
     // a tutorial convinces when the player is clearly better than the mechanic is hard
@@ -397,4 +446,4 @@ function cover(id, facts, cat) {
   return result;
 }
 
-module.exports = { cover, PRESETS, PRESET, MECHANICS, NAMES, presetsFor, momentOf, titleFor, expectedViews, dayShare, makeVideo, grow, commentsOf, payout, RPM, daysBetween };
+module.exports = { cover, roadMoment, roadShown, ROAD_KINDS, PRESETS, PRESET, MECHANICS, NAMES, presetsFor, momentOf, titleFor, expectedViews, dayShare, makeVideo, grow, commentsOf, payout, RPM, daysBetween };

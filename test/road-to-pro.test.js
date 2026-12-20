@@ -98,12 +98,21 @@ function rankedStub(base) {
   fs.writeFileSync(path.join(dir, "main.js"), `module.exports = function (ctx) { ctx.services.provide("ranked", { standing: () => globalThis.__standing || null }); };`);
 }
 
-function boot(game) {
+/** a stand-in for creator-hub's service: the user's visibility from streams and videos, as the test sets it */
+function creatorStub(base) {
+  const dir = path.join(base, "creator-stub");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "plugin.json"), JSON.stringify({ id: "creator-stub", name: "stub", version: "1.0.0", author: "test", core: ">=0.1.0", main: "main.js", provides: ["creator-hub"] }));
+  fs.writeFileSync(path.join(dir, "main.js"), `module.exports = function (ctx) { ctx.services.provide("creator-hub", { visibility: () => globalThis.__visibility || 0 }); };`);
+}
+
+function boot(game, opts = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-road-"));
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "road-to-pro"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "road-to-pro", f));
   rankedStub(builtin);
+  if (opts.creator) creatorStub(builtin);
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
@@ -302,4 +311,44 @@ test("road to pro: a career made for the road says so, not which club the game m
   assert.equal((await view(b.kernel)).history[0].kind, "start");
   kernel.stop();
   b.kernel.stop();
+});
+
+test("road to pro logic: a following on stream is a small, capped bonus, only on the road", () => {
+  assert.deepEqual(R.visibilityBonus(1, false), { level: 0, rate: 0 }, "off the road: nothing");
+  assert.deepEqual(R.visibilityBonus(0, true), { level: 0, rate: 0 });
+  assert.deepEqual(R.visibilityBonus("x", true), { level: 0, rate: 0 });
+  assert.deepEqual(R.visibilityBonus(5, true), { level: R.VIS_LEVEL, rate: R.VIS_RATE }, "capped");
+  assert.ok(R.VIS_LEVEL <= 2 && R.VIS_RATE <= 0.5, "small");
+  // a little earlier: just below the margin a streamer gets a look, a far weaker one still does not
+  assert.equal(R.noticeChance(73, 80), 0);
+  assert.ok(R.noticeChance(73, 80, { visibility: 1 }) > 0);
+  assert.equal(R.noticeChance(70, 80, { visibility: 1 }), 0, "ten below the bar: no following helps");
+  assert.ok(R.noticeChance(82, 80, { visibility: 1 }) > R.noticeChance(82, 80));
+  assert.ok(R.noticeChance(82, 80, { visibility: 1 }) <= R.noticeChance(82, 80) * (1 + R.VIS_RATE) * 1.2);
+  assert.ok(R.noticeChance(99, 60, { visibility: 1, pace: "fast", roster: 3 }) <= 0.12, "the cap holds");
+});
+
+test("road to pro: streams never replace ranked; with a placed mode the scouts mention the stream", async () => {
+  const game = fakeGame(career());
+  const { kernel, svc } = boot(game, { creator: true });
+  svc.startNew(game.state());
+  globalThis.__visibility = 1;
+  globalThis.__standing = [{ mode: 2, tier: 18, div: 2, placement: { done: false } }];
+  let v = await view(kernel);
+  for (let i = 0; i < 120; i++) nextDay(game, kernel);
+  v = await view(kernel);
+  assert.equal(v.invite, null, "a big following, no placed mode: no invitation");
+  globalThis.__standing = [{ mode: 2, tier: 18, div: 2, placement: { done: true }, regionPos: 30 }];
+  for (let i = 0; i < 200 && !v.invite; i++) {
+    nextDay(game, kernel);
+    v = await view(kernel);
+  }
+  assert.ok(v.invite, "invited once placed");
+  assert.ok(game.state().inbox.some((m) => /trial/i.test(m.title) && /streams/i.test(m.body || "")), "the invite says they saw the streams");
+  const h = svc.history(game.state());
+  assert.ok(h.some((x) => x.kind === "invite" && x.stream === true), "the history keeps it");
+  assert.ok(h.some((x) => x.kind === "start"), "the service gives the whole history");
+  globalThis.__visibility = 0;
+  globalThis.__standing = null;
+  kernel.stop();
 });

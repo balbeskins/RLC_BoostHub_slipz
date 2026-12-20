@@ -20,27 +20,193 @@ const T = require("./texts");
 
 const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 
-/** viewers when going live: a part of the followers, a little Y reach, luck */
+/**
+ * Viewers when going live: a part of the channel's followers, and the streamer's fame: Y reach, how good they are
+ * (a top player draws a crowd even with a young channel), their club's following. A nobody starts small.
+ * @param {{ followers: number, y?: number, rating?: number, club?: number, hype?: number }} o
+ */
 function startViewers(o, rand) {
-  const base = num(o.followers) * 0.03 + num(o.y) * 0.002 + 4;
+  const star = Math.max(0, num(o.rating) - 65);
+  const fame = num(o.y) * 0.006 + star * star * 1.6 + num(o.club) * 0.0008;
+  const base = num(o.followers) * 0.03 + fame + 4;
   return Math.max(3, Math.round(base * (0.75 + rand() * 0.5) * (o.hype || 1)));
 }
 
+/**
+ * What is at stake in a match, 0 (a casual ranked game) to 5 (a Worlds final): the competition, the stage, a series
+ * decider, who is across the table (a rival, a nemesis, a known pro or creator), a Road to Pro trial.
+ * @param {{ ranked?: boolean, road?: boolean, kind?: string, stage?: string, international?: boolean, decider?: boolean,
+ *   rival?: boolean, nemesis?: boolean, star?: boolean, showmatch?: boolean, trial?: boolean }} o
+ */
+const BIG_KINDS = new Set(["major", "lan", "championship", "international", "ewc", "world-cup", "worldcup"]);
+const CUP_KINDS = new Set(["open", "cup", "qualifier", "lcq", "regional", "tournament", "tournaments", "hosted"]);
+function stakesOf(o = {}) {
+  const kind = String(o.kind || "").toLowerCase();
+  const stage = String(o.stage || "").toLowerCase();
+  let s;
+  if (o.trial) s = 3;
+  else if (o.showmatch) s = 2;
+  else if (o.ranked) s = o.road ? 1.5 : 0.5;
+  else if (kind === "worlds") s = 4;
+  else if (BIG_KINDS.has(kind) || o.international) s = 3;
+  else if (CUP_KINDS.has(kind)) s = 2;
+  else s = 1;
+  if (!o.ranked && !o.trial && !o.showmatch) {
+    if (stage === "final" || stage === "finals" || stage === "grand-final") s = Math.max(s + 1.5, 4);
+    else if (stage === "semi" || stage === "third") s += 0.75;
+    else if (stage.startsWith("playoff") || stage === "quarter" || stage === "upper" || stage === "lower") s = Math.max(s + 0.5, 3);
+  }
+  if (o.decider) s += 1;
+  if (o.nemesis) s += 1;
+  else if (o.rival) s += 0.5;
+  if (o.star) s += 0.75;
+  return Math.max(0, Math.min(5, Math.round(s * 100) / 100));
+}
+
+/** how strongly stakes move the viewers (the "stakesEffect" setting) */
+const STAKES_EFFECT = { off: 0, normal: 1, strong: 1.6 };
+const effectOf = (e) => (STAKES_EFFECT[e] != null ? STAKES_EFFECT[e] : 1);
+/** people tune in when a match starts: barely for a league game, a lot for a final */
+const tuneIn = (stakes, effect) => 1 + effectOf(effect) * 0.045 * Math.pow(Math.max(0, num(stakes)), 2);
+/** overtime: the biggest jump of all in a final */
+const otSurge = (stakes, effect) => 1 + effectOf(effect) * (0.01 + 0.018 * Math.pow(Math.max(0, num(stakes)), 2));
+/** the deciding game of a series starts */
+const deciderSurge = (stakes, effect) => 1 + effectOf(effect) * 0.008 * Math.pow(Math.max(0, num(stakes)), 2);
+/** after a match the people who came for it leave again: the part of them gone per beat (a few seconds) */
+const COOL_RATE = 0.05;
+
+/**
+ * A wave of chat spam for a big moment, or null. kind: "hype" | "ot" | "sad". size: lines over the whole wave;
+ * beats: over how many beats of the wave pump (about a second each) they come.
+ * @param {{ trigger: string, stakes?: number, viewers: number, late?: boolean, decider?: boolean, rank?: number, level?: string }} o
+ */
+const WAVE_LEVEL = { off: 0, normal: 1, wild: 2.2 };
+function waveFor(o) {
+  const lvl = WAVE_LEVEL[o.level] != null ? WAVE_LEVEL[o.level] : 1;
+  if (!lvl) return null;
+  const s = Math.max(0, num(o.stakes));
+  const t = o.trigger;
+  let kind = "hype";
+  let k = 0;
+  if (t === "otWinner") k = 1;
+  else if (t === "title") k = 1.2;
+  else if (t === "comeback") k = 0.7;
+  else if (t === "zeroSecond") k = 1;
+  else if (t === "lateGoal") k = 0.8;
+  else if (t === "seriesWin") k = o.decider ? 1 : s >= 3 ? 0.5 : 0;
+  else if (t === "signing") k = 0.8;
+  else if (t === "rankUp") k = num(o.rank) >= 18 ? 0.8 : num(o.rank) >= 15 ? 0.4 : 0;
+  else if (t === "overtime") ((kind = "ot"), (k = s >= 3 ? 0.6 : 0.3));
+  else if (t === "otLoser") ((kind = "sad"), (k = 0.8));
+  else if (t === "seriesLoss") ((kind = "sad"), (k = o.decider ? 0.9 : s >= 3 ? 0.5 : 0));
+  else if (t === "loss") ((kind = "sad"), (k = s >= 4 ? 0.8 : 0));
+  else if (t === "bigDeficit") ((kind = "sad"), (k = s >= 3 ? 0.3 : 0));
+  if (!(k > 0)) return null;
+  const v = Math.log10(1 + Math.max(0, num(o.viewers)));
+  const cap = lvl > 1 ? 150 : 60;
+  const size = Math.min(cap, Math.round((2 + v * 5) * k * (1 + 0.45 * s) * lvl));
+  if (size < 3) return null;
+  const beats = Math.max(2, Math.min(14, Math.round((2 + s * 1.2 + v * 0.5) * (lvl > 1 ? 1.4 : 1))));
+  return { kind, size, beats };
+}
+
+/**
+ * The lines of one beat of a wave: spam tokens by many viewers (some regulars join in). They do not go into the
+ * stream's `used` set: tokens repeat, that is what spam looks like.
+ * @param {{ kind: string, left: number, beats: number }} wave counted down here
+ */
+function waveLines(wave, o, rand) {
+  if (!wave || wave.left <= 0 || wave.beats <= 0) return [];
+  const even = wave.left / wave.beats;
+  const n = Math.max(1, Math.min(wave.left, Math.round(even * (0.6 + rand() * 0.8))));
+  wave.left -= n;
+  wave.beats -= 1;
+  if (wave.beats <= 0) wave.left = 0;
+  const cast = Array.isArray(o.cast) ? o.cast.filter((c) => c.role !== "lurker" || wave.kind !== "sad") : [];
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const reg = cast.length && rand() < 0.15 ? cast[Math.floor(rand() * cast.length) % cast.length] : null;
+    const who = reg || { name: T.chatName(rand), badges: rand() < 0.18 ? ["sub"] : [] };
+    out.push({ name: who.name, text: T.waveToken(wave.kind, o.lang, rand, o.name), kind: "wave", badges: who.badges.slice() });
+  }
+  return out;
+}
+
+/**
+ * Late goals from the match report: our goal in the last minute of regulation that levelled the game or put us
+ * ahead ("lateGoal"), or one as the clock ran out ("zeroSecond"); a one-goal win held with saves ("lateSave").
+ * @param {{ team?: number, score?: number[], overtime?: boolean, goals?: { team: number, t: number }[], players?: any[] }} r
+ * @param {number} length regulation in seconds
+ */
+function lateMoments(r, length) {
+  const L = Math.max(60, num(length) || 300);
+  const mine = r && r.team === 1 ? 1 : 0;
+  const goals = (r && Array.isArray(r.goals) ? r.goals : []).slice().sort((a, b) => num(a.t) - num(b.t));
+  const out = [];
+  let m = 0;
+  let t = 0;
+  let late = null;
+  for (const g of goals) {
+    const ours = (g.team === 1 ? 1 : 0) === mine;
+    if (ours) m++;
+    else t++;
+    const at = num(g.t);
+    if (ours && at <= L + 1 && at >= L - 60 && m >= t && m - t <= 1) late = { zero: at >= L - 1 };
+  }
+  if (late) out.push({ trigger: late.zero ? "zeroSecond" : "lateGoal", vars: {} });
+  const score = Array.isArray(r && r.score) ? r.score : [m, t];
+  const my = num(score[mine]);
+  const their = num(score[1 - mine]);
+  const you = (r && Array.isArray(r.players) ? r.players : []).find((p) => p && p.you);
+  if (!r.overtime && my - their === 1 && you && num(you.saves) >= 1) {
+    const lastAgainst = goals.filter((g) => (g.team === 1 ? 1 : 0) !== mine).pop();
+    if (!lastAgainst || num(lastAgainst.t) < L - 60) out.push({ trigger: "lateSave", vars: { saves: num(you.saves) } });
+  }
+  return out;
+}
+
+/**
+ * How visible the streamer is from their recent content, 0..1: streams of the last 30 days (hours, peak viewers,
+ * followers gained) and videos uploaded in that time (views). Road to Pro reads it as a small bonus.
+ * @param {{ date: string, streams?: any[], videos?: any[] }} o
+ */
+function visibility(o) {
+  const days = (d) => {
+    const x = Date.parse(String(d) + "T00:00:00Z");
+    const y = Date.parse(String(o.date) + "T00:00:00Z");
+    return Number.isFinite(x) && Number.isFinite(y) ? Math.round((y - x) / 86400000) : Infinity;
+  };
+  const recent = (d) => {
+    const n = days(d);
+    return n >= 0 && n <= 30;
+  };
+  let a = 0;
+  for (const s of o.streams || []) {
+    if (!s || !recent(s.ended || s.date)) continue;
+    a += (Math.min(8, num(s.hours)) / 10) * (Math.log10(1 + num(s.peak)) / 3) + num(s.follows) / 2000;
+  }
+  for (const v of o.videos || []) if (v && recent(v.date)) a += num(v.views) / 50000;
+  return Math.round((1 - Math.exp(-a)) * 1000) / 1000;
+}
+
 /** how viewers move on a moment (multiplied, a little luck); clamped so a stream never empties */
-const MOVE = { goalFor: 1.01, goalAgainst: 0.995, bigLead: 1.02, bigDeficit: 0.97, comeback: 1.06, overtime: 1.05, win: 1.04, loss: 0.96, rankUp: 1.05, raid: 1, seriesPointFor: 1.02, seriesPointAgainst: 1.02, mvp: 1.01, hatTrick: 1.02, visitor: 1.02 };
+const MOVE = { title: 1.05, signing: 1.05, goalFor: 1.01, goalAgainst: 0.995, bigLead: 1.02, bigDeficit: 0.97, comeback: 1.06, overtime: 1.05, win: 1.04, loss: 0.96, rankUp: 1.05, raid: 1, seriesPointFor: 1.02, seriesPointAgainst: 1.02, mvp: 1.01, hatTrick: 1.02, visitor: 1.02 };
 function moveViewers(viewers, trigger, rand, floor) {
   const k = MOVE[T.baseOf(trigger)] || 1;
   const v = Math.round(num(viewers) * k * (0.99 + rand() * 0.02));
   return Math.max(floor || 3, v);
 }
 
-const BIG = new Set(["bigDeficit", "comeback", "win", "overtime", "raid", "otWinner", "otLoser", "seriesWin", "seriesLoss", "visitor"]);
+const BIG = new Set(["bigDeficit", "comeback", "win", "overtime", "raid", "otWinner", "otLoser", "seriesWin", "seriesLoss", "visitor", "title", "bigKickoff", "zeroSecond", "lateGoal", "signing", "vsPro", "showmatch"]);
 /** how many chat lines a moment brings: more viewers, more chat (a busy chat never floods the page) */
-function burstSize(viewers, trigger, rand) {
+function burstSize(viewers, trigger, rand, stakes) {
   const v = Math.max(0, num(viewers));
   const big = BIG.has(trigger) || BIG.has(T.baseOf(trigger));
-  const n = 1 + Math.log10(1 + v) * (big ? 2.2 : 1.2) + rand();
-  return Math.max(1, Math.min(big ? 10 : 6, Math.floor(n)));
+  // a match with something on it (a final, a pro across the table) has a fuller chat
+  const full = 1 + Math.min(5, Math.max(0, num(stakes))) * 0.12;
+  const n = (1 + Math.log10(1 + v) * (big ? 2.2 : 1.2)) * full + rand();
+  const cap = (big ? 10 : 6) + (num(stakes) >= 2 ? 2 : 0);
+  return Math.max(1, Math.min(cap, Math.floor(n)));
 }
 
 /** chatter between moments: lines per tick */
@@ -207,7 +373,7 @@ function speaker(o, trigger, rand, lastName) {
  * @param {{ trigger: string, viewers: number, lang: string, vars?: any, recent?: Set<string>, used?: Set<string>, cast?: any[], visitors?: any[] }} o
  */
 function chatFor(o, rand) {
-  const n = o.trigger === "idle" ? idleSize(o.viewers, rand) : burstSize(o.viewers, o.trigger, rand);
+  const n = o.trigger === "idle" ? idleSize(o.viewers, rand) : burstSize(o.viewers, o.trigger, rand, o.stakes);
   const cast = Array.isArray(o.cast) ? o.cast : [];
   const troll = cast.find((c) => c.role === "troll");
   const vars = { ...(o.vars || {}), troll: troll ? troll.name : undefined };
@@ -353,6 +519,17 @@ module.exports = {
   chatFor,
   visitChance,
   visitorsMax,
+  stakesOf,
+  tuneIn,
+  otSurge,
+  deciderSurge,
+  COOL_RATE,
+  STAKES_EFFECT,
+  waveFor,
+  waveLines,
+  WAVE_LEVEL,
+  lateMoments,
+  visibility,
   pickVisitor,
   reportMoments,
   gains,

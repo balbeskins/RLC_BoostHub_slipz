@@ -282,7 +282,16 @@ module.exports = function activate(ctx) {
       rankIcon: rankIcon(tier),
       events: evNow,
       roster,
+      road: club ? null : roadFacts(state),
     };
+  }
+  /** Road to Pro for the YouTube presets: { on, history } (road-to-pro's service), null without the plugin */
+  function roadFacts(state) {
+    const r = ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null;
+    if (!r || typeof r.history !== "function") return null;
+    const history = safe("road history", () => r.history(state), []);
+    const on = typeof r.onRoad === "function" ? !!safe("onRoad", () => r.onRoad(state), false) : false;
+    return on || (Array.isArray(history) && history.length) ? { on, history: Array.isArray(history) ? history : [] } : null;
   }
 
   // ------------------------------------------------------------------ YouTube: upload
@@ -605,14 +614,14 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ Twitch: the stream
 
-  const CHAT_KEPT = 120;
+  const CHAT_KEPT = 300; // a wave alone can bring 60 lines (150 when wild)
   const STREAMS_KEPT = 20;
   /**
    * The chat of the running stream: memory only (a restarted hub starts an empty chat). `used`: every line said in
    * this stream (none comes twice); `visitors`: the pros and creators who came in; `fixture`: the hub's match being
    * played in Rocket League right now; `announced`: fixtures the chat talked about before they started.
    */
-  const newChat = (id) => ({ streamId: id, lines: [], seq: 0, recent: new Set(), used: new Set(), cast: null, visitors: [], fixture: null, announced: new Set(), drift: 1, rl: null, rlDone: [] });
+  const newChat = (id) => ({ streamId: id, lines: [], seq: 0, recent: new Set(), used: new Set(), cast: null, visitors: [], fixture: null, announced: new Set(), match: null, lastMatch: null, tuned: new Set(), waves: [], signed: new Set(), teamId: null, drift: 1, rl: null, rlDone: [] });
   let chat = newChat(null);
   function chatOf(stream) {
     if (!stream) return null;
@@ -690,12 +699,15 @@ module.exports = function activate(ctx) {
     const f = facts(state);
     const prLive = prDoes(state, "streams");
     const hype = 1 + (f.titles.some((x) => V.daysBetween(x.date, state.currentDate) <= 14) ? 0.3 : 0) + (f.rivals.length ? 0.05 : 0) + (prLive ? 0.1 : 0);
-    const viewers = S.startViewers({ followers: tw.followers, y: me.followers, hype }, rand);
+    // fame, not only the channel: a known pro of a big club draws a crowd from the first minute
+    const club = me.kind === "player" ? teamOf(state, me.teamId) : null;
+    const p = me.kind === "player" ? playerOf(state, me.id) : null;
+    const viewers = S.startViewers({ followers: tw.followers, y: me.followers, rating: p ? Number(p.rating) || 0 : 0, club: club ? Number(club.followers) || 0 : 0, hype }, rand);
     const title = String((o && o.title) || "").replace(/\s+/g, " ").trim().slice(0, 80) || S.defaultTitle(lang(), rand); // de/en: the title shows in the BakkesMod overlay
     const stream = { id: tw.seq, title, date: state.currentDate, viewers, floor: Math.max(3, Math.round(viewers * 0.35)), peak: viewers, sumViewers: viewers, samples: 1, games: 0, wins: 0, follows: 0, subs: 0, raids: 0, ranked: 0, seen: {} };
     markSeen(state, stream, me.teamId);
     tw.live = stream;
-    chatOf(stream);
+    chatOf(stream).teamId = me.teamId;
     castOf(state, me, stream);
     sys(stream, deEn(`${me.name} ist live: ${title}`, `${me.name} is live: ${title}`), "live");
     if (prLive) prPost(state, me, "live", { title });
@@ -706,11 +718,15 @@ module.exports = function activate(ctx) {
 
   const QUIET = new Set(["start", "kickoff", "idle", "matchup"]);
   /** one moment on stream: chat lines, the viewers move, a game's end brings follows and subs */
-  function moment(state, me, stream, trigger, vars) {
+  function moment(state, me, stream, trigger, vars, opts) {
     const rand = randFor(stream, trigger);
     const c = chatOf(stream);
-    const lines = S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: c.recent, used: c.used, cast: castOf(state, me, stream), visitors: c.visitors }, rand);
+    const stakes = c.match ? c.match.stakes : 0;
+    // overtime: people flood in, the most in a final
+    if (trigger === "overtime") surge(stream, S.otSurge(stakes, setting("stakesEffect", state)));
+    const lines = S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: c.recent, used: c.used, cast: castOf(state, me, stream), visitors: c.visitors, stakes }, rand);
     for (const l of lines) say(stream, l);
+    queueWave(state, me, stream, trigger, opts);
     if (!QUIET.has(trigger)) {
       stream.viewers = S.moveViewers(stream.viewers, trigger, rand, stream.floor);
       stream.peak = Math.max(stream.peak, stream.viewers);
@@ -721,6 +737,142 @@ module.exports = function activate(ctx) {
     // a series result comes after the game's own result: the gains came with that one
     if (!trigger.startsWith("series") && (base === "win" || base === "loss" || base === "comeback" || base === "raid")) grant(state, stream, S.gains(trigger, stream.viewers, rand), rand);
   }
+  // ---- stakes: what a match is worth, the people it brings, the chat spam of its big moments
+
+  const roadSvc = () => safe("road-to-pro", () => (ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null), null);
+  /** the user is on Road to Pro (no club yet): streams matter more, the chat talks about getting signed */
+  const onRoad = (state) => {
+    const r = roadSvc();
+    return !!(r && typeof r.onRoad === "function" && safe("onRoad", () => r.onRoad(state), false));
+  };
+  /**
+   * What a fixture of the team is worth: { fixture, stakes, decider, final, star, show, trial, ranked }.
+   * decider: the game about to start (or being played) decides the series.
+   */
+  function matchOf(state, me, f) {
+    const out = { fixture: f ? f.id : null, stakes: 0.5, decider: false, final: false, star: null, show: false, trial: null, ranked: false };
+    if (!f) return out;
+    const road = onRoad(state);
+    const bo = Number(f.bestOf) || 1;
+    const home = f.homeId === me.teamId;
+    let sm = 0;
+    let st = 0;
+    for (const g of Array.isArray(f.games) ? f.games : []) {
+      if (!g) continue;
+      const a = Number(home ? g.homeGoals : g.awayGoals) || 0;
+      const b = Number(home ? g.awayGoals : g.homeGoals) || 0;
+      if (a > b) sm++;
+      else if (b > a) st++;
+    }
+    const need = Math.floor(bo / 2) + 1;
+    out.decider = bo > 1 && sm === need - 1 && st === need - 1;
+    if (f.rlcRanked) {
+      const vs = Array.isArray(f.rlcRanked.vs) ? f.rlcRanked.vs : [];
+      out.star = vs.find((x) => x && x.kind === "p") || vs[0] || null;
+      out.ranked = true;
+      out.stakes = S.stakesOf({ ranked: true, road, star: !!out.star });
+      return out;
+    }
+    if (f.rlcShow) {
+      const pro = playerOf(state, f.rlcShow.pid);
+      out.show = true;
+      out.star = pro ? { kind: "p", name: pro.name } : null;
+      out.stakes = S.stakesOf({ showmatch: true, rival: f.rlcShow.level === "rival", nemesis: f.rlcShow.level === "nemesis", star: !!pro, decider: out.decider });
+      return out;
+    }
+    if (f.rlcTrial) {
+      out.trial = f.rlcTrial.club || null;
+      out.stakes = S.stakesOf({ trial: true });
+      return out;
+    }
+    const ev = f.rlcEvent && f.rlcEvent.owner === "tournaments" ? f.rlcEvent : (state.events || []).find((e) => e && e.id === f.eventId) || null;
+    const stage = f.stage || (ev && ev.stage) || "";
+    const opp = teamOf(state, home ? f.awayId : f.homeId);
+    const rival = !!opp && me.kind === "player" && facts(state).rivals.some((r) => r.name === opp.name);
+    out.final = stage === "final";
+    out.stakes = S.stakesOf({ kind: ev && ev.kind, stage, international: ev && ev.international, decider: out.decider, rival });
+    return out;
+  }
+  /** more people at once (the match starts, overtime): they count as come for the match and leave after it */
+  function surge(stream, factor) {
+    const extra = Math.round(stream.viewers * (Number(factor) - 1));
+    if (!(extra > 0)) return 0;
+    stream.viewers += extra;
+    stream.tuned = (Number(stream.tuned) || 0) + extra;
+    stream.peak = Math.max(stream.peak, stream.viewers);
+    stream.sumViewers += stream.viewers;
+    stream.samples += 1;
+    return extra;
+  }
+  /** a match of the team starts on stream: its stakes, the people who tune in (once per fixture), the chat's look */
+  function startMatch(state, me, stream, f, vars) {
+    const c = chatOf(stream);
+    const m = matchOf(state, me, f);
+    c.match = m;
+    c.lastMatch = m;
+    stream.cooling = false;
+    if (f && !c.tuned.has(f.id)) {
+      c.tuned.add(f.id);
+      surge(stream, S.tuneIn(m.stakes, setting("stakesEffect", state)));
+    }
+    if (f && !c.announced.has(f.id)) {
+      c.announced.add(f.id);
+      const star = m.star ? { star: m.star.name } : {};
+      if (m.trial) moment(state, me, stream, "trial", { ...vars, club: m.trial });
+      else if (m.show) moment(state, me, stream, "showmatch", { ...vars, ...star });
+      else if (m.star) moment(state, me, stream, m.star.kind === "c" ? "vsCreator" : "vsPro", { ...vars, ...star });
+      else if (!m.ranked) moment(state, me, stream, facts(state).rivals.some((r) => r.name === vars.opp) ? "rival" : "matchup", vars);
+      if (m.ranked && onRoad(state)) moment(state, me, stream, "road", vars);
+    }
+    return m;
+  }
+  /** a game of the match kicks off: a decider brings more people, a final or a decider its own lines */
+  function gameStart(state, me, stream, m, vars, first) {
+    if (!m) return;
+    if (m.decider) surge(stream, S.deciderSurge(m.stakes, setting("stakesEffect", state)));
+    if (m.decider || (first && m.stakes >= 4)) moment(state, me, stream, "bigKickoff", vars);
+  }
+  /** the match is over: the people who came for it drift off over the next beats */
+  function endMatch(state, me, stream, m, won, vars) {
+    if (m && m.final && won) moment(state, me, stream, "title", vars);
+    stream.cooling = true;
+    chatOf(stream).match = null;
+  }
+  /** a big moment: a wave of chat spam, spread over the next seconds (the wave pump) */
+  function queueWave(state, me, stream, trigger, opts) {
+    const c = chatOf(stream);
+    const m = c.match || c.lastMatch;
+    const w = S.waveFor({ trigger, stakes: m ? m.stakes : 0, viewers: stream.viewers, decider: !!(m && m.decider), rank: opts && opts.rank, level: setting("chatWaves", state) || "normal" });
+    if (!w) return null;
+    const wave = { kind: w.kind, left: w.size, beats: w.beats };
+    c.waves.push(wave);
+    if (c.waves.length > 3) c.waves.shift();
+    pumpWaves();
+    return wave;
+  }
+  /** one beat of every running wave (about every second): its lines go to the hub and to Rocket League at once */
+  function pumpWaves() {
+    const state = ctx.game.state();
+    const me = owner(state);
+    const stream = me && channels(state).twitch.live;
+    if (!stream) return 0;
+    const c = chatOf(stream);
+    if (!c.waves.length) return 0;
+    const rand = randFor(stream, "wave");
+    let n = 0;
+    for (const w of c.waves) {
+      for (const l of S.waveLines(w, { cast: c.cast, lang: lang(), name: me.name }, rand)) {
+        say(stream, l);
+        n++;
+      }
+    }
+    c.waves = c.waves.filter((w) => w.left > 0);
+    if (n) pushOverlay(true);
+    return n;
+  }
+  const waveTimer = setInterval(() => safe("chat wave", pumpWaves, 0), 1000);
+  if (waveTimer && typeof waveTimer.unref === "function") waveTimer.unref();
+
   /** where the series stands after a game, if it is one */
   function seriesMoment(state, me, stream, sm, st, bestOf, vars) {
     const k = S.seriesTrigger(sm, st, bestOf);
@@ -785,16 +937,20 @@ module.exports = function activate(ctx) {
         c.rlDone.splice(live, 1);
         continue;
       }
-      const vars = matchVars(state, me, fixtureOf(state, g.fixture), rand);
-      if (!c.announced.has(g.fixture)) {
-        c.announced.add(g.fixture);
-        const rival = facts(state).rivals.some((r) => r.name === g.opp);
-        moment(state, me, stream, rival ? "rival" : "matchup", vars);
-      }
-      for (const m of S.gameMoments(g, rand)) moment(state, me, stream, m.trigger, { ...vars, score: `${m.my}:${m.their}` });
+      const f = fixtureOf(state, g.fixture);
+      const vars = matchVars(state, me, f, rand);
+      // the match as it stood before this game: a decider is one where both were one win short
+      const before = f ? { ...f, games: (f.games || []).slice(0, g.index) } : null;
+      const m = startMatch(state, me, stream, before, vars);
+      m.fixture = g.fixture;
+      gameStart(state, me, stream, m, vars, g.index === 0);
+      for (const x of S.gameMoments(g, rand)) moment(state, me, stream, x.trigger, { ...vars, score: `${x.my}:${x.their}` });
       seriesMoment(state, me, stream, g.seriesMy, g.seriesTheir, g.bestOf, vars);
       stream.games += 1;
       if (g.my > g.their) stream.wins += 1;
+      const bo = Number(g.bestOf) || 1;
+      const need = Math.floor(bo / 2) + 1;
+      if (bo <= 1 || g.seriesMy >= need || g.seriesTheir >= need) endMatch(state, me, stream, m, bo <= 1 ? g.my > g.their : g.seriesMy >= need, vars);
       maybeRaid(state, me, stream, rand);
       maybeVisit(state, me, stream, rand, 6);
     }
@@ -842,17 +998,64 @@ module.exports = function activate(ctx) {
         // a ranked game played in Rocket League was seen live (counted, the chat reacted)
         const c = chatOf(stream);
         const live = c.rlDone.findIndex((x) => x.my > x.their === !!(e && e.won) && Date.now() - x.at < 15 * 60000);
-        if (live >= 0) {
-          c.rlDone.splice(live, 1);
-          return;
+        if (live >= 0) c.rlDone.splice(live, 1);
+        else {
+          // a ranked game the stream did not see as it happened: who was in the lobby, the result
+          const vs = e && Array.isArray(e.vs) ? e.vs : [];
+          const star = vs.find((x) => x && x.kind === "p") || vs[0] || null;
+          const m = { fixture: null, stakes: S.stakesOf({ ranked: true, road: onRoad(state), star: !!star }), decider: false, final: false, star, ranked: true };
+          c.match = m;
+          c.lastMatch = m;
+          surge(stream, S.tuneIn(m.stakes, setting("stakesEffect", state)));
+          if (star) moment(state, me, stream, star.kind === "c" ? "vsCreator" : "vsPro", { star: star.name });
+          stream.games += 1;
+          if (e && e.won) stream.wins += 1;
+          moment(state, me, stream, e && e.won ? "win" : "loss", {});
+          if (onRoad(state)) moment(state, me, stream, "road", {});
+          endMatch(state, me, stream, m, !!(e && e.won), {});
         }
-        stream.games += 1;
-        if (e && e.won) stream.wins += 1;
-        moment(state, me, stream, e && e.won ? "win" : "loss", {});
+        rankedMoments(state, me, stream, e || {});
       },
       null
     )
   );
+  /** after every ranked game, seen live or not: the end of the placements, a new rank, a streak */
+  function rankedMoments(state, me, stream, e) {
+    const before = Number.isInteger(e.rankBefore) ? e.rankBefore : null;
+    const after = Number.isInteger(e.rankAfter) ? e.rankAfter : null;
+    if (e.placedNow && after != null) moment(state, me, stream, "placementDone", { rank: rankName(after) }, { rank: after });
+    else if (e.placed && before != null && after != null && after !== before) moment(state, me, stream, after > before ? "rankUp" : "rankDown", { rank: rankName(after) }, { rank: after });
+    const k = Number(e.streak) || 0;
+    if (e.won && (k === 3 || (k > 3 && k % 5 === 0))) moment(state, me, stream, "winStreak", { streak: k });
+    if (!e.won && (k === -3 || (k < -3 && k % 5 === 0))) moment(state, me, stream, "lossStreak", { streak: -k });
+  }
+
+  /** the user signed with a club (Road to Pro, a transfer): the chat celebrates, once per club and stream */
+  function onSigned(state, clubId) {
+    const me = owner(state);
+    const stream = me && me.kind === "player" && channels(state).twitch.live;
+    if (!stream) return;
+    const c = chatOf(stream);
+    const club = teamOf(state, clubId);
+    if (!club || club.rlcFreeAgent || c.signed.has(club.id)) return;
+    c.signed.add(club.id);
+    c.teamId = club.id;
+    moment(state, me, stream, "signing", { club: club.name });
+  }
+  ctx.events.on("career:remember", (item) =>
+    safe(
+      "stream signing",
+      () => {
+        if (!item || !/signed|transfer/.test(String(item.type || ""))) return;
+        const state = ctx.game.state();
+        if (!state || !Array.isArray(item.players) || !item.players.includes(state.userPlayerId)) return;
+        const teamId = Array.isArray(item.teams) && item.teams.length ? item.teams[0] : (playerOf(state, state.userPlayerId) || {}).teamId;
+        onSigned(state, teamId);
+      },
+      null
+    )
+  );
+
   ctx.events.on("game:match-finished", () => safe("stream scan", () => scan(ctx.game.state()), null));
 
   /** a match of the team is about to start: the chat looks at the opponent (once per fixture) */
@@ -865,12 +1068,8 @@ module.exports = function activate(ctx) {
     if (!f || (f.homeId !== me.teamId && f.awayId !== me.teamId)) return;
     const c = chatOf(stream);
     c.fixture = f.id;
-    if (c.announced.has(f.id)) return;
-    c.announced.add(f.id);
     const rand = randFor(stream, `matchup:${f.id}`);
-    const vars = matchVars(state, me, f, rand);
-    const rival = vars.opp && facts(state).rivals.some((r) => r.name === vars.opp);
-    moment(state, me, stream, rival ? "rival" : "matchup", vars);
+    startMatch(state, me, stream, f, matchVars(state, me, f, rand));
   }
   ctx.events.on("game:match-starting", (e) => safe("stream matchup", () => onMatchStarting(e), null));
 
@@ -881,6 +1080,11 @@ module.exports = function activate(ctx) {
     const me = owner(state);
     const stream = me && channels(state).twitch.live;
     if (!stream) return;
+    const c = chatOf(stream);
+    // the clock of the match: the fixture's own length (career-settings), else five minutes
+    const f = c.lastMatch ? fixtureOf(state, c.lastMatch.fixture) : null;
+    const length = (Number(f && f.matchLength) || 5) * 60;
+    for (const m of S.lateMoments(r, length)) moment(state, me, stream, m.trigger, m.vars);
     for (const m of S.reportMoments(r)) moment(state, me, stream, m.trigger, m.vars);
     pushOverlay(true);
   }
@@ -1010,7 +1214,12 @@ module.exports = function activate(ctx) {
     const f = fixtureOf(state, c.fixture);
     if (e.start || !c.rl) {
       c.rl = { my, their, ot: !!e.ot, behind: false, ended: false, vars: matchVars(state, me, f, randFor(stream, "live-vars")) };
-      if (e.start) moment(state, me, stream, "kickoff", c.rl.vars);
+      if (e.start) {
+        const first = !f || !Array.isArray(f.games) || f.games.length === 0;
+        const m = f ? startMatch(state, me, stream, f, c.rl.vars) : c.match;
+        moment(state, me, stream, "kickoff", c.rl.vars);
+        gameStart(state, me, stream, m, c.rl.vars, first);
+      }
     }
     const rl = c.rl;
     const score = `${my}:${their}`;
@@ -1047,7 +1256,9 @@ module.exports = function activate(ctx) {
           else if (b > a) st++;
         }
         seriesMoment(state, me, stream, sm, st, f.bestOf, rl.vars);
-      }
+        const need = Math.floor(Number(f.bestOf) / 2) + 1;
+        if (sm >= need || st >= need) endMatch(state, me, stream, c.match, sm >= need, rl.vars);
+      } else endMatch(state, me, stream, c.match, my > their, rl.vars);
       c.rlDone.push({ my, their, at: Date.now() });
       if (c.rlDone.length > 10) c.rlDone.shift();
       c.rl = null;
@@ -1137,12 +1348,29 @@ module.exports = function activate(ctx) {
       c.drift = Math.max(0.92, Math.min(1.08, c.drift * (0.985 + rand() * 0.03)));
       moment(state, me, stream, "idle", {});
       maybeVisit(state, me, stream, rand, 1);
+      // after a match the people who came for it leave again, a few every beat
+      if (stream.cooling && stream.tuned > 0) {
+        const drop = Math.max(1, Math.ceil(stream.tuned * S.COOL_RATE));
+        stream.tuned -= drop;
+        stream.viewers = Math.max(stream.floor || 3, stream.viewers - drop);
+        if (stream.tuned <= 0) ((stream.tuned = 0), (stream.cooling = false));
+      }
+      if (onRoad(state) && rand() < 0.04) moment(state, me, stream, "road", {});
+      // a new club since the stream started (a transfer the timeline did not tell us about)
+      if (me.kind === "player" && c.teamId != null && me.teamId !== c.teamId) onSigned(state, me.teamId);
     }
     pushOverlay(false);
   }
   const beatTimer = setInterval(() => safe("stream beat", beat, null), 3000);
   if (beatTimer && typeof beatTimer.unref === "function") beatTimer.unref();
   ctx.events.on("game:career-closed", () => safe("overlay off", () => pushOverlay(true), null));
+
+  function visibilityOf(state) {
+    const me = owner(state);
+    if (!me) return 0;
+    const ch = channels(state);
+    return S.visibility({ date: state.currentDate, streams: ch.twitch.streams, videos: ch.youtube.videos });
+  }
 
   ctx.actions.register("tw.live", (p) => safe("go live", () => goLive(ctx.game.state(), p || {}), ERR("error")));
   ctx.actions.register("tw.end", (p) => safe("end stream", () => endStream(ctx.game.state(), p || {}), ERR("error")));
@@ -1342,6 +1570,8 @@ module.exports = function activate(ctx) {
 
   ctx.services.provide("creator-hub", {
     version: 1,
+    /** how visible the user is from streams and videos of the last 30 days, 0..1 (Road to Pro reads it) */
+    visibility: (state) => safe("visibility", () => visibilityOf(state || ctx.game.state()), 0),
     /** the user's reach on the three platforms, { y, youtube, twitch }, or null */
     reach: (state) => safe("reach", () => reachOf(state || ctx.game.state()), null),
     /** anybody's: a player, a club ({ kind: "club" }) or a creator */
@@ -1395,8 +1625,12 @@ module.exports = function activate(ctx) {
     overlayPayload,
     prWho,
     prEffect,
+    pumpWaves,
+    /** the chat of the running stream as kept in memory (the tests read it whole) */
+    chatLog: () => chat.lines.slice(),
     deactivate() {
       clearInterval(beatTimer);
+      clearInterval(waveTimer);
       safe("overlay off", () => pushOverlay(true), null);
     },
   };
