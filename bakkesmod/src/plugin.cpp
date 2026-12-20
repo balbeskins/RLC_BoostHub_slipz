@@ -131,6 +131,7 @@ void RLCareerCore::onLoad() {
 	loadCatalogFile();
 	loadPresetsFile();
 	loadMatchBinds();
+	loadKeys();
 
 	// one hook drives everything that runs over time (BakkesMod removes it with the plugin, unlike timeouts)
 	gameWrapper->HookEvent("Function Engine.GameViewportClient.Tick", [this](std::string) {
@@ -463,6 +464,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleTitleFx(c);
 	} else if (cmd == "notices") {
 		handleNotices(c);
+	} else if (cmd == "keys") {
+		handleKeys(c);
 	} else if (cmd == "stream") {
 		handleStream(c);
 	} else if (cmd == "bot-chat") {
@@ -540,6 +543,7 @@ void RLCareerCore::writeStatus(bool force) {
 		mb.set("hubHolds", bdHubHeld_);
 		st.set("matchBinds", mb);
 		st.set("notices", notices::name(noticePos_));
+		st.set("queueSpot", nmSpot_);
 		st.set("stream", stream_.on);
 		st.set("botChat", true);  // the bots' relay writes "bot-chat" only when it sees this
 		st.set("error", lastError_);

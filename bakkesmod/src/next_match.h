@@ -46,6 +46,8 @@ std::string clock(int64_t ms);
 /** the line that says what to hold, in the user's language; in free play another key (the scoreboard's: Square/X
  *  is the powerslide there, a long slide would search by accident) */
 std::string holdLine(bool de, bool freeplay = false);
+/** the same with the keys the player chose (keys.h: "Triangle (Y) or G") */
+std::string holdLine(bool de, bool freeplay, const std::string& keys);
 
 }  // namespace nextmatch
 }  // namespace rlcc

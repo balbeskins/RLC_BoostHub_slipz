@@ -57,6 +57,11 @@ std::string clock(int64_t ms) {
 	return buf;
 }
 
+std::string holdLine(bool de, bool freeplay, const std::string& keys) {
+	if (keys.empty()) return holdLine(de, freeplay);
+	return de ? keys + " halten: erneut suchen" : "Hold " + keys + " to search again";
+}
+
 std::string holdLine(bool de, bool freeplay) {
 	if (freeplay) return de ? "Touchpad/View oder Tab halten: erneut suchen" : "Hold Touchpad/View or Tab to search again";
 	return de ? "Quadrat (X) oder F halten: erneut suchen" : "Hold Square (X) or F to search again";

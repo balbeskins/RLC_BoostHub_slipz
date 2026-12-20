@@ -261,10 +261,16 @@ bool RLCareerCore::quickReplyKey(void* params) {
 	}
 	if (!active || now >= until) return false;
 	if (!qrKeys_[0]) {
-		qrKeys_[0] = gameWrapper->GetFNameIndexByString("One");
-		qrKeys_[1] = gameWrapper->GetFNameIndexByString("Two");
-		qrKeys_[2] = gameWrapper->GetFNameIndexByString("XboxTypeS_DPad_Up");
-		qrKeys_[3] = gameWrapper->GetFNameIndexByString("XboxTypeS_DPad_Left");
+		// the player's keys for the two replies (keys.h; by default 1 / 2 and the D-pad up / left)
+		keys::Config k;
+		{
+			Lock lk(mx_);
+			k = keys_;
+		}
+		qrKeys_[0] = gameWrapper->GetFNameIndexByString(k.kb[keys::Reply1]);
+		qrKeys_[1] = gameWrapper->GetFNameIndexByString(k.kb[keys::Reply2]);
+		qrKeys_[2] = gameWrapper->GetFNameIndexByString(k.pad[keys::Reply1]);
+		qrKeys_[3] = gameWrapper->GetFNameIndexByString(k.pad[keys::Reply2]);
 	}
 	unsigned char* p = static_cast<unsigned char*>(params);
 	const int key = *reinterpret_cast<const int*>(p + 4);

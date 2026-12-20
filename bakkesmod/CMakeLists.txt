@@ -46,6 +46,7 @@ add_library(rlcc_core STATIC
   src/botnames.cpp
   src/report.cpp
   src/next_match.cpp
+  src/keys.cpp
   src/uobj.cpp
   src/gamemenu.cpp
   src/titlefx.cpp)

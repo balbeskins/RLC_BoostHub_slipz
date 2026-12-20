@@ -4192,6 +4192,9 @@ module.exports = function activate(ctx) {
   function nextQueue(ev) {
     const state = current();
     const mode = next.mode || Number(ev && ev.mode);
+    // a co-op friend's end screen offered the next search of their own in the host's queue: the coop plugin takes it
+    const s = CO().svc();
+    if (!next.offerAt && s && typeof s.queueOffer === "function" && safe("queue offer", () => s.queueOffer(), false)) return;
     if (!next.offerAt || !R.MODES.includes(mode) || !isPlayer(state)) {
       ctx.log.info("next match in game: a hold without an offer: ignored");
       return nextSend("off");

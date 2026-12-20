@@ -20,6 +20,7 @@ const bmItems = require("./bm-items");
 const bmInstall = require("./bm-install");
 const model = require("./model");
 const matchBinds = require("./match-binds");
+const rlKeys = require("./rl-keys");
 const notices = require("./notices");
 const board = require("./board");
 
@@ -886,6 +887,30 @@ module.exports = function bakkes(ctx, api) {
     }
   }
 
+  // ---------------------------------------------------------------- our keys in Rocket League (rl-keys.js)
+
+  let keysSent = "";
+  let keysPid = null;
+  /** "Keys in Rocket League" to the plugin: when they change and when Rocket League restarted (the plugin keeps them
+   *  in keys.json too, for its next start) */
+  function sendKeys() {
+    const f = files();
+    if (!f || !enabled()) return;
+    const st = link.readStatus(f);
+    if (!st.alive) return;
+    const cfg = rlKeys.config((k) => ctx.settings.get(k));
+    const text = JSON.stringify(cfg);
+    const pid = st.pid === undefined ? null : st.pid;
+    if (text === keysSent && pid === keysPid) return;
+    link.send(f, "keys", cfg);
+    if (text !== keysSent) {
+      log.info(`keys in Rocket League: ${rlKeys.ACTIONS.map((a) => `${a} ${cfg.pad[a]}/${cfg.kb[a]}`).join(", ")}`);
+      for (const c of rlKeys.clashes(cfg)) log.warn(`keys in Rocket League: ${c.a} and ${c.b} are both on ${c.key}`);
+    }
+    keysSent = text;
+    keysPid = pid;
+  }
+
   // ---------------------------------------------------------------- where the match notices show (notices.js)
 
   let noticesSent = "";
@@ -898,14 +923,15 @@ module.exports = function bakkes(ctx, api) {
     if (!f || !enabled()) return;
     const st = link.readStatus(f);
     if (!st.alive) return;
-    const cfg = notices.config((k) => ctx.settings.get(k));
+    // the queue bar's own spot comes along ("" = with the notices; rl-keys.js)
+    const cfg = { ...notices.config((k) => ctx.settings.get(k)), queue: rlKeys.queueSpot(ctx.settings.get("queuePosition")) };
     const text = JSON.stringify(cfg);
     const pid = st.pid === undefined ? null : st.pid;
     const now = Date.now();
-    const other = typeof st.notices === "string" && st.notices !== cfg.position && now - noticesAt > 3000;
+    const other = ((typeof st.notices === "string" && st.notices !== cfg.position) || (typeof st.queueSpot === "string" && st.queueSpot !== cfg.queue)) && now - noticesAt > 3000;
     if (text === noticesSent && pid === noticesPid && !other) return;
     link.send(f, "notices", cfg);
-    if (text !== noticesSent) log.info(`notices in the match: ${cfg.position}`);
+    if (text !== noticesSent) log.info(`notices in the match: ${cfg.position}${cfg.queue ? `, the queue bar: ${cfg.queue}` : ""}`);
     noticesSent = text;
     noticesPid = pid;
     noticesAt = now;
@@ -1034,13 +1060,15 @@ module.exports = function bakkes(ctx, api) {
   every(800, poll);
   every(1000, sendMatchBinds);
   every(1000, sendNotices);
+  every(1000, sendKeys);
   every(1000, resendForMatch);
   ctx.settings.onChange &&
     ctx.settings.onChange((e) => {
       const key = e && e.key;
       if (key === "inGame") ensureInstalled();
       if (key === "matchBinds" || Object.values(matchBinds.SETTING).includes(key)) sendMatchBinds();
-      if (key === notices.SETTING) sendNotices();
+      if (key === notices.SETTING || key === "queuePosition") sendNotices();
+      if (/^key[A-Z]/.test(String(key || ""))) sendKeys();
       if (key === "live" && ctx.settings.get("live") === false) {
         const f = files();
         if (f && link.readStatus(f).alive) link.send(f, "stop", { reason: "live preview switched off" });

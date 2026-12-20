@@ -912,13 +912,80 @@ module.exports = function activate(ctx) {
   function nextNotice(stage, extra) {
     safe("next notice", () => bmSend({ cmd: "next-match", stage, ...(extra || {}) }));
   }
+  // ---- our own search in the host's shared queue, in Rocket League: "Searching" with its clock, "Match found", and
+  // after the match on its end screen the result and the hold to search again (the keys the player chose), which
+  // queues the next search right from the game, no hub in between
+  const qflow = { phase: "", offer: 0, taken: 0, mode: 2 };
+  function queueFlow() {
+    const q = friend.q;
+    const de = lang() === "de";
+    const hostName = peerName(entryById(friend.party)) || "Host";
+    if (q) {
+      qflow.mode = q.mode;
+      qflow.offer = 0;
+      const key = q.phase + (q.view ? ":view" : "");
+      if (key === qflow.phase) return true;
+      qflow.phase = key;
+      const title = `RANKED ${q.mode}V${q.mode}`;
+      if (q.phase === "searching") {
+        const sub = q.view ? (de ? `Match mit ${hostName}: die Suche läuft bei ${hostName}` : `A match with ${hostName}: ${hostName}'s search is on`) : de ? `Suche in der Karriere von ${hostName}` : `Searching in ${hostName}'s career`;
+        nextNotice("search", { title, sub, mode: q.mode, waitMs: 40000 });
+      } else if (q.phase === "found") {
+        const names = q.view ? q.view.opps.map((o) => o.name).filter(Boolean).join(" & ") : "";
+        nextNotice("found", { title, head: de ? "Match gefunden" : "Match found", sub: names ? `vs ${names}` : "", mode: q.mode });
+      } else nextNotice("off");
+      return true;
+    }
+    if (qflow.phase && qflow.phase !== "idle") {
+      // a search just ended: after a played match, its end screen offers the next one
+      qflow.phase = "idle";
+      const g = game.pluginStatus();
+      const r = friend.result && Date.now() - (Number(friend.result.at) || 0) < 3 * 60 * 1000 ? friend.result : null;
+      if (r && g && g.alive && g.over === true) {
+        qflow.offer = Date.now();
+        const verdict = r.won ? (de ? "SIEG" : "WIN") : de ? "NIEDERLAGE" : "LOSS";
+        const sc = Array.isArray(r.score) ? ` ${r.score[0]}:${r.score[1]}${r.ot ? (de ? " n.V." : " OT") : ""}` : "";
+        const mm = r.mmr && Number.isFinite(Number(r.mmr.delta)) ? ` · ${r.mmr.delta >= 0 ? "+" : ""}${Math.round(r.mmr.delta)} MMR` : "";
+        nextNotice("offer", { title: `RANKED ${qflow.mode}V${qflow.mode}`, head: `${verdict}${sc}${mm}`, sub: de ? `In der Karriere von ${hostName}` : `In ${hostName}'s career`, mode: qflow.mode });
+        return true;
+      }
+      nextNotice("off");
+    }
+    if (qflow.offer && Date.now() - qflow.offer > 2 * 60 * 1000) {
+      qflow.offer = 0;
+      nextNotice("off");
+    }
+    return !!qflow.offer;
+  }
+  // the hold on the end screen: the next search of our own, in the same mode
+  ctx.events.on("bm:next-match", (ev) =>
+    safe("queue again", () => {
+      if (!ev || ev.action !== "queue" || !qflow.offer) return;
+      qflow.offer = 0;
+      // ranked hears the same hold: it leaves it to us while this is fresh (queueOffer)
+      qflow.taken = Date.now();
+      const mode = Number(ev.mode) || qflow.mode;
+      if (!friend.party || friend.match) return nextNotice("off");
+      friend.q = { host: friend.party, mode, since: Date.now(), phase: "searching", view: null };
+      if (friend.game.state !== "ready" && !friend.preparing) prepareFriendGame().catch(() => {});
+      tell(friend.party, "q:enter", { mode, game: friend.game.state });
+      log.info(`co-op: searching ${mode}v${mode} again from Rocket League`);
+      pushView();
+      safe("friend flow", () => friendFlow());
+    })
+  );
+
   function friendFlow() {
     if (!friend.party) {
       if (flow.party) nextNotice("off");
       flow.party = null;
       flow.phase = flow.stage = "";
+      qflow.phase = "";
+      qflow.offer = 0;
       return;
     }
+    // our own search in the host's queue: its notices in the game come first
+    if (queueFlow()) return;
     if (flow.party !== friend.party) {
       flow.party = friend.party;
       flow.phase = flow.stage = "";
@@ -2175,6 +2242,8 @@ module.exports = function activate(ctx) {
       pushView();
       return true;
     },
+    /** the friend: our end screen offers the next search of our own (ranked leaves the hold to us then) */
+    queueOffer: () => (!!qflow.offer && Date.now() - qflow.offer < 2 * 60 * 1000) || Date.now() - qflow.taken < 5000,
     /** the friend: our search, or null ({ host, mode, since, phase }) */
     queueOf: () => (friend.q ? { host: peerName(entryById(friend.q.host)), mode: friend.q.mode, since: friend.q.since, phase: friend.q.phase } : null),
     /** host: a friend's own match from our queue, to be played on their PC ({ match, mode, seconds, diff, bots, view }) */

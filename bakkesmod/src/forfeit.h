@@ -59,6 +59,8 @@ std::string giveUpLine(const Team& t, int team, bool german);
 std::string youLine(size_t teamSize, bool german);
 /** the offer in the pause: what to hold */
 std::string offerLine(bool german);
+/** the same with the keys the player chose (keys.h) */
+std::string offerLine(bool german, const std::string& keys);
 
 /** the vote line of a team of several, `votes` of `of`: "Team Orange: Aufgabe 1/2" */
 std::string voteLine(int team, int votes, int of, bool german);

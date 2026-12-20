@@ -86,6 +86,11 @@ std::string youLine(size_t teamSize, bool german) {
 	return german ? "Du gibst auf" : "You forfeit";
 }
 
+std::string offerLine(bool german, const std::string& keys) {
+	if (keys.empty()) return offerLine(german);
+	return german ? keys + " halten" : "Hold " + keys;
+}
+
 std::string offerLine(bool german) {
 	return german ? "Viereck (X) oder F halten" : "Hold Square (X) or F";
 }

@@ -23,8 +23,8 @@ module.exports = function activate(ctx) {
   const TAB = "car-presets.editor";
 
   ctx.i18n.add({
-    de: { "car-presets.career": "Karriere-Spiele", "car-presets.general": "Allgemein", "car-presets.kickoff": "Anstoss", "car-presets.rl": "Rocket League", "car-presets.binds": "Steuerung im Karriere-Spiel" },
-    en: { "car-presets.career": "Career matches", "car-presets.general": "General", "car-presets.kickoff": "Kick Off", "car-presets.rl": "Rocket League", "car-presets.binds": "Controls in career matches" },
+    de: { "car-presets.career": "Karriere-Spiele", "car-presets.general": "Allgemein", "car-presets.kickoff": "Anstoss", "car-presets.rl": "Rocket League", "car-presets.binds": "Steuerung im Karriere-Spiel", "car-presets.keys": "Tasten in Rocket League" },
+    en: { "car-presets.career": "Career matches", "car-presets.general": "General", "car-presets.kickoff": "Kick Off", "car-presets.rl": "Rocket League", "car-presets.binds": "Controls in career matches", "car-presets.keys": "Keys in Rocket League" },
   });
 
   // ------------------------------------------------------------------ texts

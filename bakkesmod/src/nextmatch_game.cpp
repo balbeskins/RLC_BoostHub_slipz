@@ -71,16 +71,20 @@ void RLCareerCore::nextMatchTick(int64_t now) {
 			}
 		}
 	}
-	if (youKeys_[0] < 0) {
-		youKeys_[0] = gameWrapper->GetFNameIndexByString("XboxTypeS_X");  // Square on a PlayStation controller
-		youKeys_[1] = gameWrapper->GetFNameIndexByString("F");
-	}
-	if (freeKeys_[0] < 0) {
-		freeKeys_[0] = gameWrapper->GetFNameIndexByString("XboxTypeS_Back");  // View / the touchpad: the scoreboard
-		freeKeys_[1] = gameWrapper->GetFNameIndexByString("Tab");
+	// the player's keys (keys.h): by default Square (X) / F, in free play Touchpad/View / Tab (Square is powerslide)
+	if (searchKeys_[0] < 0 || freeKeys_[0] < 0) {
+		keys::Config k;
+		{
+			Lock lk(mx_);
+			k = keys_;
+		}
+		searchKeys_[0] = gameWrapper->GetFNameIndexByString(k.pad[keys::Search]);
+		searchKeys_[1] = gameWrapper->GetFNameIndexByString(k.kb[keys::Search]);
+		freeKeys_[0] = gameWrapper->GetFNameIndexByString(k.pad[keys::SearchFree]);
+		freeKeys_[1] = gameWrapper->GetFNameIndexByString(k.kb[keys::SearchFree]);
 	}
 	bool held = false;
-	for (int k : where_ == Where::Freeplay ? freeKeys_ : youKeys_)
+	for (int k : where_ == Where::Freeplay ? freeKeys_ : searchKeys_)
 		if (k > 0 && gameWrapper->IsKeyPressed(k)) held = true;
 	{
 		Lock lk(mx_);
@@ -124,7 +128,7 @@ void RLCareerCore::renderNextMatch() {
 			b.sub(nm_.sub, rgb(kText, 0.85f));
 		}
 		b.gap(10.f);
-		b.sub(nextmatch::holdLine(de, where_ == Where::Freeplay), rgb(kGold2));
+		b.sub(nextmatch::holdLine(de, where_ == Where::Freeplay, keys::label(keys_, where_ == Where::Freeplay ? keys::SearchFree : keys::Search, de)), rgb(kGold2));
 		b.gap(10.f);
 		b.bar(nextmatch::holdFrac(nmHoldSince_, now), rgb(kGold));
 		break;
@@ -159,7 +163,7 @@ void RLCareerCore::renderNextMatch() {
 		break;
 	default: break;
 	}
-	drawNotice(b);
+	drawNoticeSpot(b, nmSpot_);
 }
 
 }  // namespace rlcc

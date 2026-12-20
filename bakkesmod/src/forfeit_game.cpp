@@ -313,7 +313,7 @@ void RLCareerCore::youKey(void* params) {
 	if (key <= 0) return;
 	// the next ranked match (nextmatch_game.cpp): in free play by the scoreboard key (Square/X is the powerslide there)
 	const bool free = where_ == Where::Freeplay;
-	const bool nextKey = free ? (key == freeKeys_[0] || key == freeKeys_[1]) : (key == youKeys_[0] || key == youKeys_[1]);
+	const bool nextKey = free ? (key == freeKeys_[0] || key == freeKeys_[1]) : (key == searchKeys_[0] || key == searchKeys_[1]);
 	if (nextKey && (type == 0 || type == 1)) nextMatchKey(key, type == 0);
 	if (key != youKeys_[0] && key != youKeys_[1]) return;
 	if (!youOffer_) return;
@@ -334,8 +334,14 @@ bool RLCareerCore::youForfeitCheck(ServerWrapper& sw, const int score[2], float 
 		return false;
 	}
 	if (youKeys_[0] < 0) {
-		youKeys_[0] = gameWrapper->GetFNameIndexByString("XboxTypeS_X");  // Square on a PlayStation controller
-		youKeys_[1] = gameWrapper->GetFNameIndexByString("F");
+		// the player's keys to give up (keys.h; by default Square (X) on a PlayStation controller and F)
+		keys::Config k;
+		{
+			Lock lk(mx_);
+			k = keys_;
+		}
+		youKeys_[0] = gameWrapper->GetFNameIndexByString(k.pad[keys::Forfeit]);
+		youKeys_[1] = gameWrapper->GetFNameIndexByString(k.kb[keys::Forfeit]);
 	}
 	if (!youOffer_) {
 		youOffer_ = true;
@@ -463,7 +469,7 @@ void RLCareerCore::renderOfferNotice() {
 	NoticeBlock b(noticeStyle(), alpha);
 	b.title(de ? "AUFGEBEN" : "FORFEIT", rgb(kGold), rgb(kBlue));
 	b.gap(4.f);
-	b.headline(forfeit::offerLine(de), rgb(kText));
+	b.headline(forfeit::offerLine(de, keys::label(keys_, keys::Forfeit, de)), rgb(kText));
 	b.gap(8.f);
 	b.sub(de ? "Zählt als Niederlage mit dem aktuellen Stand" : "Counts as a loss with the current score", rgb(kText, 0.85f));
 	b.gap(12.f);

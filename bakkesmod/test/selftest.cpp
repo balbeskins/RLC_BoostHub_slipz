@@ -28,6 +28,7 @@
 #include "binds.h"
 #include "json.h"
 #include "loadout_code.h"
+#include "keys.h"
 #include "preset.h"
 #include "protocol.h"
 #include "stage.h"
@@ -972,6 +973,27 @@ static void testNextMatch() {
 	CHECK(std::string(name(Stage::Asked)) == "asked" && holdLine(true).find("F") != std::string::npos);
 	// in free play another key: Square/X is the powerslide there
 	CHECK(holdLine(true, true).find("Tab") != std::string::npos && holdLine(false, true).find("Square") == std::string::npos);
+	// the keys the player chose name themselves
+	CHECK(holdLine(false, false, "Triangle (Y) or G") == "Hold Triangle (Y) or G to search again");
+	CHECK(holdLine(true, false, "") == holdLine(true));
+}
+
+static void testKeys() {
+	using namespace keys;
+	const Config d = defaults();
+	CHECK(d.pad[Search] == "XboxTypeS_X" && d.kb[Search] == "F" && d.pad[SearchFree] == "XboxTypeS_Back" && d.kb[SearchFree] == "Tab");
+	CHECK(d.kb[Reply1] == "One" && d.pad[Reply2] == "XboxTypeS_DPad_Left" && label(d, Forfeit, false) == "Square (X) or F");
+	Config c;
+	std::string why;
+	CHECK(parse(Json::parse(R"({"pad":{"search":"XboxTypeS_Y","forfeit":"bad name!"},"kb":{"search":"G"},"label":{"en":{"search":"Triangle (Y) or G"},"de":{"search":"x\ny"}}})"), &c, &why));
+	CHECK(c.pad[Search] == "XboxTypeS_Y" && c.kb[Search] == "G" && c.pad[Forfeit] == "XboxTypeS_X");
+	CHECK(label(c, Search, false) == "Triangle (Y) or G" && label(c, Search, true) == d.labelDe[Search]);
+	CHECK(!why.empty());
+	CHECK(!parse(Json::parse("[1]"), &c, &why));
+	Config back;
+	CHECK(parse(toJson(c), &back, &why) && toJson(back).dump() == toJson(c).dump());
+	CHECK(validKey("NumPadOne") && !validKey("") && !validKey("a b") && !validKey(std::string(41, 'A')));
+	CHECK(forfeit::offerLine(false, "Circle (B) or H") == "Hold Circle (B) or H" && forfeit::offerLine(true, "") == forfeit::offerLine(true));
 }
 
 static void testUObj() {
@@ -1266,6 +1288,7 @@ int main(int argc, char** argv) {
 	testCoop();
 	testReport();
 	testNextMatch();
+	testKeys();
 	testUObj();
 	testGameMenu();
 	testTitleFx();

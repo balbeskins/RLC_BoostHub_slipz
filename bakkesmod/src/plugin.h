@@ -41,6 +41,7 @@
 #include "kickoff.h"
 #include "binds.h"
 #include "notices.h"
+#include "keys.h"
 #include "board.h"
 #include "match_length.h"
 #include "stage.h"
@@ -196,7 +197,9 @@ private:
 	bool youOffer_ = false;       // the offer shows (paused, behind)
 	bool ffYou_ = false;          // the team giving up is the user's
 	int64_t youHoldSince_ = 0;    // the key is held since (0: not held)
-	int youKeys_[2] = {-1, -1};
+	int youKeys_[2] = {-1, -1};      // the hold to give up (keys.h Forfeit)
+	int searchKeys_[2] = {-1, -1};   // the hold to search again after a match (keys.h Search)
+	keys::Config keys_ = keys::defaults();  // the player's keys (the "keys" command, keys.json); under mx_
 	int freeKeys_[2] = {-1, -1};  // the hold to search again in free play: the scoreboard keys (View, Tab)   // the game's names of the keys (Square/X, F)
 	bool youKeyDown_ = false;     // one of them is down (from the game's own input, menus included)
 	void youKey(void* params);    // the game's key input (only read)
@@ -359,8 +362,12 @@ private:
 	// where the notices go (the core's "notices" command; notices.h) and how they look (notice_ui.h): one place
 	// for all of them (notices_game.cpp; the command on the game thread, the drawing on the render thread under mx_)
 	void handleNotices(const Json& c);
+	void handleKeys(const Json& c);          // the player's keys (keys.h), kept in keys.json
+	void loadKeys();                          // onLoad: keys.json
+	std::string nmSpot_;                      // the queue bar's own spot ("" with the notices, a notices name, "tracker")
 	ui::NoticeStyle noticeStyle();             // the fonts and sizes for this frame
-	void drawNotice(const ui::NoticeBlock& b);  // puts a notice at the chosen spot, under the ones drawn before
+	void drawNotice(const ui::NoticeBlock& b);
+	void drawNoticeSpot(const ui::NoticeBlock& b, const std::string& spot);  // at a spot of its own ("": drawNotice)  // puts a notice at the chosen spot, under the ones drawn before
 	notices::Pos noticePos_ = notices::kDefault;  // under mx_
 	float noticeStacked_ = 0.f;   // the height of the notices drawn this frame (the next one goes under them)
 
