@@ -603,3 +603,115 @@ test("the page: replaces the game's Socials tab; profile, Y feed, channel switch
     win.restore();
   }
 });
+
+test("covers count identical parties within the last five and ten games", () => {
+  const duo = { key: "1,2", names: ["Me", "A"] };
+  const trio = { key: "1,2,3", names: ["Me", "A", "B"] };
+  const other = { key: "1,4", names: ["Me", "C"] };
+  const facts = videoFacts({ rank: "Supersonic Legend", games: [null, duo, other, null, duo] });
+  assert.equal(V.cover("ranked", facts).image, "duopreview");
+  assert.equal(V.titleFor("ranked", facts, {}, "en", () => .99), "Can two pros lose at Supersonic Legend?");
+  assert.equal(V.cover("custom", facts, "gameplay").image, "solopreview");
+  assert.equal(V.cover("custom", facts, "tutorial").image, "guidepreview");
+  assert.match(V.cover("custom", facts, "vlog").image, /^rlcsarena[123]$/);
+  assert.match(V.cover("custom", facts, "question").image, /^talk[12]$/);
+  facts.games.unshift(null);
+  assert.equal(V.cover("ranked", facts).image, "solopreview");
+  facts.games = [trio, null, null, null, null, trio, trio, null, null, trio];
+  assert.equal(V.cover("ranked", facts).image, "triopreview");
+  facts.games.pop();
+  assert.equal(V.cover("ranked", facts).image, "solopreview");
+});
+
+test("ranked covers keep actual party members and the logo at upload", async () => {
+  const main = loadMain(DIR);
+  const state = main.newCareer();
+  const me = state.players.find((p) => p.id === state.userPlayerId);
+  const team = state.teams.find((t) => t.id === me.teamId);
+  team.logo = "test.png";
+  state.players.push({ id: 901, name: "X", teamId: team.id }, { id: 902, name: "Y", teamId: 99 });
+  const game = (...party) => main.emit("ranked:game", { mode: party.length + 1, party });
+  const cover = async (id) => (await main.invoke("view", {})).youtube.presets.find((p) => p.id === id).cover;
+  game(901);
+  game(901);
+  game();
+  const r = await main.invoke("yt.upload", { preset: "gameplay" });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual([...r.video.cover.names], [me.name, "X"]);
+  assert.equal(r.video.cover.logo, team.logo);
+  game(901, 902);
+  game(902, 901);
+  const trio = await cover("ranked");
+  assert.deepEqual([...trio.names], [me.name, "Y", "X"]);
+  assert.ok(!trio.logo);
+  state.players.find((p) => p.id === 901).name = "Changed";
+  assert.equal((await main.invoke("view", {})).youtube.list[0].cover.names[1], "X");
+});
+
+test("tournament covers use the actual away lines and skip benched series", async () => {
+  const main = loadMain(DIR);
+  const state = main.newCareer();
+  const me = state.players.find((p) => p.id === state.userPlayerId);
+  state.players.push(...["X", "Y", "Reserve"].map((name, i) => ({ id: 901 + i, name, teamId: me.teamId })));
+  const fixture = { played: true, homeId: 99, awayId: me.teamId, date: state.currentDate, awayWins: 3, homeWins: 0,
+    rlcEvent: { owner: "tournaments", name: "Cup", stage: "final" } };
+  const game = (id) => ({ awayLines: [{ id: 901 }, { id }, { id: 902 }] });
+  state.fixtures = [{ ...fixture, games: [game(903)] }, { ...fixture, games: [game(me.id)] }];
+  const yt = (await main.invoke("view", {})).youtube;
+  for (const id of ["recent", "title"]) {
+    const p = yt.presets.find((x) => x.id === id);
+    assert.ok(p.ok);
+    assert.deepEqual([...p.cover.names], [me.name, "X", "Y"]);
+  }
+});
+
+test("own video switches scenery without changing the category", async () => {
+  for (const [cat, background, image] of [["question", "vlog", "rlcsarena1"], ["vlog", "question", "talk1"], ["gameplay", "question", "solopreview"]]) {
+    const main = loadMain(DIR);
+    main.newCareer();
+    const result = await main.invoke("yt.upload", { preset: "custom", title: "Test", cat, background });
+    assert.equal(result.video.cat, cat);
+    assert.equal(result.video.cover.image, image);
+    assert.equal((await main.invoke("view", {})).youtube.list[0].cover.image, image);
+  }
+});
+
+test("Ranked grind uses the most frequent lobby in five games and the last on ties", async () => {
+  const main = loadMain(DIR);
+  main.newCareer();
+  const play = (lobbyTier) => main.emit("ranked:game", { mode: 2, lobbyTier, won: true });
+  const icon = async () => (await main.invoke("view", {})).youtube.presets.find((p) => p.id === "ranked").cover.rankIcon;
+  [18, 21, 18, 21].forEach(play);
+  assert.equal(await icon(), "supersonic-legend");
+  play(19);
+  assert.equal(await icon(), "grand-champion-2");
+  play(21);
+  play(17);
+  assert.equal(await icon(), "supersonic-legend");
+  const result = await main.invoke("yt.upload", { preset: "ranked" });
+  assert.match(result.video.title, /Supersonic Legend/);
+  assert.equal(result.video.cover.rankIcon, "supersonic-legend");
+  play(0);
+  play(1);
+  play(0);
+  assert.equal(await icon(), "bronze-1");
+  assert.equal((await main.invoke("view", {})).youtube.list[0].cover.rankIcon, "supersonic-legend");
+});
+
+test("ranked trio snapshots each plate's 3v3 rank, highest placed alternative or unranked", async () => {
+  const main = loadMain(DIR);
+  const state = main.newCareer();
+  state.players.push({ id: 901, name: "X" }, { id: 902, name: "Y" });
+  main.services.set("ranked", {
+    userMmrs: () => ({ modes: { 3: { tier: 21, placed: false }, 2: { tier: 14, placed: true }, 1: { tier: 18, placed: true } } }),
+    of: (id, mode) => id === 901 ? { tier: mode === 3 ? 0 : 21 } : null,
+  });
+  for (const party of [[901, 902], [902, 901]]) main.emit("ranked:game", { mode: 3, party, lobbyTier: 21 });
+  const result = await main.invoke("yt.upload", { preset: "ranked" });
+  const cover = result.video.cover;
+  assert.deepEqual([...cover.names].slice(1), ["Y", "X"]);
+  assert.deepEqual([...cover.rankIcons], ["grand-champion-1", "unranked", "bronze-1"]);
+  assert.equal(cover.rankIcon, undefined);
+  main.services.delete("ranked");
+  assert.deepEqual([...(await main.invoke("view", {})).youtube.list[0].cover.rankIcons], [...cover.rankIcons]);
+});

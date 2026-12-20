@@ -26,6 +26,11 @@ Currently being built as built-in plugins. Each one can be switched off on its o
   - **Documents in OneDrive:** a new install goes to `%LOCALAPPDATA%\RLC BoostHub` (next to RL Career Hub), so OneDrive does not upload the game copy and the saves. Installs that already exist stay where they are.
   - **A boot that fails says so** in a message box (what to do, where the repair file is) instead of opening the plain game as if nothing was wrong. This reaches existing installs with their next RL Career Hub update, since it is part of the game copy.
 
+**slipz: Socials video thumbnails, ranked retries, more quick chat (pull request #2)** *(not released yet; the plugin built here from the merged source, its self test 927; tests pass)*
+- **Video thumbnails in Socials:** previews while a video uploads, Solo, Duo, Trio and Tutorial layouts, a Gameplay preset for player careers, titles in English and German. They show the real players, team logos and rank badges (the usual teammates of your last 5 and 10 matches, the most common lobby rank of the last five ranked games, each player's 3v3 rank on trio thumbnails), tournament line-ups including away matches. Older videos keep working.
+- **Ranked:** "Leave match" and "Start again" no longer record a result by mistake, the queue recovers after a failed start, "Rocket League was closed or crashed" says what happened, and the world and region positions are on separate lines.
+- **Offline quick chat:** the prompts and replies in English and German, a reply after a team-mate's epic save ("What a save!", "Nice one!"), the bots' "gg" at full time in a random order with human delays, and the scoreboard portrait refreshed less often (lighter on weak PCs).
+
 **After beta.65** *(released in v0.2.0-beta.66; tests pass; the preset editor checked in the preview tool)*
 - **Editor: MMR up to 3,000 in every mode** (was 2,400): the top of 2v2 is about 2,700 (Zen), so your own MMR can now go there and beyond.
 - **Bot presets easier to understand** (testers kept asking whether a preset overrides the difficulty and what counts in ranked). Nothing changed in how the bots play, only the page:

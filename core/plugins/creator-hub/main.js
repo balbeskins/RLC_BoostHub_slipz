@@ -142,6 +142,33 @@ module.exports = function activate(ctx) {
 
   const FAMILY = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Champion", "Grand Champion"];
   const ROMAN = ["I", "II", "III"];
+  function recentLobby(tiers = []) {
+    const counts = new Map();
+    for (const tier of tiers) counts.set(tier, (counts.get(tier) || 0) + 1);
+    const most = Math.max(...counts.values());
+    const leaders = [...counts.keys()].filter((tier) => counts.get(tier) === most);
+    return leaders.length === 1 ? leaders[0] : tiers[0];
+  }
+
+  function rankIcon(tier) {
+    if (!Number.isInteger(tier) || tier < 0 || tier > 21) return null;
+    if (tier === 21) return "supersonic-legend";
+    return FAMILY[Math.floor(tier / 3)].toLowerCase().replace(" ", "-") + "-" + (tier % 3 + 1);
+  }
+
+  function trioRanks(ids) {
+    const ranked = ctx.services.get("ranked");
+    const mine = ranked?.userMmrs?.()?.modes;
+    return ids.map((id, i) => {
+      if (id == null) return "unranked";
+      const tier = (mode) => {
+        const entry = i === 0 ? mine?.[mode] : ranked?.of?.(id, mode);
+        return entry && entry.placed !== false && rankIcon(entry.tier) ? entry.tier : -1;
+      };
+      return rankIcon(tier(3)) || rankIcon(Math.max(tier(1), tier(2))) || "unranked";
+    });
+  }
+
   function rankName(tier) {
     if (tier == null || tier < 0) return null;
     if (tier >= 21) return "Supersonic Legend";
@@ -167,6 +194,13 @@ module.exports = function activate(ctx) {
   }
 
   /** everything the presets need, from the save (read only) */
+  function groupOf(state, ids, team, fixture = false) {
+    const players = ids.map((id) => playerOf(state, id));
+    if (new Set(ids).size !== ids.length || players.some((p) => !p?.name)) return null;
+    const sameTeam = team && (fixture || players.every((p) => p.teamId === team.id));
+    return { key: ids.slice().sort().join(","), names: players.map((p) => p.name), logo: sameTeam ? team.logo : null };
+  }
+
   function facts(state) {
     const me = owner(state);
     const club = me.kind === "club";
@@ -183,9 +217,15 @@ module.exports = function activate(ctx) {
       const theirs = Number(home ? f.awayWins : f.homeWins) || 0;
       const opp = teamOf(state, home ? f.awayId : f.homeId);
       const won = mine > theirs;
-      recent.push({ opp: opp ? opp.name : "?", won, score: `${mine}:${theirs}`, date: f.date });
-      const ev = events.get(f.eventId);
-      if (won && f.stage === "final" && ev) titles.push({ event: ev.name, kind: ev.kind, date: f.date });
+      const lines = (f.games || []).map((g) => g && (home ? g.homeLines : g.awayLines)).filter(Array.isArray);
+      const played = lines.reverse().find((side) => club || side.some((l) => l && l.id === me.id));
+      if (!played && lines.length) continue;
+      const ids = (played || []).filter(Boolean).map((l) => l.id);
+      if (!club) ids.sort((a, b) => Number(b === me.id) - Number(a === me.id));
+      const group = ids.length === 3 ? groupOf(state, ids, team, true) : null;
+      recent.push({ group, opp: opp ? opp.name : "?", won, score: `${mine}:${theirs}`, date: f.date });
+      const ev = f.rlcEvent?.owner === "tournaments" ? f.rlcEvent : events.get(f.eventId);
+      if (won && (ev?.stage || f.stage) === "final" && ev) titles.push({ group, event: ev.name, kind: ev.kind, date: f.date });
     }
     const p = club ? null : playerOf(state, me.id);
     const mvps = p && Array.isArray(p.awards) ? p.awards.filter((a) => a && a.kind === "mvp" && a.date).map((a) => ({ event: a.event || "", date: a.date })) : [];
@@ -197,11 +237,11 @@ module.exports = function activate(ctx) {
       const end = e.endDate && String(e.endDate) < String(state.currentDate) ? e.endDate : state.currentDate;
       evNow.push({ name: e.name, kind: e.kind, date: end });
     }
-    let rank = null;
+    let tier = null;
     if (!club) {
       const r = ctx.services.get("ranked");
       const m = r && typeof r.me === "function" ? safe("ranked", () => r.me(2), null) : null;
-      rank = m && m.placed !== false ? rankName(m.tier) : null;
+      tier = recentLobby(channels(state).youtube.lobbies) ?? (m && m.placed !== false ? m.tier : null);
     }
     const roster = club && team ? (team.playerIds || []).map((id) => playerOf(state, id)).filter(Boolean).map((x) => ({ id: x.id, name: x.name })) : [];
     const ratings = club && team ? roster.map((x) => Number((playerOf(state, x.id) || {}).rating) || 0) : [];
@@ -210,12 +250,24 @@ module.exports = function activate(ctx) {
       date: state.currentDate,
       me: { name: me.name, rating: club ? (ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : 60) : Number(p && p.rating) || 60 },
       team: team ? team.name : me.name,
+      games: channels(state).youtube.games,
+      // Older party records only kept sorted IDs. Match a plate only within that party.
+      legacyRanks: (group) => {
+        const players = group.key.split(",").map((id) => playerOf(state, Number(id)));
+        const ids = group.names.slice(1).map((name) => {
+          const matches = players.filter((p) => p && p.id !== me.id && p.name === name);
+          return matches.length === 1 ? matches[0].id : null;
+        });
+        return trioRanks([me.id, ...ids]);
+      },
+      nextVideo: channels(state).youtube.seq + 1,
       subs: channels(state).youtube.subs,
       recent,
       titles,
       mvps,
       rivals: club ? [] : rivalsOf(state),
-      rank,
+      rank: rankName(tier),
+      rankIcon: rankIcon(tier),
       events: evNow,
       roster,
     };
@@ -261,6 +313,9 @@ module.exports = function activate(ctx) {
       },
       rand
     );
+    const backgrounds = ["vlog", "question"];
+    const override = preset.id === "custom" && backgrounds.includes(video.cat) && backgrounds.includes(o.background);
+    video.cover = V.cover(preset.id, f, override ? o.background : video.cat);
     video.owner = me.name;
     yt.videos.unshift(video);
     if (yt.videos.length > VIDEOS_KEPT) yt.videos.length = VIDEOS_KEPT;
@@ -672,10 +727,22 @@ module.exports = function activate(ctx) {
   /** a ranked game on stream (the ranked plugin): the result, follows and subs */
   ctx.events.on("ranked:game", (e) =>
     safe(
-      "ranked on stream",
+      "ranked game",
       () => {
         const state = ctx.game.state();
         const me = owner(state);
+        if (me?.kind === "player") {
+          const yt = channels(state).youtube;
+          const party = e?.party;
+          const full = Array.isArray(party) && (e.mode === 2 || e.mode === 3) && party.length === e.mode - 1;
+          const group = full ? groupOf(state, [me.id, ...party], teamOf(state, me.teamId)) : null;
+          // Preserve plate order: the party key is sorted for counting, not for rendering.
+          if (group && e.mode === 3) group.rankIcons = trioRanks([me.id, ...party]);
+          if (Number.isInteger(e?.lobbyTier) && e.lobbyTier >= 0 && e.lobbyTier <= 21) {
+            yt.lobbies = [e.lobbyTier, ...(yt.lobbies || []).slice(0, 4)];
+          }
+          yt.games = [group, ...(yt.games || []).slice(0, 9)];
+        }
         const stream = me && channels(state).twitch.live;
         if (!stream) return;
         stream.ranked += 1;
@@ -975,6 +1042,8 @@ module.exports = function activate(ctx) {
     return {
       id: v.id,
       preset: v.preset,
+      // Legacy uploads have only the original owner, never infer a party from today's games.
+      cover: v.cover || (v.owner && V.cover(v.preset, { me: { name: v.owner }, nextVideo: v.id }, v.cat)),
       cat: v.cat,
       title: v.title,
       date: v.date,
@@ -997,7 +1066,8 @@ module.exports = function activate(ctx) {
       unpaid: V.payout(yt.unpaid),
       canUpload: yt.lastUpload !== state.currentDate,
       list: yt.videos.slice(0, 24).map(videoOut),
-      presets: V.presetsFor(f, lang()),
+      presets: V.presetsFor(f, lang()).map((p) => ({ ...p, cover: V.cover(p.id, f) })),
+      customCovers: Object.fromEntries(["gameplay", "tutorial", "vlog", "question"].map((cat) => [cat, V.cover("custom", f, cat)])),
     };
   }
 

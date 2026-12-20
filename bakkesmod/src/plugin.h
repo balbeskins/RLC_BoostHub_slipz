@@ -271,6 +271,8 @@ private:
 	void drawCareerPortrait(CanvasWrapper canvas);
 	// quick-reply prompt when a bot compliments the player or a teammate bot scores
 	bool qrActive_ = false, qrAssisted_ = false;
+	bool qrGerman_ = false;
+	static const char* quickReplyText(int mode, bool second, bool de);
 	int qrMode_ = 0;  // 0 = compliment, 1 = teammate bot scored, 2 = end-of-match gg, 3 = bot epic save
 	int64_t qrUntil_ = 0, qrDuration_ = 5000;
 	bool qrQueuedThanks_ = false;
@@ -509,6 +511,7 @@ private:
 		int team = 0;
 		int64_t at = 0;
 	};
+	std::vector<BcLine> pendingGgs_;
 	std::vector<BcLine> bcPending_;           // our lines on their way to the chat feed (game thread)
 	int bcSeen_ = 0;                          // the game's chat lines logged (the first few)
 	void coopChatToFriends(const std::string& name, const std::string& text, int team, bool teamOnly);  // co-op host

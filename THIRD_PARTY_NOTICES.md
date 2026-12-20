@@ -144,3 +144,9 @@ release; the SDK's terms are those of the BakkesMod project (https://github.com/
   or public domain) from Liquipedia, made smaller. Author, licence and source of each one are in
   `core/plugins/player-photos/CREDITS.md` and `photos.json`, which ship with them. Built with
   `scripts/player-photos.js`. Pictures a user adds for himself stay on his PC and are not part of BoostHub.
+
+- **Socials Talk backgrounds** (`core/assets/socials/talk1.jpg` and `talk2.jpg`) from Unsplash
+  ([lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=960),
+  [hills](https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=960)).
+  [Unsplash licence](https://unsplash.com/license).
+- **Montserrat ExtraBold** (`core/assets/fonts/Montserrat-ExtraBold.ttf`) from [Google Fonts](https://github.com/google/fonts/tree/main/ofl/montserrat), static weight 800. SIL Open Font License 1.1 (`core/assets/fonts/Montserrat-OFL.txt`).
