@@ -769,6 +769,10 @@ module.exports = function activate(ctx) {
         ? h("small", { class: "rk-sim rk-faint" }, t(L("Mit {name} in Rocket League", "With {name} in Rocket League"), { name: coopMates.map((m) => m.name).join(" & ") }))
         : h("button", { class: "rk-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
       why ? h("small", { class: "rk-why" }, why) : null,
+      // in a friend's career party: ranked in their career, together or against them, started from here too
+      v.coopFriend && v.coopFriend.kind === "career"
+        ? h("div", { class: "rk-fp-career" }, h("small", { class: "rk-faint" }, t(L("Ranked in der Karriere von {host}", "Ranked in {host}'s career"), { host: v.coopFriend.host || "?" })), friendSearch(v.coopFriend))
+        : null,
       v.warn ? h("small", { class: "rk-why warn" }, t(v.warn === "burnout" ? L("Burnout droht: mach eine Pause.", "Burnout ahead: take a break.") : L("Du bist müde: jedes weitere Spiel kostet mehr.", "You are tired: every further game costs more."))) : null
     );
   }
@@ -1744,7 +1748,8 @@ module.exports = function activate(ctx) {
   }
   function guestSync(fp) {
     if (isCard()) return;
-    const live = fp && fp.kind !== "career" && fp.view && ["searching", "found", "starting", "playing"].includes(fp.phase);
+    // the host's ranked search (also in a career party: the host may queue ranked with us)
+    const live = fp && fp.view && ["searching", "found", "starting", "playing"].includes(fp.phase);
     if (!live) {
       if (ms && ms.guest) closeMatch();
       if (!fp || fp.phase === "idle" || fp.phase === "result") guestHidden = "";
@@ -2948,7 +2953,20 @@ module.exports = function activate(ctx) {
   ctx.on("party", (m) => {
     if (isCard()) return;
     // the host's career could not start the search we asked for
-    if (m && m.kind === "refused") ctx.ui.toast(t(L("{host} kann gerade nicht suchen: {why}", "{host} cannot search now: {why}"), { host: m.name || "Host", why: ERR[m.why] ? errText(m.why) : m.why || "?" }), "error");
+    if (m && m.kind === "refused") {
+      // the host's reasons in the friend's words (ranked's own texts speak to the host)
+      const FRIEND_WHY = {
+        coopGame: L("Dein Rocket League ist noch nicht bereit: öffne es über «Rocket League öffnen».", "Your Rocket League is not ready yet: open it with \"Open Rocket League\"."),
+        coopAway: L("Ein Mitspieler der Party ist nicht online oder nicht in der Party.", "A party member is not online or not in the party."),
+        queued: L("Es läuft schon eine Suche.", "A search is running already."),
+        busy: L("Es läuft gerade ein Match.", "A match is on right now."),
+        locked: L("Ein Match ist schon gefunden.", "A match has been found already."),
+        match: L("Es läuft gerade ein Match.", "A match is on right now."),
+        off: L("Ranked ist in der Karriere des Hosts aus.", "Ranked is off in the host's career."),
+      };
+      const why = FRIEND_WHY[m.why] ? t(FRIEND_WHY[m.why]) : ERR[m.why] ? errText(m.why) : m.why || "?";
+      ctx.ui.toast(t(L("{host} kann gerade nicht suchen: {why}", "{host} cannot search now: {why}"), { host: m.name || "Host", why }), "error");
+    }
     // a co-op friend started the search in our career: the search screen, as if we had pressed it
     if (m && m.kind === "search") {
       ctx.ui.toast(t(L("{name} hat die Suche gestartet.", "{name} started the search."), { name: m.name || t(L("Dein Freund", "Your friend")) }), "ok");
@@ -3110,7 +3128,13 @@ const CSS = `
 .rk-center > .rk-go { margin-top: 14px; display: inline-flex; flex-direction: row; gap: 12px; align-items: center; justify-content: center; min-width: 420px; height: 66px; border: 0; border-radius: 16px; background: linear-gradient(180deg, #f3cd72, #d9a943); color: #17130a; font: inherit; font-size: 21px; font-weight: 750; cursor: pointer; box-shadow: 0 10px 34px rgba(229,180,83,.3), inset 0 1px 0 rgba(255,255,255,.4); transition: transform .12s, box-shadow .12s; }
 .rk-go:hover:not(:disabled), .rk-go:focus-visible { transform: translateY(-1px); box-shadow: 0 14px 40px rgba(229,180,83,.42), inset 0 1px 0 rgba(255,255,255,.4); }
 .rk-go:disabled { opacity: .45; cursor: default; box-shadow: none; }
-.rk-fp-search { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rk-fp-career { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.07); }
+.rk-fp-search { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.rk-fp-search .rk-vs { margin-top: 0; }
+.rk-fp-search .rk-vs-b { min-width: 0; padding: 0 14px; }
+.rk-fp-search > .rk-go { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: linear-gradient(180deg, #f3cd72, #d9a943); color: #17130a; font: inherit; font-size: 15px; font-weight: 750; cursor: pointer; box-shadow: 0 8px 24px rgba(229,180,83,.25); }
+.rk-fp-search > .rk-go:hover:not(:disabled), .rk-fp-search > .rk-go:focus-visible { transform: translateY(-1px); }
+.rk-fp-search > .rk-go:disabled { opacity: .45; cursor: default; box-shadow: none; }
 .rk-vs { display: inline-flex; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
 .rk-vs-b { min-width: 150px; height: 34px; padding: 0 16px; border: 0; border-radius: 9px; background: none; color: var(--rlc-text-dim); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; }
 .rk-vs-b:hover, .rk-vs-b:focus-visible { color: var(--rlc-text); background: rgba(255,255,255,.05); }

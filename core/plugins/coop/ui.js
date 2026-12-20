@@ -42,7 +42,8 @@ module.exports = function activate(ctx) {
     .cp-face.r-away i { background: var(--rlc-gold); }
     .cp-me-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     /* a friend's stream: LIVE, its title, a line for its chat */
-    .cp-live { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    .cp-mate { display: flex; flex-direction: column; }
+    .cp-live { display: flex; flex-direction: column; gap: 6px; margin: 2px 12px 8px 58px; padding: 10px 12px; border-radius: 12px; background: rgba(229,72,77,.08); border: 1px solid rgba(229,72,77,.25); }
     .cp-live-t { font-size: 12.5px; color: var(--rlc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cp-live-t i { font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: .06em; padding: 2px 6px; border-radius: 5px; background: #e5484d; color: #fff; }
     .cp-live-t small { color: var(--rlc-text-dim); }
@@ -505,7 +506,7 @@ module.exports = function activate(ctx) {
             v.clubs.map((c) => h("option", { value: String(c.id), selected: c.id === x.club.id || null }, c.mine ? t("{club} (mit dir)", "{club} (with you)", { club: c.name }) : c.name))
           )
         : null;
-    return h(
+    const row = h(
       "div",
       { class: "sx-row" },
       face(x.name),
@@ -515,8 +516,7 @@ module.exports = function activate(ctx) {
         h("span", { class: "sx-name" }, h("b", null, x.name || t("Wartet auf den Code", "Waiting for the code")), x.codeCareer && x.code ? h("small", null, x.codeCareer) : null),
         h("span", { class: "sx-sub" }, sub),
         x.club && !x.club.mine ? h("span", { class: "sx-sub" }, t("Spielt für {club}: ihr trefft euch als Gegner", "Plays for {club}: you meet as rivals", { club: x.club.name })) : null,
-        clubPick,
-        x.live && x.online ? liveBox(x) : null
+        clubPick
       ),
       h(
         "span",
@@ -562,6 +562,8 @@ module.exports = function activate(ctx) {
         )
       )
     );
+    // their stream: under the row, the whole width (LIVE, its title, a line for its chat)
+    return x.live && x.online ? h("div", { class: "cp-mate" }, row, liveBox(x)) : row;
   }
 
   /** the region's season standings of the friend's club (career:you's table): the top, then the friend's club and the

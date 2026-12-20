@@ -606,8 +606,15 @@ module.exports = function activate(ctx) {
     if (type === "party:answer") {
       const inv = host.invited.get(id);
       host.invited.delete(id);
+      if (b.yes && !inv && !host.members.has(id)) {
+        // a yes to an invite this hub never made (an old one the relays delivered late, from before our restart):
+        // the friend now thinks they are in our party. Tell them it is closed, so our real invite reaches them
+        log.info(`co-op: ${name || "a friend"} answered an old invite: their side is told the party is closed`);
+        partyTo(id, { closed: true });
+        return;
+      }
       if (!b.yes || !inv) {
-        ctx.ui.push("party", { kind: "declined", name });
+        if (!b.yes) ctx.ui.push("party", { kind: "declined", name });
         return;
       }
       // we host now: out of a party we were in as a friend (one party at a time)
@@ -672,7 +679,11 @@ module.exports = function activate(ctx) {
     const id = l.entry.id;
     const hostName = peerName(l.entry);
     if (type === "party:invite") {
-      if (friend.party === id) return; // in it already
+      // in it already: the host asks again (it lost us, e.g. its hub restarted): yes again, so both sides agree
+      if (friend.party === id) {
+        tell(id, "party:answer", { yes: true });
+        return;
+      }
       // the career party we were in, back (the host's career is open again, or a hub restarted): in at once
       if (b.rejoin && b.kind === "career" && data().rejoin && data().rejoin[id] && !friend.party && !host.members.size && !host.match) {
         log.info(`co-op: back in ${hostName}'s career party`);
@@ -720,7 +731,9 @@ module.exports = function activate(ctx) {
     } else if (type === "party:refused") {
       // the host's career could not start the search we asked for
       if (friend.party !== id) return;
-      ctx.ui.push("party", { kind: "refused", why: b.why, name: hostName });
+      log.info(`co-op: ${hostName} could not start the search (${b.why || "?"})`);
+      // ranked's screen says it (its window hears its own plugin only)
+      ctx.events.emit("coop:refused", { why: b.why, name: hostName });
     } else if (type === "party:wait") {
       if (friend.party !== id) return;
       ctx.ui.push("party", { kind: "wait", name: hostName });
@@ -2023,6 +2036,7 @@ module.exports = function activate(ctx) {
     /** host: the search a friend asked for did not start (why: ranked's error code) */
     refuseSearch: (id, why) => {
       if (!host.members.has(id)) return false;
+      log.info(`co-op: the search ${peerName(entryById(id)) || "a friend"} asked for did not start (${why || "?"})`);
       tell(id, "party:refused", { why: String(why || "").slice(0, 40) });
       return true;
     },

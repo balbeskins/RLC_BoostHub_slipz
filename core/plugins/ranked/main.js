@@ -2774,7 +2774,9 @@ module.exports = function activate(ctx) {
   }
 
   /** a queued match with a co-op friend in it (queued together, whether or not they are still there) */
-  const isCoopMatch = (state, p) => !!p && (!!p.coop || (p.party || []).some((id) => isCoop(playerOf(state, id))));
+  /** the co-op friends of a queued match: in the party (with the user) or against the user (versus) */
+  const coopIdsOf = (state, p) => (p ? [...(p.party || []), ...(p.versus || [])].filter((id) => isCoop(playerOf(state, id))) : []);
+  const isCoopMatch = (state, p) => !!p && (!!p.coop || coopIdsOf(state, p).length > 0);
   /**
    * The co-op friends of the queued match who are not there any more: left the party, offline, gone from the
    * career. [{ pid, name, why: "left" | "offline" }]
@@ -2784,7 +2786,7 @@ module.exports = function activate(ctx) {
     if (!isCoopMatch(state, p)) return [];
     const s = CO().svc();
     const out = [];
-    for (const pid of (p.party || []).filter((id) => isCoop(playerOf(state, id)))) {
+    for (const pid of coopIdsOf(state, p)) {
       const f = s ? safe("coop friend", () => s.friendOfPlayer(pid), null) : null;
       const name = (f && f.name) || (playerOf(state, pid) || {}).name || "?";
       if (!mateOf(d, pid) || !f || !f.inParty) out.push({ pid, name, why: "left" });
@@ -3263,13 +3265,21 @@ module.exports = function activate(ctx) {
         if (s && typeof s.refuseSearch === "function") s.refuseSearch(ev.id, why);
       };
       if (!on(state) || !isPlayer(state)) return refuse("off");
+      // a friend of the career party: in ranked's party of the day first (else the search would be ours alone)
+      const d0 = data(state);
+      const pid = Number(ev.playerId);
+      if (Number.isFinite(pid) && !partyIds(d0).includes(pid)) safe("coop search party", () => CO().onParty(state, d0, { kind: "join", playerId: pid }));
+      if (Number.isFinite(pid) && !partyIds(d0).includes(pid)) return refuse("coopAway");
       const r = queue(state, { mode: Number(ev.mode) || 2, how: "rl", versus: !!ev.versus });
+      ctx.log.info(`ranked co-op: ${ev.name || "a friend"} asked for ${ev.mode}v${ev.mode}${ev.versus ? " against each other" : ""}: ${r && r.ok !== false ? "searching" : (r && r.error) || "no"}`);
       if (!r || r.ok === false) return refuse((r && r.error) || "error");
       nextOff("queued by a co-op friend");
       saveQuietly();
       ctx.ui.push("party", { kind: "search", name: ev.name || "" });
     })
   );
+  // the host's career could not start the search we (the friend) asked for: our screen says why
+  ctx.events.on("coop:refused", (ev) => safe("coop refused", () => ctx.ui.push("party", { kind: "refused", why: (ev && ev.why) || "", name: (ev && ev.name) || "" })));
   ctx.events.on("coop:stage", (ev) =>
     safe("coop stage", () => {
       const state = ctx.game.state();
