@@ -637,6 +637,7 @@ test("rivals: a showmatch in Rocket League looks like ranked there: the players'
   assert.deepEqual(JSON.parse(game.run("JSON.stringify(curtains)")), ["match"], "the kick-off card, but no club cards after a game or the series");
   assert.deepEqual(globalThis.__bmsent.filter(([cmd]) => cmd === "hold-kickoff").map(([, p]) => p.on), [true, false], "the hold is lifted after the showmatch");
   assert.equal(D(game).ch[0].status, "played");
+  assert.deepEqual(svc.recentLive(), { fixtureId: r.fixtureId }, "the match report, which comes after the fixture left, can tell it was a showmatch");
 
   // an official match afterwards is the game's own again
   const fx = { id: 500, homeId: 10, awayId: 20, bestOf: 3 };

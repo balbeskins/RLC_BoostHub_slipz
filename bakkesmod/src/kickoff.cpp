@@ -91,5 +91,11 @@ std::string botsLine(int ready, int started, bool german) {
 	return b;
 }
 
+float playedSeconds(bool unlimited, float totalPlayed, float configured, float remaining, int shortClock) {
+	if (unlimited) return std::max(0.f, totalPlayed);
+	const float start = (shortClock > 0 && static_cast<float>(shortClock) < configured) ? static_cast<float>(shortClock) : configured;
+	return std::max(0.f, start - std::max(0.f, remaining));
+}
+
 }  // namespace kickoff
 }  // namespace rlcc

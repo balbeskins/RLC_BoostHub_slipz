@@ -90,5 +90,13 @@ bool releaseAfterPress(const BotWait& w, int64_t holdAt, int64_t pressAt, int64_
 /** "Bots laden … 1/3" / "Bots loading … 1/3" */
 std::string botsLine(int ready, int started, bool german);
 
+/**
+ * Seconds played in the game so far. configured: the game's length (GetGameTime, 300 for 5 minutes); remaining: its
+ * clock; shortClock: the length our "match-length" command set (match_length.h, 60 for 1 minute; 0 = the game's own).
+ * A 1-minute game is a 5-minute game whose clock was set to 1:00: counted from 5:00 it looked 240 s old at its first
+ * kickoff, and the first kickoff was not held. Unlimited time: the game's own count (totalPlayed).
+ */
+float playedSeconds(bool unlimited, float totalPlayed, float configured, float remaining, int shortClock);
+
 }  // namespace kickoff
 }  // namespace rlcc

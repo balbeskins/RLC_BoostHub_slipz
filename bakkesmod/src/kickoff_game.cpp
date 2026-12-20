@@ -48,9 +48,9 @@ bool rocketLeagueInFront() {
 	return pid == GetCurrentProcessId();
 }
 
-float playedOf(ServerWrapper& sw) {
-	if (sw.GetbUnlimitedTime()) return sw.GetTotalGameTimePlayed();
-	return std::max(0.f, static_cast<float>(sw.GetGameTime()) - std::max(0.f, sw.GetGameTimeRemaining()));
+/** shortClock: the match length our "match-length" command set (0 = the game's own), see kickoff::playedSeconds */
+float playedOf(ServerWrapper& sw, int shortClock) {
+	return kickoff::playedSeconds(sw.GetbUnlimitedTime() != 0, sw.GetTotalGameTimePlayed(), static_cast<float>(sw.GetGameTime()), sw.GetGameTimeRemaining(), shortClock);
 }
 
 constexpr int kPads = 4, kPadBits = 18;  // 16 buttons and the two triggers
@@ -90,7 +90,7 @@ void RLCareerCore::handleHoldKickoff(const Json& c) {
 	if (!sw.IsNull()) {
 		int score[2];
 		readScores(sw, score);
-		khSkipMatch_ = sw.GetbMatchEnded() || score[0] || score[1] || playedOf(sw) >= 2.f;
+		khSkipMatch_ = sw.GetbMatchEnded() || score[0] || score[1] || playedOf(sw, ml_.seconds) >= 2.f;
 	}
 	logLine("kickoff: hold the first kickoff of match " + std::to_string(h.match) + " (the next offline match" +
 	        (khSkipMatch_ ? ", not this one" : "") + "), until a key or button in the game, at most " + std::to_string(h.timeoutS) + " s");
@@ -234,7 +234,7 @@ void RLCareerCore::kickoffTick() {
 	// armed and the match is here: hold its first kickoff (not one after a goal)
 	int score[2];
 	if (!readScores(sw, score)) return;
-	float played = playedOf(sw);
+	float played = playedOf(sw, ml_.seconds);
 	if (score[0] || score[1] || played >= 2.f) {
 		char b[120];
 		std::snprintf(b, sizeof b, "kickoff: the match is past its first kickoff (%d:%d, %.0f s played): not held", score[0], score[1], played);

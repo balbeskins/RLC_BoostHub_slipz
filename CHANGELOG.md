@@ -9,14 +9,15 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**After beta.66** *(not released yet; tests pass; the desktop script and the installer checks tried on test folders, not yet in the game)*
+**After beta.66** *(not released yet; tests pass, the plugin's self test 927; checked in the game: a showmatch Bo1 played in Rocket League with the score line, the held first kickoff and the report title, BoostHub's icon set on the existing shortcuts at the start of an updated install; the desktop script and the installer's checks tried on test folders)*
 - **Showmatches (1v1 challenges) look like ranked in Rocket League:** they ran through the game's old Kick Off look. The score line and kick-off card said "KICK OFF" and showed two club crests, sometimes a club that has nothing to do with it (when the pro plays in your club). The menu in Rocket League said "Kick Off", and the game's club cards came after every game. Now:
   - The score line shows the two players' names, "SHOWMATCH 1V1" and "RIVALS" or "NEMESIS" when there is a rivalry.
   - The menu says "Showmatch 1v1".
   - No club cards (the result is in the hub, as for ranked).
   - The first kickoff waits for you (ranked's setting "First kickoff waits for you" covers both).
-  - The match report names the winner.
+  - The match report names the winner ("Radosin wins!"), although the report comes a moment after the showmatch has left the career.
 - **Match report title in 1v1:** "Zen wins!" instead of "Zen win!".
+- **The first kickoff now waits in short games too** (ranked and showmatches with 1 to 4 minutes): such a game is a 5-minute game whose clock is set to the shorter time. Counted from 5:00, it looked 4 minutes old at its first kickoff, and the kickoff was not held.
 - **A foolproof install.** Testers kept ending up in the plain game instead of BoostHub. Installs made before get the parts that run at BoostHub's start with the normal update, no new install needed:
   - **The "RL Career Hub" desktop icon starts BoostHub.** BoostHub does this at every start, because an RL Career Hub update may put the icon back. Only shortcuts to the RL Career Hub that BoostHub was installed from are changed, never another mod's copy. The plain game stays in the Start menu. Settings → Setup turns it off and puts the icon back.
   - **BoostHub's own icon** (the RLC BoostHub logo) on its shortcut and in the taskbar. Until now both looked exactly the same as RL Career Hub.

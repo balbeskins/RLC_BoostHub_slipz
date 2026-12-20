@@ -916,6 +916,10 @@ module.exports = function activate(ctx) {
   // kickoff until Rocket League is in front and a key or button is pressed. Ranked's setting "First kickoff waits
   // for you" decides (on when ranked is not there).
   let holdOpen = null;
+  // the showmatch that just ended in Rocket League: the match report comes from the plugin a moment after the
+  // fixture left the career, and names the winner when it knows it was a showmatch (match-report, recentLive)
+  let lastLive = null;
+  const RECENT_LIVE_MS = 60000;
   const bmPlugin = () => (ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null);
   function holdWanted() {
     const rk = ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
@@ -1034,6 +1038,7 @@ module.exports = function activate(ctx) {
 
   function finishLive(state, fx) {
     fx.rlcShow.done = true;
+    lastLive = { at: Date.now(), fixtureId: fx.id };
     if (holdOpen === fx.id) clearHold("showmatch over");
     const d = data(state);
     const c = findCh(d, fx.rlcShow.cid);
@@ -1272,6 +1277,8 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ the service (y-social and others)
 
   ctx.services.provide("rivals", {
+    /** a showmatch played in Rocket League that ended in the last minute: { fixtureId } or null */
+    recentLive: () => (lastLive && Date.now() - lastLive.at < RECENT_LIVE_MS ? { fixtureId: lastLive.fixtureId } : null),
     challenge: (o) => safe("challenge", () => create(ctx.game.state(), o || {}), ERR("error")),
     answer: (id, how, opts) => safe("answer", () => answer(ctx.game.state(), id, how, opts), ERR("error")),
     open: () =>

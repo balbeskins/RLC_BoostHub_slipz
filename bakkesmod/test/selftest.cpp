@@ -478,6 +478,13 @@ static void testKickoff() {
 		CHECK(late.ready(4, 103000) && late.started() == 1 && !late.pending());  // a ready without its start counts
 		CHECK(botsLine(1, 3, false) == "Bots loading \xe2\x80\xa6 1/3");
 		CHECK(botsLine(2, 2, true) == "Bots laden \xe2\x80\xa6 2/2");
+		// a 1-minute game is a 5-minute one with its clock set to 1:00: at its first kickoff it has not been played
+		CHECK(playedSeconds(false, 0.f, 300.f, 60.f, 60) == 0.f);
+		CHECK(playedSeconds(false, 0.f, 300.f, 45.f, 60) == 15.f);
+		CHECK(playedSeconds(false, 0.f, 300.f, 300.f, 60) == 0.f);   // the clock not set yet
+		CHECK(playedSeconds(false, 0.f, 300.f, 60.f, 0) == 240.f);   // the game's own 5 minutes, 4 played
+		CHECK(playedSeconds(false, 0.f, 300.f, 290.f, 600) == 10.f); // a longer want is not a short clock
+		CHECK(playedSeconds(true, 33.f, 300.f, 0.f, 60) == 33.f);    // unlimited time: the game's own count
 	}
 	PressWatch w;
 	std::vector<bool> none(8, false), alt = none, key = none, both = none;

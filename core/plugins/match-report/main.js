@@ -24,8 +24,11 @@ module.exports = function activate(ctx) {
         (s && s.pendingMatch != null ? fixtures.find((f) => f && f.id === s.pendingMatch) : null) ||
         (fixtures.length ? fixtures[fixtures.length - 1] : null);
       const ranked = !!(fx && fx.rlcRanked);
-      // a showmatch (the rivals plugin) is two players, not the user's club: its title names the winner, as ranked's
-      const show = !ranked && !!(fx && fx.rlcShow);
+      // a showmatch (the rivals plugin) is two players, not the user's club: its title names the winner, as ranked's.
+      // Its fixture leaves the career as soon as the series is counted, before this report arrives: rivals says so.
+      const rv = ctx.services && ctx.services.has("rivals") ? ctx.services.get("rivals") : null;
+      const recentShow = !!(s && s.pendingMatch == null && rv && typeof rv.recentLive === "function" && rv.recentLive());
+      const show = !ranked && (!!(fx && fx.rlcShow) || recentShow);
       let team = (t && t.name) || null;
       if ((ranked || show) && r && Array.isArray(r.players) && Array.isArray(r.score)) {
         const winTeam = r.score[1] > r.score[0] ? 1 : 0;
