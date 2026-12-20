@@ -34,7 +34,10 @@
  *   friend -> host   q:leave        {}                                    the friend stops searching
  *   host -> friend   q:match        { match, mode, seconds, diff, bots, view }  nobody of the career found in time:
  *                                                                          the friend's own match, on the friend's PC
- *   friend -> host   q:run          { match, kind, stage, why, won, score, ... }  that match: its steps, its result
+ *   friend -> host   q:run          { match, kind, stage, why, won, score, ... }  that match: its steps, its result;
+ *                                                                          "join" (the server's lobby is open), "joined"
+ *   host -> friend   q:go           { match, stop }                       a joiner: join the server's lobby now
+ *   host -> friend   q:peer         { match, pid, name, joined, why }     the server: a joiner is in (or not)
  *   host -> friend   q:state        { phase, mode, view, why }            their search: searching, found into a match
  *                                                                          (the match as their guest screen shows it), over
  *   host -> friend   train:got      { xp, capped, day, cap, rating }      what it gave their player
@@ -270,7 +273,24 @@ function clean(type, body) {
         return { team: o.team === 1 ? 1 : 0, seat: int(o.seat, 0, 5, 0), points: Math.max(-60, Math.min(60, Number(o.points) || 0)), isHome: o.isHome === true, player, club: obj(o.club) };
       });
       if (bots.some((x) => !x) || !b.match) return null;
-      return { match: str(b.match, 24), mode: int(b.mode, 1, 3, 2), seconds: int(b.seconds, 60, 1200, 300), diff: obj(b.diff) || {}, bots, view: b.view ? viewOf(b.view) : null };
+      // friends together without the host: the server ("host": its joiners, each with the link of their own) or a
+      // joiner ("join": its link, the server's addresses)
+      const hex = (v, n) => (typeof v === "string" && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
+      const addrs = (a) => (Array.isArray(a) ? a.slice(0, 8).map((x) => str(x, 64)).filter((x) => /^[\[\]0-9a-fA-F:.]+:\d{1,5}$/.test(x)) : []);
+      const d = obj(b.duel);
+      let duel = null;
+      if (d && d.role === "host") {
+        const peers = (Array.isArray(d.peers) ? d.peers : []).slice(0, 5).map((x) => {
+          const o = obj(x) || {};
+          return hex(o.link, 12) && hex(o.key, 64) ? { pid: int(o.pid, 0, 1e9, 0), name: str(o.name, 32), team: o.team === 1 ? 1 : 0, link: o.link, key: o.key, addrs: addrs(o.addrs) } : null;
+        });
+        if (!peers.length || peers.some((x) => !x)) return null;
+        duel = { role: "host", peers };
+      } else if (d && d.role === "join") {
+        if (!hex(d.link, 12) || !hex(d.key, 64)) return null;
+        duel = { role: "join", link: d.link, key: d.key, team: d.team === 1 ? 1 : 0, server: int(d.server, 0, 1e9, 0), addrs: addrs(d.addrs) };
+      }
+      return { match: str(b.match, 24), mode: int(b.mode, 1, 3, 2), seconds: int(b.seconds, 60, 1200, 300), diff: obj(b.diff) || {}, bots, view: b.view ? viewOf(b.view) : null, duel };
     }
     case "q:run": {
       // the friend's own match, from their PC: how far it is, why it was not played, or its result
@@ -278,17 +298,27 @@ function clean(type, body) {
         const x = obj(l) || {};
         return { name: str(x.name, 32), team: x.team === 1 ? 1 : 0, goals: int(x.goals, 0, 99, 0), assists: int(x.assists, 0, 99, 0), saves: int(x.saves, 0, 99, 0), shots: int(x.shots, 0, 99, 0), score: int(x.score, 0, 9999, 0) };
       };
-      const kind = pick(b.kind, ["stage", "failed", "result"], "failed");
-      const out = { match: str(b.match, 24), kind, stage: pick(b.stage, STAGES, "game"), why: str(b.why, 40) };
+      const kind = pick(b.kind, ["stage", "failed", "result", "join", "joined"], "failed");
+      const out = { match: str(b.match, 24), kind, stage: pick(b.stage, STAGES, "game"), why: str(b.why, 40), name: str(b.name, 32) };
       if (kind === "result") {
         out.won = b.won === true;
         out.score = Array.isArray(b.score) ? [int(b.score[0], 0, 99, 0), int(b.score[1], 0, 99, 0)] : [0, 0];
         out.ot = b.ot === true;
         out.me = b.me ? line(b.me) : null;
         out.bots = (Array.isArray(b.bots) ? b.bots : []).slice(0, 6).map(line);
+        // the other friends' lines, by their player in the host's career
+        const fr = obj(b.friends) || {};
+        out.friends = {};
+        for (const k of Object.keys(fr).slice(0, 5)) if (/^\d{1,9}$/.test(k)) out.friends[k] = line(fr[k]);
       }
       return out;
     }
+    case "q:go":
+      // a joiner: the server's lobby is open, join it now (stop: the match is off)
+      return { match: str(b.match, 24), stop: b.stop === true };
+    case "q:peer":
+      // the server: a joiner is in the match (or could not join)
+      return { match: str(b.match, 24), pid: int(b.pid, 0, 1e9, 0), name: str(b.name, 32), joined: b.joined === true, why: str(b.why, 40) };
     case "q:state":
       // the friend's search as the host's queue has it: searching, matched into a match (its view), or over (why)
       return { phase: pick(b.phase, Q_PHASES, "idle"), mode: int(b.mode, 1, 3, 2), view: b.view ? viewOf(b.view) : null, why: str(b.why, 40) };

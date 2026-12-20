@@ -41,4 +41,48 @@ function seat(p, mmr, rand, free) {
   return k < 0 ? null : { side, k };
 }
 
-module.exports = { gap, fits, seat };
+/**
+ * Friends of the queue who can play one match together without the host: the longest waiting one first, then
+ * whoever fits them (same mode, close in MMR for the wait), up to the match's size (2 x mode). Only groups of two
+ * or more. entries: [{ pid, mode, mmr, since }]; returns [[pid, ...], ...].
+ */
+function groups(entries, now) {
+  const left = (entries || []).filter((e) => e && Number.isFinite(e.mmr)).slice().sort((a, b) => (a.since || 0) - (b.since || 0));
+  const out = [];
+  while (left.length) {
+    const first = left.shift();
+    const g = [first];
+    for (let i = 0; i < left.length && g.length < first.mode * 2; ) {
+      if (g.every((x) => fits(x, left[i], now))) g.push(left.splice(i, 1)[0]);
+      else i++;
+    }
+    if (g.length >= 2) out.push(g.map((x) => x.pid));
+  }
+  return out;
+}
+
+/**
+ * The sides of a match of friends: at random (each side holds `mode` at most), like the real queue; the first of
+ * them (the one whose game hosts the match) always on blue (team 0), since the host's game is blue. pids: in the
+ * order the match takes them (the server first). Returns { pid: 0 | 1 }.
+ */
+function sides(pids, mode, rand) {
+  const out = {};
+  const n = pids.length;
+  if (!n) return out;
+  out[pids[0]] = 0;
+  let blue = 1;
+  let orange = 0;
+  for (let i = 1; i < n; i++) {
+    const roomBlue = mode - blue;
+    const roomOrange = mode - orange;
+    // a free choice while both sides have room; the last seats where room is
+    const team = roomOrange <= 0 ? 0 : roomBlue <= 0 ? 1 : rand() < 0.5 ? 0 : 1;
+    out[pids[i]] = team;
+    if (team === 0) blue++;
+    else orange++;
+  }
+  return out;
+}
+
+module.exports = { gap, fits, seat, groups, sides };

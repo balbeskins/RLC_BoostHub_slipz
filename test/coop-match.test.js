@@ -502,3 +502,39 @@ test("party messages: the friend's own match from the host's queue, and what com
   assert.equal(r.bots[0].team, 1);
   assert.equal(P.clean("q:run", { match: "rq3", kind: "nonsense" }).kind, "failed");
 });
+
+test("shared queue: friends who fit form a match of their own (the longest waiting first), sides at random, the server blue", () => {
+  const POOL = require("../core/plugins/ranked/pool");
+  const now = 1e6;
+  const e = (pid, mode, mmr, ago) => ({ pid, mode, mmr, since: now - ago * 1000 });
+  // two 1v1 searches close in MMR: one match; a far one and another mode stay
+  assert.deepEqual(POOL.groups([e(1, 1, 1000, 5), e(2, 1, 1060, 3), e(3, 1, 1900, 1), e(4, 2, 1000, 0)], now), [[1, 2]]);
+  // 2v2: up to four friends in one match
+  assert.deepEqual(POOL.groups([e(1, 2, 1000, 9), e(2, 2, 1020, 8), e(3, 2, 990, 7), e(4, 2, 1010, 6), e(5, 2, 1000, 5)], now), [[1, 2, 3, 4]]);
+  // a lone search: no group (it gets its own match later)
+  assert.deepEqual(POOL.groups([e(1, 3, 1000, 1)], now), []);
+  // sides: the first (the server) blue; 1v1: the other orange; a full side takes nobody more
+  assert.deepEqual(POOL.sides([7, 8], 1, () => 0.1), { 7: 0, 8: 1 });
+  const s = POOL.sides([1, 2, 3, 4], 2, () => 0.1);
+  assert.equal(s[1], 0);
+  assert.equal(Object.values(s).filter((t) => t === 0).length, 2);
+  assert.equal(Object.values(s).filter((t) => t === 1).length, 2);
+});
+
+test("party messages: a friends' match (the server's joiners with their link, a joiner's link), go and peer", () => {
+  const key = "ab".repeat(32);
+  const host = P.clean("q:match", { match: "rq9", mode: 1, bots: [], duel: { role: "host", peers: [{ pid: 12, name: "Y", team: 1, link: "0123456789ab", key, addrs: ["[2001:db8::1]:7790", "1.2.3.4:7790", "evil"] }] } });
+  assert.equal(host.duel.role, "host");
+  assert.deepEqual(host.duel.peers[0].addrs, ["[2001:db8::1]:7790", "1.2.3.4:7790"]);
+  assert.equal(P.clean("q:match", { match: "rq9", bots: [], duel: { role: "host", peers: [{ pid: 1, link: "zz", key }] } }), null, "a link id that is not 6 bytes of hex");
+  const join = P.clean("q:match", { match: "rq9", mode: 1, bots: [], duel: { role: "join", link: "0123456789ab", key, team: 1, server: 11, addrs: ["1.2.3.4:7790"] } });
+  assert.equal(join.duel.team, 1);
+  assert.equal(join.duel.server, 11);
+  assert.equal(P.clean("q:match", { match: "rq9", bots: [], duel: { role: "join", link: "0123456789ab", key: "short" } }), null);
+  assert.deepEqual(P.clean("q:go", { match: "rq9", stop: true }), { match: "rq9", stop: true });
+  assert.deepEqual(P.clean("q:peer", { match: "rq9", pid: 12, name: "Y", joined: true }), { match: "rq9", pid: 12, name: "Y", joined: true, why: "" });
+  const r = P.clean("q:run", { match: "rq9", kind: "result", won: true, score: [2, 1], me: { name: "X", goals: 2 }, friends: { 12: { name: "Y", team: 1, goals: 1 }, evil: {} }, bots: [] });
+  assert.deepEqual(Object.keys(r.friends), ["12"]);
+  assert.equal(r.friends[12].team, 1);
+  assert.equal(P.clean("q:run", { match: "rq9", kind: "join" }).kind, "join");
+});

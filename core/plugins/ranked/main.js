@@ -3378,6 +3378,8 @@ module.exports = function activate(ctx) {
       poolDue(state, d);
     });
   }, 2000);
+  // never what keeps the process alive (tests, the hub's own quit)
+  if (poolTimer && typeof poolTimer.unref === "function") poolTimer.unref();
 
   // ---- a friend's own match: nobody of the career found in time, so the queue gives them one of their own, like
   // anybody's ranked match (players of the world, bots in Rocket League). It is played on the friend's own PC: their
@@ -3388,113 +3390,188 @@ module.exports = function activate(ctx) {
   const clubLite = (t) => (t ? { id: t.id, name: t.name, abbrev: t.abbrev, region: t.region, logo: t.logo, colors: t.colors, colorHex: t.colorHex } : null);
   function poolDue(state, d) {
     const now = Date.now();
-    // a friend's own match that never reported back (their hub closed for good): gone after a while, nothing counts
-    for (const [pid, run] of Object.entries(d.qRuns || {})) {
-      if (now - (Number(run.at) || now) < 45 * 60 * 1000) continue;
-      delete d.qRuns[pid];
-      saveQuietly();
-      qTell(Number(pid), "idle", run.mode, "timeout");
+    // a run that never reported back (the hubs closed for good): gone after a while, nothing counts
+    for (const [id, run] of Object.entries(d.qRuns || {})) {
+      if (!run || !Array.isArray(run.humans) || now - (Number(run.at) || now) >= 45 * 60 * 1000) {
+        delete d.qRuns[id];
+        saveQuietly();
+        for (const h of (run && run.humans) || []) qTell(h.pid, "idle", run.mode, "timeout");
+      }
     }
+    // friends who fit each other play together (without the user): one of their games hosts it
+    safe("friend groups", () => pairFriends(state, d));
+    // who found nobody in time: a match of their own
     for (const [pid, f] of [...pool]) {
       if (!f.deadline || now < f.deadline) continue;
       pool.delete(pid);
-      safe("friend match", () => startFriendRun(state, d, pid, f));
+      safe("friend match", () => startRun(state, d, [pid], f.mode));
     }
   }
-  function startFriendRun(state, d, pid, f) {
+  /** friends of the queue who fit each other (the user is not searching with them): one match of theirs */
+  function pairFriends(state, d) {
+    if (pool.size < 2) return;
     const s = CO().svc();
-    if (!s || typeof s.queueMatch !== "function") return qTell(pid, "idle", f.mode, "coopOff");
-    const fo = safe("coop friend", () => s.friendOfPlayer(pid), null);
-    if (!fo || !fo.online || !fo.inParty) return qTell(pid, "idle", f.mode, "party");
+    if (!s) return;
     const w = world(state, d);
-    const st = W.statsOf(w, "p" + pid, f.mode);
-    const me = playerOf(state, pid);
-    if (!st || !me) return qTell(pid, "idle", f.mode, "partyMode");
+    const ready = [];
+    for (const [pid, f] of pool) {
+      const fo = safe("coop friend", () => s.friendOfPlayer(pid), null);
+      const st = W.statsOf(w, "p" + pid, f.mode);
+      if (fo && fo.online && fo.inParty && fo.game === "ready" && st) ready.push({ pid, mode: f.mode, mmr: st.mmr, since: f.since });
+    }
+    for (const g of POOL.groups(ready, Date.now())) {
+      for (const pid of g) pool.delete(pid);
+      startRun(state, d, g, ready.find((x) => x.pid === g[0]).mode);
+    }
+  }
+  /**
+   * A match of the queue without the user: one friend alone (against the world, bots in Rocket League) or friends
+   * together, on random sides. The first friend's game hosts it (it is blue): their hub makes the bots' cars and runs
+   * the lobby; the others join it over a link of the match's own (its key and the addresses from here). Everything
+   * between them goes through this hub; the result comes back here and counts in this career for all of them.
+   */
+  function startRun(state, d, pids, mode) {
+    const s = CO().svc();
+    if (!s || typeof s.queueMatch !== "function") {
+      for (const pid of pids) qTell(pid, "idle", mode, "coopOff");
+      return;
+    }
+    const w = world(state, d);
+    const humans = [];
+    for (const pid of pids) {
+      const fo = safe("coop friend", () => s.friendOfPlayer(pid), null);
+      const st = W.statsOf(w, "p" + pid, mode);
+      const pl = playerOf(state, pid);
+      if (!fo || !fo.online || !fo.inParty || !st || !pl) {
+        qTell(pid, "idle", mode, !st ? "partyMode" : "party");
+        continue;
+      }
+      humans.push({ pid, mmr: st.mmr, u: st.u, name: pl.name });
+    }
+    if (!humans.length) return;
+    // a group that lost someone on the way: the others search on
+    if (pids.length > 1 && humans.length < 2) {
+      for (const h of humans) pool.set(h.pid, { id: "", name: h.name, mode, since: Date.now(), deadline: Date.now() + searchMs() });
+      return;
+    }
     const seq = (d.me.seq = (Number(d.me.seq) || 0) + 1);
-    const rand = ctx.career.rand(`ranked:qrun:${state.currentDate}:${seq}:${pid}`);
-    const skip = [...CO().skipKeys(state, d), "p" + pid];
-    const m = W.makeMatch(w, f.mode, st.mmr, rand, {
+    const id = `rq${seq}`;
+    const rand = ctx.career.rand(`ranked:qrun:${state.currentDate}:${seq}`);
+    const side = POOL.sides(humans.map((h) => h.pid), mode, rand);
+    for (const h of humans) h.team = side[h.pid];
+    // the world's players around the humans' level fill the rest: as many on each side as it has room for
+    const avg = R.avg(humans.map((h) => h.mmr));
+    const host = playerOf(state, humans[0].pid);
+    const m = W.makeMatch(w, mode, avg, rand, {
       mates: [],
       opps: [],
-      salt: `${state.currentDate}:q${seq}:${pid}`,
-      region: regionOf(state, me),
+      salt: `${state.currentDate}:q${seq}`,
+      region: regionOf(state, host),
       regionOf: (e) => (e && e.kind === "p" ? regionOf(state, playerOf(state, e.id)) : null),
       searching: searchingShare(state),
-      skip,
+      skip: [...CO().skipKeys(state, d), ...humans.map((h) => "p" + h.pid)],
     });
-    const info = (e) => ({ ...entryInfo(state, w, e), form: 0, tier: R.rankOf(e.mmr, f.mode).i, div: R.rankOf(e.mmr, f.mode).div });
-    const run = { id: `rq${seq}`, pid, mode: f.mode, mmr: st.mmr, u: st.u, mates: m.mates.map(info), opps: m.opps.map(info), at: Date.now() };
-    // the bots: the career's players (or bodies for ladder players) at their strength; the friend's game makes the cars
+    const info = (e) => ({ ...entryInfo(state, w, e), form: 0, tier: R.rankOf(e.mmr, mode).i, div: R.rankOf(e.mmr, mode).div });
+    const pool0 = [...m.mates, ...m.opps];
+    const ai = [[], []];
+    for (const t of [0, 1]) {
+      const need = mode - humans.filter((h) => h.team === t).length;
+      for (let k = 0; k < need && pool0.length; k++) ai[t].push(info(pool0.shift()));
+    }
+    const run = { id, mode, humans, ai, at: Date.now() };
+    d.qRuns = d.qRuns || {};
+    d.qRuns[id] = run;
+    saveQuietly();
+    // the bots, made on the hosting friend's PC by its own game from these (the player, the club, the strength)
     const engine = safe("engine", () => ctx.game.get("main", "engine"), null);
     const diff = engine ? safe("difficulty", () => Object.assign({}, engine.difficultyOf(state), { botSystem: engine.botSystemOf(state).id }), {}) : {};
-    const top = topAnchor(state, w, f.mode);
-    const home = teamOf(state, me.teamId) || teamOf(state, state.userTeamId);
-    const away = awayClub(state, run);
+    const top = topAnchor(state, w, mode);
+    const home = teamOf(state, host.teamId) || teamOf(state, state.userTeamId);
+    const away = awayClub(state, { id, opps: ai[1] });
     const bots = [];
-    const add = (e, team, seat, club) => {
-      const want = R.botRatingFor(e.mmr, f.mode, top, w.top) + (Number(e.form) || 0);
-      let pl = e.kind === "p" ? playerOf(state, e.id) : null;
-      if (!pl) {
-        const id = e.kind === "r" ? e.id : 2000000 + (W.hash(`${run.id}:${team}:${seat}`) % 900000);
-        pl = makeGhost({ id, name: String(e.name || "Player").slice(0, 20), rating: Math.round(R.clamp(want, 40, 99)), age: 21 });
-      }
-      bots.push({ team, seat, points: Math.round((want - effRating(pl)) * 10) / 10, isHome: team === 0, player: pl, club: clubLite(club) });
+    ai.forEach((list, team) =>
+      list.forEach((e, k) => {
+        const want = R.botRatingFor(e.mmr, mode, top, w.top) + (Number(e.form) || 0);
+        let pl = e.kind === "p" ? playerOf(state, e.id) : null;
+        if (!pl) {
+          const gid = e.kind === "r" ? e.id : 2000000 + (W.hash(`${id}:${team}:${k}`) % 900000);
+          pl = makeGhost({ id: gid, name: String(e.name || "Player").slice(0, 20), rating: Math.round(R.clamp(want, 40, 99)), age: 21 });
+        }
+        bots.push({ team, seat: team === 0 ? k + 1 : k, points: Math.round((want - effRating(pl)) * 10) / 10, isHome: team === 0, player: pl, club: clubLite(team === 0 ? home : away) });
+      })
+    );
+    // the match from each friend's side: they are its "me", their side's mates, the other side's players
+    const entryOfHuman = (h) => ({ kind: "p", key: "p" + h.pid, id: h.pid, name: h.name, mmr: h.mmr, tier: R.rankOf(h.mmr, mode).i, div: R.rankOf(h.mmr, mode).div, form: 0 });
+    const viewFor = (h) => {
+      const mine = [...humans.filter((x) => x !== h && x.team === h.team).map(entryOfHuman), ...ai[h.team]];
+      const theirs = [...humans.filter((x) => x.team !== h.team).map(entryOfHuman), ...ai[1 - h.team]];
+      const a = R.avg([h.mmr, ...mine.map((e) => e.mmr)]);
+      const b = R.avg(theirs.map((e) => e.mmr));
+      const u = h.u == null ? 1 : h.u;
+      return { mode, me: entryOfHuman(h), mates: mine, opps: theirs, chance: Math.round(R.expected(a, b, mode) * 100), winGain: R.delta(a, b, true, u, mode, kMul(state)), lossCost: R.delta(a, b, false, u, mode, kMul(state)), wait: 0, autoStart: 0 };
     };
-    run.mates.forEach((e, i) => add(e, 0, i + 1, home));
-    run.opps.forEach((e, i) => add(e, 1, i, away));
-    d.qRuns = d.qRuns || {};
-    d.qRuns[pid] = run;
-    saveQuietly();
-    const mine = R.avg([st.mmr, ...run.mates.map((e) => e.mmr)]);
-    const theirs = R.avg(run.opps.map((e) => e.mmr));
-    const u = st.u == null ? 1 : st.u;
-    const view = {
-      mode: f.mode,
-      me: { kind: "p", key: "p" + pid, id: pid, name: me.name, mmr: st.mmr, tier: R.rankOf(st.mmr, f.mode).i, div: R.rankOf(st.mmr, f.mode).div },
-      mates: run.mates,
-      opps: run.opps,
-      chance: Math.round(R.expected(mine, theirs, f.mode) * 100),
-      winGain: R.delta(mine, theirs, true, u, f.mode, kMul(state)),
-      lossCost: R.delta(mine, theirs, false, u, f.mode, kMul(state)),
-      wait: 0,
-      autoStart: 0,
-    };
-    ctx.log.info(`ranked co-op queue: ${me.name} found nobody of the career in time: their own ${R.MODE_KEYS[f.mode]} ${run.id} on their PC (MMR ${Math.round(st.mmr)})`);
-    safe("queue match", () => s.queueMatch(pid, { match: run.id, mode: f.mode, seconds: 300, diff, bots, view }));
+    // a link of the match's own between the server and each joiner: an id and a key of its own (the friends are
+    // paired with this hub only, not with each other); the coop plugin adds the addresses it knows
+    const crypto = require("crypto");
+    const server = humans[0];
+    const links = {};
+    for (const h of humans) if (h !== server) links[h.pid] = { id: crypto.randomBytes(6).toString("hex"), key: crypto.randomBytes(32).toString("hex") };
+    const names = humans.map((h) => h.name).join(", ");
+    ctx.log.info(
+      humans.length > 1
+        ? `ranked co-op queue: ${names} found each other: ${R.MODE_KEYS[mode]} ${id} without the user, hosted by ${server.name}`
+        : `ranked co-op queue: ${server.name} found nobody of the career in time: their own ${R.MODE_KEYS[mode]} ${id} on their PC (MMR ${Math.round(server.mmr)})`
+    );
+    for (const h of humans) {
+      const duel =
+        humans.length < 2
+          ? null
+          : h === server
+          ? { role: "host", peers: humans.filter((x) => x !== h).map((x) => ({ pid: x.pid, name: x.name, team: x.team, link: links[x.pid].id, key: links[x.pid].key })) }
+          : { role: "join", link: links[h.pid].id, key: links[h.pid].key, team: h.team, server: server.pid };
+      safe("queue match", () => s.queueMatch(h.pid, { match: id, mode, seconds: 300, diff, bots: h === server ? bots : [], view: viewFor(h), duel }));
+    }
   }
-  /** a friend's own match counted: MMR for them and the world players in it, their result screen */
-  function friendRunResult(state, d, pid, b) {
-    const run = d.qRuns && d.qRuns[pid];
-    if (!run || run.id !== b.match) return;
+  /** a run counted: MMR for each friend in it and the world players, their result screens (each from their side) */
+  function runResult(state, d, run, b) {
     const w = world(state, d);
-    const won = !!b.won;
-    const teamW = R.avg([run.mmr, ...run.mates.map((e) => e.mmr)]);
-    const oppW = R.avg(run.opps.map((e) => e.mmr));
-    const before = (W.statsOf(w, "p" + pid, run.mode) || {}).mmr || run.mmr;
+    const sideMmr = (t) => R.avg([...run.humans.filter((h) => h.team === t).map((h) => h.mmr), ...run.ai[t].map((e) => e.mmr)]);
+    const blue = sideMmr(0);
+    const orange = sideMmr(1);
+    const blueWon = !!b.won;
     const move = (key, kind, id, side, other, win) => {
       const st = W.statsOf(w, key, run.mode);
-      if (!st) return;
+      if (!st) return null;
       const dd = R.delta(side, other, win, st.u, run.mode, kMul(state));
       const row = kind === "p" ? w.pros[id] : W.findRandom(w, id);
       if (row) W.setMode(row, kind === "p" ? 0 : W.RND_HEAD, run.mode, { mmr: st.mmr + dd, u: R.afterGame(st.u), peak: Math.max(st.peak, st.mmr + dd), prev: st.prev, games: st.games + 1 });
+      return st.mmr;
     };
-    move("p" + pid, "p", pid, teamW, oppW, won);
-    for (const e of run.mates) if (e.kind === "p" || e.kind === "r") move(e.key, e.kind, e.id, teamW, oppW, won);
-    for (const e of run.opps) if (e.kind === "p" || e.kind === "r") move(e.key, e.kind, e.id, oppW, teamW, !won);
+    const before = {};
+    for (const h of run.humans) before[h.pid] = move("p" + h.pid, "p", h.pid, h.team === 0 ? blue : orange, h.team === 0 ? orange : blue, h.team === 0 ? blueWon : !blueWon) || h.mmr;
+    run.ai.forEach((list, t) => list.forEach((e) => (e.kind === "p" || e.kind === "r" ? move(e.key, e.kind, e.id, t === 0 ? blue : orange, t === 0 ? orange : blue, t === 0 ? blueWon : !blueWon) : null)));
     commit(d, w);
-    const after = (W.statsOf(w, "p" + pid, run.mode) || {}).mmr || before;
-    const rk = R.rankOf(after, run.mode);
-    const lines = [b.me ? { ...b.me, team: 0, you: true } : null, ...(Array.isArray(b.bots) ? b.bots : []).map((x) => ({ ...x, you: false }))].filter(Boolean);
+    // the lines: the server's own, the other friends' (by pid), the bots'
+    const lineOf = (h) => (h === run.humans[0] ? b.me : (b.friends || {})[h.pid] || null);
+    const humanLines = run.humans.map((h) => ({ pid: h.pid, line: lineOf(h) ? { ...lineOf(h), name: h.name, team: h.team } : { name: h.name, team: h.team, goals: 0, assists: 0, saves: 0, shots: 0, score: 0 } }));
+    const bots = Array.isArray(b.bots) ? b.bots : [];
     const s = CO().svc();
-    if (s && typeof s.sendResult === "function") {
-      safe("queue result", () =>
-        s.sendResult(pid, { match: run.id, mode: run.mode, won, score: b.score, ot: !!b.ot, mmr: { before: Math.round(before), after: Math.round(after), delta: Math.round(after - before), tier: rk.i, div: rk.div, placed: true }, lines, teamMmr: Math.round(teamW), oppMmr: Math.round(oppW) })
-      );
+    for (const h of run.humans) {
+      const after = (W.statsOf(w, "p" + h.pid, run.mode) || {}).mmr || before[h.pid];
+      const rk = R.rankOf(after, run.mode);
+      const flip = h.team === 1;
+      const lines = [...humanLines.map((x) => ({ ...x.line, you: x.pid === h.pid })), ...bots.map((x) => ({ ...x, you: false }))].map((l) => ({ ...l, team: flip ? 1 - l.team : l.team })).sort((a, c) => a.team - c.team);
+      const score = Array.isArray(b.score) ? (flip ? [b.score[1], b.score[0]] : b.score) : [0, 0];
+      if (s && typeof s.sendResult === "function") {
+        safe("queue result", () =>
+          s.sendResult(h.pid, { match: run.id, mode: run.mode, won: flip ? !blueWon : blueWon, score, ot: !!b.ot, mmr: { before: Math.round(before[h.pid]), after: Math.round(after), delta: Math.round(after - before[h.pid]), tier: rk.i, div: rk.div, placed: true }, lines, teamMmr: Math.round(flip ? orange : blue), oppMmr: Math.round(flip ? blue : orange) })
+        );
+      }
+      qTell(h.pid, "idle", run.mode, "done");
     }
-    ctx.log.info(`ranked co-op queue: ${run.id} of ${(playerOf(state, pid) || {}).name || pid} counted: ${won ? "won" : "lost"} ${b.score[0]}-${b.score[1]}, MMR ${Math.round(before)} -> ${Math.round(after)}`);
-    delete d.qRuns[pid];
+    ctx.log.info(`ranked co-op queue: ${run.id} counted: ${blueWon ? "blue" : "orange"} won ${b.score[0]}-${b.score[1]} (${run.humans.map((h) => `${h.name} ${h.team === 0 ? "blue" : "orange"}`).join(", ")})`);
+    delete d.qRuns[run.id];
     saveQuietly();
-    qTell(pid, "idle", run.mode, "done");
   }
   ctx.events.on("coop:queue-run", (ev) =>
     safe("coop queue run", () => {
@@ -3502,18 +3579,33 @@ module.exports = function activate(ctx) {
       if (!isCareer(state)) return;
       const d = data(state);
       const pid = Number(ev && ev.playerId);
-      const run = d.qRuns && d.qRuns[pid];
-      if (!run || run.id !== ev.match) return;
-      if (ev.kind === "result") return friendRunResult(state, d, pid, ev);
+      const run = (d.qRuns || {})[ev.match] || null;
+      if (!run || !run.humans.some((h) => h.pid === pid)) return;
+      const s = CO().svc();
+      const server = run.humans[0];
+      const others = run.humans.filter((h) => h !== server);
+      if (ev.kind === "result" && pid === server.pid) return runResult(state, d, run, ev);
+      if (ev.kind === "join" && pid === server.pid) {
+        // the server's lobby is open: the others join it now
+        for (const h of others) safe("queue go", () => s.queueGo(h.pid, { match: run.id }));
+        return;
+      }
+      if ((ev.kind === "joined" || ev.kind === "failed") && pid !== server.pid) {
+        // a joiner in (or not): the server hears it (its start waits for everyone)
+        safe("queue peer", () => s.queuePeer(server.pid, { match: run.id, pid, name: ev.name || "", joined: ev.kind === "joined", why: ev.why || "" }));
+        if (ev.kind === "joined") return;
+      }
       if (ev.kind === "failed") {
         ctx.log.info(`ranked co-op queue: ${run.id} was not played (${ev.why || "?"}): no MMR change`);
-        delete d.qRuns[pid];
+        delete d.qRuns[run.id];
         saveQuietly();
-        qTell(pid, "idle", run.mode, ev.why || "failed");
+        for (const h of run.humans) {
+          if (h.pid !== server.pid) safe("queue go", () => s.queueGo(h.pid, { match: run.id, stop: true }));
+          qTell(h.pid, "idle", run.mode, ev.why || "failed");
+        }
       }
     })
   );
-  if (poolTimer && typeof poolTimer.unref === "function") poolTimer.unref();
   ctx.events.on("coop:stage", (ev) =>
     safe("coop stage", () => {
       const state = ctx.game.state();

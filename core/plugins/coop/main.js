@@ -299,7 +299,10 @@ module.exports = function activate(ctx) {
     });
   }
 
+  /** the other sides' addresses as they last said them (for a match link between two friends, made by the host) */
+  const peerAddrs = new Map();
   function onState(l, st) {
+    if (Array.isArray(st.addrs) && st.addrs.length) peerAddrs.set(l.entry.id, st.addrs.slice(0, 8).map(String));
     const was = peerOf(l.entry) || {};
     const caps = Array.isArray(st.caps) ? st.caps.filter((c) => typeof c === "string").map((c) => c.slice(0, 24)).slice(0, 16) : [];
     const peer = setPeer(l.entry, { name: String(st.name || "").slice(0, 32) || was.name || "", career: String(st.career || ""), careerOpen: !!st.careerOpen, you: st.you || null, caps });
@@ -522,6 +525,7 @@ module.exports = function activate(ctx) {
     party: null, // pairing id of the host whose party we are in
     q: null, // our own search in that host's career (shared queue): { host, mode, since, phase, view }
     qRun: null, // our own match from that queue, hosted here: { id, num, host, names, ... }
+    qJoin: null, // a friends' match from that queue that another friend's game hosts: { match, num, link, team }
     state: null, // the host's last party:state
     game: { state: "off", why: "" },
     preparing: false,
@@ -584,10 +588,14 @@ module.exports = function activate(ctx) {
       return report("failed", { why: "bots" });
     }
     const hostName = peerName(entryById(hostId));
-    const run = { id: b.match, num: M.numOf(b.match), mode: b.mode, friends: [], cars, seconds: b.seconds, kind: "ranked", host: hostId, cancelled: false, names: null, stage: "game", watch: null };
+    // friends of the host's career who play it with us (the host paired us): each joins over a link of the match's own
+    const peers = b.duel && b.duel.role === "host" ? b.duel.peers : [];
+    const friends = peers.map((x) => ({ id: `q${x.pid}`, pid: x.pid, name: x.name, team: x.team, link: x.link }));
+    if (link) for (const x of peers) safe("match link", () => link.connect(x.link, Buffer.from(x.key, "hex"), "host", x.addrs));
+    const run = { id: b.match, num: M.numOf(b.match), mode: b.mode, friends, cars, seconds: b.seconds, kind: "ranked", host: hostId, cancelled: false, names: null, stage: "game", watch: null, joined: new Map(), failed: new Map(), askedJoin: false };
     friend.qRun = run;
     friend.q = { host: hostId, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: "starting", view: b.view ? { ...b.view, at: Date.now() } : null };
-    log.info(`co-op: our own ranked ${b.mode}v${b.mode} ${run.id} from ${hostName || "the host"}'s queue: hosted here with ${cars.length} bots`);
+    log.info(`co-op: our own ranked ${b.mode}v${b.mode} ${run.id} from ${hostName || "the host"}'s queue: hosted here with ${cars.length} bots${friends.length ? `, with ${friends.map((f) => f.name).join(", ")}` : ""}`);
     pushView();
     ctx.events.emit("coop:q", { phase: "starting", name: hostName });
     coopMenu(b.mode, false, "ranked");
@@ -598,9 +606,15 @@ module.exports = function activate(ctx) {
       spawnBots: (c, map) => game.spawnBots(c, run.num, map),
       bmSend,
       status: () => game.pluginStatus(),
-      tell: () => {},
-      joined: () => new Map(),
-      failed: () => new Map(),
+      // "join now" to the friends goes through the host (we are not paired with them); their game port opens here
+      tell: (fid, type) => {
+        if (type !== "match:join" || run.askedJoin) return;
+        run.askedJoin = true;
+        if (link) for (const f of friends) safe("match link", () => link.openHost(f.link));
+        report("join");
+      },
+      joined: () => run.joined,
+      failed: () => run.failed,
       stage: (st) => {
         run.stage = st;
         report("stage", { stage: st });
@@ -622,6 +636,7 @@ module.exports = function activate(ctx) {
       return;
     }
     run.names = r.names;
+    for (const f of friends) if (link) safe("match link", () => link.openHost(f.link));
     // while it is on: Rocket League closed (our plugin silent half a minute) = it did not happen
     let gone = 0;
     run.watch = setInterval(() => {
@@ -636,6 +651,47 @@ module.exports = function activate(ctx) {
       pushView();
     }, 5000);
     if (run.watch && typeof run.watch.unref === "function") run.watch.unref();
+  }
+
+  /** a friends' match of the host's queue where another friend's game hosts: our link to it, then we wait for "go" */
+  function joinerReady(hostId, b) {
+    const d = b.duel;
+    const hostName = peerName(entryById(hostId));
+    friend.qJoin = { match: b.match, num: M.numOf(b.match), mode: b.mode, team: d.team, link: d.link, cancelled: false };
+    if (link) safe("match link", () => link.connect(d.link, Buffer.from(d.key, "hex"), "friend", d.addrs));
+    friend.q = { host: hostId, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: "starting", view: b.view ? { ...b.view, at: Date.now() } : null };
+    log.info(`co-op: a ranked ${b.mode}v${b.mode} ${b.match} with friends of ${hostName || "the host"}'s career: we join it`);
+    pushView();
+    ctx.events.emit("coop:q", { phase: "starting", name: hostName });
+    coopMenu(b.mode, false, "ranked");
+  }
+  /** "go": into the other friend's lobby, through the match's link */
+  async function joinFriend(hostId, j) {
+    const r = await M.joinMatch(
+      { id: j.match, mode: j.mode, team: j.team },
+      {
+        openJoin: () => (link ? link.openJoin(j.link) : Promise.resolve(false)),
+        bmSend,
+        status: () => game.pluginStatus(),
+        cancelled: () => j.cancelled || friend.qJoin !== j,
+        num: j.num,
+        freeplay: freeplayAfter(),
+      }
+    );
+    if (friend.qJoin !== j) return;
+    if (!r.ok) {
+      friend.qJoin = null;
+      friend.q = null;
+      if (link) safe("match link", () => link.forget(j.link));
+      log.warn(`co-op: could not join the friends' match ${j.match}: ${r.why}`);
+      tell(hostId, "q:run", { match: j.match, kind: "failed", why: r.why });
+      pushView();
+      return;
+    }
+    if (friend.q) friend.q.phase = "playing";
+    tell(hostId, "q:run", { match: j.match, kind: "joined", name: r.name || "" });
+    toFront("game", "friends' match");
+    pushView();
   }
 
   /** our menu in Rocket League for a co-op match (pause and end screen), on every PC: the friends' plugins never got
@@ -821,11 +877,35 @@ module.exports = function activate(ctx) {
       // nobody of the host's career found in time: our own match, hosted here with bots (the host counts it)
       if (friend.party !== id) return;
       if (friend.qRun) return tell(id, "q:run", { match: b.match, kind: "failed", why: "busy" });
+      if (b.duel && b.duel.role === "join") return joinerReady(id, b);
       runOwnMatch(id, b).catch((e) => {
         log.error("co-op: own ranked match:", e);
         friend.qRun = null;
         tell(id, "q:run", { match: b.match, kind: "failed", why: "error" });
       });
+    } else if (type === "q:go") {
+      // the server's lobby is open: we join it over the match's link (or the match is off)
+      if (friend.party !== id) return;
+      const j = friend.qJoin;
+      if (!j || j.match !== b.match) return;
+      if (b.stop) {
+        j.cancelled = true;
+        bmSend({ cmd: "coop", action: "stop", match: j.num });
+        return;
+      }
+      joinFriend(id, j).catch((e) => {
+        log.error("co-op: joining a friend's match:", e);
+        tell(id, "q:run", { match: j.match, kind: "failed", why: "error" });
+      });
+    } else if (type === "q:peer") {
+      // a friend who joins our match: in, or not
+      if (friend.party !== id) return;
+      const run = friend.qRun;
+      if (!run || run.id !== b.match) return;
+      const f = (run.friends || []).find((x) => x.pid === b.pid);
+      if (!f) return;
+      if (b.joined) run.joined.set(f.id, { name: b.name || f.name });
+      else run.failed.set(f.id, b.why || "join");
     } else if (type === "q:state") {
       // our search in the host's shared queue
       if (friend.party !== id) return;
@@ -887,6 +967,10 @@ module.exports = function activate(ctx) {
       pushView();
     } else if (type === "match:result") {
       endedHere(b.match);
+      if (friend.qJoin && friend.qJoin.match === b.match) {
+        if (link) safe("match link", () => link.forget(friend.qJoin.link));
+        friend.qJoin = null;
+      }
       friend.result = { ...b, host: hostName, at: Date.now() };
       // the end screen's notice again, now with our result in it
       flow.phase = "";
@@ -1592,7 +1676,11 @@ module.exports = function activate(ctx) {
         if (friend.q && friend.q.host === own.host) friend.q.phase = "playing";
         bmSend({ cmd: "coop", action: "stop", match: own.num });
         log.info(`co-op: our own ranked match ${own.id} ended ${res.score[0]}-${res.score[1]}: to the host to count`);
-        tell(own.host, "q:run", { match: own.id, kind: "result", won: res.won, score: res.score, ot: res.ot, me: res.me ? { ...res.me, team: 0 } : null, bots: res.bots });
+        // the friends who played it with us: their lines by their player in the host's career
+        const lines = {};
+        for (const f of own.friends || []) if (res.friends && res.friends[f.id]) lines[f.pid] = res.friends[f.id];
+        for (const f of own.friends || []) if (link) safe("match link", () => link.forget(f.link));
+        tell(own.host, "q:run", { match: own.id, kind: "result", won: res.won, score: res.score, ot: res.ot, me: res.me ? { ...res.me, team: 0 } : null, friends: lines, bots: res.bots });
         return;
       }
       const run = host.match;
@@ -2251,7 +2339,29 @@ module.exports = function activate(ctx) {
       const e = entryOfPlayer(pid);
       if (!e || !spec) return false;
       const packed = spec.view ? P.packView({ ...spec.view, age: 0, you: Number(pid) }) : null;
-      tell(e.id, "q:match", { ...spec, view: packed });
+      // a friends' match: the addresses each side needs for the match's own link (as the friends told us)
+      let duel = spec.duel || null;
+      const addrsOf = (p) => {
+        const x = entryOfPlayer(p);
+        return (x && peerAddrs.get(x.id)) || [];
+      };
+      if (duel && duel.role === "host") duel = { ...duel, peers: duel.peers.map((x) => ({ ...x, addrs: addrsOf(x.pid) })) };
+      else if (duel && duel.role === "join") duel = { ...duel, addrs: addrsOf(duel.server) };
+      tell(e.id, "q:match", { ...spec, view: packed, duel });
+      return true;
+    },
+    /** host: a joiner of a friends' match: join the server's lobby now ({ match, stop }) */
+    queueGo: (pid, body) => {
+      const e = entryOfPlayer(pid);
+      if (!e) return false;
+      tell(e.id, "q:go", body || {});
+      return true;
+    },
+    /** host: the server of a friends' match: a joiner is in, or not ({ match, pid, name, joined, why }) */
+    queuePeer: (pid, body) => {
+      const e = entryOfPlayer(pid);
+      if (!e) return false;
+      tell(e.id, "q:peer", body || {});
       return true;
     },
     /** host: a friend's search in our queue, as their screen shows it (phase, the match's view from our side, why) */
