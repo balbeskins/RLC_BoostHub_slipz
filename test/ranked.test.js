@@ -3280,3 +3280,25 @@ test("ranked: the match screen never scrolls: it fits the window (zoomed down on
   assert.match(src, /\.rk-search-art \{ width: clamp\(/);
   assert.match(src, /@media \(max-width: 760px\) \{ \.rk-ms-vs \{ grid-template-columns: 1fr; \} \}/, "the two cards side by side down to 760 px");
 });
+
+test("ranked: above the leaderboard's top no made-up opponents: the closest known players come, however far below", () => {
+  const W = require("../core/plugins/ranked/world.js");
+  const w = W.seedWorld({ seed: "top", size: "normal", today: "2026-03-01", season: 1, pros: [] });
+  let r = 7;
+  const rand = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  for (const mode of [1, 2, 3]) {
+    const board = W.ladder(w, mode);
+    const top = board[0].mmr;
+    for (const searching of [0, 0.3]) {
+      const m = W.makeMatch(w, mode, top + 600, rand, { searching, region: "eu" });
+      const all = [...m.mates, ...m.opps];
+      assert.equal(all.length, mode * 2 - 1);
+      assert.ok(all.every((e) => e.kind !== "a"), `mode ${mode}: nobody made up above the top (${all.map((e) => e.kind + e.mmr).join(" ")})`);
+      assert.ok(all.every((e) => e.mmr <= top), "nobody above the leaderboard's #1");
+    }
+  }
+  // below the top, where the ladder is thin, unknown players still fill up, never above its top 50
+  const board = W.ladder(w, 1);
+  const m = W.makeMatch(w, 1, 900, rand, { searching: 0.05, region: "eu" });
+  for (const e of [...m.mates, ...m.opps]) if (e.kind === "a") assert.ok(e.mmr <= board[49].mmr + 100);
+});

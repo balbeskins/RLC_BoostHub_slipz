@@ -997,6 +997,9 @@ function nearby(world, mode, mmr, need, opts = {}) {
   return found.sort((a, b) => Math.abs(a.mmr - mmr) - Math.abs(b.mmr - mmr));
 }
 
+/** the leaderboard's top that is all known players: no unknown (generated) player is ever above its last one */
+const ANON_TOP = 50;
+
 /** an unknown opponent or mate for a match below the world (generated, not kept) */
 function anonymous(seed, mode, mmr, k, region) {
   const rand = rng(`${seed}:anon:${mode}:${mmr}:${k}`);
@@ -1078,9 +1081,22 @@ function makeMatch(world, mode, userMmr, rand, opts = {}) {
     if (Math.abs(c.mmr - userMmr) > limit) continue;
     people.push(c);
   }
-  // below the world (nobody known near the user): unknown players at his level; in the real queue around the
-  // level of the ones that were found
-  const fillAt = share && people.length ? Math.round(R.avg(people.map((x) => x.mmr))) : userMmr;
+  // nobody known near the user. Up in the leaderboard's top (its ANON_TOP best and above) everybody is known: an
+  // unknown player there would stand on the leaderboard himself. So up there the closest known players come, however
+  // far below (the user's team is the big favourite, the MMR change says so, like the #1 of the real game); only
+  // below it unknown players fill up, at his level (in the real queue around the level of the ones that were found).
+  const board = ladder(world, mode);
+  const ceiling = board.length ? board[Math.min(board.length, ANON_TOP) - 1].mmr : Infinity;
+  if (people.length < want && userMmr > ceiling) {
+    const inMatch = new Set(people.map((x) => x.key));
+    const known = board.filter((e) => !skip.has(e.key) && !inMatch.has(e.key)).sort(byGap);
+    // the region's players first, as in the search above
+    for (const e of [...known.filter(local), ...known.filter((e) => !local(e))]) {
+      if (people.length >= want) break;
+      people.push(e);
+    }
+  }
+  const fillAt = Math.min(share && people.length ? Math.round(R.avg(people.map((x) => x.mmr))) : userMmr, ceiling);
   let k = 0;
   while (people.length < want) people.push(anonymous(world.seed + ":" + (opts.salt || ""), mode, fillAt, k++, opts.region));
   if (fixedOpps.length) {
