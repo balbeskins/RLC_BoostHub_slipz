@@ -1459,7 +1459,9 @@ module.exports = function activate(ctx) {
       today: m.today.games,
       limit: grindLimit(state),
     };
-    ctx.events.emit("ranked:game", { mode, won: !!res.won, delta: out.delta, bonus: out.bonus || 0, streak: mm.streak, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null });
+    // Use the rating that actually searched for this game, before the result.
+    const lobbyTier = R.rankOf(p.partyMmr ?? p.userMmr, mode).i;
+    ctx.events.emit("ranked:game", { mode, lobbyTier, won: !!res.won, delta: out.delta, bonus: out.bonus || 0, streak: mm.streak, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null });
     return result;
   }
 
@@ -3279,6 +3281,11 @@ module.exports = function activate(ctx) {
       const d = data(state);
       // left over from a session that ended before the save (an old save): cleaned up, and saved so
       const cleaned = purge(state, d);
+      // A previous launch failed, but the restored solo queue is ready to play.
+      const queued = d.pending;
+      if (queued && queued.failed && queued.found && !queued.started && !queued.coop && queued.fixtureId == null && state.pendingMatch == null) {
+        queued.failed = false;
+      }
       if (d.ffOpen != null || d.holdOpen != null) clearForfeit(d, "left over");
       // a co-op match the hub was starting or playing when it closed: it did not happen (start it again)
       if (d.pending && d.pending.coop && d.pending.started) {
@@ -3965,13 +3972,16 @@ module.exports = function activate(ctx) {
       if (!keep && (p.found || p.started)) return X.ERR("locked");
       const soft = !!(q && q.soft);
       if (p.started && p.fixtureId != null && state.pendingMatch === p.fixtureId) {
-        if (soft && keep) {
+        const pause = soft && keep && mainFn("pauseUnfinishedMatch");
+        if (pause) {
           // Manual exit from Rocket League: abort cleanly without closing/crashing RL so "Start again" works immediately
           if (ffWait && ffWait.fid === p.fixtureId) {
             clearTimeout(ffWait.timer);
             ffWait = null;
           }
-          state.pendingMatch = null;
+          pause();
+          if (state.pendingMatch != null) return { ok: true, live: true };
+          if (countReport(state, d, rankedFixtures(state).find((f) => f.id === p.fixtureId))) return saved({ ok: true, counted: true });
           clearForfeit(d, "manual exit");
           purge(state, d);
           ctx.log.info("ranked match aborted after manual exit: Rocket League stays open for relaunch");

@@ -202,20 +202,35 @@ void RLCareerCore::handleBotChat(const Json& c) {
 	}
 }
 
+const char* RLCareerCore::quickReplyText(int mode, bool second, bool de) {
+	if (mode == 2) return "gg";
+	if (mode == 0) {
+		if (second) return de ? "Toller Pass!" : "Great pass!";
+		return de ? "Danke!" : "Thanks!";
+	}
+	if (second) return de ? "Nicht schlecht!" : "Nice one!";
+	if (mode == 3) return de ? "Was für eine Parade!" : "What a save!";
+	return de ? "Schöner Schuss!" : "Nice shot!";
+}
+
 void RLCareerCore::openQuickReply(int mode, bool assisted, const std::string& botName, int botTeam, int64_t durationMs) {
 	if (ed_.open) return;
+	auto language = gameWrapper->GetUILanguage();
+	const auto code = language.IsNull() ? "" : toUtf8(language.ToWideString());
+	const bool german = code == "DEU" || code == "GER" || code == "de" || code == "de-DE";
 	bool showQr = false;
 	const int64_t now = nowMs();
 	{
 		Lock lk(mx_);
 		// Don't let an incoming "Great pass!" compliment overwrite an active "Nice shot!" prompt; queue it for right after
-		if (qrActive_ && qrMode_ == 1 && mode == 0) {
+		if (qrActive_ && (qrMode_ == 1 || qrMode_ == 3) && mode == 0) {
 			qrQueuedThanks_ = true;
 			return;
 		}
 		if (!notice_.on || notice_.kind == Notice::QuickReply) {
 			qrActive_ = true;
 			qrMode_ = mode;
+			qrGerman_ = german;
 			qrAssisted_ = assisted;
 			qrAssister_ = botName;
 			qrAssisterTeam_ = botTeam;
@@ -255,7 +270,7 @@ bool RLCareerCore::quickReplyKey(void* params) {
 	const int key = *reinterpret_cast<const int*>(p + 4);
 	const unsigned char type = p[12];
 	const bool isFirst = (key == qrKeys_[0] || key == qrKeys_[2]);
-	const bool isSecond = (assisted || mode == 1) && (key == qrKeys_[1] || key == qrKeys_[3]);
+	const bool isSecond = (assisted || mode == 1 || mode == 3) && (key == qrKeys_[1] || key == qrKeys_[3]);
 	if (!isFirst && !isSecond) return false;
 	// Consume key press/release so Rocket League tactics binds (1/2/D-Pad) do NOT fire while quick-reply is active
 	p[12] = 255;
@@ -284,20 +299,20 @@ void RLCareerCore::triggerQuickReply(bool second, int64_t now) {
 			}
 		}
 	}
-	if (meName.empty()) meName = "You";
+	if (meName.empty()) meName = qrGerman_ ? "Du" : "You";
 	const std::string replyText =
-	    mode == 2 ? "gg" : mode == 3 ? "What a save!" : mode == 1 ? (second ? "Nice one!" : "Nice shot!") : (second ? "Great pass!" : "Thanks!");
+	    quickReplyText(mode, second, qrGerman_);
 	if (meTeam == 0 || meTeam == 1) {
 		bcPending_.push_back({meName, replyText, meTeam, now});
 		if (bcPending_.size() > 16) bcPending_.erase(bcPending_.begin());
 	}
 	gameWrapper->LogToChatbox(replyText, meName);
-	if (mode == 1 || mode == 2 || mode == 3 || second) {
+	if (mode == 1 || mode == 3 || second) {
 		Lock lk(mx_);
 		qrBotReplyAt_ = now + 850;
 		qrBotReplyName_ = qrAssister_;
 		qrBotReplyTeam_ = qrAssisterTeam_;
-		qrBotReplyText_ = (mode == 2) ? "gg" : "Thanks!";
+		qrBotReplyText_ = quickReplyText(0, false, qrGerman_);
 	}
 	{
 		Lock lk(mx_);
@@ -312,13 +327,25 @@ void RLCareerCore::triggerQuickReply(bool second, int64_t now) {
 }
 
 void RLCareerCore::quickReplyFrame(int64_t now) {
+	if (!pendingGgs_.empty()) {
+		if (where_ != Where::Offline || gameWrapper->IsInOnlineGame() || now > pendingGgs_.front().at + 5000) {
+			pendingGgs_.clear();
+		} else if (now >= pendingGgs_.front().at) {
+			auto line = pendingGgs_.front();
+			pendingGgs_.erase(pendingGgs_.begin());
+			line.at = now;
+			bcPending_.push_back(line);
+			if (bcPending_.size() > 16) bcPending_.erase(bcPending_.begin());
+			gameWrapper->LogToChatbox(line.text, line.sender);
+		}
+	}
 	if (qrQueuedAt_ && now >= qrQueuedAt_) {
 		qrQueuedAt_ = 0;
 		openQuickReply(0, false, qrAssister_, qrAssisterTeam_, 5000);
 	}
 	if (qrBotReplyAt_ && now >= qrBotReplyAt_) {
 		const std::string nm = qrBotReplyName_;
-		const std::string txt = qrBotReplyText_.empty() ? "Thanks!" : qrBotReplyText_;
+		const std::string txt = qrBotReplyText_;
 		const int tm = qrBotReplyTeam_;
 		qrBotReplyAt_ = 0;
 		if (where_ == Where::Offline && !gameWrapper->IsInOnlineGame() && !nm.empty()) {

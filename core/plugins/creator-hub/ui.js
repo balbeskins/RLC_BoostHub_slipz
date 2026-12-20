@@ -343,18 +343,99 @@ module.exports = function activate(ctx) {
     return [videosCard(v, 4), topCard(v, "youtube", L("Grösste Kanäle", "Biggest channels"))];
   }
 
-  // ---- videos: thumbnails (a rectangle, your face in the middle, the title on it)
+  // ---- videos: thumbnails
 
   const dollars = (n) => "$" + compact(n);
   const meFace = (v, cls) => face(v.me.kind === "club" ? { kind: "club", name: v.me.name, logo: v.me.logo } : { kind: "player", id: v.me.id, name: v.me.name, handle: v.me.handle }, cls);
+
+  let nickMetrics;
+  const headlineFont = ctx.ui.asset?.("fonts/Montserrat-ExtraBold.ttf");
+  const headlineStyle = '800 100px "Socials Montserrat", Arial, sans-serif';
+  let titleMetrics;
+  function fitHeadline(label, title) {
+    const text = (title || "").trim().replace(/\s+/g, " ").toUpperCase();
+    label.textContent = text;
+    if (!text) return;
+    if (!titleMetrics) {
+      titleMetrics = label.ownerDocument.createElement("canvas").getContext("2d");
+      titleMetrics.font = headlineStyle;
+    }
+    const fonts = label.ownerDocument.fonts;
+    if (headlineFont && fonts && !fonts.check(headlineStyle)) {
+      fonts.load(headlineStyle).then(() => {
+        if (label.isConnected && fonts.check(headlineStyle)) fitHeadline(label, label.textContent);
+      }, () => {}); // Keep the measured Arial fallback if the font is unavailable.
+    }
+    // Measure in em so one layout scales from channel cards to the upload dialog.
+    const height = label.classList.contains("with-logo") ? 12 : 18;
+    const words = text.split(" ").map((word) => titleMetrics.measureText(word).width / 100);
+    const space = titleMetrics.measureText(" ").width / 100;
+    for (let size = 12; size >= 1; size -= 0.25) {
+      let lines = 1;
+      let used = 0;
+      const limit = 83 / size;
+      for (const width of words) {
+        if (used && used + space + width > limit) {
+          lines++;
+          used = 0;
+        }
+        lines += Math.ceil(width / limit) - 1;
+        used = width > limit ? limit : used + (used ? space : 0) + width;
+      }
+      if (lines * size <= height) {
+        label.style.fontSize = size + "cqw";
+        break;
+      }
+    }
+  }
+
+  function artwork(cover, title) {
+    const art = h("div", { class: "shb-art" }, ctx.ui.picture("socials/" + cover.image + ".jpg"));
+    const names = cover.names || [];
+    const logoSrc = cover.logo && ctx.game.get("logoSrc");
+    if (typeof logoSrc === "function") {
+      const src = logoSrc(cover.logo);
+      if (src) art.append(h("img", { class: "shb-emblem", src, alt: "" }));
+    }
+    if (cover.rankIcon) {
+      const badge = ctx.ui.picture("ranks/rl/" + cover.rankIcon + ".png", { className: "shb-lobby-badge rank-" + names.length });
+      if (badge) art.append(names.length === 2 ? h("div", { class: "shb-duo-layer" }, badge) : badge);
+    }
+    const headline = h("div", { class: "shb-headline" + (cover.logo || cover.rankIcons || (cover.rankIcon && names.length === 3) ? " with-logo" : "") });
+    fitHeadline(headline, title);
+    art.append(headline);
+    // Plate centres measured on the supplied 16:9 templates.
+    const plates = [null, [57.2, 38, 50], [50, 25, 31.8, 68.2], [51.5, 23, 20.5, 50, 79.5]];
+    names.forEach((nickname, i) => {
+      const name = nickname.toUpperCase();
+      const [top, width, ...centres] = plates[names.length];
+      if (cover.rankIcons?.[i]) {
+        const badge = ctx.ui.picture("ranks/rl/" + cover.rankIcons[i] + ".png", { className: "shb-lobby-badge shb-personal-rank" });
+        if (badge) {
+          badge.style.left = centres[i] + "%";
+          art.append(badge);
+        }
+      }
+      const label = h("span", { class: "shb-nick" }, name);
+      label.style.left = centres[i] + "%";
+      label.style.top = top + "%";
+      label.style.maxWidth = width + "%";
+      if (!nickMetrics) {
+        nickMetrics = label.ownerDocument.createElement("canvas").getContext("2d");
+        nickMetrics.font = "800 100px Arial, sans-serif";
+      }
+      const em = nickMetrics.measureText(name).width / 100;
+      label.style.fontSize = Math.min(names.length === 1 ? 5 : 3.8, (width - 1) / em) + "cqw";
+      art.append(label);
+    });
+    return art;
+  }
 
   function thumb(v, video, big) {
     return h(
       "div",
       { class: ["shb-thumb", `shb-cat-${video.cat || "gameplay"}`, big && "big"] },
-      h("div", { class: "shb-thumb-glow" }),
-      meFace(v, "xl"),
-      h("div", { class: "shb-thumb-title" }, video.title || ""),
+      video.cover && ctx.ui.picture ? artwork(video.cover, video.title) : h("div", { class: "shb-thumb-glow" }, meFace(v, "xl"), h("div", { class: "shb-thumb-title" }, video.title || "")),
       video.duration ? h("span", { class: "shb-thumb-time" }, video.duration) : null,
       video.fresh ? h("span", { class: "shb-thumb-new" }, t("NEU", "NEW")) : null
     );
@@ -738,7 +819,7 @@ module.exports = function activate(ctx) {
     const v = cache;
     if (!v) return;
     const yt = v.youtube;
-    const form = { preset: null, pick: null, title: "", cat: "gameplay", announce: true };
+    const form = { preset: null, pick: null, title: "", cat: "gameplay", background: null, announce: true };
     const first = (yt.presets || []).find((p) => p.ok && p.id !== "custom");
     if (first) form.preset = first.id;
     let previewTitle = "";
@@ -771,7 +852,7 @@ module.exports = function activate(ctx) {
       if (busy) return;
       busy = true;
       try {
-        const r = await ctx.invoke("yt.upload", { preset: form.preset, pick: form.pick, title: form.title, cat: form.cat, announce: form.announce });
+        const r = await ctx.invoke("yt.upload", { preset: form.preset, pick: form.pick, title: form.title, cat: form.cat, background: form.background, announce: form.announce });
         if (!r || !r.ok) {
           ctx.ui.toast((r && r.error) || t("Das hat nicht geklappt.", "That did not work."), "error");
           return;
@@ -827,7 +908,11 @@ module.exports = function activate(ctx) {
         if (p && p.id === "custom") {
           box.append(
             kit.title(L("2. Titel und Art", "2. Title and kind")),
-            kit.input({ value: form.title, placeholder: L("Titel deines Videos", "Your video's title"), maxLength: 80, key: `${TAB}/title`, onInput: (val) => (form.title = val), onChange: () => void preview() }),
+            kit.input({ value: form.title, placeholder: L("Titel deines Videos", "Your video's title"), maxLength: 80, key: `${TAB}/title`, onInput: (val) => {
+              form.title = val;
+              const headline = box.querySelector(".shb-headline");
+              if (headline) fitHeadline(headline, val);
+            }, onChange: () => void preview() }),
             kit.pills({
               items: [
                 { id: "gameplay", title: L("Gameplay", "Gameplay") },
@@ -837,11 +922,13 @@ module.exports = function activate(ctx) {
               ],
               value: form.cat,
               key: `${TAB}/cat`,
-              onSelect: (id) => ((form.cat = id), draw()),
+              onSelect: (id) => ((form.cat = id), (form.background = null), draw()),
             })
           );
         }
-        const shown = { title: previewTitle || (p && p.id === "custom" ? form.title : ""), cat: p ? (p.id === "custom" ? form.cat : p.cat) : "gameplay", duration: "", fresh: false };
+        const canSwitch = p?.id === "custom" && ["vlog", "question"].includes(form.cat);
+        const background = form.background || form.cat;
+        const shown = { cover: p?.id === "custom" ? yt.customCovers?.[background] : p?.cover, title: p?.id === "custom" ? form.title : previewTitle, cat: p ? (p.id === "custom" ? form.cat : p.cat) : "gameplay", duration: "", fresh: false };
         box.append(
           kit.title(L("Vorschau", "Preview")),
           h(
@@ -852,6 +939,13 @@ module.exports = function activate(ctx) {
               "div",
               { class: "shb-upload-side" },
               h("b", { class: "shb-upload-title" }, shown.title || t("Wähle oben ein Video.", "Pick a video above.")),
+              canSwitch ? kit.button(
+                background === "vlog" ? L("Naturfoto wählen", "Use real-life photo") : L("Rocket-League-Arena wählen", "Use Rocket League arena"),
+                { small: true, key: `${TAB}/background`, onClick: () => {
+                  form.background = background === "vlog" ? "question" : "vlog";
+                  draw();
+                } }
+              ) : null,
               h(
                 "label",
                 { class: "shb-announce" },
@@ -1338,7 +1432,29 @@ module.exports = function activate(ctx) {
     .shb-vid-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
     .shb-thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: radial-gradient(circle at 50% 120%, rgba(240,199,104,.16), transparent 62%), linear-gradient(160deg, var(--rlc-surface-3), var(--rlc-bg)); border: 1px solid rgba(255,255,255,.08); }
     .shb-thumb.big { border-radius: 16px; width: 100%; max-width: min(620px, calc((100vh - 470px) * 16 / 9)); }
-    .shb-thumb-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 48%, rgba(255,255,255,.12), transparent 55%); }
+    .shb-art { position: absolute; inset: 0; container-type: inline-size; }
+    .shb-art > .rlc-pic { width: 100%; height: 100%; object-fit: cover; }
+    ${headlineFont ? `@font-face { font-family: "Socials Montserrat"; src: url("${headlineFont}") format("truetype"); font-weight: 800; font-display: swap; }` : ""}
+    .shb-headline { position: absolute; top: 20%; transform: translateY(-50%); left: 7%; width: 86%; text-align: center; text-wrap: balance; overflow-wrap: anywhere; white-space: normal; font: 800 10cqw/1 "Socials Montserrat", Arial, sans-serif; letter-spacing: -.035em; color: white; text-shadow: 0 .65cqw 3.8cqw rgba(0, 8, 24, .85); }
+    .shb-headline.with-logo { top: 14%; }
+    .shb-art .shb-lobby-badge { position: absolute; width: 20%; height: 35%; left: 75%; top: 38%; object-fit: contain; transform: rotate(12deg); filter: drop-shadow(0 .65cqw 1.9cqw rgba(0, 8, 24, .85)); }
+    /* Trace the baked-in plates and rooflines in duopreview, keeping the badge behind them. */
+    .shb-duo-layer { position: absolute; inset: 0; clip-path: polygon(
+      0 0, 100% 0, 100% 44.6%, 56% 44.6%, 53.9% 50%, 56% 55%, 100% 55%,
+      100% 57.5%, 60% 57.5%, 57% 59%, 55.8% 60.5%, 54.5% 60.5%, 54.8% 62%,
+      53.6% 66.5%, 52% 68.5%, 51.8% 71%, 50.8% 73%, 50.5% 80%, 49.8% 80%,
+      49% 73%, 48.1% 71%, 47.8% 68.5%, 46.5% 66.5%, 45.4% 62%, 45.8% 60.5%,
+      44.6% 60.5%, 43% 59%, 40% 57.5%, 0 57.5%, 0 55%, 44% 55%, 46.3% 50%, 44% 44.6%, 0 44.6%); }
+    .shb-duo-layer > .rank-2 { left: 37%; top: 27%; width: 26%; height: 46%; }
+    .shb-art:has(.shb-duo-layer) .shb-emblem { left: 23%; }
+    .shb-art > .rank-3 { left: 40%; top: 18%; width: 20%; height: 31%; transform: none; }
+    .shb-art > .shb-personal-rank { top: 19%; width: 18%; height: 29%; transform: translateX(-50%); }
+    .shb-art:has(.shb-personal-rank) .shb-emblem { left: 30%; }
+    .shb-emblem + .rank-3 { left: 48%; }
+    .shb-art:has(.rank-3) .shb-emblem { left: 33%; }
+    .shb-emblem { position: absolute; left: 45%; width: 10%; top: 26%; height: 17%; object-fit: contain; opacity: .88; }
+    .shb-nick { font-family: Arial, sans-serif; letter-spacing: normal; position: absolute; transform: translate(-50%, -50%); white-space: nowrap; overflow: hidden; color: white; font-weight: 800; line-height: 1.15; text-shadow: 0 0 .4em #1589ff; }
+    .shb-thumb-glow { display: grid; place-items: center; position: absolute; inset: 0; background: radial-gradient(circle at 50% 48%, rgba(255,255,255,.12), transparent 55%); }
     .shb-thumb .shb-face.xl { width: 38%; height: auto; aspect-ratio: 1; border: 3px solid rgba(255,255,255,.85); box-shadow: 0 8px 24px rgba(0,0,0,.45); z-index: 1; }
     .shb-thumb-title { position: absolute; left: 10px; right: 10px; top: 8px; z-index: 2; font-weight: 900; text-transform: uppercase; font-size: 12px; line-height: 1.15; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.8); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .shb-thumb.big .shb-thumb-title { font-size: 22px; left: 18px; right: 18px; top: 14px; }

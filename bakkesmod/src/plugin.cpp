@@ -3,6 +3,8 @@
 #include "plugin.h"
 
 #include <windows.h>
+#include <algorithm>
+#include <random>
 
 #include "bakkesmod/wrappers/includes.h"
 
@@ -164,8 +166,7 @@ void RLCareerCore::onLoad() {
 		reportMatchEnded();  // the match report (heatmap, every player's numbers) to the core
 		if (where_ == Where::Offline && !gameWrapper->IsInOnlineGame()) {
 			// Offer "[Up / 1] gg" for 6 seconds at full time
-			std::string botName;
-			int botTeam = 1;
+			pendingGgs_.clear();
 			ServerWrapper swEnd = gameWrapper->GetGameEventAsServer();
 			if (!swEnd.IsNull()) {
 				ArrayWrapper<PriWrapper> pris = swEnd.GetPRIs();
@@ -173,11 +174,22 @@ void RLCareerCore::onLoad() {
 					PriWrapper p = pris.Get(i);
 					if (!p.IsNull() && p.GetbBot() != 0 && !p.IsLocalPlayerPRI()) {
 						UnrealStringWrapper n = p.GetPlayerName();
-						if (!n.IsNull()) { botName = toUtf8(n.ToWideString()); botTeam = p.GetTeamNum(); break; }
+						if (!n.IsNull() && p.GetTeamNum() <= 1) pendingGgs_.push_back({toUtf8(n.ToWideString()), "gg", p.GetTeamNum(), 0});
 					}
 				}
 			}
-			openQuickReply(2, false, botName, botTeam, 6000);
+			static std::mt19937 rng(std::random_device{}());
+			std::shuffle(pendingGgs_.begin(), pendingGgs_.end(), rng);
+			const int roll = std::uniform_int_distribution<int>(0, 99)(rng);
+			if (roll < 2 && pendingGgs_.size() > 2)
+				pendingGgs_.resize(std::uniform_int_distribution<int>(1, 2)(rng));
+			else if (roll < 15 && pendingGgs_.size() > 3)
+				pendingGgs_.pop_back();
+			int64_t at = nowMs();
+			for (auto& line : pendingGgs_) line.at = at += std::uniform_int_distribution<int>(220, 520)(rng);
+			qrQueuedAt_ = qrBotReplyAt_ = 0;
+			qrQueuedThanks_ = false;
+			openQuickReply(2, false, "", 0, 6000);
 		}
 		if (ffTeam_ < 0 && !ffTracking_) return;
 		logLine("forfeit: the game's EventMatchEnded fired (a normal match end)");

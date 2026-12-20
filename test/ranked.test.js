@@ -1158,13 +1158,13 @@ test("ranked: the window is like real ranked: how before the search, out only wh
     win.status = null;
     kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
     await wait(150);
-    assert.match(win.text(), /did not happen/);
+    assert.match(win.text(), /No result recorded/);
     assert.deepEqual(win.keys(), ["ranked/ms/retry", "ranked/ms/rescue"]);
     assert.match(win.text(), /counts for your MMR like any game/);
     // a button mashed right as it opens does nothing
     await win.click(win.top().body, "ranked/ms/rescue");
     await wait(100);
-    assert.match(win.text(), /did not happen/);
+    assert.match(win.text(), /No result recorded/);
     assert.equal((await inv("view")).log.length, 0);
     // the rescue sim: it counts, the result screen follows
     await later(1500);
@@ -3151,4 +3151,54 @@ test("ranked: the next match from inside Rocket League: the offer after a result
   await inv("queue", { mode: 1 });
   assert.equal(next().pop().stage, "off");
   await inv("cancel");
+});
+
+test("ranked: Leave Match pauses tracking and Start again keeps the same queue without a result", async () => {
+  const game = fakeGame(playerCareer());
+  game.run("function pauseUnfinishedMatch() { state.pendingMatch = null; delete state.matchResultAfter; }");
+  const { kernel, inv } = boot(game, { placements: 1 });
+  try {
+    await inv("start", { tier: "skill" });
+    await inv("queue", { mode: 2 });
+    const first = await inv("play", { how: "rl" });
+    assert.ok(first.ok);
+    const before = await inv("view");
+    game.run("state.matchResultAfter = 123");
+    const stop = await inv("cancel", { keep: true, soft: true });
+    assert.ok(stop.kept && !stop.live);
+    assert.equal(game.state().matchResultAfter, undefined);
+    assert.ok((await inv("view")).pending.failed);
+    kernel.events.emit("game:career-loaded", { state: game.state() });
+    const restored = await inv("view");
+    assert.ok(restored.pending.found && !restored.pending.failed && !restored.pending.started);
+    const win = fakeWindow(kernel);
+    const timers = [];
+    const realSI = global.setInterval;
+    global.setInterval = (...args) => {
+      const id = realSI(...args);
+      timers.push(id);
+      return id;
+    };
+    try {
+      require(path.join(PLUGIN_DIR, "ui.js"))(win.ctx);
+      await new Promise((resolve) => setTimeout(resolve, 1350));
+      assert.deepEqual(win.keys(), ["ranked/ms/go"]);
+      assert.doesNotMatch(win.text(), /No result recorded/);
+      await win.click(win.top().body, "ranked/ms/go");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.match(win.text(), /Rocket League is loading/);
+    } finally {
+      global.setInterval = realSI;
+      for (const id of timers) clearInterval(id);
+      win.dead = true;
+      if (win.top()) win.top().close(null);
+    }
+    const after = await inv("view");
+    assert.ok(after.live && !after.pending.failed);
+    assert.equal(after.pending.id, before.pending.id);
+    assert.equal(after.modes[2].mmr, before.modes[2].mmr);
+    assert.equal(after.log.length, 0);
+  } finally {
+    kernel.stop();
+  }
 });

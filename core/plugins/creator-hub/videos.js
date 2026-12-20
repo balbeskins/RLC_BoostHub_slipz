@@ -22,6 +22,7 @@ const PRESETS = [
   { id: "mvp", careers: ["player"], rate: 0.32, cat: "gameplay", icon: "star" },
   { id: "tutorial", careers: ["player"], rate: 0.24, cat: "tutorial", icon: "target", evergreen: true, pick: "mechanic" },
   { id: "rival", careers: ["player"], rate: 0.36, cat: "gameplay", icon: "chat", pick: "rival" },
+  { id: "gameplay", careers: ["player"], rate: 0.16, cat: "gameplay", icon: "play" },
   { id: "ranked", careers: ["player"], rate: 0.16, cat: "gameplay", icon: "medal" },
   { id: "vlog", careers: ["player", "manager"], rate: 0.18, cat: "vlog", icon: "calendar" },
   { id: "roster", careers: ["manager"], rate: 0.2, cat: "vlog", icon: "users", pick: "player" },
@@ -52,6 +53,7 @@ const NAMES = {
   mvp: { de: "MVP-Highlights", en: "MVP highlights" },
   tutorial: { de: "Tutorial", en: "Tutorial" },
   rival: { de: "Ich gegen meinen Rivalen", en: "Me vs my rival" },
+  gameplay: { de: "Gameplay", en: "Gameplay" },
   ranked: { de: "Ranked-Grind", en: "Ranked grind" },
   vlog: { de: "Event-Vlog", en: "Event vlog" },
   roster: { de: "Spieler-Porträt", en: "Player portrait" },
@@ -94,6 +96,16 @@ const TITLES = {
   rival: {
     de: ["Ich gegen {rival}: die ganze Geschichte", "{rival} hat zu viel geredet…", "Warum {rival} und ich uns nicht mögen", "Rache an {rival}?"],
     en: ["Me vs {rival}: the whole story", "{rival} talked too much…", "Why {rival} and I don't get along", "Revenge on {rival}?"],
+  },
+  gameplay: { en: ["Solo gameplay with {me}"], de: ["Solo-Gameplay mit {me}"] },
+  gameplayDuo: { en: ["2v2 gameplay with {partner}"], de: ["2v2-Gameplay mit {partner}"] },
+  rankedDuo: {
+    en: ["Duo grind at {rank}", "A day of duo queue at {rank}", "Can two pros lose at {rank}?"],
+    de: ["Duo-Grind auf {rank}", "Ein Tag Duo Queue auf {rank}", "Können zwei Profis auf {rank} verlieren?"],
+  },
+  rankedTrio: {
+    en: ["Trio grind at {rank}", "A day of 3v3 at {rank}", "Can three pros lose at {rank}?"],
+    de: ["Trio-Grind auf {rank}", "Ein Tag 3v3 auf {rank}", "Können drei Profis auf {rank} verlieren?"],
   },
   ranked: {
     de: ["Ranked-Grind auf {rank}", "Ein Tag Solo Queue auf {rank}", "Kann ein Pro auf {rank} verlieren?"],
@@ -142,6 +154,7 @@ function presetsFor(facts, lang) {
     mvp: fresh(facts.mvps, 30).length > 0,
     tutorial: true,
     rival: (facts.rivals || []).length > 0,
+    gameplay: true,
     ranked: !!facts.rank,
     vlog: fresh(facts.events, 7).length > 0,
     roster: (facts.roster || []).length > 0,
@@ -189,7 +202,9 @@ function titleFor(id, facts, o, lang, rand) {
   const m = momentOf(id, facts, o && o.pick);
   if (!m) return null;
   const club = facts.career === "manager";
-  const set = TITLES[id === "recent" && club ? "recentClub" : id];
+  const party = partyFor(id, facts);
+  const suffix = party ? (party.names.length === 2 ? "Duo" : "Trio") : "";
+  const set = TITLES[id === "recent" && club ? "recentClub" : id + suffix];
   if (!set) return null;
   const vars = {
     me: facts.me && facts.me.name,
@@ -202,6 +217,7 @@ function titleFor(id, facts, o, lang, rand) {
     rival: m.name,
     player: m.name,
     mech: m[L],
+    partner: party && party.names[1],
     rank: facts.rank,
     year: String(facts.date || "").slice(0, 4),
     subs: compactSubs(facts.subs),
@@ -340,4 +356,36 @@ function commentsOf(video, lang, randFor, limit = 8) {
 const RPM = 3;
 const payout = (views, rpm = RPM) => Math.round((Math.max(0, num(views)) / 1000) * rpm);
 
-module.exports = { PRESETS, PRESET, MECHANICS, NAMES, presetsFor, momentOf, titleFor, expectedViews, dayShare, makeVideo, grow, commentsOf, payout, RPM, daysBetween };
+// Newest first. Empty entries count towards both windows, including solo games.
+function partyFor(id, facts) {
+  if (id !== "ranked" && id !== "gameplay") return null;
+  const games = facts.games || [];
+  const counts = new Map();
+  let selected = null;
+  for (const [i, group] of games.slice(0, 10).entries()) {
+    if (!group || (group.names.length === 3 && id === "gameplay")) continue;
+    const record = counts.get(group.key) || { first: i, count: 0, group };
+    counts.set(group.key, record);
+    record.count++;
+    if (record.count >= (i < 5 ? 2 : 4) && (i < 5 || group.names.length === 3)) {
+      if (!selected || record.first < selected.first) selected = record;
+    }
+  }
+  return selected && selected.group;
+}
+
+function cover(id, facts, cat) {
+  const index = facts.nextVideo || 1;
+  if (id === "tutorial" || (id === "custom" && cat === "tutorial")) return { image: "guidepreview" };
+  if (id === "vlog" || (id === "custom" && cat === "vlog")) return { image: "rlcsarena" + (1 + (index - 1) % 3) };
+  if (id === "custom" && cat === "question") return { image: "talk" + (1 + (index - 1) % 2) };
+  const group = id === "recent" || id === "title" ? momentOf(id, facts)?.group : partyFor(id, facts);
+  const result = group
+    ? { image: group.names.length === 3 ? "triopreview" : "duopreview", names: group.names, logo: group.logo }
+    : { image: "solopreview", names: [facts.me.name] };
+  if (id === "ranked" && group?.names.length === 3) result.rankIcons = group.rankIcons || facts.legacyRanks?.(group);
+  else if (id === "ranked" && facts.rankIcon) result.rankIcon = facts.rankIcon;
+  return result;
+}
+
+module.exports = { cover, PRESETS, PRESET, MECHANICS, NAMES, presetsFor, momentOf, titleFor, expectedViews, dayShare, makeVideo, grow, commentsOf, payout, RPM, daysBetween };

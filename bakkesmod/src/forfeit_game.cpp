@@ -478,13 +478,17 @@ void RLCareerCore::renderQuickReplyNotice() {
 	const float dur = qrDuration_ > 0 ? static_cast<float>(qrDuration_) : 5000.f;
 	const float frac = std::max(0.f, std::min(1.f, (qrUntil_ - now) / dur));
 	NoticeBlock b(noticeStyle(), alpha);
-	b.title(qrMode_ == 2 ? "POST-MATCH CHAT" : "REPLY TO QUICKCHAT", rgb(kGold), rgb(kBlue));
+	const bool de = qrGerman_;
+	b.title(qrMode_ == 2 ? (de ? "CHAT NACH DEM SPIEL" : "POST-MATCH CHAT")
+	                     : (de ? "AUF SCHNELLCHAT ANTWORTEN" : "REPLY TO QUICKCHAT"), rgb(kGold), rgb(kBlue));
 	b.gap(4.f);
-	const std::string line =
-	    qrMode_ == 2 ? "[D-Pad Up / 1] gg"
-	    : qrMode_ == 3 ? "[D-Pad Up / 1] What a save!"
-	    : qrMode_ == 1 ? "[Up / 1] Nice shot!   ·   [Left / 2] Nice one!"
-	    : (qrAssisted_ ? "[Up / 1] Thanks!   ·   [Left / 2] Great pass!" : "[D-Pad Up / 1] Thanks!");
+	const bool two = qrMode_ == 1 || qrMode_ == 3 || (qrMode_ == 0 && qrAssisted_);
+	std::string line = two ? (de ? "[Oben / 1] " : "[Up / 1] ") : (de ? "[Steuerkreuz oben / 1] " : "[D-Pad Up / 1] ");
+	line += quickReplyText(qrMode_, false, de);
+	if (two) {
+		line += de ? "   ·   [Links / 2] " : "   ·   [Left / 2] ";
+		line += quickReplyText(qrMode_, true, de);
+	}
 	b.headline(line, rgb(kText));
 	b.gap(10.f);
 	b.bar(frac, rgb(kGold));

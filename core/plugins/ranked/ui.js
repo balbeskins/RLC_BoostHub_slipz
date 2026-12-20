@@ -1349,32 +1349,34 @@ module.exports = function activate(ctx) {
   const OUT_OF_MATCH = new Set(["menu", "freeplay", "training", "online"]);
   async function watchWhere() {
     const self = ms;
-    if (!self || self.busy || self.cancelling || self.whereBusy) return;
-    if (Date.now() - (self.whereAt || 0) < WHERE_EVERY) return;
-    self.whereAt = Date.now();
-    self.whereBusy = true;
+    if (!self || self.busy || self.cancelling) return;
+    const watch = self.watch || (self.watch = {});
+    if (watch.whereBusy) return;
+    if (Date.now() - (watch.whereAt || 0) < WHERE_EVERY) return;
+    watch.whereAt = Date.now();
+    watch.whereBusy = true;
     let r = null;
     try {
       r = await ctx.invoke("liveWhere");
     } catch (e) {
       r = null;
     }
-    self.whereBusy = false;
-    if (ms !== self || !r || r.coop || !r.started || (self.stage !== "loading" && self.stage !== "live")) return;
+    watch.whereBusy = false;
+    if (ms !== self || self.watch !== watch || self.cancelling || !r || r.coop || !r.started || (self.stage !== "loading" && self.stage !== "live")) return;
     if (r.plugin && r.where === "offline-match") {
-      self.seenIn = true;
-      self.outN = 0;
-      self.goneN = 0;
+      watch.seenIn = true;
+      watch.outN = 0;
+      watch.goneN = 0;
       return;
     }
-    if (!self.seenIn) return;
-    if (r.plugin && OUT_OF_MATCH.has(r.where)) self.outN = (self.outN || 0) + 1;
-    else if (!r.plugin) self.goneN = (self.goneN || 0) + 1;
-    if ((self.outN || 0) >= WHERE_OUT) {
-      self.outN = 0;
+    if (!watch.seenIn) return;
+    watch.outN = r.plugin && OUT_OF_MATCH.has(r.where) ? (watch.outN || 0) + 1 : 0;
+    watch.goneN = r.plugin ? 0 : (watch.goneN || 0) + 1;
+    if ((watch.outN || 0) >= WHERE_OUT) {
+      watch.outN = 0;
       endedWithoutResult();
-    } else if ((self.goneN || 0) >= WHERE_OUT) {
-      self.goneN = 0;
+    } else if ((watch.goneN || 0) >= WHERE_OUT) {
+      watch.goneN = 0;
       crashed(true);
     }
   }
@@ -1418,11 +1420,12 @@ module.exports = function activate(ctx) {
         ? [t(L("Serie", "Streak")), streakShort(e.streak), e.streak > 0 ? "up" : e.streak < 0 ? "down" : ""]
         : [role === "opp" ? t(L("Gegen dich", "Vs you")) : t(L("Zusammen", "Together")), recOf(e.rec)];
     const regLabel = regionOf(e);
+    const worldLabel = e.worldPos == null ? null : t(L("#{w} weltweit", "#{w} world"), { w: fmt(e.worldPos) });
     const posSub =
       e.worldPos != null
         ? e.regionPos != null && regLabel
-          ? h("span", { style: { display: "block", lineHeight: "1.25", textAlign: "center" } }, `#${fmt(e.worldPos)} world`, h("br"), `#${fmt(e.regionPos)} ${regLabel}`)
-          : `#${fmt(e.worldPos)} world`
+          ? h("span", { style: { display: "block", lineHeight: "1.25", textAlign: "center" } }, worldLabel, h("br"), `#${fmt(e.regionPos)} ${regLabel}`)
+          : worldLabel
         : null;
     const stats = statRow([["MMR", fmt(e.mmr), "", posSub], [t(L("Bestwert", "Peak")), e.peak != null ? fmt(e.peak) : "–", "", e.peakRank ? rankLabel(e.peakRank.tier, e.peakRank.div) : null], third]);
     const tags = h(
@@ -1516,7 +1519,7 @@ module.exports = function activate(ctx) {
       found: L("Match gefunden", "Match found"),
       loading: L("Rocket League lädt", "Rocket League is loading"),
       live: L("Live in Rocket League", "Live in Rocket League"),
-      error: L("Das Spiel ist nicht zustande gekommen", "The game did not happen"),
+      error: L("Kein Ergebnis gewertet", "No result recorded"),
       restart: L("Einen Moment", "One moment"),
       simulating: L("Wird simuliert", "Simulating"),
     };
@@ -1783,6 +1786,8 @@ module.exports = function activate(ctx) {
     if (!ms || ms.busy) return;
     ms.busy = true;
     ms.cdUntil = null;
+    // Start again reuses the overlay. Only observations from this launch can end it.
+    ms.watch = {};
     ms.err = null;
     openMatch("loading");
     const { r, error } = await invokeCode("play", { how: "rl" });
@@ -1903,7 +1908,7 @@ module.exports = function activate(ctx) {
     const v = await freshView();
     if (!ms) return;
     if (ms) ms.busy = false;
-    if (ok && v && v.pending) openMatch("error", v, t(L("Rocket League ist abgestürzt. Bisher zählt nichts.", "Rocket League crashed. Nothing counts so far.")));
+    if (ok && v && v.pending) openMatch("error", v, t(L("Rocket League wurde geschlossen oder ist abgestürzt. Bisher zählt nichts.", "Rocket League was closed or crashed. Nothing counts so far.")));
     else if (!v || !v.pending) closeMatch();
   }
   /** together: stop a start that hangs (nothing counts; the error screen offers to start again or give up) */

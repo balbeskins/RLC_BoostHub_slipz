@@ -175,7 +175,7 @@ void RLCareerCore::drawCareerPortrait(CanvasWrapper canvas) {
 	if (!img) return;
 	const uint64_t now = GetTickCount64();
 	if (now >= portraitCheckAt_) {
-		portraitCheckAt_ = now + 140;
+		portraitCheckAt_ = now + (portraitBoxSide_ ? 1000 : 300);
 		const Vector2 size = canvas.GetSize();
 		HWND window = GetForegroundWindow();
 		DWORD pid = 0;
@@ -315,9 +315,24 @@ void RLCareerCore::gameMenuHooks() {
 		if (gmBtns_.size() > 64) gmBtns_.erase(gmBtns_.begin());
 	});
 	// the HUD hands itself to these: the animated titles write into its player rows (titlefx_game.cpp)
-	for (const char* fn : {"Function TAGame.GFxHUD_TA.UpdateCarData", "Function TAGame.GFxHUD_TA.HandleStatTickerMessage", "Function TAGame.GFxHUD_TA.OpenScoreboard",
+	for (const char* fn : {"Function TAGame.GFxHUD_TA.UpdateCarData", "Function TAGame.GFxHUD_TA.OpenScoreboard",
 	                       "Function TAGame.GFxHUD_TA.UpdatePRIData"})
 		gameWrapper->HookEventWithCallerPost<ActorWrapper>(fn, [this](ActorWrapper caller, void*, std::string) { titleFxHud(reinterpret_cast<void*>(caller.memory_address)); });
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxHUD_TA.HandleStatTickerMessage",
+	    [this](ActorWrapper caller, void* params, std::string) {
+		    titleFxHud(reinterpret_cast<void*>(caller.memory_address));
+		    if (!params || where_ != Where::Offline || gameWrapper->IsInOnlineGame()) return;
+		    struct Ticker { uintptr_t receiver, victim, stat; } p{};
+		    if (!uobj::read(params, &p, sizeof p) || !p.receiver || !p.stat) return;
+		    if (StatEventWrapper(p.stat).GetEventName() != "EpicSave") return;
+		    auto pc = gameWrapper->GetPlayerController();
+		    if (pc.IsNull()) return;
+		    auto me = pc.GetPRI();
+		    PriWrapper bot(p.receiver);
+		    if (me.IsNull() || !bot.GetbBot() || bot.GetTeamNum() > 1 || bot.GetTeamNum() != me.GetTeamNum()) return;
+		    auto name = bot.GetPlayerName();
+		    openQuickReply(3, false, name.IsNull() ? "" : toUtf8(name.ToWideString()), bot.GetTeamNum(), 5000);
+	    });
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.PRI_TA.EventStatEvent",
 	                                                   [this](ActorWrapper, void* params, std::string) { gameMenuStat(params); });
 }
@@ -466,9 +481,6 @@ void RLCareerCore::gameMenuStat(void* params) {
 	}
 	UnrealStringWrapper n = pri.GetPlayerName();
 	m.who = n.IsNull() ? "" : n.ToString();
-	if (statName == "EpicSave" && pri.GetbBot() != 0 && where_ == Where::Offline && !gameWrapper->IsInOnlineGame()) {
-		openQuickReply(3, false, m.who, m.team, 3000);
-	}
 	// the seconds played (GetGameTime is the match's length, the same for every mark)
 	m.t = gamemenu::played(sw.GetGameTime(), sw.GetSecondsRemaining(), sw.GetbOverTime() != 0, sw.GetOvertimeTimePlayed());
 	gamemenu::addMark(gmMarks_, m);
