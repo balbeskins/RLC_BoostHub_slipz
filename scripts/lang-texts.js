@@ -56,6 +56,26 @@ const CALL = new RegExp(String.raw`\b(?:L|t|T|tr|tt|lt)\(\s*` + STR + String.raw
 const DE_EN = new RegExp(String.raw`["']?de["']?\s*:\s*` + STR + String.raw`\s*,\s*["']?en["']?\s*:\s*` + STR, "g");
 const EN_DE = new RegExp(String.raw`["']?en["']?\s*:\s*` + STR + String.raw`\s*,\s*["']?de["']?\s*:\s*` + STR, "g");
 
+/** the strings of every `en: [ ... ]` list (line pools picked at random: coach talk, messages, video titles) */
+function englishLists(src) {
+  const out = [];
+  const start = /["']?en["']?\s*:\s*\[/g;
+  const item = new RegExp(String.raw`\s*` + STR + String.raw`\s*,?`, "y");
+  let m;
+  while ((m = start.exec(src))) {
+    let i = start.lastIndex;
+    for (;;) {
+      item.lastIndex = i;
+      const it = item.exec(src);
+      if (!it) break;
+      const v = literal(it[1]);
+      if (v != null) out.push(v);
+      i = item.lastIndex;
+    }
+  }
+  return out;
+}
+
 /** BoostHub's English texts, sorted */
 function coreTexts() {
   const set = new Set();
@@ -78,6 +98,7 @@ function coreTexts() {
       }
       EN_DE.lastIndex = 0;
       while ((m = EN_DE.exec(s))) add(literal(m[1]));
+      for (const t of englishLists(s)) add(t);
     }
   };
   walk(path.join(ROOT, "core"));
@@ -125,4 +146,4 @@ if (require.main === module) {
   console.log(`${code}: ${game.length} game texts and ${core.length} BoostHub texts to translate${out ? ` -> ${out}` : ""}`);
 }
 
-module.exports = { coreTexts, gameTexts, literal };
+module.exports = { coreTexts, gameTexts, literal, englishLists };
