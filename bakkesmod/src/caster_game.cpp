@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cctype>
 #include <cmath>
 
 namespace rlcc {
@@ -191,35 +192,43 @@ void RLCareerCore::renderCaster() {
 	ImFont* fText = st.sub;
 	if (!fName || !fText) return;
 	const float s = st.s;
-	const float pxName = std::round(st.titlePx * 0.82f);
-	const float pxText = std::round(st.subPx * 1.05f);
-	const float padX = std::round(16.f * s), padY = std::round(9.f * s), gap = std::round(8.f * s), bar = std::max(2.f, std::round(4.f * s));
-	const float wrap = std::round(std::min(io.DisplaySize.x * 0.56f, 1000.f * s));
+	const float pxName = std::round(st.titlePx * 0.9f);
+	const float pxText = std::round(st.subPx * 1.2f);
+	const float padX = std::round(16.f * s), padY = std::round(8.f * s), gap = std::round(6.f * s), bar = std::max(2.f, std::round(4.f * s));
+	const float nameGap = std::round(12.f * s);
+	const float wrap = std::round(std::min(io.DisplaySize.x * 0.6f, 1100.f * s));
 	const int64_t now = nowMs();
 	ImDrawList* dl = ImGui::GetForegroundDrawList();
 
-	// a lower third: the newest at the bottom, just above the bottom edge (the boost meter is at the right)
-	float bottom = std::round(io.DisplaySize.y * 0.885f);
+	// a lower third, one line each (the caster's name, then the text): low at the bottom centre, under the car as
+	// far as it goes (the ball cam sign is bottom left, the boost bottom right); the newest at the bottom
+	float bottom = std::round(io.DisplaySize.y * 0.975f);
 	for (auto it = cap_.shown.rbegin(); it != cap_.shown.rend(); ++it) {
 		const caster::Line& l = *it;
 		const float a = caster::alpha(l, now);
 		if (a <= 0.f) continue;
-		const ImVec2 nameSize = l.name.empty() ? ImVec2(0, 0) : fName->CalcTextSizeA(pxName, FLT_MAX, 0.f, l.name.c_str());
-		const ImVec2 textSize = fText->CalcTextSizeA(pxText, FLT_MAX, wrap, l.text.c_str());
-		const float w = std::max(nameSize.x, textSize.x) + padX * 2.f + bar;
-		const float h = padY * 2.f + (l.name.empty() ? 0.f : nameSize.y + std::round(2.f * s)) + textSize.y;
+		std::string name = l.name;
+		for (char& ch : name) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+		const ImVec2 nameSize = name.empty() ? ImVec2(0, 0) : fName->CalcTextSizeA(pxName, FLT_MAX, 0.f, name.c_str());
+		const float nameW = name.empty() ? 0.f : nameSize.x + nameGap;
+		const ImVec2 textSize = fText->CalcTextSizeA(pxText, FLT_MAX, wrap - nameW, l.text.c_str());
+		const float w = nameW + textSize.x + padX * 2.f + bar;
+		const float h = padY * 2.f + std::max(nameSize.y, textSize.y);
 		const float slide = (1.f - std::min(1.f, a * 1.4f)) * std::round(10.f * s);
 		const float x = std::round((io.DisplaySize.x - w) * 0.5f);
 		const float y = std::round(bottom - h + slide);
-		const uint32_t accent = l.color ? ui::kBlue : ui::kGold;
-		dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), ui::rgb(0x0c0e12, 0.82f * a), std::round(8.f * s));
-		dl->AddRectFilled(ImVec2(x, y), ImVec2(x + bar, y + h), ui::rgb(accent, a), std::round(8.f * s), ImDrawCornerFlags_Left);
-		float ty = y + padY;
-		if (!l.name.empty()) {
-			dl->AddText(fName, pxName, ImVec2(x + bar + padX, ty), ui::rgb(accent, a), l.name.c_str());
-			ty += nameSize.y + std::round(2.f * s);
+		const uint32_t accent = l.color ? 0x5b9bffu : ui::kGold;
+		dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), ui::rgb(0x0b0d11, 0.86f * a), std::round(7.f * s));
+		dl->AddRectFilled(ImVec2(x, y), ImVec2(x + bar, y + h), ui::rgb(accent, a), std::round(7.f * s), ImDrawCornerFlags_Left);
+		float tx = x + bar + padX;
+		const float lineY = y + padY;
+		if (!name.empty()) {
+			// the name centred on the text's first line
+			const float firstLine = fText->CalcTextSizeA(pxText, FLT_MAX, 0.f, "Ag").y;
+			dl->AddText(fName, pxName, ImVec2(tx, std::round(lineY + (firstLine - nameSize.y) * 0.5f)), ui::rgb(accent, a), name.c_str());
+			tx += nameW;
 		}
-		dl->AddText(fText, pxText, ImVec2(x + bar + padX, ty), ui::rgb(l.color ? 0xd8dbe1u : ui::kText, a), l.text.c_str(), nullptr, wrap);
+		dl->AddText(fText, pxText, ImVec2(tx, lineY), ui::rgb(l.color ? 0xd8dbe1u : ui::kText, a), l.text.c_str(), nullptr, wrap - nameW);
 		bottom = y - gap;
 	}
 }

@@ -572,6 +572,7 @@ void RLCareerCore::writeStatus(bool force) {
 		st.set("stream", stream_.on);
 		// the core sends "caster" only to a plugin that knows it (core plugin commentator)
 		st.set("caster", true);
+		st.set("casterFeed", casterOn_);  // the moment feed is on (a reloaded plugin starts with it off)
 		st.set("botChat", true);  // the bots' relay writes "bot-chat" only when it sees this
 		st.set("error", lastError_);
 	}

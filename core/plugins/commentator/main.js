@@ -207,9 +207,10 @@ module.exports = function activate(ctx) {
     const state = ctx.game.state();
     const want = !!state && on(state);
     const pid = st.pid != null ? String(st.pid) : "?";
-    if (want && feedPid !== pid) {
+    // a plugin reloaded inside the same Rocket League starts with its feed off: casterFeed says so
+    if (want && (feedPid !== pid || st.casterFeed === false)) {
       if (safe("bm send", () => bm.send("caster", { on: true, lang: lang(), lines: [] }), false)) feedPid = pid;
-    } else if (!want && feedPid) {
+    } else if (!want && (feedPid || st.casterFeed === true)) {
       if (safe("bm send", () => bm.send("caster", { on: false, lang: lang(), lines: [] }), false)) feedPid = null;
     }
   }
