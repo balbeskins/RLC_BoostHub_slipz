@@ -307,6 +307,8 @@ module.exports = function activate(ctx) {
     // the code's own career has the other side as a player at once (as always); other careers at the first invite
     if (isMine(l.entry)) safe("friend player", () => ensureFriendPlayer(l.entry));
     if (st.online) setTimeout(() => safe("career:you", () => sendYou(l.entry, true)), 1000);
+    // a friend who just came online hears of our stream at once
+    if (st.online && liveSent && liveSent.startsWith("[true")) setTimeout(() => safe("live", () => liveTick(true)), 1500);
     save();
     if (link && Array.isArray(st.addrs) && st.addrs.length) link.connect(l.entry.id.slice(0, 12), CODE.derive(Buffer.from(l.entry.secret, "hex")).link, l.role, st.addrs);
     pushView();
@@ -320,6 +322,12 @@ module.exports = function activate(ctx) {
       if (seenMsgs.has(mid)) return;
       seenMsgs.set(mid, Date.now());
       if (seenMsgs.size > 500) for (const [k, t] of seenMsgs) if (Date.now() - t > 10 * 60 * 1000) seenMsgs.delete(k);
+    }
+    if (type === "live:state" || type === "live:chat") {
+      // a stream: the other side went live (or ended it), or writes in ours (either side may stream)
+      const b = P.clean(type, body);
+      if (b) safe(type, () => liveGot(l, type, b));
+      return;
     }
     if (type === "you:face") {
       // the other side's picture for the party in the header (either side may send it)
@@ -403,6 +411,68 @@ module.exports = function activate(ctx) {
       tell(f.id, "match:titles", { match: run.id, lines: out, looks });
     }
   }
+
+  // ------------------------------------------------------------------ streams: live together
+  //
+  // Whoever is live on Twitch in their career (creator-hub) tells every friend who is online; they see "LIVE" with
+  // the title and can write in that chat: their lines show in the stream's chat in the hub and in Rocket League, with
+  // their name, as a real person in the chat. Both ways: the host or a friend may stream.
+  const LIVE_STALE_MS = 3 * 60 * 1000;
+  const peerLive = new Map(); // pairing id -> { title, viewers, at }
+  const creatorSvc = () => (ctx.services.has("creator-hub") ? safe("creator-hub", () => ctx.services.get("creator-hub"), null) : null);
+  /** a friend's stream as we last heard it, while it is fresh */
+  function liveOf(id) {
+    const x = peerLive.get(id);
+    if (!x) return null;
+    if (Date.now() - x.at > LIVE_STALE_MS) {
+      peerLive.delete(id);
+      return null;
+    }
+    return { title: x.title, viewers: x.viewers };
+  }
+  function liveGot(l, type, b) {
+    const id = l.entry.id;
+    if (type === "live:state") {
+      const was = peerLive.has(id);
+      if (b.on) peerLive.set(id, { title: b.title, viewers: b.viewers, at: Date.now() });
+      else peerLive.delete(id);
+      if (b.on && !was) ctx.ui.push("live", { id, name: peerName(l.entry), title: b.title });
+      if (was !== b.on) pushView();
+      return;
+    }
+    // live:chat: a friend writes in our stream
+    const c = creatorSvc();
+    if (c && typeof c.guestChat === "function" && c.guestChat(peerName(l.entry) || "Friend", b.text)) log.info(`co-op: ${peerName(l.entry) || "a friend"} wrote in the stream's chat`);
+  }
+  let liveSent = "";
+  let liveSentAt = 0;
+  /** our own stream to every online friend: on a change at once, else once a minute (so theirs never goes stale) */
+  function liveTick(force) {
+    const c = creatorSvc();
+    const s = state();
+    const live = c && typeof c.live === "function" && isCareer(s) ? safe("live", () => c.live(s), null) : null;
+    const body = live ? { on: true, title: String(live.title || "").slice(0, 80), viewers: Math.max(0, Math.round(Number(live.viewers) || 0)) } : { on: false };
+    const sig = JSON.stringify([body.on, body.title]);
+    if (!force && sig === liveSent && (!body.on || Date.now() - liveSentAt < 60000)) return;
+    // nothing to say: never live since the start
+    if (!body.on && !liveSent) return;
+    liveSent = sig;
+    liveSentAt = Date.now();
+    for (const e of allEntries()) {
+      const l = lineOf(e.id);
+      if (l && l.ch.online) tell(e.id, "live:state", body);
+    }
+  }
+  const liveTimer = setInterval(() => safe("live tick", () => liveTick(false)), 10000);
+  if (liveTimer && typeof liveTimer.unref === "function") liveTimer.unref();
+  ctx.actions.register("liveChat", (q) => {
+    const id = q && typeof q.id === "string" ? q.id : "";
+    const text = String((q && q.text) || "").replace(/\s+/g, " ").trim().slice(0, 120);
+    const l = lineOf(id);
+    if (!text || !l || !l.ch.online || !liveOf(id)) return { ok: false };
+    tell(id, "live:chat", { text });
+    return { ok: true };
+  });
 
   /** our scoreboard for the friends too (only the host's hub knows the teams): the board this PC's match just got
    *  (car-presets keeps it for 15 minutes), to each friend once; one from before this match is not this one's */
@@ -1580,6 +1650,8 @@ module.exports = function activate(ctx) {
           invited: host.invited.has(e.id),
           theirParty: friend.party === e.id,
           game: (host.game.get(e.id) || {}).state || "off",
+          // their stream, when they are live (you can write in its chat)
+          live: liveOf(e.id),
         };
       }),
       hosting: d.hosting

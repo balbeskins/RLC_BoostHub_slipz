@@ -1237,6 +1237,23 @@ module.exports = function activate(ctx) {
         },
         null
       ),
+    /** a real person writes in the running stream's chat (a co-op friend, from their hub): the hub's chat and the one
+     *  in Rocket League; false when nobody is live */
+    guestChat: (name, text) =>
+      safe(
+        "guestChat",
+        () => {
+          const st = ctx.game.state();
+          const me = owner(st);
+          const s = me && channels(st).twitch.live;
+          const t = String(text || "").replace(/\s+/g, " ").trim().slice(0, 120);
+          if (!s || !t) return false;
+          say(s, { name: String(name || "Friend").replace(/\s+/g, " ").trim().slice(0, 24) || "Friend", text: t, kind: "friend" });
+          pushOverlay(true);
+          return true;
+        },
+        false
+      ),
   });
 
   return {

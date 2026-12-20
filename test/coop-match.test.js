@@ -444,3 +444,11 @@ test("party messages: the friend's own search start and its refusal; a 1v1 match
   assert.equal(P.clean("match:join", { match: "rk8", mode: 1, team: 1 }).mode, 1);
   assert.equal(P.clean("match:join", { match: "rk8", mode: 4 }), null);
 });
+
+test("party messages: a stream goes live or ends, a line for its chat (bounded, no line breaks)", () => {
+  assert.deepEqual(P.clean("live:state", { on: true, title: "Ranked mit Chat", viewers: 812.4 }), { on: true, title: "Ranked mit Chat", viewers: 812 });
+  assert.deepEqual(P.clean("live:state", { on: "yes", title: "x" }), { on: false });
+  assert.deepEqual(P.clean("live:chat", { text: "  what a save\n\nGG  " }), { text: "what a save GG" });
+  assert.equal(P.clean("live:chat", { text: "   " }), null);
+  assert.equal(P.clean("live:chat", { text: "x".repeat(500) }).text.length, 120);
+});

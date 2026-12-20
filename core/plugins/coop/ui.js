@@ -41,6 +41,13 @@ module.exports = function activate(ctx) {
     .cp-face.r-match i { background: #ff5a5a; }
     .cp-face.r-away i { background: var(--rlc-gold); }
     .cp-me-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    /* a friend's stream: LIVE, its title, a line for its chat */
+    .cp-live { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    .cp-live-t { font-size: 12.5px; color: var(--rlc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cp-live-t i { font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: .06em; padding: 2px 6px; border-radius: 5px; background: #e5484d; color: #fff; }
+    .cp-live-t small { color: var(--rlc-text-dim); }
+    .cp-live-row { display: flex; gap: 6px; align-items: center; }
+    .cp-live-in { flex: 1; min-width: 0; height: 30px; font: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; padding: 0 10px; }
     /* the region's season standings on the friend's path card */
     .cp-table { display: grid; gap: 2px; margin-top: 4px; font-size: 12.5px; }
     .cp-table-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.03); color: var(--rlc-text-dim); }
@@ -427,6 +434,41 @@ module.exports = function activate(ctx) {
   const fmtDate = (d) => (d ? d.slice(8, 10) + "." + d.slice(5, 7) + "." : "");
 
   /** one friend you are paired with (either way): who they are, what they do now, invite them, end it */
+  /** a friend's stream: LIVE with its title, and a line for its chat (it shows there with your name) */
+  const liveDraft = new Map(); // pairing id -> the line being written
+  function liveBox(x) {
+    const send = async (input) => {
+      const text = String(input.value || "").trim();
+      if (!text) return;
+      const r = await ctx.invoke("liveChat", { id: x.id, text }).catch(() => null);
+      if (r && r.ok) {
+        input.value = "";
+        liveDraft.delete(x.id);
+        ui.toast(t("Im Chat von {name}.", "In {name}'s chat.", { name: x.name || "?" }), "ok");
+      } else ui.toast(t("Der Stream ist vorbei oder {name} ist offline.", "The stream is over or {name} is offline.", { name: x.name || "?" }), "error");
+    };
+    const input = h("input", {
+      class: "cp-input cp-live-in",
+      "data-focus-key": `coop/live/${x.id}`,
+      placeholder: t("In den Chat schreiben …", "Write in the chat …"),
+      maxlength: "120",
+      value: liveDraft.get(x.id) || "",
+      oninput: (e) => liveDraft.set(x.id, e.target.value),
+      onkeydown: (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          send(e.target);
+        }
+      },
+    });
+    return h(
+      "span",
+      { class: "cp-live" },
+      h("span", { class: "cp-live-t" }, h("i", null, "LIVE"), ` ${x.live.title || ""}`, x.live.viewers ? h("small", null, ` · ${t("{n} Zuschauer", "{n} viewers", { n: x.live.viewers })}`) : null),
+      h("span", { class: "cp-live-row" }, input, h("button", { class: "sx-btn gold", "data-focus-key": `coop/live/send/${x.id}`, onclick: () => send(input) }, t("Senden", "Send")))
+    );
+  }
+
   function mateRow(x, api) {
     const sub = x.code
       ? t("Code noch nicht eingegeben", "Code not entered yet")
@@ -473,7 +515,8 @@ module.exports = function activate(ctx) {
         h("span", { class: "sx-name" }, h("b", null, x.name || t("Wartet auf den Code", "Waiting for the code")), x.codeCareer && x.code ? h("small", null, x.codeCareer) : null),
         h("span", { class: "sx-sub" }, sub),
         x.club && !x.club.mine ? h("span", { class: "sx-sub" }, t("Spielt für {club}: ihr trefft euch als Gegner", "Plays for {club}: you meet as rivals", { club: x.club.name })) : null,
-        clubPick
+        clubPick,
+        x.live && x.online ? liveBox(x) : null
       ),
       h(
         "span",
@@ -728,6 +771,19 @@ module.exports = function activate(ctx) {
       text: m && m.kind === "career" ? t("Eure Karriere zusammen spielen", "Play your career together") : t("Ranked {m} zusammen spielen", "Play ranked {m} together", { m: MODE[m && m.mode] || "2v2" }),
       action: { label: L("Ansehen", "View"), run: openTab },
       timeout: 20000,
+    });
+    load();
+  });
+  // a friend went live: say so, the Co-op tab has their chat
+  ctx.on("live", (m) => {
+    if (!m) return;
+    ui.notify({
+      kicker: L("Co-op · Twitch", "Co-op · Twitch"),
+      icon: icon("play", 16),
+      title: t("{name} ist live", "{name} is live", { name: m.name || "?" }),
+      text: m.title || "",
+      action: { label: L("Zum Chat", "To the chat"), run: openTab },
+      timeout: 15000,
     });
     load();
   });

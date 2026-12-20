@@ -34,6 +34,8 @@
  *   host -> friend   party:refused  { why }                               that search could not start (ranked's code)
  *   host -> friend   train:got      { xp, capped, day, cap, rating }      what it gave their player
  *   both ways        you:face       { img }                               this hub's picture (64 px) for the header
+ *   both ways        live:state     { on, title, viewers }                our stream on Twitch (creator-hub) or its end
+ *   both ways        live:chat      { text }                              a line for the other side's stream chat
  *
  * The peer is paired and authenticated, yet every body is read through clean(): fixed fields, bounded strings and
  * numbers, nothing else. A message that does not fit is dropped.
@@ -291,6 +293,14 @@ function clean(type, body) {
       return { minutes: int(b.minutes, 1, 30, 5), touches: int(b.touches, 0, 5000, 0), ok: b.ok === true };
     case "train:got":
       return { xp: int(b.xp, 0, 10000, 0), capped: b.capped === true, day: int(b.day, 0, 100000, 0), cap: int(b.cap, 0, 100000, 0), rating: int(b.rating, 0, 99, 0), up: int(b.up, 0, 9, 0) };
+    case "live:state":
+      // the other side's stream (creator-hub): on with its title and viewers, or ended
+      return b.on === true ? { on: true, title: str(b.title, 80), viewers: int(b.viewers, 0, 1e7, 0) } : { on: false };
+    case "live:chat": {
+      // a line for the other side's stream chat
+      const text = str(String(b.text == null ? "" : b.text).replace(/\s+/g, " ").trim(), 120);
+      return text ? { text } : null;
+    }
     case "you:face": {
       const img = life.cleanFace(b.img);
       return img ? { img } : null;
