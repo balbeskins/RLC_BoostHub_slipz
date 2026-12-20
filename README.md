@@ -97,6 +97,32 @@ shows what is going on. Saves and settings stay.
 
 </details>
 
+### Uninstall
+
+**Settings → Setup → Uninstall BoostHub**, or double-click **`Uninstall RLC BoostHub.bat`** in the install folder.
+It asks first what happens to your BoostHub saves:
+
+1. **Keep a copy:** your careers, settings and own plugins go to `Documents\RLC BoostHub backup <date>`
+   (without the game's caches). A new install takes them with `Install.bat --import "<that folder>\data"`.
+   If the copy fails (no space), nothing is removed.
+2. **Delete everything.**
+3. **Cancel:** nothing is touched.
+
+Then a window shows each step. BoostHub closes first; while our BakkesMod plugin is in use, it waits for Rocket
+League to close. What goes:
+
+- the install folder (`Documents\RL Career Core` or `%LOCALAPPDATA%\RLC BoostHub`): the game copy, BoostHub,
+  plugins, settings, BoostHub saves, logs
+- the **RLC BoostHub** shortcut on the desktop; the **RL Career Hub** icon starts the plain game again (if the plain
+  game is gone too, that icon goes)
+- our BakkesMod plugin: `plugins\RLCareerCore.dll`, the line `plugin load rlcareercore` in `cfg\plugins.cfg` and
+  `data\rlcareercore`
+- BoostHub's scratch folders in `%TEMP%`
+
+Never touched: RL Career Hub itself and its own saves, Rocket League, BakkesMod, RLBot. A developer install's linked
+`core\` and `installer\` are removed as links only; a folder with `.git` is never removed. What the window said is
+in `%TEMP%\rlc-boosthub-uninstall.log`.
+
 ## Screenshots
 
 <p align="center"><img src="docs/images/menu-home.jpg" alt="Home: next match, season overview, group stage" width="100%"><br>

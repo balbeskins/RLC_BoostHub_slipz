@@ -12,7 +12,8 @@
  *   4. puts the core in <root>\core (a copy, or a link to the repository with --dev),
  *   5. on the first install, brings over the newest saves (from RLC Hub Addon Manager or the normal game),
  *   6. sets up our BakkesMod plugin when BakkesMod is there and Rocket League is closed (else the hub does it later),
- *   7. makes the desktop shortcut and, with --relaunch, starts the game.
+ *   7. makes the desktop shortcut and the launchers (start, repair, uninstall: uninstall.js) and, with --relaunch,
+ *      starts the game.
  *
  * The normal RL Career Hub is never changed. Install.bat (installer\run.cmd) starts this with the hub's own
  * runtime and passes --relaunch; the decisions are in lib.js, the texts in messages.js.
@@ -46,7 +47,6 @@ const APP_NAME = "RLC BoostHub";
 const HUB_URL = "https://github.com/Elekid123/RLCareerHub-releases";
 /** launcher files of earlier versions, made under older names: removed once the new ones are written */
 const OLD_NAMES = ["RL Career Core", "BoostHub"].filter((n) => n !== APP_NAME);
-const SKIP_DATA = new Set(["cache", "code cache", "gpucache", "dawngraphitecache", "dawnwebgpucache", "blob_storage", "shared dictionary", "lockfile", "crashpad", "network"]);
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -117,7 +117,7 @@ function main() {
     const from = args.import === "none" ? null : args.import && args.import !== true ? path.resolve(args.import) : newestDataDir();
     if (from && fs.existsSync(path.join(from, "saves"))) {
       say(T("savesImport", { dir: from }));
-      copyTree(from, dataDir, (rel) => SKIP_DATA.has(rel.split(/[\\/]/)[0].toLowerCase()) || /\.log$/i.test(rel));
+      copyTree(from, dataDir, lib.skipData);
     } else {
       fs.mkdirSync(dataDir, { recursive: true });
       say(T("savesNone"));
@@ -156,6 +156,8 @@ function main() {
     `@echo off\r\nrem Repairs this ${APP_NAME} install and takes over a new RL Career Hub version. Saves, settings and plugins stay.\r\n` +
       `"%~dp0installer\\run.cmd" --root "%~dp0." %*\r\n`
   );
+  // the uninstall: asks first (keep the saves, delete everything, cancel), then removes all of this (lib.uninstallLauncher)
+  fs.writeFileSync(path.join(root, `Uninstall ${APP_NAME}.bat`), lib.uninstallLauncher(APP_NAME));
   if (!args["no-shortcuts"]) {
     const icon = fs.existsSync(path.join(root, "core", "assets", "boosthub.ico")) ? path.join(root, "core", "assets", "boosthub.ico") : exe;
     const ok = shortcut(path.join(desktopDir(), `${APP_NAME}.lnk`), exe, launchArgs, gameDir, icon) && shortcut(path.join(root, `${APP_NAME}.lnk`), exe, launchArgs, gameDir, icon);
@@ -167,7 +169,7 @@ function main() {
     if (ok) for (const old of OLD_NAMES) for (const f of [path.join(desktopDir(), `${old}.lnk`), path.join(root, `${old}.lnk`)]) removeOldFile(f);
   }
   // the old name's launcher files in the install folder (the new ones were just written above)
-  for (const old of OLD_NAMES) for (const f of [`Start ${old}.bat`, `Repair or update ${old}.bat`]) removeOldFile(path.join(root, f));
+  for (const old of OLD_NAMES) for (const f of [`Start ${old}.bat`, `Repair or update ${old}.bat`, `Uninstall ${old}.bat`]) removeOldFile(path.join(root, f));
 
   const coreVersion = writeInstallInfo(root, hub, hubVersion, mode);
   say("");
@@ -490,8 +492,9 @@ function newestMtime(dir) {
 /**
  * The desktop's upkeep (installer\desktop.ps1, also run at every BoostHub start by the setup plugin): BoostHub's
  * icon on its shortcuts, the plain game's "RL Career Hub" shortcut starting BoostHub (mode "on") or the plain game
- * again ("off"). Returns what changed ("boosthub:RL Career Hub.lnk", "icon:...", "runasadmin"); never throws.
- * @param {string} root @param {string} hubDir @param {"on" | "off" | ""} mode
+ * again ("off"), or everything of ours taken off the desktop for the uninstall ("remove"). Returns what changed
+ * ("boosthub:RL Career Hub.lnk", "plain:...", "removed:...", "icon:...", "runasadmin"); never throws.
+ * @param {string} root @param {string} hubDir @param {"on" | "off" | "remove" | ""} mode
  * @returns {string[]}
  */
 function desktopUpkeep(root, hubDir, mode) {
@@ -729,4 +732,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { parseArgs, newestMtime };
+module.exports = { parseArgs, newestMtime, probe, runningPids, desktopUpkeep, copyTree, documentsDir, desktopDir, APP_NAME, OLD_NAMES };

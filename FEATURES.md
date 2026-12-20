@@ -17,6 +17,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Setup wizard.** Opens once on the first start: checks Rocket League, BakkesMod and its parts, bots, plugins and saves, says what each is for, fixes with one click where it can, explains "BakkesMod did not connect", and ends with what works and what is missing. Again under Settings → Setup.
 - ✅ **Plug and play.** Unpack, double-click `Install.bat`, play: no questions, no Node.js, hub found by itself, every plugin on, BakkesMod optional.
 - ✅ **Repair & update.** The installer detects the current state and rebuilds. After a game update, a double-click is all it takes.
+- ✅ **Uninstall with one click.** Settings → Setup → "Uninstall BoostHub" (or `Uninstall RLC BoostHub.bat`): asks whether a copy of your BoostHub saves stays in Documents, then removes the install folder, the shortcut and our BakkesMod plugin, and gives the "RL Career Hub" icon back to the plain game. RL Career Hub, Rocket League and BakkesMod stay.
 - ✅ **Plugin system.** A folder with a `plugin.json` is enough. Plugins get:
   - dependencies, conflicts and capabilities (`provides`): only one plugin runs per capability, so no more duplicate systems;
   - what a plugin needs comes along: turning it on turns on the plugins it needs, turning one off turns off the plugins that need it (with a note);

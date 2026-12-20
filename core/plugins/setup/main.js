@@ -228,11 +228,82 @@ function realDesktop() {
   };
 }
 
+/**
+ * The uninstall (Settings → Setup → "Uninstall BoostHub"): the button's action asks the window (ui.js: keep a copy of
+ * the saves, delete everything, cancel), "uninstallNow" then starts installer\uninstall.cmd with the answer and closes
+ * the game; the uninstall waits for it (installer\uninstall.js). Installs made before the uninstall existed get the
+ * launcher "Uninstall RLC BoostHub.bat" in their folder at the next start. io: realUninstall(), a test's own, or null
+ * (no install: the button says so).
+ * @param {any} ctx @param {{ ensureLauncher: () => boolean, start: (saves: "keep" | "delete") => void } | null} io
+ */
+function uninstall(ctx, io) {
+  ctx.actions.register("uninstall", () => {
+    if (!io) return { toast: L("Deinstallieren geht nur in einem installierten BoostHub.", "Uninstalling works only in an installed BoostHub.") };
+    ctx.ui.push("uninstall", {});
+    return null;
+  });
+  ctx.actions.register("uninstallNow", (p) => {
+    const saves = p && p.saves;
+    if (saves !== "keep" && saves !== "delete") throw new Error("keep or delete");
+    if (!io) throw new Error("not an installed BoostHub");
+    ctx.log.info(`uninstall: started (saves: ${saves}), the game closes`);
+    io.start(saves);
+    return { ok: true };
+  });
+  if (io) {
+    try {
+      if (io.ensureLauncher()) ctx.log.info("uninstall: launcher written into the install folder");
+    } catch (e) {
+      ctx.log.warn(`uninstall: launcher not written: ${(e && e.message) || e}`);
+    }
+  }
+}
+
+/** the real uninstall: only in the game (Electron) on Windows, with an installed BoostHub (install.json) */
+function realUninstall() {
+  if (process.platform !== "win32" || !process.versions.electron || process.env.NODE_TEST_CONTEXT) return null;
+  const root = probe.installRoot(probe.defaultEnv(), null);
+  if (!root) return null;
+  const fs = require("fs");
+  const os = require("os");
+  return {
+    ensureLauncher() {
+      const lib = require(path.join(root, "installer", "lib.js"));
+      if (typeof lib.uninstallLauncher !== "function") return false;
+      const file = path.join(root, "Uninstall RLC BoostHub.bat");
+      const text = lib.uninstallLauncher("RLC BoostHub");
+      let now = null;
+      try {
+        now = fs.readFileSync(file, "utf8");
+      } catch (e) {
+        now = null;
+      }
+      if (now === text) return false;
+      fs.writeFileSync(file, text);
+      return true;
+    },
+    start(saves) {
+      const cp = require("child_process");
+      const src = path.join(root, "installer", "uninstall.cmd");
+      if (!fs.existsSync(src)) throw new Error("installer\\uninstall.cmd is missing: run \"Repair or update RLC BoostHub.bat\" first");
+      // from %TEMP%: the install folder goes, the window's script must not be in it
+      const runner = path.join(os.tmpdir(), "rlc-boosthub-uninstall.cmd");
+      fs.copyFileSync(src, runner);
+      const line = `""${runner}" "${root}" --${saves === "keep" ? "keep-saves" : "delete-saves"} --wait-pid ${process.pid}"`;
+      // detached: a console window of its own, which stays when the game closes
+      cp.spawn(process.env.ComSpec || "cmd.exe", ["/d", "/c", line], { detached: true, stdio: "ignore", windowsHide: false, windowsVerbatimArguments: true, cwd: os.tmpdir() }).unref();
+      setTimeout(() => require("electron").app.quit(), 300);
+    },
+  };
+}
+
 module.exports = function activate(ctx) {
   start(ctx);
+  uninstall(ctx, realUninstall());
   // a moment after the start, so the menu is not held up
   const apply = desktop(ctx, realDesktop());
   if (apply) setTimeout(() => apply("start"), 4000).unref();
 };
 module.exports.desktop = desktop;
 module.exports.start = start;
+module.exports.uninstall = uninstall;

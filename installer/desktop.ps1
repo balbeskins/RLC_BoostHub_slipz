@@ -4,7 +4,9 @@
 #   BH_ROOT     the install folder (with install.json, game\, core\)
 #   BH_HUBDIR   the RL Career Hub folder BoostHub was installed from (install.json hubDir)
 #   BH_MODE     "on": the normal "RL Career Hub" desktop shortcut starts BoostHub; "off": it starts the plain game
-#               again (only a shortcut we changed); anything else: that shortcut is left alone
+#               again (only a shortcut we changed); "remove" (the uninstall, installer\uninstall.js): as "off", and
+#               BoostHub's own desktop shortcuts and our "Run as administrator" entry go; a shortcut we changed whose
+#               plain game is gone goes too; anything else: that shortcut is left alone
 # It changes:
 #   - BoostHub's own shortcuts (RLC BoostHub.lnk on the desktop and in the install folder): BoostHub's icon
 #   - desktop shortcuts whose target is BH_HUBDIR\RL Career Hub.exe: they start BoostHub (marked by their
@@ -44,9 +46,27 @@ $desktop = if ($env:BH_DESKTOP) { [string]$env:BH_DESKTOP } else { [Environment]
 $sh = $null
 try { $sh = New-Object -ComObject WScript.Shell } catch { }
 
-if ($sh -and [IO.File]::Exists($exe)) {
+$OWN = @('RLC BoostHub.lnk', 'RL Career Core.lnk', 'BoostHub.lnk')
+
+if ($sh -and $mode -eq 'remove') {
+  # the uninstall: our shortcuts on the desktop (now and under earlier names) go, but only when they start our copy
+  foreach ($name in $OWN) {
+    $lnk = [IO.Path]::Combine($desktop, $name)
+    if (-not [IO.File]::Exists($lnk)) { continue }
+    try {
+      $s = $sh.CreateShortcut($lnk)
+      if (Same $s.TargetPath $exe) {
+        [IO.File]::Delete($lnk)
+        Say "removed:$name"
+      }
+    } catch { }
+  }
+}
+
+if ($sh -and ([IO.File]::Exists($exe) -or $mode -eq 'remove')) {
   # our own shortcuts: our icon
   foreach ($lnk in @([IO.Path]::Combine($desktop, 'RLC BoostHub.lnk'), [IO.Path]::Combine($root, 'RLC BoostHub.lnk'))) {
+    if ($mode -eq 'remove') { break }
     if (-not [IO.File]::Exists($lnk)) { continue }
     try {
       $s = $sh.CreateShortcut($lnk)
@@ -60,9 +80,9 @@ if ($sh -and [IO.File]::Exists($exe)) {
 
   # the normal game's shortcuts on the desktop
   $hubExe = if ($hubDir) { [IO.Path]::Combine($hubDir, 'RL Career Hub.exe') } else { '' }
-  if ($desktop -and $hubExe -and -not (Same $hubExe $exe) -and ($mode -eq 'on' -or $mode -eq 'off')) {
+  if ($desktop -and $hubExe -and -not (Same $hubExe $exe) -and ($mode -eq 'on' -or $mode -eq 'off' -or $mode -eq 'remove')) {
     foreach ($f in @(Get-ChildItem -LiteralPath $desktop -Filter '*.lnk')) {
-      if ($f.Name -eq 'RLC BoostHub.lnk') { continue }
+      if ($OWN -contains $f.Name) { continue }
       try {
         $s = $sh.CreateShortcut($f.FullName)
         if ($mode -eq 'on' -and (Same $s.TargetPath $hubExe)) {
@@ -73,7 +93,11 @@ if ($sh -and [IO.File]::Exists($exe)) {
           $s.Description = $MARK
           $s.Save()
           Say "boosthub:$($f.Name)"
-        } elseif ($mode -eq 'off' -and $s.Description -eq $MARK -and (Same $s.TargetPath $exe)) {
+        } elseif ($mode -eq 'remove' -and $s.Description -eq $MARK -and (Same $s.TargetPath $exe) -and -not [IO.File]::Exists($hubExe)) {
+          # the plain game is gone too: a shortcut to nothing would be left
+          [IO.File]::Delete($f.FullName)
+          Say "removed:$($f.Name)"
+        } elseif (($mode -eq 'off' -or $mode -eq 'remove') -and $s.Description -eq $MARK -and (Same $s.TargetPath $exe)) {
           $s.TargetPath = $hubExe
           $s.Arguments = ''
           $s.WorkingDirectory = $hubDir
@@ -95,6 +119,12 @@ try {
     foreach ($p in @($props.PSObject.Properties)) {
       if (-not (Same $p.Name $exe)) { continue }
       $tokens = @(([string]$p.Value) -split '\s+' | Where-Object { $_ })
+      if ($mode -eq 'remove') {
+        # the uninstall: our copy of the game is going, its entry goes with it
+        Remove-ItemProperty -LiteralPath $key -Name $p.Name
+        Say 'layers'
+        continue
+      }
       if (-not ($tokens -contains 'RUNASADMIN')) { continue }
       $rest = @($tokens | Where-Object { $_ -ne 'RUNASADMIN' })
       if ($rest.Count -eq 0 -or ($rest.Count -eq 1 -and $rest[0] -eq '~')) { Remove-ItemProperty -LiteralPath $key -Name $p.Name }
