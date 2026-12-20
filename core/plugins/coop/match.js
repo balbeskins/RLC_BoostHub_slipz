@@ -103,7 +103,7 @@ async function hostMatch(m, io) {
     }, "lobby");
 
     io.stage("joining");
-    for (const f of m.friends) io.tell(f.id, "match:join", { match: m.id, mode: m.mode, kind: m.kind || "ranked", label: m.label || "", team: f.team === 1 ? 1 : 0 });
+    for (const f of m.friends) io.tell(f.id, "match:join", { match: m.id, mode: m.mode, kind: m.kind || "ranked", label: m.label || "", ...(f.playerName ? {playerName:f.playerName,clanNames:m.clanNames,clanScored:m.clanScored,blueName:m.blueName,orangeName:m.orangeName} : {}), team: f.team === 1 ? 1 : 0 });
     await until(times.joining, () => {
       const bad = [...io.failed().entries()].find(([id]) => m.friends.some((f) => f.id === id));
       if (bad) throw new Stop(`friend: ${bad[1] || "join"}`);

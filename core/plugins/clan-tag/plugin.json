@@ -1,0 +1,70 @@
+{
+  "id": "clan-tag",
+  "name": "Clan-tag",
+  "title": { "de": "Clan-Kürzel", "en": "Clan-tag" },
+  "version": "1.0.0",
+  "description": {
+    "en": "Create a clan in the Garage and wear its tag in Ranked.",
+    "de": "Erstelle einen Clan in der Garage und trage sein Kürzel in Ranked."
+  },
+  "features": [
+    {
+      "en": "Team and custom clans, invitations and shared results",
+      "de": "Team- und eigene Clans, Einladungen und Ergebnisse"
+    }
+  ],
+  "author": "slipz",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.68",
+  "main": "main.js",
+  "renderer": [
+    "ui.js"
+  ],
+  "careers": [
+    "player",
+    "manager"
+  ],
+  "defaultEnabled": true,
+  "provides": [
+    "clan-tag"
+  ],
+  "settings": [
+    {
+      "key": "npc",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "en": "Show NPC tags",
+        "de": "NPC-Kürzel anzeigen"
+      }
+    },
+    {
+      "key": "chat",
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "en": "Show clan tags in Rocket League chat",
+        "de": "Clan-Kürzel im Rocket-League-Chat zeigen"
+      }
+    },
+    {
+      "key": "scored",
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "en": "Show clan tags in the SCORED! banner",
+        "de": "Clan-Kürzel in der Toranzeige (SCORED!) zeigen"
+      }
+    },
+    {
+      "key": "rename",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "en": "Use clan names for full Ranked teams",
+        "de": "Clannamen für vollständige Ranked-Teams"
+      }
+    }
+  ]
+}

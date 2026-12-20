@@ -128,6 +128,7 @@ void drawRanked(ImDrawList* dl, const DrawIn& in, DrawOut& out) {
         };
         if(in.hidden){
             bool overUnhide = hit(14,370,39,39);
+            out.showHover = overUnhide;
             box(14,370,39,39,panel,.92f);
             if(overUnhide) outline(14,370,39,39,accent,.9f);
             sprite(14,370,39,39,14,370,39,39);

@@ -120,6 +120,21 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 	p.on = c["on"].asBool(false);
 	p.title = c["title"].str("").substr(0, 80);
 	p.kind = c["matchKind"].str(c["kind"].str("")).substr(0, 20);
+	configureChat(p.kind == "ranked" ? c["quick"] : Json{});
+	// Keep the native goal announcement independent of the two HUD name columns.
+	clanNames_.clear();
+	clanScored_ = c["clanScored"].asBool(true);
+	clanChat_ = c["clanChat"].asBool(false);
+	if (p.kind == "ranked") {
+		for (const auto& entry : c["clanNames"].items()) {
+			const auto name = entry["name"].str(), tagged = entry["tagged"].str();
+			if (name.empty() || tagged.size() > 160 || tagged.size() <= name.size() || tagged.front() != '[' ||
+			    tagged.compare(tagged.size() - name.size(), name.size(), name) != 0) continue;
+			clanNames_.emplace_back(name, tagged);
+			if (clanNames_.size() == 6) break;
+		}
+	}
+	clanDirty_ = !clanNames_.empty();
 	p.canSearch = c["canSearch"].asBool(false);
 	p.sub = c["sub"].str("").substr(0, 80);
 	p.tag = c["tag"].str("").substr(0, 8);
@@ -154,6 +169,12 @@ void RLCareerCore::applyCareerName() {
 	{
 		Lock lk(mx_);
 		name = careerName_;
+		for (const auto& pair : clanNames_) {
+			if (name == pair.first) {
+				name = pair.second;
+				break;
+			}
+		}
 	}
 	if (name.empty() || !gameWrapper->IsInGame() || gameWrapper->IsInOnlineGame()) return;
 	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
@@ -289,13 +310,19 @@ void RLCareerCore::gameMenuHooks() {
 	// while ours shows, Rocket League's menus get no buttons (they would move under ours, or leave the match)
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function GFxUI.GFxMoviePlayer.FilterButtonInput", [this](ActorWrapper, void* params, std::string) {
 		if (!params) return;
-		bool take;
+		FilterParams* f = static_cast<FilterParams*>(params);
 		{
 			Lock lk(mx_);
-			take = gamemenu::takesInput(gms_);
+			if (!gamemenu::takesInput(gms_)) {
+				// Leave native buttons untouched. Only the eye belongs to BoostHub.
+				if (gms_.hidden && gmShowHover_ && f->button.index > 0 &&
+				    gameWrapper->GetFNameByIndex(f->button.index) == "LeftMouseButton") {
+					f->ret = 1;
+					if (f->event == gamemenu::kPressed) gmGameClick_ = true;
+				}
+				return;
+			}
 		}
-		if (!take) return;
-		FilterParams* f = static_cast<FilterParams*>(params);
 		f->ret = 1;
 		if (++gmFiltered_ == 1) logLine("game menu: Rocket League's menu buttons are kept while ours shows");
 		// the button itself drives ours: every controller Rocket League knows comes here (XInput sees only Xbox ones)
@@ -321,17 +348,6 @@ void RLCareerCore::gameMenuHooks() {
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxHUD_TA.HandleStatTickerMessage",
 	    [this](ActorWrapper caller, void* params, std::string) {
 		    titleFxHud(reinterpret_cast<void*>(caller.memory_address));
-		    if (!params || where_ != Where::Offline || gameWrapper->IsInOnlineGame()) return;
-		    struct Ticker { uintptr_t receiver, victim, stat; } p{};
-		    if (!uobj::read(params, &p, sizeof p) || !p.receiver || !p.stat) return;
-		    if (StatEventWrapper(p.stat).GetEventName() != "EpicSave") return;
-		    auto pc = gameWrapper->GetPlayerController();
-		    if (pc.IsNull()) return;
-		    auto me = pc.GetPRI();
-		    PriWrapper bot(p.receiver);
-		    if (me.IsNull() || !bot.GetbBot() || bot.GetTeamNum() > 1 || bot.GetTeamNum() != me.GetTeamNum()) return;
-		    auto name = bot.GetPlayerName();
-		    openQuickReply(3, false, name.IsNull() ? "" : toUtf8(name.ToWideString()), bot.GetTeamNum(), 5000);
 	    });
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.PRI_TA.EventStatEvent",
 	                                                   [this](ActorWrapper, void* params, std::string) { gameMenuStat(params); });
@@ -387,7 +403,7 @@ void RLCareerCore::gameMenuTop(void* caller, void* params, bool stack) {
 	bool cover;
 	{
 		Lock lk(mx_);
-		cover = gms_.shown == gamemenu::Shown::Open && gamemenu::coversMenu(gms_.ctx, top);
+		cover = gamemenu::takesInput(gms_) && gamemenu::coversMenu(gms_.ctx, top);
 	}
 	if (cover) {
 		const std::string menu = top;
@@ -420,7 +436,7 @@ bool RLCareerCore::gameMenuPush(const std::string& menu) {
 void RLCareerCore::gameMenuTakeRlMenu(const std::string& menu) {
 	{
 		Lock lk(mx_);
-		if (gms_.shown != gamemenu::Shown::Open || !gamemenu::coversMenu(gms_.ctx, menu)) return;
+		if (!gamemenu::takesInput(gms_) || !gamemenu::coversMenu(gms_.ctx, menu)) return;
 	}
 	const bool paused = gamePausedNow();
 	// marked first: the pop tells the menu change (an empty stack) right away, and that must not close ours
@@ -641,15 +657,25 @@ void RLCareerCore::gameMenuFrame() {
 	const int64_t now = nowMs();
 	std::vector<gamemenu::Action> todo;
 	bool shown;
+	std::string restore;
 	{
 		Lock lk(mx_);
 		todo.swap(gmQueue_);
+		if (gms_.hidden) {
+			todo.clear();
+			if (gms_.own && menuHere()) {
+				restore = gmTaken_.empty() ? gms_.root : gmTaken_;
+				gms_.own = false;
+			}
+		}
 		shown = gms_.shown != gamemenu::Shown::Closed;
 		// back in the main menu (or freeplay): nothing of the last match stays
 		if (!menuHere() && shown) gamemenu::close(gms_), shown = false;
 		// our resume went through: closed
 		if (gms_.shown == gamemenu::Shown::Resuming && now - gms_.at > gamemenu::kResumeMs) gamemenu::close(gms_), shown = false;
 	}
+	if (!restore.empty() && gmTop_ != restore && !gameMenuPush(restore))
+		logLine("game menu: failed to restore " + restore + " for Hide UI");
 	for (auto a : todo) gameMenuDo(a);
 	gameMenuResumeFallback(now);
 
@@ -669,7 +695,7 @@ void RLCareerCore::gameMenuFrame() {
 		bool holdPost = false;
 		{
 			Lock lk(mx_);
-			holdPost = ended && gms_.ctx == gamemenu::Context::Post && gms_.shown == gamemenu::Shown::Open && gm_.kind == "ranked";
+			holdPost = ended && gms_.ctx == gamemenu::Context::Post && gamemenu::takesInput(gms_) && gm_.kind == "ranked";
 		}
 		if (holdPost && !coopDone(sw)) {
 			const int gsRem = sw.GetGameStateTimeRemaining();

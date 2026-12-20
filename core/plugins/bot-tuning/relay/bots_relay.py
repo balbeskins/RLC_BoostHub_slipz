@@ -99,6 +99,11 @@ class Brain:
 
     def __init__(self, spec, flat):
         self.flat = flat
+        self.quick = None
+        self.quick_tilt = spec.get("quickTilt", False)
+        if spec.get("quick"):
+            from quick import Quick
+            self.quick = Quick(spec["quick"])
         self.timeline = None
         if spec.get("timeline"):
             from timeline import Timeline
@@ -260,6 +265,8 @@ class Brain:
         else:
             for index in self.own:
                 self.rules.decide(world, index, path)   # clears its memory
+        if self.quick:
+            self.quick.update(self, world, path, overrides)
         with self.lock:
             self.overrides = overrides
         return self.lines(world, path)
@@ -295,7 +302,6 @@ class Brain:
                         out.append(pkt)
         # Track goals for rank-scaled sarcastic "What a save!" banter + annoyed reply
         cur_scores = (sum(c.goals for c in world.cars if c.team == 0), sum(c.goals for c in world.cars if c.team == 1))
-        prev_world = self.moments.prev
         if self.last_scores is not None and cur_scores != self.last_scores and self.chat_ranked:
             conceded_team = 1 if cur_scores[0] > self.last_scores[0] else (0 if cur_scores[1] > self.last_scores[1] else -1)
             if conceded_team >= 0:
@@ -328,7 +334,7 @@ class Brain:
                     burst = self.chat_rng.choice((2, 3))
                     save_line = C.LINES["toxic_save"][self.chat_lang][0]
                     for b in range(burst):
-                        self.pending_chats.append((t0 + b * self.chat_rng.uniform(0.28, 0.42), spammer.index, spammer.name, spammer.team, save_line, False, None))
+                        self.pending_chats.append((t0 + b * self.chat_rng.uniform(0.28, 0.42), spammer.index, spammer.name, spammer.team, save_line, False, {"quickId": 7}))
                     victims = [c for c in bots_own if c.team == conceded_team and c.index != spammer.index]
                     if victims and self.chat_rng.random() < 0.65:
                         victim = self.chat_rng.choice(victims)
@@ -343,25 +349,10 @@ class Brain:
             if k:
                 said.append((k, data["index"]))
         said += self.moments.update(world, self.own, self.chat_opponents, self.cfg.margin, path)
-        # Check if a teammate bot scored a goal right now -> let human praise with Nice shot! / Nice one!
-        human = next((c for c in world.cars if c.human), None)
-        if human is not None and prev_world is not None and self.game_chat is not None and self.game_chat.ready():
-            for c in world.cars:
-                if c.index in self.own and c.team == human.team and not c.human:
-                    c0 = prev_world.car(c.index)
-                    if c0 is not None and c.goals > c0.goals:
-                        self.game_chat.send(c.name, c.team, "", False, {"botGoal": True, "scorer": c.name, "scorerTeam": c.team})
-                        break
-        # Check if a teammate bot assisted the human's goal right now
-        assister = None
-        if human is not None and prev_world is not None:
-            for c in world.cars:
-                if c.team == human.team and not c.human:
-                    c0 = prev_world.car(c.index)
-                    if c0 is not None and c.assists > c0.assists:
-                        assister = c
-                        break
+        human = world.human()
         for kind, index in said:
+            if self.quick and self.quick.order and kind in ("got_it", "take_shot", "yours", "defending"):
+                continue
             me = world.car(index)
             if me is None:
                 continue
@@ -375,14 +366,9 @@ class Brain:
             if not line:
                 continue
             team_only = G.team_only(kind, human is not None and me.team == human.team)
-            extra = None
-            if kind in ("nice_shot", "what_save", "thanks"):
-                extra = {
-                    "compliment": True,
-                    "assisted": bool(assister is not None and kind == "nice_shot"),
-                    "assister": assister.name if assister is not None else "",
-                    "assisterTeam": assister.team if assister is not None else me.team,
-                }
+            ids = {"got_it": 0, "take_shot": 1, "defending": 2, "yours": 3,
+                   "nice_shot": 4, "thanks": 5, "what_save": 7, "sorry": 12}
+            extra = {"quickId": ids[kind]} if self.quick and kind in ids else None
             delay = C.delay_for(kind, self.chat_rng)
             if delay > 0.0:
                 self.pending_chats.append((world.time + delay, index, me.name, me.team, line, team_only, extra))
@@ -422,7 +408,7 @@ class Brain:
                 values = {k: getattr(out, k) for k in CONTROL_FIELDS}
                 if ov is not None:
                     values = R.apply(values, ov)
-                if seen is not None:
+                if seen is not None and (ov is None or ov.rule != "quick"):
                     shaper = self.shapers.get(index)
                     if shaper is None:
                         shaper = self.shapers[index] = H.Shaper(self.human, seed=os.getpid() * 31 + index)

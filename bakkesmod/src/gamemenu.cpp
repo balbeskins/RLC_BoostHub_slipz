@@ -33,6 +33,7 @@ int firstEnabled(const std::vector<Item>& list) {
 void open(State& s, Context c, const std::string& top, int64_t now) {
 	s.ctx = c;
 	s.shown = Shown::Open;
+	s.hidden = false;
 	s.focus = 0;
 	s.page = Page::Result;
 	s.stats = false;
@@ -122,6 +123,7 @@ void away(State& s, int64_t now) {
 
 void close(State& s) {
 	s.shown = Shown::Closed;
+	s.hidden = false;
 	s.ctx = Context::None;
 	s.holdSince = 0;
 	s.searching = false;
@@ -129,7 +131,7 @@ void close(State& s) {
 	s.root.clear();
 }
 
-bool takesInput(const State& s) { return s.shown == Shown::Open; }
+bool takesInput(const State& s) { return s.shown == Shown::Open && !s.hidden; }
 
 Btn buttonOf(const std::string& n) {
 	if (n == "XboxTypeS_DPad_Up" || n == "Gamepad_LeftStick_Up") return Btn::Up;

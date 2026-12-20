@@ -35,6 +35,7 @@
 #include "report.h"
 #include "next_match.h"
 #include "gamemenu.h"
+#include "quick_chat.h"
 #include "uobj.h"
 #include "titlefx.h"
 #include "forfeit.h"
@@ -216,7 +217,7 @@ private:
 	bool ffEnding_ = false;       // the clock was set: the match is ending
 	float ffElapsed_ = 0.f;       // game seconds played when they gave up
 	struct Notice {               // under mx_
-		enum Kind { Forfeit, Kickoff, Offer, QuickReply } kind = Forfeit;
+		enum Kind { Forfeit, Kickoff, Offer } kind = Forfeit;
 		int64_t holdSince = 0;    // offer: the key is held since (0: not held)
 		bool waitPause = false;   // the user gave up in the pause: the match ends once the pause is closed
 		bool on = false, ended = false;
@@ -250,7 +251,7 @@ private:
 	gamemenu::State gms_;                      // under mx_
 	std::vector<gamemenu::Action> gmQueue_;    // actions picked on the render thread (under mx_)
 	static gamemenu::Report readRankedReport(const Json& c);
-    bool gmAero_ = false, gmHidden_ = false, gmSideOpen_ = false;
+    bool gmAero_ = false, gmShowHover_ = false, gmSideOpen_ = false;
     int64_t gmHideAt_ = 0, gmSideAt_ = 0;
     ImFont* gmDesignFonts_[4] = {};
     bool gmDesignQueued_ = false;
@@ -262,6 +263,12 @@ private:
 	std::string gmTop_;                        // game thread: Rocket League's top menu now
 	// career nickname & local scoreboard avatar override (offline matches only)
 	std::string careerName_;
+	std::vector<std::pair<std::string, std::string>> clanNames_; // ordinary, tagged
+	bool clanScored_ = true, clanChat_ = false;
+	bool clanDirty_ = false;
+	int64_t clanRecheckAt_ = 0;
+	void clanHudName(void* row, bool plate);
+	void refreshClanHud();
 	std::string careerAvatar_;
 	bool scoreboardOpen_ = false;
 	std::unique_ptr<ImageWrapper> careerPortrait_;
@@ -269,26 +276,11 @@ private:
 	uint64_t portraitCheckAt_ = 0;
 	void applyCareerName();
 	void drawCareerPortrait(CanvasWrapper canvas);
-	// quick-reply prompt when a bot compliments the player or a teammate bot scores
-	bool qrActive_ = false, qrAssisted_ = false;
-	bool qrGerman_ = false;
-	static const char* quickReplyText(int mode, bool second, bool de);
-	int qrMode_ = 0;  // 0 = compliment, 1 = teammate bot scored, 2 = end-of-match gg, 3 = bot epic save
-	int64_t qrUntil_ = 0, qrDuration_ = 5000;
-	bool qrQueuedThanks_ = false;
-	int64_t qrQueuedAt_ = 0;
-	std::string qrAssister_;
-	int qrAssisterTeam_ = 0;
-	int qrKeys_[4] = {0, 0, 0, 0};  // One, Two, XboxTypeS_DPad_Up, XboxTypeS_DPad_Left
-	bool qrKey1Was_ = false, qrKey2Was_ = false, qrPadUpWas_ = false, qrPadLeftWas_ = false;
-	int64_t qrBotReplyAt_ = 0;
-	std::string qrBotReplyName_, qrBotReplyText_;
-	int qrBotReplyTeam_ = 0;
-	void openQuickReply(int mode, bool assisted, const std::string& botName, int botTeam, int64_t durationMs);
-	bool quickReplyKey(void* params);
-	void triggerQuickReply(bool second, int64_t now);
-	void quickReplyFrame(int64_t now);
-	void renderQuickReplyNotice();
+	QuickChat qc_;
+	void configureChat(const Json& config);
+	void chatKey(void* params);
+	void chatFrame(int64_t now);
+	void renderChat();
 	std::string gmSettingsMenu_;               // the name of Rocket League's settings menu, once seen (menus.json)
 	std::set<std::string> gmSeenMenus_;        // menu names said in the log once
 	int64_t gmEndedAt_ = 0;                    // game thread: the match ended (the end menu opens after the podium)

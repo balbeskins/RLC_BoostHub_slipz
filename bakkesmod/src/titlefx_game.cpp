@@ -10,6 +10,7 @@
 // "title-fx" command (and say so in the log): a game build that changed never gets more than that.
 
 #include "plugin.h"
+#include "botnames.h"
 
 #include <cstring>
 
@@ -45,6 +46,32 @@ struct TArrayRaw {
 	int32_t count, max;
 };
 }  // namespace
+
+// The scoreboard and the plates have separate GFx rows. Only change the
+// rendered column, never the PRI or the player name used for match results.
+void RLCareerCore::clanHudName(void* row, bool plate) {
+	if (clanNames_.empty() || (!plate && clanScored_) || !row || !gameWrapper->IsInGame() ||
+	    (gameWrapper->IsInOnlineGame() && !coopGuestServer_) || !uobjReady()) return;
+	if (!reflect_->isA(row, plate ? "GFxData_Nameplate_TA" : "GFxData_PRI_TA")) return;
+	const auto shown = reflect_->string(row, "PlayerName");
+	if (shown.empty()) return;
+	for (const auto& pair : clanNames_) {
+		const auto& source = plate ? pair.second : pair.first;
+		if (shown != source && shown != source.substr(0, 32) && shown != botnames::plain(source).substr(0, 32)) continue;
+		void* shell = reflect_->object(row, "Shell");
+		void* store = shell ? reflect_->object(shell, "DataStore") : nullptr;
+		const int t = reflect_->property(row, "TableName"), r = reflect_->property(row, "RowIndex");
+		StrParams sp{};
+		if (!store || t < 0 || r < 0 || !uobj::get(row, t, &sp.table) || !uobj::get(row, r, &sp.row) || sp.row < 0) return;
+		static const int col = gameWrapper->GetFNameIndexByString("PlayerName");
+		if (col <= 0) return;
+		sp.column = {col, 0};
+		uobj::TempString text(fromUtf8(plate ? pair.first : pair.second));
+		text.fill(sp.value);
+		reflect_->call(store, "SetStringValue", &sp, sizeof sp);
+		return;
+	}
+}
 
 void RLCareerCore::handleTitleFx(const Json& c) {
 	std::vector<titlefx::Wear> list = titlefx::parse(c);
@@ -102,7 +129,35 @@ void* RLCareerCore::hudNow() {
 	return tfxHud_;
 }
 
+void RLCareerCore::refreshClanHud() {
+	if (!clanDirty_ || clanNames_.empty() || !menuHere()) return;
+	void* hud = hudNow();
+	if (!hud) return;
+	auto refresh = [this](void* owner, const char* field, bool plate) {
+		if (!owner) return false;
+		const int off = reflect_->property(owner, field);
+		TArrayRaw rows{};
+		if (off < 0 || !uobj::get(owner, off, &rows) || !rows.data || rows.count <= 0 || rows.count > 16) return false;
+		for (int i = 0; i < rows.count; ++i) {
+			void* row = nullptr;
+			if (uobj::read(rows.data + i, &row, sizeof row)) clanHudName(row, plate);
+		}
+		return true;
+	};
+	bool done = false;
+	if (clanScored_) done = refresh(reflect_->object(hud, "NameplatesManager"), "NameplateRows", true);
+	else if (scoreboardOpen_) done = refresh(hud, "PRIData", false);
+	if (done) clanDirty_ = false;
+}
+
 void RLCareerCore::titleFxFrame(int64_t now) {
+	// Refresh clan HUD rows when dirty, or while the scoreboard is open (so RL never drops the local player's tag).
+	if (!clanNames_.empty() && menuHere()) {
+		if (clanDirty_ || (!clanScored_ && scoreboardOpen_)) {
+			clanDirty_ = true;
+			refreshClanHud();
+		}
+	}
 	if (tfxWear_.empty() || tfxFails_ >= kMaxFails) return;
 	// an effect moves about 30 times a second; held titles only need a look four times a second (every frame for
 	// every player cost frames: testers saw their frame rate drop)

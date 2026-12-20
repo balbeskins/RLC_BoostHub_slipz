@@ -325,6 +325,8 @@ module.exports = function activate(ctx) {
     const token = fx?.rlcRanked?.timeline;
     if (token && /^[a-f0-9]{32}$/.test(token) && fx.lineups[fx.awayId][0] === player.id)
       out.timeline = path.join(require("os").tmpdir(), "boosthub-" + token + ".json");
+    if (token && /^[a-f0-9]{32}$/.test(token))
+      out.quick = path.join(os.tmpdir(), "boosthub-" + token + ".qc");
     let dayForm = cfg.dayForm;
     let chemOn = cfg.chem;
     let rivalOn = cfg.rival;
@@ -350,6 +352,7 @@ module.exports = function activate(ctx) {
     const career = state && !state.kickoff && ctx.career.isPlayer(state);
     const user = career ? ctx.career.player() : null;
     if (user && player.id !== user.id) {
+      if (out.quick && mate) out.quickTilt = chemWith(user.id, player.id) < -10 || ctx.career.peekCondition(player).mind < -15;
       if (mate && chemOn) {
         const chem = chemWith(user.id, player.id);
         const c = ctx.career.peekCondition(player);
@@ -580,7 +583,7 @@ module.exports = function activate(ctx) {
     const chat = cfg.chatAmount !== "off";
     // the spec is per toml, and Nexto's toml is shared by every car at the same strength (either team): whatever one
     // of them needs, the relay works out at run time which car is whose
-    return teamRules || r.teamwork || chat || p.s > 0 || !!p.manual || cfg.light !== "off" || !!readyBox(cfg) || ctx.settings.get("humanBots") !== false;
+    return !!p.quick || teamRules || r.teamwork || chat || p.s > 0 || !!p.manual || cfg.light !== "off" || !!readyBox(cfg) || ctx.settings.get("humanBots") !== false;
   }
 
   /** our BakkesMod plugin's link folder, for the bot's "started" / "loaded" lines (the first kickoff waits for them); null: off or no plugin */
@@ -614,6 +617,8 @@ module.exports = function activate(ctx) {
     const spec = {
       v: 1,
       timeline: p.timeline,
+      quick: p.quick,
+      quickTilt: p.quickTilt,
       cmd: out.cmd,
       cwd: out.cwd,
       // people at that rank do not freeze: with the shaping on, no pauses of our own
@@ -649,6 +654,7 @@ module.exports = function activate(ctx) {
     ctx.hooks.around("main:botCarFor", (next, player, team, points, club, isHome, difficulty, ...rest) => {
       const car = next(player, team, points, club, isHome, difficulty, ...rest);
       if (!car || typeof car !== "object" || car.type !== "rlbot") return car;
+      if (fixtureOf(ctx.game.state())?.rlcRanked?.timeline) return car; // keep the input relay for Quick Chat
       const below = RL_BOTS_BELOW[String(ctx.settings.get("rlBots") || "off")] || 0;
       const community = ctx.settings.get("communityBots") !== false;
       if (!below && !community) return car;

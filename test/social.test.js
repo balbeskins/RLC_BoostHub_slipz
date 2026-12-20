@@ -288,6 +288,21 @@ test("social: 2s, scrims and 1v1s go through ranked and rivals, the answers come
   kernel.stop();
 });
 
+test("social: Quick Chat invitation arrives once at full time and accepts from Chats", async () => {
+  const state = career();
+  const { kernel, rk, inv } = boot(state);
+  try {
+    rk.invites.push({ pid: 3, mode: 2, why: "quick", until: "2026-02-12", at: state.currentDate });
+    kernel.events.emit("ranked:game", {});
+    kernel.events.emit("ranked:game", {});
+    assert.equal((await inv("view")).threads.find(x => x.pid === 3).unread, 1);
+    assert.equal((await inv("answer", { kind: "party", pid: 3, yes: true })).yes, true);
+    assert.deepEqual(rk.party, [3]);
+  } finally {
+    kernel.stop();
+  }
+});
+
 test("social: invites and offers come as messages with the answer in them; the open list; answered there too", async () => {
   const state = career();
   const { kernel, rk, rv, inv, pushed } = boot(state);

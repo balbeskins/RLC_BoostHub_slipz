@@ -473,7 +473,7 @@ module.exports = function activate(ctx) {
   };
   /** our menu in Rocket League for a co-op match (pause and end screen), on every PC: the friends' plugins never got
    *  its settings (only the host had the end menu). canSearch: the host searches again from the end screen. */
-  function coopMenu(mode, canSearch, kind, label) {
+  function coopMenu(mode, canSearch, kind, label, match) {
     // the user's "our menu in Rocket League" setting (car-presets) is honoured: off, nothing is sent
     const bm = bmSvc();
     if (bm && typeof bm.gameMenuOn === "function" && !safe("game menu setting", () => bm.gameMenuOn(), true)) return;
@@ -482,11 +482,16 @@ module.exports = function activate(ctx) {
     // search again from the game: ranked only, and only with ranked's "next match in the game" on
     const rk = ctx.services.has("ranked") ? safe("ranked", () => ctx.services.get("ranked"), null) : null;
     const nextOn = !!(rk && typeof rk.nextOn === "function" && safe("ranked nextOn", () => rk.nextOn(), false));
+    const clans = !career && ctx.services.has("clan-tag") && match.playerName;
+    if (clans) bmSend({cmd:"team-names",blue:match.blueName || (de?"Blau":"Blue"),orange:match.orangeName || "Orange"});
     bmSend({
       cmd: "game-menu",
+      ...(clans ? {playerName:match.playerName, clanNames:match.clanNames, clanScored:match.clanScored,
+        clanChat:ctx.services.get("clan-tag").chatEnabled()} : {}),
       on: true,
       title: career ? String(label || "Co-op").slice(0, 60) : `Ranked ${mode}v${mode} · Co-op`,
       kind: career ? "career" : "ranked",
+      matchKind: career ? "career" : "ranked",
       canSearch: !career && !!canSearch && nextOn,
       lang: de ? "de" : "en",
     });
@@ -844,7 +849,7 @@ module.exports = function activate(ctx) {
     pushView();
     await freshPlugin();
     // our menu in Rocket League for this match: the pause box and the end screen (the host searches again)
-    coopMenu(b.mode, false, b.kind, b.label);
+    coopMenu(b.mode, false, b.kind, b.label,b);
     const r = await M.joinMatch({ id: b.match, mode: b.mode, team: b.team }, {
       num: m.num,
       freeplay: freeplayAfter(),
@@ -1022,7 +1027,7 @@ module.exports = function activate(ctx) {
       ctx.events.emit("coop:stage", { match: run.id, stage: st, msg: (info && info.msg) || "" });
     };
     await freshPlugin();
-    coopMenu(run.mode, true, run.kind, run.label);
+    coopMenu(run.mode, true, run.kind, run.label,run);
     // the link: these friends' game data goes to our Rocket League (we host this one, whoever made the code)
     if (link) for (const f of run.friends) link.openHost(String(f.id).slice(0, 12));
     const r = await M.hostMatch(run, {

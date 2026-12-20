@@ -6158,6 +6158,8 @@
   "✍️ {player} is one of us. Welcome to {club}.": "✍️ {player} jest jednym z nas. Witamy w {club}."
  },
  "core": {
+  "Show clan tags in Rocket League chat": "Pokazuj tagi klanów na czacie Rocket League",
+  "Show clan tags in the SCORED! banner": "Pokazuj tagi klanów w komunikacie SCORED!",
   " (their best)": " (jego najlepszy)",
   " For your name you get {fee} after the event.": " Za użycie twojego nazwiska dostaniesz {fee} po turnieju.",
   " Scouts sent early find two prospects more often; better scouts judge more precisely.": " Skauci wysłani wcześnie częściej znajdują dwa talenty; lepsi skauci oceniają trafniej.",
@@ -7880,7 +7882,7 @@
   "Invited: the answer comes from your friend's hub.": "Zaproszony: odpowiedź przyjdzie z huba twojego znajomego.",
   "Invites": "Zaproszenia",
   "Invites to players a day. Co-op friends never count.": "Zaproszeń dla graczy dziennie. Znajomi z co-opa się nie liczą.",
-  "Invites to ranked, scrims and 1v1 challenges land here. Ask yourself in a message.": "Zaproszenia na rankingowe, scrimy i wyzwania 1v1 trafiają tutaj. Sam też możesz zapytać w wiadomości.",
+  "Clan invitations, Ranked invites, scrims and 1v1 challenges appear here.": "Tutaj pojawią się zaproszenia do klanów, na mecze rankingowe i scrimy oraz wyzwania 1v1.",
   "It drags your teammates down too. A sports psychologist helps.": "To ciągnie w dół też twoich kolegów z drużyny. Pomoże psycholog sportowy.",
   "It got wild against {opp}": "Zrobiło się ostro z {opp}",
   "It is beyond their budget.": "To przekracza ich budżet.",
@@ -9230,7 +9232,7 @@
   "Ranked with chat 🔴": "Ranked z czatem 🔴",
   "Ranked {m} with {host}": "Rankingowe {m} z {host}",
   "Ranked, co-op, friends, Y, creators": "Rankingowe, co-op, znajomi, Y, twórcy",
-  "Ranked, scrims and 1v1s: everything waiting for you": "Rankingowe, scrimy i 1v1: wszystko, co na ciebie czeka",
+  "Clan invites, Ranked, scrims and 1v1s": "Klany, mecze rankingowe, scrimy i 1v1",
   "Ranked: {target} climbs to {rank} in {mode}.": "Rankingowe: {target} awansuje do {rank} w {mode}.",
   "Ranking": "Ranking",
   "Ranks on the bot scale (estimate)": "Rangi na skali botów (szacunek)",

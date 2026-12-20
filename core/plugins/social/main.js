@@ -192,6 +192,7 @@ module.exports = function activate(ctx) {
     const last = th && th.m.length ? th.m[th.m.length - 1] : null;
     const out = {
       id: p.id,
+      displayName: service("clan-tag")?.name(state,p.id,p.name),
       name: p.name,
       org: t ? t.abbrev || t.name : null,
       orgName: t ? t.name : null,
@@ -446,6 +447,7 @@ module.exports = function activate(ctx) {
     const rv = service("rivals");
     const yes = !!(q && q.yes);
     const kind = q && q.kind;
+    if (kind === "clan") return service("clan-tag")?.answer(state,q) || {ok:false};
     if (kind === "party") {
       const pid = Number(q.pid);
       const p = playerOf(state, pid);
@@ -572,7 +574,7 @@ module.exports = function activate(ctx) {
     if (!rk) return 0;
     let n = 0;
     for (const inv of safe("invites", () => rk.invites() || [], [])) {
-      const k = `inv:${inv.pid}:${inv.at || inv.until}`;
+      const k = `inv:${inv.pid}:${inv.at || inv.until}` + (inv.why === "quick" ? ":quick" : "");
       if (d.done[k]) continue;
       d.done[k] = state.currentDate;
       const kind = inv.why === "again" ? "again" : "invite";
@@ -680,6 +682,10 @@ module.exports = function activate(ctx) {
     for (const [k, v] of Object.entries(d.done)) if (typeof v === "string" && v < keep) delete d.done[k];
   }
 
+  ctx.events.on("ranked:game", () => safe("ranked messages", () => {
+    const state = ctx.game.state();
+    if (on(state)) syncOffers(state, data(state));
+  }));
   ctx.events.on("game:day-advanced", ({ state }) => safe("day", () => daily(state)));
   ctx.events.on("game:career-loaded", ({ state }) =>
     safe("load", () => {
@@ -697,7 +703,7 @@ module.exports = function activate(ctx) {
     const u = userOf(state);
     const rk = service("ranked");
     const rv = service("rivals");
-    const out = [];
+    const out = service("clan-tag")?.offers(state) || [];
     if (rk) {
       for (const inv of safe("invites", () => rk.invites() || [], [])) {
         const p = playerOf(state, inv.pid);
@@ -726,7 +732,7 @@ module.exports = function activate(ctx) {
 
   const unreadOf = (d) => Object.values(d.threads).reduce((n, th) => n + (th.unread || 0), 0);
   /** answers waiting for the user: invites, scrim offers, challenges to him */
-  const needsAnswer = (list) => list.filter((x) => x.kind === "party" || x.kind === "scrim" || x.kind === "challenge").length;
+  const needsAnswer = (list) => list.filter((x) => x.kind === "clan" || x.kind === "party" || x.kind === "scrim" || x.kind === "challenge").length;
 
   ctx.ui.snapshot((state) => {
     if (!on(state)) return { on: false };

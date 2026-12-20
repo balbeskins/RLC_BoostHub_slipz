@@ -282,7 +282,7 @@ function hubWithBakkes(settings = {}) {
     game: { state: () => state, get: (_s, name) => vars[name], save() {}, language: () => "de" },
   };
   const inst = require("../core/plugins/car-presets/main.js")(ctx);
-  return { bm, p: link.paths(bm), actions, handlers, pushed, globalData, vars, inst, state };
+  return { bm, p: link.paths(bm), actions, handlers, pushed, globalData, vars, inst, state, ctx };
 }
 
 test("bm main: live and edit need the plugin running; commands carry the look", () => {
@@ -507,6 +507,37 @@ test("bm main: the menu in Rocket League names the match: a showmatch is not Kic
   } finally {
     g.inst.deactivate();
   }
+});
+
+test("clan: BakkesMod gets both Ranked sides and restores the official fixture",()=>{
+  const g=hubWithBakkes();
+  try {
+    fs.writeFileSync(path.join(g.bm,"plugins","rlcareercore.dll"),"dll");
+    g.state.userPlayerId=1;
+    g.state.teams.push({id:20,name:"Other"});
+    g.state.players=[{id:1,name:"Me"},{id:2,name:"Mate"},{id:3,name:"Pro"}];
+    g.state.fixtures=[{id:7,homeId:10,awayId:20,teamSize:2,rlcRanked:{timeline:"a".repeat(32)}},{id:8,homeId:10,awayId:20}];
+    Object.assign(g.vars,{sideLineup:()=>[1,2],userSideId:()=>10,teamById:()=>g.state.teams[1],lineupFor:()=>[3],playerById:(s,id)=>s.players[id-1]});
+    const ranked={quickChat:token=>({token,teams:[true,false,false,false]}),clanBoard:(_,id)=>id===7?{blue:{name:"Good Game",tag:"GG",gameNames:["[GG] Me","[GG] Mate"]},orange:{name:"Overtime",tag:"OT",gameNames:["[OT] Pro"]},clanScored:true,clanChat:false,clanNames:[{name:"Me",tagged:"[GG] Me"}]}:null};
+    g.ctx.services={has:id=>id==="ranked",get:()=>ranked};
+    for (const id of [7,8]) g.ctx.events.emit("game:match-starting",{state:g.state,args:[id]});
+    const commands=fs.readdirSync(g.p.inbox).map(n=>JSON.parse(fs.readFileSync(path.join(g.p.inbox,n),"utf8")));
+    const get=(id,cmd)=>commands.find(c=>c.match===id && c.cmd===cmd);
+    assert.equal(get(7,"game-menu").quick.token,"a".repeat(32));
+    assert.equal(get(8,"game-menu").quick,undefined);
+    assert.equal(get(7,"game-menu").playerName,"[GG] Me");
+    assert.equal(get(7,"game-menu").clanScored,true);
+    assert.equal(get(7,"game-menu").clanChat,false);
+    assert.deepEqual(get(7,"game-menu").clanNames,[{name:"Me",tagged:"[GG] Me"}]);
+    assert.equal(get(8,"game-menu").clanNames,undefined);
+    assert.equal(get(7,"team-names").blue,"Good Game");
+    assert.equal(get(7,"team-names").orange,"Overtime");
+    assert.deepEqual(get(7,"bot-names").mine,["[GG] Mate"]);
+    assert.deepEqual(get(7,"bot-names").theirs,["[OT] Pro"]);
+    assert.equal(get(8,"game-menu").playerName,"Me");
+    assert.equal(get(8,"team-names").blue,"Club");
+    assert.deepEqual(get(8,"bot-names").theirs,["Pro"]);
+  } finally { g.inst.deactivate(); }
 });
 
 test("bm install: hot swap while Rocket League runs: unload, new DLL in, load again; a locked file keeps the old one loaded", async () => {

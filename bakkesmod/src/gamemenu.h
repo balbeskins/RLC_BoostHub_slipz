@@ -78,6 +78,7 @@ struct State {
 	int64_t at = 0;           // when the current shown-state began
 	int64_t holdSince = 0;    // the forfeit is held since
 	bool searching = false;   // after "Search again": the hub searches (the next-match stages)
+	bool hidden = false;      // only the Show UI button remains; Rocket League owns the controls
 	bool own = false;         // Rocket League's menu was taken off its stack: ours alone is on the screen (and its
 	                          // menu stack being empty then does not close ours)
 };

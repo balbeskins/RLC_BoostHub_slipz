@@ -24,6 +24,8 @@
 #include "next_match.h"
 #include "uobj.h"
 #include "gamemenu.h"
+#include "quick_chat.h"
+#include "quick_words.h"
 #include "titlefx.h"
 #include "binds.h"
 #include "json.h"
@@ -508,6 +510,12 @@ static void testKickoff() {
 
 static void testBotNames() {
 	using namespace botnames;
+	const std::vector<std::pair<std::string,std::string>> clan = {{"slipz","[AGG] slipz"}};
+	CHECK(chatSender("[AGG] slipz", clan, false) == "slipz");
+	CHECK(chatSender("[TEAM] [AGG] slipz", clan, false) == "[TEAM] slipz");
+	CHECK(chatSender("[TEAM] slipz", clan, true) == "[TEAM] [AGG] slipz");
+	CHECK(chatSender("[AGG] slipz", clan, true) == "[AGG] slipz");
+	CHECK(chatSender("[ABC] other", clan, false) == "[ABC] other");
 	// accents to ASCII, other characters out, spaces tidied
 	CHECK(plain("K\xC3\xA9rian") == "Kerian");
 	CHECK(plain("Stra\xC3\x9F" "e") == "Strasse");
@@ -1092,6 +1100,16 @@ static void testGameMenu() {
 	CHECK(s.who == 3 && shownPlayer(s, 4, 2) == 3);
 	CHECK(shownPlayer(s, 2, 0) == 0);  // a player gone (fewer now): the user again
 	open(s, Context::Post, "", 1600);
+	s.hidden = true;
+	CHECK(visible(s) && !takesInput(s));
+	topChanged(s, "OptionsMenuMovie", 1610);
+	topChanged(s, "EndGameMenuMovie", 1650);
+	CHECK(!takesInput(s));
+	s.hidden = false;
+	CHECK(takesInput(s));
+	s.hidden = true;
+	open(s, Context::Post, "", 1600);
+	CHECK(!s.hidden && takesInput(s));
 	CHECK(s.who == -1);
 	open(s, Context::Pause, "MidGameMenuMovie", 1700);
 	// settings: ours steps aside, Rocket League's menus have the screen, back at the root: ours again
@@ -1262,6 +1280,29 @@ int main(int argc, char** argv) {
 	testStream();
 	testMatchLength();
 	testBotNames();
+	{
+		for (auto code : {"int","rus","deu","fra","esn","ita","ptb","pol","jpn","kor","trk"})
+			CHECK(quickWords(code).size() == 25);
+		CHECK(quickWords("int")[6] == "Thanks!");
+		rlcc::QuickChat q;
+		q.slots[6] = 6;
+		q.teams[0] = true;
+		CHECK(q.press(0, 0).id == -1);
+		CHECK(q.press(1, 3000).id == -1);
+		CHECK(q.press(2, 3100).id == 6);
+		q.press(0, 3200);
+		CHECK(q.press(2, 3300).team);
+		q.press(1, 3400);
+		CHECK(!q.press(1, 3500).blocked);
+		q.press(1, 3600);
+		CHECK(q.press(1, 3700).warn);
+		q.press(1, 6600);
+		CHECK(q.press(1, 6699).blocked);
+		q.post = true;
+		q.press(0, 6700);
+		auto gg = q.press(0, 6800);
+		CHECK(gg.id == 16 && !gg.blocked && !gg.team);
+	}
 	testBinds();
 	testCoop();
 	testReport();

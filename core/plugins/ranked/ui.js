@@ -806,7 +806,7 @@ module.exports = function activate(ctx) {
       "div",
       { class: ["rk-friends", p ? "on" : ""] },
       h("span", { class: "rk-friends-i" }, ctx.icon ? ctx.icon("users", 26) : null),
-      h("div", { class: "rk-friends-t" }, h("b", null, p ? (p.size >= 3 ? t(L("Party zu dritt", "Party of three")) : t(L("Party mit {name}", "Party with {name}"), { name: p.name })) : t(L("Mit Freunden queuen", "Queue with friends"))), h("small", null, sub)),
+      h("div", { class: "rk-friends-t" }, h("b", null, p ? (p.size >= 3 ? t(L("Party zu dritt", "Party of three")) : t(L("Party mit {name}", "Party with {name}"), { name: p.name })) : t(L("Mit Freunden queuen", "Queue with friends"))), h("small", null, [v.clanPlayer, sub].filter(Boolean).join(" · "))),
       h(
         "div",
         { class: "rk-friends-r" },
@@ -1465,10 +1465,10 @@ module.exports = function activate(ctx) {
     const big = p.mode === 1;
     const avg = (list) => Math.round(list.reduce((a, e) => a + (Number(e.mmr) || 0), 0) / Math.max(1, list.length));
     const mineList = [me, ...p.mates];
-    const mine = sideCard("mine", t(big ? L("Du", "You") : L("Dein Team", "Your team")), big ? null : t(L("Ø {n} MMR", "avg {n} MMR"), { n: fmt(avg(mineList)) }), [playerBlock(me, "me", big), ...p.mates.map((e) => playerBlock(e, "mate", big))]);
+    const mine = sideCard("mine", p.blueName || t(big ? L("Du", "You") : L("Dein Team", "Your team")), big ? null : t(L("Ø {n} MMR", "avg {n} MMR"), { n: fmt(avg(mineList)) }), [playerBlock(me, "me", big), ...p.mates.map((e) => playerBlock(e, "mate", big))]);
     const theirs = sideCard(
       "theirs",
-      t(L("Gegner", "Opponents")),
+      (!hidden && p.orangeName) || t(L("Gegner", "Opponents")),
       hidden || big ? null : t(L("Ø {n} MMR", "avg {n} MMR"), { n: fmt(avg(p.opps)) }),
       hidden ? p.opps.map(() => ghostBlock(big)) : p.opps.map((e) => playerBlock(e, "opp", big))
     );
@@ -1674,6 +1674,7 @@ module.exports = function activate(ctx) {
     return {
       id: `guest:${fp.id}`,
       mode: v.mode,
+      blueName:v.blueName, orangeName:v.orangeName,
       me: you ? { ...you, kind: "u" } : { name: t(L("Du", "You")), mmr: null, tier: -1, kind: "u" },
       mates: [{ ...v.me, kind: "p" }, ...others],
       opps: v.opps,
@@ -2249,7 +2250,7 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: ["rk-rs-sheet", mine ? "mine" : ""] },
-          h("div", { class: "rk-rs-sh head" }, h("span", null, mine ? t(L("Dein Team", "Your side")) : t(L("Gegner", "Opponents"))), h("span", null, t(L("Pkt", "Pts"))), h("span", null, "G"), h("span", null, "A"), h("span", null, t(L("Par", "Sv"))), h("span", null, t(L("Sch", "Sh")))),
+          h("div", { class: "rk-rs-sh head" }, h("span", null, mine ? r.blueName || t(L("Dein Team", "Your side")) : r.orangeName || t(L("Gegner", "Opponents"))), h("span", null, t(L("Pkt", "Pts"))), h("span", null, "G"), h("span", null, "A"), h("span", null, t(L("Par", "Sv"))), h("span", null, t(L("Sch", "Sh")))),
           (list || []).map((x) => h("div", { class: ["rk-rs-sh", x.me ? "me" : ""] }, h("b", null, x.name), h("span", null, String(x.score || 0)), h("span", null, String(x.goals)), h("span", null, String(x.assists)), h("span", null, String(x.saves)), h("span", null, String(x.shots))))
         );
       stats = h(
@@ -2275,7 +2276,7 @@ module.exports = function activate(ctx) {
         h("div", { class: "rk-rs-verdict" }, t(r.won ? L("Sieg", "Victory") : L("Niederlage", "Defeat"))),
         r.forfeit ? forfeitChip(r) : null,
         h("div", { class: "rk-rs-score" }, h("b", null, String(score[0])), h("span", null, ":"), h("b", null, String(score[1])), r.ot ? h("em", null, t(L("OT", "OT"))) : null),
-        h("div", { class: "rk-rs-names" }, h("span", null, [t(L("Du", "You")), mates].filter(Boolean).join(", ")), h("small", null, "vs"), h("span", null, opps))
+        h("div", { class: "rk-rs-names" }, h("span", null, [r.playerName || t(L("Du", "You")), mates].filter(Boolean).join(", ")), h("small", null, "vs"), h("span", null, opps))
       ),
       h("div", { class: "rk-rs-grid" }, rankBlock, mmrBlock),
       stats,
