@@ -233,7 +233,7 @@ function start(boot, globals, plugins) {
   const applyPointer = (pointer) => {
     shield.style.display = pointer ? "none" : "block";
     document.documentElement.classList.toggle("rlc-keys", !pointer);
-    for (const id of ["rlc-core-root", "rlc-core-hud", "rlc-core-overlays"]) {
+    for (const id of ["rlc-core-root", "rlc-core-side", "rlc-core-hud", "rlc-core-overlays"]) {
       const host = document.getElementById(id);
       if (host) host.classList.toggle("keys", !pointer);
     }
@@ -292,7 +292,7 @@ function start(boot, globals, plugins) {
     i18n.setLanguage(languages.current());
     const lite = settings.get("core", "lite") === true;
     document.documentElement.classList.toggle("rlc-lite", lite);
-    for (const id of ["rlc-core-root", "rlc-core-hud", "rlc-core-overlays"]) {
+    for (const id of ["rlc-core-root", "rlc-core-side", "rlc-core-hud", "rlc-core-overlays"]) {
       const host = document.getElementById(id);
       if (host) host.classList.toggle("lite", lite);
     }
@@ -769,6 +769,16 @@ function runPlugin(RLC, p, inner) {
       add: (d) => RLC.i18n.add(d),
       /** the language the game shows now ("de", "en", ... or a language pack's code) */
       language: () => (RLC.languages && RLC.languages.current ? RLC.languages.current() : "en"),
+      /**
+       * the locale for dates and numbers (Intl, toLocaleString) in the game's language: own picks per language
+       * win ({ de: "de-CH", en: "en-US" }), every other language takes the game's locale for it (pt-BR, ru-RU ...)
+       */
+      locale: (own) => {
+        const code = RLC.languages && RLC.languages.current ? RLC.languages.current() : "en";
+        if (own && own[code]) return own[code];
+        const I18N = window.I18N;
+        return (I18N && typeof I18N.localeOf === "function" && I18N.localeOf(code)) || "en-GB";
+      },
       /** runs when the player picks another language */
       onChange: (fn) => inner.events.on("core:language", (e) => fn(e && e.code), { owner: p.id }),
     },

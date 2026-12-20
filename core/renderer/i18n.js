@@ -228,7 +228,8 @@ function createI18n(initial, opts) {
     if (text && typeof text === "object") {
       s = text[lang] ?? fromEnglish(text.en) ?? text.en ?? Object.values(text)[0] ?? "";
     } else {
-      const en = DICT.en[text];
+      // a plugin's own key (ctx.i18n.add) too: in a language it lacks, its English is looked up like any text
+      const en = (extra.en && extra.en[text]) ?? DICT.en[text];
       s = (extra[lang] && extra[lang][text]) ?? (DICT[lang] && DICT[lang][text]) ?? fromEnglish(en) ?? en ?? String(text ?? "");
     }
     if (vars) s = String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));

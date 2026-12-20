@@ -125,6 +125,8 @@ function boot(hostArgs) {
     log.error("language packs could not be added:", e);
   }
   windowLink.languages = languages;
+  // plugin texts written in the main process (mails, news, posts) follow the game's language too: ctx.t
+  kernel.lookup = (en, code) => languages.lookup(en, code);
   /** @type {any} */ (globalThis).__rlcCore = kernel;
   return kernel;
 }

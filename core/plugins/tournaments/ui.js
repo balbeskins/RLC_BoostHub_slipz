@@ -1059,7 +1059,7 @@ module.exports = function activate(ctx) {
         )
       );
     }
-    const monthName = safe(() => new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(isDe() ? "de-CH" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" }), base);
+    const monthName = safe(() => new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(ctx.i18n.locale({ de: "de-CH", en: "en-GB" }), { month: "long", year: "numeric", timeZone: "UTC" }), base);
     const shift = (n) => {
       const d = new Date(Date.UTC(y, m - 1 + n, 1));
       W.month = d.toISOString().slice(0, 7);

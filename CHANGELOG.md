@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**After beta.66** *(tests pass)*
+- **Dialogs from the side panel show in front of it:** "End co-op?" (and every other question asked from the Tab panel) opened behind the panel, so it took a second click to reach. The panel now has a layer of its own, still over the game's windows but below the hub's dialogs and the button bar.
+
 **After beta.65** *(released in v0.2.0-beta.66; tests pass; the preset editor checked in the preview tool)*
 - **Editor: MMR up to 3,000 in every mode** (was 2,400): the top of 2v2 is about 2,700 (Zen), so your own MMR can now go there and beyond.
 - **Bot presets easier to understand** (testers kept asking whether a preset overrides the difficulty and what counts in ranked). Nothing changed in how the bots play, only the page:

@@ -33,6 +33,8 @@ class Languages {
     this.entries = [];
     /** @type {Map<string, { game: Record<string, string>, core: Record<string, string> }>} */
     this.cache = new Map();
+    /** where lookup() finds a language's texts: @type {Map<string, { core: any, tables: any, game: any }>} */
+    this.sources = new Map();
   }
 
   /** Read the packs of the active plugins and add their languages to the game. */
@@ -174,6 +176,24 @@ class Languages {
     );
     this.log.info(`new language template ${code} (${name}) in ${dir}`);
     return { dir, game: gameKeys.length, core: coreKeys.length };
+  }
+
+  /**
+   * An English text of the core or a plugin in a language (kernel.t asks this): the language pack's "core"
+   * part, then the core's own tables, then the game's pack (a text the game has too). null when none has it.
+   * @param {string} en @param {string} code
+   */
+  lookup(en, code) {
+    if (!en || !code || code === "en") return null;
+    let src = this.sources.get(code);
+    if (!src) {
+      const e = this.entries.find((x) => x.code === code);
+      const { translationsFor } = require("../renderer/i18n");
+      src = { core: e ? this.load(e).core : {}, tables: translationsFor(code), game: (e && !e.extends ? this.load(e).game : this.gamePack(code)) || {} };
+      this.sources.set(code, src);
+    }
+    const hit = src.core[en] || src.tables[en] || src.game[en];
+    return typeof hit === "string" && hit ? hit : null;
   }
 
   /** the texts of any language, game or pack, keyed by English */
