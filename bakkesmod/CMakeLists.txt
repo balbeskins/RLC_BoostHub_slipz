@@ -41,6 +41,7 @@ add_library(rlcc_core STATIC
   src/notices.cpp
   src/board.cpp
   src/stream.cpp
+  src/caster.cpp
   src/match_length.cpp
   src/coop.cpp
   src/botnames.cpp
@@ -80,6 +81,7 @@ if(RLCC_PLUGIN)
     src/notices_game.cpp
     src/board_game.cpp
     src/stream_game.cpp
+    src/caster_game.cpp
     src/matchlen_game.cpp
     src/botchat_game.cpp
     src/report_game.cpp

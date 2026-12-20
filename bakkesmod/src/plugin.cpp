@@ -383,6 +383,7 @@ void RLCareerCore::tick() {
 	matchLengthTick();
 	boardTick();
 	streamTick();
+	casterTick(now);
 	teamNamesTick();
 	botNamesTick();
 	coopTick();
@@ -490,6 +491,8 @@ void RLCareerCore::handleCommand(const Json& c) {
 		handleKeys(c);
 	} else if (cmd == "stream") {
 		handleStream(c);
+	} else if (cmd == "caster") {
+		handleCaster(c);
 	} else if (cmd == "bot-chat") {
 		handleBotChat(c);
 	} else if (cmd == "bot-start" || cmd == "bot-ready") {
@@ -567,6 +570,8 @@ void RLCareerCore::writeStatus(bool force) {
 		st.set("notices", notices::name(noticePos_));
 		st.set("queueSpot", nmSpot_);
 		st.set("stream", stream_.on);
+		// the core sends "caster" only to a plugin that knows it (core plugin commentator)
+		st.set("caster", true);
 		st.set("botChat", true);  // the bots' relay writes "bot-chat" only when it sees this
 		st.set("error", lastError_);
 	}

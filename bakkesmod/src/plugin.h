@@ -47,6 +47,7 @@
 #include "match_length.h"
 #include "stage.h"
 #include "stream.h"
+#include "caster.h"
 #include "coop.h"
 
 class ImageWrapper;
@@ -411,6 +412,33 @@ private:
 	std::map<int, int64_t> streamSeen_;       // chat line id -> when it came (under mx_)
 	int64_t streamAt_ = 0;                    // the last "stream" command (under mx_): without one for long, it hides
 	bool streamShow_ = false;                 // under mx_
+
+	// the casters (caster_game.cpp): captions in the hub's offline match, its moments back to the core
+	void handleCaster(const Json& c);         // the core's "caster" command (game thread)
+	void casterTick(int64_t now);             // from tick(): the match's moments, the captions' time (game thread)
+	void casterStat(void* params);            // a stat of a player (PRI_TA.EventStatEvent, game thread)
+	void casterSend(const Json& ev);          // one "match-event" to the core
+	void renderCaster();                      // render thread, under mx_
+	struct CasterGoal {
+		int team;
+		int64_t at;
+		int left;
+		bool ot;
+		int my, their;
+	};
+	caster::Captions cap_;                    // under mx_
+	bool casterOn_ = false;                   // under mx_
+	bool casterShow_ = false;                 // under mx_
+	int64_t casterOpenAsked_ = 0;             // under mx_
+	int casterOpens_ = 0;                     // under mx_
+	uintptr_t casterMatch_ = 0;               // the rest: game thread only
+	int casterTeam_ = -1;
+	int casterScore_[2] = {-1, -1};
+	bool casterKick_ = false, casterOt_ = false, casterEnd_ = false;
+	int casterSent_ = 0;
+	caster::Clock casterClock_;
+	caster::Credit casterScorer_[2], casterAssist_[2];
+	std::vector<CasterGoal> casterGoals_;
 	int64_t streamOpenAsked_ = 0;             // game thread
 	int streamOpens_ = 0;                     // game thread
 	uintptr_t streamMatch_ = 0;               // the hub match (server) whose score is followed (game thread)

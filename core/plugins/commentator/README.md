@@ -15,7 +15,7 @@ Two casters for the hub's matches and an RLCS-style interview after a career mat
 | --- | --- | --- |
 | `game:match-starting` (adapter) | the fixture: teams, event, stage, series, lineups | yes |
 | `bm:stream-score` (car-presets) | the score on every change: start, goals, overtime, the end | only while the Twitch overlay is on (the DLL sends it then) |
-| `bm:match-event` (car-presets) | every moment with its player | needs the DLL, see below |
+| `bm:match-event` (car-presets) | every moment with its player | yes, with the plugin from v0.2.0-beta.70 (caster_game.cpp) |
 | `bm:match-report` (car-presets) | at full time: goals with team and game second, every player's numbers | yes, every offline match |
 | `game:match-finished` (adapter) | the series is in the save | yes |
 
@@ -24,7 +24,10 @@ recap of the goals after every match played in Rocket League (and a per-game rec
 itself). The lines show in the hub's side panel. Saves, demos, scorers, the clock and the lines in Rocket League
 itself need the two DLL additions below.
 
-## What the BakkesMod plugin (RLCareerCore.dll) needs
+## The BakkesMod plugin's part (RLCareerCore.dll, `caster.h`, `caster_game.cpp`)
+
+Built as specified below. The core switches the moment feed on with `caster { on: true, lines: [] }` as soon as the plugin says `caster: true` (once per Rocket League process, `syncFeed` in `main.js`), and off when the setting is turned off. Goals come from the score (an own goal too), the scorer and the assist from the game's stats within 3 s; the captions sit as a lower third at the bottom centre (play-by-play gold, the analyst blue).
+
 
 No existing command fits: `training-toast` only draws in free play, `bot-chat` needs a player of that name in the
 match (the line would read as that player's), `stream` always draws the LIVE badge, `notices` only sets a position.

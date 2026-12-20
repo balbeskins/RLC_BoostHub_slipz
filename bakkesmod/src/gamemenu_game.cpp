@@ -350,7 +350,10 @@ void RLCareerCore::gameMenuHooks() {
 		    titleFxHud(reinterpret_cast<void*>(caller.memory_address));
 	    });
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.PRI_TA.EventStatEvent",
-	                                                   [this](ActorWrapper, void* params, std::string) { gameMenuStat(params); });
+	                                                   [this](ActorWrapper, void* params, std::string) {
+		                                                   gameMenuStat(params);
+		                                                   casterStat(params);  // the casters' scorer, assist, saves, demolitions
+	                                                   });
 }
 
 void RLCareerCore::gameMenuTop(void* caller, void* params, bool stack) {

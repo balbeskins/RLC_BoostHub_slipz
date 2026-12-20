@@ -31,6 +31,7 @@
 #include "json.h"
 #include "loadout_code.h"
 #include "keys.h"
+#include "caster.h"
 #include "preset.h"
 #include "protocol.h"
 #include "stage.h"
@@ -986,6 +987,65 @@ static void testNextMatch() {
 	CHECK(holdLine(true, false, "") == holdLine(true));
 }
 
+static void testCaster() {
+	using namespace caster;
+	bool on = false;
+	std::vector<Line> lines;
+	std::string why;
+	CHECK(parse(Json::parse(R"({"on":true,"lines":[{"id":3,"who":"pbp","name":"Kommentar","text":"F\u00fchrung!\nJa"},{"id":4,"who":"color","name":"Experte","text":"Stark."},{"id":0,"text":"x"},{"id":5,"text":""}]})"), &on, &lines, &why));
+	CHECK(on && lines.size() == 2 && lines[0].text == "F\xc3\xbchrung! Ja" && !lines[0].color && lines[1].color && !why.empty());
+	CHECK(!parse(Json::parse("[1]"), &on, &lines, &why));
+	// a long text is cut at a whole letter
+	std::string longText(170, 'a');
+	longText += "\xc3\xbc\xc3\xbc\xc3\xbc\xc3\xbc\xc3\xbc\xc3\xbc";
+	Json j = Json::object();
+	Json arr = Json::array();
+	Json l = Json::object();
+	l.set("id", 9);
+	l.set("text", longText);
+	arr.push(l);
+	j.set("on", true);
+	j.set("lines", arr);
+	CHECK(parse(j, &on, &lines, &why) && lines.size() == 1 && lines[0].text.size() <= kTextMax && (static_cast<unsigned char>(lines[0].text.back()) & 0xC0) != 0xC0);
+	// the queue: two at once, the third waits and starts when one is over; a number seen before is skipped
+	Captions c;
+	std::vector<Line> in(3);
+	for (int i = 0; i < 3; i++) in[i].id = i + 1, in[i].text = "Line " + std::to_string(i + 1);
+	in[1].text = "Line 2, a longer one";  // it stays when the first is over
+	add(c, in);
+	tick(c, 1000);
+	CHECK(c.shown.size() == 2 && c.waiting.size() == 1 && c.shown[0].id == 1 && c.shown[0].until == 1000 + durationMs("Line 1"));
+	add(c, std::vector<Line>{in[1]});
+	CHECK(c.waiting.size() == 1);
+	tick(c, 1000 + durationMs("Line 1"));
+	CHECK(c.shown.size() == 2 && c.shown[1].id == 3 && c.waiting.empty());
+	CHECK(alpha(c.shown[1], c.shown[1].from) == 0.f && alpha(c.shown[1], c.shown[1].from + 150) > 0.4f && alpha(c.shown[1], c.shown[1].from + 1000) == 1.f);
+	CHECK(durationMs(std::string(1000, 'x')) == 9000 && durationMs("") == 4000);
+	clear(c);
+	CHECK(c.shown.empty() && c.waiting.empty());
+	// the clock: 60 and 30 once, never in overtime, nothing before the first look
+	Clock k;
+	CHECK(clockMark(k, 75, false) == 0 && clockMark(k, 61, false) == 0 && clockMark(k, 60, false) == 60 && clockMark(k, 59, false) == 0);
+	CHECK(clockMark(k, 31, false) == 0 && clockMark(k, 30, false) == 30 && clockMark(k, 10, false) == 0 && clockMark(k, 70, false) == 0 && clockMark(k, 50, false) == 0);
+	Clock k2;
+	k2.last = 45;
+	CHECK(clockMark(k2, 29, false) == 30 && clockMark(k2, 0, false) == 0);
+	Clock k3;
+	k3.last = 90;
+	CHECK(clockMark(k3, 50, true) == 0);
+	// credits within 3 s
+	CHECK(creditFor({"ikwy", 1000}, 3500) == "ikwy" && creditFor({"ikwy", 1000}, 4500).empty() && creditFor({}, 10).empty());
+	// the events
+	Json g = goalEvent(true, "ikwy", "Mate", 74, false, 2, 1);
+	CHECK(g["type"].str() == "goal" && g["my"].asBool(false) && g["player"].str() == "ikwy" && g["assister"].str() == "Mate" && g["left"].asInt(0) == 74 && g["score"][size_t(0)].asInt(-1) == 2 && g["score"][size_t(1)].asInt(-1) == 1);
+	Json g2 = goalEvent(false, "", "x", -1, true, 0, 3);
+	CHECK(!g2.has("player") && g2["assister"].str() == "x" && !g2.has("left") && g2["ot"].asBool(false));
+	CHECK(!goalEvent(true, "a", "a", 3, false, 1, 0).has("assister"));
+	CHECK(playerEvent("epic-save", false, "Bot")["my"].asBool(true) == false && clockEvent(30)["left"].asInt(0) == 30 && endEvent(true, 3, 2)["ot"].asBool(false));
+	CHECK(statKind("StatEvent_Goal_TA") == "goal" && statKind("AerialGoal") == "goal" && statKind("OwnGoal").empty() && statKind("Assist") == "assist" &&
+	      statKind("EpicSave") == "epic-save" && statKind("Save") == "save" && statKind("Demolish") == "demo" && statKind("Shot").empty());
+}
+
 static void testKeys() {
 	using namespace keys;
 	const Config d = defaults();
@@ -1330,6 +1390,7 @@ int main(int argc, char** argv) {
 	testReport();
 	testNextMatch();
 	testKeys();
+	testCaster();
 	testUObj();
 	testGameMenu();
 	testTitleFx();

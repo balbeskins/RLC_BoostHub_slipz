@@ -190,6 +190,33 @@ module.exports = function activate(ctx) {
     if (!st || !st.alive || st.caster !== true) return false;
     return !!safe("bm send", () => bm.send("caster", { on: true, lang: lang(), lines: lines.map((l) => ({ id: l.id, who: l.who, name: l.name, text: l.text })) }), false);
   }
+  /**
+   * Our BakkesMod plugin's moment feed: switched on while the casters are (status.json: caster: true), once per
+   * Rocket League process, and off again when the setting is turned off. Without it the plugin sends no moments, and
+   * without moments there are no lines to send (the stream's score is the other way in, only while streaming).
+   */
+  let feedPid = null;
+  function syncFeed() {
+    const bm = service("bm-plugin");
+    if (!bm || typeof bm.status !== "function" || typeof bm.send !== "function") return;
+    const st = safe("bm status", () => bm.status(), null);
+    if (!st || !st.alive || st.caster !== true) {
+      if (!st || !st.alive) feedPid = null;
+      return;
+    }
+    const state = ctx.game.state();
+    const want = !!state && on(state);
+    const pid = st.pid != null ? String(st.pid) : "?";
+    if (want && feedPid !== pid) {
+      if (safe("bm send", () => bm.send("caster", { on: true, lang: lang(), lines: [] }), false)) feedPid = pid;
+    } else if (!want && feedPid) {
+      if (safe("bm send", () => bm.send("caster", { on: false, lang: lang(), lines: [] }), false)) feedPid = null;
+    }
+  }
+  const feedTimer = setInterval(() => safe("caster feed", () => syncFeed(), null), 3000);
+  // never what keeps the process alive (tests, the hub's own quit)
+  if (feedTimer && typeof feedTimer.unref === "function") feedTimer.unref();
+
   function feed(state, events) {
     if (!live || !on(state)) return [];
     const said = [];
