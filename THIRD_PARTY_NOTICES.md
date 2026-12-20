@@ -149,4 +149,7 @@ release; the SDK's terms are those of the BakkesMod project (https://github.com/
   ([lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=960),
   [hills](https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=960)).
   [Unsplash licence](https://unsplash.com/license).
+- **Socials thumbnail backgrounds** (`core/assets/socials/rlcsarena1.jpg` to `rlcsarena3.jpg`, `solopreview.jpg`,
+  `duopreview.jpg`, `triopreview.jpg`, `guidepreview.jpg`) made by slipz (BoostHub co-developer) for BoostHub.
+  Rocket League and its logo are trademarks of Psyonix; BoostHub is not affiliated with Psyonix or Epic Games.
 - **Montserrat ExtraBold** (`core/assets/fonts/Montserrat-ExtraBold.ttf`) from [Google Fonts](https://github.com/google/fonts/tree/main/ofl/montserrat), static weight 800. SIL Open Font License 1.1 (`core/assets/fonts/Montserrat-OFL.txt`).
