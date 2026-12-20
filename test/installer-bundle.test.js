@@ -90,6 +90,33 @@ test("bundle: top-level names of minified code", () => {
   assert.deepEqual(topLevelNames("let S=null,tab=f(1,2),o={a:1,b:[2,3]},s='a,b',drillScreen=null;").sort(), ["S", "drillScreen", "o", "s", "tab"].sort());
 });
 
+test("the game's hook: a boot that fails says so in a message box (not the plain game as if nothing was wrong)", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const { APPENDS } = require("../installer/patch");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-fail-"));
+  fs.mkdirSync(path.join(root, "game", "resources"), { recursive: true });
+  fs.mkdirSync(path.join(root, "core", "boot"), { recursive: true });
+  fs.writeFileSync(path.join(root, "core", "package.json"), JSON.stringify({ name: "x", version: "1.0.0" }));
+  fs.writeFileSync(path.join(root, "core", "boot", "main.js"), "throw new Error('broken core')");
+  for (const [locale, words] of [["de-CH", "BoostHub konnte nicht starten"], ["en-US", "BoostHub could not start"]]) {
+    let shown = null;
+    const electron = { app: { whenReady: () => ({ then: (f) => f() }), getLocale: () => locale }, dialog: { showErrorBox: (t, m) => (shown = [t, m]) } };
+    const err = console.error;
+    console.error = () => {};
+    try {
+      new Function("require", "process", APPENDS["main.js"])((m) => (m === "electron" ? electron : require(m)), { resourcesPath: path.join(root, "game", "resources") });
+    } finally {
+      console.error = err;
+    }
+    assert.ok(shown, locale);
+    assert.equal(shown[0], "RLC BoostHub");
+    assert.ok(shown[1].includes(words) && shown[1].includes("Repair or update RLC BoostHub.bat") && shown[1].includes(root) && shown[1].includes("broken core"), shown[1]);
+  }
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test("the game's hook starts BoostHub with a damaged core\\package.json (zero bytes after a PC went off): a plain one goes in, the boot runs", () => {
   const fs = require("fs");
   const os = require("os");

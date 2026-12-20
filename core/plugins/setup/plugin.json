@@ -26,6 +26,16 @@
   "defaultEnabled": true,
   "settings": [
     {
+      "key": "desktopHub",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Symbol «RL Career Hub» auf dem Desktop startet BoostHub", "en": "The \"RL Career Hub\" icon on the desktop starts BoostHub" },
+      "description": {
+        "de": "Viele öffneten aus Versehen den normalen RL Career Hub statt BoostHub. Darum startet sein Symbol auf dem Desktop BoostHub. Aus: es startet wieder den normalen RL Career Hub. Den gibt es immer auch im Startmenü.",
+        "en": "Many opened the plain RL Career Hub instead of BoostHub by mistake, so its desktop icon starts BoostHub. Off: it starts the plain RL Career Hub again. That one is always in the Start menu too."
+      }
+    },
+    {
       "key": "rerun",
       "type": "action",
       "action": "open",

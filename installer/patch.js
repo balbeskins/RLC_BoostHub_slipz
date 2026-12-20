@@ -27,12 +27,19 @@ const APPENDS = {
   // Node reads core\package.json before it loads the boot (the package's "type"): a damaged one (zero bytes after a
   // PC went off during an update) stopped BoostHub from starting at all. Then a plain one goes in its place (version
   // 0.0.0: the updater brings the right one back) and the boot is tried once more.
+  // A boot that still fails says so in a message box: without one the plain game opened as if nothing was wrong, and
+  // testers thought they were in BoostHub, or that it had not installed.
   "main.js":
     `\n;${MARK}(function () { var p = require("path"), fs = require("fs"), core = p.join(process.resourcesPath, "..", "..", "core");` +
     ` function go() { require(p.join(core, "boot", "main.js")).boot({ scope: function (__c, __v) { return eval(__c); } }); }` +
+    ` function fail(e) { console.error("[rlc-core] boot failed", e); try { var el = require("electron"); el.app.whenReady().then(function () {` +
+    ` var de = /^de/i.test(el.app.getLocale() || ""), dir = p.dirname(core), why = String((e && e.message) || e);` +
+    ` el.dialog.showErrorBox("RLC BoostHub", de` +
+    ` ? "BoostHub konnte nicht starten. Das hier ist der normale RL Career Hub ohne BoostHub.\\n\\nStarte im BoostHub-Ordner (" + dir + ") die Datei 'Repair or update RLC BoostHub.bat' oder melde dich im BoostHub-Discord.\\n\\n" + why` +
+    ` : "BoostHub could not start. This is the plain RL Career Hub without BoostHub.\\n\\nRun 'Repair or update RLC BoostHub.bat' in the BoostHub folder (" + dir + ") or ask on the BoostHub Discord.\\n\\n" + why); }); } catch (x) { } }` +
     ` try { go(); } catch (e) { var pkg = p.join(core, "package.json"), bad = false; try { JSON.parse(fs.readFileSync(pkg, "utf8").replace(/^\\uFEFF/, "")); } catch (e2) { bad = true; }` +
-    ` if (!bad) { console.error("[rlc-core] boot failed", e); return; }` +
-    ` try { fs.writeFileSync(pkg, JSON.stringify({ name: "rl-career-core-runtime", version: "0.0.0", private: true }, null, 2)); go(); } catch (e3) { console.error("[rlc-core] boot failed", e3); } } })();\n`,
+    ` if (!bad) { fail(e); return; }` +
+    ` try { fs.writeFileSync(pkg, JSON.stringify({ name: "rl-career-core-runtime", version: "0.0.0", private: true }, null, 2)); go(); } catch (e3) { fail(e3); } } })();\n`,
   ...Object.fromEntries(Object.entries(SCOPED).map(([name, file]) => [file, scopeLine(name)])),
 };
 

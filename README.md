@@ -66,7 +66,7 @@ afterwards.
 - Options for `Install.bat`: `--no-start` (do not start the game), `--no-shortcuts`, `--root <folder>`,
   `--import <folder>|none`, `--reimport`, `--dev` (developers: link the core to this repository).
 
-| Folder (in `Documents\RL Career Core`) | What is in it |
+| Folder (in `Documents\RL Career Core`, see below) | What is in it |
 | --- | --- |
 | `game\` | a copy of RL Career Hub with two added lines that start BoostHub |
 | `core\` | BoostHub itself |
@@ -74,7 +74,19 @@ afterwards.
 | `data\` | saves and settings of this copy (taken over once from your newest saves) |
 | `logs\core.log` | what BoostHub did, for bug reports |
 
-The folder keeps its earlier name `RL Career Core`, so existing installs and saves carry on unchanged.
+The folder keeps its earlier name `RL Career Core`, so existing installs and saves carry on unchanged. When your
+Documents folder is in OneDrive, a new install goes to `%LOCALAPPDATA%\RLC BoostHub` instead (next to RL Career
+Hub itself), so OneDrive does not upload the game copy and the saves; an install that is there stays where it is.
+
+Things the installer and BoostHub take care of, so a click on the desktop opens BoostHub:
+- **"Run as administrator" on RL Career Hub** (its Compatibility tab) made `Install.bat` open the plain game
+  instead of installing. `Install.bat` now takes that tick off for your user and says so; when it is set for all
+  users, it explains how to untick it.
+- **The "RL Career Hub" desktop icon starts BoostHub.** BoostHub's shortcut has its own icon, and the plain game's
+  desktop icon starts BoostHub too (BoostHub checks it at every start, as an RL Career Hub update may put it back).
+  The plain RL Career Hub stays in the Start menu. To turn this off: Settings → Setup.
+- **BoostHub could not start?** You get a message box saying so, with what to do, instead of the plain game as if
+  nothing was wrong.
 Run `Install.bat` again at any time (or `Repair or update RLC BoostHub.bat` in that folder): it repairs the
 install and keeps your saves, settings and plugin choices. When RL Career Hub gets an update, the BoostHub menu
 offers to update its copy with one click.

@@ -12,6 +12,10 @@
 const win = require("path").win32;
 
 const HUB_EXE = "RL Career Hub.exe";
+/** the install folder in Documents (technical name, unchanged so existing installs keep working) */
+const DOCS_DIR = "RL Career Core";
+/** the install folder in %LOCALAPPDATA%, next to RL Career Hub, when Documents is in OneDrive */
+const LOCAL_DIR = "RLC BoostHub";
 const RL_EXE = "RocketLeague.exe";
 /** the folder RLC Hub Addon Manager keeps in Documents (its own copy of the game lives in it) */
 const ADDON_MANAGER = "RLC Hub Addon Manager";
@@ -48,6 +52,41 @@ function samePath(a, b) {
   if (!a || !b) return false;
   const n = (/** @type {string} */ p) => win.resolve(p).replace(/[\\/]+$/, "").toLowerCase();
   return n(a) === n(b);
+}
+
+/**
+ * Is a folder inside OneDrive? (the folders OneDrive gives in the environment, or a folder named "OneDrive" or
+ * "OneDrive - <organisation>" on the way)
+ * @param {string} dir @param {Record<string, string | undefined>} env
+ */
+function inOneDrive(dir, env) {
+  if (!dir) return false;
+  const d = win.resolve(dir).toLowerCase() + "\\";
+  for (const k of ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]) {
+    const od = env && env[k];
+    if (od && d.startsWith(win.resolve(od).replace(/[\\/]+$/, "").toLowerCase() + "\\")) return true;
+  }
+  return win
+    .resolve(dir)
+    .split(/[\\/]+/)
+    .some((part) => /^onedrive($| - )/i.test(part));
+}
+
+/**
+ * The install folder when none is given. An install that is there stays where it is (Documents\RL Career Core, or
+ * an earlier one in AppData). A new one goes to Documents\RL Career Core, unless Documents is in OneDrive: then it
+ * goes next to RL Career Hub's own folder, %LOCALAPPDATA%\RLC BoostHub (OneDrive would upload the game copy and the
+ * saves, and holds files the game needs while it syncs).
+ * @param {{ documents: string, localAppData: string, env: Record<string, string | undefined>, exists: (p: string) => boolean }} o
+ * @returns {{ root: string, why: "documents" | "local" | "existing" | "onedrive" }}
+ */
+function pickRoot(o) {
+  const docs = o.documents ? win.join(o.documents, DOCS_DIR) : "";
+  const local = o.localAppData ? win.join(o.localAppData, LOCAL_DIR) : "";
+  if (local && o.exists(win.join(local, "install.json"))) return { root: local, why: "existing" };
+  if (docs && o.exists(docs)) return { root: docs, why: "existing" };
+  if (local && inOneDrive(o.documents, o.env)) return { root: local, why: "onedrive" };
+  return docs ? { root: docs, why: "documents" } : { root: local, why: "local" };
 }
 
 /** @param {string[]} list */
@@ -263,6 +302,10 @@ function firstInstallEnabled(manifests) {
 }
 
 module.exports = {
+  DOCS_DIR,
+  LOCAL_DIR,
+  inOneDrive,
+  pickRoot,
   HUB_EXE,
   RL_EXE,
   ADDON_MANAGER,

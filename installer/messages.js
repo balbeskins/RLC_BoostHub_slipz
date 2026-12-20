@@ -69,6 +69,14 @@ const MESSAGES = {
   savesKept: { de: "Vorhandene Spielstände bleiben unverändert.", en: "Existing saves stay as they are." },
 
   shortcutOk: { de: "Verknüpfung auf dem Desktop erstellt.", en: "Desktop shortcut created." },
+  rootOneDrive: {
+    de: (v) => `Deine Dokumente liegen in OneDrive: ${v.app} kommt deshalb nach ${v.root}, damit OneDrive das Spiel und die Spielstände nicht hochlädt.`,
+    en: (v) => `Your Documents are in OneDrive: ${v.app} goes to ${v.root} instead, so OneDrive does not upload the game and the saves.`,
+  },
+  desktopHub: {
+    de: (v) => `Das Symbol "RL Career Hub" auf dem Desktop startet jetzt ${v.app}. Den normalen RL Career Hub gibt es weiter im Startmenü (abschalten: ${v.app} → Einstellungen → Setup).`,
+    en: (v) => `The "RL Career Hub" icon on the desktop now starts ${v.app}. The plain RL Career Hub is still in the Start menu (to turn this off: ${v.app} → Settings → Setup).`,
+  },
   shortcutFail: { de: (v) => `Verknüpfung konnte nicht erstellt werden: starte mit "Start ${v.app}.bat".`, en: (v) => `Could not create the shortcut: start with "Start ${v.app}.bat".` },
   oldFileRemoved: { de: (v) => `Alte Datei entfernt: ${v.file}`, en: (v) => `Old file removed: ${v.file}` },
 

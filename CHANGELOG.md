@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**After beta.66** *(not released yet; tests pass)*
+**After beta.66** *(not released yet; tests pass; the desktop script and the installer checks tried on test folders, not yet in the game)*
 - **Showmatches (1v1 challenges) look like ranked in Rocket League:** they ran through the game's old Kick Off look. The score line and kick-off card said "KICK OFF" and showed two club crests, sometimes a club that has nothing to do with it (when the pro plays in your club). The menu in Rocket League said "Kick Off", and the game's club cards came after every game. Now:
   - The score line shows the two players' names, "SHOWMATCH 1V1" and "RIVALS" or "NEMESIS" when there is a rivalry.
   - The menu says "Showmatch 1v1".
@@ -17,6 +17,12 @@ Currently being built as built-in plugins. Each one can be switched off on its o
   - The first kickoff waits for you (ranked's setting "First kickoff waits for you" covers both).
   - The match report names the winner.
 - **Match report title in 1v1:** "Zen wins!" instead of "Zen win!".
+- **A foolproof install.** Testers kept ending up in the plain game instead of BoostHub. Installs made before get the parts that run at BoostHub's start with the normal update, no new install needed:
+  - **The "RL Career Hub" desktop icon starts BoostHub.** BoostHub does this at every start, because an RL Career Hub update may put the icon back. Only shortcuts to the RL Career Hub that BoostHub was installed from are changed, never another mod's copy. The plain game stays in the Start menu. Settings → Setup turns it off and puts the icon back.
+  - **BoostHub's own icon** (the RLC BoostHub logo) on its shortcut and in the taskbar. Until now both looked exactly the same as RL Career Hub.
+  - **"Run as administrator" on RL Career Hub:** `Install.bat` silently opened the plain game instead of installing. It now takes that tick off for your user and says so. When the tick is set for all users, it explains how to untick it. BoostHub also takes the tick off its own copy of the game, which otherwise could not start the installer for an RL Career Hub update.
+  - **Documents in OneDrive:** a new install goes to `%LOCALAPPDATA%\RLC BoostHub` (next to RL Career Hub), so OneDrive does not upload the game copy and the saves. Installs that already exist stay where they are.
+  - **A boot that fails says so** in a message box (what to do, where the repair file is) instead of opening the plain game as if nothing was wrong. This reaches existing installs with their next RL Career Hub update, since it is part of the game copy.
 
 **After beta.65** *(released in v0.2.0-beta.66; tests pass; the preset editor checked in the preview tool)*
 - **Editor: MMR up to 3,000 in every mode** (was 2,400): the top of 2v2 is about 2,700 (Zen), so your own MMR can now go there and beyond.

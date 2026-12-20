@@ -65,6 +65,17 @@ function boot(hostArgs) {
   const language = () => (languages ? languages.active() : readJson(path.join(userData, "language.json")).language || "en");
   const windowLink = new WindowLink({ electron, kernel, coreDir: CORE_DIR, gameAppDir, logger: logger.child("window"), language });
   windowLink.attach();
+  // BoostHub's own icon on its windows: the taskbar showed the plain game's, the same as RL Career Hub's
+  const appIcon = path.join(CORE_DIR, "assets", "boosthub.ico");
+  if (process.platform === "win32" && fs.existsSync(appIcon)) {
+    app.on("browser-window-created", (/** @type {any} */ _e, /** @type {any} */ win) => {
+      try {
+        win.setIcon(appIcon);
+      } catch (e) {
+        log.warn("window icon:", /** @type {Error} */ (e).message);
+      }
+    });
+  }
 
   kernel.registerAction("core", "app.restart", () => {
     log.info("restart asked from the core menu");

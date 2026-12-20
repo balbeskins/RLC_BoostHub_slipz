@@ -177,7 +177,62 @@ function publicFacts(f) {
   return { rlRunning: f.rlRunning, hub: f.hub, restartNeeded: f.restartNeeded };
 }
 
+/**
+ * The desktop (installer\desktop.ps1, the same the installer runs): BoostHub's own icon on its shortcuts, the plain
+ * game's "RL Career Hub" desktop shortcut starting BoostHub (the setting "desktopHub"; an RL Career Hub update may put
+ * it back, so this runs at every start), "Run as administrator" off for BoostHub's copy of the game. Installs made
+ * before get it with the BoostHub update, no new install. Only in the game on Windows, never in a test.
+ * @param {any} ctx @param {{ root: string|null, hubDir: string|null, run: (script: string, env: any) => Promise<string> }} io
+ */
+function desktop(ctx, io) {
+  if (!io || !io.root) return null;
+  const script = path.join(io.root, "installer", "desktop.ps1");
+  let busy = Promise.resolve();
+  const apply = (why) => {
+    busy = busy.then(async () => {
+      const on = ctx.settings.get("desktopHub") !== false;
+      try {
+        const out = await io.run(script, { BH_ROOT: io.root, BH_HUBDIR: io.hubDir || "", BH_MODE: on ? "on" : "off" });
+        const changed = String(out || "")
+          .split(/\r?\n/)
+          .filter((l) => l.startsWith("CHANGED="))
+          .map((l) => l.slice(8).trim());
+        if (changed.length) ctx.log.info(`desktop (${why}): ${changed.join(", ")}`);
+        return changed;
+      } catch (e) {
+        ctx.log.warn(`desktop (${why}): ${(e && e.message) || e}`);
+        return [];
+      }
+    });
+    return busy;
+  };
+  if (ctx.settings.onChange) ctx.settings.onChange((e) => e && e.key === "desktopHub" && apply("setting"));
+  return apply;
+}
+
+/** the real desktop: only in the game (Electron) on Windows, with an installed BoostHub (install.json) */
+function realDesktop() {
+  if (process.platform !== "win32" || !process.versions.electron || process.env.NODE_TEST_CONTEXT) return null;
+  const root = probe.installRoot(probe.defaultEnv(), null);
+  if (!root) return null;
+  const info = probe.defaultEnv().readJson(path.join(root, "install.json")) || {};
+  const cp = require("child_process");
+  return {
+    root,
+    hubDir: typeof info.hubDir === "string" ? info.hubDir : null,
+    run: (script, env) =>
+      new Promise((resolve, reject) => {
+        if (!require("fs").existsSync(script)) return reject(new Error("installer\\desktop.ps1 is missing"));
+        cp.execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], { windowsHide: true, timeout: 30000, env: { ...process.env, ...env } }, (err, out) => (err ? reject(err) : resolve(out)));
+      }),
+  };
+}
+
 module.exports = function activate(ctx) {
   start(ctx);
+  // a moment after the start, so the menu is not held up
+  const apply = desktop(ctx, realDesktop());
+  if (apply) setTimeout(() => apply("start"), 4000).unref();
 };
+module.exports.desktop = desktop;
 module.exports.start = start;

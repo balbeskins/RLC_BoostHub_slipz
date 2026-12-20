@@ -172,8 +172,27 @@ test("the game starts without the installer's Node switch", () => {
 
 // ------------------------------------------------------------------------------------------------ batch files and release
 
+test("install folder: an install that is there stays; a new one leaves OneDrive for AppData, else Documents", () => {
+  const W = path.win32;
+  const docs = "C:\\Users\\a\\Documents";
+  const od = "C:\\Users\\a\\OneDrive\\Dokumente";
+  const local = "C:\\Users\\a\\AppData\\Local";
+  const has = (...list) => (p) => list.some((x) => lib.samePath(x, p));
+  assert.deepEqual(lib.pickRoot({ documents: docs, localAppData: local, env: {}, exists: has() }), { root: W.join(docs, "RL Career Core"), why: "documents" });
+  assert.deepEqual(lib.pickRoot({ documents: od, localAppData: local, env: {}, exists: has() }), { root: W.join(local, "RLC BoostHub"), why: "onedrive" });
+  // installs made before stay where they are, also in OneDrive (no new install for anyone)
+  assert.deepEqual(lib.pickRoot({ documents: od, localAppData: local, env: {}, exists: has(W.join(od, "RL Career Core")) }), { root: W.join(od, "RL Career Core"), why: "existing" });
+  assert.deepEqual(lib.pickRoot({ documents: docs, localAppData: local, env: {}, exists: has(W.join(local, "RLC BoostHub", "install.json")) }), { root: W.join(local, "RLC BoostHub"), why: "existing" });
+  // OneDrive by the environment, by a folder name ("OneDrive - Firma" too), and not by a look-alike
+  assert.equal(lib.inOneDrive("D:\\Sync\\Docs", { OneDrive: "D:\\Sync" }), true);
+  assert.equal(lib.inOneDrive("D:\\SyncOther\\Docs", { OneDrive: "D:\\Sync" }), false);
+  assert.equal(lib.inOneDrive("C:\\Users\\a\\OneDrive - Firma\\Documents", {}), true);
+  assert.equal(lib.inOneDrive("C:\\Users\\a\\OneDriveBackup\\Documents", {}), false);
+  assert.equal(lib.inOneDrive(docs, {}), false);
+});
+
 test("Install.bat and run.cmd: ASCII, no labels (LF-safe), no questions", () => {
-  for (const rel of ["Install.bat", "installer/run.cmd", "installer/find-hub.ps1"]) {
+  for (const rel of ["Install.bat", "installer/run.cmd", "installer/find-hub.ps1", "installer/desktop.ps1"]) {
     const text = fs.readFileSync(path.join(ROOT, rel), "latin1");
     assert.ok(!/[^\x00-\x7f]/.test(text), `${rel} is ASCII`);
     if (rel.endsWith(".ps1")) continue;
@@ -188,6 +207,58 @@ test("Install.bat and run.cmd: ASCII, no labels (LF-safe), no questions", () => 
   assert.ok(run.includes("ELECTRON_RUN_AS_NODE=1"));
   assert.ok(/timeout\.exe" \/t \d+/.test(run), "closes by itself when all went well");
   assert.ok(read("Install.bat").includes("installer\\run.cmd"));
+  // "Run as administrator" on the hub: taken off for this user, explained when it is for all users
+  assert.ok(run.includes('"ADMIN" if "%%B"=="fixed"') && run.includes('"ADMIN" if "%%B"=="all"'));
+  assert.ok(read("installer/find-hub.ps1").includes("RUNASADMIN"));
+});
+
+test("desktop.ps1: the plain game's desktop shortcut starts BoostHub and back, our icon, another mod's copy untouched", { skip: process.platform !== "win32" }, () => {
+  const os = require("os");
+  const cp = require("child_process");
+  const T = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-desk-"));
+  const root = path.join(T, "Install Ü");
+  const hub = path.join(T, "Programs", "RL Career Hub");
+  const other = path.join(T, "Other", "RL Career Hub");
+  const desk = path.join(T, "Desktop");
+  for (const d of [path.join(root, "game"), path.join(root, "core", "assets"), hub, other, desk]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(root, "install.json"), "{}");
+  for (const d of [path.join(root, "game"), hub, other]) fs.writeFileSync(path.join(d, "RL Career Hub.exe"), "x");
+  fs.copyFileSync(path.join(ROOT, "core", "assets", "boosthub.ico"), path.join(root, "core", "assets", "boosthub.ico"));
+  const ps = (cmd, env = {}) =>
+    cp.execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false;" + cmd], { encoding: "utf8", windowsHide: true, env: { ...process.env, ...env } });
+  const q = (s) => "'" + s.replace(/'/g, "''") + "'";
+  const make = (name, target) => `$s=$sh.CreateShortcut(${q(path.join(desk, name))});$s.TargetPath=${q(target)};$s.IconLocation=${q(target + ",0")};$s.Save();`;
+  ps(
+    "$sh=New-Object -ComObject WScript.Shell;" +
+      make("RL Career Hub.lnk", path.join(hub, "RL Career Hub.exe")) +
+      make("Addon copy.lnk", path.join(other, "RL Career Hub.exe")) +
+      make("RLC BoostHub.lnk", path.join(root, "game", "RL Career Hub.exe"))
+  );
+  const look = (name) =>
+    JSON.parse(ps(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${q(path.join(desk, name))});ConvertTo-Json -Compress @{t=$s.TargetPath;a=$s.Arguments;i=$s.IconLocation}`));
+  // a registry key that is not there: the test never writes the real compatibility flags
+  const env = { BH_ROOT: root, BH_HUBDIR: hub, BH_DESKTOP: desk, BH_LAYERS: "HKCU:\\Software\\BoostHubTest-not-there\\Layers" };
+  const run = (mode) => cp.execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(ROOT, "installer", "desktop.ps1")], { encoding: "utf8", windowsHide: true, env: { ...process.env, ...env, BH_MODE: mode } });
+  try {
+    const out = run("on");
+    assert.match(out, /CHANGED=boosthub:RL Career Hub\.lnk/);
+    assert.match(out, /CHANGED=icon:RLC BoostHub\.lnk/);
+    assert.match(out, /OK=1/);
+    const plain = look("RL Career Hub.lnk");
+    assert.ok(lib.samePath(plain.t, path.join(root, "game", "RL Career Hub.exe")), plain.t);
+    assert.equal(plain.a, `--user-data-dir="${path.join(root, "data")}"`);
+    assert.ok(plain.i.toLowerCase().endsWith("boosthub.ico,0"), plain.i);
+    assert.ok(look("RLC BoostHub.lnk").i.toLowerCase().endsWith("boosthub.ico,0"));
+    assert.ok(lib.samePath(look("Addon copy.lnk").t, path.join(other, "RL Career Hub.exe")), "another mod's copy is left alone");
+    assert.doesNotMatch(run("on"), /CHANGED=/, "nothing to do the second time");
+    assert.match(run("off"), /CHANGED=plain:RL Career Hub\.lnk/);
+    const back = look("RL Career Hub.lnk");
+    assert.ok(lib.samePath(back.t, path.join(hub, "RL Career Hub.exe")), back.t);
+    assert.equal(back.a, "");
+    assert.doesNotMatch(run("off"), /CHANGED=/, "only what we changed goes back");
+  } finally {
+    fs.rmSync(T, { recursive: true, force: true });
+  }
 });
 
 test("release: named RLC BoostHub, holds what Install.bat needs, CRLF for batch files", () => {

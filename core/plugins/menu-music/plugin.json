@@ -4,11 +4,11 @@
   "title": { "de": "Menü-Musik", "en": "Menu music" },
   "version": "0.2.0",
   "description": {
-    "de": "Spielt deine eigene Musik im Menü: leg Musikdateien in den Ordner «music» von RL Career Core. BoostHub bringt selbst keine Musik mit.",
-    "en": "Plays your own music in the menu: put music files into the \"music\" folder of RL Career Core. BoostHub brings no music of its own."
+    "de": "Spielt deine eigene Musik im Menü: leg Musikdateien in den Ordner «music» von BoostHub. BoostHub bringt selbst keine Musik mit.",
+    "en": "Plays your own music in the menu: put music files into BoostHub's \"music\" folder. BoostHub brings no music of its own."
   },
   "features": [
-    { "de": "Deine Dateien aus Documents\\RL Career Core\\music (MP3, OGG, WAV, M4A, FLAC, OPUS)", "en": "Your files from Documents\\RL Career Core\\music (MP3, OGG, WAV, M4A, FLAC, OPUS)" },
+    { "de": "Deine Dateien aus dem Ordner «music» von BoostHub (MP3, OGG, WAV, M4A, FLAC, OPUS)", "en": "Your files from BoostHub's \"music\" folder (MP3, OGG, WAV, M4A, FLAC, OPUS)" },
     { "de": "Pause, solange du spielst und wenn das Fenster im Hintergrund ist; beides abschaltbar", "en": "Pauses while you play and when the window is in the background; both can be switched off" },
     { "de": "Im Hauptmenü öffnet ein Lautsprecher oben rechts eine kleine Karte: Zurück, Play/Pause, Vor und die Lautstärke", "en": "In the main menu a speaker top right opens a small card: back, play/pause, next and the volume" },
     { "de": "Dieselben Knöpfe im L2-Haltemenü; läuft ein Lied, bewegen sich kleine Balken am Navigations-Chip", "en": "The same controls in the hold-L2 menu; while a track plays, small bars move on the Navigation chip" },

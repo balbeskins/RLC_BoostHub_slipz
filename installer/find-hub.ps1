@@ -1,6 +1,10 @@
-# BoostHub: finds RL Career Hub for installer\run.cmd. Asks nothing, changes nothing. Prints:
+# BoostHub: finds RL Career Hub for installer\run.cmd. Asks nothing. Prints:
 #   LANG=de|en      the Windows display language (German Windows: de, every other: en)
 #   HUB=<folder>    a folder with "RL Career Hub.exe" and resources\app.asar (left out when there is none)
+#   ADMIN=fixed     the hub was set to "Run as administrator" for this user: that flag is taken off (the one change
+#                   this file makes: an elevated start loses ELECTRON_RUN_AS_NODE, so the plain game opened instead
+#                   of the installer, and nothing said why)
+#   ADMIN=all       the hub is set to "Run as administrator" for all users: only an admin can take it off
 #   OK=1            PowerShell ran to the end
 # run.cmd needs the hub only for its runtime (it runs installer\install.js as Node); install.js then picks the
 # hub to copy by itself, from the same places (installer\lib.js hubCandidates), best first:
@@ -78,9 +82,15 @@ foreach ($key in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
 } catch { }
 
 $docs = [Environment]::GetFolderPath('MyDocuments')
-$root = Get-Arg 'root'
-if (-not $root -and $docs) { $root = Join-Dir $docs 'RL Career Core' }
-if ($root) {
+# an earlier install: the given folder, else Documents\RL Career Core or %LOCALAPPDATA%\RLC BoostHub (Documents in OneDrive)
+$roots = @()
+$given = Get-Arg 'root'
+if ($given) { $roots += $given } else {
+  if ($docs) { $roots += (Join-Dir $docs 'RL Career Core') }
+  if ($env:LOCALAPPDATA) { $roots += (Join-Dir $env:LOCALAPPDATA 'RLC BoostHub') }
+}
+foreach ($root in $roots) {
+  if (-not $root) { continue }
   try {
     $info = [IO.File]::ReadAllText([IO.Path]::Combine($root, 'install.json')) | ConvertFrom-Json
     Add-Dir ([string]$info.hubDir)
@@ -125,5 +135,34 @@ if ($hub) {
     } catch { }
   }
   [Console]::Out.WriteLine("HUB=$out")
+
+  # "Run as administrator" on the hub (Compatibility tab): the current user's flag is taken off, other flags stay
+  $hubExe = [IO.Path]::Combine($hub, $exeName)
+  $same = { param($a) try { [IO.Path]::GetFullPath($a).ToLowerInvariant() -eq [IO.Path]::GetFullPath($hubExe).ToLowerInvariant() } catch { $false } }
+  $layers = if ($env:BH_LAYERS) { [string]$env:BH_LAYERS } else { 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers' }
+  try {
+    $props = Get-ItemProperty -LiteralPath $layers
+    if ($props) {
+      foreach ($p in @($props.PSObject.Properties)) {
+        if (-not (& $same $p.Name)) { continue }
+        $tokens = @(([string]$p.Value) -split '\s+' | Where-Object { $_ })
+        if (-not ($tokens -contains 'RUNASADMIN')) { continue }
+        $rest = @($tokens | Where-Object { $_ -ne 'RUNASADMIN' })
+        if ($rest.Count -eq 0 -or ($rest.Count -eq 1 -and $rest[0] -eq '~')) { Remove-ItemProperty -LiteralPath $layers -Name $p.Name -ErrorAction Stop }
+        else { Set-ItemProperty -LiteralPath $layers -Name $p.Name -Value ($rest -join ' ') -ErrorAction Stop }
+        [Console]::Out.WriteLine('ADMIN=fixed')
+      }
+    }
+  } catch { }
+  if (-not $env:BH_LAYERS) {
+    try {
+      $all = Get-ItemProperty -LiteralPath 'HKLM:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+      if ($all) {
+        foreach ($p in @($all.PSObject.Properties)) {
+          if ((& $same $p.Name) -and ((([string]$p.Value) -split '\s+') -contains 'RUNASADMIN')) { [Console]::Out.WriteLine('ADMIN=all') }
+        }
+      }
+    } catch { }
+  }
 }
 [Console]::Out.WriteLine('OK=1')

@@ -560,3 +560,40 @@ test("setup: BakkesMod's supported builds per platform (Epic's own list, a hotfi
   assert.deepEqual(supportedFor(null, "steam", ["1"]), ["1"], "no BakkesMod info: the game's list");
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("setup: the desktop at every start: the plain game's icon starts BoostHub, the setting turns it back; never without an install", async () => {
+  const { desktop } = require("../core/plugins/setup/main.js");
+  const values = { desktopHub: undefined };
+  let changed = null;
+  const logs = [];
+  const ctx = {
+    settings: { get: (k) => values[k], onChange: (fn) => (changed = fn) },
+    log: { info: (m) => logs.push(m), warn: (m) => logs.push("warn " + m) },
+  };
+  assert.equal(desktop(ctx, null), null, "no install (a test, a developer checkout): nothing runs");
+  assert.equal(desktop(ctx, { root: null, hubDir: null, run: () => assert.fail("must not run") }), null);
+  const calls = [];
+  const io = {
+    root: "C:\\BH",
+    hubDir: "C:\\Hub",
+    run: async (script, env) => {
+      calls.push([script, env]);
+      return env.BH_MODE === "on" ? "CHANGED=boosthub:RL Career Hub.lnk\r\nCHANGED=icon:RLC BoostHub.lnk\r\nOK=1\r\n" : "CHANGED=plain:RL Career Hub.lnk\r\nOK=1\r\n";
+    },
+  };
+  const apply = desktop(ctx, io);
+  assert.deepEqual(await apply("start"), ["boosthub:RL Career Hub.lnk", "icon:RLC BoostHub.lnk"]);
+  assert.equal(calls[0][0], path.join("C:\\BH", "installer", "desktop.ps1"), "the installer's own script, updated with BoostHub");
+  assert.deepEqual(calls[0][1], { BH_ROOT: "C:\\BH", BH_HUBDIR: "C:\\Hub", BH_MODE: "on" }, "on by default");
+  values.desktopHub = false;
+  changed({ key: "other" });
+  changed({ key: "desktopHub", value: false });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.length, 2, "only its own setting runs it again");
+  assert.equal(calls[1][1].BH_MODE, "off");
+  assert.ok(logs.some((l) => l.includes("plain:RL Career Hub.lnk")));
+  // a failing PowerShell is a log line, never an error at the start
+  const bad = desktop(ctx, { ...io, run: async () => { throw new Error("no powershell"); } });
+  assert.deepEqual(await bad("start"), []);
+  assert.ok(logs.some((l) => l.startsWith("warn") && l.includes("no powershell")));
+});

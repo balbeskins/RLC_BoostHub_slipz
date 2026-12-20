@@ -231,7 +231,9 @@ module.exports = function activate(ctx) {
   /** what to show under the title */
   function subText() {
     if (!isOn()) return t("Musik ist aus", "Music is off");
-    if (!tracks.length) return t("Lege Lieder in Documents\\RL Career Core\\music", "Put songs into Documents\\RL Career Core\\music");
+    // the folder is in the install (Documents\RL Career Core, or AppData\Local\RLC BoostHub when Documents is in
+    // OneDrive): the button below opens it, wherever it is
+    if (!tracks.length) return t("Lege Lieder in den Ordner «music» von BoostHub", "Put songs into BoostHub's \"music\" folder");
     if (match && setting("inMatch", false) !== true) return t("Pause, solange du spielst", "Paused while you play");
     return t("{n} Lieder im Ordner", "{n} tracks in the folder", { n: tracks.length });
   }

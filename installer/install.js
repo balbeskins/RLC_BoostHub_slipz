@@ -19,7 +19,8 @@
  *
  * Options:
  *   --dev                  link <root>\core to this repository's core (changes apply after a game restart)
- *   --root <dir>           install folder (default: Documents\RL Career Core)
+ *   --root <dir>           install folder (default: an install that is there, else Documents\RL Career Core, or
+ *                          %LOCALAPPDATA%\RLC BoostHub when Documents is in OneDrive: lib.pickRoot)
  *   --hub <dir>            folder that contains "RL Career Hub.exe" (default: found by itself)
  *   --import <dir>|none    where to take saves from on the first install (default: newest found)
  *   --reimport             take the saves again (the current ones are backed up first)
@@ -41,8 +42,6 @@ const fs = asar.fs; // original-fs inside Electron: .asar files are plain files 
 const REPO = path.resolve(__dirname, "..");
 /** the name people see: messages, shortcut, launcher files */
 const APP_NAME = "RLC BoostHub";
-/** the install folder in Documents: technical, unchanged so existing installs keep working */
-const DIR_NAME = "RL Career Core";
 /** where RL Career Hub comes from, for the "not found" messages */
 const HUB_URL = "https://github.com/Elekid123/RLCareerHub-releases";
 /** launcher files of earlier versions, made under older names: removed once the new ones are written */
@@ -54,9 +53,11 @@ function main() {
   if (args["wait-pid"]) waitForExit(Number(args["wait-pid"]));
   say(T("title", { app: APP_NAME }));
 
-  const root = path.resolve(args.root || path.join(documentsDir(), DIR_NAME));
+  const picked = args.root && args.root !== true ? null : lib.pickRoot({ documents: documentsDir(), localAppData: process.env.LOCALAPPDATA || "", env: process.env, exists: (p) => fs.existsSync(p) });
+  const root = path.resolve(picked ? picked.root : String(args.root));
   logTo(path.join(root, "logs"));
-  logLine(`installer ${process.argv.slice(2).join(" ")} from ${REPO}`);
+  logLine(`installer ${process.argv.slice(2).join(" ")} from ${REPO}${picked ? ` (folder: ${picked.why})` : ""}`);
+  if (picked && picked.why === "onedrive") say(T("rootOneDrive", { app: APP_NAME, root }));
   const hub = findHub(args.hub, root);
   // the in-game updater has already waited for the game (--wait-pid); it runs without a window, so never wait here
   if (!args["wait-pid"]) waitForHubClosed();
@@ -151,8 +152,12 @@ function main() {
       `"%~dp0installer\\run.cmd" --root "%~dp0." %*\r\n`
   );
   if (!args["no-shortcuts"]) {
-    const ok = shortcut(path.join(desktopDir(), `${APP_NAME}.lnk`), exe, launchArgs, gameDir) && shortcut(path.join(root, `${APP_NAME}.lnk`), exe, launchArgs, gameDir);
+    const icon = fs.existsSync(path.join(root, "core", "assets", "boosthub.ico")) ? path.join(root, "core", "assets", "boosthub.ico") : exe;
+    const ok = shortcut(path.join(desktopDir(), `${APP_NAME}.lnk`), exe, launchArgs, gameDir, icon) && shortcut(path.join(root, `${APP_NAME}.lnk`), exe, launchArgs, gameDir, icon);
     say(ok ? T("shortcutOk") : T("shortcutFail", { app: APP_NAME }));
+    // the plain game's "RL Career Hub" shortcut on the desktop starts BoostHub (desktop.ps1; BoostHub keeps it so at
+    // every start, and its setting in Settings → Setup turns it off again)
+    if (ok && desktopUpkeep(root, hub, "on").some((c) => c.startsWith("boosthub:"))) say(T("desktopHub", { app: APP_NAME }));
     // the old name's shortcuts (ours, made by earlier versions): only once the new ones are there
     if (ok) for (const old of OLD_NAMES) for (const f of [path.join(desktopDir(), `${old}.lnk`), path.join(root, `${old}.lnk`)]) removeOldFile(f);
   }
@@ -477,12 +482,42 @@ function newestMtime(dir) {
   return newest;
 }
 
-/** @param {string} lnk @param {string} target @param {string} args @param {string} cwd */
-function shortcut(lnk, target, args, cwd) {
+/**
+ * The desktop's upkeep (installer\desktop.ps1, also run at every BoostHub start by the setup plugin): BoostHub's
+ * icon on its shortcuts, the plain game's "RL Career Hub" shortcut starting BoostHub (mode "on") or the plain game
+ * again ("off"). Returns what changed ("boosthub:RL Career Hub.lnk", "icon:...", "runasadmin"); never throws.
+ * @param {string} root @param {string} hubDir @param {"on" | "off" | ""} mode
+ * @returns {string[]}
+ */
+function desktopUpkeep(root, hubDir, mode) {
+  const script = [path.join(root, "installer", "desktop.ps1"), path.join(__dirname, "desktop.ps1")].find((f) => fs.existsSync(f));
+  if (!script) return [];
+  try {
+    const out = cp.execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 30000,
+      env: { ...process.env, BH_ROOT: root, BH_HUBDIR: hubDir || "", BH_MODE: mode },
+    });
+    const changed = out
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith("CHANGED="))
+      .map((l) => l.slice(8).trim());
+    if (changed.length) logLine(`desktop: ${changed.join(", ")}`);
+    return changed;
+  } catch (e) {
+    logLine(`desktop: ${String((e && /** @type {any} */ (e).message) || e)}`);
+    return [];
+  }
+}
+
+/** @param {string} lnk @param {string} target @param {string} args @param {string} cwd @param {string} [icon] the icon file (the target's own without) */
+function shortcut(lnk, target, args, cwd, icon) {
   const q = (/** @type {string} */ s) => "'" + s.replace(/'/g, "''") + "'";
   const ps =
     `$s=(New-Object -ComObject WScript.Shell).CreateShortcut(${q(lnk)});$s.TargetPath=${q(target)};` +
-    `$s.Arguments=${q(args)};$s.WorkingDirectory=${q(cwd)};$s.IconLocation=${q(target + ",0")};$s.Description=${q(APP_NAME)};$s.Save()`;
+    `$s.Arguments=${q(args)};$s.WorkingDirectory=${q(cwd)};$s.IconLocation=${q((icon || target) + ",0")};$s.Description=${q(APP_NAME)};$s.Save()`;
   try {
     // a PowerShell an antivirus holds up must not hold the install: 30 s, then the launcher file is the way in
     cp.execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps], { stdio: "ignore", windowsHide: true, timeout: 30000 });
