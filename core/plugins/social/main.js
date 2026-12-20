@@ -242,14 +242,32 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ conversations
 
+  /**
+   * A conversation: m (messages), unread, last (sort key), used (what the user sent when), sent (today's count),
+   * lines (every line said in it: id -> date, so no text comes twice within LIMIT.lines days, longer than the
+   * kept messages) and got (what he wrote on his own when: kind -> date, day: the last day he did).
+   */
   function threadOf(d, pid) {
     const id = String(Number(pid));
-    if (!d.threads[id]) d.threads[id] = { m: [], unread: 0, last: null, used: {}, sent: { date: null, n: 0 } };
+    if (!d.threads[id]) d.threads[id] = { m: [], unread: 0, last: null, used: {}, sent: { date: null, n: 0 }, lines: {}, got: {} };
     const th = d.threads[id];
     if (!Array.isArray(th.m)) th.m = [];
     if (!th.used || typeof th.used !== "object") th.used = {};
     if (!th.sent || typeof th.sent !== "object") th.sent = { date: null, n: 0 };
+    // conversations from before the memory: it starts with what they hold
+    if (!th.lines || typeof th.lines !== "object") th.lines = L.linesFrom(th.m, L.entryOf);
+    if (!th.got || typeof th.got !== "object") th.got = gotFrom(th.m);
     return th;
+  }
+
+  /** what he wrote on his own (kind -> last date), from the messages of a conversation from before `got` */
+  function gotFrom(msgs) {
+    const got = {};
+    for (const m of msgs) {
+      if (!m || m.by !== "them" || String(m.key || "").includes(":") || !T.WRITE[m.key]) continue;
+      if (!got[m.key] || m.date > got[m.key]) got[m.key] = m.date;
+    }
+    return got;
   }
 
   /** a message into a conversation: { by: "me"|"them"|"note", key, v, vars, act } */
@@ -260,15 +278,26 @@ module.exports = function activate(ctx) {
     th.m = L.trim(th.m);
     th.last = state.currentDate + ":" + String(m.id).padStart(8, "0");
     if (m.by === "them") th.unread = (th.unread || 0) + 1;
+    const id = m.by === "me" || m.by === "them" ? L.lineId(m.by, L.entryOf(m), m.v) : "";
+    if (id) th.lines[id] = state.currentDate;
+    L.pruneLines(th.lines, state.currentDate);
     L.pruneThreads(d.threads);
     return m;
   }
 
-  /** a repeatable variant for a message */
-  function variant(key, entry, salt) {
-    const rand = ctx.career.rand(`social:${key}:${salt}`);
-    return Math.floor(rand() * Math.max(1, L.variants(entry))) % Math.max(1, L.variants(entry));
+  /**
+   * The variant of a text for a conversation: one it has not had for a long time (logic.pickLine), the same pick
+   * for the same seed. must: an answer or an invite that has to come (the line used longest ago when nothing is
+   * fresh); without it -1 when nothing is fresh (the message is not written).
+   */
+  function line(state, d, pid, by, entry, seed, must) {
+    // only read: a card looked at must not open an empty conversation (it would count as "known")
+    const lines = d.threads[String(Number(pid))] ? threadOf(d, pid).lines : {};
+    const n = Math.floor(ctx.career.rand(`social:line:${seed}`)() * 1e9);
+    return L.pickLine({ by, entry, lines, today: state.currentDate, seed: n, must: must !== false });
   }
+  /** the variant of what the user sends: the button shows the very text that is sent (same seed in view and send) */
+  const myLine = (state, d, pid, key) => line(state, d, pid, "me", T.SAY[key].text, `me:${pid}:${key}:${state.currentDate}`, true);
 
   /** what has happened lately between them (for "GG", "Congrats", "Chin up") */
   function recentFor(state, u, p) {
@@ -293,7 +322,7 @@ module.exports = function activate(ctx) {
     if (!u || !p) return null;
     const why = knownIds(state, d).get(p.id) || {};
     const person = personOf(state, d, p.id, why);
-    const th = d.threads[p.id] || { m: [], used: {}, sent: {} };
+    const th = d.threads[p.id] ? threadOf(d, p.id) : { m: [], used: {}, sent: {} };
     const l = lang();
     const messages = th.m.map((m) => ({
       id: m.id,
@@ -327,7 +356,7 @@ module.exports = function activate(ctx) {
       key: k,
       label: say(T.SAY[k].label),
       hint: say(T.SAY[k].hint),
-      text: L.textOf(T.SAY[k].text, l, 0, sayVars(state, u, p, k), tr),
+      text: L.textOf(T.SAY[k].text, l, myLine(state, d, p.id, k), sayVars(state, u, p, k), tr),
       kind: /^(duo|trio|scrim|challenge)$/.test(k) ? "play" : k === "trash" ? "bad" : k.startsWith("re.") ? "reply" : "talk",
     }));
     return { person, messages, presets, limit: sentToday >= L.LIMIT.perDay, faceName: p.name };
@@ -360,7 +389,7 @@ module.exports = function activate(ctx) {
     const persona = L.personaOf(p.id);
     const mood = L.moodFor(key, him, persona);
     const entry = T.ANSWER[key] && T.ANSWER[key][mood];
-    if (entry) push(state, d, p.id, { by: "them", key: `${key}:${mood}`, v: variant(key + mood, entry, `${p.id}:${d.seq}`) });
+    if (entry) push(state, d, p.id, { by: "them", key: `${key}:${mood}`, v: line(state, d, p.id, "them", entry, `${key}:${mood}:${p.id}:${d.seq}`) });
     const delta = L.effectOf(key, mood);
     if (delta && setting("effects") !== false) ctx.career.relate(p.id, u.id, delta, `messages: ${key}${mood === "yes" || mood === "no" ? " " + mood : ""}`);
     return mood;
@@ -383,7 +412,7 @@ module.exports = function activate(ctx) {
     th.used[key] = state.currentDate;
     th.unread = 0;
     const vars = sayVars(state, u, p, key);
-    push(state, d, p.id, { by: "me", key, v: variant(key, T.SAY[key].text, `${p.id}:${d.seq}`), vars });
+    push(state, d, p.id, { by: "me", key, v: myLine(state, d, p.id, key), vars });
     const rk = service("ranked");
     const rv = service("rivals");
     let result = { ok: true };
@@ -394,12 +423,12 @@ module.exports = function activate(ctx) {
         push(state, d, p.id, { by: "note", key: "error", vars: { why: (r && r.error) || "error" } });
         result = { ok: true, failed: (r && r.error) || "error" };
       } else if (r.yes) {
-        push(state, d, p.id, { by: "them", key: "duo:yes", v: variant("duoyes", T.ANSWER.duo.yes, `${p.id}:${d.seq}`) });
+        push(state, d, p.id, { by: "them", key: "duo:yes", v: line(state, d, p.id, "them", T.ANSWER.duo.yes, `duoyes:${p.id}:${d.seq}`) });
         push(state, d, p.id, { by: "note", key: "party", vars: { name: p.name, mode: modeName(mode) } });
         result = { ok: true, party: true };
       } else {
         const why = L.partyNo(r.why);
-        push(state, d, p.id, { by: "them", key: `duo:${why}`, v: variant("duo" + why, T.ANSWER.duo[why], `${p.id}:${d.seq}`) });
+        push(state, d, p.id, { by: "them", key: `duo:${why}`, v: line(state, d, p.id, "them", T.ANSWER.duo[why], `duo${why}:${p.id}:${d.seq}`) });
         result = { ok: true, no: why };
       }
     } else if (key === "scrim") {
@@ -410,12 +439,12 @@ module.exports = function activate(ctx) {
       } else if (r.yes) {
         const s = r.scrim || {};
         const vars2 = { day: dayName(state, s.date), mode: modeName(s.mode), bo: `Bo${s.bestOf}` };
-        push(state, d, p.id, { by: "them", key: "scrim:yes", v: variant("scrimyes", T.ANSWER.scrim.yes, `${p.id}:${d.seq}`), vars: vars2 });
+        push(state, d, p.id, { by: "them", key: "scrim:yes", v: line(state, d, p.id, "them", T.ANSWER.scrim.yes, `scrimyes:${p.id}:${d.seq}`), vars: vars2 });
         push(state, d, p.id, { by: "note", key: "scrim", vars: vars2 });
         result = { ok: true, scrim: true };
       } else {
         const why = r.why === "rel" ? "rel" : r.why === "busy" ? "busy" : "no";
-        push(state, d, p.id, { by: "them", key: `scrim:${why}`, v: variant("scrim" + why, T.ANSWER.scrim[why], `${p.id}:${d.seq}`) });
+        push(state, d, p.id, { by: "them", key: `scrim:${why}`, v: line(state, d, p.id, "them", T.ANSWER.scrim[why], `scrim${why}:${p.id}:${d.seq}`) });
         result = { ok: true, no: why };
       }
     } else if (key === "challenge") {
@@ -425,7 +454,7 @@ module.exports = function activate(ctx) {
         result = { ok: true, failed: (r && r.error) || "error" };
       } else {
         d.chals[String(r.id)] = { pid: p.id, state: "sent" };
-        push(state, d, p.id, { by: "them", key: "challenge:sent", v: variant("chsent", T.ANSWER.challenge.sent, `${p.id}:${d.seq}`) });
+        push(state, d, p.id, { by: "them", key: "challenge:sent", v: line(state, d, p.id, "them", T.ANSWER.challenge.sent, `chsent:${p.id}:${d.seq}`) });
         push(state, d, p.id, { by: "note", key: "challenge" });
         result = { ok: true, challenge: true };
       }
@@ -576,7 +605,19 @@ module.exports = function activate(ctx) {
       if (d.done[k]) continue;
       d.done[k] = state.currentDate;
       const kind = inv.why === "again" ? "again" : "invite";
-      push(state, d, inv.pid, { by: "them", key: kind, v: variant(kind, T.WRITE[kind], k), vars: { mode: modeName(inv.mode) }, act: { kind: "party", pid: inv.pid, mode: inv.mode } });
+      // his invite from before, never answered: the new one takes its place (one waiting invite per player, not
+      // one more message every time ranked renews it)
+      const th = threadOf(d, inv.pid);
+      const before = th.m.findIndex((m) => m.by === "them" && m.act && m.act.kind === "party" && m.act.pid === inv.pid && !m.act.state);
+      let v = -1;
+      if (before >= 0) {
+        const old = th.m[before];
+        if (old.key === kind) v = old.v;
+        th.m.splice(before, 1);
+        th.unread = Math.max(0, (th.unread || 0) - 1);
+      }
+      if (v < 0) v = line(state, d, inv.pid, "them", T.WRITE[kind], k);
+      push(state, d, inv.pid, { by: "them", key: kind, v, vars: { mode: modeName(inv.mode) }, act: { kind: "party", pid: inv.pid, mode: inv.mode } });
       n++;
     }
     const sc = safe("scrims", () => rk.scrims(), { offers: [] }) || { offers: [] };
@@ -587,7 +628,7 @@ module.exports = function activate(ctx) {
       push(state, d, o.from, {
         by: "them",
         key: "scrim",
-        v: variant("scrim", T.WRITE.scrim, k),
+        v: line(state, d, o.from, "them", T.WRITE.scrim, k),
         vars: { day: dayName(state, o.date), mode: modeName(o.mode), bo: `Bo${o.bestOf}` },
         act: { kind: "scrim", id: o.id, date: o.date, mode: o.mode, bestOf: o.bestOf },
       });
@@ -600,25 +641,23 @@ module.exports = function activate(ctx) {
   function syncChallenges(state, d) {
     const rv = service("rivals");
     if (!rv) return;
-    const open = safe("rivals open", () => rv.open() || [], []);
+    // when rivals cannot say what is open, nothing is decided (else every 1v1 would read as declined)
+    const open = safe("rivals open", () => rv.open() || [], null);
+    if (!Array.isArray(open)) return;
     for (const [id, c] of Object.entries(d.chals)) {
       const now = open.find((x) => String(x.id) === id);
       if (now && now.status === "scheduled" && c.state === "sent") {
         c.state = "accepted";
-        push(state, d, c.pid, { by: "them", key: "challenge:accepted", v: variant("chacc", T.ANSWER.challenge.accepted, id), vars: { day: dayName(state, now.when) } });
+        push(state, d, c.pid, { by: "them", key: "challenge:accepted", v: line(state, d, c.pid, "them", T.ANSWER.challenge.accepted, `chacc:${id}`), vars: { day: dayName(state, now.when) } });
       } else if (!now) {
-        if (c.state === "sent") push(state, d, c.pid, { by: "them", key: "challenge:declined", v: variant("chdec", T.ANSWER.challenge.declined, id) });
+        if (c.state === "sent") push(state, d, c.pid, { by: "them", key: "challenge:declined", v: line(state, d, c.pid, "them", T.ANSWER.challenge.declined, `chdec:${id}`) });
         delete d.chals[id];
       }
     }
   }
 
-  /** one player of a list, picked the same way every time for the same day and reason */
-  function pickOne(state, list, key) {
-    if (!list.length) return null;
-    const rand = ctx.career.rand(`social:${key}:${state.currentDate}`);
-    return list[Math.floor(rand() * list.length) % list.length];
-  }
+  /** the players of a list in the order they are asked to write: the same order for the same day and reason */
+  const pickOrder = (state, list, key) => L.seededOrder(list, ctx.career.rand(`social:who:${key}:${state.currentDate}`));
   const chance = (state, key, p) => ctx.career.rand(`social:${key}:${state.currentDate}`)() < p;
 
   /** the day's messages (after the game's day: ranked and rivals have done theirs) */
@@ -637,10 +676,23 @@ module.exports = function activate(ctx) {
     }
     const ppl = people(state, d).groups;
     const friends = ppl.friends.concat(ppl.party).filter((p) => !p.team && p.him >= 10);
-    const write = (p, kind, vars) => {
+    const pause = Number(setting("dmPause")) || L.LIMIT.pause;
+    /**
+     * He writes, if he may: not more than LIMIT.inbound messages a day from everyone, one a day from him, the
+     * same kind from him again only after the pause (got: the welcome per team), and only a line this
+     * conversation has not had for a long time (else he stays quiet).
+     */
+    const write = (p, kind, vars, got) => {
       if (!p || d.day.inbound >= L.LIMIT.inbound) return false;
+      const th = threadOf(d, p.id);
+      const as = got || kind;
+      if (!L.mayWrite(th.got, as, state.currentDate, pause)) return false;
+      const v = line(state, d, p.id, "them", T.WRITE[kind], `${kind}:${p.id}:${state.currentDate}`, false);
+      if (v < 0) return false;
       d.day.inbound++;
-      const m = push(state, d, p.id, { by: "them", key: kind, v: variant(kind, T.WRITE[kind], `${p.id}:${state.currentDate}`), vars: vars || {} });
+      th.got[as] = state.currentDate;
+      th.got.day = state.currentDate;
+      const m = push(state, d, p.id, { by: "them", key: kind, v, vars: vars || {} });
       // the window shows a card ("Lesen" opens the conversation); ranked invites and scrims have ranked's own card
       safe("push dm", () => ctx.ui.push("dm", { pid: p.id, name: p.name, kind, text: msgText(m) }));
       return true;
@@ -649,20 +701,21 @@ module.exports = function activate(ctx) {
     if (d.team != null && u.teamId != null && u.teamId >= 0 && d.team !== u.teamId) {
       const t = teamOf(state, u.teamId);
       const mates = ppl.team.concat(ppl.friends, ppl.rivals, ppl.known).filter((p) => p.team).sort((a, b) => b.followers - a.followers).slice(0, 2);
-      for (const p of mates) write(p, "welcome", { club: t ? t.name : "" });
+      for (const p of mates) write(p, "welcome", { club: t ? t.name : "" }, `welcome:${u.teamId}`);
     }
     d.team = u.teamId;
     // yesterday's series of the user's team: a friend congratulates or comforts, a rival may rub it in
     const s = lastSeries(state, u.teamId, 1);
+    // one message per event: the first player in the day's order who may write it does, nobody else
+    const first = (list, key, kind, vars) => pickOrder(state, list, key).some((p) => write(p, kind, vars));
     if (s && !d.done[`res:${s.fixture.id}`]) {
       d.done[`res:${s.fixture.id}`] = state.currentDate;
-      if (s.won && chance(state, "won", 0.6)) write(pickOne(state, friends, "won"), "won", { opp: s.opp });
-      if (!s.won && chance(state, "lost", 0.4)) write(pickOne(state, friends, "lost"), "lost", { opp: s.opp });
+      if (s.won && chance(state, "won", 0.6)) first(friends, "won", "won", { opp: s.opp });
+      if (!s.won && chance(state, "lost", 0.4)) first(friends, "lost", "lost", { opp: s.opp });
       if (!s.won) {
         const rivals = ppl.rivals.filter((p) => p.him <= -20);
         const loud = rivals.filter((p) => ["cocky", "salty", "hype"].includes(L.personaOf(p.id)));
-        const p = pickOne(state, loud.length ? loud : rivals, "jab");
-        if (p && chance(state, "jab", loud.length ? 0.5 : 0.2)) write(p, "jab", {});
+        if (rivals.length && chance(state, "jab", loud.length ? 0.5 : 0.2)) first(loud.length ? loud : rivals, "jab", "jab", {});
       }
     }
     // a match today: a team-mate gets the user ready
@@ -670,11 +723,11 @@ module.exports = function activate(ctx) {
     if (m && !d.done[`md:${m.fixture.id}`]) {
       d.done[`md:${m.fixture.id}`] = state.currentDate;
       const mates = ppl.team.concat(ppl.friends, ppl.party).filter((p) => p.team && p.him >= 0);
-      if (chance(state, "matchday", 0.35)) write(pickOne(state, mates, "matchday"), "matchday", { opp: m.opp });
+      if (chance(state, "matchday", 0.35)) first(mates, "matchday", "matchday", { opp: m.opp });
     }
     // now and then a friend just says hello (nobody wrote with him for five days)
     const quiet = friends.filter((p) => !p.last || L.daysBetween(String(p.last).slice(0, 10), state.currentDate) >= 5);
-    if (chance(state, "hello", 0.07)) write(pickOne(state, quiet, "hello"), "hello", {});
+    if (chance(state, "hello", 0.07)) first(quiet, "hello", "hello", {});
     // the done list stays short
     const keep = addDays(state.currentDate, -30);
     for (const [k, v] of Object.entries(d.done)) if (typeof v === "string" && v < keep) delete d.done[k];

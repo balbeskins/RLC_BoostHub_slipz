@@ -49,7 +49,37 @@ function chatContacts(src) {
   return out;
 }
 
-module.exports = { STAFF_ROLE, GROUP_ROLE, chatContacts };
+/**
+ * The Messages tab of the panel: every conversation in one list, newest first. Players carry their sort key
+ * (thread.last: "YYYY-MM-DD:seq"); staff, coach, agent and creators carry the day of their last message when the
+ * game gives one. A conversation without a day goes to the top while it has something unread (it is new) and to
+ * the bottom when it is read. On the same moment: unread first.
+ * @param {{ staff?: any[], threads?: any[], today?: string }} src
+ * @returns {any[]} rows { kind: "staff"|"player", when, unread, row }
+ */
+function messageList(src) {
+  const s = src || {};
+  const today = String(s.today || "");
+  /** @type {any[]} */
+  const out = [];
+  for (const r of s.staff || []) {
+    if (!r) continue;
+    const unread = Number(r.unread) || 0;
+    const when = r.date ? String(r.date) : unread ? today + ":~" : "";
+    out.push({ kind: "staff", when, unread, row: r });
+  }
+  for (const th of s.threads || []) {
+    if (!th || th.pid == null) continue;
+    out.push({ kind: "player", when: String(th.last || ""), unread: Number(th.unread) || 0, row: th });
+  }
+  return out
+    .map((x, i) => ({ x, i }))
+    // plain comparison, not localeCompare: "~" (unread, no day) must sort after the digits of a sequence number
+    .sort((a, b) => (a.x.when < b.x.when ? 1 : a.x.when > b.x.when ? -1 : 0) || b.x.unread - a.x.unread || a.i - b.i)
+    .map((y) => y.x);
+}
+
+module.exports = { STAFF_ROLE, GROUP_ROLE, chatContacts, messageList };
 // in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
 // @ts-ignore
 if (typeof ctx === "object" && ctx) ctx.socialContacts = module.exports;

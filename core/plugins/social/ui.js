@@ -4,7 +4,8 @@
  * Friends & messages (window): the tabs of the side panel (hold △, keyboard Tab; L1/R1 switch them).
  *
  *   Friends     party, friends, team, rivals, known: a row each; ✕ opens his card (message, 2s, scrim, 1v1, file, Y)
- *   Messages    coach and agent (the game's chat), creator DMs (the game's Y), every player conversation; ✕ opens it
+ *   Messages    one list, newest first, unread marked: own staff, coach and agent (the game's chat), creator DMs
+ *               (the game's Y), every player conversation; ✕ opens it
  *               (a conversation: the messages, an invite in it with yes/no, the messages the user can send now)
  *   Invites     everything waiting for an answer: ranked invites, scrim offers, 1v1 challenges (yes / no right here)
  *   Y           the posts waiting for an answer and new followers (answered in the game's Y)
@@ -461,6 +462,11 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ Messages
 
   /** your own staff (plugin player-staff), coach and agent (the game's chat), the creators' DMs (the game's Y) */
+  /** the day of a message or chat when the game or a plugin gives one ("YYYY-MM-DD"), for the newest-first list */
+  const dateOf = (x) => {
+    const d = x && (x.date || x.lastDate);
+    return typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null;
+  };
   const OWN_ROLE = { coach: ["Persönlicher Coach", "Personal coach"], mental: ["Mentalcoach", "Mental coach"], physio: ["Physio", "Physio"], analyst: ["Analyst", "Analyst"], social: ["Social-Media-Manager", "Social media manager"] };
   function staffRows() {
     const s = S();
@@ -477,6 +483,7 @@ module.exports = function activate(ctx) {
         role: t(r[0], r[1]),
         unread: Number(p.unread) || 0,
         last: p.last || null,
+        date: dateOf(p),
         run: (api) => {
           view.messages.staff = p.role;
           if (api) api.refresh();
@@ -487,12 +494,12 @@ module.exports = function activate(ctx) {
       const m = cc.manager;
       const msgs = Array.isArray(m.messages) ? m.messages.filter((x) => x && x.from !== "note") : [];
       const last = msgs[msgs.length - 1];
-      out.push({ key: "manager", name: m.name, role: t("Trainer", "Coach"), unread: Number(m.unread) || 0, last: last ? (last.from === "me" ? t("Du: ", "You: ") : "") + last.text : null, run: () => openOffice("chat", { with: "manager" }) });
+      out.push({ key: "manager", name: m.name, role: t("Trainer", "Coach"), unread: Number(m.unread) || 0, last: last ? (last.from === "me" ? t("Du: ", "You: ") : "") + last.text : null, date: dateOf(last), run: () => openOffice("chat", { with: "manager" }) });
     }
     if (cc && cc.agent && cc.agent.name) {
       const msgs = Array.isArray(cc.agentMessages) ? cc.agentMessages : [];
       const last = msgs[msgs.length - 1];
-      out.push({ key: "agent", name: cc.agent.name, role: t("Berater", "Agent"), unread: Number(cc.agentUnread) || 0, last: last ? (last.from === "me" ? t("Du: ", "You: ") : "") + last.text : null, run: () => openOffice("chat", { with: "agent" }) });
+      out.push({ key: "agent", name: cc.agent.name, role: t("Berater", "Agent"), unread: Number(cc.agentUnread) || 0, last: last ? (last.from === "me" ? t("Du: ", "You: ") : "") + last.text : null, date: dateOf(last), run: () => openOffice("chat", { with: "agent" }) });
     }
     const so = s.social || {};
     const dms = Array.isArray(so.dms) ? so.dms : [];
@@ -512,6 +519,7 @@ module.exports = function activate(ctx) {
         role: t("Creator", "Creator"),
         unread,
         last: dm.stage ? t("Deal: {s}", "Deal: {s}", { s: dm.stage }) : null,
+        date: dateOf(dm),
         run: () => {
           leave();
           press("x-chat-open", { "data-cid": String(dm.cid) });
@@ -550,62 +558,42 @@ module.exports = function activate(ctx) {
       if (msgRead) box.append(msgRead);
       const staff = staffRows();
       const ownStaff = plugin("player-staff");
-      if (ownStaff && !(Array.isArray(ownStaff.people) && ownStaff.people.length)) {
-        staff.unshift({ key: "own-hire", name: t("Eigener Staff", "Your own staff"), role: t("Coach, Mentalcoach, Physio, Analyst, Social-Media-Manager", "Coach, mental coach, physio, analyst, social media manager"), unread: 0, last: t("Noch niemand eingestellt: Team → Staff", "Nobody hired yet: Team → Staff"), run: () => { leave(); ctx.ui.select("player-staff.staff"); } });
-      }
-      if (staff.length) {
-        box.append(h("div", { class: "sx-sec" }, t("Staff & Partner", "Staff & partners")));
-        box.append(
-          h(
-            "div",
-            { class: "sx-list" },
-            staff.map((r) =>
-              h(
-                "button",
-                { class: ["sx-row", r.unread && "unread"], "data-focus-key": `msg/staff/${r.key}`, onclick: () => r.run(api) },
-                h("span", { class: "sx-face staff", style: { width: "40px", height: "40px", fontSize: "14px" } }, initials(r.name)),
-                h("span", { class: "sx-main" }, h("span", { class: "sx-line" }, h("span", { class: "sx-name" }, h("b", null, r.name), h("small", null, r.role))), h("span", { class: "sx-sub" }, r.last || t("Im Chat öffnen", "Open in the chat"))),
-                h("span", { class: "sx-right" }, r.unread ? h("span", { class: "sx-count" }, String(r.unread)) : icon("chevron", 16))
-              )
-            )
-          )
+      const hire = ownStaff && !(Array.isArray(ownStaff.people) && ownStaff.people.length) ? { key: "own-hire", name: t("Eigener Staff", "Your own staff"), role: t("Coach, Mentalcoach, Physio, Analyst, Social-Media-Manager", "Coach, mental coach, physio, analyst, social media manager"), unread: 0, last: t("Noch niemand eingestellt: Team → Staff", "Nobody hired yet: Team → Staff"), run: () => { leave(); ctx.ui.select("player-staff.staff"); } } : null;
+      const staffRow = (r) =>
+        h(
+          "button",
+          { class: ["sx-row", r.unread && "unread"], "data-focus-key": `msg/staff/${r.key}`, onclick: () => r.run(api) },
+          h("span", { class: "sx-face staff", style: { width: "40px", height: "40px", fontSize: "14px" } }, initials(r.name)),
+          h("span", { class: "sx-main" }, h("span", { class: "sx-line" }, h("span", { class: "sx-name" }, h("b", null, r.name), h("small", null, r.role))), h("span", { class: "sx-sub" }, r.last || t("Im Chat öffnen", "Open in the chat"))),
+          h("span", { class: "sx-right" }, r.unread ? h("span", { class: "sx-count" }, String(r.unread)) : icon("chevron", 16))
         );
-      }
-      if (!v) {
-        box.append(loadingEl());
-        el.append(box);
-        return;
-      }
-      box.append(h("div", { class: "sx-sec" }, t("Spieler", "Players"), v.threads.length ? h("i", null, String(v.threads.length)) : null));
-      if (!v.threads.length) {
-        box.append(empty(t("Noch keine Gespräche", "No conversations yet"), t("Schreib jemandem mit «Neue Nachricht», oder warte: Spieler melden sich auch selbst.", "Write to someone with \"New message\", or wait: players get in touch too.")));
-      } else {
-        box.append(
+      const playerRow = (th) =>
+        h(
+          "button",
+          {
+            class: ["sx-row", th.unread && "unread"],
+            "data-focus-key": `msg/p/${th.pid}`,
+            "data-focus-default": view.lastRow.m === th.pid ? "" : null,
+            onclick: () => openThread(api, th.pid),
+          },
+          face(th.name, th.pid, 40),
           h(
-            "div",
-            { class: "sx-list" },
-            v.threads.map((th) =>
-              h(
-                "button",
-                {
-                  class: ["sx-row", th.unread && "unread"],
-                  "data-focus-key": `msg/p/${th.pid}`,
-                  "data-focus-default": view.lastRow.m === th.pid ? "" : null,
-                  onclick: () => openThread(api, th.pid),
-                },
-                face(th.name, th.pid, 40),
-                h(
-                  "span",
-                  { class: "sx-main" },
-                  h("span", { class: "sx-line" }, h("span", { class: "sx-name" }, h("b", null, th.name), crewIcon(th.pid), th.org ? h("small", null, th.org) : null), h("time", null, th.day || "")),
-                  h("span", { class: "sx-sub" }, th.preview ? (th.preview.by === "me" ? t("Du: ", "You: ") : "") + th.preview.text : "")
-                ),
-                h("span", { class: "sx-right" }, th.open ? h("span", { class: "sx-chip gold" }, t("Einladung", "Invite")) : null, th.unread ? h("span", { class: "sx-count" }, String(th.unread)) : null)
-              )
-            )
-          )
+            "span",
+            { class: "sx-main" },
+            h("span", { class: "sx-line" }, h("span", { class: "sx-name" }, h("b", null, th.name), crewIcon(th.pid), th.org ? h("small", null, th.org) : null), h("time", null, th.day || "")),
+            h("span", { class: "sx-sub" }, th.preview ? (th.preview.by === "me" ? t("Du: ", "You: ") : "") + th.preview.text : "")
+          ),
+          h("span", { class: "sx-right" }, th.open ? h("span", { class: "sx-chip gold" }, t("Einladung", "Invite")) : null, th.unread ? h("span", { class: "sx-count" }, String(th.unread)) : null)
         );
-      }
+      // every conversation in one list, newest first: staff, coach, agent, creators and players alike (contacts.js)
+      const threads = v ? v.threads : [];
+      const today = v ? v.today : (S().career || {}).currentDate;
+      const all = C && typeof C.messageList === "function" ? C.messageList({ staff, threads, today }) : staff.map((row) => ({ kind: "staff", row })).concat(threads.map((row) => ({ kind: "player", row })));
+      box.append(h("div", { class: "sx-sec" }, t("Gespräche", "Conversations"), all.length ? h("i", null, String(all.length)) : null));
+      if (all.length) box.append(h("div", { class: "sx-list" }, all.map((x) => (x.kind === "staff" ? staffRow(x.row) : playerRow(x.row)))));
+      if (!v) box.append(loadingEl());
+      else if (!threads.length) box.append(empty(t("Noch keine Gespräche mit Spielern", "No conversations with players yet"), t("Schreib jemandem mit «Neue Nachricht», oder warte: Spieler melden sich auch selbst.", "Write to someone with \"New message\", or wait: players get in touch too.")));
+      if (hire) box.append(h("div", { class: "sx-list" }, staffRow(hire)));
       el.append(box);
     });
   }

@@ -221,7 +221,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - a friends list of everyone you know: party, friends, team, rivals, people you met; what each is up to and where you stand;
   - messages with every player you know, randoms you met included: a few fitting messages to pick (GG, congrats, up for 2s?, scrim, 1v1, an apology ...); he answers by your relationship and his personality, never by chance alone, and it counts;
   - players write to you: ranked invites and scrim offers with yes and no in the message, congratulations, jabs from rivals, the team on a match day, a welcome at a new club;
-  - coach, agent and creator DMs in the same list; invites, Y notifications and the inbox in their own tabs.
+  - no repeats: a conversation does not repeat a line for about four months, a player writes on his own at most once a day and the same kind only after a pause (setting, 7 days), a renewed invite replaces the unanswered one;
+  - coach, agent and creator DMs in the same list as the players, newest first; invites, Y notifications and the inbox in their own tabs.
 - 📋 **Rosters from ranked.** *(first step done: recommend a free agent party partner to your club)*
   - ranked mates invite you to their RLCS team or recommend you to orgs;
   - friends want to build a roster with you; invite free agents to found one (player career too);

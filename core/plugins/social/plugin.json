@@ -79,6 +79,27 @@
       }
     },
     {
+      "key": "dmPause",
+      "type": "number",
+      "default": 7,
+      "min": 2,
+      "max": 30,
+      "step": 1,
+      "scope": "save",
+      "section": {
+        "de": "Freunde & Nachrichten",
+        "en": "Friends & messages"
+      },
+      "label": {
+        "de": "Pause zwischen gleichen Nachrichten (Tage)",
+        "en": "Pause between the same kind of message (days)"
+      },
+      "description": {
+        "de": "So viele Tage wartet ein Spieler, bevor er dir dieselbe Art Nachricht wieder schreibt (Glückwunsch, Spruch, Matchtag, Hallo). Mehr als eine Nachricht am Tag schreibt dir niemand von sich aus.",
+        "en": "How many days a player waits before he sends you the same kind of message again (congrats, a jab, match day, hello). Nobody writes you more than one message a day on his own."
+      }
+    },
+    {
       "key": "effects",
       "type": "boolean",
       "default": true,
