@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**After beta.69** *(not released yet; tests pass (1061), the plugin's self test 988; checked in the game: an offline match with the hub open, the kickoff, a goal, the clock and the end went to the hub, its lines came back as captions; the plugin reloaded inside Rocket League got its feed back within seconds)*
+**After beta.69** *(released in v0.2.0-beta.70; tests pass (1064), the plugin's self test 988; checked in the game: an offline match with the hub open, the kickoff, a goal, the clock and the end went to the hub, its lines came back as captions; the plugin reloaded inside Rocket League got its feed back within seconds)*
 - **Ranked: no made-up opponents at the top.** Above everybody on the leaderboard you met "unknown" players at your own MMR (2390 when the next player on the leaderboard had 1773). Up there everybody is known now: you meet the closest players of the leaderboard, even far below you. Your team is the big favourite then (a win brings little, a loss costs a lot), like the #1 in Rocket League. Unknown players only fill matches below the leaderboard's top 50.
 - **Fix: the dark blob in the garage's preset buttons and its "Active" button.** The gold dot of the active preset took the look of the Co-op tab's live box (both were called `cp-live`, and plugin styles reach every page). The Co-op tab's styles have a name of their own now (`coop-`).
 - **The ranked match screen never scrolls:** it fits any window. The rank emblems and the search radar shrink with the window's height, the two cards stay side by side down to small windows, and when it still does not fit the whole screen is scaled down to the window (tried at 1920×1080, 1600×900, 1280×720 and 1024×600).
@@ -840,6 +840,17 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.70] – The casters in Rocket League, fair ranked at the top, fixes (2026-12-20)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates.
+
+- **The casters in Rocket League:** their lines show as captions at the bottom of the screen during the hub's matches, and the game tells them every moment: the kickoff, each goal with its scorer and assist, saves, demolitions, the last minute, overtime and the end. Before, they only spoke while you streamed.
+- **Ranked at the top is fair:** above the leaderboard's best you no longer meet made-up players at your own MMR. You meet the closest players of the leaderboard, even far below you, and are the big favourite (a win brings little, a loss costs a lot), like the #1 in Rocket League.
+- **The ranked match screen never scrolls:** it fits any window (tried from 1024×600 to 1920×1080); the emblems and the radar shrink with the window.
+- **Fix:** the dark blob in the garage's preset buttons and on "Active" is gone.
 
 ---
 
