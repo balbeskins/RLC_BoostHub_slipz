@@ -712,7 +712,7 @@ ${FX_CSS}
     const st = document.createElement("style");
     st.dataset.rlcPlugin = "titles-fx";
     st.textContent = FX_CSS + `
-.sob-xp.rlc-fx-reward { min-width: 210px; text-align: right; }
+.sob-xp.rlc-fx-reward { min-width: 150px; text-align: right; }
 .sob-xp.rlc-fx-reward b { font-weight: 800; letter-spacing: .05em; font-size: 13px; }
 .sob.done .sob-xp.rlc-fx-reward b { opacity: 1; }
 .sob:not(.done) .sob-xp.rlc-fx-reward b { opacity: .55; animation: none; }

@@ -1284,6 +1284,18 @@ module.exports = function activate(ctx) {
     content.prepend(fresh);
   }
 
+  // Objectives: the game draws the screen anew when a group is picked, and its group list (which scrolls on its own
+  // in the skin) starts at the top again: the picked group is brought back into the list's view, only the list moves
+  function syncObjectives() {
+    const list = $("#app .objectives-panel .sog-list");
+    if (!list || list.dataset.cuKept) return;
+    list.dataset.cuKept = "1";
+    const on = list.querySelector(".sog.on");
+    if (!on || list.scrollHeight <= list.clientHeight) return;
+    const top = on.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+    if (top + on.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + on.offsetHeight - list.clientHeight + 8;
+  }
+
   function syncInbox() {
     const read = $("#office-root .ib-read");
     const row = $("#office-root .ib-row.on");
@@ -1704,6 +1716,7 @@ module.exports = function activate(ctx) {
     syncInbox();
     syncPreview();
     syncGameHead();
+    syncObjectives();
     const on = inCareer();
     document.documentElement.classList.toggle("cu-on", on);
     syncTabs();
