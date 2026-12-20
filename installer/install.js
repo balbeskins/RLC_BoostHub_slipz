@@ -96,6 +96,11 @@ function main() {
   } else {
     placeFolder(path.join(REPO, "core"), path.join(root, "core"), args.dev);
     placeFolder(path.join(REPO, "installer"), path.join(root, "installer"), args.dev);
+    // the update logs (changelog plugin): the release ZIP has them in core\, a checkout one level up
+    if (!args.dev) for (const doc of ["CHANGELOG.md", "FEATURES.md"]) {
+      const from = path.join(REPO, doc);
+      if (!fs.existsSync(path.join(root, "core", doc)) && fs.existsSync(from)) fs.copyFileSync(from, path.join(root, "core", doc));
+    }
     say(mode === "dev" ? T("placedDev", { app: APP_NAME }) : T("placed", { app: APP_NAME }));
   }
 
