@@ -9,7 +9,7 @@
   },
   "features": [
     { "de": "Neue Karriere: Orgs und Kader des Spiels aus den Packs korrigiert (Kader, Logo, Farben, Coach, ob es die Org noch gibt)", "en": "New career: the game's orgs and rosters corrected from the packs (roster, logo, colours, coach, whether the org still exists)" },
-    { "de": "Mehr Orgs pro Region (bis 32) und viele vereinslose Spieler, keine neuen Regionen", "en": "More orgs per region (up to 32) and many free agents, no new regions" },
+    { "de": "Alle echten Orgs der Szene: mehr Orgs pro Region (bis 96), jede mit einem eigenen Wappen, und viele vereinslose Spieler, keine neuen Regionen", "en": "Every real org of the scene: more orgs per region (up to 96), each with a crest of its own, and many free agents, no new regions" },
     { "de": "Mitgeliefert: 935 echte Spieler von Liquipedia, die das Spiel nicht hat (Legenden der frühen RLCS-Jahre, aktive Spieler, Talente), mit Nation", "en": "Built in: 935 real players on Liquipedia the game does not have (legends of the early RLCS years, active players, talents), with their nation" },
     { "de": "Content Creator raus aus den Profi-Kadern", "en": "Content creators off the pro rosters" },
     { "de": "Faire Qualifikation für die Opens, wenn eine Region mehr als 16 Orgs hat", "en": "A fair qualifier for the opens when a region has more than 16 orgs" },
@@ -23,7 +23,7 @@
   "core": ">=0.1.0",
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
-  "renderer": ["ui.js"],
+  "renderer": ["lib/crest.js", "ui.js"],
   "careers": ["player", "manager"],
   "defaultEnabled": true,
   "provides": ["world-plus"],
@@ -53,12 +53,12 @@
       "key": "maxPerRegion",
       "type": "number",
       "min": 16,
-      "max": 32,
+      "max": 96,
       "step": 1,
-      "default": 24,
+      "default": 96,
       "section": { "de": "Welt erweitern", "en": "World plus" },
       "label": { "de": "Orgs pro Region höchstens", "en": "Orgs per region at most" },
-      "description": { "de": "Das Spiel hat 16. Mehr Orgs spielen eine Qualifikation für die Opens.", "en": "The game has 16. More orgs play a qualifier for the opens." }
+      "description": { "de": "Das Spiel hat 16. Standard: alle echten Orgs der Packs (Europa hat rund 64). Mehr Orgs spielen eine Qualifikation für die Opens.", "en": "The game has 16. By default every real org of the packs (Europe has about 64). More orgs play a qualifier for the opens." }
     },
     {
       "key": "freeAgents",

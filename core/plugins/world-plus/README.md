@@ -11,7 +11,7 @@ When a career is made (and on the new-career screen, so both show the same world
 1. Orgs of the game a pack knows: roster, logo, colours, tag and coach from the pack.
 2. Orgs a pack calls `disbanded`, `inactive` or `fake`: replaced by an existing pack org of the same region.
 3. Content creators (a pack says so) leave pro rosters.
-4. Expand mode: new orgs join their region, up to `maxPerRegion` (16 to 32). No new regions.
+4. Expand mode: new orgs join their region, up to `maxPerRegion` (16 to 96, every real org by default). No new regions.
 5. Every roster ends with at least 3 players: free pack players first (same region first), else the game
    makes one up, as it does for every club's fourth man.
 6. Expand mode: the packs' players without a club become free agents (the best first, capped).
@@ -65,6 +65,19 @@ Pictures sit in a folder named like the pack: `<id>/logos/...`, `<id>/photos/...
 turned into PNG and shrunk to 256 px). A pack in your folder with the id of a built-in one replaces it.
 Built in: `rl-corrections` (community reports) and `rl-more-players` (935 real players on Liquipedia the game lacks,
 as of 2026-12-15; the list with nation and category: [docs/MORE-REAL-PLAYERS.md](../../../docs/MORE-REAL-PLAYERS.md)).
+`rl-liquipedia` (built with `scripts/liquipedia-pack.js`, as of 2026-12-20): every active org of the scene with its
+roster, coach and Y handle, and the disbanded ones (so the game's copies get replaced). Only esports orgs become clubs:
+national, school and women's teams are left out (their players stay free agents). Liquipedia has no team logo with a
+free licence, so these orgs wear a crest drawn for them.
+
+## Crests
+
+A club without a logo of its own (a new org, or one that replaces a disbanded org) gets a crest (`lib/crest.js`): a
+shape, the club's two colours with a pattern, and its tag, always the same for the same name. The crest's colours become
+the club's and its tag the club's tag, so crest, kit and scoreboard belong together like a club of the game. The main
+part asks (`ArtBank.registerCrest`, `deps.draw`), the game window draws it on a canvas in the hub's Montserrat and sends
+it back as a PNG (`crestDrawn`), and it is written like every world-editor picture ("custom:<key>"), so the game shows
+it everywhere, and our BakkesMod plugin's scoreboard too. A missing picture is drawn again when a career loads.
 
 Packs are applied by `manifest.priority` (low first, default 0): a later pack changes only the fields it
 fills (the shipped `rl-corrections` pack has priority 10).

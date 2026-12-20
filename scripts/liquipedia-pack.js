@@ -249,8 +249,25 @@ function parseTeamPage(wikitext, title) {
     created: parseDate(p.created) || stripMarkup(p.created) || null,
     disbanded: disbanded ? parseDate(p.disbanded) || disbanded : null,
     socials: Object.fromEntries([["twitter", handleOf(p.twitter)]].filter(([, v]) => v)),
+    kind: teamKind(p, stripMarkup(p.name) || (title ? String(title).replace(/_/g, " ") : "")),
     ...squads,
   };
+}
+
+/**
+ * What a team page is, beyond an esports org: "national" (a country's team: named like its location, or a flag as its
+ * picture), "school" (a university, college or school: the infobox's tier says so, or the name), "women" (a women's
+ * team of an org), else "org". Only orgs become clubs of a career; the players of the others stay free agents.
+ */
+function teamKind(p, name) {
+  const n = String(name || "");
+  const loc = stripMarkup(p.location) || "";
+  const image = stripMarkup(p.image) || "";
+  if (/^flag of /i.test(image) || (loc && n.toLowerCase() === loc.toLowerCase())) return "national";
+  if (/^(school|collegiate|college|university|high ?school)$/i.test(stripMarkup(p.tier) || "")) return "school";
+  if (/\b(universit(y|ät|é|à|ario|ária)|college|institut(e|o)?|polytechnic|school|hochschule)\b|\buni\b/i.test(n)) return "school";
+  if (/\(women\)|\bwomen\b|\bfemale\b/i.test(n)) return "women";
+  return "org";
 }
 
 const SQUAD = /^(active ?squad|squad|inactive ?squad|former ?squad|squad ?(start|table))$/;
@@ -469,6 +486,8 @@ function assemble(input) {
       continue;
     }
     if (t.active.length < 3 || !region) continue;
+    // only esports orgs become clubs: national, school and women's teams stay out (their players stay free agents)
+    if (t.kind && t.kind !== "org") continue;
     if (activeCount >= (input.maxOrgs || 1500)) continue;
     activeCount++;
     usedNames.add(fold(t.name));
@@ -899,7 +918,8 @@ async function run(o) {
     else throw e;
   }
   fs.mkdirSync(path.dirname(o.out), { recursive: true });
-  fs.writeFileSync(o.out + ".tmp", JSON.stringify(pack, null, 1));
+  // the sharp s of a real name stays, written as \u00df: the repository never has the letter itself (Swiss German)
+  fs.writeFileSync(o.out + ".tmp", JSON.stringify(pack, null, 1).replace(/\u00df/g, "\\u00df"));
   fs.renameSync(o.out + ".tmp", o.out);
   log(`   ${o.out}: ${pack.orgs.length} orgs, ${pack.players.length} players, ${pack.staff.length} staff`);
   log(`   requests: ${client.asked} asked, ${client.fromCache} from the cache`);
@@ -927,6 +947,7 @@ module.exports = {
   parseDate,
   parsePlayerPage,
   parseTeamPage,
+  teamKind,
   parseSquads,
   parseEventPage,
   parseLicence,

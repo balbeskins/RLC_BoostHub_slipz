@@ -35,6 +35,10 @@ class ArtBank {
     this.done = new Set();
     this.queue = [];
     this.timer = null;
+    /** key -> crest spec (lib/crest.js): pictures drawn by the game window, not read from a file */
+    this.crests = new Map();
+    /** crests asked from the window and not written yet: key -> time asked */
+    this.drawing = new Map();
     const ph = deps.placeholders || {};
     if (ph.logo) this.files.set(PLACEHOLDER.logo, ph.logo);
     if (ph.silhouette) this.files.set(PLACEHOLDER.silhouette, ph.silhouette);
@@ -49,12 +53,34 @@ class ArtBank {
   }
 
   knows(key) {
-    return this.files.has(key);
+    return this.files.has(key) || this.crests.has(key);
+  }
+
+  /** a crest to draw for this key (its picture is made by the game window: deps.draw) */
+  registerCrest(key, spec) {
+    if (key && spec) this.crests.set(key, spec);
+    return key;
+  }
+
+  /** a crest the window drew: { key, url } (a PNG data URL); false when it is not one we asked for */
+  crestDrawn(key, url) {
+    if (!this.crests.has(key) || typeof url !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(url) || url.length > 600000) return false;
+    this.drawing.delete(key);
+    let store = null;
+    try {
+      store = this.deps.worlds();
+    } catch (e) {
+      store = null;
+    }
+    if (!store || typeof store.materialize !== "function") return false;
+    store.materialize({ [key]: url });
+    this.done.add(key);
+    return true;
   }
 
   /** write these keys' pictures to the game's art folder, a few at a time (the window stays smooth) */
   ensure(keys) {
-    for (const k of keys || []) if (k && this.files.has(k) && !this.done.has(k)) this.queue.push(k);
+    for (const k of keys || []) if (k && (this.files.has(k) || this.crests.has(k)) && !this.done.has(k)) this.queue.push(k);
     if (!this.timer && this.queue.length) this.timer = setTimeout(() => this._tick(), 0);
   }
 
@@ -88,9 +114,28 @@ class ArtBank {
       return;
     }
     let n = 0;
+    const toDraw = [];
     while (this.queue.length && n < PER_TICK) {
       const key = this.queue.shift();
       if (this.done.has(key)) continue;
+      if (this.crests.has(key)) {
+        // a crest: on disk already, else the window draws it (asked again after a minute without an answer)
+        try {
+          const target = typeof store.artFile === "function" ? store.artFile(key) : null;
+          if (target && fs.existsSync(target)) {
+            this.done.add(key);
+            continue;
+          }
+        } catch (e) {
+          /* drawn again */
+        }
+        const asked = this.drawing.get(key);
+        if (!asked || Date.now() - asked > 60000) {
+          this.drawing.set(key, Date.now());
+          toDraw.push({ key, spec: this.crests.get(key) });
+        }
+        continue;
+      }
       this.done.add(key);
       try {
         const target = typeof store.artFile === "function" ? store.artFile(key) : null;
@@ -102,6 +147,13 @@ class ArtBank {
         }
       } catch (e) {
         if (this.deps.log) this.deps.log.debug(`picture ${key}: ${e.message}`);
+      }
+    }
+    if (toDraw.length && typeof this.deps.draw === "function") {
+      try {
+        this.deps.draw(toDraw);
+      } catch (e) {
+        if (this.deps.log) this.deps.log.debug(`crests: ${e.message}`);
       }
     }
     if (this.queue.length) this.timer = setTimeout(() => this._tick(), 30);

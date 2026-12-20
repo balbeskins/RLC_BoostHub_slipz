@@ -388,6 +388,71 @@ module.exports = function activate(ctx) {
   // the Editor (Settings → Editor) opens it too
   ctx.events.on("world-plus:open-mine", () => openMine());
 
+  // ---- crests for clubs without a logo (lib/crest.js): the main part asks, the window draws (it has a canvas and the
+  // hub's Montserrat), and each picture goes back as a PNG; then the game draws its screens again so they show
+  const CREST = ctx.worldPlusCrest || (typeof require === "function" ? require("./lib/crest") : null);
+  const CREST_FONT = "WorldPlus Montserrat";
+  let fontReady = null;
+  function crestFont() {
+    if (fontReady) return fontReady;
+    const url = ctx.ui.asset ? ctx.ui.asset("fonts/Montserrat-ExtraBold.ttf") : null;
+    fontReady =
+      url && typeof FontFace === "function"
+        ? new FontFace(CREST_FONT, `url("${url}")`, { weight: "800" })
+            .load()
+            .then((f) => (document.fonts.add(f), true))
+            .catch(() => false)
+        : Promise.resolve(false);
+    return fontReady;
+  }
+  let crestQueue = [];
+  let crestBusy = false;
+  async function drawCrests() {
+    if (crestBusy || !CREST) return;
+    crestBusy = true;
+    try {
+      const ok = await crestFont();
+      const family = ok ? `"${CREST_FONT}", Arial, sans-serif` : "Arial, sans-serif";
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 256;
+      const c2 = canvas.getContext("2d");
+      while (crestQueue.length) {
+        const batch = crestQueue.splice(0, 20);
+        const list = [];
+        for (const it of batch) {
+          try {
+            CREST.drawCrest(c2, it.spec, 256, family);
+            list.push({ key: it.key, url: canvas.toDataURL("image/png") });
+          } catch (e) {
+            /* the next one */
+          }
+        }
+        if (list.length) await ctx.invoke("crestDrawn", { list }).catch(() => null);
+        await new Promise((r) => setTimeout(r, 0)); // the window stays smooth
+      }
+    } finally {
+      crestBusy = false;
+    }
+  }
+  ctx.on("crests", (list) => {
+    if (!Array.isArray(list)) return;
+    const have = new Set(crestQueue.map((x) => x.key));
+    for (const it of list) if (it && it.key && it.spec && !have.has(it.key)) crestQueue.push(it);
+    drawCrests();
+  });
+  let renderTimer = null;
+  ctx.on("crestsWritten", () => {
+    if (renderTimer) return;
+    renderTimer = setTimeout(() => {
+      renderTimer = null;
+      try {
+        ctx.game.render();
+      } catch (e) {
+        /* the next screen shows them */
+      }
+    }, 400);
+  });
+
   ctx.ui.addMenuItem({ id: "world-plus.packs", title: L("Welt erweitern", "World plus"), icon: "globe", order: 5, run: open });
   ctx.ui.addMenuItem({ id: "world-plus.mine", title: L("Meine Welt", "My world"), icon: "users", order: 6, run: openMine });
 };

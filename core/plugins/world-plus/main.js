@@ -26,7 +26,8 @@ const { loadPacks, categoriesPresent, CATEGORIES, playerCategory } = require("./
 const { mergeWorld, buildIndex, yHandle } = require("./lib/merge");
 const { qualifierField, rememberedField, FIELD } = require("./lib/qualifier");
 const { ArtBank, PLACEHOLDER } = require("./lib/art");
-const { fold, hash32 } = require("./lib/util");
+const { fold, hash32, artKey } = require("./lib/util");
+const CREST = require("./lib/crest");
 const mine = require("./lib/mine");
 
 module.exports = function activate(ctx) {
@@ -147,6 +148,34 @@ module.exports = function activate(ctx) {
     nativeImage: electron && electron.nativeImage,
     log: ctx.log,
     placeholders: { logo: path.join(assets, "org-placeholder.png"), silhouette: path.join(assets, "player-silhouette.png") },
+    // crests are drawn by the game window (it has a canvas): it sends each one back as "crestDrawn"
+    draw: (list) => ctx.ui.push("crests", list),
+  });
+  /** the key of a club's crest picture: the same for the same name (and crest version) */
+  const crestKey = (name) => artKey("world-plus", "crest", CREST.VERSION, fold(name));
+  /** a club without a logo of its own: its crest (registered to be drawn), its colours and tag */
+  function crestFor(name, used) {
+    const spec = CREST.crestSpec(name, used);
+    const key = art.registerCrest(crestKey(name), spec);
+    return { key, colors: spec.colors, tag: spec.tag };
+  }
+  /** the crests a career's clubs wear (after a restart the bank knows them again; their pictures are drawn when missing) */
+  function crestsOf(state) {
+    for (const t of (state && state.teams) || []) {
+      if (!t || typeof t.logo !== "string" || t.logo !== "custom:" + crestKey(t.name)) continue;
+      const spec = CREST.crestSpec(t.name, []);
+      if (t.abbrev) spec.tag = String(t.abbrev).slice(0, 5);
+      if (Array.isArray(t.colors) && t.colors.length >= 2) spec.colors = t.colors.slice(0, 2);
+      art.registerCrest(crestKey(t.name), spec);
+    }
+  }
+  ctx.actions.register("crestDrawn", (q) => {
+    const list = Array.isArray(q && q.list) ? q.list.slice(0, 200) : [];
+    let n = 0;
+    for (const c of list) if (c && art.crestDrawn(String(c.key || ""), c.url)) n++;
+    // the game draws its screens again, so the new pictures show
+    if (n) ctx.ui.push("crestsWritten", { n });
+    return { ok: true, written: n };
   });
   const photosOn = () => S("photos", true) !== false;
 
@@ -183,7 +212,7 @@ module.exports = function activate(ctx) {
     return JSON.stringify([
       categoriesOn(),
       S("mode", "expand"),
-      S("maxPerRegion", 24),
+      S("maxPerRegion", 96),
       S("freeAgents", true),
       S("maxFreeAgents", 400),
       S("removeCreators", true),
@@ -233,7 +262,7 @@ module.exports = function activate(ctx) {
     const result = mergeWorld(real, loaded.packs, {
       categories: categoriesOn(),
       mode: S("mode", "expand"),
-      maxPerRegion: S("maxPerRegion", 24),
+      maxPerRegion: S("maxPerRegion", 96),
       freeAgents: S("freeAgents", true),
       maxFreeAgents: S("maxFreeAgents", 400),
       removeCreators: S("removeCreators", true),
@@ -243,6 +272,7 @@ module.exports = function activate(ctx) {
       coaches: S("staffNames", true),
       onDate,
       art: (entry, rel) => art.register(entry, rel),
+      crest: (name, used) => crestFor(name, used),
       placeholderLogo: PLACEHOLDER.logo,
       silhouette: PLACEHOLDER.silhouette,
       hubFreeAgents: hubFreeAgents(real),
@@ -311,6 +341,7 @@ module.exports = function activate(ctx) {
         for (const o of e.pack.orgs) if (o.logo) art.register(e, o.logo);
         for (const p of e.pack.players) if (p.photo) art.register(e, p.photo);
       }
+      crestsOf(state);
       art.ensure(ArtBank.keysOf(null, state));
     }
   }
@@ -616,7 +647,7 @@ module.exports = function activate(ctx) {
       enabled: true,
       on: categoriesOn().includes("custom"),
       expand: S("mode", "expand") !== "fix",
-      maxPerRegion: S("maxPerRegion", 24),
+      maxPerRegion: S("maxPerRegion", 96),
       folder: userDir(),
       regions: mine.REGIONS,
       roles: mine.STAFF_ROLES,

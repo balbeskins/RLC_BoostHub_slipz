@@ -27,7 +27,7 @@ const { isMine } = require("./mine");
 const DEFAULTS = {
   categories: ["rl-active"],
   mode: "expand",
-  maxPerRegion: 24,
+  maxPerRegion: 96,
   freeAgents: true,
   maxFreeAgents: 400,
   maxRoster: 4,
@@ -39,6 +39,8 @@ const DEFAULTS = {
   onDate: null,
 };
 const MIN_SQUAD = 3;
+/** orgs in a region at most: room for every real org of the packs (Europe has about 64 with the game's 16) */
+const MAX_PER_REGION = 96;
 const MAX_SQUAD = 7;
 const DEFUNCT = new Set(["disbanded", "fake", "inactive"]);
 
@@ -243,7 +245,7 @@ function mergeWorld(real, packs, options = {}) {
   const added = [];
   if (expand) {
     const counts = new Map(out.regions.map((r) => [r.id, (r.teams || []).length]));
-    const max = clamp(Math.round(Number(opts.maxPerRegion) || 24), 16, 32);
+    const max = clamp(Math.round(Number(opts.maxPerRegion) || 24), 16, MAX_PER_REGION);
     for (const c of pool) {
       if ((counts.get(c.region) || 0) >= max) {
         release(c);
@@ -423,7 +425,9 @@ function mergeWorld(real, packs, options = {}) {
     // no logo, a logo file the game does not have, or one a pack calls wrong: our placeholder
     const missing = !team.logo || (typeof team.logo === "string" && !team.logo.startsWith("custom:") && typeof opts.logoExists === "function" && !opts.logoExists(team.logo));
     const wrong = !s.replacedBy && s.po && s.po.o.badLogo && !String(team.logo || "").startsWith("custom:");
-    if ((missing || wrong) && opts.photos && opts.placeholderLogo) {
+    if ((missing || wrong) && opts.photos && s.replacedBy && crestOn(team)) {
+      changes.push("crest");
+    } else if ((missing || wrong) && opts.photos && opts.placeholderLogo) {
       setLogo(team, opts.placeholderLogo);
       changes.push("placeholder logo");
     }
@@ -446,7 +450,8 @@ function mergeWorld(real, packs, options = {}) {
     team.strength = c.guess || 64;
     finish(s, team);
     team.strength = teamStrength(team.players.map(ratingOfEntry(team)));
-    if (!team.logo && opts.photos && opts.placeholderLogo) setLogo(team, opts.placeholderLogo);
+    // no logo of its own: a crest drawn for it (its colours and tag with it), else the placeholder
+    if (!team.logo && opts.photos && !crestOn(team) && opts.placeholderLogo) setLogo(team, opts.placeholderLogo);
     // no colours in the pack: the game picks them from the name, as for its own clubs
     if (!team.colors) delete team.colors;
     if (opts.coaches && coachOf.get(fold(team.name))) team.coach = coachOf.get(fold(team.name));
@@ -471,6 +476,26 @@ function mergeWorld(real, packs, options = {}) {
       team.abbrev = o.tag;
       usedTags.add(o.tag);
     }
+  }
+  /**
+   * a club without a logo of its own gets a crest drawn for it (opts.crest(name, usedTags) -> { key, colors, tag }):
+   * the crest's colours become the club's (unless the pack has some) and its tag the club's (unless it has one), so
+   * the crest, the kit and the scoreboard belong together. false without opts.crest.
+   */
+  function crestOn(team) {
+    if (typeof opts.crest !== "function") return false;
+    const c = opts.crest(team.name, usedTags);
+    if (!c || !c.key) return false;
+    setLogo(team, c.key);
+    if (!Array.isArray(team.colors) || !team.colors.length) {
+      team.colors = c.colors.slice();
+      delete team.colorSource;
+    }
+    if (!team.abbrev && c.tag && !usedTags.has(c.tag)) {
+      team.abbrev = c.tag;
+      usedTags.add(c.tag);
+    }
+    return true;
   }
   function setLogo(team, key) {
     team.logo = "custom:" + key;
@@ -650,4 +675,4 @@ function yHandle(s) {
   return h || null;
 }
 
-module.exports = { mergeWorld, buildIndex, yHandle, DEFAULTS, MIN_SQUAD, regionId };
+module.exports = { mergeWorld, buildIndex, yHandle, DEFAULTS, MIN_SQUAD, MAX_PER_REGION, regionId };

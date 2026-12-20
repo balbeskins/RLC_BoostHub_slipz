@@ -436,6 +436,18 @@ module.exports = function bakkes(ctx, api) {
   /** copies a team's logo next to the plugin's data (data\rlcareercore\board\), once; false when there is none */
   function exportLogo(f, file, name) {
     if (fs.existsSync(path.join(f.dir, "board", name))) return true;
+    // a picture of the game's world editor ("custom:<key>": the clubs of World plus and their drawn crests, own clubs):
+    // the game keeps it as a PNG in its art folder
+    if (/^custom:[A-Za-z0-9_-]{1,80}$/.test(String(file))) {
+      try {
+        const w = ctx.game.get && ctx.game.get("main", "worlds");
+        const store = typeof w === "function" ? w() : null;
+        const src = store && typeof store.artFile === "function" ? store.artFile(String(file).slice(7)) : null;
+        return !!(src && fs.existsSync(src) && exportFile(f, src, name));
+      } catch (e) {
+        return false;
+      }
+    }
     if (!/\.(png|jpe?g)$/i.test(String(file))) return false;  // the plugin reads PNG and JPEG only
     for (const dir of logoDirs()) {
       const src = path.join(dir, path.basename(String(file)));

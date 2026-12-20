@@ -228,9 +228,11 @@ test("the more-players pack and the nations plugin: each player once, nobody the
 });
 
 test("merge: the more-players pack loads with the built-in packs; legends only with their switch", () => {
-  const { packs: list, problems } = packs.loadPacks([{ path: path.join(PLUGIN, "packs"), source: "builtin" }]);
+  let { packs: list, problems } = packs.loadPacks([{ path: path.join(PLUGIN, "packs"), source: "builtin" }]);
   assert.deepEqual(problems, []);
-  assert.deepEqual(list.map((e) => e.pack.manifest.id), ["rl-more-players", "rl-corrections"]);
+  assert.deepEqual(list.map((e) => e.pack.manifest.id), ["rl-liquipedia", "rl-more-players", "rl-corrections"], "Liquipedia first: the hand-made packs win over it");
+  // this test is about the more-players pack: the Liquipedia pack (its rosters, its orgs) has tests of its own
+  list = list.filter((e) => e.pack.manifest.id !== "rl-liquipedia");
   const game = hubReal();
   const active = mergeWorld(game, list, { ...BASE_OPTS, categories: ["rl-active"], maxFreeAgents: 2000 });
   const fa = (out, n) => (out.real.customFreeAgents || []).find((p) => p.name === n);
@@ -1036,4 +1038,72 @@ test("merge: three players and a sub per club; the extra ones are free agents, t
   assert.equal(out.report.capped, 2);
   const loose = mergeWorld(game, [], { ...BASE_OPTS, categories: ["rl-active"], maxRoster: 0 });
   assert.equal(loose.real.regions[0].teams[0].players.length, 6, "0: no cap");
+});
+
+// ---------------------------------------------------------------- every real org, with a crest of its own
+
+test("liquipedia pack: only esports orgs become clubs (no national, school or women's teams)", () => {
+  assert.equal(LP.teamKind({ location: "Spain", image: "Flag of Spain.svg" }, "Spain"), "national");
+  assert.equal(LP.teamKind({ location: "Germany" }, "Germany"), "national");
+  assert.equal(LP.teamKind({ tier: "school", location: "United States" }, "Ball State University"), "school");
+  assert.equal(LP.teamKind({ location: "Australia" }, "Queensland University of Technol"), "school");
+  assert.equal(LP.teamKind({ location: "Canada" }, "St. Clair College Green"), "school");
+  assert.equal(LP.teamKind({ location: "Oceania" }, "Ground Zero Gaming (Women)"), "women");
+  assert.equal(LP.teamKind({ location: "Germany", image: "Astellia.png" }, "Astellia eSports"), "org");
+  const pack = JSON.parse(fs.readFileSync(path.join(PLUGIN, "packs", "rl-liquipedia.json"), "utf8"));
+  assert.equal(pack.manifest.source.name, "Liquipedia", "the source is named (CC-BY-SA)");
+  const active = pack.orgs.filter((o) => o.status === "active");
+  assert.ok(active.length >= 100, String(active.length));
+  for (const o of active) assert.equal(LP.teamKind({}, o.name), "org", o.name);
+  for (const n of ["Spain", "Germany", "United States", "Ball State University", "Saudi Arabia"]) assert.ok(!active.some((o) => o.name === n), n);
+  assert.ok(!fs.readFileSync(path.join(PLUGIN, "packs", "rl-liquipedia.json"), "utf8").includes(String.fromCharCode(223)), "a sharp s only as \\u00df");
+});
+
+test("crest: the same crest for the same name, a tag of its own, colours and shapes from the lists", () => {
+  const C = require("../core/plugins/world-plus/lib/crest");
+  const a = C.crestSpec("Astellia eSports", new Set());
+  assert.deepEqual(C.crestSpec("Astellia eSports", new Set()), a, "always the same");
+  assert.equal(a.tag, "AST");
+  assert.ok(C.SHAPES.includes(a.shape) && C.PATTERNS.includes(a.pattern));
+  for (const c of a.colors) assert.match(c, /^#[0-9a-f]{6}$/);
+  assert.notEqual(C.crestSpec("Astellia eSports", new Set(["AST"])).tag, "AST", "a tag taken goes to the next one");
+  assert.equal(C.crestSpec("Þór").tag, "THO", "special letters written out");
+  assert.equal(C.tagOf("Doodle Bangers"), "DB");
+  assert.equal(C.tagOf("Team Phoenix"), "PHO", "'Team' says what, not who");
+  assert.match(C.tagOf("72PC"), /^[A-Z0-9]{2,5}$/);
+  // drawing: every shape and pattern runs on a canvas stand-in
+  const calls = [];
+  const c2 = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (...args) => (calls.push(k), k === "measureText" ? { width: 10 } : k === "createLinearGradient" ? { addColorStop() {} } : undefined)), set: (t, k, v) => ((t[k] = v), true) });
+  for (const shape of C.SHAPES) for (const pattern of C.PATTERNS) C.drawCrest(c2, { ...a, shape, pattern, star: true }, 256, "Arial");
+  assert.ok(calls.includes("fillText") && calls.includes("clip"));
+});
+
+test("merge: new orgs without a logo wear a drawn crest, with its colours and tag; up to 96 a region", () => {
+  const { MAX_PER_REGION, DEFAULTS } = require("../core/plugins/world-plus/lib/merge");
+  const C = require("../core/plugins/world-plus/lib/crest");
+  assert.equal(MAX_PER_REGION, 96);
+  assert.equal(DEFAULTS.maxPerRegion, 96, "by default every real org of the packs");
+  const manifest = JSON.parse(fs.readFileSync(path.join(PLUGIN, "plugin.json"), "utf8"));
+  const set = manifest.settings.find((s) => s.key === "maxPerRegion");
+  assert.equal(set.max, 96);
+  assert.equal(set.default, 96);
+  const game = hubReal();
+  const extra = Array.from({ length: 40 }, (_, i) => ({ name: `Crest Club ${i}`, region: "eu", status: "active", tier: 3, roster: [`cc${i}a`, `cc${i}b`, `cc${i}c`] }));
+  const players = extra.flatMap((o) => o.roster.map((h) => ({ handle: h, nation: "France", role: "player", status: "active", team: o.name, tier: 3 })));
+  const pack = { format: "rlc-world-pack", formatVersion: 1, manifest: { id: "crest-test", name: "t", category: "rl-active", version: "1", date: "2026-01-01", source: { name: "t", url: "https://x", licence: "CC0" } }, orgs: extra, players };
+  const crests = [];
+  const out = mergeWorld(game, [entry(pack)], { ...BASE_OPTS, photos: true, categories: ["rl-active"], crest: (name, used) => { const s = C.crestSpec(name, used); crests.push(name); return { key: "crest-" + name, colors: s.colors, tag: s.tag }; } });
+  const eu = out.real.regions.find((r) => r.id === "eu");
+  const added = eu.teams.filter((t) => /^Crest Club/.test(t.name));
+  assert.equal(added.length, 40, "all 40 join (room for 96)");
+  for (const t of added) {
+    assert.equal(t.logo, "custom:crest-" + t.name, "its crest, not the placeholder");
+    assert.equal(t.colors.length, 2);
+    assert.match(t.abbrev, /^[A-Z0-9]{2,5}$/);
+  }
+  const tags = new Set(eu.teams.map((t) => t.abbrev).filter(Boolean));
+  assert.equal(tags.size, eu.teams.filter((t) => t.abbrev).length, "every tag once");
+  // without a crest maker: the placeholder as before
+  const plain = mergeWorld(game, [entry(pack)], { ...BASE_OPTS, photos: true, categories: ["rl-active"] });
+  assert.ok(plain.real.regions.find((r) => r.id === "eu").teams.filter((t) => /^Crest Club/.test(t.name)).every((t) => t.logo === "custom:" + PLACEHOLDER_LOGO));
 });
