@@ -139,7 +139,8 @@ function tomlFor(bot, o) {
   // its first and last quote there ("RL Career Hub" split at the spaces; the first live test, 18 Dec). So, as the
   // game's own bots: root_dir is the Python's folder and the command starts with .\python.exe, unquoted; the
   // scripts and the bot's file follow in quotes. The bot runs from its own folder (v4run / rlgym_run go there).
-  const script = bot.kind === "v4" ? path.join(o.botDir, bot.cfg) : path.join(o.botDir, bot.entry);
+  // a Windows path for cmd on Windows (path.win32, like exe and root_dir below), whatever system builds it
+  const script = path.win32.join(o.botDir, bot.kind === "v4" ? bot.cfg : bot.entry);
   const exe = path.win32.basename(o.python);
   const cmd = `.\\${exe} "${o.bridge}" "${script}"`;
   const lines = [

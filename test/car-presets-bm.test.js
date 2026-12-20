@@ -457,7 +457,7 @@ test("bm main: a preset saved in the game comes into its career, another career'
 test("bm main: the scoreboard of the match being started goes again when Rocket League restarted before it", async () => {
   const g = hubWithBakkes({ scoreboard: "minimal" });
   try {
-    fs.writeFileSync(path.join(g.bm, "plugins", "rlcareercore.dll"), "dll");
+    fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll"); // its real name: Linux file names are case-sensitive
     g.state.teams.push({ id: 20, name: "Other" });
     g.state.fixtures = [{ id: 7, homeId: 10, awayId: 20, bestOf: 1, games: [] }];
     g.state.pendingMatch = 7;
@@ -488,7 +488,7 @@ test("bm main: the scoreboard of the match being started goes again when Rocket 
 test("bm main: the menu in Rocket League names the match: a showmatch is not Kick Off, a Kick Off match still is", () => {
   const g = hubWithBakkes();
   try {
-    fs.writeFileSync(path.join(g.bm, "plugins", "rlcareercore.dll"), "dll");
+    fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll"); // its real name: Linux file names are case-sensitive
     g.state.teams.push({ id: 20, name: "Other" });
     g.state.players = [{ id: 1, name: "Me", teamId: 10 }, { id: 9, name: "Zed", teamId: 20 }];
     g.state.userPlayerId = 1;
