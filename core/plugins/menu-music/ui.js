@@ -34,10 +34,12 @@ module.exports = function activate(ctx) {
     }
     return v === undefined || v === null ? d : v;
   };
+  /** the volume (0-100) until the player sets one; the same as the setting's default in plugin.json */
+  const DEFAULT_VOLUME = 5;
   // the volume just moved on the player's slider, until the stored setting reaches the window
   let volLocal = null;
   const volume = () => {
-    const stored = Number(setting("volume", 35));
+    const stored = Number(setting("volume", DEFAULT_VOLUME));
     if (volLocal !== null) {
       if (stored === volLocal) volLocal = null;
       else return Math.max(0, Math.min(1, volLocal / 100));
@@ -238,7 +240,10 @@ module.exports = function activate(ctx) {
     return t("{n} Lieder im Ordner", "{n} tracks in the folder", { n: tracks.length });
   }
 
-  /** back · play/pause · next, and the volume: for the card and the L2 foot (key: focus keys' prefix) */
+  /**
+   * back · play/pause · next, and the volume: for the card and the L2 foot (key: focus keys' prefix). Only nodes:
+   * the card redraws with replaceChildren, which would show a null as the text "null".
+   */
   function controls(key) {
     const c = current();
     const none = !tracks.length;
@@ -248,7 +253,7 @@ module.exports = function activate(ctx) {
       type: "range",
       min: "0",
       max: "100",
-      step: "5",
+      step: "1",
       value: String(vol),
       "data-focus-key": `${key}/volume`,
       "aria-label": t("Lautstärke", "Volume"),
@@ -277,7 +282,7 @@ module.exports = function activate(ctx) {
       ),
       h("div", { class: "mm-vol" }, glyph(vol ? "speaker" : "mute", 16), slider, volVal),
       none ? h("button", { type: "button", class: "mm-open", "data-mm": "folder", "data-focus-key": `${key}/folder` }, t("Musikordner öffnen", "Open the music folder")) : null,
-    ];
+    ].filter(Boolean);
   }
 
   /** back: to the start of the track after 3 seconds, else the one before */

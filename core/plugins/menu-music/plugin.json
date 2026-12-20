@@ -24,7 +24,7 @@
   "defaultEnabled": true,
   "settings": [
     { "key": "play", "type": "boolean", "default": true, "label": { "de": "Musik abspielen", "en": "Play music" } },
-    { "key": "volume", "type": "number", "min": 0, "max": 100, "step": 5, "default": 35, "label": { "de": "Lautstärke", "en": "Volume" } },
+    { "key": "volume", "type": "number", "min": 0, "max": 100, "step": 1, "default": 5, "label": { "de": "Lautstärke", "en": "Volume" } },
     { "key": "shuffle", "type": "boolean", "default": true, "label": { "de": "Zufällige Reihenfolge", "en": "Shuffle" } },
     { "key": "inMatch", "type": "boolean", "default": false, "label": { "de": "Beim Spielen weiterhören", "en": "Keep listening while playing" } },
     { "key": "background", "type": "boolean", "default": false, "label": { "de": "Im Hintergrund weiterspielen", "en": "Keep playing in the background" } },
