@@ -15,7 +15,11 @@ const PR = require("./pr");
  *    day (model.organic).
  *  - YouTube videos (videos.js): made from presets that need something that really happened (a series, a title,
  *    an MVP, a rival …) or with an own title, one a day. Their views come in day by day and bring likes, comments
- *    and subscribers; on the 1st of a month the views of the month are paid out (wallet or club budget).
+ *    and subscribers; on the 1st of a month the views of the month are paid out (wallet or club budget). A video can
+ *    flop or go viral (setting "videoLuck"); its comments fit what happened in it, the user can heart, pin and answer
+ *    them (the fans notice). Collabs: someone of the career (a team-mate, a pro, a creator) says yes or no by what
+ *    they think of the user and their size; the video then has both audiences and moves the relation. The channel
+ *    page shows the analytics (views, average view duration, click rate, subscribers, the best video).
  *  - Twitch streams (streams.js): the user goes live, the stream covers the team's games and ranked games until it
  *    is ended (or the day after it covered a game). The chat reacts to each game once it is over, in the order of
  *    its goals, and to where a series stands; before a match it looks at the opponent ("game:match-starting"), after
@@ -205,6 +209,14 @@ module.exports = function activate(ctx) {
     return out;
   }
 
+  /** the best-known player of a team in a fixture (its lineup when it has one, else the roster): { name, followers } or null */
+  function starOf(state, f, teamId) {
+    const ids = f && f.lineups && Array.isArray(f.lineups[teamId]) ? f.lineups[teamId] : null;
+    const people = (state.players || []).filter((p) => p && p.name && (ids ? ids.includes(p.id) : p.teamId === teamId && !p.retired));
+    const best = people.sort((a, b) => (Number(b.followers) || 0) - (Number(a.followers) || 0))[0];
+    return best ? { name: best.name, followers: Number(best.followers) || 0 } : null;
+  }
+
   /** everything the presets need, from the save (read only) */
   function groupOf(state, ids, team, fixture = false) {
     const players = ids.map((id) => playerOf(state, id));
@@ -235,9 +247,13 @@ module.exports = function activate(ctx) {
       const ids = (played || []).filter(Boolean).map((l) => l.id);
       if (!club) ids.sort((a, b) => Number(b === me.id) - Number(a === me.id));
       const group = ids.length === 3 ? groupOf(state, ids, team, true) : null;
-      recent.push({ group, opp: opp ? opp.name : "?", won, score: `${mine}:${theirs}`, date: f.date });
+      // the last game went to overtime; the best-known player across the table (the comments and the viral chance)
+      const games = Array.isArray(f.games) ? f.games.filter(Boolean) : [];
+      const ot = !!(games.length && games[games.length - 1].overtime);
+      const star = starOf(state, f, home ? f.awayId : f.homeId);
+      recent.push({ group, opp: opp ? opp.name : "?", won, score: `${mine}:${theirs}`, date: f.date, ot, star });
       const ev = f.rlcEvent?.owner === "tournaments" ? f.rlcEvent : events.get(f.eventId);
-      if (won && (ev?.stage || f.stage) === "final" && ev) titles.push({ group, event: ev.name, kind: ev.kind, date: f.date });
+      if (won && (ev?.stage || f.stage) === "final" && ev) titles.push({ group, event: ev.name, kind: ev.kind, date: f.date, opp: opp ? opp.name : "?", score: `${mine}:${theirs}`, won, ot, star });
     }
     const p = club ? null : playerOf(state, me.id);
     const mvps = p && Array.isArray(p.awards) ? p.awards.filter((a) => a && a.kind === "mvp" && a.date).map((a) => ({ event: a.event || "", date: a.date })) : [];
@@ -314,9 +330,13 @@ module.exports = function activate(ctx) {
     yt.seq += 1;
     const id = yt.seq;
     const rand = ctx.career.rand(`yt:${me.kind}:${me.id}:${state.currentDate}:${preset.id}:${id}`);
-    const title = V.titleFor(preset.id, f, { pick, title: o && o.title }, lang(), rand, tObj);
-    if (!title) return ERR(tr("Gib dem Video einen Titel.", "Give the video a title."));
+    const base = V.titleFor(preset.id, f, { pick, title: o && o.title }, lang(), rand, tObj);
+    if (!base) return ERR(tr("Gib dem Video einen Titel.", "Give the video a title."));
+    // a collab partner who said yes (unless the user leaves them out of this video)
+    const partner = o && o.collab === false ? null : collabNow(state);
+    const title = withPartner(base, partner);
     const same = yt.videos.find((x) => x.preset === preset.id);
+    const moment = V.momentOf(preset.id, f, pick);
     const video = V.makeVideo(
       {
         id,
@@ -326,14 +346,23 @@ module.exports = function activate(ctx) {
         date: state.currentDate,
         subs: yt.subs,
         y: me.followers,
-        moment: V.momentOf(preset.id, f, pick),
+        moment,
         announced: !!(o && o.announce) || prDoes(state, "videos"),
         sameKindDays: same ? V.daysBetween(same.date, state.currentDate) : null,
         rating: f.me.rating,
         pick,
+        collab: partner,
+        luck: setting("videoLuck", state) || "normal",
+        about: V.aboutOf(preset.id, moment, f),
       },
       rand
     );
+    if (partner) {
+      yt.collab = null;
+      // a video together: they think better of the user, and the user of them
+      safe("collab relation", () => ctx.career.relate(partner.rel, relTo(me), 4, "creator-hub: made a YouTube video together"), null);
+      if (me.kind === "player") safe("collab relation", () => ctx.career.relate(me.id, partner.rel, 2, "creator-hub: made a YouTube video together"), null);
+    }
     const backgrounds = ["vlog", "question"];
     const override = preset.id === "custom" && backgrounds.includes(video.cat) && backgrounds.includes(o.background);
     video.cover = V.cover(preset.id, f, override ? o.background : video.cat);
@@ -350,6 +379,90 @@ module.exports = function activate(ctx) {
     log.info(`video "${title}" (${preset.id}) is up: about ${video.total} views expected`);
     return { ok: true, video: videoOut(video) };
   }
+
+  // ------------------------------------------------------------------ YouTube: collabs
+
+  /** an accepted collab waits this many days for the video; after a no, the same person can be asked again after DECLINE_DAYS */
+  const COLLAB_DAYS = 7;
+  const DECLINE_DAYS = 14;
+  /** who the other side's relation points at: the user's player, or the club */
+  const relTo = (me) => (me.kind === "player" ? me.id : `club:${me.id}`);
+  const withPartner = (title, partner) => {
+    if (!partner) return title;
+    const t2 = tr("{title} (mit {name})", "{title} (ft. {name})", { title, name: partner.name });
+    return t2.length <= 100 ? t2 : title;
+  };
+
+  /**
+   * Who the user can make a video with: people who exist in the career. The team-mates (player career), the
+   * best-known pros of other teams, the scene's creators (ctx.career.creators). key: "player:<id>" or "creator:<id>";
+   * rel: their relation id (the player id, or the creator's relation key).
+   */
+  function collabPeople(state, me) {
+    const mine = (p) => p.teamId != null && p.teamId === me.teamId;
+    const pros = (state.players || [])
+      .filter((p) => p && p.name && !p.retired && p.id !== me.id && p.teamId != null && !(me.kind === "club" && mine(p)))
+      .map((p) => ({ p, size: M.playerReach(p).youtube, mate: me.kind === "player" && mine(p) }));
+    const bySize = (a, b) => b.size - a.size;
+    const picked = pros.filter((x) => x.mate).sort(bySize).slice(0, 3).concat(pros.filter((x) => !x.mate).sort(bySize).slice(0, 10));
+    const out = picked.map((x) => ({ key: `player:${x.p.id}`, rel: x.p.id, name: x.p.name, kind: "pro", size: x.size, team: (teamOf(state, x.p.teamId) || {}).name || null, mate: x.mate }));
+    for (const c of creatorsList().slice(0, 12)) {
+      if (!c || !c.id || !c.name) continue;
+      const key = c.key || `creator:${c.id}`;
+      out.push({ key, rel: key, name: c.name, kind: "creator", size: M.creatorReach(c).youtube, team: null, mate: false });
+    }
+    return out;
+  }
+  const collabNow = (state) => {
+    const yt = channels(state).youtube;
+    return yt.collab && V.daysBetween(yt.collab.date, state.currentDate) <= COLLAB_DAYS ? yt.collab : null;
+  };
+  /** the people with their chance to say yes and where the asking stands */
+  function collabList(state) {
+    const me = owner(state);
+    const yt = channels(state).youtube;
+    const asks = yt.asks || {};
+    const now = collabNow(state);
+    return collabPeople(state, me).map((x) => {
+      const relation = safe("score", () => (typeof ctx.career.score === "function" ? ctx.career.score(x.rel, relTo(me)) : ctx.career.relation(x.rel, relTo(me)).score), 0) || 0;
+      const chance = V.collabChance({ relation, size: x.size, mySize: yt.subs, mate: x.mate });
+      const a = asks[x.key];
+      const wait = a && !a.yes ? DECLINE_DAYS - V.daysBetween(a.date, state.currentDate) : 0;
+      return { key: x.key, name: x.name, kind: x.kind, team: x.team, mate: x.mate, size: x.size, relation: Math.round(relation), chance, word: V.chanceWord(chance), accepted: !!(now && now.key === x.key), wait: wait > 0 ? wait : 0 };
+    });
+  }
+  /** ask someone for a collab: they say yes or no (the same answer all day); a no blocks them for a while */
+  function askCollab(state, p) {
+    const me = owner(state);
+    if (!me) return ERR(tr("Keine Karriere geladen.", "No career loaded."));
+    const yt = channels(state).youtube;
+    const x = collabList(state).find((c) => c.key === (p && p.key));
+    if (!x) return ERR(tr("Diese Person gibt es in deiner Karriere nicht.", "That person is not in your career."));
+    if (x.accepted) return { ok: true, yes: true, name: x.name };
+    if (x.wait) return ERR(tr("{name} hat vor Kurzem abgesagt. Frag in {n} Tagen wieder.", "{name} said no lately. Ask again in {n} days.", { name: x.name, n: x.wait }));
+    const yes = ctx.career.rand(`yt-collab:${me.kind}:${me.id}:${x.key}:${state.currentDate}`)() < x.chance;
+    if (!yt.asks || typeof yt.asks !== "object") yt.asks = {};
+    yt.asks[x.key] = { date: state.currentDate, yes };
+    for (const [k, a] of Object.entries(yt.asks)) if (!a || V.daysBetween(a.date, state.currentDate) > 60) delete yt.asks[k];
+    const person = collabPeople(state, me).find((c) => c.key === x.key);
+    if (yes) yt.collab = { key: x.key, rel: person.rel, name: x.name, kind: x.kind, size: x.size, date: state.currentDate };
+    log.info(`collab: ${x.name} said ${yes ? "yes" : "no"} (chance ${x.chance})`);
+    return { ok: true, yes, name: x.name };
+  }
+  ctx.actions.register("yt.collabs", () => safe("collabs", () => (owner(ctx.game.state()) ? { ok: true, list: collabList(ctx.game.state()) } : { ok: false }), { ok: false }));
+  ctx.actions.register("yt.ask", (p) => safe("collab ask", () => askCollab(ctx.game.state(), p || {}), ERR("error")));
+  ctx.actions.register("yt.uncollab", () =>
+    safe(
+      "collab off",
+      () => {
+        const state = ctx.game.state();
+        if (!owner(state)) return { ok: false };
+        channels(state).youtube.collab = null;
+        return { ok: true };
+      },
+      { ok: false }
+    )
+  );
 
   /** one day of a video counted into the channel */
   function take(yt, video) {
@@ -405,6 +518,12 @@ module.exports = function activate(ctx) {
     for (const v of yt.videos) {
       if (v.date === state.currentDate) continue; // the upload day counted already
       const { before } = take(yt, v);
+      // a viral video: YouTube pushes it after a couple of days (once a mail)
+      if (v.fate === "viral" && !v.trending && v.age >= 2) {
+        v.trending = true;
+        ctx.career.mail({ title: tr("YouTube: dein Video geht viral", "YouTube: your video is going viral"), body: tr("«{title}» ist in den Trends. Die Aufrufe gehen gerade durch die Decke.", '"{title}" is trending. The views are going through the roof.', { title: v.title }) }, state);
+        bumpNews(state, "youtube");
+      }
       for (const m of MILESTONES) {
         if (before < m && v.views >= m) {
           const n = m >= 1e6 ? "1M" : "100K";
@@ -1426,10 +1545,13 @@ module.exports = function activate(ctx) {
       date: v.date,
       views: v.views,
       likes: v.likes,
+      dislikes: Number(v.dislikes) || 0,
       comments: v.comments,
       subs: v.subs,
       duration: `${v.minutes}:${String(v.seconds).padStart(2, "0")}`,
       fresh: v.age <= 2,
+      trending: !!v.trending && v.age <= 14,
+      collab: v.collab ? { name: v.collab.name, kind: v.collab.kind } : null,
     };
   }
   function youtubeOut(state, ch) {
@@ -1445,7 +1567,14 @@ module.exports = function activate(ctx) {
       list: yt.videos.slice(0, 24).map(videoOut),
       presets: V.presetsFor(f, lang(), tObj).map((p) => ({ ...p, cover: V.cover(p.id, f) })),
       customCovers: Object.fromEntries(["gameplay", "tutorial", "vlog", "question"].map((cat) => [cat, V.cover("custom", f, cat)])),
+      analytics: analyticsOut(yt),
+      collab: collabNow(state) ? { name: collabNow(state).name, kind: collabNow(state).kind } : null,
     };
+  }
+  /** the channel's analytics (the newest twelve videos per video, the totals over every video kept) */
+  function analyticsOut(yt) {
+    const a = V.analyticsOf(yt.videos);
+    return { ...a, rows: a.rows.slice(0, 12) };
   }
 
   function twitchOut(state, ch) {
@@ -1470,10 +1599,33 @@ module.exports = function activate(ctx) {
     if (!owner(state)) return { ok: false };
     const v = channels(state).youtube.videos.find((x) => x.id === Number(p && p.id));
     if (!v) return { ok: false, error: tr("Dieses Video gibt es nicht mehr.", "That video is gone.") };
-    return { ok: true, video: { ...videoOut(v), total: v.total, quality: v.quality, announced: v.announced, earned: V.payout(v.views) }, comments: V.commentsOf(v, lang(), (k) => ctx.career.rand(k)) };
+    const a = V.analyticsOf([v]).rows[0] || null;
+    return {
+      ok: true,
+      video: { ...videoOut(v), total: v.total, quality: v.quality, announced: v.announced, earned: V.payout(v.views), avd: a ? a.avd : 0, ctr: a ? a.ctr : 0 },
+      comments: commentsFor(v),
+    };
+  }
+  const COMMENTS_SHOWN = 12;
+  const commentsFor = (v) => V.commentsOf(v, lang(), (k) => ctx.career.rand(k), COMMENTS_SHOWN, tObj);
+
+  /** heart, pin or answer a comment under one of the user's videos; the fans notice (player career) */
+  function engage(state, p) {
+    const me = owner(state);
+    if (!me) return ERR(tr("Keine Karriere geladen.", "No career loaded."));
+    const v = channels(state).youtube.videos.find((x) => x.id === Number(p && p.id));
+    if (!v) return ERR(tr("Dieses Video gibt es nicht mehr.", "That video is gone."));
+    const r = V.engageComment(v, { comment: Number(p.comment), act: p.act, answer: p.answer }, commentsFor(v));
+    if (!r.ok) return ERR(r.error === "done" ? tr("Schon erledigt.", "Done already.") : tr("Das geht nicht.", "That does not work."));
+    if (r.fans && me.kind === "player") {
+      const why = p.act === "reply" ? "answered a YouTube comment" : p.act === "pin" ? "pinned a YouTube comment" : "hearted a YouTube comment";
+      safe("fans", () => ctx.career.relate("fans", me.id, r.fans, `creator-hub: ${why}`), null);
+    }
+    return { ok: true, fans: r.fans, comments: commentsFor(v) };
   }
   ctx.actions.register("yt.upload", (p) => safe("upload", () => upload(ctx.game.state(), p || {}), ERR("error")));
   ctx.actions.register("yt.video", (p) => safe("video", () => videoDetail(p), { ok: false }));
+  ctx.actions.register("yt.comment", (p) => safe("comment", () => engage(ctx.game.state(), p || {}), ERR("error")));
   ctx.actions.register("yt.preview", (p) =>
     safe(
       "preview",
@@ -1484,7 +1636,8 @@ module.exports = function activate(ctx) {
         const yt = channels(state).youtube;
         // the title as it would be: the same seed as the upload
         const rand = ctx.career.rand(`yt:${owner(state).kind}:${owner(state).id}:${state.currentDate}:${p && p.preset}:${yt.seq + 1}`);
-        return { ok: true, title: V.titleFor(String(p && p.preset), f, { pick: p && p.pick, title: p && p.title }, lang(), rand, tObj) };
+        const title = V.titleFor(String(p && p.preset), f, { pick: p && p.pick, title: p && p.title }, lang(), rand, tObj);
+        return { ok: true, title: title && withPartner(title, p && p.collab === false ? null : collabNow(state)) };
       },
       { ok: false }
     )

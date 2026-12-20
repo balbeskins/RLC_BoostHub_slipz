@@ -496,7 +496,111 @@ const COMMENTS = {
     de: ["CHAMPIONS 🏆", "ich hab beim Finale geweint", "verdienter Titel", "diese Saison war Wahnsinn", "Goosebumps beim letzten Tor"],
     en: ["CHAMPIONS 🏆", "i cried at the final", "deserved title", "this season was insane", "goosebumps at the last goal"],
   },
+  // ---- about what really happened in the video ({opp}, {score}, {event}, {tech}, {rival}, {club}, {star}, {player}, {rank}, {partner})
+  match: {
+    de: ["{score} gegen {opp}, was ein Spiel", "{opp} hat danach sicher den Controller weggelegt", "das letzte Tor gegen {opp} 🔥", "war beim Spiel gegen {opp} live dabei, Gänsehaut", "{opp} wird dieses Video hassen 😂", "wie bleibt man gegen {opp} so ruhig?", "{score}, und {opp} hatte keine Chance"],
+    en: ["{score} vs {opp}, what a game", "{opp} definitely put the controller down after this", "that last goal against {opp} 🔥", "watched the {opp} game live, goosebumps", "{opp} are going to hate this video 😂", "how do you stay that calm against {opp}?", "{score}, and {opp} never had a chance"],
+  },
+  matchLoss: {
+    de: ["{score} gegen {opp}, tut immer noch weh", "gegen {opp} war mehr drin", "nächstes Mal holt ihr {opp}", "ehrlich, dass du das {opp}-Spiel hochlädst, Respekt"],
+    en: ["{score} vs {opp}, still hurts", "there was more in it against {opp}", "you'll get {opp} next time", "respect for uploading the {opp} game honestly"],
+  },
+  ot: {
+    de: ["das Tor in der Verlängerung, ich bin aufgesprungen", "OT-Winner gegen {opp}, schau es zum zehnten Mal", "Verlängerung und dann DAS", "beim Overtime-Tor hat mein ganzes Haus geschrien"],
+    en: ["that overtime goal, i jumped out of my chair", "OT winner vs {opp}, watching it for the tenth time", "overtime and then THAT", "my whole house screamed at the overtime goal"],
+  },
+  star: {
+    de: ["gegen {star} so zu spielen ist krank", "{star} schaut sich das sicher auch an", "du hast {star} alt aussehen lassen", "{star} vs {name}, das will ich öfter sehen"],
+    en: ["playing like that against {star} is insane", "{star} is watching this too for sure", "you made {star} look slow", "{star} vs {name}, need this more often"],
+  },
+  title: {
+    de: ["{event}-Champion, verdient 🏆", "ich hab beim Finale von {event} geweint", "Gänsehaut, als der Pokal bei {event} hochging", "von {event} redet man noch lange", "wer schaut das nach {event} auch zum fünften Mal?"],
+    en: ["{event} champion, deserved 🏆", "i cried at the {event} final", "goosebumps when the {event} trophy went up", "people will talk about {event} for a long time", "who else is rewatching this after {event}?"],
+  },
+  mvp: {
+    de: ["MVP bei {event}, keine Diskussion", "bei {event} warst du überall", "die Saves bei {event} 🧱", "{event} gehörte dir"],
+    en: ["MVP at {event}, no debate", "you were everywhere at {event}", "those saves at {event} 🧱", "{event} belonged to you"],
+  },
+  tech: {
+    de: ["endlich klappt der {tech}, danke!", "nach 2 Stunden üben: mein erster {tech}!", "bestes {tech}-Tutorial auf YouTube", "der Trick bei {ts} hat mir den {tech} erklärt", "{tech} im Freeplay geht, im Match nie 😭", "hab den {tech} heute im Ranked geschafft wegen dir"],
+    en: ["the {tech} finally works, thanks!", "after 2 hours of practice: my first {tech}!", "best {tech} tutorial on YouTube", "the tip at {ts} made the {tech} click for me", "{tech} works in freeplay, never in a match 😭", "hit the {tech} in ranked today because of you"],
+  },
+  rival: {
+    de: ["{rival} wird das nicht lustig finden 😂", "die Fehde mit {rival} ist der beste Content", "Team {name} gegen {rival}, für immer", "{rival} hat bestimmt schon einen Antwort-Clip", "{rival} liest das mit, ganz sicher"],
+    en: ["{rival} won't find this funny 😂", "the feud with {rival} is the best content", "team {name} over {rival}, forever", "{rival} already has a response clip for sure", "{rival} is reading these, guaranteed"],
+  },
+  roster: {
+    de: ["{player} ist so sympathisch", "mehr Videos mit {player} bitte", "wusste gar nicht, dass {player} so lustig ist", "{player} wird unterschätzt"],
+    en: ["{player} is so likeable", "more videos with {player} please", "didn't know {player} was this funny", "{player} is underrated"],
+  },
+  road: {
+    de: ["von Free Agent zu {club}, was eine Story", "{club} wäre dumm, dich nicht zu holen", "war schon da, bevor {club} kam", "die Road to Pro ist der beste Content auf dem Kanal"],
+    en: ["free agent to {club}, what a story", "{club} would be crazy not to sign you", "was here before {club} came along", "the road to pro is the best content on this channel"],
+  },
+  roadFail: {
+    de: ["{club} wird das bereuen", "nicht aufgeben, der nächste Club kommt", "Kopf hoch, das Probetraining bei {club} war trotzdem stark"],
+    en: ["{club} will regret this", "don't give up, the next club is coming", "chin up, the {club} trial was still strong"],
+  },
+  ranked: {
+    de: ["{rank} und trotzdem so sauber", "auf {rank} so zu spielen, unfair", "wann geht's weiter über {rank} hinaus?", "meine Lobbys auf {rank} sehen anders aus 😭"],
+    en: ["{rank} and still this clean", "playing like that at {rank} is unfair", "when are we going past {rank}?", "my {rank} lobbies look nothing like this 😭"],
+  },
+  vlog: {
+    de: ["die Atmosphäre bei {event} 😍", "mehr Vlogs von {event} bitte", "wie war das Hotel bei {event}?", "hinter den Kulissen ist das Beste"],
+    en: ["the atmosphere at {event} 😍", "more vlogs from {event} please", "how was the hotel at {event}?", "behind the scenes is the best part"],
+  },
+  // ---- what every video gets on real YouTube ({ts}: a time in the video, {regular}: another regular, {gag}: the channel's running gag)
+  timestamp: {
+    de: ["{ts} diese Parade 😮", "{ts} wie??", "{ts} hab zurückgespult, immer noch unglaublich", "{ts} die Reaktion 😂", "{ts} der Flick", "wer ist nur für {ts} hier?", "{ts} das gehört in jedes Highlight-Video"],
+    en: ["{ts} that save 😮", "{ts} how??", "{ts} rewound it, still unreal", "{ts} the reaction 😂", "{ts} that flick", "who's only here for {ts}?", "{ts} belongs in every highlight reel"],
+  },
+  first: {
+    de: ["Erster!", "erster 🔥", "früh hier 👀", "Benachrichtigung kam, sofort geklickt", "erster Kommentar, endlich"],
+    en: ["first!", "first 🔥", "early gang 👀", "got the notification, clicked right away", "first comment, finally"],
+  },
+  hate: {
+    de: ["langweilig", "Clickbait-Titel, wie immer", "ohne dein Team wärst du nichts", "überbewertet", "das soll ein Pro sein? 💀", "mein Bot spielt besser", "Dislike, sorry"],
+    en: ["boring", "clickbait title as always", "you'd be nothing without your team", "overrated", "and this is a pro? 💀", "my bot plays better", "dislike, sorry"],
+  },
+  regular: {
+    de: ["der {gag} hat wieder zugeschlagen 😂", "kein Video ohne den {gag}", "wir brauchen eine Compilation vom {gag}", "@{regular} hast du den {gag} gesehen?", "seit Video 1 dabei, der {gag} wird nie alt", "@{regular} wie versprochen, neues Video", "{regular} und ich warten nur auf den {gag}"],
+    en: ["the {gag} strikes again 😂", "no video without the {gag}", "we need a {gag} compilation", "@{regular} did you see the {gag}?", "here since video 1, the {gag} never gets old", "@{regular} told you, new video", "{regular} and i are only here for the {gag}"],
+  },
+  viral: {
+    de: ["wer ist noch vom Algorithmus hier?", "YouTube hat mir das fünfmal empfohlen, jetzt schau ich", "aus den Trends hier, Abo dagelassen", "das Video geht ab, verdient", "hab das von einem Freund geschickt bekommen"],
+    en: ["who else is here from the algorithm?", "youtube recommended this five times, so here i am", "came from trending, subscribed", "this video is blowing up, deserved", "a friend sent me this"],
+  },
+  flop: {
+    de: ["warum hat das so wenig Aufrufe?", "unterschätztes Video", "der Algorithmus schläft", "das hätte mehr Aufrufe verdient"],
+    en: ["why does this have so few views?", "underrated video", "the algorithm is sleeping", "this deserved way more views"],
+  },
+  collab: {
+    de: ["{name} und {partner}, endlich zusammen", "kam von {partner}s Kanal, bin geblieben", "mehr Videos mit {partner} bitte", "die Chemie mit {partner} 😂"],
+    en: ["{name} and {partner}, finally together", "came from {partner}'s channel, staying", "more videos with {partner} please", "the chemistry with {partner} 😂"],
+  },
 };
+
+/** the channel's running gag, the regulars joke about it (always "der …": the German lines are written for it) */
+const YT_GAGS = {
+  de: ["Kickoff-Fluch", "Pfostenschuss", "Backboard-Moment", "Whiff am Ende", "Torjubel-Tanz", "Boost-Hunger", "Demo-Unfall", "Ballcam-Moment"],
+  en: ["kickoff curse", "post shot", "backboard moment", "whiff at the end", "goal celebration dance", "boost hunger", "demo accident", "ball cam moment"],
+};
+
+/** the creator's short answers to a comment (videos.js ANSWERS says which fit which comment) */
+const YT_ANSWERS = {
+  thanks: { de: "Danke dir! 🙏", en: "Thank you! 🙏" },
+  more: { de: "Mehr kommt bald 👀", en: "More coming soon 👀" },
+  haha: { de: "😂 genau so war's", en: "😂 exactly how it went" },
+  next: { de: "Kommt im nächsten Video!", en: "Coming in the next video!" },
+  noted: { de: "Fair, nehme ich mit.", en: "Fair, I'll take that on board." },
+  clapback: { de: "Sagt einer aus Platin 😂", en: "Says someone stuck in plat 😂" },
+};
+/** an answer's text: through the translate function main.js passes (ctx.t, every language), else German or English */
+function answerText(id, lang, t) {
+  const o = YT_ANSWERS[id];
+  if (!o) return "";
+  return typeof t === "function" ? t(o) : o[langOf(lang)] ?? o.en;
+}
 
 /** "de" for German, else English */
 const langOf = (lang) => (String(lang || "").startsWith("de") ? "de" : "en");
@@ -627,6 +731,9 @@ module.exports = {
   CHAT_TRIGGERS,
   CHAT,
   COMMENTS,
+  YT_GAGS,
+  YT_ANSWERS,
+  answerText,
   ROLES,
   ROLE_WEIGHT,
   ROLE_CHAT,

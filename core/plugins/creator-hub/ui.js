@@ -56,6 +56,8 @@ module.exports = function activate(ctx) {
     }
   }
   let host = null;
+  /** the upload form while it is being filled (kept across the collab page) */
+  let uploadForm = null;
 
   // ------------------------------------------------------------------ what is new on each platform
 
@@ -437,7 +439,7 @@ module.exports = function activate(ctx) {
       { class: ["shb-thumb", `shb-cat-${video.cat || "gameplay"}`, big && "big"] },
       video.cover && ctx.ui.picture ? artwork(video.cover, video.title) : h("div", { class: "shb-thumb-glow" }, meFace(v, "xl"), h("div", { class: "shb-thumb-title" }, video.title || "")),
       video.duration ? h("span", { class: "shb-thumb-time" }, video.duration) : null,
-      video.fresh ? h("span", { class: "shb-thumb-new" }, t("NEU", "NEW")) : null
+      video.trending ? h("span", { class: "shb-thumb-new shb-thumb-trend" }, t("TRENDS", "TRENDING")) : video.fresh ? h("span", { class: "shb-thumb-new" }, t("NEU", "NEW")) : null
     );
   }
   function videoTile(v, video) {
@@ -797,10 +799,115 @@ module.exports = function activate(ctx) {
           "div",
           { class: "shb-col" },
           kit.card({ body: [cardHead(id, L("Dein Kanal", "Your channel")), kit.kv(rows)] }),
+          id === "youtube" ? analyticsCard(v) : null,
           topCard(v, id, id === "youtube" ? L("Grösste Kanäle", "Biggest channels") : L("Grösste Streamer", "Biggest streamers"))
         )
       )
     );
+  }
+
+  /** m:ss from seconds */
+  const clock = (sec) => `${Math.floor((Number(sec) || 0) / 60)}:${String(Math.round(Number(sec) || 0) % 60).padStart(2, "0")}`;
+  /** 0.054 -> "5.4%" (a point in German too: Swiss style) */
+  const percent = (x, digits = 1) => `${Math.round((Number(x) || 0) * 100 * 10 ** digits) / 10 ** digits}%`;
+
+  /** YouTube's analytics, simple: the channel's numbers and the views of the newest videos as bars */
+  function analyticsCard(v) {
+    const a = v.youtube.analytics;
+    if (!a || !a.rows || !a.rows.length) return kit.card({ body: [cardHead(null, L("Analytics", "Analytics")), inline("Die Zahlen kommen mit deinem ersten Video.", "The numbers come with your first video.")] });
+    const top = Math.max(1, ...a.rows.map((r) => r.views));
+    return kit.card({
+      className: "shb-analytics",
+      body: [
+        cardHead(null, L("Analytics", "Analytics")),
+        kit.kv([
+          [L("Ø Wiedergabedauer", "Avg. view duration"), clock(a.avd)],
+          [L("Klickrate", "Click rate"), percent(a.ctr)],
+          [L("Impressionen", "Impressions"), compact(a.impressions)],
+          [L("Gewonnene Abos", "Subscribers gained"), "+" + compact(a.subs)],
+          [L("Like-Anteil", "Like ratio"), percent(a.likeRatio, 0)],
+          a.best ? [L("Bestes Video", "Best video"), h("span", { class: "shb-best", title: a.best.title }, `${a.best.title} · ${compact(a.best.views)}`)] : null,
+        ].filter(Boolean)),
+        kit.title(L("Aufrufe pro Video", "Views per video")),
+        h(
+          "div",
+          { class: "shb-bars" },
+          a.rows.map((r) =>
+            h(
+              "div",
+              { class: "shb-bar-row", "data-focus-key": `${TAB}/stat/${r.id}`, onclick: () => nav.open("video", { id: r.id }) },
+              h("span", { class: "shb-bar-title" }, r.title),
+              h("span", { class: "shb-bar" }, h("i", { style: `width:${Math.max(2, Math.round((r.views / top) * 100))}%` })),
+              h("span", { class: "shb-faint num" }, compact(r.views))
+            )
+          )
+        ),
+      ],
+    });
+  }
+
+  // ---- collabs: ask someone of the career for a video together
+
+  const KIND_NAME = { pro: L("Pro", "Pro"), creator: L("Creator", "Creator") };
+  const CHANCE = { likely: L("sagt wohl zu", "likely yes"), maybe: L("vielleicht", "maybe"), unlikely: L("eher nicht", "unlikely") };
+  async function bigCollab(body, api) {
+    const box = h("div", { class: "shb-big" });
+    body.append(box);
+    head(api, { sub: t("Ein Video zusammen bringt beide Publikum. Wer zusagt, hängt von eurer Beziehung und seiner Grösse ab.", "A video together brings both audiences. Who says yes depends on your relation and their size.") });
+    let busy = false;
+    async function draw() {
+      let r = null;
+      try {
+        r = await ctx.invoke("yt.collabs", {});
+      } catch (e) {
+        r = null;
+      }
+      if (!box.isConnected) return;
+      ctx.dom.keepFocus(box, () => {
+        box.textContent = "";
+        if (!r || !r.ok || !r.list.length) {
+          box.append(kit.empty({ size: "inline", text: t("Gerade niemand verfügbar.", "Nobody available right now.") }));
+          return;
+        }
+        const row = (x) =>
+          kit.row({
+            key: `${TAB}/collab/${x.key}`,
+            title: x.name,
+            text: [t(KIND_NAME[x.kind].de, KIND_NAME[x.kind].en), x.mate ? t("Teamkollege", "Team-mate") : x.team, t("{n} Abos", "{n} subs", { n: compact(x.size) }), x.relation ? t("Beziehung {n}", "Relation {n}", { n: x.relation > 0 ? "+" + x.relation : x.relation }) : null].filter(Boolean).join(" · "),
+            right: x.accepted
+              ? kit.chip(t("Zugesagt", "Said yes"), "ok")
+              : x.wait
+                ? kit.chip(t("Abgesagt · {n} T.", "Said no · {n} d", { n: x.wait }), "bad")
+                : h("span", { class: "shb-collab-right" }, kit.chip(t(CHANCE[x.word].de, CHANCE[x.word].en), x.word === "likely" ? "ok" : x.word === "maybe" ? "warn" : "bad"), kit.button(L("Anfragen", "Ask"), { small: true, key: `${TAB}/ask/${x.key}`, onClick: () => void ask(x) })),
+          });
+        const pros = r.list.filter((x) => x.kind === "pro");
+        const creators = r.list.filter((x) => x.kind === "creator");
+        if (pros.length) box.append(kit.list(pros.map(row), { title: L("Pros", "Pros") }));
+        if (creators.length) box.append(kit.list(creators.map(row), { title: L("Creator", "Creators") }));
+      });
+      ensureFocus();
+    }
+    async function ask(x) {
+      if (busy) return;
+      busy = true;
+      try {
+        const r = await ctx.invoke("yt.ask", { key: x.key });
+        if (!r || !r.ok) ctx.ui.toast((r && r.error) || t("Das hat nicht geklappt.", "That did not work."), "error");
+        else if (r.yes) {
+          ctx.ui.toast(t("{name} ist dabei! Das nächste Video macht ihr zusammen.", "{name} is in! You make the next video together.", { name: r.name }));
+          const fresh = await load();
+          if (fresh) setCache(fresh);
+          nav.back();
+          return;
+        } else ctx.ui.toast(t("{name} hat abgesagt.", "{name} said no.", { name: r.name }));
+        await draw();
+      } catch (e) {
+        ctx.ui.toast(t("Fehler: {msg}", "Error: {msg}", { msg: e.message }), "error");
+      } finally {
+        busy = false;
+      }
+    }
+    await draw();
   }
 
   // ---- upload
@@ -819,9 +926,13 @@ module.exports = function activate(ctx) {
     const v = cache;
     if (!v) return;
     const yt = v.youtube;
-    const form = { preset: null, pick: null, title: "", cat: "gameplay", background: null, announce: true };
-    const first = (yt.presets || []).find((p) => p.ok && p.id !== "custom");
-    if (first) form.preset = first.id;
+    // the form outlives a visit to the collab page (it is dropped after an upload)
+    if (!uploadForm || !(yt.presets || []).some((p) => p.id === uploadForm.preset && p.ok)) {
+      uploadForm = { preset: null, pick: null, title: "", cat: "gameplay", background: null, announce: true };
+      const first = (yt.presets || []).find((p) => p.ok && p.id !== "custom");
+      if (first) uploadForm.preset = first.id;
+    }
+    const form = uploadForm;
     let previewTitle = "";
     let busy = false;
     const box = h("div", { class: "shb-big shb-upload" });
@@ -857,6 +968,7 @@ module.exports = function activate(ctx) {
           ctx.ui.toast((r && r.error) || t("Das hat nicht geklappt.", "That did not work."), "error");
           return;
         }
+        uploadForm = null;
         ctx.ui.toast(t("Video ist online: {t}", "Video is up: {t}", { t: r.video.title }));
         const fresh = await load();
         if (fresh) setCache(fresh);
@@ -870,6 +982,17 @@ module.exports = function activate(ctx) {
       }
     }
 
+    async function dropCollab() {
+      try {
+        await ctx.invoke("yt.uncollab", {});
+        const fresh = await load();
+        if (fresh) setCache(fresh);
+        yt.collab = null;
+        void preview();
+      } catch (e) {
+        ctx.ui.toast(t("Fehler: {msg}", "Error: {msg}", { msg: e.message }), "error");
+      }
+    }
     function draw() {
       if (!box.isConnected) return;
       const p = preset();
@@ -946,6 +1069,14 @@ module.exports = function activate(ctx) {
                   draw();
                 } }
               ) : null,
+              yt.collab
+                ? h(
+                    "div",
+                    { class: "shb-collab-now" },
+                    h("span", null, t("Collab mit {name}", "Collab with {name}", { name: yt.collab.name })),
+                    kit.button(L("Entfernen", "Remove"), { small: true, kind: "ghost", key: `${TAB}/uncollab`, onClick: () => void dropCollab() })
+                  )
+                : kit.button(L("Collab-Partner suchen", "Find a collab partner"), { small: true, icon: "users", key: `${TAB}/collab`, onClick: () => nav.open("collab", {}) }),
               h(
                 "label",
                 { class: "shb-announce" },
@@ -1209,6 +1340,64 @@ module.exports = function activate(ctx) {
     }
     const v = cache;
     const x = r.video;
+    let comments = r.comments;
+    let open = null; // the comment whose answers are shown
+    let busy = false;
+    const list = h("div", { class: "shb-scroll" });
+    async function act(c, what, answer) {
+      if (busy) return;
+      busy = true;
+      try {
+        const res = await ctx.invoke("yt.comment", { id: x.id, comment: c.id, act: what, answer });
+        if (!res || !res.ok) ctx.ui.toast((res && res.error) || t("Das hat nicht geklappt.", "That did not work."), "error");
+        else {
+          comments = res.comments;
+          open = null;
+          if (res.fans > 0) ctx.ui.toast(t("Deine Fans mögen das.", "Your fans like that."));
+          else if (res.fans < 0) ctx.ui.toast(t("Nicht alle Fans finden das gut.", "Not every fan likes that."));
+          drawComments();
+        }
+      } catch (e) {
+        ctx.ui.toast(t("Fehler: {msg}", "Error: {msg}", { msg: e.message }), "error");
+      } finally {
+        busy = false;
+      }
+    }
+    /** one comment: name, text, likes; heart, pin and answer it (the creator's heart and answer show under it) */
+    function comment(c) {
+      const k = `${TAB}/comment/${c.id}`;
+      return h(
+        "div",
+        { class: ["shb-comment", c.pinned && "pinned"] },
+        h("span", { class: "shb-face sm" }, h("span", { class: "shb-initials" }, c.name.slice(0, 1).toUpperCase())),
+        h(
+          "div",
+          { class: "shb-comment-body" },
+          c.pinned ? h("span", { class: "shb-faint shb-pin" }, "📌 ", t("Angepinnt von dir", "Pinned by you")) : null,
+          h("b", null, "@" + c.name),
+          h("p", null, c.text),
+          h(
+            "div",
+            { class: "shb-comment-acts" },
+            h("span", { class: "shb-faint num" }, "👍 ", compact(c.likes)),
+            c.hearted ? h("span", { class: "shb-hearted", title: t("Von dir mit Herz markiert", "Hearted by you") }, "❤") : kit.button("♡", { small: true, kind: "ghost", key: `${k}/heart`, title: t("Herz geben", "Heart"), onClick: () => void act(c, "heart") }),
+            c.pinned ? null : kit.button(L("Anpinnen", "Pin"), { small: true, kind: "ghost", key: `${k}/pin`, onClick: () => void act(c, "pin") }),
+            c.answers && c.answers.length ? kit.button(L("Antworten", "Reply"), { small: true, kind: "ghost", key: `${k}/reply`, onClick: () => ((open = open === c.id ? null : c.id), drawComments()) }) : null
+          ),
+          open === c.id ? h("div", { class: "shb-answers" }, c.answers.map((a) => kit.button(a.text, { small: true, key: `${k}/answer/${a.id}`, onClick: () => void act(c, "reply", a.id) }))) : null,
+          c.reply ? h("div", { class: "shb-reply" }, h("b", null, "@" + ((v && v.me.handle) || "you")), " ", c.reply.text) : null
+        )
+      );
+    }
+    function drawComments() {
+      if (!box.isConnected) return;
+      ctx.dom.keepFocus(list, () => {
+        list.textContent = "";
+        list.append(...comments.map(comment));
+      });
+      ensureFocus();
+    }
+    const total = (Number(x.likes) || 0) + (Number(x.dislikes) || 0);
     box.append(
       h(
         "div",
@@ -1218,27 +1407,34 @@ module.exports = function activate(ctx) {
           { class: "shb-video-main" },
           v ? thumb(v, x, true) : null,
           h("h2", { class: "shb-video-title" }, x.title),
-          h("span", { class: "shb-dim" }, ago(x.date), x.duration ? ` · ${x.duration}` : "", x.announced ? ` · ${t("auf Y angekündigt", "announced on Y")}` : ""),
+          h(
+            "span",
+            { class: "shb-dim" },
+            ago(x.date),
+            x.duration ? ` · ${x.duration}` : "",
+            x.announced ? ` · ${t("auf Y angekündigt", "announced on Y")}` : "",
+            x.collab ? ` · ${t("Collab mit {name}", "collab with {name}", { name: x.collab.name })}` : "",
+            x.trending ? ` · ${t("in den Trends", "trending")}` : ""
+          ),
           // its numbers big, without a box (the views stand here once)
           kit.stats([
             { label: L("Aufrufe", "Views"), value: compact(x.views) },
-            { label: L("Likes", "Likes"), value: compact(x.likes) },
+            { label: L("Likes", "Likes"), value: compact(x.likes), sub: total ? t("{p} positiv", "{p} positive", { p: percent(x.likes / total, 0) }) : null },
+            { label: L("Dislikes", "Dislikes"), value: compact(x.dislikes) },
             { label: L("Kommentare", "Comments"), value: compact(x.comments) },
             { label: L("Neue Abos", "New subs"), value: "+" + compact(x.subs) },
+            { label: L("Ø Wiedergabe", "Avg. view"), value: clock(x.avd) },
+            { label: L("Klickrate", "Click rate"), value: percent(x.ctr) },
             { label: L("Einnahmen", "Revenue"), value: dollars(x.earned) },
           ])
         ),
         kit.card({
           className: "shb-comments shb-fill",
-          body: [
-            cardHead(null, t("Kommentare", "Comments")),
-            r.comments.length
-              ? h("div", { class: "shb-scroll" }, r.comments.map((c) => h("div", { class: "shb-comment" }, h("span", { class: "shb-face sm" }, h("span", { class: "shb-initials" }, c.name.slice(0, 1).toUpperCase())), h("div", null, h("b", null, "@" + c.name), h("p", null, c.text), h("span", { class: "shb-faint num" }, "♥ ", compact(c.likes))))))
-              : inline("Noch keine Kommentare. Gib dem Video einen Tag.", "No comments yet. Give the video a day."),
-          ],
+          body: [cardHead(null, t("Kommentare", "Comments")), comments.length ? list : inline("Noch keine Kommentare. Gib dem Video einen Tag.", "No comments yet. Give the video a day.")],
         })
       )
     );
+    drawComments();
     ensureFocus();
   }
 
@@ -1252,6 +1448,7 @@ module.exports = function activate(ctx) {
       ranking: { title: L("Alle Kanäle", "All channels"), render: (body, params, n, api) => void bigRanking(body, params, api) },
       channel: { title: (p) => (p && p.id === "twitch" ? "Twitch" : "YouTube"), render: (body, params, n, api) => bigChannel(body, params, api) },
       upload: { title: L("Video hochladen", "Upload video"), render: (body, params, n, api) => bigUpload(body, api) },
+      collab: { title: L("Collab", "Collab"), render: (body, params, n, api) => void bigCollab(body, api) },
       pr: { title: L("Social-Media-Manager", "Social media manager"), render: (body) => bigPr(body) },
       golive: { title: L("Stream starten", "Start stream"), render: (body) => bigGoLive(body) },
       stream: { title: L("Dein Stream", "Your stream"), render: (body) => bigStream(body) },
@@ -1510,6 +1707,22 @@ module.exports = function activate(ctx) {
     .shb-comment { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rlc-line); }
     .shb-scroll > .shb-comment:first-child { border-top: 0; }
     .shb-comment p { margin: 4px 0; line-height: 1.4; }
+    .shb-comment.pinned { background: rgba(240,199,104,.06); border-radius: 10px; padding: 12px 8px; }
+    .shb-comment-body { min-width: 0; flex: 1; }
+    .shb-pin { display: block; font-size: 12px; margin-bottom: 2px; }
+    .shb-comment-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .shb-hearted { color: var(--rlc-bad); font-size: 15px; padding: 0 6px; }
+    .shb-answers { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .shb-reply { margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--rlc-line); font-size: 14px; line-height: 1.4; }
+    .shb-thumb-new.shb-thumb-trend { background: var(--rlc-bad); color: #fff; }
+    .shb-collab-now { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .shb-collab-right { display: inline-flex; align-items: center; gap: 8px; }
+    .shb-bars { display: flex; flex-direction: column; gap: 6px; }
+    .shb-bar-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; cursor: pointer; font-size: 13px; }
+    .shb-bar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .shb-bar { height: 8px; border-radius: 4px; background: var(--rlc-surface-3); overflow: hidden; }
+    .shb-bar > i { display: block; height: 100%; background: #e5484d; border-radius: 4px; }
+    .shb-best { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
     @media (max-width: 1100px) { .shb-upload-row, .shb-video { grid-template-columns: 1fr; } }
 
     /* Twitch: the stream picture (neutral, the LIVE light is the one red), the stream page with its chat */
