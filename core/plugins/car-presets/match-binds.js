@@ -85,7 +85,7 @@ function keyOptions() {
 function config(get) {
   const g = typeof get === "function" ? get : () => undefined;
   const m = g("matchBinds");
-  const mode = MODES.includes(m) ? m : "hub";
+  const mode = MODES.includes(m) ? m : "own";
   const keys = {};
   const known = new Set(KEYS.map((k) => k.value));
   for (const a of ACTIONS) {

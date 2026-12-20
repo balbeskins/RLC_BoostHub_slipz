@@ -350,7 +350,7 @@
     {
       "key": "matchBinds",
       "type": "select",
-      "default": "hub",
+      "default": "own",
       "section": "car-presets.binds",
       "label": {
         "de": "Taktik- und Anstoss-Tasten im Karriere-Spiel",
