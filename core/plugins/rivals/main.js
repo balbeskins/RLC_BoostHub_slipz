@@ -1012,7 +1012,7 @@ module.exports = function activate(ctx) {
       round: 0,
       // the length of each game (career-settings plays it: 1 to 4 minutes through our BakkesMod plugin)
       rlcMinutes: format.minutes,
-      rlcShow: { cid: c.id, pid: p.id, uid: u.id, level: levelOf(d, p.id) || null, done: false },
+      rlcShow: { cid: c.id, pid: p.id, uid: u.id, level: levelOf(d, p.id) || null, done: false, at: Date.now() },
     };
     state.fixtures.push(fx);
     if (!installLive()) {
@@ -1073,12 +1073,17 @@ module.exports = function activate(ctx) {
   }
 
   /** our fixtures leave the career: played ones once the game is done, unplayed ones that are not being played */
-  function purge(state) {
+  // With Rocket League still closed, the game's match start reports "finished" at once and opens the game, then
+  // loads the match: a showmatch that was just started and is not played yet stays for a while (taken away before
+  // the game could load it, the showmatch never started; seen 2026-12-20).
+  const STARTING_MS = 3 * 60 * 1000;
+  function purge(state, fresh) {
     if (!state) return 0;
     const list = showFixtures(state);
     let n = 0;
     for (const fx of list) {
       if (state.pendingMatch === fx.id) continue;
+      if (!fresh && !fx.played && fx.rlcShow && fx.rlcShow.at && Date.now() - fx.rlcShow.at < STARTING_MS) continue;
       if (holdOpen === fx.id) clearHold("showmatch left the career");
       // a series that was decided but never counted (the hub stopped before its end, or it was made shorter): it
       // counts now, with the games that were played
@@ -1226,7 +1231,9 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:day-advanced", ({ state }) => safe("day", () => daily(state)));
   ctx.events.on("game:match-finished", ({ state, ok }) =>
     safe("match", () => {
-      if (state && state.pendingMatch == null && showFixtures(state).length) purge(state);
+      // a start that failed or was cancelled (ok false) goes at once; a "finished" right after the start may be the
+      // game opening Rocket League first (purge keeps a fresh fixture for a while)
+      if (state && state.pendingMatch == null && showFixtures(state).length) purge(state, ok === false);
       if (ok === false || !isOurs(state)) return;
       const d = data(state);
       init(state, d);
@@ -1235,7 +1242,7 @@ module.exports = function activate(ctx) {
   );
   ctx.events.on("game:career-loaded", ({ state }) =>
     safe("load", () => {
-      if (state && state.pendingMatch == null && showFixtures(state).length) purge(state);
+      if (state && state.pendingMatch == null && showFixtures(state).length) purge(state, true);
       if (!isOurs(state)) return;
       const d = data(state);
       init(state, d);

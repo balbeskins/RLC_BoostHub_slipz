@@ -132,7 +132,7 @@ function career() {
     userTeamId: 10,
     userPlayerId: 1,
     pendingMatch: null,
-    inbox: [],
+    inbox: [{ id: 1, type: "welcome", title: "Welcome to Club" }],
     fixtures: [],
     teams: [
       { id: 10, name: "Club", region: "eu", playerIds: [1].concat(add(10, [70, 71, 72])), lineup: [1], budget: 5000, manager: { id: 3, name: "Coach" }, history: [1, 2] },
@@ -167,6 +167,7 @@ test("road to pro: the start as a free agent; the game's AI leaves the Free Agen
   const u = s.players[0];
   assert.deepEqual([u.teamId, u.wage, u.contractSeasons], [fa.id, 0, 9]);
   assert.ok(s.inbox.some((m) => /free agent/i.test(m.title)));
+  assert.equal(s.inbox.some((m) => m.type === "welcome"), false, "the game's welcome to the club he never joined is gone");
   assert.equal(svc.startNew(s).ok, false, "only once");
   assert.equal(game.run(`aiManages(state, state.teams.find(function (t) { return t.rlcFreeAgent; }))`), false, "the AI does not manage it");
   assert.equal(game.run(`aiManages(state, state.teams[0])`), true);

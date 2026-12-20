@@ -127,7 +127,11 @@ struct Text {
 	/** the same font, smaller until `s` fits `w` (down to 62 %), then cut with "…" */
 	std::string fit(std::string s, float w, Text* out) const {
 		*out = *this;
-		while (out->size(s).x > w && out->px > px * 0.62f) out->px = std::round(out->px * 0.94f);
+		// no room at all (a crest's radius swings below zero in the goal animation): nothing to write
+		if (!(w > 1.f)) return std::string();
+		// at least a pixel a step: round(px * 0.94) stays at 8 px from 8 px down, and this loop never ended (Rocket League
+		// froze or crashed at the goal of a team without a logo: co-op, Road to Pro's trials; 2026-12-20)
+		while (out->size(s).x > w && out->px > px * 0.62f && out->px > 1.f) out->px = std::min(out->px - 1.f, std::round(out->px * 0.94f));
 		if (out->size(s).x <= w || !font) return s;
 		while (!s.empty() && out->size(s + "\xE2\x80\xA6").x > w) {
 			size_t cut = s.size() - 1;
@@ -374,6 +378,7 @@ struct Side {
 
 /** a team's logo, or its tag in a badge of its colours, fitted into the square at c with half side r */
 void crest(ImDrawList* dl, const Side& t, ImVec2 c, float r, const Text& font) {
+	if (!(r >= 2.f)) return;  // the goal animation's bounce takes the radius through zero and below
 	if (t.logo) {
 		float fx = 1.f, fy = 1.f;
 		board::fitAspect(t.lw, t.lh, &fx, &fy);

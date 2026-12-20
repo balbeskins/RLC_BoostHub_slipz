@@ -215,9 +215,9 @@ const char* RLCareerCore::quickReplyText(int mode, bool second, bool de) {
 
 void RLCareerCore::openQuickReply(int mode, bool assisted, const std::string& botName, int botTeam, int64_t durationMs) {
 	if (ed_.open) return;
-	auto language = gameWrapper->GetUILanguage();
-	const auto code = language.IsNull() ? "" : toUtf8(language.ToWideString());
-	const bool german = code == "DEU" || code == "GER" || code == "de" || code == "de-DE";
+	// the hub's language (every command carries it, lang_), not Rocket League's UI language: asking the game for that
+	// here, at a team-mate's goal, froze or crashed Rocket League (tested 2026-12-20: the trial froze at the goal replay)
+	const bool german = lang_ == "de";
 	bool showQr = false;
 	const int64_t now = nowMs();
 	{

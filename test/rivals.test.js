@@ -664,8 +664,12 @@ test("rivals: a showmatch in Rocket League that did not happen stays scheduled; 
   assert.equal(r.ok, true);
   const fx = game.state().fixtures.find((f) => f.id === r.fixtureId);
   assert.deepEqual([fx.bestOf, fx.rlcMinutes], [3, 5], "no such format: the defaults");
-  game.run("state.pendingMatch = null"); // cancelled in the hub
-  kernel.events.emit("game:match-finished", { state: game.state(), ok: false });
+  // Rocket League still closed: the game's start reports "finished" at once and opens the game first; the fixture
+  // must still be there when the game loads the match
+  game.run("state.pendingMatch = null");
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  assert.equal(game.state().fixtures.some((f) => f.rlcShow), true, "a fresh fixture stays while Rocket League opens");
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: false }); // cancelled in the hub
   assert.equal(game.state().fixtures.some((f) => f.rlcShow), false);
   assert.equal(D(game).ch[0].status, "scheduled");
   assert.equal(D(game).ch[0].live, null);

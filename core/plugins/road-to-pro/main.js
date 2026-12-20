@@ -124,6 +124,8 @@ module.exports = function activate(ctx) {
     u.wage = 0;
     state.userTeamId = id;
     state.careerRole = { clubId: id, role: "starter", season: state.season };
+    // the game's own welcome to the club it gave him: he never joined it
+    if (Array.isArray(state.inbox)) state.inbox = state.inbox.filter((m) => !(m && m.type === "welcome"));
     const d = data(state);
     Object.assign(d, { active: true, teamId: id, since: state.currentDate, invite: null, trial: null, offer: null, cool: {}, signed: null });
     remember(state, d, "start", { from: from.name });
@@ -463,7 +465,7 @@ module.exports = function activate(ctx) {
       stage: "trial",
       mode: "trial",
       round: 0,
-      rlcTrial: { id: tr.id, clubId: club.id, club: club.name, done: false },
+      rlcTrial: { id: tr.id, clubId: club.id, club: club.name, done: false, at: Date.now() },
     };
     state.fixtures.push(fx);
     if (!installLive()) {
@@ -499,10 +501,15 @@ module.exports = function activate(ctx) {
     const later = typeof queueMicrotask === "function" ? queueMicrotask : (f) => Promise.resolve().then(f);
     later(() => safe("purge", () => purge(ctx.game.state())));
   }
-  function purge(state) {
+  // With Rocket League still closed, the game's match start reports "finished" at once and opens the game, then
+  // loads the match: a fixture that was just started and is not played yet stays for a while (it was taken away
+  // before the game could load it, and the trial never started; seen 2026-12-20).
+  const STARTING_MS = 3 * 60 * 1000;
+  function purge(state, fresh) {
     if (!state) return;
     for (const fx of trialFixtures(state)) {
       if (state.pendingMatch === fx.id) continue;
+      if (!fresh && !fx.played && fx.rlcTrial.at && Date.now() - fx.rlcTrial.at < STARTING_MS) continue;
       if (!fx.played) {
         const d = data(state);
         if (d.trial && d.trial.fixtureId === fx.id) d.trial.fixtureId = null;
@@ -518,12 +525,14 @@ module.exports = function activate(ctx) {
   ctx.events.on("game:day-advanced", ({ state }) => safe("day", () => daily(state)));
   ctx.events.on("game:career-loaded", ({ state }) =>
     safe("load", () => {
-      if (state && state.pendingMatch == null && trialFixtures(state).length) purge(state);
+      if (state && state.pendingMatch == null && trialFixtures(state).length) purge(state, true);
     })
   );
-  ctx.events.on("game:match-finished", ({ state }) =>
+  ctx.events.on("game:match-finished", ({ state, ok }) =>
     safe("match", () => {
-      if (state && state.pendingMatch == null && trialFixtures(state).length) purge(state);
+      // a start that failed or was cancelled (ok false) goes at once; a "finished" right after the start may be the
+      // game opening Rocket League first (purge keeps a fresh fixture for a while)
+      if (state && state.pendingMatch == null && trialFixtures(state).length) purge(state, ok === false);
     })
   );
 
