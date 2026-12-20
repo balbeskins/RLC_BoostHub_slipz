@@ -41,6 +41,16 @@ module.exports = function activate(ctx) {
     .cp-face.r-match i { background: #ff5a5a; }
     .cp-face.r-away i { background: var(--rlc-gold); }
     .cp-me-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    /* the region's season standings on the friend's path card */
+    .cp-table { display: grid; gap: 2px; margin-top: 4px; font-size: 12.5px; }
+    .cp-table-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.03); color: var(--rlc-text-dim); }
+    .cp-table-row b { font-family: var(--rlc-font-num); font-weight: 700; color: var(--rlc-text-faint); }
+    .cp-table-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cp-table-row em { font-style: normal; font-family: var(--rlc-font-num); font-weight: 700; }
+    .cp-table-row.you { background: rgba(229,180,83,.16); color: var(--rlc-text); }
+    .cp-table-row.you b, .cp-table-row.you em { color: var(--rlc-gold-2); }
+    .cp-table-row.host:not(.you) { box-shadow: inset 2px 0 0 #4aa8ff; color: var(--rlc-text); }
+    .cp-table-gap { height: 6px; }
     .cp-code { display: block; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.3); border: 1px dashed rgba(229,180,83,.5);
       color: var(--rlc-gold-2); font: 700 15px var(--rlc-font-num); letter-spacing: .06em; text-align: center; word-break: break-all; user-select: text; }
     .cp-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.18); flex: none; }
@@ -511,6 +521,26 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** the region's season standings of the friend's club (career:you's table): the top, then the friend's club and the
+   *  host's when they are further down; the host's club marked blue at the edge */
+  function standings(tb) {
+    if (!tb || !Array.isArray(tb.rows) || !tb.rows.length) return null;
+    const rows = [];
+    let last = 0;
+    for (const r of tb.rows) {
+      if (last && r.pos > last + 1) rows.push(h("div", { class: "cp-table-gap" }));
+      last = r.pos;
+      const who = r.you ? ` (${t("dein Club", "your club")})` : r.host ? ` (${t("Host", "host")})` : "";
+      rows.push(h("div", { class: ["cp-table-row", r.you ? "you" : "", r.host ? "host" : ""].filter(Boolean).join(" ") }, h("b", null, `${r.pos}.`), h("span", null, r.name + who), h("em", null, t("{p} Pkt.", "{p} pts", { p: r.pts }))));
+    }
+    return h(
+      "div",
+      { class: "cp-table-wrap" },
+      h("span", { class: "sx-sub" }, t("Tabelle {r} · Platz {n}", "Standings {r} · place {n}", { r: tb.region || "", n: tb.place || "?" })),
+      h("div", { class: "cp-table" }, rows)
+    );
+  }
+
   /** the friend: their own path in the host's career (career:you) */
   function pathCard(x) {
     const p = x.path;
@@ -533,6 +563,7 @@ module.exports = function activate(ctx) {
       tm && tm.mates && tm.mates.length
         ? h("span", { class: "sx-sub" }, t("Team: {m}", "Team: {m}", { m: tm.mates.map((m) => `${m.name}${m.you ? " (" + t("du", "you") + ")" : m.human ? " ★" : ""} ${m.rating}`).join(", ") }))
         : null,
+      standings(p.table),
       h("span", { class: "cp-state" }, x.online ? t("Stand von heute ({d})", "As of today ({d})", { d: fmtDate(p.date) }) : t("Stand vom {d}: der Host ist offline", "As of {d}: the host is offline", { d: fmtDate(p.date) }))
     );
   }

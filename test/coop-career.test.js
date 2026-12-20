@@ -61,3 +61,30 @@ test("co-op career: career:you is read through clean (bounded, fixed fields), th
   assert.equal(P.clean("party:invite", { mode: 2, kind: "hack" }).kind, "ranked");
   assert.equal(P.clean("party:state", { mode: 3, kind: "career", phase: "idle", mates: [] }).kind, "career");
 });
+
+test("career:you: the region's season standings, the friend's club and the host's marked", () => {
+  const C = require("../core/plugins/coop/career");
+  const teams = [];
+  for (let i = 1; i <= 12; i++) teams.push({ id: i, name: `Club ${i}`, abbrev: `C${i}`, region: "eu", playerIds: [] });
+  teams.push({ id: 50, name: "Far Away", region: "na", playerIds: [] });
+  teams.push({ id: 99, name: "Free Agent", region: "eu", rlcFreeAgent: true, playerIds: [] });
+  const ranking = {};
+  for (let i = 1; i <= 12; i++) ranking[i] = 200 - i * 10; // club 1 leads
+  ranking[50] = 999;
+  ranking[99] = 500;
+  const state = { teams, ranking, regions: [{ id: "eu", name: "Europe" }], userTeamId: 11, players: [{ id: 7, name: "Friend", teamId: 12 }], fixtures: [], currentDate: "2026-03-01" };
+  const tb = C.tableOf(state, 12);
+  assert.equal(tb.region, "Europe");
+  assert.equal(tb.place, 12);
+  assert.deepEqual(tb.rows.map((r) => r.pos), [1, 2, 3, 4, 5, 6, 7, 8, 11, 12]); // the top 8, then the host's club and the friend's
+  assert.equal(tb.rows.find((r) => r.pos === 11).host, true);
+  assert.equal(tb.rows.find((r) => r.pos === 12).you, true);
+  assert.ok(!tb.rows.some((r) => r.name === "Far Away" || r.name === "Free Agent"));
+  // in career:you and through clean()
+  const you = C.clean(JSON.parse(JSON.stringify(C.youOf(state, 7, {}))));
+  assert.equal(you.place, 12);
+  assert.equal(you.table.rows.length, 10);
+  // nobody has points yet: no table
+  assert.equal(C.tableOf({ ...state, ranking: {} }, 12), null);
+  assert.equal(C.clean({ player: { name: "x" }, table: { rows: [] } }).table, null);
+});

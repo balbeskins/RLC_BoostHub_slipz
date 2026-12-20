@@ -9,13 +9,14 @@
  * when the friend comes online, after every day and after every match. This file makes it (youOf) and reads it
  * (clean), both pure.
  *
- *   career:you { at, career, date, season, player, team, next, last, place }
+ *   career:you { at, career, date, season, player, team, next, last, place, table }
  *     player  the friend's player: name, rating, potential, age, form, morale, wage, contract seasons, season stats,
  *             titles (the newest), awards count
  *     team    the club: name, tag, colour, the mates (name, rating, human: one of the co-op players or the host)
  *     next    the club's next match: date, opponent, event
  *     last    the club's last results (up to 5): date, opponent, won, score
- *     place   the club's place in its league table, or null
+ *     place   the club's place in its region's season standings, or null
+ *     table   those standings: { region, place, rows: { pos, name, tag, pts, you, host } } (tableOf)
  */
 
 const str = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
@@ -63,7 +64,7 @@ function scoreOf(f, teamId) {
  * The friend's part of the host's career.
  * @param {any} state the host's career
  * @param {number} pid the friend's player
- * @param {{ teamName?: (id: any) => string, eventName?: (f: any) => string, place?: (state: any, teamId: any) => number|null, careerName?: string, humans?: number[] }} [o]
+ * @param {{ teamName?: (id: any) => string, eventName?: (f: any) => string, careerName?: string, humans?: number[] }} [o]
  */
 function youOf(state, pid, o = {}) {
   if (!state || !Array.isArray(state.players)) return null;
@@ -132,8 +133,38 @@ function youOf(state, pid, o = {}) {
       const sc = scoreOf(f, team.id);
       return { date: date(f.date), opp: str(nameOfTeam(opp(f)), 40), score: sc, won: sc ? sc[0] > sc[1] : null };
     }),
-    place: team && o.place ? o.place(state, team.id) : null,
+    ...(() => {
+      const table = team ? tableOf(state, team.id) : null;
+      return { table, place: table ? table.place : null };
+    })(),
   };
+}
+
+/**
+ * The season's standings of a club's region (the career's points, state.ranking: team id -> points), as the friend
+ * sees them: { region, place, rows } with the top `top` clubs and, below them, the friend's own club and the host's
+ * when they are further down. rows: { pos, name, tag, pts, you, host }. null without the club or before anybody has
+ * points (a table of zeros says nothing).
+ */
+function tableOf(state, teamId, o = {}) {
+  const teams = state && Array.isArray(state.teams) ? state.teams : [];
+  const club = teams.find((t) => t && t.id === teamId);
+  if (!club) return null;
+  const pts = (state.ranking && typeof state.ranking === "object") ? state.ranking : {};
+  const regionTeams = teams.filter((t) => t && t.region === club.region && !t.rlcFreeAgent);
+  const rows = regionTeams
+    .map((t) => ({ id: t.id, name: str(t.name, 40), tag: str(t.abbrev || "", 6), pts: int(pts[t.id], 0, 99999, 0) }))
+    .sort((a, b) => b.pts - a.pts || a.name.localeCompare(b.name));
+  if (!rows.some((r) => r.pts > 0)) return null;
+  const host = state.userTeamId;
+  const top = Math.max(1, Math.min(16, o.top || 8));
+  const out = [];
+  rows.forEach((r, i) => {
+    if (i < top || r.id === teamId || r.id === host) out.push({ pos: i + 1, name: r.name, tag: r.tag, pts: r.pts, you: r.id === teamId, host: r.id === host });
+  });
+  const regions = Array.isArray(state.regions) ? state.regions : [];
+  const reg = regions.find((r) => r && r.id === club.region);
+  return { region: str((reg && reg.name) || club.region || "", 32), place: rows.findIndex((r) => r.id === teamId) + 1, rows: out };
 }
 
 /** career:you as the friend takes it: fixed fields, bounded; null when it does not fit */
@@ -181,7 +212,19 @@ function clean(body) {
       return { date: date(x.date), opp: str(x.opp, 40), score: sc, won: sc ? sc[0] > sc[1] : null };
     }),
     place: b.place == null ? null : int(b.place, 1, 64, null),
+    table: (() => {
+      const tb = obj(b.table);
+      if (!tb || !Array.isArray(tb.rows) || !tb.rows.length) return null;
+      return {
+        region: str(tb.region, 32),
+        place: int(tb.place, 0, 999, 0),
+        rows: tb.rows.slice(0, 18).map((r) => {
+          const x = obj(r) || {};
+          return { pos: int(x.pos, 1, 999, 1), name: str(x.name, 40), tag: str(x.tag, 6), pts: int(x.pts, 0, 99999, 0), you: x.you === true, host: x.host === true };
+        }),
+      };
+    })(),
   };
 }
 
-module.exports = { youOf, clean, scoreOf, STAT_KEYS };
+module.exports = { youOf, clean, scoreOf, tableOf, STAT_KEYS };
