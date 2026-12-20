@@ -262,3 +262,44 @@ test("road to pro: the setup arms it when the league is made; the road starts on
   kernel.stop();
   b.kernel.stop();
 });
+
+test("road to pro: no invitation before a ranked mode is placed (the scouts watch the ladder)", async () => {
+  const game = fakeGame(career());
+  const { kernel, svc } = boot(game);
+  svc.startNew(game.state());
+  // strong on paper, but no placement done: nothing of him on the ladder yet
+  game.state().players[0].rating = 95;
+  globalThis.__standing = [{ mode: 2, tier: 18, div: 2, placement: { done: false } }];
+  let v = await view(kernel);
+  assert.equal(v.placed, false);
+  for (let i = 0; i < 120; i++) nextDay(game, kernel);
+  v = await view(kernel);
+  assert.equal(v.invite, null, "120 days without a placed mode: no invitation");
+  // placed: the scouts see him
+  globalThis.__standing = [{ mode: 2, tier: 18, div: 2, placement: { done: true }, regionPos: 30 }];
+  for (let i = 0; i < 200 && !v.invite; i++) {
+    nextDay(game, kernel);
+    v = await view(kernel);
+  }
+  assert.equal(v.placed, true);
+  assert.ok(v.invite, "invited once placed");
+  globalThis.__standing = null;
+  kernel.stop();
+});
+
+test("road to pro: a career made for the road says so, not which club the game made it from", async () => {
+  const c = career();
+  const game = fakeGame(c);
+  const { kernel, svc } = boot(game);
+  svc.armNew(game.state());
+  const v = await view(kernel);
+  assert.equal(v.history[0].kind, "start-new");
+  assert.equal(v.history[0].from, undefined);
+  // turning a running player career into the road keeps the old line (the club was the user's)
+  const game2 = fakeGame(career());
+  const b = boot(game2);
+  b.svc.startNew(game2.state());
+  assert.equal((await view(b.kernel)).history[0].kind, "start");
+  kernel.stop();
+  b.kernel.stop();
+});

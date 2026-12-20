@@ -20,3 +20,33 @@
 .rlc-setup-hint { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: rgba(229, 180, 83, 0.1); color: #f2cf83; font-size: 13.5px; font-weight: 600; }
 
 .rlc-setup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
+
+/* ---- Road to Pro: the mode tile, the region step, the band over the player form ---- */
+#app .pm-rtp { border-color: rgba(229, 180, 83, 0.35) !important; }
+#app .pm-rtp .pm-art { filter: sepia(0.55) saturate(1.5) hue-rotate(-12deg) brightness(0.95); }
+#app .pm-rtp .pm-title { color: #f2cf83 !important; }
+.pm-kick { display: inline-block; align-self: flex-start; padding: 0.5cqw 1.6cqw; border-radius: 999px; background: #e5b453; color: #1c1406; font-family: "Segoe UI", system-ui, sans-serif; font-size: 2.2cqw; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* the club step as "Region": the region and its league on the left, what the road is on the right */
+#app .rlc-rtp-pick { grid-template-columns: 420px 340px 560px; }
+#app .rlc-rtp-pick .pick-left { grid-template-rows: minmax(0, 1fr) auto; }
+#app .rlc-rtp-pick .pick-region { display: flex; flex-direction: column; justify-content: center; }
+#app .rlc-rtp-pick .pick-region-k { font-size: clamp(26px, 2.3vw, 40px); font-weight: 800; letter-spacing: .02em; }
+#app .rlc-rtp-pick .pick-region-map { width: 100%; height: clamp(120px, 22vh, 220px); margin: 22px 0 0; }
+#app .rlc-rtp-pick .pick-region-map svg { width: 100%; height: 100%; }
+#app .rlc-rtp-panel { grid-column: span 2; display: flex; flex-direction: column; justify-content: center; padding: 34px 42px; background: linear-gradient(135deg, rgba(229, 180, 83, 0.1), rgba(255, 255, 255, 0.02) 55%), var(--pre-panel, #1b1e25); color: #f3f3f5; }
+#app .rlc-rtp-panel .pick-h { margin-bottom: 12px; }
+.rlc-rtp-k { color: #e5b453; font-size: 13px; font-weight: 800; letter-spacing: 0.26em; text-transform: uppercase; margin-bottom: 10px; }
+.rlc-rtp-lead { margin: 0 0 22px; max-width: 62ch; color: #d6d8dc; font-size: 16px; line-height: 1.5; }
+.rlc-rtp-steps { list-style: none; counter-reset: rtp; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.rlc-rtp-steps li { counter-increment: rtp; position: relative; padding: 14px 16px 14px 56px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07); }
+.rlc-rtp-steps li::before { content: counter(rtp); position: absolute; left: 14px; top: 14px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #e5b453; color: #1c1406; font: 800 14px/1 "Segoe UI", system-ui, sans-serif; }
+.rlc-rtp-steps b { display: block; font-size: 15.5px; color: #f3f3f5; margin-bottom: 3px; }
+.rlc-rtp-steps span { display: block; font-size: 13.5px; line-height: 1.45; color: #a3a6ad; }
+.rlc-rtp-note { margin: 18px 0 0; color: #8d919a; font-size: 13px; }
+
+/* the start step: what this career is, over the form; no pros to play as (play-as-pro leaves its row out) */
+.rlc-rtp-banner { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 6px; padding: 14px 18px; border-radius: 14px; background: rgba(229, 180, 83, 0.1); border: 1px solid rgba(229, 180, 83, 0.3); }
+.rlc-rtp-banner .rlc-rtp-k { margin: 0; }
+.rlc-rtp-banner b { color: #f3f3f5; font-size: 17px; }
+.rlc-rtp-banner span:last-child { color: #d6d8dc; font-size: 14px; }

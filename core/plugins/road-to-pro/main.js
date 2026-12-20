@@ -93,7 +93,8 @@ module.exports = function activate(ctx) {
    * A new career starts on the road: the user leaves the club the game gave him for a team of his own, "Free Agent".
    * Only for a player career that has not started (the setup calls this right after the game made it).
    */
-  function startNew(state) {
+  /** fresh: a career just made for the road (the setup's mode), whose club the user never picked */
+  function startNew(state, fresh) {
     if (!isPlayerCareer(state) || faTeam(state)) return { ok: false, why: "career" };
     const u = user(state);
     const from = u ? team(state, u.teamId) : null;
@@ -128,7 +129,9 @@ module.exports = function activate(ctx) {
     if (Array.isArray(state.inbox)) state.inbox = state.inbox.filter((m) => !(m && m.type === "welcome"));
     const d = data(state);
     Object.assign(d, { active: true, teamId: id, since: state.currentDate, invite: null, trial: null, offer: null, cool: {}, signed: null });
-    remember(state, d, "start", { from: from.name });
+    // a new career from the setup's Road to Pro: the club the game made it from was never the user's pick
+    if (fresh) remember(state, d, "start-new", {});
+    else remember(state, d, "start", { from: from.name });
     inbox(
       state,
       t({ de: "Road to Pro: du bist Free Agent", en: "Road to Pro: you are a free agent" }),
@@ -146,7 +149,7 @@ module.exports = function activate(ctx) {
   const ARM_MS = 10 * 60 * 1000;
   let armed = 0;
   function armNew(state) {
-    if (isPlayerCareer(state) && state.userTeamId != null && user(state)) return startNew(state);
+    if (isPlayerCareer(state) && state.userTeamId != null && user(state)) return startNew(state, true);
     armed = Date.now();
     log.info("road to pro: armed for the new player career");
     return { ok: true, armed: true };
@@ -159,7 +162,7 @@ module.exports = function activate(ctx) {
         const state = args && args[0];
         if (armed && Date.now() - armed < ARM_MS && state && typeof state === "object") {
           armed = 0;
-          safe("startNew", () => startNew(state));
+          safe("startNew", () => startNew(state, true));
         }
         return r;
       },
@@ -265,6 +268,8 @@ module.exports = function activate(ctx) {
     }
     if (d.invite || d.trial || d.offer) return;
     const me = read(state);
+    // the scouts look at the ladder: with no ranked mode placed yet there is nothing of you on it
+    if (!me.best) return;
     const pace = setting("pace", state) || "normal";
     const rand = L.seeded(`road:${state.userPlayerId}:${today}`);
     const list = clubs(state).filter((c) => !(d.cool[c.team.id] && L.daysBetween(today, d.cool[c.team.id]) > 0));
@@ -553,6 +558,7 @@ module.exports = function activate(ctx) {
       rank: me ? me.rank : null,
       ladder: me ? me.ladder : 0,
       best: me && me.best ? { mode: me.best.mode, tier: me.best.tier, div: me.best.div } : null,
+      placed: !!(me && me.best),
       watching: road ? clubs(state).filter((c) => !(d.cool[c.team.id] && L.daysBetween(state.currentDate, d.cool[c.team.id]) > 0)).map((c) => ({ id: c.team.id, name: c.team.name, bar: Math.round(c.bar), close: me.level >= c.bar - 7 })).sort((a, b) => a.bar - b.bar).slice(0, 12) : [],
       invite: d.invite,
       trial: d.trial ? { ...d.trial, canPlay: st.ok, why: st.why || null } : null,

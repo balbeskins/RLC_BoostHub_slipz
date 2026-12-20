@@ -4,6 +4,10 @@
  * Career setup (game window): the game's new-career screens as one guided setup.
  *
  *  - a step bar over every step (Mode, World, Team, Start): where you are, what comes, a click goes back
+ *  - Road to Pro, a mode of its own: a third tile on the mode step (a player career from zero, as a free agent). The
+ *    club step becomes "Region" (only that region's clubs scout you; no club to pick), the start step makes your own
+ *    player (no pros of a club to play as, a lower start). The game still makes the career from a club: the weakest of
+ *    the region, which road-to-pro leaves at once for its free agent side.
  *  - on the club step: "Your own team": a name, a tag, two colours and your players (your friends; in a player
  *    career you join them yourself), saved as an org of "My world" (world-plus) and picked at once
  *  - on the start step, under the game's own fields: the career's most important settings (season calendar, money,
@@ -12,6 +16,37 @@
  *
  * The game's screens, fields and its start button stay the game's: this only adds to them.
  */
+
+// ------------------------------------------------------------------ Road to Pro: the game's markup, reworked (pure)
+
+/** the mode step with a third tile (the game's own three-tile layout); as it was when it is not the mode step */
+function addRtpTile(html, tile) {
+  if (typeof html !== "string" || html.includes("data-rlc-rtp") || !html.includes('data-mode="player"') || !html.includes('class="pm-tiles"')) return html;
+  const close = html.indexOf("</div>", html.indexOf('class="pm-tiles"'));
+  if (close < 0) return html;
+  return (html.slice(0, close) + tile + html.slice(close)).replace('class="pm-wrap"', 'class="pm-wrap pm-three"').replace('class="pm-tiles"', 'class="pm-tiles three"');
+}
+
+/** the club step as the region step: no club card, the road's panel for the club's columns, the button's words */
+function regionStep(html, panel, label) {
+  if (typeof html !== "string") return html;
+  let out = html.replace('class="pre pick"', 'class="pre pick rlc-rtp-pick"');
+  out = out.replace(/<div class="pick-club">[\s\S]*?(<div class="pick-league">)/, "$1");
+  const mid = out.indexOf('<div class="pick-mid">');
+  const foot = out.indexOf('<div class="pick-foot">');
+  if (mid >= 0 && foot > mid) out = out.slice(0, mid) + panel + out.slice(foot);
+  return out.replace(/(<button class="btn primary" data-action="pre-pick">)[\s\S]*?(<\/button>)/, (m, a, b) => a + label + b);
+}
+
+/** the index of the region's weakest club (the one the game makes a Road to Pro career from), -1 for none */
+function weakestClub(clubs) {
+  let best = -1;
+  (clubs || []).forEach((c, i) => {
+    if (!c || !Number.isFinite(Number(c.strength))) return;
+    if (best < 0 || Number(c.strength) < Number(clubs[best].strength)) best = i;
+  });
+  return best;
+}
 
 module.exports = function activate(ctx) {
   const { h } = ctx.dom;
@@ -38,6 +73,20 @@ module.exports = function activate(ctx) {
 
   // the choices of the start step (sent to main.js with the game's start button)
   const sel = { rlBots: "off", money: "normal", startMoney: 0, rosterLock: false, matchLength: 5, humanBots: true, roadToPro: false };
+
+  // Road to Pro picked on the mode step: also on <html data-rlc-road-to-pro> (play-as-pro and the styles read it)
+  let rtp = false;
+  let rtpRated = false; // the lower start rating was put in once
+  function setRtp(on) {
+    on = !!on;
+    if (on && !rtp) rtpRated = false;
+    rtp = on;
+    sel.roadToPro = on;
+    if (on) document.documentElement.setAttribute("data-rlc-road-to-pro", "1");
+    else document.documentElement.removeAttribute("data-rlc-road-to-pro");
+  }
+  /** Road to Pro's start rating: below the game's usual 60 (an unknown no club would take yet) */
+  const RTP_RATING = 50;
   let ranks = null; // difficulty id -> { low, mid, high } (rank names)
   let ranksAsked = false;
   function loadRanks() {
@@ -61,7 +110,7 @@ module.exports = function activate(ctx) {
   const STEPS = [
     { id: "mode", steps: ["career", "mode"], label: () => tx("Modus", "Mode") },
     { id: "world", steps: ["world", "worlds"], label: () => tx("Welt", "World") },
-    { id: "club", steps: ["club"], label: () => tx("Team", "Team") },
+    { id: "club", steps: ["club"], label: () => (rtp ? tx("Region", "Region") : tx("Team", "Team")) },
     { id: "start", steps: ["start"], label: () => tx("Start", "Start") },
   ];
   function stepBar() {
@@ -193,6 +242,67 @@ module.exports = function activate(ctx) {
     ctx.ui.toast(tx(`«${team.name}» ist bereit.`, `"${team.name}" is ready.`));
   }
 
+  // ------------------------------------------------------------------ Road to Pro: the mode tile, the region step
+
+  const regionNow = () => {
+    const regions = get("preRegions") || [];
+    return regions[get("preRegion")] || null;
+  };
+
+  function rtpTile() {
+    return (
+      '<button class="pm-tile pm-player pm-rtp" data-action="pre-mode" data-mode="player" data-rlc-rtp="1">' +
+      '<span class="pm-art" aria-hidden="true"></span>' +
+      '<span class="pm-text">' +
+      `<span class="pm-kick">${esc(tx("Von null", "From zero"))}</span>` +
+      '<span class="pm-title">Road to Pro</span>' +
+      `<span class="pm-desc">${esc(tx("Ohne Verein, ohne Vertrag: Du startest als Free Agent, kletterst in Ranked und spielst dich über Probetrainings zu deinem ersten Vertrag.", "No club, no contract: you start as a free agent, climb in ranked and play your way through trials to your first contract."))}</span>` +
+      "</span></button>"
+    );
+  }
+  const withRtpTile = (html) => addRtpTile(html, rtpTile());
+
+  /** the club the game makes the career from: the weakest of the region (road-to-pro takes you out of it at once) */
+  function pickStartClub() {
+    const r = regionNow();
+    const best = weakestClub((r && r.clubs) || []);
+    if (best >= 0 && get("preClub") !== best) ctx.game.set("preClub", best);
+  }
+
+  function rtpPanel() {
+    const r = regionNow();
+    const region = r ? r.name : tx("deiner Region", "your region");
+    const n = r && r.clubs ? r.clubs.length : 0;
+    const step = (title, text) => `<li><b>${esc(title)}</b><span>${esc(text)}</span></li>`;
+    return (
+      '<div class="rlc-rtp-panel">' +
+      '<div class="rlc-rtp-k">Road to Pro</div>' +
+      `<div class="pick-h">${tx("Vom Niemand<br>zum Profi", "From nobody<br>to pro")}</div>` +
+      `<p class="rlc-rtp-lead">${esc(tx(`Du startest ohne Verein in ${region}. Kein Team, kein Lohn: nur du und die Rangliste.`, `You start without a club in ${region}. No team, no wage: just you and the ladder.`))}</p>` +
+      '<ol class="rlc-rtp-steps">' +
+      step(tx("Ranked spielen", "Play ranked"), tx("Platzierungsspiele, dann aufsteigen. 2v2 und 3v3 zählen am meisten.", "Placement matches, then climb. 2v2 and 3v3 count most.")) +
+      step(tx("Gesehen werden", "Get seen"), n ? tx(`Die ${n} Vereine von ${region} schauen auf die Rangliste. Liegst du nah an ihren Stammspielern, laden sie dich ein.`, `The ${n} clubs of ${region} watch the ladder. Get close to their starters and they invite you.`) : tx("Die Vereine der Region schauen auf die Rangliste.", "The region's clubs watch the ladder.")) +
+      step(tx("Probetraining", "Trial"), tx("Ein Spiel mit zwei ihrer Spieler, in Rocket League oder simuliert.", "One game with two of their players, in Rocket League or simulated.")) +
+      step(tx("Unterschreiben", "Sign"), tx("Überzeugst du, kommt ein Vertrag: im Kader oder gleich als Stammspieler.", "Convince them and a contract follows: in the squad or straight in as a starter.")) +
+      "</ol>" +
+      `<p class="rlc-rtp-note">${esc(tx("Die Region legt fest, wo du startest und welche Vereine dich sehen.", "The region decides where you start and which clubs see you."))}</p>` +
+      "</div>"
+    );
+  }
+  const rtpClubHtml = (html) => regionStep(html, rtpPanel(), esc(tx("Deinen Spieler erstellen", "Create your player")));
+
+  /** over the start form: what this career is */
+  function rtpBanner() {
+    const r = regionNow();
+    return (
+      '<div class="rlc-rtp-banner">' +
+      '<span class="rlc-rtp-k">Road to Pro</span>' +
+      `<b>${esc(tx("Dein Spieler", "Your player"))}</b>` +
+      `<span>${esc(tx(`Du startest als Free Agent${r ? " in " + r.name : ""}, ohne Verein. Name, Land, Alter und Stärke sind deine Wahl.`, `You start as a free agent${r ? " in " + r.name : ""}, without a club. Name, country, age and strength are yours to pick.`))}</span>` +
+      "</div>"
+    );
+  }
+
   // ------------------------------------------------------------------ the start step: the career's settings
 
   function select(key, label, options, note) {
@@ -213,9 +323,6 @@ module.exports = function activate(ctx) {
       `<div class="rlc-setup-head"><b>${esc(tx("Karriere-Einstellungen", "Career settings"))}</b><span>${esc(tx("Alles lässt sich später in den Einstellungen ändern.", "Everything can be changed later in the settings."))}</span></div>` +
       (hint ? `<div class="rlc-setup-hint">${esc(hint)}</div>` : "") +
       `<div class="rlc-setup-grid"><div class="pre-col">` +
-      (get("preMode") === "player"
-        ? select("roadToPro", tx("Start der Karriere", "Career start"), [["false", tx("Bei einem Verein (wie im Spiel)", "At a club (as in the game)")], ["true", tx("Als Free Agent: Road to Pro", "As a free agent: road to pro")]], tx("Ohne Verein starten, Ranked grinden, bis dich ein Club zum Probetraining einlädt.", "Start without a club and grind ranked until a club invites you to a trial."))
-        : "") +
       select("money", tx("Geld", "Money"), [["normal", tx("Normal", "Normal")], ["easy", tx("Locker (-15 % Kosten, +15 % Einnahmen)", "Easy (-15% costs, +15% income)")]]) +
       select("startMoney", tx("Finanzspritze zum Start", "Start money"), [0, 25000, 100000, 250000].map((n) => [n, money(n)])) +
       `</div><div class="pre-col">` +
@@ -238,10 +345,27 @@ module.exports = function activate(ctx) {
   };
   {
     hook("around", "hub:preStartHtml", (next, ...args) => {
-      const html = next(...args);
+      if (rtp) {
+        try {
+          // a lower start, once; the save named for the road, not for the club the game starts from
+          if (!rtpRated) {
+            rtpRated = true;
+            ctx.game.set("preRating", RTP_RATING);
+          }
+          if (get("preSaveNameAuto") !== false) ctx.game.set("preSaveName", "Road to Pro");
+        } catch (e) {
+          /* the game's own values */
+        }
+      }
+      let html = next(...args);
       if (typeof html !== "string") return html;
       loadRanks();
       try {
+        if (rtp) {
+          const m = /<div class="pre-form[^"]*">/.exec(html);
+          if (m) html = html.slice(0, m.index + m[0].length) + rtpBanner() + html.slice(m.index + m[0].length);
+          html = html.replace('class="pre pre-start-screen', 'class="pre rlc-rtp-start pre-start-screen');
+        }
         const block = settingsBlock();
         // in the form, over the start button, across both columns (the season calendar is the tournaments
         // plugin's, already in the form)
@@ -255,6 +379,43 @@ module.exports = function activate(ctx) {
       }
     });
   }
+
+  hook("around", "hub:preModeHtml", (next, ...args) => {
+    const html = next(...args);
+    try {
+      return typeof html === "string" ? withRtpTile(html) : html;
+    } catch (e) {
+      return html;
+    }
+  });
+  hook("around", "hub:preClubHtml", (next, ...args) => {
+    if (!rtp) return next(...args);
+    try {
+      pickStartClub();
+    } catch (e) {
+      /* the game's pick */
+    }
+    const html = next(...args);
+    try {
+      return typeof html === "string" ? rtpClubHtml(html) : html;
+    } catch (e) {
+      return html;
+    }
+  });
+  hook("around", "hub:preRatingNote", (next, ...args) => {
+    if (!rtp) return next(...args);
+    return tx(`Road to Pro beginnt bei ${RTP_RATING}: ein Unbekannter, den noch kein Verein nimmt. Höher startest du näher an den Kadern, tiefer wird der Weg länger.`, `Road to Pro starts at ${RTP_RATING}: an unknown no club would take yet. Higher puts you closer to the rosters, lower makes the road longer.`);
+  });
+
+  // the mode tiles: Road to Pro or not (before the game's own click takes the mode)
+  document.addEventListener(
+    "click",
+    (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('[data-action="pre-mode"]') : null;
+      if (b) setRtp(b.hasAttribute("data-rlc-rtp"));
+    },
+    true
+  );
 
   // our selects keep their value between the game's redraws; the start button sends the choices first
   document.addEventListener("change", (e) => {
@@ -284,11 +445,13 @@ module.exports = function activate(ctx) {
         if (old) old.remove();
         const S = get("S");
         const inSetup = !(S && S.career) && STEPS.some((x) => x.steps.includes(get("preStep")));
+        // a career open, or the career menu: Road to Pro is over (picked again on the mode step)
+        if (rtp && ((S && S.career) || ["career", "load"].includes(get("preStep")))) setRtp(false);
         if (!inSetup) return;
         const bar = stepBar();
         if (bar) document.body.append(bar);
         const pre = document.querySelector(".pre");
-        if (get("preStep") === "club" && pre && !document.querySelector(".rlc-setup-own")) {
+        if (get("preStep") === "club" && !rtp && pre && !document.querySelector(".rlc-setup-own")) {
           const left = document.querySelector(".pick-left") || pre;
           left.append(ownTeamButton());
         }
@@ -301,3 +464,7 @@ module.exports = function activate(ctx) {
 
   return {};
 };
+
+module.exports.addRtpTile = addRtpTile;
+module.exports.regionStep = regionStep;
+module.exports.weakestClub = weakestClub;

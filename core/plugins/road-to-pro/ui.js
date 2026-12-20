@@ -35,6 +35,7 @@ module.exports = function activate(ctx) {
   const errText = (why) => t(ERRORS[why] || L("Das ging nicht.", "That did not work."));
   const KIND = {
     start: L("Ohne Verein gestartet (vorher {from})", "Started without a club (left {from})"),
+    "start-new": L("Als Free Agent gestartet", "Started as a free agent"),
     invite: L("{club} lädt zum Probetraining ein", "{club} invite you to a trial"),
     "invite-accepted": L("Probetraining bei {club} zugesagt", "Said yes to {club}'s trial"),
     "invite-declined": L("Probetraining bei {club} abgesagt", "Turned down {club}'s trial"),
@@ -91,7 +92,7 @@ module.exports = function activate(ctx) {
       return kit.empty({
         icon: "flag",
         title: t(L("Nicht auf der Road to Pro", "Not on the road to pro")),
-        text: t(L("Starte eine neue Spielerkarriere und wähle in der Einrichtung «Start als Free Agent».", "Start a new player career and pick \"Start as a free agent\" in the setup.")),
+        text: t(L("Starte eine neue Karriere und wähle beim Modus «Road to Pro».", "Start a new career and pick \"Road to Pro\" as the mode.")),
       });
     }
     return kit.card({
@@ -147,6 +148,13 @@ module.exports = function activate(ctx) {
           kit.button(t(L("Zusagen", "Say yes")), { kind: "gold", key: "road/accept", onClick: () => act("accept") }),
           kit.button(t(L("Absagen", "Say no")), { kind: "ghost", key: "road/no", onClick: () => act("decline") }),
         ],
+      });
+    }
+    if (!v.placed) {
+      return kit.card({
+        kicker: L("Die Scouts", "The scouts"),
+        title: t(L("Erst auf die Rangliste", "Get on the ladder first")),
+        body: h("p", { class: "rtp-text" }, t(L("Die Scouts schauen auf die Ranked-Rangliste. Spiel die Platzierungsspiele in einem Modus fertig: erst mit einem Rang sieht dich ein Club.", "The scouts watch the ranked ladder. Finish the placement matches in one mode: only with a rank does a club see you."))),
       });
     }
     return kit.card({

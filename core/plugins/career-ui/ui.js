@@ -76,6 +76,11 @@ module.exports = function activate(ctx) {
     requestAnimationFrame(() => press(`[data-action='${action}']`));
   }
 
+  /** a club without a logo: its initials ("Free Agent" → FA), a one-word name its first three letters */
+  function clubInitials(name) {
+    const words = String(name || "").split(/\s+/).filter(Boolean);
+    return words.length > 1 ? words.slice(0, 3).map((w) => w[0]).join("").toUpperCase() : String(name || "").slice(0, 3);
+  }
   function readIdent() {
     const id = $("#app .topbar .ident");
     if (!id) return null;
@@ -161,7 +166,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "cu-badge-in" },
-        h("div", { class: "cu-logo" }, id.logo ? h("img", { src: id.logo, alt: id.club }) : h("span", null, id.club.slice(0, 3))),
+        h("div", { class: "cu-logo" }, id.logo ? h("img", { src: id.logo, alt: id.club }) : h("span", null, clubInitials(id.club))),
         h("div", { class: "cu-sep" }),
         h("div", { class: "cu-names" }, h("b", null, id.name), h("span", null, id.club))
       ),

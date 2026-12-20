@@ -28,6 +28,8 @@ module.exports = function activate(ctx) {
   let ageFilled = false;
 
   const playerMode = () => G("preMode") === "player";
+  // Road to Pro (career-setup's mode tile): your own player from zero, never a pro of the club the game starts from
+  const roadToPro = () => document.documentElement.getAttribute("data-rlc-road-to-pro") === "1";
   function clubNow() {
     const fn = G("preClubNow");
     try {
@@ -137,7 +139,8 @@ module.exports = function activate(ctx) {
 
   try {
     ctx.hooks.around("hub:preStartHtml", (next, ...args) => {
-      const club = playerMode() ? clubNow() : null;
+      if (roadToPro()) pick = null;
+      const club = playerMode() && !roadToPro() ? clubNow() : null;
       const pro = pickedPro(club);
       try {
         if (pro) fillFrom(pro);
