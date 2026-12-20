@@ -220,10 +220,10 @@ test("streams: a game becomes moments in order, ending on its score", () => {
     const m = S.gameMoments({ my, their, overtime: ot }, seq(0.1, 0.9, 0.4, 0.6, 0.2));
     assert.equal(m[0].trigger, "kickoff");
     const last = m[m.length - 1];
-    assert.equal(last.trigger, my > their ? "win" : "loss");
+    assert.equal(X.baseOf(last.trigger), my > their ? "win" : "loss");
     assert.equal(last.my, my);
     assert.equal(last.their, their);
-    const goals = m.filter((x) => ["goalFor", "goalAgainst", "bigLead", "bigDeficit", "comeback"].includes(x.trigger));
+    const goals = m.filter((x) => X.GOALS.has(x.trigger));
     assert.equal(goals.length, my + their, `${my}:${their}`);
     if (ot) {
       const i = m.findIndex((x) => x.trigger === "overtime");
@@ -251,6 +251,159 @@ test("streams: more viewers, more chat; viewers and gains stay sane", () => {
   const sum = S.summary({ title: "x", date: "2026-03-10", sumViewers: 3000, samples: 3, peak: 1500, games: 2, wins: 1, follows: 40, subs: 5 });
   assert.equal(sum.avg, 1000);
   assert.ok(sum.revenue >= 5 * S.SUB_DOLLARS);
+});
+
+// ---------------------------------------------------------------- the Twitch chat
+
+/** a seeded random source like ctx.career.rand (the tests need many varied draws) */
+const seeded = (key) => {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+    return (h % 100000) / 100000;
+  };
+};
+
+test("chat texts: both languages for every role, visit and slot; no sharp s", () => {
+  for (const role of X.ROLES) {
+    assert.ok(X.ROLE_WEIGHT[role], `weights for ${role}`);
+    for (const [k, set] of Object.entries(X.ROLE_CHAT[role] || {})) {
+      assert.ok(X.CHAT_TRIGGERS.includes(k), `${role}.${k} is a trigger`);
+      assert.ok(set.de.length && set.en.length, `${role}.${k} in both languages`);
+    }
+  }
+  for (const set of [...Object.values(X.VISIT), ...Object.values(X.SLOTS)]) assert.ok(set.de.length >= 3 && set.en.length >= 3);
+  for (const l of X.allChatTexts()) assert.ok(!l.includes("ß"), l);
+  assert.ok(X.CHAT.idle.de.length >= 40 && X.CHAT.idle.en.length >= 40, "a big pool for the chatter between games");
+});
+
+test("chat texts: pick leaves out lines with unknown facts, fills slots, and never repeats in a stream", () => {
+  const rand = seeded("pick");
+  // a ranked game: no opponent known, so no line names one
+  for (let i = 0; i < 40; i++) assert.ok(!/\{|undefined/.test(X.pick(X.CHAT, "goalAgainst", "en", rand, { vars: { name: "ikwy", score: "0:1" } })));
+  const used = new Set();
+  const seen = new Set();
+  let empty = 0;
+  for (let i = 0; i < 400; i++) {
+    const line = X.pick(X.CHAT, "kickoff", "de", rand, { vars: { name: "ikwy" }, used });
+    if (!line) {
+      empty++;
+      continue;
+    }
+    assert.ok(!seen.has(X.lineKey(line)), `said twice: ${line}`);
+    seen.add(X.lineKey(line));
+  }
+  assert.ok(seen.size > X.CHAT.kickoff.de.length, "used lines come back with a start or an end");
+  assert.ok(empty > 0, "when every shape is used, the chat says nothing rather than repeat");
+  assert.equal(X.lineKey("clip it 🔥"), X.lineKey("Clip it!"), "emoji and punctuation do not make a new line");
+  const idle = X.pick(X.CHAT, "idle", "en", seeded("slots"), { vars: { name: "ikwy" }, used: new Set() });
+  assert.ok(idle && !/\{(place|thing|car|mech)\}/.test(idle), idle);
+  assert.ok(!X.chatPack("en", { name: "ikwy" }).idle.some((l) => /\{/.test(l)), "the BakkesMod pack has no open slots");
+  for (let i = 0; i < 200; i++) assert.match(X.chatName(rand), /^[a-z0-9_]+$/);
+});
+
+test("chat: every goal has its own moment: lead, equaliser, lost lead, overtime winner, shutout, series", () => {
+  assert.equal(S.goalTrigger(true, 1, 0), "goalFor");
+  assert.equal(S.goalTrigger(true, 2, 1), "goAhead");
+  assert.equal(S.goalTrigger(true, 1, 1), "equalize");
+  assert.equal(S.goalTrigger(true, 2, 2, { wasBehind: true }), "comeback");
+  assert.equal(S.goalTrigger(true, 4, 1), "bigLead");
+  assert.equal(S.goalTrigger(true, 3, 2, { ot: true }), "otWinner");
+  assert.equal(S.goalTrigger(false, 0, 1), "goalAgainst");
+  assert.equal(S.goalTrigger(false, 1, 1), "theyLevel");
+  assert.equal(S.goalTrigger(false, 0, 3), "bigDeficit");
+  assert.equal(S.goalTrigger(false, 2, 3, { ot: true }), "otLoser");
+  assert.equal(S.resultTrigger(3, 0), "shutout");
+  assert.equal(S.resultTrigger(1, 0), "win");
+  assert.equal(S.resultTrigger(1, 2), "loss");
+  assert.equal(S.seriesTrigger(1, 0, 1), null, "a single game is no series");
+  assert.equal(S.seriesTrigger(1, 0, 3), "seriesPointFor");
+  assert.equal(S.seriesTrigger(0, 1, 3), "seriesPointAgainst");
+  assert.equal(S.seriesTrigger(1, 1, 5), null);
+  assert.equal(S.seriesTrigger(3, 1, 5), "seriesWin");
+  assert.equal(S.seriesTrigger(1, 2, 3), "seriesLoss");
+  const ot = S.gameMoments({ my: 3, their: 2, overtime: true }, seeded("ot"));
+  assert.deepEqual(ot.slice(-2).map((x) => x.trigger), ["otWinner", "win"]);
+  for (const k of ["goAhead", "equalize", "theyLevel", "otWinner", "otLoser", "shutout", "seriesWin", "seriesLoss"]) assert.ok(X.CHAT[k], k);
+  assert.ok(S.gains("shutout", 1000, seq(0.5)).follows >= S.gains("win", 1000, seq(0.5)).follows, "a shutout counts as a win");
+});
+
+test("chat: the regulars are the same people every stream, each with a role and badges", () => {
+  const small = S.regulars(seeded("tw:regulars:player:10"), 50);
+  const again = S.regulars(seeded("tw:regulars:player:10"), 50);
+  const big = S.regulars(seeded("tw:regulars:player:10"), 500000);
+  assert.deepEqual(small, again, "the same channel, the same regulars");
+  assert.ok(big.length > small.length, "a bigger channel has more regulars");
+  assert.deepEqual(big.slice(0, small.length), small, "and the first ones stay");
+  assert.deepEqual(big.slice(0, 5).map((r) => r.role), ["mod", "hype", "backseat", "troll", "lurker"]);
+  assert.ok(big[0].badges.includes("mod") && big[1].badges.includes("vip"));
+  assert.equal(new Set(big.map((r) => r.name)).size, big.length);
+  assert.notDeepEqual(S.regulars(seeded("tw:regulars:player:11"), 50), small, "another channel, other people");
+  // the lurker hardly writes, the backseater loves a goal against
+  assert.ok(S.roleWeight("lurker", "goalFor") < S.roleWeight("hype", "goalFor"));
+  assert.ok(S.roleWeight("backseat", "goalAgainst") > S.roleWeight("hype", "goalAgainst"));
+});
+
+test("chat: a long stream never repeats a line, a chatter never says the same twice in a row", () => {
+  const rand = seeded("long stream");
+  const cast = S.regulars(seeded("cast"), 20000);
+  const used = new Set();
+  const visitors = [{ id: "creator:x", name: "SomeCreator", badges: ["verified"], left: 3 }];
+  const all = [];
+  const moments = ["start", ...Array(60).fill("idle")];
+  for (let g = 0; g < 8; g++) moments.push("matchup", ...S.gameMoments({ my: g % 3, their: (g + 1) % 4 }, rand).map((m) => m.trigger), ...Array(30).fill("idle"));
+  for (const trigger of moments) {
+    for (const l of S.chatFor({ trigger, viewers: 3000, lang: "en", vars: { name: "ikwy", opp: "Bravo", oppStar: "Zed", mate: "Kai", score: "1:0" }, used, cast, visitors }, rand)) all.push(l);
+  }
+  assert.ok(all.length > 300, `a busy chat (${all.length} lines)`);
+  const keys = all.map((l) => X.lineKey(l.text));
+  assert.equal(new Set(keys).size, keys.length, "no line twice in one stream");
+  const last = new Map();
+  for (const l of all) {
+    assert.notEqual(last.get(l.name), l.text, `${l.name} said "${l.text}" twice in a row`);
+    last.set(l.name, l.text);
+    assert.ok(Array.isArray(l.badges));
+  }
+  const names = new Set(all.map((l) => l.name));
+  assert.ok(cast.filter((r) => r.role !== "lurker").every((r) => names.has(r.name)), "the regulars write");
+  assert.ok(all.some((l) => l.badges.includes("mod")) && all.some((l) => l.badges.includes("sub")));
+  assert.ok(all.some((l) => l.name === "SomeCreator" && l.badges.includes("verified")), "the visitor speaks");
+  assert.equal(visitors[0].left, 0, "and only as often as planned");
+  const lurks = all.filter((l) => l.name === cast[4].name).length;
+  const hypes = all.filter((l) => l.name === cast[1].name).length;
+  assert.ok(lurks < hypes, `the lurker writes less (${lurks} vs ${hypes})`);
+});
+
+test("chat: pros and creators drop by more with more viewers and a bigger name", () => {
+  const p = (viewers, fame, level) => S.visitChance({ viewers, fame, level });
+  assert.ok(p(5000, 1e6) > p(20, 100));
+  assert.ok(p(100, 1e6) > p(100, 10));
+  assert.equal(p(5000, 1e6, "off"), 0);
+  assert.ok(p(100, 1000, "often") > p(100, 1000, "normal") && p(100, 1000, "normal") > p(100, 1000, "rare"));
+  assert.equal(S.visitChance({ viewers: 10, fame: 10, here: S.visitorsMax(10) }), 0, "a stream has a few visitors at most");
+  assert.ok(S.visitChance({ viewers: 100, fame: 100, boost: 6 }) > p(100, 100), "right after a game more likely");
+  const pool = [
+    { id: "a", name: "Small", kind: "creator", reach: 1000 },
+    { id: "b", name: "Huge", kind: "pro", reach: 5000000 },
+  ];
+  const share = (fame) => {
+    const r = seeded(`visit:${fame}`);
+    let huge = 0;
+    for (let i = 0; i < 500; i++) if (S.pickVisitor(pool, r, { fame }).id === "b") huge++;
+    return huge;
+  };
+  assert.ok(share(1e7) > share(10), "a bigger streamer draws bigger names");
+  assert.equal(S.pickVisitor(pool, seeded("x"), { seen: ["a", "b"] }), null, "nobody comes twice");
+});
+
+test("chat: the match report brings the MVP, a hat trick and the saves", () => {
+  const report = (you, other) => ({ score: [4, 2], players: [{ name: "Me", team: 0, you: true, ...you }, { name: "Kai", team: 0, score: 300 }, { name: "Bot", team: 1, score: 900, ...other }] });
+  assert.deepEqual(S.reportMoments(report({ score: 800, goals: 3, saves: 4 })).map((m) => m.trigger), ["mvp", "hatTrick", "saves"]);
+  const other = S.reportMoments(report({ score: 100, goals: 1, saves: 0 }));
+  assert.deepEqual(other, [{ trigger: "mvpOther", vars: { mvp: "Kai" } }], "the MVP comes from the winning side");
+  assert.deepEqual(S.reportMoments({ score: [1, 0], players: [{ name: "x", team: 0 }] }), [], "not the user's match");
 });
 
 // ---------------------------------------------------------------- the social media manager
@@ -714,4 +867,72 @@ test("ranked trio snapshots each plate's 3v3 rank, highest placed alternative or
   assert.equal(cover.rankIcon, undefined);
   main.services.delete("ranked");
   assert.deepEqual([...(await main.invoke("view", {})).youtube.list[0].cover.rankIcons], [...cover.rankIcons]);
+});
+
+test("main: the Twitch chat: regulars come back, the opponent, the series and the report, visitors, badges in Rocket League", async () => {
+  const main = loadMain(DIR);
+  const state = main.newCareer({ currentDate: "2026-03-10" });
+  state.players[0].followers = 400000;
+  state.players.push({ id: 21, name: "Zed", teamId: 2, rating: 80, followers: 90000 });
+  state.fixtures = [];
+  const sent = [];
+  main.services.set("bm-plugin", { state: () => ({ alive: true }), send: (cmd, p) => (sent.push({ cmd, p }), true) });
+  main.settings.set("chatVisitors", "often");
+  const api = main.instance;
+  let since = 0;
+  const read = async () => {
+    const t = await main.invoke("tw.tick", { since });
+    since = t.live.seq;
+    return t.live.chat;
+  };
+  const stream = async (beats) => {
+    const all = [];
+    for (let i = 0; i < beats; i++) {
+      api.beat();
+      all.push(...(await read()));
+    }
+    return all;
+  };
+
+  assert.equal((await main.invoke("tw.live", { title: "one" })).ok, true);
+  since = 0;
+  const first = await stream(300);
+  // a Bo3 of the team starts in Rocket League: the chat looks at the opponent
+  state.fixtures.push({ id: 7, homeId: 1, awayId: 2, date: "2026-03-10", played: false, bestOf: 3, games: [], lineups: { 1: [10, 11], 2: [20, 21] } });
+  const match = [];
+  main.emit("game:match-starting", { state, args: [7] });
+  match.push(...(await read()));
+  for (const e of [{ start: true, my: 0, their: 0 }, { my: 1, their: 0 }, { my: 2, their: 0, ended: true }]) {
+    api.onScore(e);
+    match.push(...(await read()));
+  }
+  main.emit("bm:match-report", { team: 0, score: [2, 0], online: false, players: [{ name: "You", team: 0, you: true, score: 700, goals: 2, saves: 3 }, { name: "Mate", team: 0, score: 200 }, { name: "Zed", team: 1, score: 400 }] });
+  match.push(...(await read()));
+  const kinds = new Set(match.map((l) => l.kind));
+  for (const k of ["matchup", "kickoff", "goalFor", "shutout", "seriesPointFor", "mvp", "saves"]) assert.ok(kinds.has(k), `the chat reacted: ${k} (${[...kinds].join(", ")})`);
+  assert.ok(match.some((l) => /Rivals|Zed|1:0|2:0/.test(l.text)), "names and scores in the lines");
+  const all1 = first.concat(match);
+  const keys = all1.filter((l) => l.name).map((l) => X.lineKey(l.text));
+  assert.equal(new Set(keys).size, keys.length, "no line twice in the stream");
+  assert.ok(all1.some((l) => l.kind === "visitor" && (l.badges || []).includes("verified")), "a pro or creator dropped by");
+  // Rocket League has no badge pictures: a text marker in front of the name
+  api.beat();
+  const shown = sent.filter((x) => x.cmd === "stream" && x.p.on).flatMap((x) => x.p.lines);
+  assert.ok(shown.some((l) => /^\[(Verified|Mod|VIP|Sub)\] \S/.test(l.name)), "markers in the overlay");
+  main.settings.set("overlayBadges", false);
+  assert.ok(api.overlayPayload(state).lines.every((l) => !/^\[/.test(l.name)), "and none when switched off");
+  assert.equal((await main.invoke("tw.end", {})).ok, true);
+
+  // the next stream: the same regulars are back
+  assert.equal((await main.invoke("tw.live", { title: "two" })).ok, true);
+  since = 0;
+  const second = await stream(300);
+  const vip = (lines) => new Set(lines.filter((l) => (l.badges || []).includes("vip")).map((l) => l.name));
+  assert.ok(vip(first).size === 1 && [...vip(first)][0] === [...vip(second)][0], "the same VIP regular in both streams");
+  main.settings.set("chatVisitors", "off");
+  assert.equal((await main.invoke("tw.end", {})).ok, true);
+  assert.equal((await main.invoke("tw.live", { title: "three" })).ok, true);
+  since = 0;
+  assert.ok(!(await stream(200)).some((l) => (l.badges || []).includes("verified")), "no visitors when switched off");
+  api.deactivate();
 });

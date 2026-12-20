@@ -41,8 +41,16 @@
       "en": "In player and manager careers (there with the club's channels)"
     },
     {
-      "de": "Twitch: live gehen vor deinen Spielen; eine Streamer-Ansicht mit Chat, der auf jedes Spiel reagiert (Tore, 0:10, Comeback, Verlängerung), Zuschauer, Follower, Abos und Raids",
-      "en": "Twitch: go live before your games; a streamer view with a chat that reacts to every game (goals, 0:10, comeback, overtime), viewers, followers, subs and raids"
+      "de": "Twitch: live gehen vor deinen Spielen; eine Streamer-Ansicht mit Chat, der auf jedes Spiel reagiert (Gegner, Tore mit Spielstand, Ausgleich, Führung, 0:10, Comeback, Verlängerung, Serie, MVP, Hattrick), Zuschauer, Follower, Abos und Raids",
+      "en": "Twitch: go live before your games; a streamer view with a chat that reacts to every game (opponent, goals with the score, equaliser, lead, 0:10, comeback, overtime, series, MVP, hat trick), viewers, followers, subs and raids"
+    },
+    {
+      "de": "Ein Chat wie auf Twitch: Stammzuschauer kommen jeden Stream wieder, jeder mit seiner Art (Hype, Backseater, Troll, stiller Lurker, Mod), Mod-, VIP- und Abo-Abzeichen; keine Zeile kommt in einem Stream zweimal",
+      "en": "A chat like on Twitch: regulars come back every stream, each in their own style (hype, backseater, troll, quiet lurker, mod), mod, VIP and sub badges; no line comes twice in a stream"
+    },
+    {
+      "de": "Pros und Creator der Szene schauen ab und zu im Chat vorbei, mit Verifiziert-Abzeichen: öfter mit mehr Zuschauern und einem grösseren Namen; wie oft, stellst du ein",
+      "en": "Pros and creators of the scene drop by in the chat now and then, with a verified badge: more often with more viewers and a bigger name; how often is a setting"
     },
     {
       "de": "LIVE-Anzeige oben im Hub, solange du streamst; Abos und Werbung zahlen jeden Monat aus",
@@ -103,6 +111,25 @@
         "de": "Am Monatsanfang zahlen YouTube (Aufrufe) und Twitch (Abos, Werbung) aus, aufs Konto oder ins Clubbudget. Aus: Videos und Streams bringen nur Follower und Abos.",
         "en": "At the start of a month YouTube (views) and Twitch (subs, ads) pay out, into your wallet or the club budget. Off: videos and streams only bring followers and subscribers."
       }
+    },
+    {
+      "key": "chatVisitors",
+      "type": "select",
+      "default": "normal",
+      "label": {
+        "de": "Pros und Creator im Chat",
+        "en": "Pros and creators in the chat"
+      },
+      "description": {
+        "de": "Wie oft Spieler und Creator der Szene in deinem Twitch-Chat vorbeischauen (mit Verifiziert-Abzeichen). Mehr Zuschauer und ein grösserer Name machen es wahrscheinlicher.",
+        "en": "How often players and creators of the scene drop by in your Twitch chat (with a verified badge). More viewers and a bigger name make it more likely."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Nie", "en": "Never" } },
+        { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+      ]
     },
     {
       "key": "overlay",
@@ -302,6 +329,23 @@
       "description": {
         "de": "Aus: nur LIVE und die Zuschauer.",
         "en": "Off: only LIVE and the viewers."
+      }
+    },
+    {
+      "key": "overlayBadges",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Abzeichen im Chat zeigen",
+        "en": "Show badges in the chat"
+      },
+      "description": {
+        "de": "Vor dem Namen steht [Verified], [Mod], [VIP] oder [Sub].",
+        "en": "The name shows [Verified], [Mod], [VIP] or [Sub] in front."
       }
     },
     {

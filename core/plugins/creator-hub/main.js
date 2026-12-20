@@ -18,8 +18,11 @@ const PR = require("./pr");
  *    and subscribers; on the 1st of a month the views of the month are paid out (wallet or club budget).
  *  - Twitch streams (streams.js): the user goes live, the stream covers the team's games and ranked games until it
  *    is ended (or the day after it covered a game). The chat reacts to each game once it is over, in the order of
- *    its goals; between games it chats. The chat itself lives only in memory (not in the save); the stream's numbers
- *    are saved. Subs pay every month, ads per stream; a raid sends the viewers to another streamer.
+ *    its goals, and to where a series stands; before a match it looks at the opponent ("game:match-starting"), after
+ *    a match in Rocket League at the report (MVP, hat trick, saves: "bm:match-report"); between games it chats.
+ *    The chat is the channel's regulars (seeded by the owner, so the same people come back), passers-by and now and
+ *    then a pro or creator with a verified badge (setting "chatVisitors"); no line comes twice in a stream.
+ *    The chat itself lives only in memory (not in the save); the stream's numbers are saved. Subs pay every month, ads per stream; a raid sends the viewers to another streamer.
  *  - LIVE in Rocket League: while live, the stream (title, viewers, the last chat lines, the overlay settings) goes to
  *    our BakkesMod plugin every few seconds ("stream"); in the hub's match it sends the score back on every change
  *    ("bm:stream-score", car-presets) and the chat reacts at once. A game seen live is not gone through again when
@@ -604,12 +607,23 @@ module.exports = function activate(ctx) {
 
   const CHAT_KEPT = 120;
   const STREAMS_KEPT = 20;
-  /** the chat of the running stream: memory only (a restarted hub starts an empty chat) */
-  let chat = { streamId: null, lines: [], seq: 0, recent: new Set(), drift: 1, rl: null, rlDone: [] };
+  /**
+   * The chat of the running stream: memory only (a restarted hub starts an empty chat). `used`: every line said in
+   * this stream (none comes twice); `visitors`: the pros and creators who came in; `fixture`: the hub's match being
+   * played in Rocket League right now; `announced`: fixtures the chat talked about before they started.
+   */
+  const newChat = (id) => ({ streamId: id, lines: [], seq: 0, recent: new Set(), used: new Set(), cast: null, visitors: [], fixture: null, announced: new Set(), drift: 1, rl: null, rlDone: [] });
+  let chat = newChat(null);
   function chatOf(stream) {
     if (!stream) return null;
-    if (chat.streamId !== stream.id) chat = { streamId: stream.id, lines: [], seq: 0, recent: new Set(), drift: 1, rl: null, rlDone: [] };
+    if (chat.streamId !== stream.id) chat = newChat(stream.id);
     return chat;
+  }
+  /** the channel's regulars: the same people every stream (seeded by the channel's owner), more on a bigger channel */
+  function castOf(state, me, stream) {
+    const c = chatOf(stream);
+    if (!c.cast) c.cast = S.regulars(ctx.career.rand(`tw:regulars:${me.kind}:${me.id}`), Number(channels(state).twitch.followers) || 0);
+    return c.cast;
   }
   let randSeq = 0;
   const randFor = (stream, what) => ctx.career.rand(`tw:${stream.id}:${what}:${++randSeq}`);
@@ -621,19 +635,44 @@ module.exports = function activate(ctx) {
   }
   const sys = (stream, text, kind) => say(stream, { name: "", text, kind: kind || "system" });
 
-  /** every game the user's team has played, as { key, my, their, overtime, opp } */
+  /** every game the user's team has played, as { fixture, index, my, their, overtime, opp, bestOf, seriesMy, seriesTheir } */
   function teamGames(state, teamId) {
     const out = [];
     for (const f of state.fixtures || []) {
       if (!f || !Array.isArray(f.games) || !f.games.length || (f.homeId !== teamId && f.awayId !== teamId)) continue;
       const home = f.homeId === teamId;
       const opp = teamOf(state, home ? f.awayId : f.homeId);
+      let sm = 0;
+      let st = 0;
       f.games.forEach((g, i) => {
         if (!g) return;
-        out.push({ fixture: f.id, index: i, my: Number(home ? g.homeGoals : g.awayGoals) || 0, their: Number(home ? g.awayGoals : g.homeGoals) || 0, overtime: !!g.overtime, opp: opp ? opp.name : "?" });
+        const my = Number(home ? g.homeGoals : g.awayGoals) || 0;
+        const their = Number(home ? g.awayGoals : g.homeGoals) || 0;
+        if (my > their) sm++;
+        else if (their > my) st++;
+        out.push({ fixture: f.id, index: i, my, their, overtime: !!g.overtime, opp: opp ? opp.name : "?", bestOf: Number(f.bestOf) || 0, seriesMy: sm, seriesTheir: st });
       });
     }
     return out;
+  }
+  const fixtureOf = (state, id) => (id == null ? null : (state.fixtures || []).find((f) => f && f.id === id) || null);
+  /**
+   * The names the chat can use for a match of the user's team: the opposing team, their best-known player, a
+   * team-mate (the lineups when the fixture has them, else the rosters).
+   */
+  function matchVars(state, me, f, rand) {
+    if (!f || (f.homeId !== me.teamId && f.awayId !== me.teamId)) return {};
+    const oppId = f.homeId === me.teamId ? f.awayId : f.homeId;
+    const opp = teamOf(state, oppId);
+    const people = (teamId) => {
+      const ids = f.lineups && Array.isArray(f.lineups[teamId]) ? f.lineups[teamId] : null;
+      return (state.players || []).filter((p) => p && p.name && !p.retired && (ids ? ids.includes(p.id) : p.teamId === teamId));
+    };
+    const fame = (p) => (Number(p.followers) || 0) * 10 + (Number(p.rating) || 0);
+    const star = people(oppId).sort((a, b) => fame(b) - fame(a))[0];
+    const mates = people(me.teamId).filter((p) => me.kind !== "player" || p.id !== me.id);
+    const mate = mates.length ? mates[Math.floor(rand() * mates.length) % mates.length] : null;
+    return { opp: opp ? opp.name : undefined, oppStar: star ? star.name : undefined, mate: me.kind === "player" && mate ? mate.name : undefined };
   }
   /** what the stream knows already: games per fixture */
   function markSeen(state, stream, teamId) {
@@ -657,6 +696,7 @@ module.exports = function activate(ctx) {
     markSeen(state, stream, me.teamId);
     tw.live = stream;
     chatOf(stream);
+    castOf(state, me, stream);
     sys(stream, deEn(`${me.name} ist live: ${title}`, `${me.name} is live: ${title}`), "live");
     if (prLive) prPost(state, me, "live", { title });
     moment(state, me, stream, "start", {});
@@ -664,18 +704,56 @@ module.exports = function activate(ctx) {
     return { ok: true, live: liveOut(state, stream, 0) };
   }
 
+  const QUIET = new Set(["start", "kickoff", "idle", "matchup"]);
   /** one moment on stream: chat lines, the viewers move, a game's end brings follows and subs */
   function moment(state, me, stream, trigger, vars) {
     const rand = randFor(stream, trigger);
-    const lines = S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: chatOf(stream).recent }, rand);
+    const c = chatOf(stream);
+    const lines = S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: c.recent, used: c.used, cast: castOf(state, me, stream), visitors: c.visitors }, rand);
     for (const l of lines) say(stream, l);
-    if (trigger !== "start" && trigger !== "kickoff" && trigger !== "idle") {
+    if (!QUIET.has(trigger)) {
       stream.viewers = S.moveViewers(stream.viewers, trigger, rand, stream.floor);
       stream.peak = Math.max(stream.peak, stream.viewers);
       stream.sumViewers += stream.viewers;
       stream.samples += 1;
     }
-    if (trigger === "win" || trigger === "loss" || trigger === "comeback" || trigger === "raid") grant(state, stream, S.gains(trigger, stream.viewers, rand), rand);
+    const base = X.baseOf(trigger);
+    // a series result comes after the game's own result: the gains came with that one
+    if (!trigger.startsWith("series") && (base === "win" || base === "loss" || base === "comeback" || base === "raid")) grant(state, stream, S.gains(trigger, stream.viewers, rand), rand);
+  }
+  /** where the series stands after a game, if it is one */
+  function seriesMoment(state, me, stream, sm, st, bestOf, vars) {
+    const k = S.seriesTrigger(sm, st, bestOf);
+    if (k) moment(state, me, stream, k, { ...vars, series: `${sm}:${st}` });
+  }
+
+  /** the pros and creators who might drop by: the scene's creators and the best-known players outside the team */
+  function visitorPool(state, me) {
+    const out = [];
+    for (const c of safe("creators", () => (ctx.career.creators ? ctx.career.creators.list({}) : []), [])) {
+      if (c && c.id && c.name) out.push({ id: `creator:${c.id}`, name: c.name, kind: "creator", reach: M.creatorReach(c).twitch + (Number(c.followers) || 0) * 0.2 });
+    }
+    const pros = (state.players || [])
+      .filter((p) => p && p.name && !p.retired && p.teamId != null && p.teamId !== me.teamId && p.id !== me.id)
+      .map((p) => ({ id: `player:${p.id}`, name: p.name, kind: "pro", reach: M.playerReach(p).y + M.playerReach(p).twitch }))
+      .sort((a, b) => b.reach - a.reach)
+      .slice(0, 40);
+    return out.concat(pros);
+  }
+  /** now and then a pro or creator comes into the chat (a verified badge): more with more viewers, a bigger name */
+  function maybeVisit(state, me, stream, rand, boost) {
+    const c = chatOf(stream);
+    const level = setting("chatVisitors", state) || "normal";
+    const fame = (Number(channels(state).twitch.followers) || 0) + (Number(me.followers) || 0);
+    if (rand() >= S.visitChance({ viewers: stream.viewers, fame, level, boost, here: c.visitors.length })) return null;
+    const v = S.pickVisitor(visitorPool(state, me), rand, { fame, seen: c.visitors.map((x) => x.id) });
+    if (!v) return null;
+    const vis = { id: v.id, name: v.name, kind: v.kind, badges: ["verified"], left: 1 + Math.floor(rand() * 3) };
+    c.visitors.push(vis);
+    const hello = X.pick(X.VISIT, v.kind === "pro" ? "arrivePro" : "arriveCreator", lang(), rand, { vars: { name: me.name }, used: c.used });
+    if (hello) say(stream, { name: vis.name, text: hello, kind: "visitor", badges: vis.badges.slice() });
+    moment(state, me, stream, "visitor", { visitor: v.name });
+    return vis;
   }
   /** new followers and subs: on the channel at once, a few named in the chat */
   function grant(state, stream, g, rand) {
@@ -707,12 +785,18 @@ module.exports = function activate(ctx) {
         c.rlDone.splice(live, 1);
         continue;
       }
-      const rival = facts(state).rivals.some((r) => r.name === g.opp);
-      if (rival) moment(state, me, stream, "rival", { opp: g.opp });
-      for (const m of S.gameMoments(g, rand)) moment(state, me, stream, m.trigger, { opp: g.opp, score: `${m.my}:${m.their}` });
+      const vars = matchVars(state, me, fixtureOf(state, g.fixture), rand);
+      if (!c.announced.has(g.fixture)) {
+        c.announced.add(g.fixture);
+        const rival = facts(state).rivals.some((r) => r.name === g.opp);
+        moment(state, me, stream, rival ? "rival" : "matchup", vars);
+      }
+      for (const m of S.gameMoments(g, rand)) moment(state, me, stream, m.trigger, { ...vars, score: `${m.my}:${m.their}` });
+      seriesMoment(state, me, stream, g.seriesMy, g.seriesTheir, g.bestOf, vars);
       stream.games += 1;
       if (g.my > g.their) stream.wins += 1;
       maybeRaid(state, me, stream, rand);
+      maybeVisit(state, me, stream, rand, 6);
     }
     return n;
   }
@@ -770,6 +854,37 @@ module.exports = function activate(ctx) {
     )
   );
   ctx.events.on("game:match-finished", () => safe("stream scan", () => scan(ctx.game.state()), null));
+
+  /** a match of the team is about to start: the chat looks at the opponent (once per fixture) */
+  function onMatchStarting(e) {
+    const state = (e && e.state) || ctx.game.state();
+    const me = owner(state);
+    const stream = me && channels(state).twitch.live;
+    if (!stream) return;
+    const f = fixtureOf(state, e && Array.isArray(e.args) ? e.args[0] : undefined);
+    if (!f || (f.homeId !== me.teamId && f.awayId !== me.teamId)) return;
+    const c = chatOf(stream);
+    c.fixture = f.id;
+    if (c.announced.has(f.id)) return;
+    c.announced.add(f.id);
+    const rand = randFor(stream, `matchup:${f.id}`);
+    const vars = matchVars(state, me, f, rand);
+    const rival = vars.opp && facts(state).rivals.some((r) => r.name === vars.opp);
+    moment(state, me, stream, rival ? "rival" : "matchup", vars);
+  }
+  ctx.events.on("game:match-starting", (e) => safe("stream matchup", () => onMatchStarting(e), null));
+
+  /** the match report from Rocket League (not online): the MVP, a hat trick, a lot of saves */
+  function onReport(r) {
+    if (!r || r.online) return;
+    const state = ctx.game.state();
+    const me = owner(state);
+    const stream = me && channels(state).twitch.live;
+    if (!stream) return;
+    for (const m of S.reportMoments(r)) moment(state, me, stream, m.trigger, m.vars);
+    pushOverlay(true);
+  }
+  ctx.events.on("bm:match-report", (r) => safe("stream report", () => onReport(r), null));
 
   function endStream(state, o) {
     const me = owner(state);
@@ -891,35 +1006,52 @@ module.exports = function activate(ctx) {
     const c = chatOf(stream);
     const my = Number(e.my) || 0;
     const their = Number(e.their) || 0;
+    // the hub's match being played (set when it started): its names and its series
+    const f = fixtureOf(state, c.fixture);
     if (e.start || !c.rl) {
-      c.rl = { my, their, ot: !!e.ot, behind: false, ended: false };
-      if (e.start) moment(state, me, stream, "kickoff", {});
+      c.rl = { my, their, ot: !!e.ot, behind: false, ended: false, vars: matchVars(state, me, f, randFor(stream, "live-vars")) };
+      if (e.start) moment(state, me, stream, "kickoff", c.rl.vars);
     }
     const rl = c.rl;
     const score = `${my}:${their}`;
-    for (let i = rl.my; i < my; i++) {
-      const m = i + 1;
-      const t = rl.behind && m === Math.max(their, rl.their) ? "comeback" : m - Math.max(their, rl.their) >= 3 ? "bigLead" : "goalFor";
-      if (t === "comeback") rl.behind = false;
-      moment(state, me, stream, t, { score });
+    // the goals since the last word, one by one (ours first, then theirs: a word comes on every change)
+    for (let m = rl.my + 1; m <= my; m++) {
+      // an overtime goal ends it: a goal that only levels the score came before overtime
+      const k = S.goalTrigger(true, m, rl.their, { wasBehind: rl.behind, ot: rl.ot || (!!e.ot && m !== rl.their) });
+      if (k === "comeback") rl.behind = false;
+      moment(state, me, stream, k, { ...rl.vars, score: `${m}:${rl.their}` });
     }
-    for (let i = rl.their; i < their; i++) {
-      const th = i + 1;
-      moment(state, me, stream, th - my >= 3 ? "bigDeficit" : "goalAgainst", { score });
-      if (th - my >= 2) rl.behind = true;
+    for (let t = rl.their + 1; t <= their; t++) {
+      moment(state, me, stream, S.goalTrigger(false, my, t, { ot: rl.ot || (!!e.ot && t !== my) }), { ...rl.vars, score: `${my}:${t}` });
+      if (t - my >= 2) rl.behind = true;
     }
-    if (e.ot && !rl.ot) moment(state, me, stream, "overtime", { score });
+    if (e.ot && !rl.ot && my === their) moment(state, me, stream, "overtime", { ...rl.vars, score });
     rl.my = my;
     rl.their = their;
-    rl.ot = !!e.ot;
+    rl.ot = rl.ot || !!e.ot;
     if (e.ended && !rl.ended) {
       rl.ended = true;
       stream.games += 1;
       if (my > their) stream.wins += 1;
-      moment(state, me, stream, my > their ? "win" : "loss", { score });
+      moment(state, me, stream, S.resultTrigger(my, their), { ...rl.vars, score });
+      // a series: the games already in the fixture and this one
+      if (f && Number(f.bestOf) > 1) {
+        const home = f.homeId === me.teamId;
+        let sm = my > their ? 1 : 0;
+        let st = their > my ? 1 : 0;
+        for (const g of Array.isArray(f.games) ? f.games : []) {
+          if (!g) continue;
+          const a = Number(home ? g.homeGoals : g.awayGoals) || 0;
+          const b = Number(home ? g.awayGoals : g.homeGoals) || 0;
+          if (a > b) sm++;
+          else if (b > a) st++;
+        }
+        seriesMoment(state, me, stream, sm, st, f.bestOf, rl.vars);
+      }
       c.rlDone.push({ my, their, at: Date.now() });
       if (c.rlDone.length > 10) c.rlDone.shift();
       c.rl = null;
+      maybeVisit(state, me, stream, randFor(stream, "visit-after"), 6);
     }
     pushOverlay(true);
   }
@@ -931,6 +1063,12 @@ module.exports = function activate(ctx) {
       .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu, "")
       .replace(/\s{2,}/g, " ")
       .trim();
+  /** the overlay has no badge pictures: the most important badge as a text marker before the name ("[Mod] name") */
+  const badgeName = (l, marks) => {
+    const name = l.name || "";
+    const mark = marks && name ? X.badgeMark(l.badges) : "";
+    return mark ? `${mark} ${name}` : name;
+  };
   const bmSvc = () => safe("bm", () => ctx.services.get("bm-plugin"), null);
   let overlaySentOn = false;
   let overlayLast = "";
@@ -941,6 +1079,7 @@ module.exports = function activate(ctx) {
     const stream = me && channels(state).twitch.live;
     if (!stream || setting("overlay", state) === false) return { on: false };
     const c = chatOf(stream);
+    const marks = setting("overlayBadges", state) !== false;
     return {
       on: true,
       lang: lang(),
@@ -948,7 +1087,7 @@ module.exports = function activate(ctx) {
       viewers: Math.max(1, Math.round(stream.viewers * c.drift)),
       lines: c.lines
         .slice(-12)
-        .map((l) => ({ id: l.id, name: l.name || "", text: plain(l.text), kind: l.kind || "chat" }))
+        .map((l) => ({ id: l.id, name: badgeName(l, marks), text: plain(l.text), kind: l.kind || "chat" }))
         .filter((l) => l.text),
       overlay: {
         position: setting("overlayPosition", state) || "top-left",
@@ -997,6 +1136,7 @@ module.exports = function activate(ctx) {
       const c = chatOf(stream);
       c.drift = Math.max(0.92, Math.min(1.08, c.drift * (0.985 + rand() * 0.03)));
       moment(state, me, stream, "idle", {});
+      maybeVisit(state, me, stream, rand, 1);
     }
     pushOverlay(false);
   }
