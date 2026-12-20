@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**After beta.66** *(not released yet; tests pass, the plugin's self test 927; checked in the game: a showmatch Bo1 played in Rocket League with the score line, the held first kickoff and the report title, BoostHub's icon set on the existing shortcuts at the start of an updated install; the desktop script and the installer's checks tried on test folders)*
+**After beta.66** *(released in v0.2.0-beta.67; tests pass, the plugin's self test 927; checked in the game: a showmatch Bo1 played in Rocket League with the score line, the held first kickoff and the report title, BoostHub's icon set on the existing shortcuts at the start of an updated install; the desktop script and the installer's checks tried on test folders)*
 - **Showmatches (1v1 challenges) look like ranked in Rocket League:** they ran through the game's old Kick Off look. The score line and kick-off card said "KICK OFF" and showed two club crests, sometimes a club that has nothing to do with it (when the pro plays in your club). The menu in Rocket League said "Kick Off", and the game's club cards came after every game. Now:
   - The score line shows the two players' names, "SHOWMATCH 1V1" and "RIVALS" or "NEMESIS" when there is a rivalry.
   - The menu says "Showmatch 1v1".
@@ -33,7 +33,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
   - **Documents in OneDrive:** a new install goes to `%LOCALAPPDATA%\RLC BoostHub` (next to RL Career Hub), so OneDrive does not upload the game copy and the saves. Installs that already exist stay where they are.
   - **A boot that fails says so** in a message box (what to do, where the repair file is) instead of opening the plain game as if nothing was wrong. This reaches existing installs with their next RL Career Hub update, since it is part of the game copy.
 
-**slipz: Socials video thumbnails, ranked retries, more quick chat (pull request #2)** *(not released yet; the plugin built here from the merged source, its self test 927; tests pass)*
+**slipz: Socials video thumbnails, ranked retries, more quick chat (pull request #2)** *(released in v0.2.0-beta.67; the plugin built here from the merged source, its self test 927; tests pass)*
 - **Video thumbnails in Socials:** previews while a video uploads, Solo, Duo, Trio and Tutorial layouts, a Gameplay preset for player careers, titles in English and German. They show the real players, team logos and rank badges (the usual teammates of your last 5 and 10 matches, the most common lobby rank of the last five ranked games, each player's 3v3 rank on trio thumbnails), tournament line-ups including away matches. Older videos keep working.
 - **Ranked:** "Leave match" and "Start again" no longer record a result by mistake, the queue recovers after a failed start, "Rocket League was closed or crashed" says what happened, and the world and region positions are on separate lines.
 - **Offline quick chat:** the prompts and replies in English and German, a reply after a team-mate's epic save ("What a save!", "Nice one!"), the bots' "gg" at full time in a random order with human delays, and the scoreboard portrait refreshed less often (lighter on weak PCs).
@@ -785,6 +785,19 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.67] – Russian, Polish and Portuguese, a foolproof install, showmatches like ranked (2026-12-20)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). Nobody has to install again.
+
+- **Russian, Polish and Portuguese:** Russian and Polish for the whole game and BoostHub, Portuguese (Brazil) for BoostHub on top of the game's own. Pick them in the game's settings under Language.
+- **A foolproof install:** the "RL Career Hub" desktop icon starts BoostHub (Settings → Setup turns it off), BoostHub has its own logo icon, "Run as administrator" no longer makes `Install.bat` open the plain game, new installs stay out of OneDrive, and BoostHub says so when it cannot start.
+- **Showmatches (rivalry and challenge matches) look like ranked in Rocket League:** the two players' names on the score line, "SHOWMATCH 1V1", the first kickoff waits for you, no club cards, and the match report names the winner.
+- **The controller works again** in the match report and the menus when the hub comes back after a match.
+- **The first kickoff waits in 1 to 4 minute games too** (ranked and showmatches).
+- **From slipz (pull request #2):** video thumbnails for Socials with real players, logos and ranks; ranked "Leave match" and "Start again" no longer record a result by mistake; quick chat in English and German with a reply after an epic save, and the bots' gg at full time with human delays.
 
 ---
 
