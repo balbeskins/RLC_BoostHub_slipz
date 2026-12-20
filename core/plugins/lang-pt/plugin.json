@@ -1,0 +1,25 @@
+{
+  "id": "lang-pt",
+  "name": "Português (Brasil) (language)",
+  "title": {
+    "de": "Sprache: Portugiesisch (Brasilien)",
+    "en": "Language: Portuguese (Brazil)"
+  },
+  "version": "0.1.0",
+  "description": {
+    "de": "BoostHub auf Portugiesisch (Brasilien): RL Career Hub hat Portugiesisch schon, das Paket übersetzt die Menüs von BoostHub und seinen Plugins dazu.",
+    "en": "BoostHub in Portuguese (Brazil): RL Career Hub has Portuguese already, this pack translates BoostHub's menus and plugins too."
+  },
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "defaultEnabled": true,
+  "languages": [
+    {
+      "code": "pt",
+      "name": "Português (Brasil)",
+      "locale": "pt-BR",
+      "file": "pt.json"
+    }
+  ]
+}

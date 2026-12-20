@@ -1,0 +1,25 @@
+{
+  "id": "lang-pl",
+  "name": "Polski (language)",
+  "title": {
+    "de": "Sprache: Polnisch",
+    "en": "Language: Polish"
+  },
+  "version": "0.1.0",
+  "description": {
+    "de": "Polnisch für RL Career Hub und BoostHub. Wählbar in den Einstellungen des Spiels unter Sprache.",
+    "en": "Polish for RL Career Hub and BoostHub. Pick it in the game's settings under Language."
+  },
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "defaultEnabled": true,
+  "languages": [
+    {
+      "code": "pl",
+      "name": "Polski",
+      "locale": "pl-PL",
+      "file": "pl.json"
+    }
+  ]
+}

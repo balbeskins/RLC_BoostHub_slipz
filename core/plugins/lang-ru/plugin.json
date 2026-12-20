@@ -1,0 +1,25 @@
+{
+  "id": "lang-ru",
+  "name": "Русский (language)",
+  "title": {
+    "de": "Sprache: Russisch",
+    "en": "Language: Russian"
+  },
+  "version": "0.1.0",
+  "description": {
+    "de": "Russisch für RL Career Hub und BoostHub. Wählbar in den Einstellungen des Spiels unter Sprache.",
+    "en": "Russian for RL Career Hub and BoostHub. Pick it in the game's settings under Language."
+  },
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "defaultEnabled": true,
+  "languages": [
+    {
+      "code": "ru",
+      "name": "Русский",
+      "locale": "ru-RU",
+      "file": "ru.json"
+    }
+  ]
+}
