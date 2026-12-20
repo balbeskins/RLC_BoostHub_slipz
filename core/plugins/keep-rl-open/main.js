@@ -222,6 +222,23 @@ module.exports = function activate(ctx) {
     // the hub is where the player is now: back in front of the game that just opened
     if (setting("hubToFront") !== false) setTimeout(() => toHub(), 1500);
   }
+  /**
+   * The hub's page gets the keyboard focus too. Windows puts the window in front (focusWindow), but the page inside
+   * stays without focus until a mouse click, and the window reads the controller only while its page has the focus
+   * (renderer input.js: document.hasFocus()): after a match the match report and the menus did not react to the pad,
+   * only to the mouse.
+   */
+  function focusHubPage() {
+    const w = ctx.game.get("main", "win");
+    try {
+      if (!w || (typeof w.isDestroyed === "function" && w.isDestroyed())) return;
+      w.focus();
+      if (w.webContents && typeof w.webContents.focus === "function") w.webContents.focus();
+    } catch (e) {
+      /* the window is gone */
+    }
+  }
+
   // Bring the hub window to the front immediately (e.g. "Back to the hub" or "Next match" search in hub)
   function bringHubFront(reason) {
     const back = mainFn("hubBack");
@@ -234,7 +251,7 @@ module.exports = function activate(ctx) {
     try {
       const b = w && typeof w.getNativeWindowHandle === "function" ? w.getNativeWindowHandle() : null;
       const n = b && b.length >= 8 ? b.readBigUInt64LE(0) : b ? BigInt(b.readUInt32LE(0)) : 0n;
-      if (n > 0n) module.exports.focusWindow(n.toString(), () => {});
+      if (n > 0n) module.exports.focusWindow(n.toString(), (/** @type {string} */ res) => res === "ok" && focusHubPage());
     } catch (e) {
       /* the focus is a nicety */
     }
@@ -415,6 +432,7 @@ module.exports = function activate(ctx) {
       module.exports.focusWindow(h, (/** @type {string} */ res) => {
         const now = ctx.game.state();
         if (!now || now.pendingMatch != null) return;
+        if (res === "ok") focusHubPage();
         if (res === "ok" && !told) {
           told = true;
           ctx.log.info("series over: the hub comes to the front");
@@ -531,6 +549,7 @@ module.exports = function activate(ctx) {
       const done = (/** @type {string} */ res) => {
         if (seq !== svcSeq || told || res !== "ok") return;
         told = true;
+        if (to !== "game") focusHubPage();
         ctx.log.info(`${why}: ${to === "game" ? "Rocket League" : "the hub"} comes to the front`);
       };
       if (to === "game") module.exports.focusRocketLeague(done);

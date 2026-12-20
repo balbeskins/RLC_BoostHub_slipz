@@ -18,6 +18,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
   - The match report names the winner ("Radosin wins!"), although the report comes a moment after the showmatch has left the career.
 - **Match report title in 1v1:** "Zen wins!" instead of "Zen win!".
 - **The first kickoff now waits in short games too** (ranked and showmatches with 1 to 4 minutes): such a game is a 5-minute game whose clock is set to the shorter time. Counted from 5:00, it looked 4 minutes old at its first kickoff, and the kickoff was not held.
+- **The controller works again when the hub comes back after a match:** the window came to the front, but the page in it had no focus until a mouse click, and the hub reads the controller only then. The match report and the menus reacted only to the mouse. Now the page gets the focus too.
 - **A foolproof install.** Testers kept ending up in the plain game instead of BoostHub. Installs made before get the parts that run at BoostHub's start with the normal update, no new install needed:
   - **The "RL Career Hub" desktop icon starts BoostHub.** BoostHub does this at every start, because an RL Career Hub update may put the icon back. Only shortcuts to the RL Career Hub that BoostHub was installed from are changed, never another mod's copy. The plain game stays in the Start menu. Settings → Setup turns it off and puts the icon back.
   - **BoostHub's own icon** (the RLC BoostHub logo) on its shortcut and in the taskbar. Until now both looked exactly the same as RL Career Hub.
