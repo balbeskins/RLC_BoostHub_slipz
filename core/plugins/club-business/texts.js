@@ -47,13 +47,17 @@ const MAILS = {
 const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
 const pick = (x, lang) => (lang === "de" ? x.de : x.en);
 
-function text(key, vars, lang) {
-  const x = TEXTS[key];
-  return x ? fill(pick(x, lang), vars) : key;
+/** tr: the main process's ctx.t (any language); without it German or English by lang */
+function say(x, vars, lang, tr) {
+  return typeof tr === "function" ? tr(x, vars) : fill(pick(x, lang), vars);
 }
-function mail(kind, vars, lang) {
+function text(key, vars, lang, tr) {
+  const x = TEXTS[key];
+  return x ? say(x, vars, lang, tr) : key;
+}
+function mail(kind, vars, lang, tr) {
   const m = MAILS[kind];
-  return m ? { title: fill(pick(m.title, lang), vars), body: fill(pick(m.body, lang), vars) } : null;
+  return m ? { title: say(m.title, vars, lang, tr), body: say(m.body, vars, lang, tr) } : null;
 }
 
 module.exports = { text, mail, TEXTS, MAILS };

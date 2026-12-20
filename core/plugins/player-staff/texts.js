@@ -111,8 +111,16 @@ const MAIL = {
   leftTitle: L("{name} hat aufgehört", "{name} has left"),
 };
 
-/** a text in `lang` with {placeholders} filled */
+/**
+ * a text in `lang` with {placeholders} filled. `lang` may also be the main process's ctx.t (a function): then the
+ * text comes in the game's language, any of them (a { de, en } var too)
+ */
 function fill(text, lang, vars = {}) {
+  if (typeof lang === "function") {
+    const v = {};
+    for (const k of Object.keys(vars || {})) v[k] = vars[k] && typeof vars[k] === "object" ? lang(vars[k]) : vars[k];
+    return lang(text && typeof text === "object" ? text : String(text || ""), v);
+  }
   const s = text && typeof text === "object" ? text[lang === "de" ? "de" : "en"] || text.en : String(text || "");
   return s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? (vars[k] && typeof vars[k] === "object" ? vars[k][lang === "de" ? "de" : "en"] : String(vars[k])) : m));
 }

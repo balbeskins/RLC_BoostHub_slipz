@@ -64,26 +64,45 @@ function fill(/** @type {string} */ s, /** @type {Record<string, any>} */ vars) 
 }
 /**
  * One text of a list in a language: entry { de: [..], en: [..] } (or plain strings), variant v.
+ * With t (the plugin's ctx.t from main.js) the variant goes through it as { de, en }, so a language without its
+ * own text is looked up by the English one (language packs); without t the old de/en pick (tests).
  * @param {any} entry @param {string} lang @param {number} v @param {Record<string, any>} [vars]
+ * @param {(text: any, vars?: Record<string, any>) => string} [t]
  */
-function textOf(entry, lang, v, vars) {
+function textOf(entry, lang, v, vars, t) {
   if (!entry) return "";
-  const list = entry[langOf(lang)] || entry.en;
-  const arr = Array.isArray(list) ? list : [list];
-  if (!arr.length) return "";
-  return fill(arr[Math.abs(Number(v) || 0) % arr.length], vars || {});
+  const at = (/** @type {any} */ list) => {
+    const arr = Array.isArray(list) ? list : [list];
+    return arr.length ? arr[Math.abs(Number(v) || 0) % arr.length] : undefined;
+  };
+  if (typeof t === "function") {
+    /** @type {Record<string, any>} */
+    const o = {};
+    for (const k of Object.keys(entry)) {
+      const s = at(entry[k]);
+      if (s != null) o[k] = s;
+    }
+    if (!Object.keys(o).length) return "";
+    return t(o, vars || {});
+  }
+  const s = at(entry[langOf(lang)] || entry.en);
+  if (s == null) return "";
+  return fill(s, vars || {});
 }
 /** how many variants a text has */
 const variants = (/** @type {any} */ entry) => (entry && Array.isArray(entry.en) ? entry.en.length : 1);
 
-/** a message of a conversation as text: { by: "me"|"them", key, v, vars } */
-function messageText(/** @type {any} */ m, /** @type {string} */ lang) {
+/**
+ * a message of a conversation as text: { by: "me"|"them", key, v, vars }
+ * @param {any} m @param {string} lang @param {(text: any, vars?: Record<string, any>) => string} [t] ctx.t (see textOf)
+ */
+function messageText(m, lang, t) {
   if (!m) return "";
-  if (m.by === "me") return textOf(T.SAY[m.key] && T.SAY[m.key].text, lang, m.v, m.vars);
-  if (m.by === "note") return textOf(T.NOTE[m.key], lang, 0, { ...(m.vars || {}), why: m.vars && m.vars.why ? textOf(T.WHY[m.vars.why] || T.WHY.error, lang, 0) : "" });
+  if (m.by === "me") return textOf(T.SAY[m.key] && T.SAY[m.key].text, lang, m.v, m.vars, t);
+  if (m.by === "note") return textOf(T.NOTE[m.key], lang, 0, { ...(m.vars || {}), why: m.vars && m.vars.why ? textOf(T.WHY[m.vars.why] || T.WHY.error, lang, 0, undefined, t) : "" }, t);
   const [kind, mood] = String(m.key || "").split(":");
-  if (mood) return textOf(T.ANSWER[kind] && T.ANSWER[kind][mood], lang, m.v, m.vars);
-  return textOf(T.WRITE[kind], lang, m.v, m.vars);
+  if (mood) return textOf(T.ANSWER[kind] && T.ANSWER[kind][mood], lang, m.v, m.vars, t);
+  return textOf(T.WRITE[kind], lang, m.v, m.vars, t);
 }
 
 // ------------------------------------------------------------------ who he is to the user

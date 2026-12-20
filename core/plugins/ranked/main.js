@@ -107,7 +107,23 @@ module.exports = function activate(ctx) {
       return "en";
     }
   };
-  const tx = (o, vars) => X.fill(o, lang(), vars);
+  /**
+   * A text of ours in the game's language (ctx.t: other languages through the language packs, by the English).
+   * Only for the hub and the career; what goes to our plugin in Rocket League stays German or English (lang()).
+   */
+  const tx = (o, vars) => (typeof ctx.t === "function" ? ctx.t(o, vars) : X.fill(o, lang(), vars));
+  /** a filled text in German and English (for y-posts: textEn, textDe) plus the game's language when it is another */
+  const both = (o, vars) => {
+    const r = { en: X.fill(o, "en", vars), de: X.fill(o, "de", vars) };
+    let code = "en";
+    try {
+      code = String(ctx.game.language() || "en");
+    } catch (e) {
+      code = "en";
+    }
+    if (code !== "de" && code !== "en") r[code] = tx(o, vars);
+    return r;
+  };
 
   const isCareer = (state) => !!state && Array.isArray(state.players) && Array.isArray(state.teams) && W.isDate(state.currentDate) && ctx.game.runsFor(state);
   const on = (state) => isCareer(state) && setting("enabled", state) !== false;
@@ -453,7 +469,7 @@ module.exports = function activate(ctx) {
             club: t ? t.name : "Free agent",
             followers: p.followers || 0,
             verified: (p.followers || 0) >= 50000,
-            text: texts[lang()] || texts.en,
+            text: tx(texts),
             ...(aboutUser && u ? { targetId: u.id, mention: true, seen: false, tone: "respect" } : {}),
           },
           state
@@ -664,7 +680,7 @@ module.exports = function activate(ctx) {
     const rand = ctx.career.rand(`ranked:ask:${p.id}:${today}`);
     const t = list[Math.floor(rand() * list.length) % list.length];
     const vars = { target: `@${handleOf(u.name)}`, mode: R.MODE_KEYS[mode] || "2v2" };
-    safe("ask post", () => proPost(state, p, { en: X.fill(t, "en", vars), de: X.fill(t, "de", vars) }, true, { family: "ranked", invite: true }));
+    safe("ask post", () => proPost(state, p, both(t, vars), true, { family: "ranked", invite: true }));
     ctx.log.info(`ranked: ${p.name} asks the user to queue ${R.MODE_KEYS[mode]} (${why})`);
     return d.me.invites[0];
   }
@@ -1675,7 +1691,7 @@ module.exports = function activate(ctx) {
         if ((p.followers || 0) >= 15000 || rand() < 0.5) {
           const list = X.T.partySession;
           const t = list[Math.floor(rand() * list.length) % list.length];
-          proPost(state, p, { en: X.fill(t, "en", vars), de: X.fill(t, "de", vars) }, true, { family: "ranked", userWon: true });
+          proPost(state, p, both(t, vars), true, { family: "ranked", userWon: true });
         } else mediaPost(state, tx(X.T.duoSpotted, { name: u.name, mate: p.name, w: out.w, l: out.l, mode }), u.id);
       }
     }
@@ -2061,7 +2077,7 @@ module.exports = function activate(ctx) {
     const list = X.T.scrimAsk;
     const t = list[Math.floor(rand() * list.length) % list.length];
     const vars = { target: `@${handleOf(u.name)}`, bo: `Bo${o.bestOf}`, mode: R.MODE_KEYS[o.mode] };
-    safe("scrim post", () => proPost(state, p, { en: X.fill(t, "en", vars), de: X.fill(t, "de", vars) }, true, { family: "ranked", scrim: true }));
+    safe("scrim post", () => proPost(state, p, both(t, vars), true, { family: "ranked", scrim: true }));
     ctx.log.info(`ranked: ${p.name} proposes a scrim (${R.MODE_KEYS[o.mode]} Bo${o.bestOf}) on ${day}`);
   }
 
@@ -2244,7 +2260,7 @@ module.exports = function activate(ctx) {
         const list = won ? X.T.scrimPostLost : X.T.scrimPostWon;
         const t = list[Math.floor(rand() * list.length) % list.length];
         const vars = { target: `@${handleOf(u.name)}`, score: `${Math.max(...res.score)}-${Math.min(...res.score)}`, bo: `Bo${s.bestOf}` };
-        safe("scrim post", () => proPost(state, p, { en: X.fill(t, "en", vars), de: X.fill(t, "de", vars) }, true, { family: "ranked", userWon: won }));
+        safe("scrim post", () => proPost(state, p, both(t, vars), true, { family: "ranked", userWon: won }));
       }
     }
     ctx.career.remember({ type: "ranked:scrim", text: `${u ? u.name : "?"}'s team ${won ? "won" : "lost"} a scrim against ${club ? club.name : "?"} ${res.score[0]}-${res.score[1]}`, players: [u ? u.id : null, p ? p.id : null, ...res.mine].filter((x) => x != null), teams: [u ? u.teamId : null, s.club].filter((x) => x != null && x >= 0), data: { id: s.id, won, score: res.score, bestOf: s.bestOf, mode: s.mode, how: res.how } });
@@ -2393,7 +2409,7 @@ module.exports = function activate(ctx) {
     const vars = { target: `@${(league("handleFor") || ((n) => String(n).toLowerCase()))(u.name)}`, mode: R.MODE_KEYS[mode] };
     const key = salty ? "passedSalty" : "passedRespect";
     const variant = Math.floor(W.h01(`${p.id}:${state.currentDate}`) * X.T[key].length) % X.T[key].length;
-    proPost(state, p, { en: X.fill(X.T[key][variant], "en", vars), de: X.fill(X.T[key][variant], "de", vars) }, true);
+    proPost(state, p, both(X.T[key][variant], vars), true);
   }
 
   /**
@@ -4110,10 +4126,10 @@ module.exports = function activate(ctx) {
    */
   ctx.actions.register("seasonNow", () => {
     const state = ctx.game.state();
-    if (!on(state)) return { ok: false, toast: { de: "Erst eine Karriere laden (mit Ranked an).", en: "Load a career first (with ranked on)." } };
-    if (ctx.game.matchRunning()) return { ok: false, toast: { de: "Nicht während eines Spiels.", en: "Not during a match." } };
+    if (!on(state)) return { ok: false, toast: both({ de: "Erst eine Karriere laden (mit Ranked an).", en: "Load a career first (with ranked on)." }) };
+    if (ctx.game.matchRunning()) return { ok: false, toast: both({ de: "Nicht während eines Spiels.", en: "Not during a match." }) };
     const d = data(state);
-    if (d.pending && d.pending.started) return { ok: false, toast: { de: "Erst das laufende Ranked-Spiel beenden.", en: "Finish the ranked match that is running first." } };
+    if (d.pending && d.pending.started) return { ok: false, toast: both({ de: "Erst das laufende Ranked-Spiel beenden.", en: "Finish the ranked match that is running first." }) };
     const w = world(state, d);
     d.pending = null;
     const old = seasonOf(state, d, w).n;
@@ -4121,7 +4137,7 @@ module.exports = function activate(ctx) {
     commit(d, w);
     saved({ ok: true });
     const n = seasonOf(state, d, w).n;
-    return { ok: true, season: n, toast: { de: `Saison ${old} beendet: Saison ${n} beginnt mit neuen Platzierungsspielen.`, en: `Season ${old} ended: season ${n} starts with new placement matches.` } };
+    return { ok: true, season: n, toast: both({ de: "Saison {old} beendet: Saison {n} beginnt mit neuen Platzierungsspielen.", en: "Season {old} ended: season {n} starts with new placement matches." }, { old, n }) };
   });
   /**
    * Is Rocket League still running? The match screen's way out after a crash: a match in Rocket League can be

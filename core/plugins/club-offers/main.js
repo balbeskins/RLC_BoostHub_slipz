@@ -97,7 +97,7 @@ module.exports = function activate(ctx) {
       return f ? f(v) : "$" + Math.round(v);
     },
     mail(state, kind, vars) {
-      const m = texts.mail(kind, vars, lang());
+      const m = texts.mail(kind, vars, lang(), typeof ctx.t === "function" ? (x, v) => ctx.t(x, v, lang()) : null);
       const push = fn("league", "pushInbox");
       if (m && push) push(state, { type: "board", title: m.title, body: m.body, data: { clubOffers: kind } });
     },

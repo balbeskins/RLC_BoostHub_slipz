@@ -195,6 +195,8 @@ module.exports = function activate(ctx) {
     return ctx.game.language() === "de" ? "de" : "en";
   };
   const uiLang = () => (ctx.game.language() === "de" ? "de" : "en");
+  /** a hub text { de, en } in the game's language (ctx.t: other languages through the language packs) */
+  const tx = (o, vars) => (typeof ctx.t === "function" ? ctx.t(o, vars) : uiLang() === "de" ? o.de : o.en);
   const spicy = (state) => setting("hostility", state) === "spicy";
   const withConsequences = (state) => setting("consequences", state) !== false;
   const personaOf = (author) => (author && author.id != null && author.id >= 0 ? engine.personaOf(author.id) : engine.PERSONAS[engine.hash32(String(author && author.handle)) % engine.PERSONAS.length]);
@@ -1290,7 +1292,7 @@ module.exports = function activate(ctx) {
     const persona = creator ? CR.PERSONA[creator.style] || "humble" : personaOf(authorP || { handle: post.handle });
     const duel = family === "challenge" || post.challengeId != null;
     const fan = !authorP && !creator;
-    const what = { lang: ui, family, rel, rival: level, duel, mate, fan };
+    const what = { lang: ui, family, rel, rival: level, duel, mate, fan, t: tx };
     const effects = (key) => logic.consequences({ tone: key, family, mate, persona, fan });
     const hint = (key) => logic.effectHint(effects(key), { ...what, tone: key });
     const chips = (key) => logic.effectChips(effects(key), { ...what, tone: key });
@@ -1651,7 +1653,7 @@ module.exports = function activate(ctx) {
     const u = user(state);
     const mate = !!target && !!u && target.teamId === u.teamId;
     const c = logic.composeEffects(kind, tone, { target: !!target, mate });
-    const o = { lang: ui || uiLang(), tone, family: kind === "challenge" ? "send" : "post", rel: target ? score(target.id, u.id) : 0, rival: target ? rivalLevel(state, target.id) : null, mate, fan: !target };
+    const o = { lang: ui || uiLang(), tone, family: kind === "challenge" ? "send" : "post", rel: target ? score(target.id, u.id) : 0, rival: target ? rivalLevel(state, target.id) : null, mate, fan: !target, t: tx };
     return { c, o };
   }
   function composeHint(state, kind, tone, target, ui) {
@@ -2019,7 +2021,8 @@ module.exports = function activate(ctx) {
     if (!isOurs(state)) return ERR("career");
     const post = findPost(state, Number(p && p.id));
     if (!post || !canReply(state, post)) return ERR("gone");
-    return { ok: true, id: post.id, name: post.name, handle: post.handle, text: post.text, options: optionsFor(state, post) };
+    // label: optionsFor keeps it German or English (the game matches its tones by it); the window shows it translated
+    return { ok: true, id: post.id, name: post.name, handle: post.handle, text: post.text, options: optionsFor(state, post).map((o) => ({ ...o, label: logic.toneLabel(o.key, uiLang(), tx) })) };
   });
 
   ctx.actions.register("reply", (p) => {
@@ -2068,9 +2071,9 @@ module.exports = function activate(ctx) {
     const ui = uiLang();
     const kinds = logic.KINDS.map((k) => ({
       key: k.key,
-      label: k[ui] || k.en,
+      label: tx({ de: k.de, en: k.en }),
       target: engine.COMPOSE[k.key].target,
-      tones: engine.COMPOSE[k.key].tones.map((t) => ({ key: t, label: logic.toneLabel(t, ui), hint: composeHint(state, k.key, t, null, ui), chips: composeChips(state, k.key, t, null, ui) })),
+      tones: engine.COMPOSE[k.key].tones.map((t) => ({ key: t, label: logic.toneLabel(t, ui, tx), hint: composeHint(state, k.key, t, null, ui), chips: composeChips(state, k.key, t, null, ui) })),
     }));
     const targets = (state.players || [])
       .filter((p) => p.id !== u.id && !p.retired && p.teamId != null && p.teamId >= 0)

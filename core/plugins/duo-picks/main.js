@@ -30,6 +30,7 @@ module.exports = function activate(ctx) {
   };
   const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
   function say(text, vars) {
+    if (typeof ctx.t === "function") return ctx.t(text, vars, lang()); // the game's language, as the kernel's
     if (lang() === "de") return fill(text.de, vars);
     const tl = fn("tl");
     try {
@@ -59,7 +60,7 @@ module.exports = function activate(ctx) {
   const names = (state, ids) =>
     ids
       .map((id) => ((state.players || []).find((p) => p && p.id === id) || {}).name || "?")
-      .join(lang() === "de" ? " und " : " and ");
+      .join(say({ de: " und ", en: " and " }));
 
   // entries: before the game draws an Open of the club's region
   if (ctx.hooks.has("league:drawDuelOpen")) {

@@ -78,6 +78,8 @@ module.exports = function activate(ctx) {
       return "en";
     }
   };
+  /** what texts.js fills with: ctx.t (every language of the game), else "de"/"en" (tests that build ctx by hand) */
+  const tl = () => (typeof ctx.t === "function" ? (o, v) => ctx.t(o, v) : lang());
   const on = (state) => !!state && Array.isArray(state.players) && !state.kickoff && ctx.career.isPlayer(state) && setting("enabled") !== false;
   const playerOf = (state, id) => (id == null ? null : (state.players || []).find((p) => p && p.id === id) || null);
   const userOf = (state) => playerOf(state, state.userPlayerId);
@@ -247,7 +249,7 @@ module.exports = function activate(ctx) {
     if (why === "fired" && u) ctx.career.relate(staffKey(p), u.id, -25, "player-staff: let go");
     delete d.focus[p.id];
     d.pending = d.pending.filter((x) => x.staffId !== p.id);
-    const l = lang();
+    const l = tl();
     say(state, p, why === "fired" ? "fired" : why === "unpaid" ? "quit.unpaid" : "quit.mood", varsFor(state, p));
     if (why !== "fired") ctx.career.mail({ title: X.fill(X.MAIL.leftTitle, l, { name: p.name }), body: X.line(why === "unpaid" ? "quit.unpaid" : "quit.mood", l, varsFor(state, p)) }, state);
     ctx.career.remember({ type: `player-staff.${why === "fired" ? "fired" : "quit"}`, text: `${p.name} (${p.role}) ${why === "fired" ? "was let go by" : "left"} ${u ? u.name : "the user"}`, players: u ? [u.id] : [], data: { role: p.role, tier: p.tier, why } });
@@ -344,7 +346,7 @@ module.exports = function activate(ctx) {
     if (!next || d.reported.includes(next.id)) return;
     d.reported.unshift(next.id);
     if (d.reported.length > 30) d.reported.length = 30;
-    const l = lang();
+    const l = tl();
     const oppId = next.homeId === state.userTeamId ? next.awayId : next.homeId;
     const opp = (state.teams || []).find((t) => t && t.id === oppId);
     const ours = lineup(state, state.userTeamId);
@@ -440,7 +442,7 @@ module.exports = function activate(ctx) {
       ),
       marketDate: d.market.date,
       marketNext: d.market.date ? M.addDays(d.market.date, M.MARKET_DAYS) : null,
-      feed: d.feed.map((x) => ({ ...x, text: X.line(x.key, l, { ...x.vars, role: roleName(x.role) }) })),
+      feed: d.feed.map((x) => ({ ...x, text: X.line(x.key, tl(), { ...x.vars, role: roleName(x.role) }) })),
       pending: d.pending.map((x) => ({ ...x, name: (team(state).find((p) => p.id === x.staffId) || {}).name || "" })),
       mates: mates(state).map((m) => ({ id: m.id, name: m.name })),
       posts,
@@ -544,7 +546,7 @@ module.exports = function activate(ctx) {
     say(state, p, `me.${talk}`, varsFor(state, p, reply.vars), "me");
     say(state, p, reply.key, varsFor(state, p, reply.vars));
     for (const x of store.get(state).feed) if (x.staffId === p.id) x.read = true;
-    return saved({ ok: true, text: X.line(reply.key, lang(), varsFor(state, p, reply.vars)) });
+    return saved({ ok: true, text: X.line(reply.key, tl(), varsFor(state, p, reply.vars)) });
   }
 
   ctx.actions.register("decide", (q) => decide(current(), q));
@@ -586,8 +588,8 @@ module.exports = function activate(ctx) {
     const u = userOf(state);
     const p = d.staff[role];
     if (!p || !u) return { ok: false, error: "gone" };
-    const l = lang();
-    const pick = (o) => o[l === "de" ? "de" : "en"];
+    const l = tl();
+    const pick = (o) => X.fill(o, l);
     const messages = d.feed
       .filter((x) => x.staffId === p.id)
       .slice()
@@ -600,7 +602,7 @@ module.exports = function activate(ctx) {
       presets.push({ key: "own", id: c.id, label: pick(TALK_LABEL.own), text: X.line("me.own", l, {}), hint: pick({ de: "Dein Coach mag das", en: "Your coach likes it" }), kind: "gold" });
     }
     const rec = d.talks[p.id] || {};
-    const days = (n) => (l === "de" ? `wieder in ${n} Tag${n === 1 ? "" : "en"}` : `again in ${n} day${n === 1 ? "" : "s"}`);
+    const days = (n) => X.fill(n === 1 ? { de: "wieder in {n} Tag", en: "again in {n} day" } : { de: "wieder in {n} Tagen", en: "again in {n} days" }, l, { n });
     for (const k of ["advice", "praise", "push", "raise"]) {
       const r = M.talkReady(rec[k], k, state.currentDate);
       const hint = !r.ok
@@ -657,8 +659,8 @@ module.exports = function activate(ctx) {
       // who works for the user (the △ panel lists them under Messages)
       people: team(state).map((p) => {
         const last = d.feed.find((x) => x.staffId === p.id);
-        const text = last ? X.line(last.key, lang(), { ...last.vars, role: roleName(last.role) }) : null;
-        return { role: p.role, name: p.name, unread: d.feed.filter((x) => !x.read && x.staffId === p.id).length, last: text ? (last.by === "me" ? (lang() === "de" ? "Du: " : "You: ") + text : text) : null };
+        const text = last ? X.line(last.key, tl(), { ...last.vars, role: roleName(last.role) }) : null;
+        return { role: p.role, name: p.name, unread: d.feed.filter((x) => !x.read && x.staffId === p.id).length, last: text ? (last.by === "me" ? X.fill({ de: "Du: {text}", en: "You: {text}" }, tl(), { text }) : text) : null };
       }),
     };
   });

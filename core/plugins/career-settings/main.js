@@ -301,8 +301,10 @@ module.exports = function activate(ctx) {
       if (MINUTES.includes(Number(o.matchLength))) ctx.settings.set("matchLength", Number(o.matchLength), state);
       const money = Math.max(0, Math.min(1000000, Math.round(Number(o.startMoney) || 0)));
       if (money > 0) {
-        const lang = String((ctx.game.language && ctx.game.language()) || "en").startsWith("de");
-        ctx.career.money(money, lang ? "Startkapital (Karriere-Einrichtung)" : "Start money (career setup)", state, "career-settings");
+        const text = { de: "Startkapital (Karriere-Einrichtung)", en: "Start money (career setup)" };
+        const de = String((ctx.game.language && ctx.game.language()) || "en").startsWith("de");
+        const why = typeof ctx.t === "function" ? ctx.t(text) : de ? text.de : text.en;
+        ctx.career.money(money, why, state, "career-settings");
         log.info(`career setup: ${money} start money`);
       }
       return true;

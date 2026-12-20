@@ -3,12 +3,26 @@
 /**
  * The staff roles: what each one does per tier, what it needs and what it costs.
  * Pure data and small helpers, used by main.js and the tests. Texts are { de, en }.
+ * A role's text(e, t): without t the effect as { de, en }; with t (ctx.t from main.js) one string in the game's
+ * language, the numbers as placeholders so other languages find it in the language packs.
  *
  * Effects marked as `scaled` follow the "Wirkung des Staffs" setting (easy +25 %, hard −25 %);
  * whole numbers (days, places, ± points) never change.
  */
 
 const L = (de, en) => ({ de, en });
+const fillIn = (s, vars, lang) =>
+  String(s).replace(/\{(\w+)\}/g, (m, k) => {
+    const v = vars && vars[k];
+    if (v == null) return m;
+    return String(v && typeof v === "object" ? v[lang] : v);
+  });
+/**
+ * An effect text: through t if there is one (a string), else { de, en } filled. A var may be such a piece
+ * itself (a string with t, { de, en } without).
+ * @param {((text: any, vars?: any) => string) | undefined} t @param {string} de @param {string} en @param {Record<string, any>} [vars]
+ */
+const X = (t, de, en, vars) => (typeof t === "function" ? t({ de, en }, vars) : L(fillIn(de, vars, "de"), fillIn(en, vars, "en")));
 
 /** tier I, II, III: wage multiplier on the game's own scout wage, signing fee in weeks of wage */
 const TIER_WAGE = [1, 1.8, 3.2];
@@ -36,10 +50,10 @@ const ROLES = [
     ],
     scaled: ["speed"],
     limits: { speed: 0.5 },
-    text: (e) =>
+    text: (e, t) =>
       e.speed > 0
-        ? L(`Beobachtung ${pct(e.speed)} kürzer · Potenzial auf ±${e.spread} genau`, `Scouting ${pct(e.speed)} shorter · potential within ±${e.spread}`)
-        : L(`Normale Beobachtung · Potenzial auf ±${e.spread} genau`, `Normal scouting · potential within ±${e.spread}`),
+        ? X(t, "Beobachtung {speed} kürzer · Potenzial auf ±{spread} genau", "Scouting {speed} shorter · potential within ±{spread}", { speed: pct(e.speed), spread: e.spread })
+        : X(t, "Normale Beobachtung · Potenzial auf ±{spread} genau", "Normal scouting · potential within ±{spread}", { spread: e.spread }),
   },
   {
     key: "assistant_coach",
@@ -59,10 +73,10 @@ const ROLES = [
     ],
     scaled: ["gain"],
     limits: { gain: 0.5 },
-    text: (e) => {
-      const cut = e.cut ? L(` · Pause −${e.cut} ${e.cut === 1 ? "Tag" : "Tage"}`, ` · break −${e.cut} day${e.cut === 1 ? "" : "s"}`) : L("", "");
-      const auto = e.autoFill ? L(" · Auto-Training mit Aufstellung", " · auto training picks players") : L(" · Auto-Training", " · auto training");
-      return L(`+${pct(e.gain)} Trainingsgewinn${cut.de}${auto.de}`, `+${pct(e.gain)} training gains${cut.en}${auto.en}`);
+    text: (e, t) => {
+      const cut = !e.cut ? "" : e.cut === 1 ? X(t, " · Pause −{n} Tag", " · break −{n} day", { n: e.cut }) : X(t, " · Pause −{n} Tage", " · break −{n} days", { n: e.cut });
+      const auto = e.autoFill ? X(t, " · Auto-Training mit Aufstellung", " · auto training picks players") : X(t, " · Auto-Training", " · auto training");
+      return X(t, "+{gain} Trainingsgewinn{cut}{auto}", "+{gain} training gains{cut}{auto}", { gain: pct(e.gain), cut, auto });
     },
   },
   {
@@ -83,10 +97,12 @@ const ROLES = [
     ],
     scaled: ["cushion", "boost", "form"],
     limits: { cushion: 0.6, boost: 0.4, form: 0.6 },
-    text: (e) =>
-      L(
-        `Moral-Verluste −${pct(e.cushion)} · Moral-Gewinne +${pct(e.boost)} · Formverlust nach Niederlagen −${pct(e.form)}`,
-        `Morale losses −${pct(e.cushion)} · morale gains +${pct(e.boost)} · form loss after defeats −${pct(e.form)}`
+    text: (e, t) =>
+      X(
+        t,
+        "Moral-Verluste −{cushion} · Moral-Gewinne +{boost} · Formverlust nach Niederlagen −{form}",
+        "Morale losses −{cushion} · morale gains +{boost} · form loss after defeats −{form}",
+        { cushion: pct(e.cushion), boost: pct(e.boost), form: pct(e.form) }
       ),
   },
   {
@@ -107,10 +123,12 @@ const ROLES = [
     ],
     scaled: ["chance"],
     limits: { chance: 0.8 },
-    text: (e) =>
-      L(
-        `Passender Spielstil: ${pct(e.chance)} Chance pro gewonnener Serie auf +${e.gain.toFixed(2)}, halb so viel nach einer Niederlage`,
-        `Matching playstyle: ${pct(e.chance)} chance per series won of +${e.gain.toFixed(2)}, half after a defeat`
+    text: (e, t) =>
+      X(
+        t,
+        "Passender Spielstil: {chance} Chance pro gewonnener Serie auf +{gain}, halb so viel nach einer Niederlage",
+        "Matching playstyle: {chance} chance per series won of +{gain}, half after a defeat",
+        { chance: pct(e.chance), gain: e.gain.toFixed(2) }
       ),
   },
   {
@@ -124,7 +142,7 @@ const ROLES = [
     tiers: [{ shorten: 0.15 }, { shorten: 0.25 }, { shorten: 0.4 }],
     scaled: ["shorten"],
     limits: { shorten: 0.6 },
-    text: (e) => L(`Verletzungen und Krankheiten ${pct(e.shorten)} kürzer`, `Injuries and illness ${pct(e.shorten)} shorter`),
+    text: (e, t) => X(t, "Verletzungen und Krankheiten {pct} kürzer", "Injuries and illness {pct} shorter", { pct: pct(e.shorten) }),
   },
   {
     key: "media_trainer",
@@ -144,11 +162,10 @@ const ROLES = [
     ],
     scaled: ["sponsor", "followers"],
     limits: { sponsor: 0.5, followers: 0.6 },
-    text: (e) =>
-      L(
-        `Sponsoren +${pct(e.sponsor)} · Follower-Wachstum +${pct(e.followers)} · Pause nach Medienjobs −${e.rest} ${e.rest === 1 ? "Tag" : "Tage"}`,
-        `Sponsors +${pct(e.sponsor)} · follower growth +${pct(e.followers)} · rest after media jobs −${e.rest} day${e.rest === 1 ? "" : "s"}`
-      ),
+    text: (e, t) =>
+      e.rest === 1
+        ? X(t, "Sponsoren +{sponsor} · Follower-Wachstum +{followers} · Pause nach Medienjobs −{n} Tag", "Sponsors +{sponsor} · follower growth +{followers} · rest after media jobs −{n} day", { sponsor: pct(e.sponsor), followers: pct(e.followers), n: e.rest })
+        : X(t, "Sponsoren +{sponsor} · Follower-Wachstum +{followers} · Pause nach Medienjobs −{n} Tage", "Sponsors +{sponsor} · follower growth +{followers} · rest after media jobs −{n} days", { sponsor: pct(e.sponsor), followers: pct(e.followers), n: e.rest }),
   },
   {
     key: "engineer",
@@ -164,7 +181,7 @@ const ROLES = [
     tiers: [{ discount: 0.1 }, { discount: 0.2 }, { discount: 0.3 }],
     scaled: ["discount"],
     limits: { discount: 0.5 },
-    text: (e) => L(`Bau- und Ausbaukosten −${pct(e.discount)}`, `Building and upgrade costs −${pct(e.discount)}`),
+    text: (e, t) => X(t, "Bau- und Ausbaukosten −{pct}", "Building and upgrade costs −{pct}", { pct: pct(e.discount) }),
   },
   {
     key: "financial_director",
@@ -184,8 +201,10 @@ const ROLES = [
     ],
     scaled: ["cut"],
     limits: { cut: 0.3 },
-    text: (e) =>
-      L(`Lohnforderungen −${pct(e.cut)}${e.report ? " · Finanzbericht jeden Monat" : ""}`, `Wage demands −${pct(e.cut)}${e.report ? " · monthly finance report" : ""}`),
+    text: (e, t) =>
+      e.report
+        ? X(t, "Lohnforderungen −{pct} · Finanzbericht jeden Monat", "Wage demands −{pct} · monthly finance report", { pct: pct(e.cut) })
+        : X(t, "Lohnforderungen −{pct}", "Wage demands −{pct}", { pct: pct(e.cut) }),
   },
   {
     key: "data_analyst",
@@ -203,12 +222,12 @@ const ROLES = [
       { monthly: true, preview: true, deep: false },
       { monthly: true, preview: true, deep: true },
     ],
-    text: (e) =>
+    text: (e, t) =>
       e.deep
-        ? L("Monatsbericht · Gegner-Analyse mit Direktvergleich und Spielstilen", "Monthly report · opponent report with head-to-head and playstyles")
+        ? X(t, "Monatsbericht · Gegner-Analyse mit Direktvergleich und Spielstilen", "Monthly report · opponent report with head-to-head and playstyles")
         : e.preview
-          ? L("Monatsbericht · Gegner-Analyse vor jeder Serie", "Monthly report · opponent report before every series")
-          : L("Monatsbericht mit Resultaten, besten Spielern und Baustellen", "Monthly report with results, best players and things to watch"),
+          ? X(t, "Monatsbericht · Gegner-Analyse vor jeder Serie", "Monthly report · opponent report before every series")
+          : X(t, "Monatsbericht mit Resultaten, besten Spielern und Baustellen", "Monthly report with results, best players and things to watch"),
   },
   {
     key: "youth_coach",
@@ -228,11 +247,12 @@ const ROLES = [
     ],
     scaled: ["chance", "academy"],
     limits: { chance: 0.8, academy: 0.5 },
-    text: (e) =>
-      L(
-        `Spieler bis 21: ${pct(e.chance)} Chance pro Woche auf +${e.gain.toFixed(2)} · Akademie +${pct(e.academy)}`,
-        `Players up to 21: ${pct(e.chance)} weekly chance of +${e.gain.toFixed(2)} · academy +${pct(e.academy)}`
-      ),
+    text: (e, t) =>
+      X(t, "Spieler bis 21: {chance} Chance pro Woche auf +{gain} · Akademie +{academy}", "Players up to 21: {chance} weekly chance of +{gain} · academy +{academy}", {
+        chance: pct(e.chance),
+        gain: e.gain.toFixed(2),
+        academy: pct(e.academy),
+      }),
   },
   {
     key: "loan_manager",
@@ -252,11 +272,10 @@ const ROLES = [
     ],
     scaled: ["chance"],
     limits: { chance: 0.8 },
-    text: (e) =>
-      L(
-        `${e.capacity} ${e.capacity === 1 ? "Leihe" : "Leihen"} gleichzeitig · ${pct(e.chance)} Chance pro Spiel auf +${e.gain.toFixed(2)}`,
-        `${e.capacity} loan${e.capacity === 1 ? "" : "s"} at once · ${pct(e.chance)} chance per game of +${e.gain.toFixed(2)}`
-      ),
+    text: (e, t) =>
+      e.capacity === 1
+        ? X(t, "{n} Leihe gleichzeitig · {chance} Chance pro Spiel auf +{gain}", "{n} loan at once · {chance} chance per game of +{gain}", { n: e.capacity, chance: pct(e.chance), gain: e.gain.toFixed(2) })
+        : X(t, "{n} Leihen gleichzeitig · {chance} Chance pro Spiel auf +{gain}", "{n} loans at once · {chance} chance per game of +{gain}", { n: e.capacity, chance: pct(e.chance), gain: e.gain.toFixed(2) }),
   },
   {
     // read by the Social Hub (creator-hub): what it posts, the reach and the calm are applied there
@@ -277,11 +296,12 @@ const ROLES = [
     ],
     scaled: ["reach"],
     limits: { reach: 0.4 },
-    text: (e) =>
-      L(
-        `Postet Ergebnisse und Titel · Kanäle +${pct(e.reach)}${e.announce ? " · kündigt Videos und Streams an" : ""}${e.calm ? " · beruhigt die Fans" : ""}`,
-        `Posts results and titles · channels +${pct(e.reach)}${e.announce ? " · announces videos and streams" : ""}${e.calm ? " · calms the fans" : ""}`
-      ),
+    text: (e, t) =>
+      X(t, "Postet Ergebnisse und Titel · Kanäle +{reach}{announce}{calm}", "Posts results and titles · channels +{reach}{announce}{calm}", {
+        reach: pct(e.reach),
+        announce: e.announce ? X(t, " · kündigt Videos und Streams an", " · announces videos and streams") : "",
+        calm: e.calm ? X(t, " · beruhigt die Fans", " · calms the fans") : "",
+      }),
   },
 ];
 

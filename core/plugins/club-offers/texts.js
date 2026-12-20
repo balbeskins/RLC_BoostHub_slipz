@@ -38,13 +38,14 @@ const MAILS = {
 const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
 const pick = (text, lang) => (lang === "de" ? text.de : text.en);
 
-/** { title, body } of a mail in a language */
-function mail(kind, vars, lang) {
+/** { title, body } of a mail in a language; tr: the main process's ctx.t (any language), else German or English by lang */
+function mail(kind, vars, lang, tr) {
   const m = MAILS[kind];
   if (!m) return null;
+  const say = (x, v) => (typeof tr === "function" ? tr(x, v) : v ? fill(pick(x, lang), v) : pick(x, lang));
   const v = { ...vars };
-  if (v.why && WHY[v.why]) v.why = pick(WHY[v.why], lang);
-  return { title: fill(pick(m.title, lang), v), body: fill(pick(m.body, lang), v) };
+  if (v.why && WHY[v.why]) v.why = say(WHY[v.why]);
+  return { title: say(m.title, v), body: say(m.body, v) };
 }
 
 module.exports = { mail, WHY, MAILS, fill };

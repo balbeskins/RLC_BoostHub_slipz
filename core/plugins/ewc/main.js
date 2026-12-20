@@ -48,6 +48,8 @@ module.exports = function activate(ctx) {
   const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
   function say(text, vars) {
     if (typeof text === "string") return fill(text, vars);
+    // ctx.t: every language of the game (the game's I18N, the same the kernel follows)
+    if (typeof ctx.t === "function") return ctx.t(text, vars, lang());
     if (lang() === "de") return fill(text.de, vars);
     const tl = fn("tl");
     if (tl) {

@@ -53,6 +53,12 @@ module.exports = function activate(ctx) {
     }
     return "de";
   }
+  /** the texts in that language: ctx.t (other languages by the English text), by hand in tests without ctx.t */
+  function textsNow() {
+    const l = String(language() || "").toLowerCase();
+    const code = l.startsWith("de") ? "de" : l || "en";
+    return texts(l, typeof ctx.t === "function" ? (o) => ctx.t(o, undefined, code) : undefined);
+  }
 
   // ------------------------------------------------------------------ golden titles in the game's list
 
@@ -224,7 +230,7 @@ module.exports = function activate(ctx) {
   function mail(state, cer, prizes) {
     const push = league("pushInbox");
     if (!push) return;
-    const x = texts(language());
+    const x = textsNow();
     const player = state.mode === "player";
     const year = cer.year || cer.season;
     const lines = prizes.list.map((a) => {
@@ -248,7 +254,7 @@ module.exports = function activate(ctx) {
     const pushPost = league("pushPost");
     if (!pushPost) return;
     const handleFor = league("handleFor");
-    const x = texts(language());
+    const x = textsNow();
     const year = cer.year || cer.season;
     const followers = 380000 + Object.keys(store.get(state).ceremonies).length * 8000;
     const official = (text) => pushPost(state, Math.random, { kind: "fan", authorId: -1, name: x.t("account"), handle: "rlcawards", club: "", followers, verified: true, text });
@@ -293,7 +299,7 @@ module.exports = function activate(ctx) {
   function news(state, cer) {
     const pushNews = league("pushNews");
     const pushHeadline = league("pushHeadline");
-    const x = texts(language());
+    const x = textsNow();
     const year = cer.year || cer.season;
     const wheel = cer.cats.find((c) => c.key === "wheel");
     const w = wheel && wheel.nominees[0];

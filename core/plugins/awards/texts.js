@@ -2,7 +2,8 @@
 
 /**
  * Texts the main process writes into the career (news, posts, inbox). The game stores them as plain text,
- * so they are written once, in the game's language (German or English).
+ * so they are written once, in the game's language: German or English here, any other language through the
+ * translate function main.js passes (ctx.t: looked up by the English text).
  */
 
 const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? String(vars[k]) : m));
@@ -72,10 +73,10 @@ const T = {
 
 const EMOJI = { squad: "🏆", rookie: "🌟", ascent: "📈", regional: "🌍", savior: "🧤", playmaker: "🎯", striker: "⚽", wheel: "👑", superwheel: "👑" };
 
-/** @param {string} lang */
-function texts(lang) {
+/** @param {string} lang @param {(text: { de: string, en: string }) => string} [tr] a text in the game's language (ctx.t) */
+function texts(lang, tr) {
   const de = String(lang || "").toLowerCase().startsWith("de");
-  const pick = (x) => (de ? x.de : x.en);
+  const pick = typeof tr === "function" ? (x) => String(tr(x)) : (x) => (de ? x.de : x.en);
   return {
     de,
     t: (key, vars) => fill(pick(T[key]), vars),

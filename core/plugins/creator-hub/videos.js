@@ -131,7 +131,8 @@ const TITLES = {
 
 const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
 const lang2 = (lang) => T.langOf(lang);
-const pickOne = (list, rand) => list[Math.floor(rand() * list.length) % list.length];
+/** a { de, en } text: through the translate function main.js passes (ctx.t, every language), else German or English */
+const textOf = (o, L, t) => (typeof t === "function" ? t(o) : o[L] ?? o.en);
 function daysBetween(a, b) {
   const x = Date.parse(String(a) + "T00:00:00Z");
   const y = Date.parse(String(b) + "T00:00:00Z");
@@ -142,9 +143,10 @@ function daysBetween(a, b) {
  * What can be made today. facts (from main.js):
  *   { career, date, me: { name, rating }, team, recent: [{ opp, won, score, date }], titles: [{ event, kind, date }],
  *     mvps: [{ event, date }], rivals: [{ id, name }], rank: string|null, events: [{ name, date }], roster: [{ id, name }] }
+ * t: optional translate function for { de, en } texts (main.js passes ctx.t)
  * @returns {{ id, name, ok, need, pick, options?, cat, icon }[]}
  */
-function presetsFor(facts, lang) {
+function presetsFor(facts, lang, t) {
   const L = lang2(lang);
   const club = facts.career === "manager";
   const fresh = (list, days) => (list || []).filter((x) => daysBetween(x.date, facts.date) <= days && daysBetween(x.date, facts.date) >= 0);
@@ -164,8 +166,8 @@ function presetsFor(facts, lang) {
   };
   return PRESETS.filter((p) => p.careers.includes(club ? "manager" : "player")).map((p) => {
     const n = NAMES[p.id];
-    const out = { id: p.id, name: (club && n.club ? n.club : n)[L], ok: !!okOf[p.id], need: okOf[p.id] ? "" : (NEEDS[p.id] || {})[L] || "", pick: p.pick || null, cat: p.cat, icon: p.icon };
-    if (p.pick === "mechanic") out.options = MECHANICS.map((m) => ({ id: m.id, name: m[L] }));
+    const out = { id: p.id, name: textOf(club && n.club ? n.club : n, L, t), ok: !!okOf[p.id], need: okOf[p.id] || !NEEDS[p.id] ? "" : textOf(NEEDS[p.id], L, t), pick: p.pick || null, cat: p.cat, icon: p.icon };
+    if (p.pick === "mechanic") out.options = MECHANICS.map((m) => ({ id: m.id, name: textOf({ de: m.de, en: m.en }, L, t) }));
     if (p.pick === "rival") out.options = (facts.rivals || []).map((r) => ({ id: r.id, name: r.name }));
     if (p.pick === "player") out.options = (facts.roster || []).map((r) => ({ id: r.id, name: r.name }));
     return out;
@@ -192,8 +194,9 @@ function momentOf(id, facts, pick) {
 /**
  * The video's title for a preset (or the user's own words for "custom"); null when the preset cannot be made.
  * @param {() => number} rand
+ * @param {(o: { de: string, en: string }) => string} [t] optional translate function (main.js passes ctx.t)
  */
-function titleFor(id, facts, o, lang, rand) {
+function titleFor(id, facts, o, lang, rand, t) {
   const L = lang2(lang);
   if (id === "custom") {
     const own = String((o && o.title) || "").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -216,13 +219,19 @@ function titleFor(id, facts, o, lang, rand) {
     event: m.event || m.name,
     rival: m.name,
     player: m.name,
-    mech: m[L],
+    mech: m.en != null ? textOf({ de: m.de, en: m.en }, L, t) : undefined,
     partner: party && party.names[1],
     rank: facts.rank,
     year: String(facts.date || "").slice(0, 4),
     subs: compactSubs(facts.subs),
   };
-  return T.fill(pickOne(set[L] || set.en, rand), vars);
+  // German and English lists are parallel: the same pick in both, translated by its English text
+  const list = set[L] || set.en;
+  const i = Math.floor(rand() * list.length) % list.length;
+  const de = (set.de || [])[i];
+  const en = set.en[i];
+  const text = typeof t === "function" && de != null && en != null ? t({ de, en }) : list[i];
+  return T.fill(text, vars);
 }
 function compactSubs(n) {
   const v = Math.round(num(n));

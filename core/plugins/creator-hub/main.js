@@ -128,7 +128,16 @@ module.exports = function activate(ctx) {
       return "en";
     }
   };
-  const tr = (de, en) => (lang() === "de" ? de : en);
+  /** a text for the hub in the game's language (ctx.t: other languages through the language packs), {name} from vars */
+  const tr = (de, en, vars) =>
+    typeof ctx.t === "function" ? ctx.t({ de, en }, vars) : X.fill(lang() === "de" ? de : en, vars || {});
+  /** a { de, en } object through ctx.t (the presets, the kinds) */
+  const tObj = (o) => (typeof ctx.t === "function" ? ctx.t(o) : o[lang()] ?? o.en);
+  /** German or English only: Y posts (written in de/en like the whole feed) and the stream chat (it goes to our
+   *  BakkesMod plugin's overlay, whose font has only Latin letters) */
+  const deEn = (de, en) => (lang() === "de" ? de : en);
+  /** a number written the de/en way (Swiss for German) */
+  const numText = (n) => Number(n).toLocaleString(lang() === "de" ? "de-CH" : "en-US");
   const setting = (key, state) => {
     try {
       return ctx.settings.get(key, state);
@@ -285,7 +294,7 @@ module.exports = function activate(ctx) {
     const yt = ch.youtube;
     if (yt.lastUpload === state.currentDate) return ERR(tr("Heute ist schon ein Video online. Morgen wieder.", "A video went up today already. Again tomorrow."));
     const f = facts(state);
-    const preset = V.presetsFor(f, lang()).find((x) => x.id === (o && o.preset));
+    const preset = V.presetsFor(f, lang(), tObj).find((x) => x.id === (o && o.preset));
     if (!preset) return ERR(tr("Dieses Video gibt es nicht.", "There is no such video."));
     if (!preset.ok) return ERR(preset.need || tr("Gerade nicht möglich.", "Not possible right now."));
     const pick = o && o.pick != null ? String(o.pick) : null;
@@ -293,7 +302,7 @@ module.exports = function activate(ctx) {
     yt.seq += 1;
     const id = yt.seq;
     const rand = ctx.career.rand(`yt:${me.kind}:${me.id}:${state.currentDate}:${preset.id}:${id}`);
-    const title = V.titleFor(preset.id, f, { pick, title: o && o.title }, lang(), rand);
+    const title = V.titleFor(preset.id, f, { pick, title: o && o.title }, lang(), rand, tObj);
     if (!title) return ERR(tr("Gib dem Video einen Titel.", "Give the video a title."));
     const same = yt.videos.find((x) => x.preset === preset.id);
     const video = V.makeVideo(
@@ -342,7 +351,7 @@ module.exports = function activate(ctx) {
 
   /** the new video on Y, as the user (or the club) */
   function announce(state, me, video) {
-    postAs(state, me, tr(`Neues Video ist online ▶ «${video.title}»`, `New video is up ▶ "${video.title}"`));
+    postAs(state, me, deEn(`Neues Video ist online ▶ «${video.title}»`, `New video is up ▶ "${video.title}"`));
   }
   /** a Y post as the user (player career) or as the club (manager career) */
   function postAs(state, me, text) {
@@ -387,9 +396,9 @@ module.exports = function activate(ctx) {
       for (const m of MILESTONES) {
         if (before < m && v.views >= m) {
           const n = m >= 1e6 ? "1M" : "100K";
-          ctx.career.mail({ title: tr(`YouTube: ${n} Aufrufe`, `YouTube: ${n} views`), body: tr(`«${v.title}» hat ${n} Aufrufe erreicht.`, `"${v.title}" reached ${n} views.`) }, state);
+          ctx.career.mail({ title: tr("YouTube: {n} Aufrufe", "YouTube: {n} views", { n }), body: tr("«{title}» hat {n} Aufrufe erreicht.", '"{title}" reached {n} views.', { title: v.title, n }) }, state);
           bumpNews(state, "youtube");
-          if (m >= 1e6) ctx.career.news({ headline: tr(`${me.name}: Video knackt eine Million Aufrufe`, `${me.name}'s video passes a million views`), body: v.title, category: "club", teamId: me.teamId }, state);
+          if (m >= 1e6) ctx.career.news({ headline: tr("{name}: Video knackt eine Million Aufrufe", "{name}'s video passes a million views", { name: me.name }), body: v.title, category: "club", teamId: me.teamId }, state);
         }
       }
     }
@@ -413,11 +422,11 @@ module.exports = function activate(ctx) {
       bumpNews(state, "youtube");
       ctx.career.mail(
         {
-          title: tr(`YouTube-Auszahlung: ${money(amount)}`, `YouTube payout: ${money(amount)}`),
-          body: tr(
-            `${views.toLocaleString("de-CH")} Aufrufe im letzten Monat, ${V.RPM} $ pro 1000 Aufrufe. ${me.kind === "club" ? "Das Geld geht ins Clubbudget." : "Das Geld ist auf deinem Konto."}`,
-            `${views.toLocaleString("en-US")} views last month, $${V.RPM} per 1000 views. ${me.kind === "club" ? "The money goes to the club budget." : "The money is in your wallet."}`
-          ),
+          title: tr("YouTube-Auszahlung: {money}", "YouTube payout: {money}", { money: money(amount) }),
+          body:
+            tr("{views} Aufrufe im letzten Monat, {rpm} $ pro 1000 Aufrufe.", "{views} views last month, ${rpm} per 1000 views.", { views: numText(views), rpm: V.RPM }) +
+            " " +
+            (me.kind === "club" ? tr("Das Geld geht ins Clubbudget.", "The money goes to the club budget.") : tr("Das Geld ist auf deinem Konto.", "The money is in your wallet.")),
         },
         state
       );
@@ -514,7 +523,7 @@ module.exports = function activate(ctx) {
       const opp = teamOf(state, home ? f.awayId : f.homeId);
       const won = my > their;
       const ev = (state.events || []).find((x) => x && x.id === f.eventId);
-      if (won && f.stage === "final" && e.kinds.titles) prPost(state, me, "title", { event: ev ? ev.name : tr("das Turnier", "the event") });
+      if (won && f.stage === "final" && e.kinds.titles) prPost(state, me, "title", { event: ev ? ev.name : deEn("das Turnier", "the event") });
       else if (e.kinds.results) prPost(state, me, won ? "win" : "loss", { opp: opp ? opp.name : "?", score: `${my}:${their}` });
       // tier III: the fans hear a word after a defeat (y-social reads this relation)
       if (!won && e.calm && me.kind === "player") {
@@ -531,7 +540,7 @@ module.exports = function activate(ctx) {
       for (const a of (p && Array.isArray(p.awards) ? p.awards : [])) {
         if (!a || a.kind !== "mvp" || !a.date || a.date < pr.since) continue;
         if (!prOnce(pr, `mvp:${p.id}:${a.eventId != null ? a.eventId : a.date}`)) continue;
-        prPost(state, me, "mvp", { event: a.event || tr("dem Turnier", "the event"), name: p.name });
+        prPost(state, me, "mvp", { event: a.event || deEn("dem Turnier", "the event"), name: p.name });
       }
     }
   }
@@ -575,7 +584,7 @@ module.exports = function activate(ctx) {
     const who = prWho(state);
     return {
       who: who ? { name: who.name, tier: who.tier, kind: who.kind, wage: who.wage || 0, reach: who.reach } : null,
-      kinds: PR.KINDS.map((k) => ({ id: k.id, name: k.name[lang()] || k.name.en, tier: k.tier, on: pr.prefs[k.id] !== false, works: !!(who && who.tier >= k.tier) })),
+      kinds: PR.KINDS.map((k) => ({ id: k.id, name: tObj(k.name), tier: k.tier, on: pr.prefs[k.id] !== false, works: !!(who && who.tier >= k.tier) })),
       log: pr.log.slice(0, 8),
       tiers: PR.TIERS.map((x, i) => PR.effectOf(i + 1, {})),
       // he is hired in the staff: the club's (manager) or the player's own (Team → Staff); false when it is off
@@ -643,12 +652,12 @@ module.exports = function activate(ctx) {
     const prLive = prDoes(state, "streams");
     const hype = 1 + (f.titles.some((x) => V.daysBetween(x.date, state.currentDate) <= 14) ? 0.3 : 0) + (f.rivals.length ? 0.05 : 0) + (prLive ? 0.1 : 0);
     const viewers = S.startViewers({ followers: tw.followers, y: me.followers, hype }, rand);
-    const title = String((o && o.title) || "").replace(/\s+/g, " ").trim().slice(0, 80) || S.defaultTitle(lang(), rand);
+    const title = String((o && o.title) || "").replace(/\s+/g, " ").trim().slice(0, 80) || S.defaultTitle(lang(), rand); // de/en: the title shows in the BakkesMod overlay
     const stream = { id: tw.seq, title, date: state.currentDate, viewers, floor: Math.max(3, Math.round(viewers * 0.35)), peak: viewers, sumViewers: viewers, samples: 1, games: 0, wins: 0, follows: 0, subs: 0, raids: 0, ranked: 0, seen: {} };
     markSeen(state, stream, me.teamId);
     tw.live = stream;
     chatOf(stream);
-    sys(stream, tr(`${me.name} ist live: ${title}`, `${me.name} is live: ${title}`), "live");
+    sys(stream, deEn(`${me.name} ist live: ${title}`, `${me.name} is live: ${title}`), "live");
     if (prLive) prPost(state, me, "live", { title });
     moment(state, me, stream, "start", {});
     log.info(`live on Twitch: "${title}" with ${viewers} viewers`);
@@ -675,8 +684,8 @@ module.exports = function activate(ctx) {
     tw.subs = (Number(tw.subs) || 0) + g.subs;
     stream.follows += g.follows;
     stream.subs += g.subs;
-    for (let i = 0; i < Math.min(2, g.follows); i++) sys(stream, tr(`${X.chatName(rand)} folgt jetzt`, `${X.chatName(rand)} is now following`), "follow");
-    for (let i = 0; i < Math.min(2, g.subs); i++) sys(stream, tr(`${X.chatName(rand)} hat abonniert 💜`, `${X.chatName(rand)} subscribed 💜`), "sub");
+    for (let i = 0; i < Math.min(2, g.follows); i++) sys(stream, deEn(`${X.chatName(rand)} folgt jetzt`, `${X.chatName(rand)} is now following`), "follow");
+    for (let i = 0; i < Math.min(2, g.subs); i++) sys(stream, deEn(`${X.chatName(rand)} hat abonniert 💜`, `${X.chatName(rand)} subscribed 💜`), "sub");
   }
 
   /** games that ended since the last look: the chat goes through each, in order */
@@ -715,7 +724,7 @@ module.exports = function activate(ctx) {
     if (!list.length) return;
     const c = list[Math.floor(rand() * list.length) % list.length];
     const size = Math.max(5, Math.min(20000, Math.round(M.creatorReach(c).twitch * (0.002 + rand() * 0.004))));
-    sys(stream, tr(`${c.name} raidet mit ${size.toLocaleString("de-CH")} Zuschauern!`, `${c.name} is raiding with ${size.toLocaleString("en-US")} viewers!`), "raid");
+    sys(stream, deEn(`${c.name} raidet mit ${size.toLocaleString("de-CH")} Zuschauern!`, `${c.name} is raiding with ${size.toLocaleString("en-US")} viewers!`), "raid");
     stream.viewers += size;
     stream.peak = Math.max(stream.peak, stream.viewers);
     stream.raids += 1;
@@ -774,7 +783,7 @@ module.exports = function activate(ctx) {
       const c = safe("creators", () => (ctx.career.creators ? ctx.career.creators.get(o.raid) : null), null);
       if (c) {
         raided = { id: c.id, name: c.name, viewers: stream.viewers };
-        sys(stream, tr(`Raid zu ${c.name} mit ${stream.viewers} Zuschauern 🚀`, `Raiding ${c.name} with ${stream.viewers} viewers 🚀`), "raid");
+        sys(stream, deEn(`Raid zu ${c.name} mit ${stream.viewers} Zuschauern 🚀`, `Raiding ${c.name} with ${stream.viewers} viewers 🚀`), "raid");
         // the creator remembers it (y-social reads this relation for their posts and answers)
         if (me.kind === "player") safe("raid relation", () => ctx.career.relate(c.key || `creator:${c.id}`, me.id, 4, "creator-hub: raided their stream", ctx.id), null);
       }
@@ -787,7 +796,7 @@ module.exports = function activate(ctx) {
     tw.unpaid = (Number(tw.unpaid) || 0) + Math.round(sum.hours * sum.avg * 0.02);
     tw.streamedMonth = String(state.currentDate || "").slice(0, 7);
     tw.live = null;
-    sys(stream, tr("Stream beendet. Danke fürs Zuschauen!", "Stream ended. Thanks for watching!"), "end");
+    sys(stream, deEn("Stream beendet. Danke fürs Zuschauen!", "Stream ended. Thanks for watching!"), "end");
     safe("overlay off", () => pushOverlay(true), null);
     if (me.kind === "player") safe("fatigue", () => ctx.career.nudge(playerOf(state, me.id), { fatigue: Math.min(8, 3 + sum.games) }, "creator-hub: streamed", ctx.id), null);
     log.info(`stream ended: ${sum.games} games, peak ${sum.peak}, +${sum.follows} followers, +${sum.subs} subs`);
@@ -806,10 +815,11 @@ module.exports = function activate(ctx) {
           bumpNews(state, "twitch");
           ctx.career.mail(
             {
-              title: tr(`Stream-Zusammenfassung: ${s.title}`, `Stream summary: ${s.title}`),
+              title: tr("Stream-Zusammenfassung: {title}", "Stream summary: {title}", { title: s.title }),
               body: tr(
-                `${s.games} Spiele (${s.wins} Siege), bis zu ${s.peak} Zuschauer, im Schnitt ${s.avg}. +${s.follows} Follower, +${s.subs} Abos.`,
-                `${s.games} games (${s.wins} wins), up to ${s.peak} viewers, ${s.avg} on average. +${s.follows} followers, +${s.subs} subs.`
+                "{games} Spiele ({wins} Siege), bis zu {peak} Zuschauer, im Schnitt {avg}. +{follows} Follower, +{subs} Abos.",
+                "{games} games ({wins} wins), up to {peak} viewers, {avg} on average. +{follows} followers, +{subs} subs.",
+                { games: s.games, wins: s.wins, peak: s.peak, avg: s.avg, follows: s.follows, subs: s.subs }
               ),
             },
             state
@@ -832,11 +842,10 @@ module.exports = function activate(ctx) {
       bumpNews(state, "twitch");
       ctx.career.mail(
         {
-          title: tr(`Twitch-Auszahlung: ${money(amount)}`, `Twitch payout: ${money(amount)}`),
-          body: tr(
-            `${subs} Abos und Werbung im letzten Monat.${streamed ? "" : " Du hast nicht gestreamt: viele Abos laufen aus."}`,
-            `${subs} subs and ads last month.${streamed ? "" : " You did not stream: many subs ran out."}`
-          ),
+          title: tr("Twitch-Auszahlung: {money}", "Twitch payout: {money}", { money: money(amount) }),
+          body:
+            tr("{subs} Abos und Werbung im letzten Monat.", "{subs} subs and ads last month.", { subs }) +
+            (streamed ? "" : " " + tr("Du hast nicht gestreamt: viele Abos laufen aus.", "You did not stream: many subs ran out.")),
         },
         state
       );
@@ -1066,7 +1075,7 @@ module.exports = function activate(ctx) {
       unpaid: V.payout(yt.unpaid),
       canUpload: yt.lastUpload !== state.currentDate,
       list: yt.videos.slice(0, 24).map(videoOut),
-      presets: V.presetsFor(f, lang()).map((p) => ({ ...p, cover: V.cover(p.id, f) })),
+      presets: V.presetsFor(f, lang(), tObj).map((p) => ({ ...p, cover: V.cover(p.id, f) })),
       customCovers: Object.fromEntries(["gameplay", "tutorial", "vlog", "question"].map((cat) => [cat, V.cover("custom", f, cat)])),
     };
   }
@@ -1107,7 +1116,7 @@ module.exports = function activate(ctx) {
         const yt = channels(state).youtube;
         // the title as it would be: the same seed as the upload
         const rand = ctx.career.rand(`yt:${owner(state).kind}:${owner(state).id}:${state.currentDate}:${p && p.preset}:${yt.seq + 1}`);
-        return { ok: true, title: V.titleFor(String(p && p.preset), f, { pick: p && p.pick, title: p && p.title }, lang(), rand) };
+        return { ok: true, title: V.titleFor(String(p && p.preset), f, { pick: p && p.pick, title: p && p.title }, lang(), rand, tObj) };
       },
       { ok: false }
     )

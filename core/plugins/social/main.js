@@ -49,6 +49,8 @@ module.exports = function activate(ctx) {
       return "en";
     }
   };
+  /** a text { de, en } in the game's language (ctx.t: other languages from the language packs) */
+  const tr = (o, vars) => (typeof ctx.t === "function" ? ctx.t(o, vars) : L.fill(o[lang()] || o.en || "", vars || {}));
   const on = (state) => !!state && Array.isArray(state.players) && ctx.game.runsFor(state) && ctx.career.isPlayer(state) && setting("enabled") !== false;
   const playerOf = (state, id) => (id == null ? null : (state.players || []).find((p) => p && p.id === Number(id)) || null);
   const teamOf = (state, id) => (id == null || id < 0 ? null : (state.teams || []).find((t) => t && t.id === Number(id)) || null);
@@ -78,15 +80,17 @@ module.exports = function activate(ctx) {
   function dayName(state, date) {
     if (!date) return "";
     const l = lang();
-    if (date === state.currentDate) return l === "de" ? "heute" : "today";
-    if (date === addDays(state.currentDate, 1)) return l === "de" ? "morgen" : "tomorrow";
+    if (date === state.currentDate) return tr({ de: "heute", en: "today" });
+    if (date === addDays(state.currentDate, 1)) return tr({ de: "morgen", en: "tomorrow" });
     const d = new Date(date + "T00:00:00Z");
     const wd = WEEKDAY[l][d.getUTCDay()];
     if (l === "de") return `${wd} ${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}.`;
     return `${wd} ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })}`;
   }
   const modeName = (m) => (Number(m) === 3 ? "3v3" : Number(m) === 1 ? "1v1" : "2v2");
-  const say = (x, vars) => (x && typeof x === "object" && !Array.isArray(x) ? L.fill(x[lang()] || x.en || "", vars || {}) : String(x || ""));
+  const say = (x, vars) => (x && typeof x === "object" && !Array.isArray(x) ? tr(x, vars || {}) : String(x || ""));
+  /** a message of a conversation as text, in the game's language */
+  const msgText = (m) => L.messageText(m, lang(), tr);
 
   // ------------------------------------------------------------------ who the user knows
 
@@ -157,13 +161,12 @@ module.exports = function activate(ctx) {
 
   /** what he is up to, in one line */
   function statusOf(state, p, why, rank) {
-    const de = lang() === "de";
-    if (why.party) return de ? "In deiner Party" : "In your party";
+    if (why.party) return tr({ de: "In deiner Party", en: "In your party" });
     const m = matchToday(state, p.teamId);
-    if (m) return de ? `Heute: Match gegen ${m.opp}` : `Today: match vs ${m.opp}`;
+    if (m) return tr({ de: "Heute: Match gegen {opp}", en: "Today: match vs {opp}" }, { opp: m.opp });
     const c = safe("condition", () => ctx.career.peekCondition(p), null);
-    if (c && c.fatigue >= 80) return de ? "Erschöpft" : "Exhausted";
-    if (p.teamId === -1) return de ? "Free Agent" : "Free agent";
+    if (c && c.fatigue >= 80) return tr({ de: "Erschöpft", en: "Exhausted" });
+    if (p.teamId === -1) return tr({ de: "Free Agent", en: "Free agent" });
     if (rank) return `Ranked 2v2 · ${say(rank)}`;
     const t = teamOf(state, p.teamId);
     return t ? t.name : "";
@@ -218,7 +221,7 @@ module.exports = function activate(ctx) {
 
   /** a message's first line for a list */
   function previewOf(m) {
-    const text = L.messageText(m, lang());
+    const text = msgText(m);
     return { by: m.by, text: text.length > 90 ? text.slice(0, 89) + "…" : text, date: m.date };
   }
 
@@ -297,7 +300,7 @@ module.exports = function activate(ctx) {
       by: m.by,
       date: m.date,
       day: dayName(state, m.date),
-      text: L.messageText(m, l),
+      text: msgText(m),
       act: m.act ? actView(state, m.act) : null,
     }));
     const lastThem = [...th.m].reverse().find((m) => m.by !== "note");
@@ -324,7 +327,7 @@ module.exports = function activate(ctx) {
       key: k,
       label: say(T.SAY[k].label),
       hint: say(T.SAY[k].hint),
-      text: L.textOf(T.SAY[k].text, l, 0, sayVars(state, u, p, k)),
+      text: L.textOf(T.SAY[k].text, l, 0, sayVars(state, u, p, k), tr),
       kind: /^(duo|trio|scrim|challenge)$/.test(k) ? "play" : k === "trash" ? "bad" : k.startsWith("re.") ? "reply" : "talk",
     }));
     return { person, messages, presets, limit: sentToday >= L.LIMIT.perDay, faceName: p.name };
@@ -639,7 +642,7 @@ module.exports = function activate(ctx) {
       d.day.inbound++;
       const m = push(state, d, p.id, { by: "them", key: kind, v: variant(kind, T.WRITE[kind], `${p.id}:${state.currentDate}`), vars: vars || {} });
       // the window shows a card ("Lesen" opens the conversation); ranked invites and scrims have ranked's own card
-      safe("push dm", () => ctx.ui.push("dm", { pid: p.id, name: p.name, kind, text: L.messageText(m, lang()) }));
+      safe("push dm", () => ctx.ui.push("dm", { pid: p.id, name: p.name, kind, text: msgText(m) }));
       return true;
     };
     // a new team: the new team-mates say welcome (the two with the most to say)

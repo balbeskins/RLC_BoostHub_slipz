@@ -89,7 +89,9 @@ module.exports = function activate(ctx) {
       return "en";
     }
   };
-  const tx = (o, vars) => String(o[lang()] || o.en).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
+  // texts in the game's language (ctx.t: other languages by the English text); by hand in tests without ctx.t
+  const tx = (o, vars) =>
+    typeof ctx.t === "function" ? ctx.t(o, vars) : String(o[lang()] || o.en).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
 
   // ------------------------------------------------------------------ our data
 

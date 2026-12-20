@@ -66,7 +66,14 @@ module.exports = function activate(ctx) {
       return "en";
     }
   };
+  // de/en only: texts for our BakkesMod plugin in Rocket League (its font has only Latin letters)
   const L = (de, en) => (lang() === "de" ? de : en);
+  /** a text in the game's language ({ de, en }, {name} filled from vars); ctx.t looks other languages up */
+  const T = (o, vars) => {
+    if (typeof ctx.t === "function") return ctx.t(o, vars);
+    const s = String(o[lang()] ?? o.en ?? "");
+    return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars && vars[k] != null ? String(vars[k]) : m)) : s;
+  };
   const testRun = () => !!process.env.NODE_TEST_CONTEXT;
   const on = (state) => !!state && Array.isArray(state.players) && ctx.career.isPlayer(state) && setting("enabled") !== false;
   const userOf = (state) => (state.players || []).find((p) => p && p.id === state.userPlayerId) || null;
@@ -606,17 +613,16 @@ module.exports = function activate(ctx) {
     d.last = { kind: "heat", level, for: gf, against: ga, grade, xp: g.got, capped: g.capped, pb: r.pb, opened, overtime: !!res.overtime, date: state.currentDate };
     note(d, { date: state.currentDate, kind: "heat", level, for: gf, against: ga, grade, xp: g.got, pb: r.pb });
     if (u && gf > ga && r.record.wins === 1) ctx.career.remember({ type: "training.heat-first-win", text: `${u.name} beat the ${level} bot at Heatseeker ${gf}-${ga}`, players: [u.id], data: { level, for: gf, against: ga } });
-    const l = lang();
-    const word = { easy: ["leicht", "easy"], medium: ["mittel", "medium"], hard: ["schwer", "hard"] }[level] || ["", ""];
-    const bot = l === "de" ? `den Heatseeker-Bot (${word[0]})` : `the Heatseeker bot (${word[1]})`;
+    const LEVEL = { easy: { de: "leicht", en: "easy" }, medium: { de: "mittel", en: "medium" }, hard: { de: "schwer", en: "hard" } };
+    const word = LEVEL[level] ? T(LEVEL[level]) : "";
     ctx.career.mail(
       {
-        title: l === "de" ? `Training: Heatseeker gegen ${bot}, ${gf}:${ga} (Note ${grade})` : `Training: Heatseeker against ${bot}, ${gf}-${ga} (grade ${grade})`,
+        title: T({ de: "Training: Heatseeker gegen den Heatseeker-Bot ({level}), {for}:{against} (Note {grade})", en: "Training: Heatseeker against the Heatseeker bot ({level}), {for}-{against} (grade {grade})" }, { level: word, for: gf, against: ga, grade }),
         body:
-          (l === "de" ? `+${g.got} XP` : `+${g.got} XP`) +
-          (g.capped ? (l === "de" ? " (Tageslimit erreicht)" : " (daily limit reached)") : "") +
-          (r.pb ? (l === "de" ? "\nNeuer Bestwert auf dieser Stufe." : "\nA new best on this level.") : "") +
-          (opened ? (l === "de" ? `\nNeue Stufe offen: ${opened === "hard" ? "schwer" : "mittel"}.` : `\nNew level open: ${opened === "hard" ? "hard" : "medium"}.`) : ""),
+          T({ de: "+{xp} XP", en: "+{xp} XP" }, { xp: g.got }) +
+          (g.capped ? " " + T({ de: "(Tageslimit erreicht)", en: "(daily limit reached)" }) : "") +
+          (r.pb ? "\n" + T({ de: "Neuer Bestwert auf dieser Stufe.", en: "A new best on this level." }) : "") +
+          (opened ? "\n" + T({ de: "Neue Stufe offen: {level}.", en: "New level open: {level}." }, { level: T(opened === "hard" ? LEVEL.hard : LEVEL.medium) }) : ""),
       },
       state
     );
@@ -886,12 +892,11 @@ module.exports = function activate(ctx) {
         opened = u.open;
         const list = Array.isArray(state.drillsOwned) ? state.drillsOwned : (state.drillsOwned = []);
         if (!list.includes(u.open)) list.push(u.open);
-        const l = lang();
         const name = drillName(u.open);
         ctx.career.mail(
           {
-            title: l === "de" ? `Neuer Drill freigeschaltet: ${name}` : `New drill unlocked: ${name}`,
-            body: l === "de" ? "Durch deine Leistung im Training freigeschaltet, ganz ohne Kauf. Ab nächster Woche kannst du ihn als Drill der Woche wählen." : "Unlocked by how you trained, without buying it. Pick it as your drill of the week from next week on.",
+            title: T({ de: "Neuer Drill freigeschaltet: {name}", en: "New drill unlocked: {name}" }, { name }),
+            body: T({ de: "Durch deine Leistung im Training freigeschaltet, ganz ohne Kauf. Ab nächster Woche kannst du ihn als Drill der Woche wählen.", en: "Unlocked by how you trained, without buying it. Pick it as your drill of the week from next week on." }),
           },
           state
         );
@@ -938,13 +943,13 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ the window
 
   const HEAT_WHY = {
-    career: ["Nur in einer Spielerkarriere.", "Only in a player career."],
-    running: ["Es startet gerade schon etwas.", "Something is starting already."],
-    locked: ["Diese Stufe ist noch zu: gewinne zuerst gegen den leichteren Bot.", "This level is still locked: beat the easier bot first."],
-    busy: ["Gerade läuft ein Match oder ein Drill.", "A match or a drill is running right now."],
-    rlbot: ["RLBot des Hubs wurde nicht gefunden. Öffne Setup und installiere die Bots.", "The hub's RLBot was not found. Open Setup and install the bots."],
-    normal: ["Rocket League ist normal geöffnet. Schliesse es: der Hub muss es für Bot-Matches selbst starten.", "Rocket League is open in normal mode. Close it: the hub has to start it for bot matches."],
-    test: ["Nicht in einem Testlauf.", "Not in a test run."],
+    career: { de: "Nur in einer Spielerkarriere.", en: "Only in a player career." },
+    running: { de: "Es startet gerade schon etwas.", en: "Something is starting already." },
+    locked: { de: "Diese Stufe ist noch zu: gewinne zuerst gegen den leichteren Bot.", en: "This level is still locked: beat the easier bot first." },
+    busy: { de: "Gerade läuft ein Match oder ein Drill.", en: "A match or a drill is running right now." },
+    rlbot: { de: "RLBot des Hubs wurde nicht gefunden. Öffne Setup und installiere die Bots.", en: "The hub's RLBot was not found. Open Setup and install the bots." },
+    normal: { de: "Rocket League ist normal geöffnet. Schliesse es: der Hub muss es für Bot-Matches selbst starten.", en: "Rocket League is open in normal mode. Close it: the hub has to start it for bot matches." },
+    test: { de: "Nicht in einem Testlauf.", en: "Not in a test run." },
   };
 
   function view(state) {
@@ -987,12 +992,12 @@ module.exports = function activate(ctx) {
   ctx.actions.register("view", () => view(current()));
   ctx.actions.register("heat-start", async (q) => {
     const r = await launch("heatseeker", q && q.level);
-    if (r.ok === false && HEAT_WHY[r.error]) r.text = HEAT_WHY[r.error][lang() === "de" ? 0 : 1];
+    if (r.ok === false && HEAT_WHY[r.error]) r.text = T(HEAT_WHY[r.error]);
     return r;
   });
   ctx.actions.register("freeplay-start", async () => {
     const r = await launch("freeplay");
-    if (r.ok === false && HEAT_WHY[r.error]) r.text = HEAT_WHY[r.error][lang() === "de" ? 0 : 1];
+    if (r.ok === false && HEAT_WHY[r.error]) r.text = T(HEAT_WHY[r.error]);
     return r;
   });
   ctx.actions.register("seen", () => {

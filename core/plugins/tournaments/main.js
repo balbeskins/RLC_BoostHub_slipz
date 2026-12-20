@@ -60,6 +60,8 @@ module.exports = function activate(ctx) {
   function say(text, vars) {
     if (text == null) return "";
     if (typeof text === "string") return T.fill(text, vars);
+    // ctx.t: every language of the game (de/en as written, the others from the language packs)
+    if (typeof ctx.t === "function") return ctx.t(text, vars, lang());
     if (lang() === "de") return T.fill(text.de, vars);
     return T.fill(text.en, vars);
   }

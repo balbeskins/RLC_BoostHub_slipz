@@ -132,7 +132,13 @@ function makeCareerPlay(api) {
     const i18n = main("I18N");
     return String((i18n && typeof i18n.getLanguage === "function" && safe("lang", () => i18n.getLanguage(), "en")) || "en").startsWith("de");
   };
-  const L = (d, e) => (de() ? d : e);
+  /** a text for the hub window (its status line, the game's "interrupted"): the game's language through ctx.t, {name}
+   *  from vars. The match label stays German or English (labelOf): it goes to our BakkesMod plugin's menus too */
+  const L = (d, e, vars) => {
+    if (typeof ctx.t === "function") return ctx.t({ de: d, en: e }, vars);
+    const s = de() ? d : e;
+    return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? String(vars[k]) : m)) : s;
+  };
   const status = (phase, msg, step) => {
     const send = main("sendStatus");
     if (typeof send === "function") safe("status", () => send(phase, msg, step || null));
@@ -303,7 +309,7 @@ function makeCareerPlay(api) {
         return ready;
       }
       const names = missing.map((f) => f.name).join(", ");
-      status("launching", L(`Co-op: wartet auf Rocket League von ${names} …`, `Co-op: waiting for ${names}'s Rocket League …`), "bots");
+      status("launching", L("Co-op: wartet auf Rocket League von {names} …", "Co-op: waiting for {names}'s Rocket League …", { names }), "bots");
       await new Promise((r) => setTimeout(r, pollMs));
     }
   }
@@ -364,15 +370,15 @@ function makeCareerPlay(api) {
         if (!live(fx)) return; // the user called it off
         const why = (r && r.why) || "error";
         log.warn(`co-op career: the start of ${label} was given up: ${why}`);
-        interrupted(L(`Der Co-op-Start ging nicht (${why}).`, `The co-op start did not work (${why}).`));
+        interrupted(L("Der Co-op-Start ging nicht ({why}).", "The co-op start did not work ({why}).", { why }));
         return;
       }
-      status("inmatch", L(`Co-op-Spiel läuft: ${label}`, `Co-op game on: ${label}`), "live");
+      status("inmatch", L("Co-op-Spiel läuft: {label}", "Co-op game on: {label}", { label }), "live");
       api.setPhase("playing");
       run.ended = done.then((end) => {
         if (current === run) current = null; // the result may start the series' next game at once
         if (end.kind === "result") safe("count", () => count(run, end.ev, label, bestOf));
-        else if (end.kind !== "cancelled" && live(fx)) interrupted(L(`Das Co-op-Spiel endete ohne Ergebnis (${end.why || "?"}).`, `The co-op game ended without a result (${end.why || "?"}).`));
+        else if (end.kind !== "cancelled" && live(fx)) interrupted(L("Das Co-op-Spiel endete ohne Ergebnis ({why}).", "The co-op game ended without a result ({why}).", { why: end.why || "?" }));
       });
       run.ended.catch((err) => log.error("co-op career game failed:", err));
       return;

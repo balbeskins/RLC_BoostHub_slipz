@@ -24,6 +24,8 @@ module.exports = function activate(ctx) {
     }
     return true; // the buildings work without them, only quieter
   }
+  // ctx.t in the game's language (the same I18N the kernel follows; named here so tests without a window get it too)
+  const tr = typeof ctx.t === "function" ? (x, vars) => ctx.t(x, vars, lang()) : null;
   function lang() {
     try {
       const i18n = ctx.game.get("main", "I18N");
@@ -44,7 +46,7 @@ module.exports = function activate(ctx) {
       const f = fn("league", "ledgerMine");
       if (f) f(state, team, kind, amount, note);
     },
-    text: (key, vars) => texts.text(key, vars, lang()),
+    text: (key, vars) => texts.text(key, vars, lang(), tr),
     money(v) {
       const f = fn("league", "fmtMoney");
       return f ? f(v) : "$" + Math.round(v);
@@ -58,7 +60,7 @@ module.exports = function activate(ctx) {
       }
     },
     mail(state, kind, vars, offerId) {
-      const m = texts.mail(kind, vars, lang());
+      const m = texts.mail(kind, vars, lang(), tr);
       const push = fn("league", "pushInbox");
       if (!m || !push) return;
       push(state, { type: "board", title: m.title, body: m.body, data: { clubBusiness: offerId != null ? { offer: offerId } : { kind } } });

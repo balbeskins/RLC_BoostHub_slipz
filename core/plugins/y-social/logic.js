@@ -34,9 +34,16 @@ function toneKey(label) {
   for (const t of TONES) if (t.key === l || t.de.toLowerCase() === l || t.en.toLowerCase() === l) return t.key;
   return null;
 }
-const toneLabel = (key, uiLang) => {
+/** a tone's label: German or English (the game matches its tones by it), or through tr (main.js passes ctx.t) */
+const toneLabel = (key, uiLang, tr) => {
   const t = TONE_BY_KEY.get(key);
-  return t ? (uiLang === "de" ? t.de : t.en) : key;
+  if (!t) return key;
+  return typeof tr === "function" ? tr({ de: t.de, en: t.en }) : uiLang === "de" ? t.de : t.en;
+};
+/** German or English by o.lang, or through o.t (main.js passes ctx.t: every language) */
+const textBy = (o) => {
+  const de = o.lang === "de";
+  return typeof o.t === "function" ? (d, e) => o.t({ de: d, en: e }) : (d, e) => (de ? d : e);
 };
 
 /**
@@ -314,12 +321,13 @@ function composeEffects(kind, tone, o = {}) {
 
 /**
  * One short line: what an answer (or a post) will do. c from consequences() / composeEffects().
- * o: { lang, family, tone, rel (what the other one thinks of the user now), rival ("rival"|"nemesis"|null), duel (a 1v1 is open) }
+ * o: { lang, family, tone, rel (what the other one thinks of the user now), rival ("rival"|"nemesis"|null), duel (a 1v1 is open),
+ *   t (optional: translate function for { de, en }) }
  */
 function effectHint(c, o = {}) {
-  const de = o.lang === "de";
+  const tx = textBy(o);
   const out = [];
-  const say = (d, e) => out.push(de ? d : e);
+  const say = (d, e) => out.push(tx(d, e));
   if (o.tone === "ignore") {
     if (o.duel) say("1v1 verfällt", "the 1v1 runs out");
     say("kein Risiko, keine Reichweite", "no risk, no reach");
@@ -355,12 +363,12 @@ function effectHint(c, o = {}) {
 /**
  * The same as small chips on the right of a reply (or an own post): [{ t: "+Fans", s: "+" | "-" | "" }].
  * "+" is good for the user (the site's green), "-" bad (its red), "" neither (grey). No long sentences.
- * c from consequences() / composeEffects(). o: { lang, family, tone, mate, fan, rel, rival, duel }
+ * c from consequences() / composeEffects(). o: { lang, family, tone, mate, fan, rel, rival, duel, t (optional translate) }
  */
 function effectChips(c, o = {}) {
-  const de = o.lang === "de";
+  const tx = textBy(o);
   const out = [];
-  const chip = (s, d, e) => out.push({ t: (s === "+" ? "+" : s === "-" ? "−" : "") + (de ? d : e), s });
+  const chip = (s, d, e) => out.push({ t: (s === "+" ? "+" : s === "-" ? "−" : "") + tx(d, e), s });
   // "Ignorieren" stays a plain row
   if (o.tone === "ignore") return out;
   if (o.family === "send") chip("", "1v1", "1v1");

@@ -3,6 +3,8 @@
 /**
  * Squad voice: what the user, the coach and the org say. Written into the save in the game's language
  * (German in Swiss spelling, "ss"). {name} placeholders; a list gives variants (picked with the career's random).
+ * The de and en lists line up line by line (text() hands one line as { de, en } to ctx.t, which finds the
+ * other languages by the English line), so keep them the same length and in the same order.
  */
 
 const T = {
@@ -162,6 +164,19 @@ function say(lang, key, vars, rnd) {
   return fill(list[i], vars);
 }
 
+/**
+ * One variant as a text with its languages ({ de, en }, placeholders unfilled) for ctx.t: the de and en lists
+ * line up, so the variant is picked once (with rnd, as say does) and both languages come from the same line.
+ * @param {string} key @param {() => number} [rnd]
+ */
+function text(key, rnd) {
+  const t = T[key];
+  if (!t) return null;
+  const n = t.en.length;
+  const i = rnd ? Math.floor(rnd() * n) % n : 0;
+  return { de: t.de[i] != null ? t.de[i] : t.de[0], en: t.en[i] };
+}
+
 /** both languages at once (for Y posts the window can translate) */
 function both(key, vars, rnd) {
   const r = rnd ? rnd() : 0;
@@ -171,4 +186,4 @@ function both(key, vars, rnd) {
 
 const has = (key) => !!T[key];
 
-module.exports = { T, say, both, has, fill };
+module.exports = { T, say, text, both, has, fill };

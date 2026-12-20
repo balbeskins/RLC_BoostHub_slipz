@@ -58,7 +58,23 @@ module.exports = function activate(ctx) {
     }
   }
   const lang_ = () => lang();
-  const say = (text) => (text && typeof text === "object" ? text[lang()] || text.en : String(text || ""));
+  const fillIn = (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars && vars[k] != null ? String(vars[k]) : m)) : String(s));
+  /**
+   * a text { de, en } in the game's language through ctx.t (other languages from the language packs). When the
+   * game's own I18N says German it stays German, as before (the kernel's language may not be set, as in tests).
+   */
+  const tr = (o, vars) => {
+    if (typeof ctx.t === "function") return ctx.t(o, vars, lang() === "de" ? "de" : undefined);
+    return fillIn(o[lang()] || o.en, vars);
+  };
+  const say = (text, vars) => (text && typeof text === "object" ? tr(text, vars) : String(text || ""));
+  /** a role's effect for the window: { de, en } as before, plus the game's language if it is another one */
+  const effectText = (role, e) => {
+    const o = role.text(e);
+    const code = safe("language", () => (lang() === "de" ? "de" : ctx.game.language()));
+    if (code && typeof code === "string" && !(code in o) && typeof ctx.t === "function") o[code] = role.text(e, tr);
+    return o;
+  };
   const safe = (what, run) => {
     try {
       return run();
@@ -274,7 +290,7 @@ module.exports = function activate(ctx) {
     const need = requiredHq(state, role.key, tier);
     if (need > hqTier(state)) {
       const name = hqNames()[need - 1] || `HQ ${need}`;
-      return { ok: false, error: say(R.L(`Stufe ${R.TIER_NAMES[tier - 1]} braucht das HQ «${name}».`, `Tier ${R.TIER_NAMES[tier - 1]} needs the "${name}" HQ.`)) };
+      return { ok: false, error: say(R.L("Stufe {tier} braucht das HQ «{name}».", 'Tier {tier} needs the "{name}" HQ.'), { tier: R.TIER_NAMES[tier - 1], name }) };
     }
     const list = members(state, role.key);
     let target = null;
@@ -283,7 +299,7 @@ module.exports = function activate(ctx) {
       if (!target) return { ok: false, error: say(R.L("Diese Person arbeitet nicht mehr bei dir.", "This person no longer works for you.")) };
     } else if (role.max === 1 && list.length) target = list[0];
     if (target && R.tierOf(target) === tier) return { ok: false, error: say(R.L("Ist schon auf dieser Stufe.", "Already at this tier.")) };
-    if (!target && list.length >= role.max) return { ok: false, error: say(R.L(`Höchstens ${role.max} pro Rolle.`, `At most ${role.max} per role.`)) };
+    if (!target && list.length >= role.max) return { ok: false, error: say(R.L("Höchstens {n} pro Rolle.", "At most {n} per role."), { n: role.max }) };
 
     const wage = wageFor(state, role.key, tier);
     const oldWage = target ? Number(target.wage) || 0 : 0;
@@ -339,8 +355,8 @@ module.exports = function activate(ctx) {
     const m = list[i];
     if (m.role === "scout") {
       const s = scoutStatus(state).find((x) => x.id === m.id);
-      if (s && s.busy === "job") return { ok: false, error: say(R.L(`${m.name} beobachtet gerade einen Spieler. Ruf ihn zuerst zurück.`, `${m.name} is watching a player. Recall them first.`)) };
-      if (s && s.busy === "reserved") return { ok: false, error: say(R.L(`${m.name} sucht gerade Talente für die Akademie.`, `${m.name} is searching talents for the academy.`)) };
+      if (s && s.busy === "job") return { ok: false, error: say(R.L("{name} beobachtet gerade einen Spieler. Ruf ihn zuerst zurück.", "{name} is watching a player. Recall them first."), { name: m.name }) };
+      if (s && s.busy === "reserved") return { ok: false, error: say(R.L("{name} sucht gerade Talente für die Akademie.", "{name} is searching talents for the academy."), { name: m.name }) };
     }
     list.splice(i, 1);
     store.get(state).managed = true;
@@ -380,7 +396,7 @@ module.exports = function activate(ctx) {
       // the month that just ended (after a long skip only the last one)
       const ended = String(addDays(month + "-01", -1)).slice(0, 7);
       data.lastMonth = month;
-      const o = { from: ended + "-01", to: month + "-01", lang, monthName: REP.monthName(ended, lang) };
+      const o = { from: ended + "-01", to: month + "-01", lang, monthName: REP.monthName(ended, lang), t: tr };
       const analyst = effect(state, "data_analyst");
       if (analyst && analyst.monthly) ctx.career.mail(REP.monthlyReport(state, o), state);
       const fd = effect(state, "financial_director");
@@ -398,7 +414,7 @@ module.exports = function activate(ctx) {
           const st = stylesOn(state) ? stylesOf(p) : null;
           return st ? names[st.main] || st.main : null;
         };
-        ctx.career.mail(REP.opponentReport(state, f, { lang, deep: !!analyst.deep, styleOf }), state);
+        ctx.career.mail(REP.opponentReport(state, f, { lang, deep: !!analyst.deep, styleOf, t: tr }), state);
       }
     }
   }
@@ -428,8 +444,8 @@ module.exports = function activate(ctx) {
       const list = grown.map((g) => `${g.name} +${g.gain.toFixed(2)}`).join(", ");
       ctx.career.mail(
         {
-          title: say(R.L(`Spielstil-Coach: ${name}`, `Playstyle coach: ${name}`)),
-          body: say(R.L(`Nach der Serie haben sich verbessert: ${list}.`, `Improved after the series: ${list}.`)),
+          title: say(R.L("Spielstil-Coach: {name}", "Playstyle coach: {name}"), { name }),
+          body: say(R.L("Nach der Serie haben sich verbessert: {list}.", "Improved after the series: {list}."), { list }),
         },
         state
       );
@@ -755,7 +771,7 @@ module.exports = function activate(ctx) {
       if (!isManager(state)) return { ok: false, error: say(R.L("Nur in der Manager-Karriere.", "Manager careers only.")) };
       const s = scoutStatus(state).find((x) => String(x.id) === String(scoutId));
       if (!s) return { ok: false, error: say(R.L("Diesen Scout gibt es nicht mehr.", "This scout no longer exists.")) };
-      if (s.busy) return { ok: false, error: say(R.L(`${s.name} ist schon unterwegs.`, `${s.name} is already busy.`)) };
+      if (s.busy) return { ok: false, error: say(R.L("{name} ist schon unterwegs.", "{name} is already busy."), { name: s.name }) };
       reservations(state)[String(scoutId)] = { by: String(by || "?"), until: until || null };
       return { ok: true };
     },
@@ -804,13 +820,13 @@ module.exports = function activate(ctx) {
         hired: list.map((m) => {
           const t = R.tierOf(m);
           const sc = scouts.find((x) => x.id === m.id);
-          return { id: m.id, name: m.name, tier: t, wage: Number(m.wage) || 0, effect: role.text(R.effectOf(role.key, t, s)), hiredOn: m.hiredOn || null, busy: sc ? sc.busy : null, until: sc ? sc.until : null, watching: sc ? sc.watching : null, by: sc ? sc.by : null };
+          return { id: m.id, name: m.name, tier: t, wage: Number(m.wage) || 0, effect: effectText(role, R.effectOf(role.key, t, s)), hiredOn: m.hiredOn || null, busy: sc ? sc.busy : null, until: sc ? sc.until : null, watching: sc ? sc.watching : null, by: sc ? sc.by : null };
         }),
         tiers: [1, 2, 3].map((t) => {
           const need = requiredHq(state, role.key, t);
           return {
             tier: t,
-            effect: role.text(R.effectOf(role.key, t, s)),
+            effect: effectText(role, R.effectOf(role.key, t, s)),
             wage: wageFor(state, role.key, t),
             fee: feeFor(state, role.key, t),
             needHq: need,

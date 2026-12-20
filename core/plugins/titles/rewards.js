@@ -4,11 +4,13 @@
  * Titles you earn (pure, no game access): ranked season rewards, trackers that count your career, wins of events
  * the game gives no title for. main.js stores them per career and puts them into Rocket League.
  *
- * An earned title: { code, text, look, src: { de, en }, at, rank }
+ * An earned title: { code, text, look, src: { de, en, tpl?, vars? }, at, rank }
  *   code   unique per player ("rs:3:gc", "ev:tournaments:12"); its pick key is "earn:<code>"
  *   text   the words over the car (Rocket League shows them in the colour of `look`)
  *   look   a Rocket League title id whose colour and glow the title borrows (rl-titles.json)
  *   rank   how high it stands: the best one is shown when nothing is picked
+ *   src    where it comes from, for the window: German and English, and the same as a text with placeholders
+ *          (tpl, vars) so main.js can put it into the game's other languages (ctx.t looks them up by the English)
  * A tracker colour won in a ranked season is stored as { code: "tc:<look>", color: <look> }: it colours every
  * tracker title. Tracker titles themselves are not stored: their number is read again before every match.
  */
@@ -63,7 +65,10 @@ const NEED = {
   top1: { de: "#1 der Welt am Saisonende", en: "#1 of the world at the season's end" },
 };
 const colorCode = (look) => `tc:${look}`;
-const colorSrc = (s) => ({ de: `Farbe für Zähler-Titel, Ranked Saison ${s}`, en: `Colour for tracker titles, ranked season ${s}` });
+const fillIn = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? String(vars[k]) : m));
+/** a title's source: { de, en } filled in, with the text it came from (tpl) and its vars */
+const srcOf = (tpl, vars) => ({ de: fillIn(tpl.de, vars), en: fillIn(tpl.en, vars), tpl, vars });
+const colorSrc = (s) => srcOf({ de: "Farbe für Zähler-Titel, Ranked Saison {s}", en: "Colour for tracker titles, ranked season {s}" }, { s });
 
 /**
  * What a season end gives: titles ({ code, text, look, rank, src }) and tracker colours ({ code: "tc:<look>",
@@ -73,7 +78,7 @@ function seasonTitles(season, level, positions) {
   const out = [];
   const s = Number(season);
   if (!Number.isFinite(s) || s < 1) return out;
-  const src = { de: `Ranked Saison ${s}`, en: `Ranked season ${s}` };
+  const src = srcOf({ de: "Ranked Saison {s}", en: "Ranked season {s}" }, { s });
   for (const r of LEVELS) {
     if (Number(level) < r.level) continue;
     if (r.text) out.push({ code: `rs:${s}:${r.id}`, text: r.text.replace("{s}", s), look: r.color, rank: r.rank, src });
@@ -85,7 +90,7 @@ function seasonTitles(season, level, positions) {
     // the best place only: a #1 is no top 100 as well
     const r = TOP.slice().reverse().find((x) => p <= x.max);
     if (!r) continue;
-    out.push({ code: `rs:${s}:${r.id}:${mode}`, text: r.text.replace("{s}", s).replace("{mode}", MODE[mode]), look: r.color, rank: r.rank, src: { de: `Ranked Saison ${s}, Platz ${p} im ${MODE[mode]}`, en: `Ranked season ${s}, #${p} in ${MODE[mode]}` } });
+    out.push({ code: `rs:${s}:${r.id}:${mode}`, text: r.text.replace("{s}", s).replace("{mode}", MODE[mode]), look: r.color, rank: r.rank, src: srcOf({ de: "Ranked Saison {s}, Platz {p} im {mode}", en: "Ranked season {s}, #{p} in {mode}" }, { s, p, mode: MODE[mode] }) });
     if (!out.some((x) => x.code === colorCode(r.color))) out.push({ code: colorCode(r.color), color: r.color, src: colorSrc(s) });
   }
   return out;
@@ -181,7 +186,7 @@ function eventTitle(source, id, name) {
     .trim();
   if (!n) return null;
   const text = `${n} Champion`.slice(0, 40);
-  return { code: `ev:${source}:${id}`, text, look: "gold", rank: 45, src: { de: `Sieg: ${n}`, en: `Won: ${n}` } };
+  return { code: `ev:${source}:${id}`, text, look: "gold", rank: 45, src: srcOf({ de: "Sieg: {name}", en: "Won: {name}" }, { name: n }) };
 }
 
 /**
@@ -204,11 +209,11 @@ function eventPlacingTitles(source, id, name, prestige, places) {
   const list = Array.isArray(places) ? places : [];
   const champ = eventTitle(source, id, name);
   if (list[0] != null && champ) out.push({ place: 1, team: list[0], title: { ...champ, look: big ? "gold" : mid ? "gold" : "ice" } });
-  if (list[1] != null && mid) out.push({ place: 2, team: list[1], title: { code: `ev:${source}:${id}:2`, text: `${n} Finalist`.slice(0, 40), look: big ? "ice" : "purple", rank: big ? 35 : 25, src: { de: `Finale: ${n}`, en: `Final: ${n}` } } });
+  if (list[1] != null && mid) out.push({ place: 2, team: list[1], title: { code: `ev:${source}:${id}:2`, text: `${n} Finalist`.slice(0, 40), look: big ? "ice" : "purple", rank: big ? 35 : 25, src: srcOf({ de: "Finale: {name}", en: "Final: {name}" }, { name: n }) } });
   if (big) {
     for (const k of [2, 3]) {
       if (list[k] == null) continue;
-      out.push({ place: k + 1, team: list[k], title: { code: `ev:${source}:${id}:${k + 1}`, text: `${n} Semifinalist`.slice(0, 40), look: "purple", rank: 20, src: { de: `Halbfinale: ${n}`, en: `Semi-final: ${n}` } } });
+      out.push({ place: k + 1, team: list[k], title: { code: `ev:${source}:${id}:${k + 1}`, text: `${n} Semifinalist`.slice(0, 40), look: "purple", rank: 20, src: srcOf({ de: "Halbfinale: {name}", en: "Semi-final: {name}" }, { name: n }) } });
     }
   }
   return out;

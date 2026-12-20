@@ -33,6 +33,13 @@ module.exports = function activate(ctx) {
     return missing.length === 0;
   }
   const lang = () => (String(ctx.game.language() || "").toLowerCase().startsWith("de") ? "de" : "en");
+  /** a text ({ de, en }) in the game's language through ctx.t; the old de/en pick where ctx has no t */
+  const t = (o, vars) => (typeof ctx.t === "function" ? ctx.t(o, vars) : texts.fill(o[lang()] || o.en, vars));
+  /** one of texts.js's lines (variant picked with rnd) in the game's language */
+  const say = (key, vars, rnd) => {
+    const o = texts.text(key, rnd);
+    return o ? t(o, vars) : "";
+  };
   const setting = (key, state) => ctx.settings.get(key, state);
   const safe = (what, run, fallback) => {
     try {
@@ -97,7 +104,7 @@ module.exports = function activate(ctx) {
 
   function coachName(state) {
     const f = facts(state);
-    return (f.manager && f.manager.name) || (lang() === "de" ? "Der Trainer" : "The manager");
+    return (f.manager && f.manager.name) || t({ de: "Der Trainer", en: "The manager" });
   }
   function iSay(state, text) {
     safe("chatSay", () => fn("chatSay")(state, "manager", "me", text), null);
@@ -113,29 +120,28 @@ module.exports = function activate(ctx) {
     if (setting("yPosts") === false) return;
     const y = ctx.services && ctx.services.get ? ctx.services.get("y-posts") : null;
     if (!y || typeof y.post !== "function") return;
-    const t = texts.both(key, vars, rnd);
-    safe("y-posts", () => y.post({ author: authorId, kind: "squad-voice", vars: { textDe: t.de, textEn: t.en, text: t.en, tone } }), null);
+    const both = texts.both(key, vars, rnd);
+    safe("y-posts", () => y.post({ author: authorId, kind: "squad-voice", vars: { textDe: both.de, textEn: both.en, text: both.en, tone } }), null);
   }
 
   // ------------------------------------------------------------------ what the window may offer
 
   /** why a wish of this kind cannot be made right now (a short text), or null */
   function blocked(state, kind, f) {
-    const L = lang();
     const m = muted(state);
-    if (m) return L === "de" ? "Der Trainer liest deine Nachrichten gerade nicht." : "The manager is not reading your messages right now.";
+    if (m) return t({ de: "Der Trainer liest deine Nachrichten gerade nicht.", en: "The manager is not reading your messages right now." });
     const chat = state.careerChat && state.careerChat.threads && state.careerChat.threads.manager;
-    if (chat && chat.pending) return L === "de" ? "Beantworte zuerst seine Frage." : "Answer him first.";
+    if (chat && chat.pending) return t({ de: "Beantworte zuerst seine Frage.", en: "Answer him first." });
     const d = store.get(state);
     if (kind === "start" || kind === "bench") {
-      if (d.changes.length) return L === "de" ? "Ein Wechsel von dir läuft schon." : "One of your changes is already running.";
-      if (f.ids.length <= 3) return L === "de" ? "Niemand sitzt auf der Bank." : "Nobody is on the bench.";
+      if (d.changes.length) return t({ de: "Ein Wechsel von dir läuft schon.", en: "One of your changes is already running." });
+      if (f.ids.length <= 3) return t({ de: "Niemand sitzt auf der Bank.", en: "Nobody is on the bench." });
     } else {
-      if (setting("orgWishes", state) === false) return L === "de" ? "In den Einstellungen ausgeschaltet." : "Turned off in the settings.";
-      if (d.pending.some((p) => p.kind === kind)) return L === "de" ? "Die Org prüft schon einen Vorschlag von dir." : "The org is already looking at one of your proposals.";
+      if (setting("orgWishes", state) === false) return t({ de: "In den Einstellungen ausgeschaltet.", en: "Turned off in the settings." });
+      if (d.pending.some((p) => p.kind === kind)) return t({ de: "Die Org prüft schon einen Vorschlag von dir.", en: "The org is already looking at one of your proposals." });
       const w = windowOf(state);
-      if (w && w.open === false) return L === "de" ? "Das Transferfenster ist zu." : "The transfer window is shut.";
-      if (kind === "release" && f.ids.length <= rosterMin(state)) return L === "de" ? "Der Kader ist schon klein." : "The squad is small already.";
+      if (w && w.open === false) return t({ de: "Das Transferfenster ist zu.", en: "The transfer window is shut." });
+      if (kind === "release" && f.ids.length <= rosterMin(state)) return t({ de: "Der Kader ist schon klein.", en: "The squad is small already." });
     }
     return null;
   }
@@ -212,7 +218,7 @@ module.exports = function activate(ctx) {
 
   ctx.actions.register("ask", (q) => {
     const state = ctx.game.state();
-    if (!on(state)) return { ok: false, error: lang() === "de" ? "Hier gibt es keinen Trainer, mit dem du reden kannst." : "There is no coach to talk to here." };
+    if (!on(state)) return { ok: false, error: t({ de: "Hier gibt es keinen Trainer, mit dem du reden kannst.", en: "There is no coach to talk to here." }) };
     const kind = String((q && q.kind) || "");
     if (!logic.KINDS.includes(kind)) return { ok: false, error: "unknown wish" };
     const f = facts(state);
@@ -228,14 +234,13 @@ module.exports = function activate(ctx) {
   });
 
   function askLineup(state, f, kind, q) {
-    const L = lang();
     const uid = f.user.id;
     const bench = f.ids.filter((id) => !f.pick.includes(id) && available(state, playerOf(state, id)));
     let inId = q.in != null ? Number(q.in) : null;
     let outId = q.out != null ? Number(q.out) : null;
     const byScore = (list) => list.slice().sort((a, b) => f.score(b) - f.score(a));
     if (kind === "start") {
-      if (!bench.includes(inId)) return { ok: false, error: L === "de" ? "Er sitzt nicht auf der Bank oder ist nicht fit." : "He is not on the bench or not fit." };
+      if (!bench.includes(inId)) return { ok: false, error: t({ de: "Er sitzt nicht auf der Bank oder ist nicht fit.", en: "He is not on the bench or not fit." }) };
       // the coach picks who makes way: his weakest starter (never you)
       if (outId == null || !f.pick.includes(outId) || outId === uid) {
         const others = f.pick.filter((id) => id !== uid);
@@ -244,15 +249,15 @@ module.exports = function activate(ctx) {
         q.coachPicks = true;
       }
     } else {
-      if (!f.pick.includes(outId) || outId === uid) return { ok: false, error: L === "de" ? "Er steht nicht in der Startformation." : "He is not in the starting three." };
+      if (!f.pick.includes(outId) || outId === uid) return { ok: false, error: t({ de: "Er steht nicht in der Startformation.", en: "He is not in the starting three." }) };
       inId = byScore(bench.filter((id) => id !== outId))[0];
-      if (inId == null) return { ok: false, error: L === "de" ? "Niemand sitzt auf der Bank." : "Nobody is on the bench." };
+      if (inId == null) return { ok: false, error: t({ de: "Niemand sitzt auf der Bank.", en: "Nobody is on the bench." }) };
     }
     const pin = playerOf(state, inId);
     const pout = playerOf(state, outId);
     const vars = { in: pin.name, out: pout.name };
     const rnd = ctx.career.rand(`squad-voice:${state.currentDate}:${kind}:${inId}:${outId}`);
-    iSay(state, texts.say(L, kind === "bench" ? "ask.bench" : q.coachPicks ? "ask.startCoach" : "ask.start", vars, rnd));
+    iSay(state, say(kind === "bench" ? "ask.bench" : q.coachPicks ? "ask.startCoach" : "ask.start", vars, rnd));
 
     const d = store.get(state);
     const facts1 = {
@@ -277,21 +282,21 @@ module.exports = function activate(ctx) {
     const j = logic.judgeLineup(facts1, rnd());
     const lines = [];
     if (j.outcome === "no") {
-      lines.push(texts.say(L, `no.${texts.has("no." + j.reason) ? j.reason : "gut"}`, vars, rnd));
+      lines.push(say(`no.${texts.has("no." + j.reason) ? j.reason : "gut"}`, vars, rnd));
       const lost = addTrust(state, logic.refusalCost(j.score));
       ctx.career.morale(f.user, -2);
       ctx.career.relate(`coach:${f.team.id}`, uid, -1, "squad-voice: lineup wish turned down");
       coachSays(state, lines.join(" "));
-      remember(state, "squad-voice.lineup", texts.say(L, "mem.lineup", { ...vars, answer: texts.say(L, "answer.no") }), [uid, inId, outId]);
+      remember(state, "squad-voice.lineup", say("mem.lineup", { ...vars, answer: say("answer.no") }), [uid, inId, outId]);
       ctx.log.info(`lineup wish (${kind}) ${pin.name} for ${pout.name}: no (${j.reason}, score ${j.score}, trust ${lost})`);
       return { ok: true, kind, outcome: "no", reason: j.reason, reply: lines.join(" "), trust: lost };
     }
     const series = logic.SERIES[j.outcome];
-    lines.push(texts.say(L, `yes.${texts.has("yes." + j.reason) ? j.reason : "gut"}`, vars, rnd));
-    lines.push(texts.say(L, j.outcome === "yes" ? "then.yes" : "then.trial", { ...vars, n: series }, rnd));
+    lines.push(say(`yes.${texts.has("yes." + j.reason) ? j.reason : "gut"}`, vars, rnd));
+    lines.push(say(j.outcome === "yes" ? "then.yes" : "then.trial", { ...vars, n: series }, rnd));
     const quiet = trustOf(state) >= 60;
-    if (trustOf(state) < 50) lines.push(texts.say(L, "then.onYou", vars, rnd));
-    else if (quiet) lines.push(texts.say(L, "then.quiet", vars, rnd));
+    if (trustOf(state) < 50) lines.push(say("then.onYou", vars, rnd));
+    else if (quiet) lines.push(say("then.quiet", vars, rnd));
     coachSays(state, lines.join(" "));
 
     d.changes.push({ kind, in: inId, out: outId, series, outcome: j.outcome, since: state.currentDate, skip: playedIds(state, f.team.id, state.currentDate) });
@@ -304,24 +309,23 @@ module.exports = function activate(ctx) {
     if (learns) ctx.career.relate(outId, uid, kind === "bench" ? -12 : -8, "squad-voice: talked me out of the side");
     if (rnd() < 0.45) yPost(inId, "y.in", { user: f.user.name }, rnd, "warm");
     if (learns && rnd() < 0.4) yPost(outId, "y.out", { user: f.user.name }, rnd, "salty");
-    remember(state, "squad-voice.lineup", texts.say(L, "mem.lineup", { ...vars, answer: texts.say(L, `answer.${j.outcome}`) }), [uid, inId, outId]);
+    remember(state, "squad-voice.lineup", say("mem.lineup", { ...vars, answer: say(`answer.${j.outcome}`) }), [uid, inId, outId]);
     ctx.log.info(`lineup wish (${kind}) ${pin.name} for ${pout.name}: ${j.outcome} (${j.reason}, score ${j.score})`);
     return { ok: true, kind, outcome: j.outcome, reason: j.reason, reply: lines.join(" "), series };
   }
 
   function askOrg(state, f, kind, q) {
-    const L = lang();
     const uid = f.user.id;
     const id = Number(kind === "sign" ? q.in : q.out);
     const p = playerOf(state, id);
     if (!p || p.retired || p.isUser) return { ok: false, error: "no such player" };
-    if (kind === "sign" && p.teamId === f.team.id) return { ok: false, error: L === "de" ? "Er spielt schon bei euch." : "He already plays for you." };
-    if (kind === "release" && p.teamId !== f.team.id) return { ok: false, error: L === "de" ? "Er spielt nicht bei euch." : "He does not play for you." };
+    if (kind === "sign" && p.teamId === f.team.id) return { ok: false, error: t({ de: "Er spielt schon bei euch.", en: "He already plays for you." }) };
+    if (kind === "release" && p.teamId !== f.team.id) return { ok: false, error: t({ de: "Er spielt nicht bei euch.", en: "He does not play for you." }) };
     const club = p.teamId >= 0 ? teamOf(state, p.teamId) : null;
     const rnd = ctx.career.rand(`squad-voice:${state.currentDate}:${kind}:${id}`);
     const vars = { in: p.name, out: p.name, club: club ? club.name : "" };
-    iSay(state, texts.say(L, kind === "release" ? "ask.release" : club ? "ask.sign" : "ask.signFree", vars, rnd));
-    const reply = texts.say(L, "org.taken", vars, rnd);
+    iSay(state, say(kind === "release" ? "ask.release" : club ? "ask.sign" : "ask.signFree", vars, rnd));
+    const reply = say("org.taken", vars, rnd);
     coachSays(state, reply);
     const [lo, hi] = logic.ORG_DAYS;
     const due = logic.addDays(state.currentDate, lo + Math.floor(rnd() * (hi - lo + 1)));
@@ -388,20 +392,18 @@ module.exports = function activate(ctx) {
     const games = fixtures.slice(0, c.series);
     const wins = games.filter((x) => (x.homeId === team.id ? x.homeWins > x.awayWins : x.awayWins > x.homeWins)).length;
     const r = logic.review({ wins, losses: games.length - wins });
-    const L = lang();
     const rnd = ctx.career.rand(`squad-voice:review:${state.currentDate}:${c.in}`);
     const vars = { in: nameOf(state, c.in), out: nameOf(state, c.out), w: wins, l: games.length - wins };
     // a trial weighs half
     const delta = c.outcome === "trial" ? Math.round(r.trust / 2) : r.trust;
     addTrust(state, delta);
-    coachSays(state, texts.say(L, `review.${r.verdict}`, vars, rnd), true);
+    coachSays(state, say(`review.${r.verdict}`, vars, rnd), true);
     if (r.verdict === "right") ctx.career.relate(`coach:${team.id}`, state.userPlayerId, 2, "squad-voice: the change worked");
     ctx.log.info(`lineup change ${vars.in} for ${vars.out} reviewed: ${wins}-${games.length - wins}, trust ${delta}`);
     return true;
   }
 
   function orgAnswer(state, p) {
-    const L = lang();
     const f = facts(state);
     const uid = f.user.id;
     const pl = playerOf(state, p.id);
@@ -443,13 +445,13 @@ module.exports = function activate(ctx) {
     const yes = j.outcome === "yes" && (p.kind === "sign" ? sign(state, f, pl, club) : release(state, f, pl));
     const lines = [];
     if (yes) {
-      lines.push(texts.say(L, `org.yes.${p.kind}`, vars, rnd));
+      lines.push(say(`org.yes.${p.kind}`, vars, rnd));
       const wk = `org.yesWhy.${j.reason}`;
-      lines.push(texts.say(L, texts.has(wk) ? wk : "org.yesWhy.gut", vars, rnd));
+      lines.push(say(texts.has(wk) ? wk : "org.yesWhy.gut", vars, rnd));
     } else {
-      lines.push(texts.say(L, `org.no.${p.kind}`, vars, rnd));
+      lines.push(say(`org.no.${p.kind}`, vars, rnd));
       const key = p.kind === "release" && j.reason === "rating" ? "org.noWhy.ratingRelease" : `org.noWhy.${j.reason}`;
-      lines.push(texts.say(L, texts.has(key) ? key : "org.noWhy.gut", vars, rnd));
+      lines.push(say(texts.has(key) ? key : "org.noWhy.gut", vars, rnd));
       if (why == null) {
         addTrust(state, -1);
         ctx.career.relate(`club:${f.team.id}`, uid, -1, "squad-voice: proposal turned down");
@@ -457,9 +459,9 @@ module.exports = function activate(ctx) {
     }
     const text = lines.join(" ");
     coachSays(state, text, true);
-    ctx.career.mail({ title: texts.say(L, "org.mailTitle"), body: text, type: "news" }, state);
-    const what = texts.say(L, `what.${p.kind}`, vars);
-    remember(state, `squad-voice.${p.kind}`, texts.say(L, "mem.org", { what, answer: texts.say(L, yes ? "answer.yes" : "answer.no") }), [uid, p.id]);
+    ctx.career.mail({ title: say("org.mailTitle"), body: text, type: "news" }, state);
+    const what = say(`what.${p.kind}`, vars);
+    remember(state, `squad-voice.${p.kind}`, say("mem.org", { what, answer: say(yes ? "answer.yes" : "answer.no") }), [uid, p.id]);
     ctx.log.info(`org answer (${p.kind}) ${vars.in}: ${yes ? "yes" : "no"} (${j.reason})`);
   }
 
@@ -502,8 +504,7 @@ module.exports = function activate(ctx) {
     // one more for the three: the bench feels it
     for (const id of f.ids) if (id !== f.user.id && !f.pick.includes(id)) ctx.career.morale(playerOf(state, id), -2);
     addTrust(state, 1);
-    const L = lang();
-    ctx.career.news({ headline: texts.say(L, "news.signed", vars), body: texts.say(L, "news.signedBody", vars), category: "transfer", teamId: f.team.id, playerId: pl.id }, state);
+    ctx.career.news({ headline: say("news.signed", vars), body: say("news.signedBody", vars), category: "transfer", teamId: f.team.id, playerId: pl.id }, state);
     if (rnd() < 0.6) yPost(pl.id, "y.signed", vars, rnd, "warm");
     return true;
   }
@@ -525,8 +526,7 @@ module.exports = function activate(ctx) {
         ctx.career.morale(playerOf(state, id), -2);
       } else if (s < -20) ctx.career.morale(playerOf(state, id), 1);
     }
-    const L = lang();
-    ctx.career.news({ headline: texts.say(L, "news.released", vars), body: texts.say(L, "news.releasedBody", vars), category: "transfer", teamId: f.team.id, playerId: pl.id }, state);
+    ctx.career.news({ headline: say("news.released", vars), body: say("news.releasedBody", vars), category: "transfer", teamId: f.team.id, playerId: pl.id }, state);
     if (rnd() < 0.5) yPost(pl.id, "y.released", vars, rnd, "neutral");
     return true;
   }

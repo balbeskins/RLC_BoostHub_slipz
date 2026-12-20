@@ -34,9 +34,14 @@ module.exports = function activate(ctx) {
     } catch (e) {
       /* English below */
     }
-    return l === "de" ? "de" : "en";
+    return l || null;
   };
-  const tx = (o, vars) => String(o[lang()] || o.en).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
+  // texts in the window's language (ctx.t: other languages by the English text); by hand in tests without ctx.t
+  const tx = (o, vars) => {
+    const l = lang();
+    if (typeof ctx.t === "function") return ctx.t(o, vars, l || undefined);
+    return String(o[l === "de" ? "de" : "en"] || o.en).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
+  };
 
   /** what changes the book: played series, finished events, the season */
   function signature(state) {

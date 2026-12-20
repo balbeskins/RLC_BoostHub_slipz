@@ -141,12 +141,27 @@ module.exports = function activate(ctx) {
       return "en";
     }
   };
+  /**
+   * Where a title comes from, for the window: its { de, en } (the window picks), plus the game's language when it
+   * is another one (ctx.t: the text with placeholders rewards.js keeps, looked up by the English, else English).
+   */
+  function srcFor(src) {
+    if (!src || typeof src !== "object" || typeof ctx.t !== "function") return src || null;
+    let code = "en";
+    try {
+      code = String(ctx.game.language() || "en");
+    } catch (e) {
+      /* English */
+    }
+    if (code === "de" || code === "en" || typeof src[code] === "string") return src;
+    return { ...src, [code]: src.tpl && typeof src.tpl === "object" ? ctx.t(src.tpl, src.vars || undefined, code) : ctx.t(src, undefined, code) };
+  }
   /** one earned title as the window and the match lines take it */
   function entryOf(t) {
     const id = R.LOOK[t.look] || R.LOOK.white;
     const x = catalog().byId.get(id);
     const col = x ? catalog().colors[x[2]] || {} : {};
-    return { key: EARN_PREFIX + t.code, id, text: t.text, display: t.text, kind: "earned", color: col.c || "", glow: col.g || "", src: t.src || null, rank: t.rank || 0, live: !!t.live, next: t.next || null, look: t.look, fx: t.fx || null };
+    return { key: EARN_PREFIX + t.code, id, text: t.text, display: t.text, kind: "earned", color: col.c || "", glow: col.g || "", src: srcFor(t.src), rank: t.rank || 0, live: !!t.live, next: t.next || null, look: t.look, fx: t.fx || null };
   }
   /** a player's earned titles, best first: stored (seasons, events) and the trackers that are unlocked */
   function earnedOf(state, p) {
@@ -170,7 +185,7 @@ module.exports = function activate(ctx) {
     if (pid === state.userPlayerId) {
       const look = entryOf(t.color ? { code: t.code, text: "", look: t.color } : t);
       ctx.log.info(`title earned: ${t.text || "tracker colour " + t.color}`);
-      ctx.ui.push("earned", { text: t.text || null, color: t.color || null, src: t.src, look });
+      ctx.ui.push("earned", { text: t.text || null, color: t.color || null, src: srcFor(t.src), look });
     }
     return true;
   }
