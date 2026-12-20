@@ -33,6 +33,9 @@ const { makeGame } = require("./game");
 const CAREER = require("./career");
 
 const MAX_FRIENDS = 20;
+/** friends in a career party: a 3v3 holds six people, the host and five (friends at the host's club fill its line-up,
+ *  the line-up's size still rules; friends at other clubs play when their club meets the host's) */
+const CAREER_PARTY = 5;
 /** the messages a party's host gets (all others go to its friends) */
 const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed", "party:ready", "train:block", "q:enter", "q:leave", "q:run"]);
 const INVITE_MS = 15 * 60 * 1000;
@@ -1290,7 +1293,7 @@ module.exports = function activate(ctx) {
     if (!isCareer(s) || friend.party || host.match) return false;
     const box = store.get(s);
     if (!Array.isArray(box.party) || !box.party.includes(id)) return false;
-    if (host.members.has(id) || host.invited.has(id) || host.members.size >= 2) return false;
+    if (host.members.has(id) || host.invited.has(id) || host.members.size >= CAREER_PARTY) return false;
     // a ranked party on now: not turned into a career party by a friend coming back
     if (host.members.size && host.kind !== "career") return false;
     const e = entryById(id);
@@ -1801,7 +1804,7 @@ module.exports = function activate(ctx) {
     const l = lineOf(e.id);
     if (!l || !l.ch.online) return { ok: false, error: "offline" };
     if (host.members.has(e.id)) return { ok: false, error: "inParty" };
-    if (host.members.size >= 2) return { ok: false, error: "partyFull" };
+    if (host.members.size >= CAREER_PARTY) return { ok: false, error: "partyFull" };
     if (friend.party === e.id) return { ok: false, error: "theirParty" };
     if (!safe("friend player", () => ensureFriendPlayer(e, true), null)) return { ok: false, error: "stranger" };
     const u = userOf(s);
@@ -1903,7 +1906,7 @@ module.exports = function activate(ctx) {
       relays: pool ? pool.connected : 0,
       myName: d.name || "",
       // host: the party as it is now (for the party list beside the friends)
-      hostParty: cid ? { kind: host.kind, phase: host.phase, size: host.members.size, max: 2, together: setting("careerTogether") !== false, careerMatch: careerPlay.running() } : null,
+      hostParty: cid ? { kind: host.kind, phase: host.phase, size: host.members.size, max: host.members.size && host.kind !== "career" ? 2 : CAREER_PARTY, together: setting("careerTogether") !== false, careerMatch: careerPlay.running() } : null,
       inCareer: !!cid,
       careerName: cid ? careerName(s) : "",
       // the clubs a friend's player can be moved to (the host's league: its region's clubs)
@@ -2068,7 +2071,7 @@ module.exports = function activate(ctx) {
     if (!made.length) return;
     log.info(`co-op: a new career with ${made.map((e) => peerName(e)).join(", ")} from its first day`);
     const u = userOf(s);
-    let room = Math.max(0, 2 - host.members.size);
+    let room = Math.max(0, CAREER_PARTY - host.members.size);
     for (const e of made) {
       const l = lineOf(e.id);
       if (!room || !l || !l.ch.online || host.members.has(e.id) || friend.party === e.id) continue;

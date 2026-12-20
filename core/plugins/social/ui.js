@@ -1047,6 +1047,9 @@ module.exports = function activate(ctx) {
     try {
       pressGame(o.attrs, g.id);
       await reloadGame(api, g, 900);
+      // the game keeps its answers back while the coach (or agent) is still "typing": look again for a few seconds,
+      // or the chat would say "only in the office" until it is drawn anew
+      for (let i = 0; i < 5 && !careerAnswers(g.id).length; i++) await reloadGame(api, g, 1200);
     } catch (e) {
       toast(errText("error"), "error");
     } finally {

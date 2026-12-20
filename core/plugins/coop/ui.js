@@ -116,6 +116,7 @@ module.exports = function activate(ctx) {
   };
 
   let v = null;
+  let menuDlg = null; // the Co-op dialog of the main menu (no career open: no frame, no side panel)
   let shownCode = null; // { id, code } the card open right now
   let codeInput = "";
   let nameInput = null;
@@ -140,6 +141,7 @@ module.exports = function activate(ctx) {
         v = r;
         if (api) api.refresh();
         else if (ui.sideOpen && ui.sideTab === TAB) ui.refreshSide();
+        else if (menuDlg) menuDlg.update();
         if (JSON.stringify(headerParty()) !== before && ui.update) ui.update();
       },
       () => {}
@@ -427,7 +429,7 @@ module.exports = function activate(ctx) {
   const PARTY_ERR = {
     offline: L("Der Freund ist nicht online.", "Your friend is not online."),
     inParty: L("Schon in der Party.", "In the party already."),
-    partyFull: L("Die Party ist voll: du und zwei Freunde, wie ein Team in Rocket League.", "The party is full: you and two friends, like a team in Rocket League."),
+    partyFull: L("Die Party ist voll: du und fünf Freunde, so viele wie in ein 3v3 passen.", "The party is full: you and five friends, as many as fit in a 3v3."),
     career: L("Lade zuerst eine Karriere.", "Load a career first."),
     stranger: L("Dieser Freund hat noch keinen Spieler in der Karriere.", "This friend has no player in the career yet."),
     theirParty: L("Du bist in der Party dieses Freundes. Verlass sie zuerst, dann geht die Einladung in deine.", "You are in their party. Leave it first, then you can bring them into yours."),
@@ -865,8 +867,43 @@ module.exports = function activate(ctx) {
     );
   }
 
+  // ---- outside a career (the game's main menu) there is no frame and no side panel: the same Co-op view opens as a
+  // dialog, from a button in the menu's row (next to "Update logs") and from every co-op notification. A friend who
+  // has no career of their own enters the host's code, picks their name and answers invites here.
+  const dlgApi = { refresh: () => menuDlg && menuDlg.update() };
+  function openDialog() {
+    if (menuDlg) return;
+    menuDlg = ui.overlay({
+      kind: "wide",
+      kicker: L("Co-op", "Co-op"),
+      title: L("Mit Freunden spielen", "Play with friends"),
+      render: (body) => draw(body, dlgApi),
+      onClose: () => (menuDlg = null),
+    });
+    load(dlgApi);
+  }
+  try {
+    ctx.hooks.around("hub:langButtonHtml", (next, ...args) => {
+      const flag = next(...args);
+      const n = v ? (v.invites || []).length : 0;
+      return `<button class="btn ghost cp-menu-btn" data-rlc-coop-menu="1" data-focus-key="coop/menu">${t("Co-op", "Co-op")}${n ? `<span class="cp-menu-n">${n}</span>` : ""}</button>${flag || ""}`;
+    });
+  } catch (e) {
+    ctx.log.warn("main menu: the language button was not found, no Co-op button there");
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target && e.target.closest ? e.target.closest("[data-rlc-coop-menu]") : null;
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openDialog();
+  });
+
   // ---- news for the friend, wherever they are in the hub
-  const openTab = () => ui.openSide && ui.openSide(TAB);
+  const openTab = () => {
+    if (ui.openSide && ui.openSide(TAB)) return;
+    if (!ui.sideOpen) openDialog();
+  };
   ctx.on("invite", (m) => {
     ui.notify({
       kicker: L("Co-op", "Co-op"),

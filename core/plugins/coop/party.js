@@ -204,7 +204,8 @@ function clean(type, body) {
       return { why: b.why === "restart" ? "restart" : "left" };
     case "party:state": {
       const mode = Number(b.mode);
-      const mates = (Array.isArray(b.mates) ? b.mates : []).slice(0, 3).map((m) => {
+      // a career party: the host and up to five friends (a 3v3's six people); a ranked party: a team
+      const mates = (Array.isArray(b.mates) ? b.mates : []).slice(0, 6).map((m) => {
         const x = obj(m) || {};
         // the mate's rank as the host's career has it (the one truth: every screen shows these numbers)
         const mmr = x.mmr == null ? null : int(x.mmr, 0, 5000, null);

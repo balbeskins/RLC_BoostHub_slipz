@@ -20,8 +20,8 @@ test("party messages: only known types, fixed fields, bounded values", () => {
   assert.deepEqual(P.clean("match:prepare", { label: "RLCS · x".padEnd(200, "x") }).label.length, 80);
   assert.deepEqual(P.clean("party:answer", { yes: "true" }), { yes: false }, "only a real true is a yes");
   assert.deepEqual(P.clean("party:game", { state: "hacked", why: "x" }), { state: "off", why: "x" });
-  const st = P.clean("party:state", { mode: 2, phase: "searching", mates: [{ name: "a", game: "ready", you: 1 }, {}, {}, {}, {}] });
-  assert.equal(st.mates.length, 3);
+  const st = P.clean("party:state", { mode: 2, phase: "searching", mates: [{ name: "a", game: "ready", you: 1 }, {}, {}, {}, {}, {}, {}, {}] });
+  assert.equal(st.mates.length, 6, "a career party: the host and five friends, no more");
   assert.equal(st.mates[0].you, false);
   assert.equal(st.phase, "searching");
   const r = P.clean("match:result", { match: "rk1", mode: 2, won: true, score: [3, -5], mmr: { before: 900, after: 912, delta: 12, tier: 9, div: 2 }, lines: [{ name: "q", you: true, goals: 200 }] });

@@ -1036,3 +1036,17 @@ test("coop: the host's scoreboard travels clean (match:board)", () => {
   assert.equal(P.clean("match:board", { match: "c1", board: { design: "pro" } }), null);
   assert.equal(P.clean("match:board", { match: "c1" }), null);
 });
+
+test("coop: without a career (the main menu) a Co-op button opens the same view as a dialog; a career party takes five friends", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const ui = fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "coop", "ui.js"), "utf8");
+  assert.match(ui, /hub:langButtonHtml/, "the button sits in the main menu's row, in front of the flag");
+  assert.match(ui, /data-rlc-coop-menu/);
+  assert.match(ui, /ui\.overlay\(\{[\s\S]{0,200}render: \(body\) => draw\(body, dlgApi\)/, "the dialog draws the Co-op tab's own view");
+  assert.match(ui, /if \(ui\.openSide && ui\.openSide\(TAB\)\) return;\s*if \(!ui\.sideOpen\) openDialog\(\);/, "a notification opens the dialog where there is no side panel");
+  assert.match(ui, /else if \(menuDlg\) menuDlg\.update\(\);/, "news redraws the open dialog");
+  const main = fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "coop", "main.js"), "utf8");
+  assert.match(main, /const CAREER_PARTY = 5;/);
+  assert.doesNotMatch(main, /members\.size >= 2/, "no cap of two friends left");
+});
