@@ -230,7 +230,8 @@ function runUninstall(T, root, args, input) {
     input: input || "",
     windowsHide: true,
     timeout: 120000,
-    env: { ...process.env, TEMP: temp, TMP: temp, BH_DOCUMENTS: docs, BH_DESKTOP: path.join(T, "Desktop"), BH_LAYERS: "HKCU:\\Software\\BoostHubTest-not-there\\Layers", BOOSTHUB_LANG: "en", NODE_TEST_CONTEXT: "" },
+    // BH_BAKKESMOD: a BakkesMod folder of the test's own, so a run can never touch the player's real plugin
+    env: { ...process.env, TEMP: temp, TMP: temp, BH_DOCUMENTS: docs, BH_DESKTOP: path.join(T, "Desktop"), BH_LAYERS: "HKCU:\\Software\\BoostHubTest-not-there\\Layers", BH_BAKKESMOD: path.join(T, "bakkesmod"), BOOSTHUB_LANG: "en", NODE_TEST_CONTEXT: "" },
   });
   return { code: r.status, out: String(r.stdout || "") + String(r.stderr || ""), temp, docs };
 }

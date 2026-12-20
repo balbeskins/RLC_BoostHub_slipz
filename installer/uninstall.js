@@ -219,7 +219,8 @@ function main() {
   }
 
   // our BakkesMod plugin: only while Rocket League is closed (it holds the DLL)
-  const bmDir = lib.pickBakkesModDir(lib.bakkesModCandidates({ registry: sys.bakkesmod, env }), (d) => isDir(path.join(d, "plugins")));
+  // BH_BAKKESMOD: a BakkesMod folder of its own (the tests): never the player's real one from a test run
+  const bmDir = env.BH_BAKKESMOD ? (isDir(path.join(env.BH_BAKKESMOD, "plugins")) ? env.BH_BAKKESMOD : null) : lib.pickBakkesModDir(lib.bakkesModCandidates({ registry: sys.bakkesmod, env }), (d) => isDir(path.join(d, "plugins")));
   const bmScript = path.join(root, "core", "plugins", "car-presets", "bm-install.js");
   const bmInstall = bmDir && fs.existsSync(bmScript) ? require(bmScript) : null;
   const bmFiles = bmInstall ? bmInstall.files(bmDir) : null;
