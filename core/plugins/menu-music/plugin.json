@@ -2,7 +2,7 @@
   "id": "menu-music",
   "name": "Menü-Musik",
   "title": { "de": "Menü-Musik", "en": "Menu music" },
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": {
     "de": "Spielt deine eigene Musik im Menü: leg Musikdateien in den Ordner «music» von BoostHub. BoostHub bringt selbst keine Musik mit.",
     "en": "Plays your own music in the menu: put music files into BoostHub's \"music\" folder. BoostHub brings no music of its own."

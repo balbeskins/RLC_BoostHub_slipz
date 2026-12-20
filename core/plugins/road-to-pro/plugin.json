@@ -2,7 +2,7 @@
   "id": "road-to-pro",
   "name": "Road to Pro",
   "title": { "de": "Road to Pro", "en": "Road to Pro" },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "de": "Spielerkarriere von null: Du startest ohne Verein, grindest Ranked und die offenen Turniere, bis dich ein Club zum Probetraining einlädt. Überzeugst du dort, bekommst du deinen ersten Vertrag.",
     "en": "A player career from zero: you start without a club and grind ranked and the open events until a club invites you to a trial. Convince them there and you get your first contract."
