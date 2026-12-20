@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**After beta.70** *(not released yet; tests pass (1067); checked in the hub: a new career with 187 clubs (Europe 64), every new club with its crest on the club screen, a month played without an error, Europe's first Open with 16 clubs and three new ones qualified)*
+**After beta.70** *(released in v0.2.0-beta.71; tests pass (1067); checked in the hub: a new career with 187 clubs (Europe 64), every new club with its crest on the club screen, a month played without an error, Europe's first Open with 16 clubs and three new ones qualified)*
 - **Every real org of the scene in a new career** (World plus): more clubs per region, as many as the scene has: Europe 64 instead of 16, North America 32, every region more. The orgs, rosters, coaches and Y handles come from Liquipedia (only esports orgs: no national, school or women's teams), the ratings from their level. They feel like the game's own clubs: each one has a **crest of its own** (a shape, its two colours, its tag) that is also its kit colours and its tag on the scoreboard, its players with their nation and age, a board, a budget, stars. The clubs past the region's best 16 play a qualifier for every Open. New careers only; the limit is a setting (World plus → Orgs per region at most, 16 to 96).
 - **The scoreboard in Rocket League shows the logos of the world editor** (World plus clubs, their crests, your own clubs): before, those clubs showed only their tag.
 
@@ -844,6 +844,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.71] – Every real org of the scene, each with its own crest (2026-12-21)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates.
+
+- **Every real org of the scene in a new career:** as many clubs per region as the scene has. Europe 64 instead of 16, North America 32, every region more, with their real rosters, coaches and Y handles from Liquipedia (esports orgs only: no national, school or women's teams).
+- **They feel like the game's own clubs:** each new club has a **crest of its own**, and the crest's colours and tag are its kit colours and its tag on the scoreboard; real players with their nation and age, a board, a budget, stars.
+- The clubs past a region's best 16 play a **qualifier for every Open**.
+- **The scoreboard in Rocket League shows the logos of the world editor** too (these clubs, your own clubs): before, they showed only their tag.
+- New careers only. The limit is a setting: World plus → Orgs per region at most (16 to 96, all by default).
 
 ---
 
