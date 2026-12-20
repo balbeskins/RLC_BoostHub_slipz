@@ -306,7 +306,7 @@ test("bm install: the uninstall's 'all' takes the plugin's whole data folder, no
   const T = tmp("bm");
   try {
     const bm = path.join(T, "bakkesmod");
-    for (const d of ["plugins", "cfg", "data\\rlcareercore\\board", "data\\other"]) fs.mkdirSync(path.join(bm, d), { recursive: true });
+    for (const d of [["plugins"], ["cfg"], ["data", "rlcareercore", "board"], ["data", "other"]]) fs.mkdirSync(path.join(bm, ...d), { recursive: true });
     fs.writeFileSync(path.join(bm, "plugins", install.DLL), "dll");
     fs.writeFileSync(path.join(bm, "plugins", "Other.dll"), "other");
     fs.writeFileSync(path.join(bm, "cfg", "plugins.cfg"), "plugin load other\r\nplugin load rlcareercore\r\n");

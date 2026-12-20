@@ -21,8 +21,8 @@
       "en": "Players write to you: invites to ranked and scrims (accept right in the message), congratulations, jabs from rivals, the team on a match day"
     },
     {
-      "de": "Coach, Agent und Creator-DMs in derselben Liste, Posteingang und Y-Mitteilungen in eigenen Tabs",
-      "en": "Coach, agent and creator DMs in the same list, the inbox and Y notifications in their own tabs"
+      "de": "Coach, Agent und Creator-DMs in derselben Liste, und jeder Chat öffnet gleich hier: Coach und Agent mit den Antworten des Spiels, Creator mit passenden Nachrichten im DM des Spiels",
+      "en": "Coach, agent and creator DMs in the same list, and every chat opens right here: coach and agent with the game's own answers, creators with fitting messages in the game's own DM"
     }
   ],
   "author": "BoostHub",
@@ -32,6 +32,7 @@
   "main": "main.js",
   "renderer": [
     "contacts.js",
+    "gamechat.js",
     "ui.js"
   ],
   "styles": [
