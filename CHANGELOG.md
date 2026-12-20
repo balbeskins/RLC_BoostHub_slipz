@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**After beta.67** *(not released yet; tests pass)*
+- **Dialogs from the side panel show in front of it:** "End co-op?" (and every other question asked from the Tab panel) opened behind the panel, so it took a second click to reach. The panel now has a layer of its own, still over the game's windows but below the hub's dialogs and the button bar.
+- **Texts written in the main process follow the language too:** plugins get `ctx.t` there as in the window, looked up through the language packs, the core's tables and the game's own pack. Dates in the tournament calendar use the chosen language's format (`ctx.i18n.locale`).
+
 **After beta.66** *(released in v0.2.0-beta.67; tests pass, the plugin's self test 927; checked in the game: a showmatch Bo1 played in Rocket League with the score line, the held first kickoff and the report title, BoostHub's icon set on the existing shortcuts at the start of an updated install; the desktop script and the installer's checks tried on test folders)*
 - **Showmatches (1v1 challenges) look like ranked in Rocket League:** they ran through the game's old Kick Off look. The score line and kick-off card said "KICK OFF" and showed two club crests, sometimes a club that has nothing to do with it (when the pro plays in your club). The menu in Rocket League said "Kick Off", and the game's club cards came after every game. Now:
   - The score line shows the two players' names, "SHOWMATCH 1V1" and "RIVALS" or "NEMESIS" when there is a rivalry.

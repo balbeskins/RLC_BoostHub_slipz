@@ -128,7 +128,10 @@ class Shell {
     this.hudRoot = this.hud.attachShadow({ mode: "open" });
     this.hintsEl = h("div", { class: "rlc-hints" });
     this.toasts = h("div", { class: "rlc-toasts" });
-    // the side panel lives up here: it opens over the game's own windows too (Y, the office), below the button bar
+    // the side panel has a layer of its own: over the game's own windows (z-index 55-91: Y, the office), below the
+    // core's dialogs (96), so a dialog it opens (End co-op?) shows in front of it, and below the button bar
+    this.sideHost = makeHost("rlc-core-side", 95);
+    this.sideRoot = this.sideHost.attachShadow({ mode: "open" });
     this.sideTitle = h("div", { class: "rlc-side-title" });
     this.sideKey = h("div", { class: "rlc-side-key" });
     this.sideTabsEl = h("div", { class: "rlc-side-tabs" });
@@ -145,7 +148,8 @@ class Shell {
     this.side = h("div", { class: "rlc-side hidden", onclick: (e) => e.target === this.side && this.closeMenu() }, this.sidePanel);
     // the ring that fills while a button is held, when its button in the header is not on screen
     this.holdFloat = h("div", { class: "rlc-hold-float hidden" });
-    this.hudRoot.append(style(), this.side, this.hintsEl, this.toasts, this.holdFloat);
+    this.sideRoot.append(style(), this.side);
+    this.hudRoot.append(style(), this.hintsEl, this.toasts, this.holdFloat);
 
     document.addEventListener("pointerdown", (e) => {
       if (!this.dropdown.classList.contains("hidden") && !e.composedPath().includes(this.dropdown)) this.closeMenu();
@@ -252,12 +256,12 @@ class Shell {
   addStyle(css) {
     const el = h("style", null, css);
     this.root.appendChild(el);
-    // the side panel lives in the hud: plugin styles reach it too
-    const hud = this.hudRoot ? h("style", null, css) : null;
-    if (hud) this.hudRoot.insertBefore(hud, this.side || null);
+    // the side panel has its own layer: plugin styles reach it too
+    const side = this.sideRoot ? h("style", null, css) : null;
+    if (side) this.sideRoot.insertBefore(side, this.side || null);
     return () => {
       el.remove();
-      if (hud) hud.remove();
+      if (side) side.remove();
     };
   }
 

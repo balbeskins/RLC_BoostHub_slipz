@@ -44,3 +44,22 @@ test("language texts: the finder reads L(), t() and { de, en } texts, not built 
   assert.ok(all.includes("Open the music folder"), "a plugin screen's button");
   assert.ok(all.includes("First kickoff waits for you"), "a setting's label");
 });
+
+test("main process: ctx.t picks the game's language, else the pack's line by the English text, else English", () => {
+  const os = require("os");
+  const { Kernel } = require("../core/kernel/kernel");
+  const { Logger } = require("../core/kernel/logger");
+  const k = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "rlc-t-")), logger: new Logger({ console: false }), pluginDirs: [] });
+  const text = { de: "Zurück", en: "Back" };
+  assert.equal(k.t(text), "Back", "English until the boot says otherwise");
+  let lang = "de";
+  k.language = () => lang;
+  assert.equal(k.t(text), "Zurück");
+  lang = "pl";
+  assert.equal(k.t(text), "Back", "no pack: English");
+  k.lookup = (en, code) => (code === "pl" && en === "Back" ? "Wstecz" : null);
+  assert.equal(k.t(text), "Wstecz", "a pack's line by the English text");
+  assert.equal(k.t({ de: "{n} Tore", en: "{n} goals" }, { n: 3 }), "3 goals", "placeholders filled");
+  assert.equal(k.t(text, null, "de"), "Zurück", "another language on request");
+  assert.equal(k.t("plain"), "plain");
+});

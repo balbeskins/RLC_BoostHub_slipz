@@ -118,6 +118,12 @@ class Kernel {
     this.career = new Career(this);
     /** the game adapter, attached by the boot code; null in tests */
     this.game = null;
+    /** the game's language (set by the boot); "en" until then and in tests */
+    /** @type {(() => string)|null} */
+    this.language = null;
+    /** an English text in another language: language packs, core tables, the game's pack (set by the boot) */
+    /** @type {((en: string, code: string) => string|null)|null} */
+    this.lookup = null;
 
     this.settingsFile = new JsonFile(path.join(this.dataDir, "settings.json"), { values: {} });
     this.settings = new SettingsRegistry({
@@ -265,6 +271,24 @@ class Kernel {
   }
 
   /**
+   * A text in the game's language, the same way the window's ctx.t works: a text with its languages
+   * ({ de, en, ... }) or a plain string, {name} filled from vars. A language without its own entry is looked
+   * up by the English text (language packs, the core's tables, the game's own pack: kernel.lookup, set by the
+   * boot), else the English stays.
+   * @param {any} text @param {Record<string, any>} [vars] @param {string} [lang] another language than the game's
+   */
+  t(text, vars, lang) {
+    const code = lang || (typeof this.language === "function" ? this.language() : "en") || "en";
+    let s;
+    if (text && typeof text === "object") {
+      const en = typeof text.en === "string" ? text.en : null;
+      s = text[code] ?? (en != null && code !== "en" && this.lookup ? this.lookup(en, code) : null) ?? en ?? Object.values(text)[0] ?? "";
+    } else s = text == null ? "" : String(text);
+    s = String(s);
+    return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars && vars[k] != null ? String(vars[k]) : m)) : s;
+  }
+
+  /**
    * Everything a plugin gets. One object, the same shape for every plugin.
    * @param {import("./plugins").PluginRecord} rec
    */
@@ -313,6 +337,8 @@ class Kernel {
       id,
       manifest: m,
       dir: rec.dir,
+      /** a text in the game's language: ctx.t({ de, en }, { name }) (as in the window); lang: another language */
+      t: (/** @type {any} */ text, /** @type {Record<string, any>} */ vars, /** @type {string} */ lang) => kernel.t(text, vars, lang),
       /** a folder for the plugin's own files, outside the install (data\rlc-core\plugins\<id>\), made when asked for */
       get filesDir() {
         const d = path.join(kernel.dataDir, "plugins", id);
@@ -433,7 +459,7 @@ class Kernel {
           kernel.game.scopeSet(scope, name, value);
         },
         scopes: () => (kernel.game ? Object.keys(kernel.game.scopes).filter((s) => !!kernel.game.scopes[s]) : []),
-        /** the game's language ("de", "en", ...) */
+        /** the game's language ("de", "en", ... or a language pack's code) */
         language: () => (typeof kernel.language === "function" ? kernel.language() : "en"),
         /** is a match being played right now? */
         matchRunning: () => kernel.matchRunning(),
