@@ -116,6 +116,83 @@ const MESSAGES = {
   },
   starting: { de: (v) => `${v.app} startet ...`, en: (v) => `Starting ${v.app} ...` },
   startFailed: { de: (v) => `${v.app} liess sich nicht starten (${v.why}): starte es mit der Verknüpfung.`, en: (v) => `Could not start ${v.app} (${v.why}): start it with the shortcut.` },
+
+  // ---------------------------------------------------------------- the uninstall (uninstall.js)
+  unTitle: { de: (v) => `${v.app} – Deinstallation`, en: (v) => `${v.app} – uninstall` },
+  unRefused: {
+    de: (v) =>
+      v.why === "repo"
+        ? `"${v.root}" ist ein Quellcode-Ordner (.git): den löscht die Deinstallation nie. Nichts wurde entfernt.`
+        : v.why === "noInstall"
+          ? `In "${v.root}" ist kein ${v.app} installiert (install.json fehlt). Nichts wurde entfernt.`
+          : `"${v.root}" darf die Deinstallation nicht löschen. Nichts wurde entfernt.`,
+    en: (v) =>
+      v.why === "repo"
+        ? `"${v.root}" is a source checkout (.git): the uninstall never deletes one. Nothing was removed.`
+        : v.why === "noInstall"
+          ? `"${v.root}" holds no ${v.app} install (install.json is missing). Nothing was removed.`
+          : `The uninstall may not delete "${v.root}". Nothing was removed.`,
+  },
+  unWhat: {
+    de: (v) =>
+      `Das entfernt ${v.app} von diesem PC:\n` +
+      `  - den Ordner ${v.root} (die Spielkopie, BoostHub, deine Plugins, Einstellungen und BoostHub-Spielstände)\n` +
+      `  - die Verknüpfung "${v.app}" auf dem Desktop; das Symbol "RL Career Hub" startet wieder das normale Spiel\n` +
+      `  - das BakkesMod-Plugin von BoostHub\n` +
+      `RL Career Hub selbst, seine eigenen Spielstände, Rocket League und BakkesMod bleiben.`,
+    en: (v) =>
+      `This removes ${v.app} from this PC:\n` +
+      `  - the folder ${v.root} (the game copy, BoostHub, your plugins, settings and BoostHub saves)\n` +
+      `  - the "${v.app}" shortcut on the desktop; the "RL Career Hub" icon starts the normal game again\n` +
+      `  - BoostHub's BakkesMod plugin\n` +
+      `RL Career Hub itself, its own saves, Rocket League and BakkesMod stay.`,
+  },
+  unAsk: {
+    de: (v) =>
+      `Was passiert mit deinen BoostHub-Spielständen (${v.size})?\n` +
+      `  1 = eine Kopie behalten (in ${v.dest}), dann deinstallieren\n` +
+      `  2 = alles löschen\n` +
+      `  3 = abbrechen\n` +
+      `Tippe 1, 2 oder 3 und drücke Enter: `,
+    en: (v) =>
+      `What about your BoostHub saves (${v.size})?\n` +
+      `  1 = keep a copy (in ${v.dest}), then uninstall\n` +
+      `  2 = delete everything\n` +
+      `  3 = cancel\n` +
+      `Type 1, 2 or 3 and press Enter: `,
+  },
+  unCancelled: { de: "Abgebrochen: nichts wurde entfernt.", en: "Cancelled: nothing was removed." },
+  unWaitHub: { de: (v) => `${v.app} ist noch offen: schliesse es, danach geht es von selbst weiter ...`, en: (v) => `${v.app} is still open: close it and the uninstall goes on by itself ...` },
+  unWaitRl: {
+    de: "Rocket League ist offen und hält das BakkesMod-Plugin von BoostHub: schliesse Rocket League, danach geht es von selbst weiter ...",
+    en: "Rocket League is open and holds BoostHub's BakkesMod plugin: close Rocket League and the uninstall goes on by itself ...",
+  },
+  unGoOn: { de: "Geschlossen, es geht weiter.", en: "Closed, going on." },
+  unBackupLabel: { de: "Spielstände kopieren", en: "Copying saves" },
+  unBackupFailed: {
+    de: (v) => `Die Spielstände liessen sich nicht kopieren (${v.why}). Nichts wurde entfernt. Mach Platz frei oder wähle "alles löschen" (vorher von Hand sichern: ${v.data}).`,
+    en: (v) => `Could not copy your saves (${v.why}). Nothing was removed. Free some space, or pick "delete everything" (copy them by hand first: ${v.data}).`,
+  },
+  unBackupDone: {
+    de: (v) => `Spielstände gesichert in ${v.dir}\n  Für eine neue Installation: Install.bat --import "${v.data}"`,
+    en: (v) => `Saves kept in ${v.dir}\n  To take them into a new install: Install.bat --import "${v.data}"`,
+  },
+  unDesktop: { de: (v) => `Desktop aufgeräumt (${v.list}).`, en: (v) => `Desktop cleaned up (${v.list}).` },
+  unBm: { de: "BakkesMod-Plugin von BoostHub entfernt.", en: "BoostHub's BakkesMod plugin removed." },
+  unBmFailed: {
+    de: (v) => `Das BakkesMod-Plugin liess sich nicht entfernen (${v.why}). Entferne es von Hand: ${v.dll} und die Zeile "plugin load rlcareercore" in ${v.cfg}.`,
+    en: (v) => `Could not remove the BakkesMod plugin (${v.why}). Remove it by hand: ${v.dll} and the line "plugin load rlcareercore" in ${v.cfg}.`,
+  },
+  unRemoving: { de: (v) => `Lösche ${v.root} ...`, en: (v) => `Deleting ${v.root} ...` },
+  unLeft: {
+    de: (v) => `Einiges liess sich nicht löschen (noch in Gebrauch?): ${v.list}\n  Lösche den Ordner ${v.root} von Hand, wenn ihn nichts mehr benutzt.`,
+    en: (v) => `Some files could not be deleted (still in use?): ${v.list}\n  Delete the folder ${v.root} by hand once nothing uses it.`,
+  },
+  unDone: {
+    de: (v) => `Fertig: ${v.app} ist entfernt. RL Career Hub, Rocket League und BakkesMod sind unverändert.`,
+    en: (v) => `Done: ${v.app} is removed. RL Career Hub, Rocket League and BakkesMod were not touched.`,
+  },
+  unAgain: { de: "Neu installieren: die neueste Version herunterladen und Install.bat starten.", en: "To install it again: download the newest release and start Install.bat." },
 };
 
 /**

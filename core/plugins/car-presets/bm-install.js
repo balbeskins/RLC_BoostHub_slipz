@@ -5,7 +5,8 @@
  *
  *   install:   plugins\RLCareerCore.dll (copied when missing or different) + "plugin load rlcareercore" in
  *              cfg\plugins.cfg (added once). BakkesMod loads it at the next start of Rocket League.
- *   uninstall: the DLL and exactly that line go again, and the plugin's pictures (data\rlcareercore\thumbs).
+ *   uninstall: the DLL and exactly that line go again, and the plugin's pictures (data\rlcareercore\thumbs); with
+ *              `all` (BoostHub's own uninstall) the plugin's whole data folder (data\rlcareercore) goes.
  *
  * install/uninstall only while Rocket League is closed (BakkesMod holds the DLL and rewrites its cfg while it runs):
  * the caller says so with `running`. hotSwap updates it while the game runs (BakkesMod unloads it first). Idempotent: running it again changes nothing. Every step is reported, for the log.
@@ -166,8 +167,8 @@ async function hotSwap({ bmDir, dll, send, sleep, tries }) {
   return { ok: true, changed: true, actions };
 }
 
-/** @param {{ bmDir: string, running: boolean|null }} o */
-function uninstall({ bmDir, running }) {
+/** @param {{ bmDir: string, running: boolean|null, all?: boolean }} o */
+function uninstall({ bmDir, running, all = false }) {
   if (running !== false) return { ok: false, changed: false, actions: [], why: running === null ? "it is not known whether Rocket League runs" : "Rocket League runs" };
   if (!bmDir || !exists(path.join(bmDir, "plugins"))) return { ok: true, changed: false, actions: [] };
   const f = files(bmDir);
@@ -195,7 +196,10 @@ function uninstall({ bmDir, running }) {
     fs.rmSync(f.dll, { force: true });
     actions.push("deleted " + f.dll);
   }
-  if (exists(f.thumbs)) {
+  if (all && exists(f.data)) {
+    fs.rmSync(f.data, { recursive: true, force: true });
+    actions.push("deleted " + f.data);
+  } else if (exists(f.thumbs)) {
     fs.rmSync(f.thumbs, { recursive: true, force: true });
     actions.push("deleted the pictures in " + f.thumbs);
   }

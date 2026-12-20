@@ -47,6 +47,8 @@ const INSTALL_NEEDS = [
   "installer/find-hub.ps1",
   "installer/desktop.ps1",
   "installer/install.js",
+  "installer/uninstall.js",
+  "installer/uninstall.cmd",
   "installer/lib.js",
   "installer/messages.js",
   "installer/asar.js",
@@ -91,7 +93,7 @@ function preflight(/** @type {{ allowDirtyDll?: boolean }} */ opts = {}) {
   if (!changelog.includes(version)) problems.push(`CHANGELOG.md has no section for ${version}`);
 
   for (const rel of INSTALL_NEEDS) if (!fs.existsSync(path.join(ROOT, rel))) problems.push(`${rel} is missing: Install.bat needs it`);
-  for (const rel of ["Install.bat", "installer/run.cmd", "installer/find-hub.ps1", "installer/desktop.ps1"]) {
+  for (const rel of ["Install.bat", "installer/run.cmd", "installer/uninstall.cmd", "installer/find-hub.ps1", "installer/desktop.ps1"]) {
     const file = path.join(ROOT, rel);
     // cmd.exe reads batch files in the console's code page: anything but ASCII comes out garbled
     if (fs.existsSync(file) && /[^\x00-\x7f]/.test(fs.readFileSync(file, "latin1"))) problems.push(`${rel} must be ASCII only`);

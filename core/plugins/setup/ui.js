@@ -420,6 +420,38 @@ module.exports = function activate(ctx) {
 
   // the settings page's "Run setup again" (main pushes "open")
   ctx.on("open", () => open());
+  // the settings page's "Uninstall BoostHub" (main pushes "uninstall"): what happens to the saves, then main starts it
+  ctx.on("uninstall", async () => {
+    const pick = await ctx.ui.choice({
+      kicker: L("Einstellungen", "Settings"),
+      title: L("BoostHub deinstallieren?", "Uninstall BoostHub?"),
+      text: L(
+        "BoostHub schliesst sich und wird von diesem PC entfernt: die Spielkopie, BoostHub, deine Plugins, die Verknüpfung auf dem Desktop und das BakkesMod-Plugin. Ein Fenster zeigt, was passiert. RL Career Hub, seine eigenen Spielstände, Rocket League und BakkesMod bleiben.",
+        "BoostHub closes and is removed from this PC: the game copy, BoostHub, your plugins, the desktop shortcut and the BakkesMod plugin. A window shows what happens. RL Career Hub, its own saves, Rocket League and BakkesMod stay."
+      ),
+      options: [
+        {
+          label: L("Deinstallieren, Spielstände behalten", "Uninstall, keep my saves"),
+          hint: L("Eine Kopie deiner BoostHub-Karrieren und Einstellungen kommt nach Dokumente\\RLC BoostHub backup …", "A copy of your BoostHub careers and settings goes to Documents\\RLC BoostHub backup …"),
+          value: "keep",
+          kind: "danger",
+        },
+        {
+          label: L("Deinstallieren, alles löschen", "Uninstall, delete everything"),
+          hint: L("Auch deine BoostHub-Karrieren sind danach weg.", "Your BoostHub careers are gone too."),
+          value: "delete",
+          kind: "danger",
+        },
+        { label: L("Abbrechen", "Cancel"), value: null },
+      ],
+    });
+    if (pick !== "keep" && pick !== "delete") return;
+    try {
+      await ctx.invoke("uninstallNow", { saves: pick });
+    } catch (e) {
+      ctx.ui.toast(String((e && e.message) || e), "error");
+    }
+  });
   // Rocket League got an update BakkesMod does not know yet: say so once, before a match fails without a reason
   ctx.events.on("core:ui-ready", () => {
     setTimeout(() => {

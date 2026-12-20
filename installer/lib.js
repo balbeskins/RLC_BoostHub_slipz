@@ -301,7 +301,81 @@ function firstInstallEnabled(manifests) {
   return out;
 }
 
+// ------------------------------------------------------------------ uninstall
+
+/** parts of a data folder that a save import and an uninstall's backup leave out: the game's caches (it makes them
+ * again by itself), its lock and network state */
+const SKIP_DATA = ["cache", "code cache", "gpucache", "dawngraphitecache", "dawnwebgpucache", "blob_storage", "shared dictionary", "lockfile", "crashpad", "network"];
+
+/** Left out of a copy of a data folder? (a path inside it, "\" or "/"; log files too) @param {string} rel */
+function skipData(rel) {
+  const first = String(rel || "").split(/[\\/]/)[0].toLowerCase();
+  return SKIP_DATA.includes(first) || /\.log$/i.test(rel);
+}
+
+/** Is `child` inside `parent` (not the same folder)? Windows paths, case ignored. @param {string} child @param {string} parent */
+function isInside(child, parent) {
+  if (!child || !parent) return false;
+  const rel = win.relative(win.resolve(parent), win.resolve(child));
+  return !!rel && !rel.startsWith("..") && !win.isAbsolute(rel);
+}
+
+/**
+ * May the uninstall remove this folder? null: yes. Otherwise why not:
+ *   "root"       a drive (C:\) or not a full path
+ *   "noInstall"  no install.json of BoostHub, or neither core\ nor game\ in it
+ *   "repo"       a source checkout (.git): a developer's folder is never removed
+ *   "protected"  the user's own folders (home, Documents, Desktop, AppData ...), or one of them is inside it
+ *   "hub"        RL Career Hub itself, or RL Career Hub is inside it
+ * @param {{ root: string, info: any, has: (name: string) => boolean, hubDir?: string|null, protectedDirs?: string[] }} o
+ *   info: install.json (null when missing or unreadable); has: is this file or folder in the root
+ * @returns {null | "root" | "noInstall" | "repo" | "protected" | "hub"}
+ */
+function uninstallRefusal(o) {
+  const root = String(o.root || "");
+  if (!root || !win.isAbsolute(root) || samePath(root, win.parse(win.resolve(root)).root)) return "root";
+  const info = o.info && typeof o.info === "object" ? o.info : null;
+  if (!info || !(typeof info.hubDir === "string" || /boosthub|career core/i.test(String(info.app || "")))) return "noInstall";
+  if (!o.has("core") && !o.has("game")) return "noInstall";
+  if (o.has(".git")) return "repo";
+  for (const p of o.protectedDirs || []) if (p && (samePath(root, p) || isInside(p, root))) return "protected";
+  const hub = o.hubDir || (typeof info.hubDir === "string" ? info.hubDir : null);
+  if (hub && (samePath(root, hub) || isInside(hub, root))) return "hub";
+  return null;
+}
+
+/** The folder an uninstall keeps the saves in: "RLC BoostHub backup 2026-12-20 16-37" (local time). @param {Date} now */
+function backupFolderName(now) {
+  const p = (/** @type {number} */ n) => String(n).padStart(2, "0");
+  return `RLC BoostHub backup ${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}-${p(now.getMinutes())}`;
+}
+
+/**
+ * "Uninstall <app>.bat" in the install folder. It copies the uninstaller's window script (installer\uninstall.cmd) to
+ * %TEMP% and hands over to it: the install folder, this file with it, is removed, and a batch file that is deleted
+ * while it runs ends with an error. No labels or goto (LF-safe), ASCII only.
+ * @param {string} app
+ */
+function uninstallLauncher(app) {
+  return (
+    [
+      "@echo off",
+      `rem Removes this ${app} install: the game copy, BoostHub, its shortcuts and its BakkesMod plugin. It asks first.`,
+      "rem RL Career Hub itself, its saves, Rocket League and BakkesMod stay.",
+      `if not exist "%~dp0installer\\uninstall.cmd" (echo installer\\uninstall.cmd is missing: run "Repair or update ${app}.bat" first. & pause & exit /b 1)`,
+      'copy /y "%~dp0installer\\uninstall.cmd" "%TEMP%\\rlc-boosthub-uninstall.cmd" >nul',
+      '"%TEMP%\\rlc-boosthub-uninstall.cmd" "%~dp0." %*',
+    ].join("\r\n") + "\r\n"
+  );
+}
+
 module.exports = {
+  SKIP_DATA,
+  skipData,
+  isInside,
+  uninstallRefusal,
+  backupFolderName,
+  uninstallLauncher,
   DOCS_DIR,
   LOCAL_DIR,
   inOneDrive,
