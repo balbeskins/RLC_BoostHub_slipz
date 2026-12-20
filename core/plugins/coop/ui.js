@@ -761,6 +761,108 @@ module.exports = function activate(ctx) {
   ctx.on("changed", () => load());
   ctx.on("message", () => load());
 
+  // ---- a new career with friends from its first day: a block in the game's start step (the new-career setup)
+  // The friends we are paired with, to tick, and a code for someone new (it belongs to the career about to start).
+  // The start button sends the pick (planCareer); the career's first load makes them players of our club and
+  // invites those online into its party (main.js takePlan).
+  {
+    const esc = (x) => String(x == null ? "" : x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const tx = (de, en, vars) => t(de, en, vars);
+    const has = (n) => {
+      try {
+        return ctx.game.has(n);
+      } catch (e) {
+        return false;
+      }
+    };
+    const picks = new Set();
+    let start = null; // { list, code, at }
+    let asking = false;
+    function loadStart(force) {
+      if (asking || (!force && start && Date.now() - start.at < 8000)) return;
+      asking = true;
+      ctx
+        .invoke("setupFriends")
+        .then((r) => {
+          asking = false;
+          if (!r || !r.ok) return;
+          const before = JSON.stringify(start && [start.list, start.code]);
+          start = { list: r.list || [], code: r.code || null, at: Date.now() };
+          for (const id of [...picks]) if (!start.list.some((f) => f.id === id)) picks.delete(id);
+          if (before !== JSON.stringify([start.list, start.code]) && has("preStep") && ctx.game.get("preStep") === "start") ctx.game.render();
+        })
+        .catch(() => (asking = false));
+    }
+    function startBlock() {
+      const list = (start && start.list) || [];
+      const rows = list.length
+        ? `<div class="rlc-coop-list">${list
+            .map(
+              (f) =>
+                `<label class="rlc-coop-pick"><input type="checkbox" data-rlc-coop-pick="${esc(f.id)}"${picks.has(f.id) ? " checked" : ""}>${esc(f.name)}<small class="${f.online ? "on" : ""}">${esc(f.online ? tx("online", "online") : tx("offline", "offline"))}</small></label>`
+            )
+            .join("")}</div>`
+        : "";
+      const code = start && start.code
+        ? `<div class="rlc-coop-code">${esc(tx("Code für einen neuen Mitspieler:", "Code for a new teammate:"))}<code>${esc(start.code)}</code><button type="button" data-rlc-coop-copy="${esc(start.code)}">${esc(tx("Kopieren", "Copy"))}</button></div>`
+        : `<div class="rlc-coop-code"><button type="button" data-rlc-coop-code="1">${esc(tx("Code für einen neuen Mitspieler", "Code for a new teammate"))}</button><span>${esc(tx("Er gibt ihn in seinem Hub ein (Tab → Co-op).", "They enter it in their hub (Tab → Co-op)."))}</span></div>`;
+      return (
+        `<div class="rlc-coop-start"><div class="rlc-coop-head"><b>${esc(tx("Mit Freunden spielen", "Play with friends"))}</b><span>${esc(
+          list.length
+            ? tx("Wen du hier wählst, ist vom ersten Tag an Spieler in deinem Team und wird in die Karriere-Party eingeladen.", "Whoever you pick here is a player of your team from day one and gets invited into the career party.")
+            : tx("Noch niemand verbunden: mach einen Code, dann spielt ihr diese Karriere zusammen.", "Nobody linked yet: make a code, then you play this career together.")
+        )}</span></div>${rows}${code}</div>`
+      );
+    }
+    try {
+      ctx.hooks.around("hub:preStartHtml", (next, ...args) => {
+        const html = next(...args);
+        if (typeof html !== "string") return html;
+        try {
+          // Road to Pro starts alone (a free agent has no team to share)
+          if (document.documentElement.getAttribute("data-rlc-road-to-pro") === "1") return html;
+          loadStart(false);
+          const go = html.indexOf('data-action="pre-start"');
+          const at = go > 0 ? html.lastIndexOf("<button", go) : -1;
+          return at > 0 ? html.slice(0, at) + startBlock() + html.slice(at) : html;
+        } catch (e) {
+          return html;
+        }
+      });
+    } catch (e) {
+      /* a game without the start step's hook: the Co-op tab still works in the career */
+    }
+    document.addEventListener("change", (e) => {
+      const id = e.target && e.target.getAttribute && e.target.getAttribute("data-rlc-coop-pick");
+      if (!id) return;
+      if (e.target.checked) picks.add(id);
+      else picks.delete(id);
+    });
+    document.addEventListener(
+      "click",
+      (e) => {
+        const el = e.target && e.target.closest ? e.target : null;
+        if (!el) return;
+        if (el.closest("[data-rlc-coop-code]")) {
+          e.preventDefault();
+          ctx.invoke("setupCode").then(() => loadStart(true)).catch(() => {});
+          return;
+        }
+        const copy = el.closest("[data-rlc-coop-copy]");
+        if (copy) {
+          e.preventDefault();
+          navigator.clipboard.writeText(copy.getAttribute("data-rlc-coop-copy")).then(() => ui.toast(tx("Code kopiert.", "Code copied."), "ok"), () => {});
+          return;
+        }
+        if (el.closest('[data-action="pre-start"]')) {
+          if (document.documentElement.getAttribute("data-rlc-road-to-pro") === "1") return;
+          ctx.invoke("planCareer", { ids: [...picks] }).catch(() => {});
+        }
+      },
+      true
+    );
+  }
+
   // ---- news for the friend, wherever they are in the hub
   const openTab = () => ui.openSide && ui.openSide(TAB);
   ctx.on("invite", (m) => {

@@ -37,6 +37,9 @@
   "renderer": [
     "ui.js"
   ],
+  "styles": [
+    "start.css"
+  ],
   "careers": [
     "player",
     "manager"

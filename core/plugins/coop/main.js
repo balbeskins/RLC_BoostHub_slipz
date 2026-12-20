@@ -1463,6 +1463,8 @@ module.exports = function activate(ctx) {
         data().name = u.name;
         save();
       }
+      // a career started with friends picked in its setup: theirs from day one
+      if (plan) takePlan(s);
       for (const e of data().hosting) ensureFriendPlayer(e);
       for (const l of lines.values()) publish(l);
       // the career party comes back: its friends who are online now are invited back
@@ -1720,6 +1722,79 @@ module.exports = function activate(ctx) {
     log.info(`co-op: new invite ${entry.id} for ${entry.careerName}`);
     return { ok: true, code, id: entry.id };
   });
+
+  // ------------------------------------------------------------------ a new career together, from its first day
+  //
+  // In the new-career setup's start step (ui.js) the user picks the friends they are paired with, or makes a code
+  // there (it belongs to the career about to start). When that career loads, each of them is a player of the user's
+  // club at once, and those who are online are invited into the career party: the career is shared from day one.
+  const PLAN_MS = 10 * 60 * 1000;
+  let plan = null; // { ids: string[], at }
+  /** the start step's list: everyone we are paired with (named), online or not; a code made there and not used yet */
+  ctx.actions.register("setupFriends", () => {
+    const d = data();
+    const list = allEntries()
+      .filter((e) => peerName(e))
+      .map((e) => {
+        const l = lineOf(e.id);
+        return { id: e.id, name: peerName(e), online: !!(l && l.ch.online) };
+      });
+    const fresh = d.hosting.find((e) => e.careerId == null && !(e.friend && e.friend.pub));
+    return { ok: true, list, code: fresh ? fresh.code : null, max: MAX_FRIENDS };
+  });
+  /** a code in the start step: for the career about to start (it takes the career when it loads) */
+  ctx.actions.register("setupCode", () => {
+    const d = data();
+    const fresh = d.hosting.find((e) => e.careerId == null && !(e.friend && e.friend.pub));
+    if (fresh) return { ok: true, code: fresh.code, id: fresh.id };
+    const { code, secret } = CODE.create();
+    const entry = { id: CODE.derive(secret).id, secret: secret.toString("hex"), code, created: new Date().toISOString(), careerId: null, careerName: "", friend: null };
+    d.hosting.push(entry);
+    ctx.data.saveNow();
+    startNet().then(() => open(entry, "host"));
+    log.info(`co-op: new invite ${entry.id} for the career about to start`);
+    return { ok: true, code, id: entry.id };
+  });
+  /** the start button: these friends play the new career with us from its first day */
+  ctx.actions.register("planCareer", (q) => {
+    const ids = Array.isArray(q && q.ids) ? q.ids.filter((x) => typeof x === "string" && entryById(x)).slice(0, MAX_FRIENDS) : [];
+    const pending = data().hosting.some((e) => e.careerId == null);
+    plan = ids.length || pending ? { ids, at: Date.now() } : null;
+    return { ok: true };
+  });
+  /** the career of the plan loaded: codes made for it take it, the picked friends are its players, the online ones are
+   *  invited into its party (the party has room for two) */
+  function takePlan(s) {
+    const p = plan;
+    plan = null;
+    if (!p || Date.now() - p.at > PLAN_MS || !isCareer(s)) return;
+    const cid = careerId(s);
+    const d = data();
+    for (const e of d.hosting) {
+      if (e.careerId != null) continue;
+      e.careerId = cid;
+      e.careerName = careerName(s);
+      log.info(`co-op: the code ${e.id} belongs to ${e.careerName} now`);
+    }
+    ctx.data.saveNow();
+    const made = [];
+    for (const id of p.ids) {
+      const e = entryById(id);
+      if (e && safe("friend player", () => ensureFriendPlayer(e, true), null)) made.push(e);
+    }
+    if (!made.length) return;
+    log.info(`co-op: a new career with ${made.map((e) => peerName(e)).join(", ")} from its first day`);
+    const u = userOf(s);
+    let room = Math.max(0, 2 - host.members.size);
+    for (const e of made) {
+      const l = lineOf(e.id);
+      if (!room || !l || !l.ch.online || host.members.has(e.id) || friend.party === e.id) continue;
+      room--;
+      host.invited.set(e.id, { mode: 3, kind: "career", at: Date.now() });
+      tell(e.id, "party:invite", { mode: 3, kind: "career", host: (u && u.name) || "", career: careerName(s) });
+    }
+    pushView();
+  }
 
   ctx.actions.register("redeem", (q) => {
     const r = CODE.decode(q && q.code);
