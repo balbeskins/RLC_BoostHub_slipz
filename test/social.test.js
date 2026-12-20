@@ -782,5 +782,32 @@ test("no repeats: the Messages tab is one list, newest first, unread marked", ()
   assert.equal(list.find((x) => x.row.pid === 3).unread, 1, "unread stays marked");
   assert.deepEqual(C.messageList({}), []);
   const ui = fs.readFileSync(path.join(PLUGIN_DIR, "ui.js"), "utf8");
-  assert.match(ui, /C\.messageList\(/, "the tab draws the one list");
+  assert.match(ui, /C\.messageBlocks\(/, "the tab draws the one list (messageBlocks: messageList, then the hint)");
+});
+
+test("Messages tab: every row first, the hint after all of them and only without a player conversation; the name keeps its room", () => {
+  const C = require("../core/plugins/social/contacts");
+  const coach = { key: "manager", name: "Coach", unread: 0, date: "2026-02-08" };
+  const hire = { key: "own-hire", name: "Your own staff", role: "Coach, mental coach, physio, analyst, social media manager" };
+  const order = (blocks) => blocks.map((b) => (b.row ? b.row.key || b.row.pid : b.kind));
+  // what testers saw: only the coach, nobody hired, no player conversation yet
+  assert.deepEqual(order(C.messageBlocks({ today: "2026-02-10", staff: [coach], threads: [], extra: hire })), ["manager", "own-hire", "hint"], "the hint after every row, never between them");
+  // a player conversation: no hint any more, the rows newest first, the extra row last
+  const juicy = { pid: 3, name: "juicy", unread: 1, last: "2026-02-10:00000004" };
+  assert.deepEqual(order(C.messageBlocks({ today: "2026-02-10", staff: [coach], threads: [juicy], extra: hire })), [3, "manager", "own-hire"]);
+  // still loading the player conversations: "loading" after the rows, no hint yet
+  assert.deepEqual(order(C.messageBlocks({ today: "2026-02-10", staff: [coach], threads: [], loading: true })), ["manager", "loading"]);
+  // nothing at all: just the hint
+  assert.deepEqual(order(C.messageBlocks({})), ["hint"]);
+  assert.equal(C.messageBlocks({ threads: [juicy] }).filter((b) => b.kind === "hint").length, 0);
+  // the window draws it that way: the hint and "loading" only after the list of rows
+  const ui = fs.readFileSync(path.join(PLUGIN_DIR, "ui.js"), "utf8");
+  const draw = ui.slice(ui.indexOf("function drawMessages"), ui.indexOf("function drawPick"));
+  assert.match(draw, /C\.messageBlocks\(/);
+  assert.ok(draw.indexOf('class: "sx-list"') < draw.indexOf('class: "sx-hint"'), "the hint is drawn after the list");
+  assert.ok(!/staffRow\(hire\)/.test(draw), "the extra row is part of the one list, not a list of its own after the hint");
+  // the name: the role of a staff row goes under it; side text shrinks before the name does
+  assert.ok(!/h\("b", null, r\.name\), h\("small"/.test(draw), "no long side text next to a staff row's name");
+  assert.match(ui, /\.sx-name b \{ flex: 0 0 auto; max-width: 100%;/, "the name does not shrink for the side text");
+  assert.match(ui, /\.sx-name small \{ flex: 0 1 auto; min-width: 0;[^}]*text-overflow: ellipsis/, "the side text is the one cut");
 });

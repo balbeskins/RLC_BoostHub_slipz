@@ -79,7 +79,24 @@ function messageList(src) {
     .map((y) => y.x);
 }
 
-module.exports = { STAFF_ROLE, GROUP_ROLE, chatContacts, messageList };
+/**
+ * What the Messages tab draws, top to bottom: every conversation (messageList, newest first), then the extra row
+ * (e.g. "Your own staff": nobody hired yet), and only after all rows one small line: "loading" while the player
+ * conversations are not there yet, else "hint" when there is no conversation with a player. Nothing splits the
+ * list.
+ * @param {{ staff?: any[], threads?: any[], today?: string, extra?: any, loading?: boolean }} src
+ * @returns {any[]} blocks { kind: "staff"|"player"|"hint"|"loading", row? }
+ */
+function messageBlocks(src) {
+  const s = src || {};
+  const out = messageList(s);
+  if (s.extra) out.push({ kind: "staff", when: "", unread: 0, row: s.extra });
+  if (s.loading) out.push({ kind: "loading" });
+  else if (!(s.threads || []).some((th) => th && th.pid != null)) out.push({ kind: "hint" });
+  return out;
+}
+
+module.exports = { STAFF_ROLE, GROUP_ROLE, chatContacts, messageList, messageBlocks };
 // in the game window the files of a plugin share its ctx (there is no require there): ui.js finds this module there
 // @ts-ignore
 if (typeof ctx === "object" && ctx) ctx.socialContacts = module.exports;

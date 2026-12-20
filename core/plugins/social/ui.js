@@ -200,8 +200,10 @@ module.exports = function activate(ctx) {
     .sx-row.unread .sx-line b { color: var(--rlc-gold-2); }
     .sx-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .sx-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-    .sx-name b { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sx-name small { color: var(--rlc-text-faint); font-size: 12px; font-weight: 600; }
+    .sx-name b { flex: 0 0 auto; max-width: 100%; font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sx-name small { flex: 0 1 auto; min-width: 0; color: var(--rlc-text-faint); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sx-hint { padding: 10px 12px 4px; color: var(--rlc-text-dim); font-size: 12.5px; line-height: 1.45; }
+    .sx-hint b { color: var(--rlc-text); font-weight: 650; }
     .sx-sub { color: var(--rlc-text-dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sx-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
     .sx-line time { color: var(--rlc-text-faint); font-size: 11.5px; flex: none; }
@@ -564,7 +566,8 @@ module.exports = function activate(ctx) {
           "button",
           { class: ["sx-row", r.unread && "unread"], "data-focus-key": `msg/staff/${r.key}`, onclick: () => r.run(api) },
           h("span", { class: "sx-face staff", style: { width: "40px", height: "40px", fontSize: "14px" } }, initials(r.name)),
-          h("span", { class: "sx-main" }, h("span", { class: "sx-line" }, h("span", { class: "sx-name" }, h("b", null, r.name), h("small", null, r.role))), h("span", { class: "sx-sub" }, r.last || t("Im Chat öffnen", "Open in the chat"))),
+          // the name has the line to itself; the role goes under it, with the last message
+          h("span", { class: "sx-main" }, h("span", { class: "sx-line" }, h("span", { class: "sx-name" }, h("b", null, r.name))), h("span", { class: "sx-sub" }, [r.role, r.last || t("Im Chat öffnen", "Open in the chat")].filter(Boolean).join(" · "))),
           h("span", { class: "sx-right" }, r.unread ? h("span", { class: "sx-count" }, String(r.unread)) : icon("chevron", 16))
         );
       const playerRow = (th) =>
@@ -588,12 +591,14 @@ module.exports = function activate(ctx) {
       // every conversation in one list, newest first: staff, coach, agent, creators and players alike (contacts.js)
       const threads = v ? v.threads : [];
       const today = v ? v.today : (S().career || {}).currentDate;
-      const all = C && typeof C.messageList === "function" ? C.messageList({ staff, threads, today }) : staff.map((row) => ({ kind: "staff", row })).concat(threads.map((row) => ({ kind: "player", row })));
-      box.append(h("div", { class: "sx-sec" }, t("Gespräche", "Conversations"), all.length ? h("i", null, String(all.length)) : null));
-      if (all.length) box.append(h("div", { class: "sx-list" }, all.map((x) => (x.kind === "staff" ? staffRow(x.row) : playerRow(x.row)))));
-      if (!v) box.append(loadingEl());
-      else if (!threads.length) box.append(empty(t("Noch keine Gespräche mit Spielern", "No conversations with players yet"), t("Schreib jemandem mit «Neue Nachricht», oder warte: Spieler melden sich auch selbst.", "Write to someone with \"New message\", or wait: players get in touch too.")));
-      if (hire) box.append(h("div", { class: "sx-list" }, staffRow(hire)));
+      // rows first (contacts.js), the hint or "loading" only after all of them, as one small line
+      const blocks = C && typeof C.messageBlocks === "function" ? C.messageBlocks({ staff, threads, today, extra: hire, loading: !v }) : staff.map((row) => ({ kind: "staff", row })).concat(threads.map((row) => ({ kind: "player", row })), hire ? [{ kind: "staff", row: hire }] : []);
+      const rows = blocks.filter((x) => x.kind === "staff" || x.kind === "player");
+      const count = staff.length + threads.length;
+      box.append(h("div", { class: "sx-sec" }, t("Gespräche", "Conversations"), count ? h("i", null, String(count)) : null));
+      if (rows.length) box.append(h("div", { class: "sx-list" }, rows.map((x) => (x.kind === "staff" ? staffRow(x.row) : playerRow(x.row)))));
+      if (blocks.some((x) => x.kind === "loading")) box.append(loadingEl());
+      else if (blocks.some((x) => x.kind === "hint")) box.append(h("div", { class: "sx-hint" }, h("b", null, t("Noch keine Gespräche mit Spielern.", "No conversations with players yet.")), " ", t("Schreib jemandem mit «Neue Nachricht», oder warte: Spieler melden sich auch selbst.", "Write to someone with \"New message\", or wait: players get in touch too.")));
       el.append(box);
     });
   }
