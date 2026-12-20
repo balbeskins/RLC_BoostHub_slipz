@@ -355,6 +355,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - 2D pictures of the parts in the list, on the tiles and next to the car, from your Rocket League's files. With the BakkesMod plugin, 4621 parts get their exact picture; without it, about every ninth.
   - Editor right in Rocket League (BakkesMod plugin), with a live look on the real car in freeplay. *(live look in game not tested yet)*
   - "Your car" on the home screen, in the match preview and in Kick Off.
+  - The garage shows the car you really drive: it opens on the active preset, the Octane in 3D, any other body with its picture from your Rocket League (a placeholder in your colours when there is none). Under the car, every part the car wears in a match (the preset's, else your own), with picture, paint, the orange team's differences and the colours; a preset switched anywhere shows at once. *(not tested in the game yet)*
+  - "All presets": every preset with every setting at a glance (parts with picture and paint, the orange team, the colours); the home card lists every part you drive.
 - ✅ **Play as a pro** 👤. Start the player career as a real pro of your club.
 - ✅ **New scoreboard.** Esports Pro, Minimal Broadcast or Cyber Tournament at the top of the match, with the career's teams, logos, colours, series and competition; "Automatic" picks by competition. Drawn over Rocket League's own (BakkesMod plugin).
 - ✅ **Career settings.** Difficulty, series length, bot system and match length (1 to 20 minutes; career, ranked and tournaments separately) at any time.
