@@ -864,6 +864,31 @@ module.exports = function activate(ctx) {
         top
       )
     );
+    // Rocket League's score line and kick-off card: the two players, no club crests ("SHOWMATCH 1V1"), as ranked
+    if (ctx.hooks.has("main:scoreBugSpec")) {
+      offs.push(
+        ctx.hooks.after(
+          "main:scoreBugSpec",
+          (spec, args) => {
+            const fx = args && args[0];
+            if (!isShow(fx) || !spec) return spec;
+            return safe("score line", () => L.showBug(spec, bugInfo(ctx.game.state(), fx)), spec);
+          },
+          any
+        )
+      );
+    }
+    // the game's full-time cards in Rocket League show the clubs: none for a showmatch (its result is in the hub),
+    // as for ranked; the rest of the game's flow after the series stays as it is
+    if (ctx.hooks.has("main:raiseCurtain")) {
+      offs.push(
+        ctx.hooks.around(
+          "main:raiseCurtain",
+          (next, fx, kind, ...rest) => (isShow(fx) && (kind === "game" || kind === "series") ? Promise.resolve() : next(fx, kind, ...rest)),
+          top
+        )
+      );
+    }
     offs.push(
       ctx.hooks.after(
         "league:applyUserResult",
@@ -878,6 +903,39 @@ module.exports = function activate(ctx) {
     );
     liveOff = offs;
     return true;
+  }
+
+  /** the names for the score line: the user and the pro (not the clubs of the fixture) */
+  function bugInfo(state, fx) {
+    const u = player(state, fx.rlcShow.uid != null ? fx.rlcShow.uid : state.userPlayerId);
+    const p = player(state, fx.rlcShow.pid);
+    return { you: u ? u.name : "You", pro: p ? p.name : "?", level: fx.rlcShow.level || null };
+  }
+
+  // The first kickoff waits for the user, as in ranked: our BakkesMod plugin holds the countdown of the first
+  // kickoff until Rocket League is in front and a key or button is pressed. Ranked's setting "First kickoff waits
+  // for you" decides (on when ranked is not there).
+  let holdOpen = null;
+  const bmPlugin = () => (ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null);
+  function holdWanted() {
+    const rk = ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
+    return !rk || typeof rk.holdKickoff !== "function" || safe("ranked holdKickoff", () => rk.holdKickoff() !== false, true);
+  }
+  function sendHold(fid) {
+    if (!holdWanted()) return false;
+    const bm = bmPlugin();
+    if (!bm || typeof bm.send !== "function") return false;
+    if (!safe("hold kickoff", () => bm.send("hold-kickoff", { match: fid, on: true, release: "focus+input", timeout: 300 }), false)) return false;
+    holdOpen = fid;
+    return true;
+  }
+  function clearHold(why) {
+    if (holdOpen == null) return;
+    const fid = holdOpen;
+    holdOpen = null;
+    const bm = bmPlugin();
+    if (bm && typeof bm.send === "function") safe("hold clear", () => bm.send("hold-kickoff", { match: fid, on: false }), false);
+    ctx.log.info(`showmatch: kickoff hold off (${why})`);
   }
   function uninstallLive() {
     if (!liveOff) return;
@@ -958,11 +1016,13 @@ module.exports = function activate(ctx) {
     c.live = { fixtureId: fid, at: Date.now() };
     c.bestOf = bestOf;
     d.liveLast = { bestOf, minutes: format.minutes };
+    safe("hold kickoff", () => sendHold(fid));
     try {
       const r = mainFn("playMatch")(fid, false);
       if (r && typeof r.then === "function") r.catch((e) => ctx.log.warn("playMatch: " + (e && e.message)));
     } catch (e) {
       ctx.log.error("showmatch: playMatch failed:", e);
+      clearHold("the match did not start");
       c.live = null;
       state.fixtures = state.fixtures.filter((f) => f !== fx);
       if (!showFixtures(state).length) uninstallLive();
@@ -974,6 +1034,7 @@ module.exports = function activate(ctx) {
 
   function finishLive(state, fx) {
     fx.rlcShow.done = true;
+    if (holdOpen === fx.id) clearHold("showmatch over");
     const d = data(state);
     const c = findCh(d, fx.rlcShow.cid);
     if (!c || c.status !== "scheduled") {
@@ -1011,6 +1072,7 @@ module.exports = function activate(ctx) {
     let n = 0;
     for (const fx of list) {
       if (state.pendingMatch === fx.id) continue;
+      if (holdOpen === fx.id) clearHold("showmatch left the career");
       // a series that was decided but never counted (the hub stopped before its end, or it was made shorter): it
       // counts now, with the games that were played
       const need = Math.floor((Number(fx.bestOf) || 1) / 2) + 1;

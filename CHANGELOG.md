@@ -9,6 +9,15 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**After beta.66** *(not released yet; tests pass)*
+- **Showmatches (1v1 challenges) look like ranked in Rocket League:** they ran through the game's old Kick Off look. The score line and kick-off card said "KICK OFF" and showed two club crests, sometimes a club that has nothing to do with it (when the pro plays in your club). The menu in Rocket League said "Kick Off", and the game's club cards came after every game. Now:
+  - The score line shows the two players' names, "SHOWMATCH 1V1" and "RIVALS" or "NEMESIS" when there is a rivalry.
+  - The menu says "Showmatch 1v1".
+  - No club cards (the result is in the hub, as for ranked).
+  - The first kickoff waits for you (ranked's setting "First kickoff waits for you" covers both).
+  - The match report names the winner.
+- **Match report title in 1v1:** "Zen wins!" instead of "Zen win!".
+
 **After beta.65** *(released in v0.2.0-beta.66; tests pass; the preset editor checked in the preview tool)*
 - **Editor: MMR up to 3,000 in every mode** (was 2,400): the top of 2v2 is about 2,700 (Zen), so your own MMR can now go there and beyond.
 - **Bot presets easier to understand** (testers kept asking whether a preset overrides the difficulty and what counts in ranked). Nothing changed in how the bots play, only the page:

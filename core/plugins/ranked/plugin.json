@@ -681,8 +681,8 @@
         "en": "First kickoff waits for you"
       },
       "description": {
-        "de": "Der erste Anstoss eines Ranked-Spiels beginnt erst, wenn du in Rocket League bist und eine Taste drückst. Braucht das BakkesMod-Plugin von BoostHub.",
-        "en": "The first kickoff of a ranked game starts only once you are in Rocket League and press a button. Needs the BoostHub BakkesMod plugin."
+        "de": "Der erste Anstoss eines Ranked-Spiels oder Showmatches beginnt erst, wenn du in Rocket League bist und eine Taste drückst. Braucht das BakkesMod-Plugin von BoostHub.",
+        "en": "The first kickoff of a ranked game or a showmatch starts only once you are in Rocket League and press a button. Needs the BoostHub BakkesMod plugin."
       }
     },
     {

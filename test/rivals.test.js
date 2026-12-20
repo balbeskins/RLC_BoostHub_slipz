@@ -140,12 +140,28 @@ function yPostsPlugin(base) {
   );
 }
 
+/** a stand-in for car-presets' "bm-plugin" service: the commands for our BakkesMod plugin, recorded */
+function bmPluginStub(base) {
+  const dir = path.join(base, "bm-plugin-stub");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "plugin.json"),
+    JSON.stringify({ id: "bm-plugin-stub", name: "stub", version: "1.0.0", author: "test", core: ">=0.1.0", main: "main.js", provides: ["bm-plugin"] })
+  );
+  fs.writeFileSync(
+    path.join(dir, "main.js"),
+    `module.exports = function (ctx) { const sent = (globalThis.__bmsent = []);
+       ctx.services.provide("bm-plugin", { send: (cmd, payload) => { sent.push([cmd, payload]); return true; } }); };`
+  );
+}
+
 function boot(game, opts = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-rivals-"));
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "rivals"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "rivals", f));
   if (opts.yPosts !== false) yPostsPlugin(builtin);
+  if (opts.bm) bmPluginStub(builtin);
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
@@ -517,11 +533,27 @@ const LIVE_GAME = `
     });
   }
   function rlbotAvailable() { return true; }
-  function playMatch(fid, basic) { played.push(fid); state.pendingMatch = fid; return Promise.resolve(); }
+  // the score line in Rocket League and the cards before/after a match (main.scoreBugSpec, main.raiseCurtain):
+  // built from the clubs of the fixture, as the game does
+  var curtains = [], lastBug = null;
+  function scoreBugSpec(fx) {
+    var team = function (id) { return state.teams.find(function (t) { return t.id === id; }); };
+    return { matchId: fx.id, header: ["KICK OFF"], style: "club", bestOf: fx.bestOf,
+      left: { abbrev: "CLB", name: team(fx.homeId).name, logoPath: "home.png", color: "#111111", wins: 0 },
+      right: { abbrev: "OTH", name: team(fx.awayId).name, logoPath: "away.png", color: "#222222", wins: 0 } };
+  }
+  function raiseCurtain(fx, kind) { kind = kind || "match"; curtains.push(kind); return Promise.resolve(); }
+  function playMatch(fid, basic) {
+    played.push(fid); state.pendingMatch = fid;
+    var fx = state.fixtures.find(function (f) { return f.id === fid; });
+    lastBug = scoreBugSpec(fx); raiseCurtain(fx);
+    return Promise.resolve();
+  }
   function gameIn(fid, mine, theirs, ot) {
     var fx = state.fixtures.find(function (f) { return f.id === fid; });
     var r = applyUserResult(state, fx, { mine: mine, theirs: theirs, ot: ot }, null);
-    if (fx.played) { state.pendingMatch = null; nextUserSeries(state, null, fid); }
+    raiseCurtain(fx, "game");
+    if (fx.played) { raiseCurtain(fx, "series"); state.pendingMatch = null; nextUserSeries(state, null, fid); }
     return r;
   }
 `;
@@ -579,6 +611,47 @@ test("rivals: a showmatch played in Rocket League: a 1v1 series against the pro,
   assert.equal(game.state().fixtures.some((f) => f.rlcShow), false, "the fixture left the career");
   assert.equal(game.state().pendingMatch, null);
   kernel.stop();
+});
+
+test("rivals: a showmatch in Rocket League looks like ranked there: the players' names, no club cards, the first kickoff waits", async () => {
+  const game = fakeGame(playerCareer(), LIVE_GAME);
+  const { kernel } = boot(game, { bm: true });
+  const svc = kernel.services.get("rivals");
+  const c = await scheduledShowmatch(game, kernel, svc);
+  const r = await kernel.invoke("rivals", "playRL", { id: c.id, bestOf: 3, minutes: 5 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+
+  const bug = JSON.parse(game.run("JSON.stringify(lastBug)"));
+  assert.equal(bug.header[0], "SHOWMATCH 1V1", "not the game's KICK OFF");
+  assert.deepEqual([bug.left.name, bug.right.name], ["Me", "Zed"], "the two players, not their clubs");
+  assert.deepEqual([bug.left.abbrev, bug.right.abbrev], ["ME", "ZED"]);
+  assert.equal(bug.left.logoPath, null, "no crests");
+  assert.equal(bug.right.logoPath, null);
+  assert.equal(bug.bestOf, 3, "the rest of the game's spec stays");
+  const hold = globalThis.__bmsent.find(([cmd]) => cmd === "hold-kickoff");
+  assert.deepEqual(hold && hold[1], { match: r.fixtureId, on: true, release: "focus+input", timeout: 300 }, "the first kickoff waits for the user");
+
+  game.run(`gameIn(${r.fixtureId}, 2, 1); gameIn(${r.fixtureId}, 3, 0)`);
+  kernel.events.emit("game:match-finished", { state: game.state(), ok: true });
+  await new Promise((res) => setImmediate(res));
+  assert.deepEqual(JSON.parse(game.run("JSON.stringify(curtains)")), ["match"], "the kick-off card, but no club cards after a game or the series");
+  assert.deepEqual(globalThis.__bmsent.filter(([cmd]) => cmd === "hold-kickoff").map(([, p]) => p.on), [true, false], "the hold is lifted after the showmatch");
+  assert.equal(D(game).ch[0].status, "played");
+
+  // an official match afterwards is the game's own again
+  const fx = { id: 500, homeId: 10, awayId: 20, bestOf: 3 };
+  assert.equal(JSON.parse(game.run(`JSON.stringify(scoreBugSpec(${JSON.stringify(fx)}))`)).header[0], "KICK OFF");
+  kernel.stop();
+});
+
+test("rivals logic: the showmatch score line keeps the game's spec and marks a rivalry", () => {
+  const spec = { header: ["KICK OFF"], style: "club", bestOf: 5, left: { abbrev: "A", name: "Club A", logoPath: "a.png", wins: 1 }, right: { abbrev: "B", name: "Club B", logoPath: "b.png", wins: 2 } };
+  const b = R.showBug(spec, { you: "Zoë", pro: "Glowz", level: "nemesis" });
+  assert.deepEqual(b.header, ["SHOWMATCH 1V1", "NEMESIS"]);
+  assert.deepEqual([b.left.abbrev, b.left.name, b.left.wins, b.right.name, b.right.wins], ["ZOE", "Zoë", 1, "Glowz", 2]);
+  assert.deepEqual(R.showBug(spec, { you: "a", pro: "b", level: "rival" }).header, ["SHOWMATCH 1V1", "RIVALS"]);
+  assert.equal(R.showBug(null, {}), null);
+  assert.equal(R.showBug(spec, null), spec);
 });
 
 test("rivals: a showmatch in Rocket League that did not happen stays scheduled; switched off it can only be simulated", async () => {

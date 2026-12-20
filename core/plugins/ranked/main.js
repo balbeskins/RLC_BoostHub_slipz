@@ -4175,6 +4175,8 @@ module.exports = function activate(ctx) {
       return menuReport(state, {...p, mmr:p.userMmr, placed:fx.rlcRanked.rank?.i >= 0});
     }, null),
     nextOn: () => safe("service nextOn", () => nextOn(ctx.game.state()), false),
+    /** the setting "First kickoff waits for you" (the rivals' showmatches hold their first kickoff by it too) */
+    holdKickoff: () => safe("service holdKickoff", () => setting("holdKickoff", ctx.game.state()) !== false, true),
     /** a player's ranked numbers over every game (the user's; pros keep none here): the titles' trackers */
     statsOf: (pid) =>
       safe(

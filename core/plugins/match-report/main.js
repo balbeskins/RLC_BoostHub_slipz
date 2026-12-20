@@ -24,14 +24,16 @@ module.exports = function activate(ctx) {
         (s && s.pendingMatch != null ? fixtures.find((f) => f && f.id === s.pendingMatch) : null) ||
         (fixtures.length ? fixtures[fixtures.length - 1] : null);
       const ranked = !!(fx && fx.rlcRanked);
+      // a showmatch (the rivals plugin) is two players, not the user's club: its title names the winner, as ranked's
+      const show = !ranked && !!(fx && fx.rlcShow);
       let team = (t && t.name) || null;
-      if (ranked && r && Array.isArray(r.players) && Array.isArray(r.score)) {
+      if ((ranked || show) && r && Array.isArray(r.players) && Array.isArray(r.score)) {
         const winTeam = r.score[1] > r.score[0] ? 1 : 0;
         const winners = r.players
           .filter((p) => p && p.team === winTeam)
           .map((p) => (p.you && u && u.name ? u.name : p.name))
           .filter(Boolean);
-        if (winners.length) team = `${winners.join(" / ")} win!`;
+        if (winners.length) team = `${winners.join(" / ")} ${winners.length === 1 ? "wins" : "win"}!`;
       }
       return { name: (u && u.name) || null, team, ranked, date: (s && s.currentDate) || null };
     } catch (e) {

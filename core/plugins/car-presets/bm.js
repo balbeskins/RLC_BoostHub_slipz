@@ -539,10 +539,13 @@ module.exports = function bakkes(ctx, api) {
     const fx = st && Array.isArray(st.fixtures) && Number.isFinite(id) ? st.fixtures.find((x) => x && x.id === id) : null;
     const ev = fx && Array.isArray(st.events) ? st.events.find((e) => e && e.id === fx.eventId) : null;
     const ranked = !!(fx && fx.rlcRanked);
+    // a showmatch of the rivals plugin is its own fixture marked kickoff (like ranked's): not "Kick Off" in the menu
+    const show = !ranked && !!(fx && fx.rlcShow);
     const rk = ctx.services && typeof ctx.services.has === "function" && ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
     const de = lang() === "de";
     let title = "";
     if (ranked) title = `Ranked ${Number(fx.teamSize) || 2}v${Number(fx.teamSize) || 2}`;
+    else if (show) title = "Showmatch 1v1";
     else if (ev) title = String(ev.name || ev.short || "").slice(0, 60);
     else if (fx && fx.kickoff) title = "Kick Off";
     const mePlayer = st && Array.isArray(st.players) ? st.players.find((x) => x && x.id === st.userPlayerId) : null;
@@ -593,8 +596,8 @@ module.exports = function bakkes(ctx, api) {
       on: ctx.settings.get("gameMenu") !== false,
       match: Number.isFinite(id) ? id : undefined,
       title,
-      kind: ranked ? "ranked" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
-      matchKind: ranked ? "ranked" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
+      kind: ranked ? "ranked" : show ? "showmatch" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
+      matchKind: ranked ? "ranked" : show ? "showmatch" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
       report: ranked && rk?.menuReport ? rk.menuReport(st, fx) : undefined,
       playerName: playerName || undefined,
       playerAvatar: playerAvatar || undefined,

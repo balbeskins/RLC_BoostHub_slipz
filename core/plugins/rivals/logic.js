@@ -308,6 +308,43 @@ function line(/** @type {string} */ kind, /** @type {Record<string, any>} */ var
   return String(pick).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? String(vars[k]) : ""));
 }
 
+// ------------------------------------------------------------------ the showmatch in Rocket League
+
+const BUG_BLUE = "#2f74d8";
+const BUG_ORANGE = "#e07b2c";
+/** a short tag for the crest tile: the name in capitals, letters and digits only, at most 4 */
+function bugTag(/** @type {any} */ name) {
+  const t = String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  return (t || "1V1").slice(0, 4);
+}
+/**
+ * The game's in-game score line and kick-off card for a showmatch. The game builds them from the clubs of the
+ * fixture ("KICK OFF", two crests); a showmatch is two players, so it shows them the way ranked does: their
+ * names, no crests, "SHOWMATCH 1V1" and the rivalry when there is one.
+ * spec: the game's { header, style, left, right, ... } (left = the user's side)
+ * info: { you: name, pro: name, level: "rival" | "nemesis" | null }
+ */
+function showBug(/** @type {any} */ spec, /** @type {any} */ info) {
+  if (!spec || typeof spec !== "object" || !info) return spec;
+  const head = ["SHOWMATCH 1V1"];
+  if (info.level === "nemesis") head.push("NEMESIS");
+  else if (info.level === "rival") head.push("RIVALS");
+  const side = (/** @type {any} */ base, /** @type {any} */ name, /** @type {string} */ color) => ({
+    ...(base && typeof base === "object" ? base : {}),
+    abbrev: bugTag(name),
+    name: String(name || "").trim() || "?",
+    logoPath: null,
+    crop: null,
+    dark: false,
+    color,
+  });
+  return { ...spec, style: "regional", header: head, left: side(spec.left, info.you, BUG_BLUE), right: side(spec.right, info.pro, BUG_ORANGE) };
+}
+
 module.exports = {
   RULES,
   FREQ,
@@ -341,4 +378,6 @@ module.exports = {
   reaction,
   reasonsOf,
   line,
+  bugTag,
+  showBug,
 };
