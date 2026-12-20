@@ -1,0 +1,86 @@
+{
+  "id": "commentator",
+  "name": "Commentator",
+  "title": { "de": "Kommentar und Interviews", "en": "Commentary and interviews" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Zwei Caster wie bei einer RLCS-Übertragung kommentieren deine Karriere- und Ranked-Spiele, und nach einem Karrierespiel stehst du (oder als Manager dein Coach) auf der Bühne und beantwortest Fragen.",
+    "en": "Two casters like on an RLCS broadcast call your career and ranked matches, and after a career match you (or, as a manager, your coach) take questions on stage."
+  },
+  "features": [
+    {
+      "de": "Zwei Caster: Play-by-Play ruft Kickoff, Tore (Führung, Ausgleich, später Ausgleich, Comeback, hohe Führung, Golden Goal), Paraden, Demos, Verlängerung, die letzten 30 Sekunden und das Ende; der Experte sagt, was es bedeutet",
+      "en": "Two casters: play-by-play calls the kickoff, goals (lead, equaliser, late equaliser, comeback, big lead, golden goal), saves, demos, overtime, the last 30 seconds and the end; the analyst says what it means"
+    },
+    {
+      "de": "Die Lines passen zum Spiel: die Teams und Spieler, der Spielstand, die Uhr, ein Rivale, ein bekannter Pro, was auf dem Spiel steht (Finale, Playoffs, Entscheidungsspiel, Major, Worlds, Rang-Aufstieg in Ranked)",
+      "en": "The lines fit the match: the teams and players, the score, the clock, a rival, a famous pro, what is at stake (final, playoffs, decider, major, Worlds, a rank-up in ranked)"
+    },
+    {
+      "de": "Viel Abwechslung: keine Line zweimal in einem Spiel, Lines der letzten Spiele kommen zuletzt",
+      "en": "Lots of variety: no line twice in a match, the lines of the last matches come last"
+    },
+    {
+      "de": "Nach dem Spiel gehen die Caster die Tore noch einmal durch (mit Spielzeit) und nennen den Spieler des Spiels",
+      "en": "After the match the casters go through the goals once more (with the game time) and name the player of the match"
+    },
+    {
+      "de": "RLCS-Interview nach einem Karrierespiel (nach Turnieren und Finals immer): zwei bis drei Fragen, je drei Antworten (bescheiden, selbstbewusst, grossspurig); sie bewegen Fans, Team-Stimmung, Coach oder Vorstand, Rivalen und bringen Reaktionen auf Y",
+      "en": "An RLCS-style interview after a career match (always after tournaments and finals): two or three questions, three answers each (humble, confident, cocky); they move the fans, the team's mood, the coach or the board, rivals, and bring reactions on Y"
+    },
+    {
+      "de": "Spielerkarriere: du wirst interviewt, wenn du der beste oder ein wichtiger Spieler warst; Managerkarriere: dein Coach",
+      "en": "Player career: you are interviewed when you were the best or a key player; manager career: your coach"
+    },
+    {
+      "de": "Kommentar an, wie viel er redet (ruhig, normal, viel) und Interviews an oder aus",
+      "en": "Commentary on or off, how much it talks (calm, normal, a lot), interviews on or off"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "careers": ["player", "manager"],
+  "provides": ["commentator"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "casterOn",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Kommentar", "en": "Commentary" },
+      "description": {
+        "de": "Zwei Caster kommentieren deine Spiele in Rocket League. Aus: kein Kommentar, die Interviews bleiben.",
+        "en": "Two casters call your matches in Rocket League. Off: no commentary, the interviews stay."
+      }
+    },
+    {
+      "key": "casterPace",
+      "type": "select",
+      "default": "normal",
+      "label": { "de": "Wie viel die Caster reden", "en": "How much the casters talk" },
+      "description": {
+        "de": "Tore, Verlängerung und das Ende kommen immer. Ruhig: selten Paraden, Demos und Einschätzungen. Viel: fast jeder Moment.",
+        "en": "Goals, overtime and the end are always called. Calm: few saves, demos and analysis. A lot: almost every moment."
+      },
+      "options": [
+        { "value": "calm", "label": { "de": "Ruhig", "en": "Calm" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "lot", "label": { "de": "Viel", "en": "A lot" } }
+      ]
+    },
+    {
+      "key": "interviews",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Interviews nach dem Spiel", "en": "Post-match interviews" },
+      "description": {
+        "de": "Nach einem Karrierespiel Fragen auf der Bühne, wie bei der RLCS. Deine Antworten wirken auf Fans, Team und Rivalen.",
+        "en": "Questions on stage after a career match, like at the RLCS. Your answers affect the fans, the team and rivals."
+      }
+    }
+  ]
+}

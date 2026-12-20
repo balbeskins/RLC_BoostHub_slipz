@@ -388,6 +388,12 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Replay coach.** Concrete feedback after the match, e.g. "double-committed 7×".
 - 📋 **New drills.** Wall reads, passing drills with a bot teammate, kickoff duels.
 
+- 🛠️ **Commentary.** Two casters like on an RLCS broadcast. Play-by-play calls the kickoff, the goals (opener, equaliser, lead back, comeback, late equaliser, big lead, consolation, golden goal), saves, demos, overtime, the last 30 seconds and the end (shutout, comeback win, the title in a final). The analyst adds what it means: the stakes (final, playoffs, decider, major, Worlds, a rank-up in ranked), a rival, a famous pro across the table, an assist, the momentum.
+  - The lines fit the match: the teams' and players' names, the score, the clock. No line twice in a match, and lines of the last matches come last. How much they talk is a setting (calm, normal, a lot).
+  - After the match the casters go through the goals once more with the game time and name the player of the match; a series the hub plays itself gets a line per game.
+  - The lines show in the side panel (Commentary). Live calls come from the score our BakkesMod plugin sends (today while you stream). Scorers, saves, demos, the clock and the captions in Rocket League itself come with a BakkesMod update (the core side is ready).
+- 🛠️ **Post-match interviews.** After a career match (always after a final, playoffs, a tournament, a major or Worlds) you go on stage like at the RLCS, when you were the best or a key player of your team; as manager, your coach. Two or three questions about the match (the title, overtime, the comeback, your game, a rival, a famous opponent, a heavy defeat), three answers each: humble, confident, cocky. They move your fans, the team's mood, the coach's view (the board's as manager), the rival's, and a fan account on Y quotes you. Interviews can be switched off.
+
 ## 🏢 Club, Staff & Academy 🧠
 - ✅ **Staff.** 11 roles (🛠️ 12 with the social media manager) with 3 tiers (weak, medium, top), wages by tier:
   - Scout: shorter scouting.
@@ -427,6 +433,7 @@ Many ideas come from the community. They are built here independently and from s
 - **Liam (LMDZN)**: Liam's X-tra (Invitationals, Creator Showmatches, Sketchy Offers, Quick Sim, Away on Orange, Creators+, Keep Open, Match Skip).
 - **Jinxy**: RL Career+.
 - **Modifier** and **Overhaul**.
+- **adpulsipher**: rl-casters-engine (MIT), ideas for the commentary (call priorities, gaps per pace, play-by-play and analyst, no line repeated too often).
 - The **Discord community** for the suggestions in the suggestion channel: ranked, achievements, timeouts, coach talks, staff tiers, season 2026/27, real teams, new languages, and a 1s & 2s ranked idea list (friends, DMs, rosters from ranked).
 
 And of course **STA & Elekid** for RL Career Hub.
