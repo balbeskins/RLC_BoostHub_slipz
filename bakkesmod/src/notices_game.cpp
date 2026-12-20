@@ -110,7 +110,10 @@ void RLCareerCore::drawNoticeSpot(const ui::NoticeBlock& b, const std::string& s
 	}
 	notices::Pos p;
 	if (!notices::fromName(spot, &p)) return drawNotice(b);
-	const notices::Spot at = notices::place(p, io.DisplaySize.x, io.DisplaySize.y, size.x, size.y, 0.f);
+	// top right in free play: under the drills' list of keys the hub's own plugin shows there (about a fifth of the
+	// screen), never over it
+	const float before = p == notices::Pos::TopRight && where_ == Where::Freeplay ? io.DisplaySize.y * 0.22f : 0.f;
+	const notices::Spot at = notices::place(p, io.DisplaySize.x, io.DisplaySize.y, size.x, size.y, before);
 	b.draw(ImGui::GetForegroundDrawList(), ImVec2(at.x, at.y), notices::align(p));
 }
 
