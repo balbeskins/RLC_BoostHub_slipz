@@ -15,5 +15,5 @@
 .rlc-coop-code button:hover, .rlc-coop-code button:focus-visible { border-color: rgba(229, 180, 83, 0.55); }
 
 /* the main menu's Co-op button (no career open): the number of open invites */
-.cp-menu-btn { display: inline-flex; align-items: center; gap: 8px; }
-.cp-menu-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e5b453; color: #14110a; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+.coop-menu-btn { display: inline-flex; align-items: center; gap: 8px; }
+.coop-menu-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e5b453; color: #14110a; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }

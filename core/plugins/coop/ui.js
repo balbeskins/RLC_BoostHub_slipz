@@ -5,7 +5,7 @@
  *  - host (a career open): "Mitspieler einladen" makes a code (a card with the code and Copy), the invited friends with
  *    an online dot; a code not used yet can be shown again or taken back
  *  - friend: "Code eingeben" (once), then the hosts with their career and online dot
- * The look is the Social panel's own (its sx- styles), plus a few cp- ones.
+ * The look is the Social panel's own (its sx- styles), plus a few coop- ones (never cp-: the car presets' classes are cp-, and plugin styles reach every page).
  */
 module.exports = function activate(ctx) {
   const ui = ctx.ui;
@@ -16,66 +16,66 @@ module.exports = function activate(ctx) {
   const TAB = "coop.side";
 
   ui.addStyle(`
-    .cp-input { width: 100%; box-sizing: border-box; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--rlc-line-2);
+    .coop-input { width: 100%; box-sizing: border-box; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--rlc-line-2);
       background: rgba(0,0,0,.25); color: var(--rlc-text); font: 600 15px var(--rlc-font-num); letter-spacing: .06em; text-transform: uppercase; }
-    .cp-input:focus { outline: none; border-color: var(--rlc-gold); }
-    .cp-select { margin-top: 6px; max-width: 100%; height: 30px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--rlc-line-2);
+    .coop-input:focus { outline: none; border-color: var(--rlc-gold); }
+    .coop-select { margin-top: 6px; max-width: 100%; height: 30px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--rlc-line-2);
       background: rgba(0,0,0,.28); color: var(--rlc-text); font: inherit; font-size: 12.5px; }
-    .cp-select:focus { outline: none; border-color: var(--rlc-gold); }
+    .coop-select:focus { outline: none; border-color: var(--rlc-gold); }
     /* the party behind your own picture (the menu button): smaller, a little to the side, your picture on top */
-    .cp-faces { position: relative; z-index: 0; display: flex; flex-direction: row-reverse; align-items: center; margin-right: -34px; padding: 0; cursor: pointer; background: none; border: 0; }
-    .cp-faces:focus-visible { outline: 2px solid var(--rlc-gold); outline-offset: 3px; border-radius: 999px; }
-    .cp-faces:hover .cp-face { transform: translateX(-3px); }
-    .cp-face { position: relative; width: 34px; height: 34px; border-radius: 50%; margin-left: -14px; display: grid; place-items: center; transition: transform .15s ease;
+    .coop-faces { position: relative; z-index: 0; display: flex; flex-direction: row-reverse; align-items: center; margin-right: -34px; padding: 0; cursor: pointer; background: none; border: 0; }
+    .coop-faces:focus-visible { outline: 2px solid var(--rlc-gold); outline-offset: 3px; border-radius: 999px; }
+    .coop-faces:hover .coop-face { transform: translateX(-3px); }
+    .coop-face { position: relative; width: 34px; height: 34px; border-radius: 50%; margin-left: -14px; display: grid; place-items: center; transition: transform .15s ease;
       background: var(--rlc-surface-3) center / cover no-repeat; color: var(--rlc-text); font-size: 11.5px; font-weight: 800; letter-spacing: .03em;
       border: 2px solid #0b0d11; box-shadow: 0 0 0 2px rgba(255,255,255,.14); }
-    .cp-face:last-child { margin-left: 0; }
-    .cp-face.r-ready { box-shadow: 0 0 0 2px var(--rlc-ok); }
-    .cp-face.r-training { box-shadow: 0 0 0 2px #4aa8ff; }
-    .cp-face.r-match { box-shadow: 0 0 0 2px #ff5a5a; }
-    .cp-face.r-away { box-shadow: 0 0 0 2px var(--rlc-gold); }
-    .cp-face.off { filter: grayscale(1) brightness(.6); }
-    .cp-face i { position: absolute; right: -1px; bottom: 0; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #0b0d11; background: rgba(255,255,255,.3); }
-    .cp-face.r-ready i { background: var(--rlc-ok); }
-    .cp-face.r-training i { background: #4aa8ff; }
-    .cp-face.r-match i { background: #ff5a5a; }
-    .cp-face.r-away i { background: var(--rlc-gold); }
-    .cp-me-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .coop-face:last-child { margin-left: 0; }
+    .coop-face.r-ready { box-shadow: 0 0 0 2px var(--rlc-ok); }
+    .coop-face.r-training { box-shadow: 0 0 0 2px #4aa8ff; }
+    .coop-face.r-match { box-shadow: 0 0 0 2px #ff5a5a; }
+    .coop-face.r-away { box-shadow: 0 0 0 2px var(--rlc-gold); }
+    .coop-face.off { filter: grayscale(1) brightness(.6); }
+    .coop-face i { position: absolute; right: -1px; bottom: 0; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #0b0d11; background: rgba(255,255,255,.3); }
+    .coop-face.r-ready i { background: var(--rlc-ok); }
+    .coop-face.r-training i { background: #4aa8ff; }
+    .coop-face.r-match i { background: #ff5a5a; }
+    .coop-face.r-away i { background: var(--rlc-gold); }
+    .coop-me-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     /* a friend's stream: LIVE, its title, a line for its chat */
-    .cp-mate { display: flex; flex-direction: column; }
-    .cp-live { display: flex; flex-direction: column; gap: 6px; margin: 2px 12px 8px 58px; padding: 10px 12px; border-radius: 12px; background: rgba(229,72,77,.08); border: 1px solid rgba(229,72,77,.25); }
-    .cp-live-t { font-size: 12.5px; color: var(--rlc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cp-live-t i { font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: .06em; padding: 2px 6px; border-radius: 5px; background: #e5484d; color: #fff; }
-    .cp-live-t small { color: var(--rlc-text-dim); }
-    .cp-live-row { display: flex; gap: 6px; align-items: center; }
-    .cp-live-in { flex: 1; min-width: 0; height: 30px; font: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; padding: 0 10px; }
+    .coop-mate { display: flex; flex-direction: column; }
+    .coop-live { display: flex; flex-direction: column; gap: 6px; margin: 2px 12px 8px 58px; padding: 10px 12px; border-radius: 12px; background: rgba(229,72,77,.08); border: 1px solid rgba(229,72,77,.25); }
+    .coop-live-t { font-size: 12.5px; color: var(--rlc-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .coop-live-t i { font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: .06em; padding: 2px 6px; border-radius: 5px; background: #e5484d; color: #fff; }
+    .coop-live-t small { color: var(--rlc-text-dim); }
+    .coop-live-row { display: flex; gap: 6px; align-items: center; }
+    .coop-live-in { flex: 1; min-width: 0; height: 30px; font: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; padding: 0 10px; }
     /* the region's season standings on the friend's path card */
-    .cp-table { display: grid; gap: 2px; margin-top: 4px; font-size: 12.5px; }
-    .cp-table-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.03); color: var(--rlc-text-dim); }
-    .cp-table-row b { font-family: var(--rlc-font-num); font-weight: 700; color: var(--rlc-text-faint); }
-    .cp-table-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cp-table-row em { font-style: normal; font-family: var(--rlc-font-num); font-weight: 700; }
-    .cp-table-row.you { background: rgba(229,180,83,.16); color: var(--rlc-text); }
-    .cp-table-row.you b, .cp-table-row.you em { color: var(--rlc-gold-2); }
-    .cp-table-row.host:not(.you) { box-shadow: inset 2px 0 0 #4aa8ff; color: var(--rlc-text); }
-    .cp-table-gap { height: 6px; }
-    .cp-code { display: block; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.3); border: 1px dashed rgba(229,180,83,.5);
+    .coop-table { display: grid; gap: 2px; margin-top: 4px; font-size: 12.5px; }
+    .coop-table-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.03); color: var(--rlc-text-dim); }
+    .coop-table-row b { font-family: var(--rlc-font-num); font-weight: 700; color: var(--rlc-text-faint); }
+    .coop-table-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .coop-table-row em { font-style: normal; font-family: var(--rlc-font-num); font-weight: 700; }
+    .coop-table-row.you { background: rgba(229,180,83,.16); color: var(--rlc-text); }
+    .coop-table-row.you b, .coop-table-row.you em { color: var(--rlc-gold-2); }
+    .coop-table-row.host:not(.you) { box-shadow: inset 2px 0 0 #4aa8ff; color: var(--rlc-text); }
+    .coop-table-gap { height: 6px; }
+    .coop-code { display: block; padding: 12px 14px; border-radius: 12px; background: rgba(0,0,0,.3); border: 1px dashed rgba(229,180,83,.5);
       color: var(--rlc-gold-2); font: 700 15px var(--rlc-font-num); letter-spacing: .06em; text-align: center; word-break: break-all; user-select: text; }
-    .cp-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.18); flex: none; }
-    .cp-dot.on { background: var(--rlc-ok); box-shadow: 0 0 8px rgba(79,200,131,.6); }
-    .cp-state { color: var(--rlc-text-faint); font-size: 12px; }
-    .cp-err { color: var(--rlc-bad); font-size: 12.5px; }
-    .cp-steps { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
-    .cp-step { display: flex; align-items: center; gap: 9px; color: var(--rlc-text-faint); font-size: 12.5px; }
-    .cp-step i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; flex: none; }
-    .cp-step.done { color: var(--rlc-text-dim); }
-    .cp-step.done i { background: var(--rlc-ok); border-color: var(--rlc-ok); }
-    .cp-step.now { color: var(--rlc-text); font-weight: 600; }
-    .cp-step.now i { border-color: var(--rlc-gold); }
-    .cp-big { font: 800 28px var(--rlc-font-num); letter-spacing: .02em; }
-    .cp-big.win { color: var(--rlc-ok); }
-    .cp-big.loss { color: var(--rlc-bad); }
-    .cp-mmr { font: 700 15px var(--rlc-font-num); }
+    .coop-dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.18); flex: none; }
+    .coop-dot.on { background: var(--rlc-ok); box-shadow: 0 0 8px rgba(79,200,131,.6); }
+    .coop-state { color: var(--rlc-text-faint); font-size: 12px; }
+    .coop-err { color: var(--rlc-bad); font-size: 12.5px; }
+    .coop-steps { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+    .coop-step { display: flex; align-items: center; gap: 9px; color: var(--rlc-text-faint); font-size: 12.5px; }
+    .coop-step i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; flex: none; }
+    .coop-step.done { color: var(--rlc-text-dim); }
+    .coop-step.done i { background: var(--rlc-ok); border-color: var(--rlc-ok); }
+    .coop-step.now { color: var(--rlc-text); font-weight: 600; }
+    .coop-step.now i { border-color: var(--rlc-gold); }
+    .coop-big { font: 800 28px var(--rlc-font-num); letter-spacing: .02em; }
+    .coop-big.win { color: var(--rlc-ok); }
+    .coop-big.loss { color: var(--rlc-bad); }
+    .coop-mmr { font: 700 15px var(--rlc-font-num); }
   `);
 
   const MODE = { 2: "2v2", 3: "3v3" };
@@ -148,7 +148,7 @@ module.exports = function activate(ctx) {
     );
   }
 
-  const dot = (on) => h("span", { class: ["cp-dot", on && "on"] });
+  const dot = (on) => h("span", { class: ["coop-dot", on && "on"] });
   const initials = (n) =>
     String(n || "?")
       .replace(/[^\p{L}\p{N} ]/gu, "")
@@ -191,10 +191,10 @@ module.exports = function activate(ctx) {
       const tip = list.map((m) => `${m.name || "?"} · ${ctx.t(READY[m.ready] || READY.ready)}`).join("\n");
       return h(
         "button",
-        { class: "cp-faces", "data-focus-key": "coop/faces", title: `${t("Deine Party", "Your party")}\n${tip}`, onclick: () => openTab() },
+        { class: "coop-faces", "data-focus-key": "coop/faces", title: `${t("Deine Party", "Your party")}\n${tip}`, onclick: () => openTab() },
         // the first right behind your picture, each next one behind that (like cards in a hand)
         list.map((m, i) =>
-          h("span", { class: ["cp-face", "r-" + (m.ready || "ready"), !m.online && "off"], style: { zIndex: String(list.length - i), ...(m.face ? { backgroundImage: `url("${m.face}")` } : {}) } }, m.face ? null : initials(m.name), h("i"))
+          h("span", { class: ["coop-face", "r-" + (m.ready || "ready"), !m.online && "off"], style: { zIndex: String(list.length - i), ...(m.face ? { backgroundImage: `url("${m.face}")` } : {}) } }, m.face ? null : initials(m.name), h("i"))
         )
       );
     },
@@ -265,7 +265,7 @@ module.exports = function activate(ctx) {
             { class: "sx-card hot" },
             h("span", { class: "sx-kicker" }, t("Einladung", "Invite")),
             h("b", null, t("Schick diesen Code deinem Freund", "Send this code to your friend")),
-            h("span", { class: "cp-code" }, shownCode.code),
+            h("span", { class: "coop-code" }, shownCode.code),
             h(
               "div",
               { class: "sx-btns" },
@@ -344,7 +344,7 @@ module.exports = function activate(ctx) {
     // your name in a friend's career: without a career of your own, pick one before (or after) entering a code
     if (!v.inCareer) {
       box.append(h("div", { class: "sx-sec" }, t("Dein Name bei Freunden", "Your name with friends")));
-      const nameIn = h("input", { class: "cp-input", style: { textTransform: "none", letterSpacing: "0" }, "data-focus-key": "coop/name", placeholder: t("Spielername", "Player name"), value: nameInput == null ? v.myName || "" : nameInput, maxlength: "24", oninput: (e) => (nameInput = e.target.value) });
+      const nameIn = h("input", { class: "coop-input", style: { textTransform: "none", letterSpacing: "0" }, "data-focus-key": "coop/name", placeholder: t("Spielername", "Player name"), value: nameInput == null ? v.myName || "" : nameInput, maxlength: "24", oninput: (e) => (nameInput = e.target.value) });
       box.append(
         nameIn,
         h(
@@ -368,7 +368,7 @@ module.exports = function activate(ctx) {
     }
     box.append(h("div", { class: "sx-sec" }, t("Code von einem Freund", "A friend's code")));
     const input = h("input", {
-      class: "cp-input",
+      class: "coop-input",
       "data-focus-key": "coop/code",
       placeholder: "BH-XXXX-XXXX-…",
       value: codeInput,
@@ -401,7 +401,7 @@ module.exports = function activate(ctx) {
         t("Code eingeben", "Enter the code")
       ),
     );
-    if (error) box.append(h("span", { class: "cp-err" }, error));
+    if (error) box.append(h("span", { class: "coop-err" }, error));
     // what goes where, said before anything goes (the network starts only with the first invite or code)
     if (!(v.mates || []).length)
       box.append(
@@ -414,7 +414,7 @@ module.exports = function activate(ctx) {
           )
         )
       );
-    box.append(h("span", { class: "cp-state" }, v.relays ? t("Online-Dienst verbunden ({n})", "Online service connected ({n})", { n: v.relays }) : (v.mates || []).length ? t("Verbinde mit dem Online-Dienst …", "Connecting to the online service …") : ""));
+    box.append(h("span", { class: "coop-state" }, v.relays ? t("Online-Dienst verbunden ({n})", "Online service connected ({n})", { n: v.relays }) : (v.mates || []).length ? t("Verbinde mit dem Online-Dienst …", "Connecting to the online service …") : ""));
     el.append(box);
   }
 
@@ -451,7 +451,7 @@ module.exports = function activate(ctx) {
       } else ui.toast(t("Der Stream ist vorbei oder {name} ist offline.", "The stream is over or {name} is offline.", { name: x.name || "?" }), "error");
     };
     const input = h("input", {
-      class: "cp-input cp-live-in",
+      class: "coop-input coop-live-in",
       "data-focus-key": `coop/live/${x.id}`,
       placeholder: t("In den Chat schreiben …", "Write in the chat …"),
       maxlength: "120",
@@ -466,9 +466,9 @@ module.exports = function activate(ctx) {
     });
     return h(
       "span",
-      { class: "cp-live" },
-      h("span", { class: "cp-live-t" }, h("i", null, "LIVE"), ` ${x.live.title || ""}`, x.live.viewers ? h("small", null, ` · ${t("{n} Zuschauer", "{n} viewers", { n: x.live.viewers })}`) : null),
-      h("span", { class: "cp-live-row" }, input, h("button", { class: "sx-btn gold", "data-focus-key": `coop/live/send/${x.id}`, onclick: () => send(input) }, t("Senden", "Send")))
+      { class: "coop-live" },
+      h("span", { class: "coop-live-t" }, h("i", null, "LIVE"), ` ${x.live.title || ""}`, x.live.viewers ? h("small", null, ` · ${t("{n} Zuschauer", "{n} viewers", { n: x.live.viewers })}`) : null),
+      h("span", { class: "coop-live-row" }, input, h("button", { class: "sx-btn gold", "data-focus-key": `coop/live/send/${x.id}`, onclick: () => send(input) }, t("Senden", "Send")))
     );
   }
 
@@ -495,7 +495,7 @@ module.exports = function activate(ctx) {
         ? h(
             "select",
             {
-              class: "cp-select",
+              class: "coop-select",
               "data-focus-key": `coop/club/${x.id}`,
               title: t("Für welchen Club {name} spielt", "The club {name} plays for", { name: x.name || "?" }),
               onchange: async (ev) => {
@@ -565,7 +565,7 @@ module.exports = function activate(ctx) {
       )
     );
     // their stream: under the row, the whole width (LIVE, its title, a line for its chat)
-    return x.live && x.online ? h("div", { class: "cp-mate" }, row, liveBox(x)) : row;
+    return x.live && x.online ? h("div", { class: "coop-mate" }, row, liveBox(x)) : row;
   }
 
   /** the region's season standings of the friend's club (career:you's table): the top, then the friend's club and the
@@ -575,16 +575,16 @@ module.exports = function activate(ctx) {
     const rows = [];
     let last = 0;
     for (const r of tb.rows) {
-      if (last && r.pos > last + 1) rows.push(h("div", { class: "cp-table-gap" }));
+      if (last && r.pos > last + 1) rows.push(h("div", { class: "coop-table-gap" }));
       last = r.pos;
       const who = r.you ? ` (${t("dein Club", "your club")})` : r.host ? ` (${t("Host", "host")})` : "";
-      rows.push(h("div", { class: ["cp-table-row", r.you ? "you" : "", r.host ? "host" : ""].filter(Boolean).join(" ") }, h("b", null, `${r.pos}.`), h("span", null, r.name + who), h("em", null, t("{p} Pkt.", "{p} pts", { p: r.pts }))));
+      rows.push(h("div", { class: ["coop-table-row", r.you ? "you" : "", r.host ? "host" : ""].filter(Boolean).join(" ") }, h("b", null, `${r.pos}.`), h("span", null, r.name + who), h("em", null, t("{p} Pkt.", "{p} pts", { p: r.pts }))));
     }
     return h(
       "div",
-      { class: "cp-table-wrap" },
+      { class: "coop-table-wrap" },
       h("span", { class: "sx-sub" }, t("Tabelle {r} · Platz {n}", "Standings {r} · place {n}", { r: tb.region || "", n: tb.place || "?" })),
-      h("div", { class: "cp-table" }, rows)
+      h("div", { class: "coop-table" }, rows)
     );
   }
 
@@ -611,7 +611,7 @@ module.exports = function activate(ctx) {
         ? h("span", { class: "sx-sub" }, t("Team: {m}", "Team: {m}", { m: tm.mates.map((m) => `${m.name}${m.you ? " (" + t("du", "you") + ")" : m.human ? " ★" : ""} ${m.rating}`).join(", ") }))
         : null,
       standings(p.table),
-      h("span", { class: "cp-state" }, x.online ? t("Stand von heute ({d})", "As of today ({d})", { d: fmtDate(p.date) }) : t("Stand vom {d}: der Host ist offline", "As of {d}: the host is offline", { d: fmtDate(p.date) }))
+      h("span", { class: "coop-state" }, x.online ? t("Stand von heute ({d})", "As of today ({d})", { d: fmtDate(p.date) }) : t("Stand vom {d}: der Host ist offline", "As of {d}: the host is offline", { d: fmtDate(p.date) }))
     );
   }
 
@@ -661,12 +661,12 @@ module.exports = function activate(ctx) {
         : null,
       // our own game's line only when the list does not show it already
       !p.mates.some((x) => x.you) ? h("span", { class: "sx-sub" }, dot(g.state === "ready"), " ", ctx.t(GAME[g.state] || GAME.off)) : null,
-      g.state === "failed" && GAME_WHY[g.why] ? h("span", { class: "cp-err" }, ctx.t(GAME_WHY[g.why])) : null,
+      g.state === "failed" && GAME_WHY[g.why] ? h("span", { class: "coop-err" }, ctx.t(GAME_WHY[g.why])) : null,
       // a career party: the calendar waits for us; our training counts for our player there
       p.kind === "career" && v && v.me
         ? h(
             "div",
-            { class: "cp-me-line" },
+            { class: "coop-me-line" },
             h("span", { class: "sx-sub" }, t("Für den Kalender: {s}", "For the calendar: {s}", { s: ctx.t(READY[v.me.ready] || READY.ready) })),
             h(
               "button",
@@ -694,11 +694,11 @@ module.exports = function activate(ctx) {
       m && !m.why
         ? h(
             "div",
-            { class: "cp-steps" },
-            STEPS.map(([, label], i) => h("div", { class: ["cp-step", i < stepNow ? "done" : i === stepNow ? "now" : ""] }, h("i"), ctx.t(label)))
+            { class: "coop-steps" },
+            STEPS.map(([, label], i) => h("div", { class: ["coop-step", i < stepNow ? "done" : i === stepNow ? "now" : ""] }, h("i"), ctx.t(label)))
           )
         : h("span", { class: "sx-tip" }, ctx.t(PHASE[p.phase] || PHASE.idle, { host: p.host || "Host" })),
-      m && m.why ? h("span", { class: "cp-err" }, ctx.t(JOIN_WHY[m.why] || JOIN_WHY.join)) : null,
+      m && m.why ? h("span", { class: "coop-err" }, ctx.t(JOIN_WHY[m.why] || JOIN_WHY.join)) : null,
       h(
         "div",
         { class: "sx-btns" },
@@ -741,9 +741,9 @@ module.exports = function activate(ctx) {
           ? t("Karriere mit {host}", "Career with {host}", { host: r.host || "?" }) + (r.label ? ` · ${r.label}` : "")
           : t("Ranked {m} mit {host}", "Ranked {m} with {host}", { m: MODE[r.mode] || "2v2", host: r.host || "?" })
       ),
-      h("span", { class: ["cp-big", r.won ? "win" : "loss"] }, `${r.won ? t("Sieg", "Win") : t("Niederlage", "Loss")} ${r.score[0]}:${r.score[1]}${r.ot ? " OT" : ""}`),
-      mmr ? h("span", { class: "cp-mmr" }, `${mmr.before} → ${mmr.after} MMR (${mmr.delta >= 0 ? "+" : "−"}${Math.abs(mmr.delta)})`) : null,
-      r.kind === "career" && r.series && r.series.bestOf > 1 ? h("span", { class: "cp-mmr" }, seriesText(r.series)) : null,
+      h("span", { class: ["coop-big", r.won ? "win" : "loss"] }, `${r.won ? t("Sieg", "Win") : t("Niederlage", "Loss")} ${r.score[0]}:${r.score[1]}${r.ot ? " OT" : ""}`),
+      mmr ? h("span", { class: "coop-mmr" }, `${mmr.before} → ${mmr.after} MMR (${mmr.delta >= 0 ? "+" : "−"}${Math.abs(mmr.delta)})`) : null,
+      r.kind === "career" && r.series && r.series.bestOf > 1 ? h("span", { class: "coop-mmr" }, seriesText(r.series)) : null,
       me ? h("span", { class: "sx-sub" }, t("{g} Tore · {a} Vorlagen · {s} Paraden", "{g} goals · {a} assists · {s} saves", { g: me.goals, a: me.assists, s: me.saves })) : null,
       h("div", { class: "sx-btns" }, h("button", { class: "sx-btn", "data-focus-key": "coop/result/ok", onclick: async () => (await ctx.invoke("resultSeen").catch(() => null), load(api)) }, "OK"))
     );
@@ -886,7 +886,7 @@ module.exports = function activate(ctx) {
     ctx.hooks.around("hub:langButtonHtml", (next, ...args) => {
       const flag = next(...args);
       const n = v ? (v.invites || []).length : 0;
-      return `<button class="btn ghost cp-menu-btn" data-rlc-coop-menu="1" data-focus-key="coop/menu">${t("Co-op", "Co-op")}${n ? `<span class="cp-menu-n">${n}</span>` : ""}</button>${flag || ""}`;
+      return `<button class="btn ghost coop-menu-btn" data-rlc-coop-menu="1" data-focus-key="coop/menu">${t("Co-op", "Co-op")}${n ? `<span class="coop-menu-n">${n}</span>` : ""}</button>${flag || ""}`;
     });
   } catch (e) {
     ctx.log.warn("main menu: the language button was not found, no Co-op button there");

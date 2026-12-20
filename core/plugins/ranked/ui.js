@@ -1296,7 +1296,12 @@ module.exports = function activate(ctx) {
       className: "rk-ms-ov",
       // a guest (a co-op friend) may always hide the screen: it is the host's match, nothing of it is left by that
       dismiss: searching || !!self.guest,
-      render: (body) => drawMatchInto(body),
+      render: (body) => {
+        drawMatchInto(body);
+        // measured once it is on the page (the first draw comes before the overlay is mounted)
+        fitMatch(body);
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => fitMatch(body));
+      },
       onClose: () => {
         // an overlay that was swapped for a new one, or a screen that is already gone
         if (ms !== self || self.o !== o) return;
@@ -1311,6 +1316,26 @@ module.exports = function activate(ctx) {
     self.o = o;
     if (old) old.close(null);
   }
+  /**
+   * The match screen never scrolls: drawn at its full size first, then, when the window is lower than it, the whole
+   * screen is zoomed down to fit (at most to half; the pictures already shrink with the window's height in the CSS).
+   */
+  function fitMatch(body) {
+    const el = body && body.querySelector ? body.querySelector(".rk-ms") : null;
+    if (!el || typeof window === "undefined") return;
+    el.style.zoom = "";
+    el.style.setProperty("--rk-fit", "1");
+    const was = el.style.minHeight;
+    el.style.minHeight = "0px";
+    const need = el.scrollHeight;
+    el.style.minHeight = was;
+    const room = window.innerHeight || 0;
+    if (!need || !room || need <= room) return;
+    const k = Math.max(0.5, Math.floor((room / need) * 1000) / 1000);
+    el.style.zoom = String(k);
+    el.style.setProperty("--rk-fit", String(k));
+  }
+  if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("resize", () => ms && ms.o && fitMatch(ms.o.body));
   function closeMatch() {
     if (ms) {
       ms.closing = true;
@@ -3426,6 +3451,11 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 /* the match screen: ours, full size, above the game's loading screen */
 .rlc-ov.rk-ms-ov, .rlc-ov.rk-rs-ov { background: radial-gradient(1400px 700px at 50% -10%, rgba(229,180,83,.10), transparent 60%), radial-gradient(900px 600px at 0% 100%, rgba(47,116,216,.08), transparent 60%), radial-gradient(900px 600px at 100% 100%, rgba(224,123,44,.07), transparent 60%), #0b0d11; }
 .rk-ms-ov .rlc-ov-body, .rk-rs-ov .rlc-ov-body { padding: 0; overflow: auto; }
+/* the match screen never scrolls: it fits the window (fitMatch zooms it down; --rk-fit keeps it a full window high) */
+.rk-ms-ov .rlc-ov-body { overflow: hidden; }
+.rk-ms-ov .rk-ms { min-height: calc(100vh / var(--rk-fit, 1)); padding-bottom: calc(84px / var(--rk-fit, 1)) !important; }
+.rk-ms .rk-pb.big .rk-pb-e .rk-emb-img, .rk-ms .rk-pb.big .rk-pb-e svg { width: clamp(64px, 11.5vh, 124px) !important; height: clamp(64px, 11.5vh, 124px) !important; }
+.rk-ms .rk-pb.row .rk-pb-e .rk-emb-img, .rk-ms .rk-pb.row .rk-pb-e svg { width: clamp(36px, 5.6vh, 76px) !important; height: clamp(36px, 5.6vh, 76px) !important; }
 .rk-ms { width: min(1640px, 100%) !important; gap: 20px !important; padding-top: calc(var(--rlc-ui-top, 0px) + 12px) !important; }
 .rk-ms, .rk-rs { box-sizing: border-box; min-height: 100vh; width: min(1180px, 100%); margin: 0 auto; padding: calc(var(--rlc-ui-top, 0px) + 30px) 40px 84px; display: flex; flex-direction: column; gap: 26px; justify-content: safe center; }
 /* the result screen covers the top bar, so it does not leave room for it: it sits in the middle of the whole window */
@@ -3436,7 +3466,7 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-ms-title.error { color: var(--rlc-bad, #e8665f); font-size: 30px; }
 .rk-live-dot { width: 14px; height: 14px; border-radius: 50%; background: #e8665f; box-shadow: 0 0 0 0 rgba(232,102,95,.6); animation: rk-pulse 1.4s infinite; }
 @keyframes rk-pulse { 0% { box-shadow: 0 0 0 0 rgba(232,102,95,.55); } 70% { box-shadow: 0 0 0 14px rgba(232,102,95,0); } 100% { box-shadow: 0 0 0 0 rgba(232,102,95,0); } }
-.rk-ms-vs { display: grid; grid-template-columns: minmax(0, 1fr) 260px minmax(0, 1fr); gap: 34px; align-items: stretch; }
+.rk-ms-vs { display: grid; grid-template-columns: minmax(0, 1fr) clamp(120px, 16vw, 260px) minmax(0, 1fr); gap: clamp(14px, 2vw, 34px); align-items: stretch; }
 .rk-ms-vs > .rk-ms-mid { align-self: center; }
 /* the two big cards (like the game's Kick Off screen) */
 .rk-sd { animation: rk-in .35s ease-out both; display: grid; grid-template-rows: auto 1fr; border-radius: 22px; border: 1px solid rgba(255,255,255,.08); background: linear-gradient(180deg, #181b22, #12141a); box-shadow: 0 24px 60px rgba(0,0,0,.4); overflow: hidden; }
@@ -3517,8 +3547,8 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-ms-stakes small { color: var(--rlc-text-faint); font-size: 11px; letter-spacing: .1em; }
 @keyframes rk-in { from { opacity: 0; transform: translateY(10px); } }
 .rk-ms-search { display: grid; gap: 14px; justify-items: center; }
-.rk-search-art { width: 176px; height: 176px; animation: rk-pulse 2.6s ease-in-out infinite; }
-.rk-search-art.small { width: 96px; height: 96px; }
+.rk-search-art { width: clamp(90px, 16vh, 176px); height: clamp(90px, 16vh, 176px); animation: rk-pulse 2.6s ease-in-out infinite; }
+.rk-search-art.small { width: clamp(60px, 9vh, 96px); height: clamp(60px, 9vh, 96px); }
 .rk-search-art img { display: block; width: 100%; height: 100%; object-fit: contain; animation: rk-spin 9s linear infinite; }
 @keyframes rk-spin { to { transform: rotate(360deg); } }
 @keyframes rk-pulse { 0%, 100% { transform: scale(.97); opacity: .85; } 50% { transform: scale(1.03); opacity: 1; } }
@@ -3588,5 +3618,6 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-rs-sh.head { color: var(--rlc-text-faint); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; }
 .rk-rs-sh.head > span:first-child { text-align: left; color: var(--rlc-text-dim); }
 .rk-rs-sh.me { background: rgba(229,180,83,.1); box-shadow: inset 3px 0 0 var(--rlc-gold); }
-@media (max-width: 1100px) { .rk-ms-vs { grid-template-columns: 1fr; } .rk-go-btn, .rk-cd { min-width: 0; width: 100%; } .rk-rs-grid, .rk-rs-sheets { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .rk-ms-vs { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .rk-go-btn, .rk-cd { min-width: 0; width: 100%; } .rk-rs-grid, .rk-rs-sheets { grid-template-columns: 1fr; } }
 `;

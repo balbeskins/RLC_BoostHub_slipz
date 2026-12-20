@@ -1050,3 +1050,12 @@ test("coop: without a career (the main menu) a Co-op button opens the same view 
   assert.match(main, /const CAREER_PARTY = 5;/);
   assert.doesNotMatch(main, /members\.size >= 2/, "no cap of two friends left");
 });
+
+test("coop: its window styles never use the car presets' cp- names (plugin styles reach every page: .cp-live blew up the garage's dot)", () => {
+  const fs = require("fs");
+  const path = require("path");
+  for (const f of ["ui.js", "start.css"]) {
+    const src = fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "coop", f), "utf8");
+    assert.doesNotMatch(src, /(^|[^\w-])\.?cp-[a-z]/m, `${f}: a cp- class`);
+  }
+});

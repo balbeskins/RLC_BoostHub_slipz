@@ -3271,3 +3271,12 @@ test("ranked quick chat counts plays once, muted attempts and misclick recovery"
   assert.equal(assess([[1, 4, 10], [2, 7, 20]]), 1);
   assert.equal(assess([[1, 7, -1], [2, 7, 0, 1]]), -1);
 });
+
+test("ranked: the match screen never scrolls: it fits the window (zoomed down once mounted, pictures by the window's height)", () => {
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "core", "plugins", "ranked", "ui.js"), "utf8");
+  assert.match(src, /function fitMatch\(body\)/);
+  assert.match(src, /requestAnimationFrame\(\(\) => fitMatch\(body\)\)/, "measured again once the overlay is on the page");
+  assert.match(src, /\.rk-ms-ov \.rlc-ov-body \{ overflow: hidden; \}/);
+  assert.match(src, /\.rk-search-art \{ width: clamp\(/);
+  assert.match(src, /@media \(max-width: 760px\) \{ \.rk-ms-vs \{ grid-template-columns: 1fr; \} \}/, "the two cards side by side down to 760 px");
+});
