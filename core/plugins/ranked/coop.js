@@ -170,6 +170,7 @@ module.exports = function makeCoop(api) {
     const cars = [];
     const bots = []; // in the order of the cars: { key, id, name (as RLBot names it), team }
     const ratings = [];
+    const clans = ctx.services.has("clan-tag") ? ctx.services.get("clan-tag").match(state,p) : null;
     const carOf = (e, team, seat, club) => {
       const want = R.botRatingFor(e.mmr, p.mode, top, w.top) + (Number(e.form) || 0);
       let player = e.kind === "p" ? playerOf(state, e.id) : null;
@@ -181,7 +182,8 @@ module.exports = function makeCoop(api) {
       const points = Math.round((want - deps.effRating(player)) * 10) / 10;
       const car = safe("botCarFor", () => carFor(player, team, points, club, team === 0, diff, seat, 0), null);
       if (!car) throw new Error("botCarFor gave nothing");
-      const name = String(car.name || e.name || "Bot").slice(0, 32);
+      const display = team ? clans?.orange.gameNames[seat] : clans?.blue.gameNames[1+p.mates.indexOf(e)];
+      const name = String(display && display !== e.name ? display : car.name || e.name || "Bot").slice(0, 32);
       cars.push({ ...car, name });
       bots.push({ key: e.key, id: e.id, name, team, rating: Math.round(want * 10) / 10, entry: e });
       ratings.push(Math.round(want * 10) / 10);
@@ -197,7 +199,10 @@ module.exports = function makeCoop(api) {
     }
     const list = [...friends].map((pid) => {
       const f = s.friendOfPlayer(pid);
-      return { id: f.id, pid, name: f.name, team: vs.has(pid) ? 1 : 0 };
+      // the name in the game: the clan-tag plugin's (with the tag), by the friend's side and seat
+      const team = vs.has(pid) ? 1 : 0;
+      const playerName = team ? clans?.orange.gameNames[p.opps.findIndex((e) => e.kind === "p" && e.id === pid)] : clans?.blue.gameNames[1 + p.mates.findIndex((e) => e.kind === "p" && e.id === pid)];
+      return { id: f.id, pid, name: f.name, team, playerName };
     });
     p.started = true;
     p.found = true;
@@ -210,7 +215,7 @@ module.exports = function makeCoop(api) {
     const id = p.id;
     // the bots who are career players: their titles over their cars (the coop plugin writes the titles file)
     const pids = bots.map((b) => Number(b.id)).filter((x) => Number.isInteger(x) && x > 0);
-    Promise.resolve(s.startMatch({ id, mode: p.mode, friends: list.map((f) => ({ id: f.id, name: f.name, team: f.team })), cars, seconds: 300, pids })).then(
+    Promise.resolve(s.startMatch({ id, mode: p.mode, friends: list.map((f) => ({ id: f.id, name: f.name, team: f.team, playerName: f.playerName })), playerName: clans?.blue.gameNames[0], clanNames: clans?.clanNames, clanScored: clans?.clanScored, blueName: clans?.blue.name, orangeName: clans?.orange.name, cars, seconds: 300, pids })).then(
       (r) => deps.started(id, r || { ok: false, why: "error" }),
       (e) => deps.started(id, { ok: false, why: (e && e.message) || "error" })
     );

@@ -158,7 +158,7 @@ function packView(v) {
   const x = obj(v);
   if (!x || !x.me) return null;
   const list = (a) => (Array.isArray(a) ? a.slice(0, 3).map(packPlayer) : []);
-  return { k: 1, m: x.mode, me: packPlayer(x.me), ma: list(x.mates), op: list(x.opps), c: x.chance, w: x.winGain, l: x.lossCost, wt: x.wait, as: x.autoStart, age: x.age, you: x.you == null ? null : x.you };
+  return { k: 1, m: x.mode, bn:x.blueName || undefined, on:x.orangeName || undefined, me: packPlayer(x.me), ma: list(x.mates), op: list(x.opps), c: x.chance, w: x.winGain, l: x.lossCost, wt: x.wait, as: x.autoStart, age: x.age, you: x.you == null ? null : x.you };
 }
 const unpackPlayer = (a) =>
   Array.isArray(a) ? { kind: a[0], id: a[1], name: a[2], mmr: a[3], tier: a[4], div: a[5], region: a[6], peak: a[7], peakRank: a[8] == null ? null : { tier: a[8], div: a[9] }, org: a[10] } : null;
@@ -167,7 +167,7 @@ function viewOf(v) {
   if (!x) return null;
   if (x.k === 1) {
     const many = (a) => (Array.isArray(a) ? a.map(unpackPlayer) : []);
-    x = { mode: x.m, me: unpackPlayer(x.me), mates: many(x.ma), opps: many(x.op), chance: x.c, winGain: x.w, lossCost: x.l, wait: x.wt, autoStart: x.as, age: x.age, you: x.you };
+    x = { mode: x.m, blueName:x.bn, orangeName:x.on, me: unpackPlayer(x.me), mates: many(x.ma), opps: many(x.op), chance: x.c, winGain: x.w, lossCost: x.l, wait: x.wt, autoStart: x.as, age: x.age, you: x.you };
   }
   const list = (a) => (Array.isArray(a) ? a.slice(0, 3).map(viewPlayer).filter(Boolean) : []);
   const me = viewPlayer(x.me);
@@ -175,6 +175,8 @@ function viewOf(v) {
   return {
     mode: MATCH_MODES.includes(Number(x.mode)) ? Number(x.mode) : 2,
     me,
+    ...(x.blueName ? {blueName:str(x.blueName,32)} : {}),
+    ...(x.orangeName ? {orangeName:str(x.orangeName,32)} : {}),
     mates: list(x.mates),
     opps: list(x.opps),
     chance: int(x.chance, 0, 100, 50),
@@ -216,7 +218,25 @@ function clean(type, body) {
     case "party:game":
       return { state: pick(b.state, GAME, "off"), why: str(b.why, 40) };
     case "match:join":
-      return MATCH_MODES.includes(Number(b.mode)) ? { match: str(b.match, 24), mode: Number(b.mode), kind: pick(b.kind, KINDS, "ranked"), label: str(b.label, 80), team: b.team === 1 ? 1 : 0 } : null;
+      return MATCH_MODES.includes(Number(b.mode))
+        ? {
+            match: str(b.match, 24),
+            mode: Number(b.mode),
+            kind: pick(b.kind, KINDS, "ranked"),
+            label: str(b.label, 80),
+            // the names in the game with the clan tags (clan-tag plugin), not for a career match
+            ...(b.playerName && b.kind !== "career"
+              ? {
+                  playerName: str(b.playerName, 32),
+                  clanNames: Array.isArray(b.clanNames) ? b.clanNames.slice(0, 6).map((x) => ({ name: str(x?.name, 32), tagged: str(x?.tagged, 39) })) : [],
+                  clanScored: b.clanScored === true,
+                  blueName: str(b.blueName, 32),
+                  orangeName: str(b.orangeName, 32),
+                }
+              : {}),
+            team: b.team === 1 ? 1 : 0,
+          }
+        : null;
     case "match:prepare":
       return { label: str(b.label, 80) };
     case "match:joined":

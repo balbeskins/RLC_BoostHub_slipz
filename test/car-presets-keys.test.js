@@ -11,20 +11,19 @@ test("keys in Rocket League: the defaults are the keys from before, the hints na
   assert.equal(c.kb.search, "F");
   assert.equal(c.pad.searchFree, "XboxTypeS_Back");
   assert.equal(c.kb.searchFree, "Tab");
-  assert.equal(c.kb.reply1, "One");
   assert.equal(c.label.en.search, "Square (X) or F");
   assert.equal(c.label.de.searchFree, "Touchpad/View oder Tab");
-  assert.equal(c.label.en.reply2, "D-pad left or 2");
+  assert.deepEqual(K.ACTIONS, ["search", "searchFree", "forfeit"], "the quick replies went with Quick Chat (1-4 and the D-pad are its keys)");
 });
 
 test("keys in Rocket League: a choice is taken, a key not in the lists falls back to its default", () => {
-  const set = { keySearchPad: "XboxTypeS_Y", keySearchKb: "G", keyForfeitKb: "not a key", keyReply1Pad: "XboxTypeS_DPad_Up", keyReply2Pad: "XboxTypeS_DPad_Up" };
+  const set = { keySearchPad: "XboxTypeS_Y", keySearchKb: "G", keyForfeitKb: "not a key", keySearchFreePad: "XboxTypeS_DPad_Up" };
   const c = K.config((k) => set[k]);
   assert.equal(c.pad.search, "XboxTypeS_Y");
   assert.equal(c.label.en.search, "Triangle (Y) or G");
   assert.equal(c.label.de.search, "Dreieck (Y) oder G");
   assert.equal(c.kb.forfeit, "F");
-  assert.deepEqual(K.clashes(c), [{ a: "reply1", b: "reply2", kind: "pad", key: "XboxTypeS_DPad_Up" }]);
+  assert.deepEqual(K.clashes(c), [{ a: "searchFree", b: "quickChat", kind: "pad", key: "XboxTypeS_DPad_Up" }], "a hold on a Quick Chat key is named");
 });
 
 test("keys in Rocket League: every setting in the manifest, with the lists' options and the defaults", () => {

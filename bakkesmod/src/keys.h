@@ -12,9 +12,9 @@
 namespace rlcc {
 namespace keys {
 
-enum Action { Search = 0, SearchFree, Forfeit, Reply1, Reply2, kActions };
+enum Action { Search = 0, SearchFree, Forfeit, kActions };
 
-/** "search", "searchFree", "forfeit", "reply1", "reply2" */
+/** "search", "searchFree", "forfeit" */
 const char* name(int action);
 
 struct Config {

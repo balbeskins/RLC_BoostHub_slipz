@@ -11,6 +11,12 @@
 // dropped: a late "I got it!" is worse than none. What happens is logged once per match, so a missing chat can be
 // followed in bakkesmod.log.
 #include "plugin.h"
+#include "botnames.h"
+#include <algorithm>
+#include <map>
+#include <fstream>
+#include <filesystem>
+#include "quick_words.h"
 #include "util.h"
 
 #include <windows.h>
@@ -54,6 +60,12 @@ unsigned char channel(const char* label, unsigned char def) {
 }  // namespace
 
 namespace {
+std::string quickNick(const std::string& name) {
+	if (name.empty() || name.front() != '[') return name;
+	auto end = name.find("] ");
+	return end != std::string::npos && end + 2 < name.size() ? name.substr(end + 2) : name;
+}
+
 struct FStringRaw {
 	wchar_t* data;
 	int32_t count, max;
@@ -65,10 +77,18 @@ struct ChatRaw {
 	FStringRaw name;
 	FStringRaw message;
 };
+// OnChatMessage takes a const FString. Keep its temporary replacement alive
+// through the call and restore the game's descriptor before the caller frees it.
+struct ChatLabel {
+	FStringRaw original;
+	uobj::TempString display;
+};
+thread_local std::map<void*, ChatLabel> chatLabels;
+
 std::string readF(const FStringRaw& s) {
 	if (!s.data || s.count <= 0 || s.count > 400) return "";
-	std::wstring w;
-	for (int32_t i = 0; i < s.count - 1; i++) w.push_back(s.data[i]);  // count includes the closing 0
+	std::wstring w(s.count - 1, L'\0');
+	if (!w.empty() && !uobj::read(s.data, w.data(), w.size() * sizeof(wchar_t))) return "";
 	return toUtf8(w);
 }
 }  // namespace
@@ -83,14 +103,27 @@ std::string readF(const FStringRaw& s) {
  */
 void RLCareerCore::botChatHooks() {
 	gameWrapper->HookEventWithCaller<ActorWrapper>("Function TAGame.GFxData_Chat_TA.OnChatMessage", [this](ActorWrapper, void* params, std::string) {
-		if (!params || bcPending_.empty()) return;
+		const bool clan = !clanNames_.empty() && menuHere();
+		if (!params || (bcPending_.empty() && !clan)) return;
 		ChatRaw m{};
 		std::memcpy(&m, params, sizeof m);
 		if (m.team < -1 || m.team > 3) {
 			botChatNote("layout-team", "the game's chat line does not start with a team (" + std::to_string(m.team) + "): bot lines keep BakkesMod's colour");
 			return;
 		}
-		const std::string name = readF(m.name), text = readF(m.message);
+		const std::string name = readF(m.name);
+		const std::string text = bcPending_.empty() ? "" : readF(m.message);
+		const bool quick = !qc_.token.empty() && std::any_of(bcPending_.begin(), bcPending_.end(), [&](const BcLine& line) {
+			return line.sender == name && line.text == text && nowMs() - line.at <= 3000;
+		});
+		if (clan && !name.empty()) {
+			const auto display = botnames::chatSender(name, clanNames_, clanChat_ && !quick);
+			if (display != name) {
+				auto entry = chatLabels.emplace(params, ChatLabel{m.name, uobj::TempString(fromUtf8(display))});
+				if (entry.second) entry.first->second.display.fill(&static_cast<ChatRaw*>(params)->name);
+			}
+		}
+		if (bcPending_.empty()) return;
 		if (bcSeen_ < 3) bcSeen_++, logLine("bot chat: the game's chat line: team " + std::to_string(m.team) + ", \"" + name + "\": \"" + text + "\"");
 		if (name.empty() || text.empty()) return;
 		const int64_t now = nowMs();
@@ -105,6 +138,12 @@ void RLCareerCore::botChatHooks() {
 			break;
 		}
 	});
+	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GFxData_Chat_TA.OnChatMessage", [](ActorWrapper, void* params, std::string) {
+		auto it = chatLabels.find(params);
+		if (it == chatLabels.end()) return;
+		static_cast<ChatRaw*>(params)->name = it->second.original;
+		chatLabels.erase(it);
+	});
 }
 
 void RLCareerCore::botChatNote(const std::string& key, const std::string& line) {
@@ -113,9 +152,9 @@ void RLCareerCore::botChatNote(const std::string& key, const std::string& line) 
 
 void RLCareerCore::handleBotChat(const Json& c) {
 	const std::string name = c["name"].str();
-	const std::string text = cutUtf8(c["text"].str(), kTextMax);
-	const bool botGoal = c["botGoal"].asBool(false);
-	if (name.empty() || (text.empty() && !botGoal)) return;
+	const int id = c["quickId"].asInt(-1);
+	const std::string text = !qc_.token.empty() && id >= 0 && id < 20 ? qc_.words[id] : cutUtf8(c["text"].str(), kTextMax);
+	if (name.empty() || text.empty()) return;
 	const double at = c["at"].asNumber(0);
 	if (at > 0 && nowMs() - static_cast<int64_t>(at) > kStaleMs) {
 		botChatNote("stale", "a line came " + std::to_string(nowMs() - static_cast<int64_t>(at)) + " ms late and was dropped");
@@ -124,10 +163,6 @@ void RLCareerCore::handleBotChat(const Json& c) {
 	if (gameWrapper->IsInOnlineGame()) return;
 	if (where_ != Where::Offline) {
 		botChatNote("where", std::string("a line came outside a match (") + whereName(where_) + "), dropped");
-		return;
-	}
-	if (botGoal) {
-		openQuickReply(1, true, c["scorer"].str(name), c["scorerTeam"].asInt(c["team"].asInt(0)), 5000);
 		return;
 	}
 	const bool teamOnly = c["teamOnly"].asBool(false);
@@ -140,7 +175,7 @@ void RLCareerCore::handleBotChat(const Json& c) {
 	} catch (...) {
 	}
 
-	if (method == "game") {
+	if (method == "game" && qc_.token.empty()) {
 		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
 		PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
 		if (!sw.IsNull() && !pc.IsNull()) {
@@ -183,7 +218,8 @@ void RLCareerCore::handleBotChat(const Json& c) {
 		coopChatAt_ = now;
 	}
 	// its team for the chat's colour (OnChatMessage below gives it to the line: BakkesMod's chat line is always blue)
-	const std::string sender = teamOnly ? "[TEAM] " + name : name;
+	const auto nick = qc_.token.empty() ? name : quickNick(botnames::chatSender(name, clanNames_, false));
+	const std::string sender = teamOnly ? "[TEAM] " + nick : nick;
 	if (team == 0 || team == 1) {
 		bcPending_.push_back({sender, text, team, nowMs()});
 		if (bcPending_.size() > 16) bcPending_.erase(bcPending_.begin());
@@ -192,147 +228,12 @@ void RLCareerCore::handleBotChat(const Json& c) {
 	botChatNote("first", "first line in the chat feed (" + name + ": " + text + ")");
 	if (coopHost) coopChatToFriends(name, text, team, teamOnly);
 
-	// Show "Reply to quickchat" prompt when a bot compliments the player
-	const bool compliment = c["compliment"].asBool(false) ||
-	    text == "Nice shot!" || text == "Nice one!" || text == "What a shot!" || text == "Great shot!" ||
-	    text == "Great pass!" || text == "Nice pass!";
-	if (compliment) {
-		const std::string asst = c["assister"].str("");
-		openQuickReply(0, c["assisted"].asBool(false), asst.empty() ? name : asst, c["assisterTeam"].asInt(team >= 0 ? team : 0), 5000);
-	}
 }
 
-const char* RLCareerCore::quickReplyText(int mode, bool second, bool de) {
-	if (mode == 2) return "gg";
-	if (mode == 0) {
-		if (second) return de ? "Toller Pass!" : "Great pass!";
-		return de ? "Danke!" : "Thanks!";
-	}
-	if (second) return de ? "Nicht schlecht!" : "Nice one!";
-	if (mode == 3) return de ? "Was für eine Parade!" : "What a save!";
-	return de ? "Schöner Schuss!" : "Nice shot!";
-}
+#include "quick_chat.inl"
 
-void RLCareerCore::openQuickReply(int mode, bool assisted, const std::string& botName, int botTeam, int64_t durationMs) {
-	if (ed_.open) return;
-	// the hub's language (every command carries it, lang_), not Rocket League's UI language: asking the game for that
-	// here, at a team-mate's goal, froze or crashed Rocket League (tested 2026-12-20: the trial froze at the goal replay)
-	const bool german = lang_ == "de";
-	bool showQr = false;
-	const int64_t now = nowMs();
-	{
-		Lock lk(mx_);
-		// Don't let an incoming "Great pass!" compliment overwrite an active "Nice shot!" prompt; queue it for right after
-		if (qrActive_ && (qrMode_ == 1 || qrMode_ == 3) && mode == 0) {
-			qrQueuedThanks_ = true;
-			return;
-		}
-		if (!notice_.on || notice_.kind == Notice::QuickReply) {
-			qrActive_ = true;
-			qrMode_ = mode;
-			qrGerman_ = german;
-			qrAssisted_ = assisted;
-			qrAssister_ = botName;
-			qrAssisterTeam_ = botTeam;
-			qrDuration_ = durationMs > 0 ? durationMs : 5000;
-			qrUntil_ = now + qrDuration_;
-			notice_.on = true;
-			notice_.kind = Notice::QuickReply;
-			notice_.at = now;
-			notice_.doneAt = 0;
-			showQr = true;
-		}
-	}
-	if (showQr) showNoticeWindow();
-}
-
-bool RLCareerCore::quickReplyKey(void* params) {
-	if (!params || where_ != Where::Offline || gameWrapper->IsInOnlineGame()) return false;
-	bool active = false, assisted = false;
-	int mode = 0;
-	int64_t until = 0;
-	const int64_t now = nowMs();
-	{
-		Lock lk(mx_);
-		active = qrActive_;
-		assisted = qrAssisted_;
-		mode = qrMode_;
-		until = qrUntil_;
-	}
-	if (!active || now >= until) return false;
-	if (!qrKeys_[0]) {
-		// the player's keys for the two replies (keys.h; by default 1 / 2 and the D-pad up / left)
-		keys::Config k;
-		{
-			Lock lk(mx_);
-			k = keys_;
-		}
-		qrKeys_[0] = gameWrapper->GetFNameIndexByString(k.kb[keys::Reply1]);
-		qrKeys_[1] = gameWrapper->GetFNameIndexByString(k.kb[keys::Reply2]);
-		qrKeys_[2] = gameWrapper->GetFNameIndexByString(k.pad[keys::Reply1]);
-		qrKeys_[3] = gameWrapper->GetFNameIndexByString(k.pad[keys::Reply2]);
-	}
-	unsigned char* p = static_cast<unsigned char*>(params);
-	const int key = *reinterpret_cast<const int*>(p + 4);
-	const unsigned char type = p[12];
-	const bool isFirst = (key == qrKeys_[0] || key == qrKeys_[2]);
-	const bool isSecond = (assisted || mode == 1 || mode == 3) && (key == qrKeys_[1] || key == qrKeys_[3]);
-	if (!isFirst && !isSecond) return false;
-	// Consume key press/release so Rocket League tactics binds (1/2/D-Pad) do NOT fire while quick-reply is active
-	p[12] = 255;
-	if (type == 0) triggerQuickReply(isSecond, now);
-	return true;
-}
-
-void RLCareerCore::triggerQuickReply(bool second, int64_t now) {
-	int mode = 0;
-	std::string meName;
-	int meTeam = 0;
-	{
-		Lock lk(mx_);
-		if (!qrActive_) return;
-		mode = qrMode_;
-		meName = careerName_;
-	}
-	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
-	if (!pc.IsNull()) {
-		PriWrapper pri = pc.GetPRI();
-		if (!pri.IsNull()) {
-			meTeam = pri.GetTeamNum();
-			if (meName.empty()) {
-				UnrealStringWrapper n = pri.GetPlayerName();
-				if (!n.IsNull()) meName = toUtf8(n.ToWideString());
-			}
-		}
-	}
-	if (meName.empty()) meName = qrGerman_ ? "Du" : "You";
-	const std::string replyText =
-	    quickReplyText(mode, second, qrGerman_);
-	if (meTeam == 0 || meTeam == 1) {
-		bcPending_.push_back({meName, replyText, meTeam, now});
-		if (bcPending_.size() > 16) bcPending_.erase(bcPending_.begin());
-	}
-	gameWrapper->LogToChatbox(replyText, meName);
-	if (mode == 1 || mode == 3 || second) {
-		Lock lk(mx_);
-		qrBotReplyAt_ = now + 850;
-		qrBotReplyName_ = qrAssister_;
-		qrBotReplyTeam_ = qrAssisterTeam_;
-		qrBotReplyText_ = quickReplyText(0, false, qrGerman_);
-	}
-	{
-		Lock lk(mx_);
-		qrActive_ = false;
-		if (notice_.on && notice_.kind == Notice::QuickReply) notice_.on = false;
-		if (mode == 1 && qrQueuedThanks_) {
-			qrQueuedThanks_ = false;
-			qrQueuedAt_ = now + 600;
-		}
-	}
-	closeNoticeWindowIfDone();
-}
-
-void RLCareerCore::quickReplyFrame(int64_t now) {
+void RLCareerCore::chatFrame(int64_t now) {
+	if (now >= qc_.until || where_ != Where::Offline) qc_.group = -1;
 	if (!pendingGgs_.empty()) {
 		if (where_ != Where::Offline || gameWrapper->IsInOnlineGame() || now > pendingGgs_.front().at + 5000) {
 			pendingGgs_.clear();
@@ -340,43 +241,11 @@ void RLCareerCore::quickReplyFrame(int64_t now) {
 			auto line = pendingGgs_.front();
 			pendingGgs_.erase(pendingGgs_.begin());
 			line.at = now;
+			line.sender = quickNick(botnames::chatSender(line.sender, clanNames_, false));
 			bcPending_.push_back(line);
 			if (bcPending_.size() > 16) bcPending_.erase(bcPending_.begin());
 			gameWrapper->LogToChatbox(line.text, line.sender);
 		}
-	}
-	if (qrQueuedAt_ && now >= qrQueuedAt_) {
-		qrQueuedAt_ = 0;
-		openQuickReply(0, false, qrAssister_, qrAssisterTeam_, 5000);
-	}
-	if (qrBotReplyAt_ && now >= qrBotReplyAt_) {
-		const std::string nm = qrBotReplyName_;
-		const std::string txt = qrBotReplyText_;
-		const int tm = qrBotReplyTeam_;
-		qrBotReplyAt_ = 0;
-		if (where_ == Where::Offline && !gameWrapper->IsInOnlineGame() && !nm.empty()) {
-			if (tm == 0 || tm == 1) {
-				bcPending_.push_back({nm, txt, tm, now});
-				if (bcPending_.size() > 16) bcPending_.erase(bcPending_.begin());
-			}
-			gameWrapper->LogToChatbox(txt, nm);
-		}
-	}
-	bool active = false;
-	int64_t until = 0;
-	{
-		Lock lk(mx_);
-		active = qrActive_;
-		until = qrUntil_;
-	}
-	if (!active) return;
-	if (where_ != Where::Offline || gameWrapper->IsInOnlineGame() || now >= until) {
-		{
-			Lock lk(mx_);
-			qrActive_ = false;
-			if (notice_.on && notice_.kind == Notice::QuickReply) notice_.on = false;
-		}
-		closeNoticeWindowIfDone();
 	}
 }
 

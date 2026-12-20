@@ -5,11 +5,11 @@ const assert = require("node:assert/strict");
 const mb = require("../core/plugins/car-presets/match-binds");
 const manifest = require("../core/plugins/car-presets/plugin.json");
 
-test("match binds: the setting becomes the plugin's config (as the hub by default, unknown keys dropped)", () => {
-  assert.deepEqual(mb.config(() => undefined), { mode: "hub", keys: { tacticUp: "Five", tacticDown: "Six", kickoffLeft: "Seven", kickoffRight: "Eight" } });
+test("match binds: the setting becomes the plugin's config (own keys 5-8 by default, 1-4 stay Quick Chat's; unknown keys dropped)", () => {
+  assert.deepEqual(mb.config(() => undefined), { mode: "own", keys: { tacticUp: "Five", tacticDown: "Six", kickoffLeft: "Seven", kickoffRight: "Eight" } });
   const s = { matchBinds: "own", bindTacticUp: "XboxTypeS_LeftThumbStick", bindTacticDown: "F5; quit", bindKickoffLeft: "", bindKickoffRight: "Right" };
   assert.deepEqual(mb.config((k) => s[k]), { mode: "own", keys: { tacticUp: "XboxTypeS_LeftThumbStick", tacticDown: "", kickoffLeft: "", kickoffRight: "Right" } });
-  assert.equal(mb.config((k) => (k === "matchBinds" ? "weird" : undefined)).mode, "hub");
+  assert.equal(mb.config((k) => (k === "matchBinds" ? "weird" : undefined)).mode, "own");
   assert.equal(mb.config((k) => (k === "matchBinds" ? "off" : undefined)).mode, "off");
 });
 
@@ -32,7 +32,7 @@ test("match binds: warnings for keys Rocket League uses, the hub's own keys and 
 test("match binds: the manifest's settings match the module (German without the sharp s)", () => {
   const byKey = Object.fromEntries(manifest.settings.map((s) => [s.key, s]));
   assert.deepEqual(byKey.matchBinds.options.map((o) => o.value), mb.MODES);
-  assert.equal(byKey.matchBinds.default, "hub");
+  assert.equal(byKey.matchBinds.default, "own");
   for (const a of mb.ACTIONS) {
     const s = byKey[mb.SETTING[a]];
     assert.ok(s, a);

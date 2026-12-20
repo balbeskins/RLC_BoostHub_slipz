@@ -142,7 +142,7 @@ void RLCareerCore::onLoad() {
 		if (khHolding_) kickoffFrame();
 		teamNamesFrame();  // the hub's team names back in the same frame the game resets them (teamnames_game.cpp)
 		gameMenuFrame();   // our pause and end menu: its actions and what it shows (gamemenu_game.cpp)
-		quickReplyFrame(now);  // quick-reply prompt after bot compliments (botchat_game.cpp)
+		chatFrame(now);
 		titleFxFrame(now); // animated titles (titlefx_game.cpp)
 		static int64_t last = 0;
 		if (now - last >= 200) {
@@ -165,8 +165,9 @@ void RLCareerCore::onLoad() {
 		endMatchBinds("full time");
 		coopMatchEnded();  // a co-op match this game hosts: its result to the core
 		reportMatchEnded();  // the match report (heatmap, every player's numbers) to the core
-		if (where_ == Where::Offline && !gameWrapper->IsInOnlineGame()) {
-			// Offer "[Up / 1] gg" for 6 seconds at full time
+		if (!qc_.token.empty() && where_ == Where::Offline && !gameWrapper->IsInOnlineGame()) {
+			qc_.post = true;
+			qc_.group = -1;
 			pendingGgs_.clear();
 			ServerWrapper swEnd = gameWrapper->GetGameEventAsServer();
 			if (!swEnd.IsNull()) {
@@ -188,9 +189,6 @@ void RLCareerCore::onLoad() {
 				pendingGgs_.pop_back();
 			int64_t at = nowMs();
 			for (auto& line : pendingGgs_) line.at = at += std::uniform_int_distribution<int>(220, 520)(rng);
-			qrQueuedAt_ = qrBotReplyAt_ = 0;
-			qrQueuedThanks_ = false;
-			openQuickReply(2, false, "", 0, 6000);
 		}
 		if (ffTeam_ < 0 && !ffTracking_) return;
 		logLine("forfeit: the game's EventMatchEnded fired (a normal match end)");
@@ -203,10 +201,9 @@ void RLCareerCore::onLoad() {
 		kickoffCountdownStarted();
 		boardCountdown();
 	});
-	// Pre-hook HandleKeyPress so active quick-reply prompt consumes 1/2/DPad_Up/DPad_Left before tactics binds fire
 	gameWrapper->HookEventWithCaller<ActorWrapper>("Function TAGame.GameViewportClient_TA.HandleKeyPress",
 	                                               [this](ActorWrapper, void* params, std::string) {
-		                                               quickReplyKey(params);
+		                                               chatKey(params);
 	                                               });
 	// a controller the game reads itself (not XInput) releases the hold too: only read, nothing taken
 	gameWrapper->HookEventWithCallerPost<ActorWrapper>("Function TAGame.GameViewportClient_TA.HandleKeyPress",
@@ -222,6 +219,9 @@ void RLCareerCore::onLoad() {
 	});
 	gameWrapper->HookEventPost("Function TAGame.GFxData_GameEvent_TA.OnOpenScoreboard", [this](std::string) {
 		scoreboardOpen_ = true;
+		clanDirty_ = !clanNames_.empty();
+		clanRecheckAt_ = clanDirty_ ? nowMs() + 350 : 0;
+		refreshClanHud();
 		portraitCheckAt_ = 0;
 	});
 	gameWrapper->HookEvent("Function TAGame.GFxData_GameEvent_TA.OnCloseScoreboard", [this](std::string) {
@@ -232,6 +232,24 @@ void RLCareerCore::onLoad() {
 	gameWrapper->HookEventPost("Function TAGame.GameEvent_Soccar_TA.EventMatchCountdownBegin", [this](std::string) { applyCareerName(); });
 	trainingLoad();
 	gameMenuHooks();
+	for (const char* fn : {"Function TAGame.GFxData_Nameplate_TA.UpdatePlayerName",
+	                       "Function TAGame.GFxData_Nameplate_TA.HandlePlayerNameSet",
+	                       "Function TAGame.GFxData_Nameplate_TA.SetNameplateComponent"})
+		gameWrapper->HookEventWithCallerPost<ActorWrapper>(fn, [this](ActorWrapper caller, void*, std::string) {
+			clanHudName(reinterpret_cast<void*>(caller.memory_address), true);
+		});
+	for (const char* fn : {"Function TAGame.GFxData_PRI_TA.UpdatePlayerName",
+	                       "Function TAGame.GFxData_PRI_TA.HandlePlayerNameSet",
+	                       "Function TAGame.GFxData_PRI_TA.HandleClubIdChanged"})
+		gameWrapper->HookEventWithCallerPost<ActorWrapper>(fn, [this](ActorWrapper caller, void*, std::string) {
+			clanHudName(reinterpret_cast<void*>(caller.memory_address), false);
+		});
+	gameWrapper->HookEventPost("Function TAGame.GFxHUD_TA.UpdatePRIData", [this](std::string) {
+		if (!clanNames_.empty() && !clanScored_) {
+			clanDirty_ = true;
+			if (scoreboardOpen_) refreshClanHud();
+		}
+	});
 	botChatHooks();  // the bots' chat lines in their team's colour (botchat_game.cpp)
 	// the item database is ready a moment after the game starts
 	gameWrapper->SetTimeout([this](GameWrapper*) {
@@ -294,7 +312,11 @@ void RLCareerCore::tick() {
 	where_ = where();
 	if (where_ == Where::Freeplay && before != Where::Freeplay) freeplayAt_ = now;
 	if (where_ != Where::Freeplay) resendLook_ = true;
-	if (before == Where::Offline && where_ != Where::Offline) botChatMissed_.clear(), botChatNoted_.clear();
+	if (before == Where::Offline && where_ != Where::Offline) {
+		botChatMissed_.clear();
+		botChatNoted_.clear();
+		configureChat(Json{});
+	}
 	bool hasCar;
 	bool editorOpen;
 	{

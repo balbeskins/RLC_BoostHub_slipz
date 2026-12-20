@@ -522,13 +522,14 @@ function playerCareer(mode = "player") {
   };
 }
 
-function boot(game, settings = {}) {
+function boot(game, settings = {}, withClan = false) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-ranked-"));
   const builtin = path.join(base, "builtin");
   fs.mkdirSync(path.join(builtin, "ranked"), { recursive: true });
   for (const f of fs.readdirSync(PLUGIN_DIR)) fs.copyFileSync(path.join(PLUGIN_DIR, f), path.join(builtin, "ranked", f));
+  if (withClan) fs.cpSync(path.join(PLUGIN_DIR, "..", "clan-tag"), path.join(builtin, "clan-tag"), { recursive: true });
   const logger = new Logger({ console: false });
-  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
+  const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: withClan ? "0.2.0-beta.68" : "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.run, league: game.run }, engine: {}, logger: logger.child("game") }).attach();
   kernel.start();
   const p = kernel.plugins.get("ranked");
@@ -674,6 +675,31 @@ test("ranked: a game in Rocket League: a kickoff fixture of the game's own kind,
   kernel.stop();
 });
 
+test("clan: Ranked preview, live board and report use the same name without changing the player", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv, pushed } = boot(game, { placements: 2 }, true);
+  try {
+    const original = game.state().players[0].name;
+    assert.ok((await kernel.invoke("clan-tag", "change", { op: "create", tag: "gg", name: "Good Game" })).ok);
+    await inv("start", { tier: "skill" });
+    await inv("queue", { mode: 1 });
+    const v = await inv("view");
+    assert.equal(v.pending.me.name, "[GG] " + original);
+    assert.equal(v.pending.blueName, "Good Game");
+    const r = await inv("play", { how: "rl" });
+    const ranked = kernel.services.get("ranked");
+    assert.equal(ranked.clanBoard(game.state(), r.fixtureId).blue.name, "Good Game");
+    assert.equal(ranked.clanBoard(game.state(), 900), null);
+    game.run(`resultIn(${r.fixtureId}, 4, 2)`);
+    const report = pushed.find(m => m.name === "ranked:result").data;
+    assert.equal(report.playerName, "[GG] " + original);
+    assert.equal(report.lines.mine[0].name, report.playerName);
+    assert.equal(game.state().players[0].name, original);
+  } finally {
+    kernel.stop();
+  }
+});
+
 test("ranked: a Rocket League game that never happened is dropped and can be played again", async () => {
   const game = fakeGame(playerCareer());
   const { kernel, inv } = boot(game, { placements: 2 });
@@ -807,6 +833,10 @@ test("ranked: in Rocket League the players show instead of clubs; no game screen
   const report = path.join(os.tmpdir(), "boosthub-" + fx.rlcRanked.timeline + ".json");
   const events = [{kind:"Goal", at:32, team:0, me:true, speed:110}];
   fs.writeFileSync(report, JSON.stringify(events));
+  const chat = report.replace(/\.json$/, ".qc");
+  fs.writeFileSync(chat, "100 7 0 0\n200 7 0 1\n");
+  fs.writeFileSync(chat + ".results", "100 7 -1 0\n200 7 -1 1\n");
+  const fansBefore = kernel.career.score("fans", 1);
   game.run(`resultIn(${fx.id}, 9, 2)`);
   // the window's state right away: no played ranked fixture in it (the game's full-time screen finds nothing)
   const snap = { career: { ...s } };
@@ -814,6 +844,8 @@ test("ranked: in Rocket League the players show instead of clubs; no game screen
   assert.ok(!snap.career.fixtures.some((f) => f.rlcRanked), "hidden from the window");
   assert.ok(s.fixtures.some((f) => f.rlcRanked), "the save's list is untouched in the snapshot");
   await null;
+  assert.ok(!fs.existsSync(chat) && !fs.existsSync(chat + ".results"));
+  assert.equal(kernel.career.score("fans", 1), fansBefore - 1);
   assert.ok(!s.fixtures.some((f) => f.rlcRanked), "gone before the 'match finished' listeners of other plugins");
   assert.deepEqual(seen, [], "y-social's (and the game's) match posts never see a ranked game");
   assert.deepEqual(plain(game.run("curtains")), ["match"], "no full-time card with clubs in Rocket League");
@@ -3201,4 +3233,41 @@ test("ranked: Leave Match pauses tracking and Start again keeps the same queue w
   } finally {
     kernel.stop();
   }
+});
+
+test("ranked quick chat swaps and resets, accepts a stranger's DM into a 2s party", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game);
+  try {
+    const rk = kernel.services.get("ranked");
+    const config = () => plain(rk.quickChat("test"));
+    const defaults = config();
+    assert.deepEqual(defaults.teams, [true, false, false, false]);
+    kernel.settings.set("ranked", "qcSlot0", "6");
+    assert.equal(config().slots[6], 0);
+    assert.equal(config().slots[0], 6);
+    kernel.settings.set("ranked", "qcTeam1", "TEAM");
+    await inv("qcReset");
+    assert.deepEqual(config(), defaults);
+    await inv("start", { tier: "skill" });
+    const d = kernel.plugins.get("ranked").instance._internal.data(game.state());
+    const pid = game.state().players.find(p => p.teamId !== 10 && p.teamId >= 0).id;
+    d.me.invites.push({ pid, mode: 2, why: "quick", until: "2026-01-12" });
+    assert.ok(rk.invite(pid, 2).yes);
+    assert.equal(rk.party().id, pid);
+    assert.ok(kernel.career.score(pid, 1) >= 30 && kernel.career.score(1, pid) >= 20);
+    assert.equal((await inv("queue", { mode: 2 })).match.mates[0].id, pid);
+  } finally {
+    kernel.stop();
+  }
+});
+
+test("ranked quick chat counts plays once, muted attempts and misclick recovery", () => {
+  const { assess } = require("../core/plugins/ranked/quick-chat");
+  const slip = [[100, 7, -1, 0], [300, 11, -1, 0]];
+  assert.equal(assess(slip), -1);
+  assert.equal(assess([...slip, [400, 15, 0, 0]]), 0);
+  assert.equal(assess([[1, 4, 10], [2, 4, 10]]), 0);
+  assert.equal(assess([[1, 4, 10], [2, 7, 20]]), 1);
+  assert.equal(assess([[1, 7, -1], [2, 7, 0, 1]]), -1);
 });

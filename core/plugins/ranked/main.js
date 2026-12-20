@@ -1089,7 +1089,6 @@ module.exports = function activate(ctx) {
     if (o && o.with != null && mode >= 2 && partyIds(d).length < Math.min(W.PARTY.maxMates, mode - 1)) {
       const inv = d.me.invites.find((x) => x.pid === Number(o.with));
       if (inv && W.statsOf(w, "p" + inv.pid, mode)) {
-        d.me.invites = d.me.invites.filter((x) => x !== inv);
         startParty(state, d, inv.pid, "invite");
       }
     }
@@ -1190,8 +1189,14 @@ module.exports = function activate(ctx) {
     const v = safe("guest view", () => pendingView(state, d), null);
     const p = d.pending;
     if (!v || !p || !v.me) return null;
-    return { mode: p.mode, me: v.me, mates: v.mates, opps: v.opps, chance: v.chance, winGain: v.winGain, lossCost: v.lossCost, wait: v.wait, autoStart: v.autoStart };
+    return { mode: p.mode, blueName:v.blueName, orangeName:v.orangeName, me: v.me, mates: v.mates, opps: v.opps, chance: v.chance, winGain: v.winGain, lossCost: v.lossCost, wait: v.wait, autoStart: v.autoStart };
   }
+  const clanService = () => ctx.services.has("clan-tag") ? ctx.services.get("clan-tag") : null;
+  const clanName = (s,p) => clanService()?.name(s,p.id,p.name) || p.name;
+  function clanMatch(s,p) {
+    return safe("clan match", () => clanService()?.match(s,p), null);
+  }
+
   function pendingView(state, d) {
     const p = d.pending;
     if (!p) return null;
@@ -1247,6 +1252,7 @@ module.exports = function activate(ctx) {
         chem: rec === d.me.duo && e.kind === "p" && u ? chemOf(u.id, e.id) : null,
       };
     };
+    const clans = clanMatch(state,p);
     const air = airFor(state, p.pos);
     const bonus = W.nextStreakBonus(d.me, p.mode, placements(state), streakLevel(state));
     return {
@@ -1257,7 +1263,7 @@ module.exports = function activate(ctx) {
             key: "u",
             kind: "u",
             id: u.id,
-            name: u.name,
+            name: clans?.blue.names[0] || u.name,
             mmr: p.userMmr,
             worldPos: pl.done ? posFor(p.userMmr, null) : null,
             regionPos: pl.done && u ? posFor(p.userMmr, regionOf(state, u)) : null,
@@ -1275,9 +1281,10 @@ module.exports = function activate(ctx) {
             pos: p.pos || null,
           }
         : null,
-      mates: p.mates.map((e) => show(e, d.me.duo)),
-      opps: p.opps.map((e) => show(e, d.me.h2h)),
-      party: Array.isArray(p.party) && p.party.length ? { ids: p.party, id: p.party[0], name: p.party.map((id) => (playerOf(state, id) || {}).name || "?").join(" & "), mmr: W.partyMmr([p.userMmr, ...p.mates.filter((e) => p.party.includes(e.id)).map((e) => e.mmr)], champOf(p.mode)) } : null,
+      blueName: clans?.blue.name, orangeName: clans?.orange.name,
+      mates: p.mates.map((e,i) => ({...show(e,d.me.duo), name:clans?.blue.names[i+1] || e.name})),
+      opps: p.opps.map((e,i) => ({...show(e,d.me.h2h), name:clans?.orange.names[i] || e.name})),
+      party: Array.isArray(p.party) && p.party.length ? { ids: p.party, id: p.party[0], name: p.party.map((id) => clanName(state,playerOf(state,id) || {}) || "?").join(" & "), mmr: W.partyMmr([p.userMmr, ...p.mates.filter((e) => p.party.includes(e.id)).map((e) => e.mmr)], champOf(p.mode)) } : null,
       group: p.group ? { kind: p.group.kind, club: p.group.club ? (teamOf(state, p.group.club) || {}).name || null : null, names: p.group.ids.map((id) => (playerOf(state, id) || {}).name || "?") } : null,
       userMmr: p.userMmr,
       chance: Math.round(R.expected(mine, theirs, p.mode) * 100),
@@ -1410,6 +1417,10 @@ module.exports = function activate(ctx) {
       ctx.career.nudge(u, { fatigue: fx.fatigue, mind: fx.mind }, res.won ? "ranked win" : "ranked loss");
       fx.over = cost.over;
       relationsAfter(state, d, w, p, res, u);
+      if (res.how === "rl") {
+        fx.fans += res.chat || 0;
+        safe("chat effects", () => quickAfter(state, d, p, u, res.chat));
+      }
       // ranked on a match day: one game is a warm-up, four and more is grinding (the coach notices both)
       fx.matchDay = safe("match day", () => matchDay(state, d, u), null);
     }
@@ -1451,17 +1462,19 @@ module.exports = function activate(ctx) {
     d.pending = null;
     const rb = R.rankOf(out.before, mode);
     const ra = R.rankOf(out.after, mode);
-    const rated = (e) => {
+    const clans = clanMatch(state,p);
+    const rated = (e,name) => {
       const mmr = W.statsOf(w, e.key, mode)?.mmr ?? e.mmr;
       const { i, div } = R.rankOf(mmr, mode);
-      return { key: e.key, name: e.name, mmr, i, div };
+      return { key: e.key, name: name || e.name, mmr, i, div };
     };
     const result = {
       ok: true,
       ...entry,
-      playerName: u?.name,
-      mates: p.mates.map(rated),
-      opps: p.opps.map(rated),
+      playerName: clans?.blue.names[0] || u?.name,
+      blueName: clans?.blue.name, orangeName: clans?.orange.name,
+      mates: p.mates.map((e,i)=>rated(e,clans?.blue.names[i+1])),
+      opps: p.opps.map((e,i)=>rated(e,clans?.orange.names[i])),
       events: res.events || [],
       mvpId: res.mvpId,
       placed,
@@ -1487,15 +1500,51 @@ module.exports = function activate(ctx) {
     };
     // Use the rating that actually searched for this game, before the result.
     const lobbyTier = R.rankOf(p.partyMmr ?? p.userMmr, mode).i;
+    if (clans && result.lines) {
+      for (const [key, side] of [["mine","blue"],["theirs","orange"]]) {
+        const rows = side === "blue" ? [{id:u.id,name:u.name},...p.mates] : p.opps;
+        for (const line of result.lines[key] || []) {
+          const i = rows.findIndex(e=>e.id===line.id || e.name===line.name);
+          if (i>=0) line.name = clans[side].names[i];
+        }
+      }
+    }
     // rankBefore/rankAfter (tier index), placed/placedNow and the known pros and creators across the table: the
     // stream chat (creator-hub) reacts to a rank up, a derank, the end of the placements and a pro in the lobby
-    ctx.events.emit("ranked:game", { mode, lobbyTier, won: !!res.won, delta: out.delta, bonus: out.bonus || 0, streak: mm.streak, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null, rankBefore: out.rankBefore.i, rankAfter: out.rankAfter.i, placed, placedNow, vs: starsIn(p.opps) });
+    ctx.events.emit("ranked:game", { clanMates: p.mates.filter((e) => e.kind === "p").map((e) => e.id), mode, lobbyTier, won: !!res.won, delta: out.delta, bonus: out.bonus || 0, streak: mm.streak, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null, rankBefore: out.rankBefore.i, rankAfter: out.rankAfter.i, placed, placedNow, vs: starsIn(p.opps) });
     return result;
   }
 
   /** an official match of the user's club today that is not played yet */
   function officialToday(state) {
     return (state.fixtures || []).some((f) => f && !f.played && !f.rlcRanked && f.date === state.currentDate && (f.homeId === state.userTeamId || f.awayId === state.userTeamId));
+  }
+
+  function quickAfter(state, d, p, u, value) {
+    const m = d.me;
+    m.chatCooldown = Math.max(0, (m.chatCooldown || 0) - 1);
+    if (!value) return;
+    const why = value > 0 ? "ranked: sportsmanship" : "ranked: chat spam";
+    ctx.career.relate("fans", u.id, value, why);
+    const players = [...p.mates, ...p.opps].filter(e => e.kind === "p")
+      .map(e => playerOf(state, e.id)).filter(q => q && !isCoop(q) && q.id !== u.id);
+    for (const q of players) ctx.career.relate(q.id, u.id, 3 * value, why);
+    if (!players.length || m.chatCooldown) return;
+    const rand = ctx.career.rand("ranked:chat:" + p.id);
+    if (rand() >= 0.2) return;
+    const q = players[Math.floor(rand() * players.length)];
+    m.chatCooldown = 4;
+    if (value > 0 && !m.party && setting("parties", state) !== false && !m.invites.some(x => x.pid === q.id) && rand() < 0.5) {
+      m.invites.unshift({ pid: q.id, mode: 2, why: "quick", at: state.currentDate, until: W.addDays(state.currentDate, 2) });
+      note(state, d, "invite", { pid: q.id, name: q.name, mode: 2, why: "quick" });
+      return;
+    }
+    d.postDay = state.currentDate;
+    const tag = "@" + handleOf(u.name);
+    proPost(state, q, value > 0
+      ? { en: "gg " + tag + ", thanks for the good vibes in ranked!", de: "gg " + tag + ", danke für die gute Stimmung in Ranked!" }
+      : { en: tag + " can we skip the quick chat spam next game?", de: tag + " nächstes Spiel bitte ohne Schnellchat-Spam." },
+      true, { family: "ranked" });
   }
 
   function relationsAfter(state, d, w, p, res, u) {
@@ -1595,7 +1644,7 @@ module.exports = function activate(ctx) {
       else if (c.fatigue >= 80) status = "tired";
       out.push({
         id,
-        name: p.name,
+        name: clanName(state,p),
         org: t ? t.abbrev || t.name : null,
         orgName: t ? t.name : null,
         fa: p.teamId === -1,
@@ -1635,7 +1684,7 @@ module.exports = function activate(ctx) {
       const p = playerOf(state, Number(x.pid));
       const t = p ? teamOf(state, p.teamId) : null;
       const coop = isCoop(p) ? live[Number(x.pid)] || { online: false, inParty: false, game: "off", why: "" } : null;
-      return { id: Number(x.pid), name: p ? p.name : "?", org: t ? t.abbrev || t.name : null, club: !!x.club, g: x.g || 0, w: x.w || 0, l: x.l || 0, run: x.run || 0, tilt: !coop && W.tiltForm(x.run) < 0, chem: chemOf(u.id, Number(x.pid)), chem0: Number(x.chem0) || 0, coop };
+      return { id: Number(x.pid), name: p ? clanName(state,p) : "?", org: t ? t.abbrev || t.name : null, club: !!x.club, g: x.g || 0, w: x.w || 0, l: x.l || 0, run: x.run || 0, tilt: !coop && W.tiltForm(x.run) < 0, chem: chemOf(u.id, Number(x.pid)), chem0: Number(x.chem0) || 0, coop };
     });
     // the MMR the party searches with in 2v2 and 3v3 (weighted towards the strongest), next to the user's own
     const w = world(state, d);
@@ -1659,6 +1708,10 @@ module.exports = function activate(ctx) {
     if (!d.me.party || !Array.isArray(d.me.party.mates)) d.me.party = { since: state.currentDate, g: 0, w: 0, l: 0, mates: [] };
     if (d.me.party.mates.length >= W.PARTY.maxMates) return d.me.party;
     const club = u.teamId != null && u.teamId >= 0 && p.teamId === u.teamId;
+    if (d.me.invites.some(x => x.pid === pid && x.why === "quick" && x.until >= state.currentDate)) {
+      ctx.career.relate(pid, u.id, Math.max(0, 30 - score(pid, u.id)), "ranked: new friend");
+      ctx.career.relate(u.id, pid, Math.max(0, 20 - score(u.id, pid)), "ranked: new friend");
+    }
     d.me.party.mates.push({ pid, joined: state.currentDate, g: 0, w: 0, l: 0, run: 0, chem0: chemOf(u.id, pid), club, how: how || "invite" });
     d.me.invites = d.me.invites.filter((x) => x.pid !== pid);
     if (!(d.me.pals || {})[pid]) ctx.career.remember({ type: "ranked:party-first", text: `${u.name} queued ranked with ${p.name} for the first time`, players: [u.id, p.id], data: { club, how: how || "invite" } });
@@ -1793,6 +1846,11 @@ module.exports = function activate(ctx) {
     if (isCoop(playerOf(state, pid))) return CO().invite(state, d, pid, q && q.mode);
     // the third of a 3-stack has to fit 3v3
     const mode = partyIds(d).length ? 3 : Number(q && q.mode) === 3 ? 3 : 2;
+    const quick = d.me.invites.find(x => x.pid === pid && x.why === "quick" && x.until >= state.currentDate);
+    if (quick && mode === 2 && w.pros[pid]) {
+      startParty(state, d, pid, "invite");
+      return { ok: true, yes: true, name: playerOf(state, pid).name, party: partyView(state, d) };
+    }
     const c = partyCands(state, d, w, mode).find((x) => x.id === pid);
     if (!c) return X.ERR("stranger");
     if (c.status === "inParty") return X.ERR("inParty");
@@ -2713,7 +2771,7 @@ module.exports = function activate(ctx) {
         ["B","S","G","P","D","C","GC"][Math.floor(tier/3)] + (tier%3+1) + " DIV" + rank.div;
       return {team, me, name:p.name, mmr:Math.round(p.mmr), code, logo};
     };
-    const people = [row({name:userOf(state)?.name, mmr:r.mmr},0,true),
+    const people = [row({name:r.playerName || userOf(state)?.name, mmr:r.mmr},0,true),
       ...r.mates.map(p=>row(p,0)), ...r.opps.map(p=>row(p,1))];
     const who = e => e.me ? people[0].name : people.find(p=>p.team===e.team && p.name===e.name)?.name ||
       people.filter(p=>p.team===e.team)[e.slot]?.name || e.name;
@@ -2742,7 +2800,9 @@ module.exports = function activate(ctx) {
     const m = W.userMode(d.me, mode);
     const pl = R.placement(m.placed, placements(state));
     const r = pl.done && m.mmr != null ? R.rankOf(m.mmr, mode) : null;
-    return { mode, mine, theirs, rank: r ? R.rankName(r, "en", true) : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
+    const clans = clanMatch(state,p);
+    return { mode, mine: clans?.blue.name ? [clans.blue.name] : clans?.blue.names || mine,
+      theirs: clans?.orange.name ? [clans.orange.name] : clans?.orange.names || theirs, rank: r ? R.rankName(r, "en", true) : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
   }
 
   /** an opponent club for the fixture: the club of a pro in the other line-up, else one of the region */
@@ -2987,11 +3047,12 @@ module.exports = function activate(ctx) {
     const mine = setting("forfeitMine", state) !== false;
     if (!bots && !mine) return null;
     const me = playerOf(state, state.userPlayerId);
-    const you = mine ? { names: [(me && (me.name || me.nick)) || "?", ...(p.mates || []).map((e) => gameNameOf(e) || "?")] } : null;
+    const clans = clanMatch(state,p);
+    const you = mine ? { names: clans?.blue.gameNames || [(me && (me.name || me.nick)) || "?", ...(p.mates || []).map((e) => gameNameOf(e) || "?")] } : null;
     const players = p.opps.map((e, k) => {
       const pro = e.kind === "p" ? playerOf(state, e.id) : null;
       const c = pro ? ctx.career.peekCondition(pro) : null;
-      return { name: gameNameOf(e) || "?", rating: fx.rlcRanked.bots[oppIds[k]], pro: !!pro, mind: c ? c.mind : null, form: Number(e.form) || 0 };
+      return { name: clans?.orange.gameNames[k] || gameNameOf(e) || "?", rating: fx.rlcRanked.bots[oppIds[k]], pro: !!pro, mind: c ? c.mind : null, form: Number(e.form) || 0 };
     });
     const orange = bots ? F.teamProfile(players, { seed: `${p.id}:${fx.id}:${state.currentDate}` }) : null;
     if (!orange && !you) return null;
@@ -3141,7 +3202,8 @@ module.exports = function activate(ctx) {
         ? { team: "blue", mine: true, names: [], votes: 1, elapsed: ffOnly.elapsed, score: ffOnly.score }
         : { team: "orange", names: p.opps.map((e) => e.name), votes: p.opps.length, elapsed: ffOnly.elapsed, score: ffOnly.score }
       : forfeitOf(fx, p, won);
-    const r = resolve(state, d, { events: readTimeline(fx.rlcRanked.timeline), mvpId: fx.mvpId, won, score, ot: !ffOnly && !!g.overtime, how: "rl", line: line ? { goals: line.goals | 0, assists: line.assists | 0, saves: line.saves | 0, shots: line.shots | 0, mvp: fx.mvpId === state.userPlayerId } : null, lines, forfeit });
+    const chat = safe("quick chat", () => require("./quick-chat").read(fx.rlcRanked.timeline), 0);
+    const r = resolve(state, d, { chat, events: readTimeline(fx.rlcRanked.timeline), mvpId: fx.mvpId, won, score, ot: !ffOnly && !!g.overtime, how: "rl", line: line ? { goals: line.goals | 0, assists: line.assists | 0, saves: line.saves | 0, shots: line.shots | 0, mvp: fx.mvpId === state.userPlayerId } : null, lines, forfeit });
     clearForfeit(d, "match over");
     ffReports.delete(fx.id);
     ffDone = { fid: fx.id, logId: r.id, won: !!r.won, forfeit: !!forfeit };
@@ -3915,6 +3977,7 @@ module.exports = function activate(ctx) {
       last: d.last && !d.last.seen ? d.last : null,
       log: d.me.log.slice(0, 12),
       invites: d.me.invites.map((x) => ({ ...x, name: (playerOf(state, x.pid) || {}).name || "?" })),
+      clanPlayer: player && clanService() ? clanName(state,userOf(state) || {}) : null,
       party: partyView(state, d),
       parties: setting("parties", state) !== false,
       // co-op friends of this career (they are invited without the daily count)
@@ -3956,7 +4019,7 @@ module.exports = function activate(ctx) {
       key: e.key,
       kind: e.kind,
       id: e.id,
-      name: e.kind === "u" ? (userOf(state) || {}).name : info.name,
+      name: e.kind === "u" ? clanName(state,userOf(state) || {}) : p ? clanName(state,p) : info.name,
       org: e.kind === "u" ? ((teamOf(state, state.userTeamId) || {}).abbrev || null) : info.org,
       orgName: e.kind === "u" ? ((teamOf(state, state.userTeamId) || {}).name || null) : info.orgName || null,
       fa: e.kind === "u" ? !teamOf(state, state.userTeamId) : fa,
@@ -4025,7 +4088,7 @@ module.exports = function activate(ctx) {
     if (kind === "u") {
       const u = userOf(state);
       if (!u) return X.ERR("player");
-      Object.assign(out, { name: u.name, org: (teamOf(state, u.teamId) || {}).name || null, region: regionOf(state, u), rating: Number(u.rating) || null, followers: u.followers || 0, age: u.age });
+      Object.assign(out, { name: clanName(state,u), org: (teamOf(state, u.teamId) || {}).name || null, region: regionOf(state, u), rating: Number(u.rating) || null, followers: u.followers || 0, age: u.age });
       for (const mode of R.MODES) {
         const s = modeSummary(state, d, w, mode);
         out.modes[mode] = s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, peak: s.peak, peakRank: s.peakRank, games: s.w + s.l, trend: 0, pos: s.pos, placement: s.placement };
@@ -4578,7 +4641,36 @@ module.exports = function activate(ctx) {
     return { ok: true };
   });
 
+  const quickLayout = () => Array.from({ length: 16 }, (_, i) => Number(ctx.settings.get("qcSlot" + i) ?? i));
+  let swapping = false;
+  ctx.events.on("settings:changed:ranked", ({ key, value, before }) => {
+    if (swapping || !key.startsWith("qcSlot")) return;
+    const other = quickLayout().findIndex((id, i) => id === Number(value) && key !== "qcSlot" + i);
+    if (other < 0) return;
+    swapping = true;
+    try {
+      ctx.settings.set("qcSlot" + other, before);
+    } finally {
+      swapping = false;
+    }
+  });
+  ctx.actions.register("qcReset", () => {
+    for (let i = 0; i < 16; i++) ctx.settings.set("qcSlot" + i, String(i));
+    for (let i = 0; i < 4; i++) ctx.settings.set("qcTeam" + i, i ? "ALL" : "TEAM");
+    return { ok: true };
+  });
+
   ctx.services.provide("ranked", {
+    quickChat: token => ({
+      token, slots: quickLayout(),
+      teams: [0, 1, 2, 3].map(i => (ctx.settings.get("qcTeam" + i) ?? (i ? "ALL" : "TEAM")) === "TEAM"),
+    }),
+    clanBoard(state,id) {
+      const fx = state.fixtures?.find(f=>f.id===Number(id));
+      if (!fx?.rlcRanked || fx.rlcRanked.scrim != null || !clanService()) return null;
+      const p = data(state).pending;
+      return p && p.fixtureId===fx.id ? clanMatch(state,p) : null;
+    },
     /** the game shows the next-match offer (or a search started from it): the hub stays behind the game */
     nextHolds: () => !!(next.live || (next.offerAt && Date.now() - next.offerAt < NEXT_HOLD_MS)),
     /** may a ranked match offer the next one from inside Rocket League (the setting) */

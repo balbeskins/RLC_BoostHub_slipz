@@ -367,6 +367,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 🛠️ **A career with friends from day one:** pick paired friends or make a code in the new career's start step.
 - 🛠️ **Co-op friends see the standings:** the season standings of their club's region from the host's career on their path card, their club and the host's marked, also at another club.
 - 🛠️ **Co-op friends see the scoreboard too:** the host's hub shares the match's board, each friend's Rocket League draws it with the crests from its own game copy, in the design of the friend's own setting.
+- 🛠️ **Quick Chat like Rocket League's:** 1-4 or the D-pad in a match, four groups, every slot your choice; the bots use it too.
+- 🛠️ **Clan tags:** your own clan or your club's, the tag before your name in the game, on the scoreboard and in the hub.
 - 🛠️ **Co-op from the main menu:** a friend without a career of their own enters the host's code, picks their name and joins the career party from a Co-op button in the main menu.
 - 🛠️ **Co-op career parties of up to five friends:** the host and five friends, as many as a 3v3 holds.
 - 🛠️ **Scoreboard waits for the countdown** and hides the hub's old score line, so the two never show at once.

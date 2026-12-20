@@ -54,21 +54,17 @@ const KB = [
 ];
 
 /** what can be put on a key: search again after a match, in free play, give up in the pause, the two replies */
-const ACTIONS = ["search", "searchFree", "forfeit", "reply1", "reply2"];
+const ACTIONS = ["search", "searchFree", "forfeit"];
 const SETTING = {
   search: { pad: "keySearchPad", kb: "keySearchKb" },
   searchFree: { pad: "keySearchFreePad", kb: "keySearchFreeKb" },
   forfeit: { pad: "keyForfeitPad", kb: "keyForfeitKb" },
-  reply1: { pad: "keyReply1Pad", kb: "keyReply1Kb" },
-  reply2: { pad: "keyReply2Pad", kb: "keyReply2Kb" },
 };
 /** the keys as they were before they could be chosen */
 const DEFAULT = {
   search: { pad: "XboxTypeS_X", kb: "F" },
   searchFree: { pad: "XboxTypeS_Back", kb: "Tab" },
   forfeit: { pad: "XboxTypeS_X", kb: "F" },
-  reply1: { pad: "XboxTypeS_DPad_Up", kb: "One" },
-  reply2: { pad: "XboxTypeS_DPad_Left", kb: "Two" },
 };
 
 /** the options of a key setting (for plugin.json): the controller's buttons or the keyboard's keys */
@@ -102,14 +98,14 @@ function config(get) {
   return out;
 }
 
-/** two holds of the same moment on one key (they would both start): after a match search again and give up are
- *  not the same moment (giving up is in the pause), free play has the search alone; the replies come while playing */
+/** Quick Chat's keys in a match (the DLL's quick_chat.inl: 1-4 and the D-pad, also after the match): a hold of ours
+ *  on one of them would fire both */
+const QUICK_CHAT = { pad: ["XboxTypeS_DPad_Up", "XboxTypeS_DPad_Left", "XboxTypeS_DPad_Down", "XboxTypeS_DPad_Right"], kb: ["One", "Two", "Three", "Four"] };
+/** our keys that sit on a Quick Chat key: [{ a, b: "quickChat", kind, key }] */
 function clashes(cfg) {
   const out = [];
-  const pairs = [["reply1", "reply2"]];
-  for (const [a, b] of pairs) {
-    if (cfg.pad[a] === cfg.pad[b]) out.push({ a, b, kind: "pad", key: cfg.pad[a] });
-    if (cfg.kb[a] === cfg.kb[b]) out.push({ a, b, kind: "kb", key: cfg.kb[a] });
+  for (const a of ACTIONS) {
+    for (const kind of ["pad", "kb"]) if (QUICK_CHAT[kind].includes(cfg[kind][a])) out.push({ a, b: "quickChat", kind, key: cfg[kind][a] });
   }
   return out;
 }
@@ -121,4 +117,4 @@ function queueSpot(v) {
   return QUEUE_SPOTS.includes(v) ? v : "";
 }
 
-module.exports = { PAD, KB, ACTIONS, SETTING, DEFAULT, options, shortOf, config, clashes, QUEUE_SPOTS, queueSpot };
+module.exports = { PAD, KB, ACTIONS, SETTING, DEFAULT, QUICK_CHAT, options, shortOf, config, clashes, QUEUE_SPOTS, queueSpot };

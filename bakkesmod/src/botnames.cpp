@@ -173,5 +173,16 @@ std::vector<Rename> plan(const std::vector<Bot>& bots, int myTeam, const std::ve
 	return out;
 }
 
+std::string chatSender(const std::string& sender, const std::vector<std::pair<std::string,std::string>>& names, bool show) {
+	const std::string prefix = sender.rfind("[TEAM] ", 0) == 0 ? "[TEAM] " : "";
+	const auto current = sender.substr(prefix.size());
+	for (const auto& pair : names) {
+		const auto& source = show ? pair.first : pair.second;
+		if (current == source || current == source.substr(0, 32) || current == plain(source).substr(0, 32))
+			return prefix + (show ? pair.second : pair.first);
+	}
+	return sender;
+}
+
 }  // namespace botnames
 }  // namespace rlcc

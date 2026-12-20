@@ -418,10 +418,6 @@ void RLCareerCore::renderNotice() {
 		renderOfferNotice();
 		return;
 	}
-	if (notice_.kind == Notice::QuickReply) {
-		renderQuickReplyNotice();
-		return;
-	}
 	const int64_t t = nowMs() - notice_.at;
 	const bool de = lang_de();
 	const int of = static_cast<int>(notice_.names.size());
@@ -474,30 +470,6 @@ void RLCareerCore::renderOfferNotice() {
 	b.sub(de ? "Zählt als Niederlage mit dem aktuellen Stand" : "Counts as a loss with the current score", rgb(kText, 0.85f));
 	b.gap(12.f);
 	b.bar(hold, rgb(kBlue));
-	drawNotice(b);
-}
-
-void RLCareerCore::renderQuickReplyNotice() {
-	const int64_t now = nowMs();
-	if (!qrActive_ || now >= qrUntil_) return;
-	const float alpha = std::min(1.f, (now - notice_.at) / 200.f);
-	const float dur = qrDuration_ > 0 ? static_cast<float>(qrDuration_) : 5000.f;
-	const float frac = std::max(0.f, std::min(1.f, (qrUntil_ - now) / dur));
-	NoticeBlock b(noticeStyle(), alpha);
-	const bool de = qrGerman_;
-	b.title(qrMode_ == 2 ? (de ? "CHAT NACH DEM SPIEL" : "POST-MATCH CHAT")
-	                     : (de ? "AUF SCHNELLCHAT ANTWORTEN" : "REPLY TO QUICKCHAT"), rgb(kGold), rgb(kBlue));
-	b.gap(4.f);
-	const bool two = qrMode_ == 1 || qrMode_ == 3 || (qrMode_ == 0 && qrAssisted_);
-	std::string line = two ? (de ? "[Oben / 1] " : "[Up / 1] ") : (de ? "[Steuerkreuz oben / 1] " : "[D-Pad Up / 1] ");
-	line += quickReplyText(qrMode_, false, de);
-	if (two) {
-		line += de ? "   ·   [Links / 2] " : "   ·   [Left / 2] ";
-		line += quickReplyText(qrMode_, true, de);
-	}
-	b.headline(line, rgb(kText));
-	b.gap(10.f);
-	b.bar(frac, rgb(kGold));
 	drawNotice(b);
 }
 

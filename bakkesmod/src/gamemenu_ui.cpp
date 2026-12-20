@@ -34,7 +34,7 @@ using namespace ui;
 
 void RLCareerCore::gameMenuInput() {
 	using namespace gamemenu;
-	if (!visible(gms_)) {
+	if (!takesInput(gms_)) {
 		gmPad_ = GmPad{};
 		gmBtns_.clear();
 		return;
@@ -177,13 +177,13 @@ void RLCareerCore::renderGameMenu() {
 	using namespace gamemenu;
 	ImGuiIO& io = ImGui::GetIO();
 	// Rocket League's menu taken away: its mouse pointer may go with it, ours is drawn while our menu is alone
-	const bool cursor = visible(gms_) && gms_.own;
+	const bool cursor = takesInput(gms_) && gms_.own;
 	if (cursor != gmCursor_) {
 		io.MouseDrawCursor = cursor;
 		gmCursor_ = cursor;
 	}
 	if (!visible(gms_)) {
-		gmHidden_ = false;
+		gmShowHover_ = false;
 		gmSideOpen_ = false;
         gmAnim_ = 0.f, gmFocusY_ = -1.f;
 		return;
@@ -241,7 +241,7 @@ void RLCareerCore::renderGameMenu() {
         in.mono = gmDesignFonts_[3];
         in.avatar = boardLogo(gm_.report.avatar);
         in.nexus = boardLogo("bh-nexus-v2.png");
-        in.hidden = gmHidden_;
+        in.hidden = gms_.hidden;
         in.sideOpen = gmSideOpen_;
         for (auto& p : gm_.report.people) in.logos.push_back(boardLogo(p.logo));
     }
@@ -251,8 +251,14 @@ void RLCareerCore::renderGameMenu() {
 	gmGameClick_ = false;
 	gamemenu::DrawOut out;
 	gamemenu::draw(dl, in, out);
+	gmShowHover_ = out.showHover;
 	if (out.toggleHide && in.now - gmHideAt_ >= 300) {
-		gmHidden_ = !gmHidden_;
+		gms_.hidden = !gms_.hidden;
+		gms_.holdSince = 0;
+		gmBtns_.clear();
+		gmPad_ = GmPad{};
+		gmShowHover_ = false;
+		if (!gms_.hidden) gms_.at = in.now;
 		gmHideAt_ = in.now;
 	}
 	if (out.toggleSide && in.now - gmSideAt_ >= 300) {

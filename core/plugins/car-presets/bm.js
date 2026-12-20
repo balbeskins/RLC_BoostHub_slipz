@@ -469,9 +469,10 @@ module.exports = function bakkes(ctx, api) {
   const FOR_MATCH_MS = 30 * 60 * 1000;
   let namesSent = "";
   /** the team names on Rocket League's own scoreboard (board.teamNames): clubs in a club fixture, else blue/orange */
-  function sendTeamNames(f, st, fixtureId) {
+  function sendTeamNames(f, st, fixtureId, clans) {
     if (ctx.settings.get("teamNames") === false) return;
     const p = board.teamNames(st, fixtureId, { lang: lang() });
+    for (const side of ["blue","orange"]) if (clans?.[side].name) p[side] = clans[side].name;
     const sig = JSON.stringify(p);
     if (sig === namesSent) return;
     namesSent = sig;
@@ -483,7 +484,7 @@ module.exports = function bakkes(ctx, api) {
    * The names of the bots per side (board.botNames): without community bots RL Career Hub hands its plugin one list of
    * names and the bots get them in Rocket League's order, mixing the teams; our plugin puts the right one on each.
    */
-  function sendBotNames(f, st, fixtureId) {
+  function sendBotNames(f, st, fixtureId, clans) {
     const lg = (n) => {
       try {
         const fn = ctx.game.get("league", n);
@@ -494,6 +495,11 @@ module.exports = function bakkes(ctx, api) {
     };
     const p = board.botNames(st, fixtureId, { sideLineup: lg("sideLineup"), userSideId: lg("userSideId"), teamById: lg("teamById"), lineupFor: lg("lineupFor"), playerById: lg("playerById") });
     if (!p) return;
+    if (clans) {
+      const clean = n => String(n).replace(/[;"]/g," ").trim();
+      p.mine = clans.blue.gameNames.slice(1).map(clean);
+      p.theirs = clans.orange.gameNames.map(clean);
+    }
     const sig = JSON.stringify(p);
     if (sig === botsSent) return;
     botsSent = sig;
@@ -574,7 +580,7 @@ module.exports = function bakkes(ctx, api) {
    * League" setting). Off when the setting "gameMenu" is off.
    */
   let menuSent = "";
-  function sendGameMenu(f, st, fixtureId) {
+  function sendGameMenu(f, st, fixtureId, clans) {
     const id = Number(fixtureId);
     const fx = st && Array.isArray(st.fixtures) && Number.isFinite(id) ? st.fixtures.find((x) => x && x.id === id) : null;
     const ev = fx && Array.isArray(st.events) ? st.events.find((e) => e && e.id === fx.eventId) : null;
@@ -638,8 +644,12 @@ module.exports = function bakkes(ctx, api) {
       title,
       kind: ranked ? "ranked" : show ? "showmatch" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
       matchKind: ranked ? "ranked" : show ? "showmatch" : ev ? "career" : fx && fx.kickoff ? "kickoff" : "match",
+      quick: ranked && fx.rlcRanked.timeline ? rk?.quickChat?.(fx.rlcRanked.timeline) : undefined,
       report: ranked && rk?.menuReport ? rk.menuReport(st, fx) : undefined,
-      playerName: playerName || undefined,
+      playerName: clans?.blue.gameNames[0] || playerName || undefined,
+      clanNames: clans?.clanNames,
+      clanScored: clans?.clanScored,
+      clanChat: clans?.clanChat,
       playerAvatar: playerAvatar || undefined,
       canSearch: ranked && !!(rk && typeof rk.nextOn === "function" && rk.nextOn()),
       lang: de ? "de" : "en",
@@ -662,10 +672,12 @@ module.exports = function bakkes(ctx, api) {
     const f = files();
     if (!f || !enabled() || !installed().dll) return;
     const st = state || ctx.game.state();
-    sendTeamNames(f, st, fixtureId);
-    sendBotNames(f, st, fixtureId);
+    const ranked = ctx.services?.has?.("ranked") && ctx.services.get("ranked");
+    const clans = ranked?.clanBoard?.(st,fixtureId);
+    sendTeamNames(f, st, fixtureId, clans);
+    sendBotNames(f, st, fixtureId, clans);
     try {
-      sendGameMenu(f, st, fixtureId);
+      sendGameMenu(f, st, fixtureId, clans);
     } catch (e) {
       log.warn("game menu:", e);
     }
@@ -677,6 +689,10 @@ module.exports = function bakkes(ctx, api) {
       shared = null;
     }
     const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang() });
+    for (const side of ["blue","orange"]) if (clans?.[side].name && p?.[side]) {
+      p[side].name = clans[side].name;
+      p[side].tag = clans[side].tag;
+    }
     if (p && p.ivory) {
       try {
         const src = path.join(__dirname, "..", "..", "assets", "ranked", "postmatch", "IvorySaira.png");

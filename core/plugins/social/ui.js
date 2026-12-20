@@ -42,12 +42,19 @@ module.exports = function activate(ctx) {
   let cache = null;
   let cacheAt = 0;
   let loading = null;
+  ctx.events.on("clan-tag:changed", () => {
+    cache = null;
+    cacheAt = 0;
+    loading = null;
+    if (ui.sideOpen) ui.refreshSide();
+  });
   function load(force) {
     if (loading) return loading;
     if (!force && cache && Date.now() - cacheAt < 1500) return Promise.resolve(cache);
-    loading = ctx
+    const request = ctx
       .invoke("view")
       .then((v) => {
+        if (loading !== request) return null;
         if (v && v.ok) {
           cache = v;
           cacheAt = Date.now();
@@ -59,8 +66,9 @@ module.exports = function activate(ctx) {
         return cache;
       })
       .finally(() => {
-        loading = null;
+        if (loading === request) loading = null;
       });
+    loading = request;
     return loading;
   }
   /** draw with what is there, fetch, then draw again (once) */
@@ -333,7 +341,7 @@ module.exports = function activate(ctx) {
       "button",
       { class: ["sx-row", p.unread && "unread"], "data-focus-key": fk, "data-focus-default": view.lastRow[keyPrefix] === p.id ? "" : null, onclick: () => onOpen(p) },
       face(p.name, p.id, 40),
-      h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, p.name), crewIcon(p.id), p.org ? h("small", null, p.org) : null), h("span", { class: "sx-sub" }, p.status || "")),
+      h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, p.displayName || p.name), crewIcon(p.id), p.org ? h("small", null, p.org) : null), h("span", { class: "sx-sub" }, p.status || "")),
       h("span", { class: "sx-right" }, chips)
     );
   }
@@ -403,7 +411,7 @@ module.exports = function activate(ctx) {
         "div",
         { class: "sx-profile" },
         face(p.name, p.id, 64),
-        h("span", { class: "sx-main" }, nameLine(p.name, p.id), h("span", { class: "sx-sub" }, [p.orgName || (p.fa ? t("Free Agent", "Free agent") : ""), p.rating ? `${t("Rating", "Rating")} ${p.rating}` : ""].filter(Boolean).join(" · ")), h("span", { class: "sx-sub" }, p.status || ""))
+        h("span", { class: "sx-main" }, nameLine(p.displayName || p.name, p.id), h("span", { class: "sx-sub" }, [p.orgName || (p.fa ? t("Free Agent", "Free agent") : ""), p.rating ? `${t("Rating", "Rating")} ${p.rating}` : ""].filter(Boolean).join(" · ")), h("span", { class: "sx-sub" }, p.status || ""))
       )
     );
     // what he thinks of the user, and the other way round
@@ -533,6 +541,17 @@ module.exports = function activate(ctx) {
   }
   const staffUnread = () => staffRows().reduce((n, r) => n + (r.unread || 0), 0);
 
+  function clanInvite(x,api) {
+    return h("div",{class:"sx-card hot"},
+      h("span",{class:"sx-kicker"},t("Clan-Einladung","Clan invitation")),
+      h("b",null,x.name),
+      x.busy?h("small",null,t("Verlasse zuerst deinen Clan","Leave your current clan first")):null,
+      h("div",{class:"sx-btns"},[true,false].map(yes=>h("button",{
+        class:yes?"sx-btn gold":"sx-btn",disabled:yes && x.busy,
+        "data-focus-key":"inv/clan/"+x.id+"/"+yes,onclick:()=>answerAct(api,x,yes)
+      },yes?t("Annehmen","Accept"):t("Ablehnen","Decline")))));
+  }
+
   function drawMessages(el, api) {
     if (view.messages.staff) return drawStaffChat(el, api, view.messages.staff);
     if (view.messages.game) return drawGameChat(el, api, view.messages.game);
@@ -557,6 +576,7 @@ module.exports = function activate(ctx) {
           t("Neue Nachricht", "New message")
         )
       );
+      for (const x of v?.open || []) if (x.kind==="clan") box.append(clanInvite(x,api));
       const unreadAll = (Number(snap().unread) || 0) + staffUnread();
       const msgRead = readAllBtn("messages", unreadAll, api);
       if (msgRead) box.append(msgRead);
@@ -1103,9 +1123,8 @@ module.exports = function activate(ctx) {
       if (r && r.thread && pid != null) threads.set(pid, r.thread);
       else if (pid != null) threads.delete(pid);
       cacheAt = 0;
-      await load(true);
+      await Promise.all([load(true), refreshGame()]);
       api.refresh();
-      refreshGame();
     } catch (e) {
       toast(errText("error"), "error");
     }
@@ -1120,7 +1139,7 @@ module.exports = function activate(ctx) {
       const box = h("div", { class: "sx" });
       const list = v.open || [];
       if (!list.length) {
-        box.append(empty(t("Gerade wartet nichts auf dich", "Nothing is waiting for you"), t("Einladungen zu Ranked, Scrims und 1v1-Herausforderungen landen hier. Selbst fragen kannst du in einer Nachricht.", "Invites to ranked, scrims and 1v1 challenges land here. Ask yourself in a message.")));
+        box.append(empty(t("Gerade wartet nichts auf dich", "Nothing is waiting for you"), t("Hier erscheinen Clan-Einladungen, Einladungen zu Ranked und Scrims sowie 1v1-Herausforderungen.", "Clan invitations, Ranked invites, scrims and 1v1 challenges appear here.")));
       }
       let first = true;
       const focusFirst = () => {
@@ -1132,7 +1151,9 @@ module.exports = function activate(ctx) {
         const head = (kicker, title, sub) =>
           h("div", { class: "sx-card-head" }, face(x.name, x.pid, 44), h("span", { class: "sx-main" }, h("span", { class: "sx-kicker" }, kicker), h("span", { class: "sx-name" }, h("b", null, title), crewIcon(x.pid)), sub ? h("span", { class: "sx-sub" }, sub) : null));
         const msgBtn = () => h("button", { class: "sx-btn", "data-focus-key": `inv/${x.kind}/${x.id || x.pid}/msg`, onclick: () => openThread(api, x.pid) }, icon("chat", 15), t("Nachricht", "Message"));
-        if (x.kind === "party") {
+        if (x.kind === "clan") {
+          box.append(clanInvite(x,api));
+        } else if (x.kind === "party") {
           box.append(
             h(
               "div",
@@ -1365,7 +1386,7 @@ module.exports = function activate(ctx) {
     order: 30,
     icon: "calendar",
     title: L("Einladungen", "Invites"),
-    subtitle: L("Ranked, Scrims und 1v1: alles, was auf dich wartet", "Ranked, scrims and 1v1s: everything waiting for you"),
+    subtitle: L("Clan-Einladungen, Ranked, Scrims und 1v1", "Clan invites, Ranked, scrims and 1v1s"),
     visible,
     badge: () => Number(snap().open) || 0,
     render: drawInvites,

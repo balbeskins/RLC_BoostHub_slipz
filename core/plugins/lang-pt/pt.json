@@ -1,6 +1,8 @@
 {
  "game": {},
  "core": {
+  "Show clan tags in Rocket League chat": "Mostrar tags de clã no chat do Rocket League",
+  "Show clan tags in the SCORED! banner": "Mostrar tags de clã no aviso SCORED!",
   " (their best)": " (o melhor deles)",
   " For your name you get {fee} after the event.": " Pelo uso do seu nome, você recebe {fee} após o evento.",
   " Scouts sent early find two prospects more often; better scouts judge more precisely.": " Olheiros enviados cedo encontram dois talentos com mais frequência; olheiros melhores avaliam com mais precisão.",
@@ -1848,7 +1850,7 @@
   "Invited: the answer comes from your friend's hub.": "Convite enviado: a resposta vem do hub do seu amigo.",
   "Invites": "Convites",
   "Invites to players a day. Co-op friends never count.": "Convites para jogadores por dia. Amigos do co-op nunca contam.",
-  "Invites to ranked, scrims and 1v1 challenges land here. Ask yourself in a message.": "Convites para ranqueada, scrims e desafios de 1v1 chegam aqui. Você também pode chamar alguém por mensagem.",
+  "Clan invitations, Ranked invites, scrims and 1v1 challenges appear here.": "Aqui aparecem convites para clãs, partidas ranqueadas e scrims, além de desafios de 1v1.",
   "It drags your teammates down too. A sports psychologist helps.": "Isso derruba seus companheiros também. Um psicólogo esportivo ajuda.",
   "It got wild against {opp}": "Foi uma loucura contra {opp}",
   "It is beyond their budget.": "Está acima do orçamento deles.",
@@ -3295,7 +3297,7 @@
   "Ranked with chat 🔴": "Ranqueada com o chat 🔴",
   "Ranked {m} with {host}": "Ranqueada {m} com {host}",
   "Ranked, co-op, friends, Y, creators": "Ranqueada, co-op, amigos, Y, criadores",
-  "Ranked, scrims and 1v1s: everything waiting for you": "Ranqueadas, scrims e 1v1s: tudo que está esperando por você",
+  "Clan invites, Ranked, scrims and 1v1s": "Clãs, ranqueadas, scrims e 1v1",
   "Ranked: {target} climbs to {rank} in {mode}.": "Ranqueada: {target} sobe para {rank} em {mode}.",
   "Ranking": "Ranking",
   "Ranks on the bot scale (estimate)": "Ranks na escala dos bots (estimativa)",

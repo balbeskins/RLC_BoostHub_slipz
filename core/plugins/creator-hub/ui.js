@@ -1646,10 +1646,10 @@ module.exports = function activate(ctx) {
 
     /* videos: thumbnails in one calm look (your face, the title on it) */
     .shb-vids { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-content: start; }
-    .shb-vid { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--rlc-text); font: inherit; text-align: left; cursor: pointer; border-radius: 12px; }
+    .shb-vid { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--rlc-text); font: inherit; text-align: left; cursor: pointer; border-radius: 12px; }
     .shb-vid:hover .shb-thumb, .shb-vid.gp-focus .shb-thumb { outline: 2px solid var(--rlc-gold); outline-offset: 2px; }
     .shb-vid-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
-    .shb-thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: radial-gradient(circle at 50% 120%, rgba(240,199,104,.16), transparent 62%), linear-gradient(160deg, var(--rlc-surface-3), var(--rlc-bg)); border: 1px solid rgba(255,255,255,.08); }
+    .shb-thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: radial-gradient(circle at 50% 120%, rgba(240,199,104,.16), transparent 62%), linear-gradient(160deg, var(--rlc-surface-3), var(--rlc-bg)); border: 1px solid rgba(255,255,255,.08); }
     .shb-thumb.big { border-radius: 16px; width: 100%; max-width: min(620px, calc((100vh - 470px) * 16 / 9)); }
     .shb-art { position: absolute; inset: 0; container-type: inline-size; }
     .shb-art > .rlc-pic { width: 100%; height: 100%; object-fit: cover; }

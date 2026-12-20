@@ -35,7 +35,6 @@ void RLCareerCore::handleKeys(const Json& c) {
 		youKeys_[0] = youKeys_[1] = -1;
 		searchKeys_[0] = searchKeys_[1] = -1;
 		freeKeys_[0] = freeKeys_[1] = -1;
-		for (int& q : qrKeys_) q = 0;
 	}
 	writeTextAtomic(box_.dir() / L"keys.json", keys::toJson(k).dump(2));
 	if (same) return;

@@ -4,17 +4,17 @@ namespace rlcc {
 namespace keys {
 
 namespace {
-const char* kNames[kActions] = {"search", "searchFree", "forfeit", "reply1", "reply2"};
+const char* kNames[kActions] = {"search", "searchFree", "forfeit"};
 }  // namespace
 
 const char* name(int action) { return action >= 0 && action < kActions ? kNames[action] : "?"; }
 
 Config defaults() {
 	Config c;
-	const char* pad[kActions] = {"XboxTypeS_X", "XboxTypeS_Back", "XboxTypeS_X", "XboxTypeS_DPad_Up", "XboxTypeS_DPad_Left"};
-	const char* kb[kActions] = {"F", "Tab", "F", "One", "Two"};
-	const char* de[kActions] = {"Viereck (X) oder F", "Touchpad/View oder Tab", "Viereck (X) oder F", "Steuerkreuz oben oder 1", "Steuerkreuz links oder 2"};
-	const char* en[kActions] = {"Square (X) or F", "Touchpad/View or Tab", "Square (X) or F", "D-pad up or 1", "D-pad left or 2"};
+	const char* pad[kActions] = {"XboxTypeS_X", "XboxTypeS_Back", "XboxTypeS_X"};
+	const char* kb[kActions] = {"F", "Tab", "F"};
+	const char* de[kActions] = {"Viereck (X) oder F", "Touchpad/View oder Tab", "Viereck (X) oder F"};
+	const char* en[kActions] = {"Square (X) or F", "Touchpad/View or Tab", "Square (X) or F"};
 	for (int a = 0; a < kActions; a++) {
 		c.pad[a] = pad[a];
 		c.kb[a] = kb[a];

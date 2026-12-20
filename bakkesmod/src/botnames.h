@@ -9,6 +9,7 @@
 
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace rlcc {
 namespace botnames {
@@ -19,6 +20,9 @@ std::string plain(const std::string& utf8);
 
 /** how the game reads a name back that was set byte by byte (each byte above 0x7F one broken character) */
 std::string asGameReads(const std::string& utf8);
+
+// Match only labels supplied by the hub; a bracketed nickname is not a clan.
+std::string chatSender(const std::string& sender, const std::vector<std::pair<std::string,std::string>>& names, bool show);
 
 struct Bot {
 	int team = -1;      // 0 or 1
