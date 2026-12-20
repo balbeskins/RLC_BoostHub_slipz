@@ -1188,3 +1188,320 @@ test("main: Road to Pro on stream: a trial draws viewers and its own lines, rank
   assert.ok(vis > 0 && vis <= 1, `visibility ${vis}`);
   api.deactivate();
 });
+
+// ---------------------------------------------------------------- YouTube like the real thing
+
+/** a repeatable random source per key (like ctx.career.rand) */
+const randKey = (key) => {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    return (h % 100000) / 100000;
+  };
+};
+
+test("YouTube curve: most views early, a flop dies at once, a viral video peaks after a few days", () => {
+  for (const fate of ["viral", "flop", "normal"]) {
+    let sum = 0;
+    for (let d = 0; d <= 80; d++) sum += V.dayShare(d, false, fate);
+    assert.ok(Math.abs(sum - 1) < 1e-9, `${fate}: the shares add up to 1`);
+  }
+  const normal = [0, 1, 2, 3, 4].map((d) => V.dayShare(d, false));
+  assert.ok(normal.every((x, i) => i === 0 || x < normal[i - 1]), "a normal video: every day less than the day before");
+  assert.ok(normal[0] + normal[1] + normal[2] > 0.6, "most views in the first three days");
+  assert.ok(V.dayShare(0, false, "flop") >= 0.55, "a flop: the subscribers on day one, then barely anything");
+  const viral = Array.from({ length: 30 }, (_, d) => V.dayShare(d, false, "viral"));
+  const peak = viral.indexOf(Math.max(...viral));
+  assert.ok(peak >= 2 && peak <= 5, `the algorithm's push peaks after a few days (day ${peak})`);
+  assert.ok(viral[0] < viral[peak] / 2, "a viral video starts slowly");
+});
+
+test("YouTube fate: viral is rare, likelier for a big moment; flops happen; the luck setting", () => {
+  const rate = (o, n = 3000) => {
+    const rand = randKey(JSON.stringify(o));
+    const out = { viral: 0, flop: 0 };
+    for (let i = 0; i < n; i++) {
+      const f = V.expectedViews({ subs: 20000, y: 20000, ...o }, rand).fate;
+      if (f !== "normal") out[f] += 1 / n;
+    }
+    return out;
+  };
+  const everyday = rate({ preset: "gameplay" });
+  assert.ok(everyday.viral > 0 && everyday.viral < 0.03, `an everyday video rarely goes viral (${everyday.viral})`);
+  assert.ok(everyday.flop > 0.06 && everyday.flop < 0.25, `some videos flop (${everyday.flop})`);
+  const big = rate({ preset: "title", moment: { kind: "worlds", ot: true, won: true, star: { name: "Zen", followers: 900000 } } });
+  assert.ok(big.viral > everyday.viral * 4, `a world title won in overtime against a famous pro goes viral far more often (${big.viral})`);
+  assert.ok(big.flop < everyday.flop, "and flops less");
+  const calm = rate({ preset: "gameplay", luck: "calm" });
+  const wild = rate({ preset: "gameplay", luck: "wild" });
+  assert.ok(calm.viral < everyday.viral && wild.viral > everyday.viral, "the setting: calm < normal < wild");
+  assert.ok(calm.flop < everyday.flop && wild.flop > everyday.flop);
+  assert.ok(V.hypeOf({ preset: "recent", moment: { ot: true, won: true } }) > V.hypeOf({ preset: "recent", moment: {} }), "an overtime winner is a moment");
+  // the same draws: viral is many times a normal video, a flop a fraction
+  const o = { preset: "recent", subs: 20000, y: 0, moment: { n: 1, wins: 1 } };
+  const normal = V.expectedViews(o, seq(0.5));
+  const viral = V.expectedViews(o, seq(0.5, 0, 0.5, 0.5));
+  const flop = V.expectedViews(o, seq(0.5, 0.999, 0.5, 0.5));
+  assert.equal(normal.fate, "normal");
+  assert.equal(viral.fate, "viral");
+  assert.equal(flop.fate, "flop");
+  assert.ok(viral.total > normal.total * 4 && flop.total < normal.total / 2);
+  const small = V.expectedViews({ ...o, subs: 50 }, seq(0.5, 0, 0.5, 0.5));
+  assert.ok(small.total > 5000, "a small channel can go viral too");
+  // a collab: the partner's audience watches
+  assert.ok(V.expectedViews({ ...o, collab: { size: 400000 } }, seq(0.5)).total > normal.total * 1.5);
+});
+
+test("YouTube mood: likes, dislikes and hate follow how good and how controversial a video is", () => {
+  const good = V.makeVideo({ id: 1, preset: "title", title: "We won", date: "2026-03-10", subs: 20000, y: 0, moment: { kind: "major" } }, seq(0.5, 0.5, 0.5, 0.1, 0.5));
+  const bad = V.makeVideo({ id: 2, preset: "rival", title: "Me vs him", date: "2026-03-10", subs: 20000, y: 0, sameKindDays: 1 }, seq(0.5, 0.5, 0.5, 0.95, 0.5));
+  assert.ok(bad.controversy > good.controversy && bad.quality < good.quality);
+  assert.ok(bad.rates.dislike / bad.rates.like > (good.rates.dislike / good.rates.like) * 3, "a weak, controversial video gets many more dislikes per like");
+  assert.ok(bad.rates.comment > good.rates.comment * 0.9, "controversy gets people commenting");
+  for (let i = 0; i < 30; i++) V.grow(good), V.grow(bad);
+  assert.ok(good.dislikes > 0 && bad.dislikes > 0 && bad.dislikes / bad.likes > good.dislikes / good.likes);
+  const share = (v, tone) => {
+    let n = 0;
+    let all = 0;
+    for (let k = 0; k < 15; k++) {
+      const c = V.commentsOf({ ...v, id: v.id * 100 + k, comments: 40, owner: "ikwy" }, "en", randKey, 40);
+      all += c.length;
+      n += c.filter((x) => x.tone === tone).length;
+    }
+    return n / all;
+  };
+  assert.ok(share(bad, "hate") + share(bad, "critical") > (share(good, "hate") + share(good, "critical")) * 1.5, "the comment mood follows the video");
+  assert.ok(share(good, "good") > share(bad, "good"));
+});
+
+test("YouTube comments: about what happened in the video, real-YouTube types, the regulars, stable as more come in", () => {
+  const facts = { career: "player", date: "2026-03-10", rank: "Champion II" };
+  const match = { opp: "Bravo", won: true, score: "3:2", ot: true, star: { name: "Zen", followers: 900000 } };
+  const about = V.aboutOf("recent", match, facts);
+  assert.deepEqual(about, { preset: "recent", opp: "Bravo", score: "3:2", won: true, ot: true, star: "Zen" });
+  const v = { id: 7, preset: "recent", cat: "gameplay", owner: "ikwy", minutes: 12, seconds: 30, quality: 1, controversy: 0.2, likes: 4000, comments: 60, about };
+  const list = V.commentsOf(v, "en", randKey, 40);
+  const all = list.map((c) => c.text).join("\n");
+  assert.equal(list.length, 40);
+  assert.ok(list.every((c) => c.text && c.name && !/\{\w+\}/.test(c.text)), "no placeholders left");
+  assert.match(all, /Bravo/, "the opponent");
+  assert.ok(/Zen/.test(all) || /overtime|OT/i.test(all), "the famous pro or the overtime");
+  assert.ok(list.some((c) => c.kind === "timestamp" && /\b\d{1,2}:\d\d\b/.test(c.text)), "timestamps");
+  assert.ok(list.some((c) => c.regular), "the channel's regulars write too");
+  const kinds = new Set(list.map((c) => c.kind));
+  assert.ok(kinds.size >= 6, `a real mix (${[...kinds].join(", ")})`);
+  for (let i = 1; i < list.length; i++) assert.ok(list[i - 1].likes >= list[i].likes, "the top comment first");
+  // the same video, the same comments; comment i stays the same while more come in
+  const few = V.commentsOf({ ...v, comments: 5 }, "en", randKey, 40);
+  for (const c of few) assert.deepEqual(list.find((x) => x.id === c.id), c);
+  // the regulars are the same people under every video of the channel
+  assert.deepEqual(V.regularsOf("ikwy", "en", randKey), V.regularsOf("ikwy", "en", randKey));
+  assert.notDeepEqual(V.regularsOf("ikwy", "en", randKey).names, V.regularsOf("someone", "en", randKey).names);
+  // a tutorial: its mechanic; German lines in German
+  const tut = { ...v, id: 8, preset: "tutorial", cat: "tutorial", about: V.aboutOf("tutorial", V.MECHANICS.find((m) => m.id === "wavedash"), facts) };
+  assert.match(V.commentsOf(tut, "de", randKey, 40).map((c) => c.text).join("\n"), /Wavedash/);
+  // a collab: the partner is talked about
+  assert.match(V.commentsOf({ ...v, id: 9, collab: { name: "Partner" } }, "en", randKey, 40).map((c) => c.text).join("\n"), /Partner/);
+  for (const k of Object.keys(X.COMMENTS)) {
+    assert.ok(X.COMMENTS[k].de.length && X.COMMENTS[k].en.length, `both languages for ${k}`);
+    for (const l of X.COMMENTS[k].de) assert.ok(!l.includes("ß"), l);
+  }
+  for (const l of [...X.YT_GAGS.de, ...Object.values(X.YT_ANSWERS).map((a) => a.de)]) assert.ok(!l.includes("ß"), l);
+});
+
+test("YouTube comments: heart, pin and answer once each; the pinned one comes first; the fans notice", () => {
+  const v = { id: 3, preset: "rival", cat: "gameplay", owner: "ikwy", minutes: 10, seconds: 0, quality: 0.7, controversy: 0.9, likes: 3000, comments: 30, about: { preset: "rival", rival: "Nemo" } };
+  let list = V.commentsOf(v, "en", randKey, 12);
+  const last = list[list.length - 1];
+  let r = V.engageComment(v, { comment: last.id, act: "pin" }, list);
+  assert.equal(r.ok, true);
+  list = V.commentsOf(v, "en", randKey, 12);
+  assert.equal(list[0].id, last.id, "the pinned comment shows first");
+  assert.equal(list[0].pinned, true);
+  assert.equal(V.engageComment(v, { comment: last.id, act: "pin" }, list).ok, false, "pinned already");
+  const good = list.find((c) => c.tone === "good");
+  r = V.engageComment(v, { comment: good.id, act: "heart" }, list);
+  assert.ok(r.ok && r.fans > 0, "a heart pleases the fans");
+  assert.equal(V.engageComment(v, { comment: good.id, act: "heart" }, list).ok, false, "one heart per comment");
+  assert.equal(V.engageComment(v, { comment: good.id, act: "reply", answer: "clapback" }, list).ok, false, "only the answers offered for it");
+  r = V.engageComment(v, { comment: good.id, act: "reply", answer: good.answers[0].id }, list);
+  assert.ok(r.ok && r.fans > 0);
+  list = V.commentsOf(v, "en", randKey, 12);
+  const after = list.find((c) => c.id === good.id);
+  assert.ok(after.hearted && after.reply && after.reply.text && after.answers.length === 0, "the heart and the answer show; no second answer");
+  const hate = list.find((c) => c.tone === "hate");
+  if (hate) {
+    assert.ok(hate.answers.some((a) => a.id === "clapback"));
+    assert.ok(V.engageComment(v, { comment: hate.id, act: "reply", answer: "clapback" }, list).fans < 0, "a clap-back costs a little with the fans");
+  }
+  assert.equal(V.engageComment(v, { comment: 99, act: "heart" }, list).ok, false);
+});
+
+test("YouTube collabs: the chance follows the relation and the size; analytics of the channel", () => {
+  const base = { relation: 0, size: 5000, mySize: 5000 };
+  assert.ok(V.collabChance({ ...base, relation: 60 }) > V.collabChance(base), "a friend says yes more often");
+  assert.ok(V.collabChance({ ...base, relation: -60 }) < V.collabChance(base));
+  assert.ok(V.collabChance({ ...base, size: 2e6 }) < V.collabChance(base) - 0.3, "a much bigger channel says no more often");
+  assert.ok(V.collabChance({ ...base, size: 500 }) > V.collabChance(base), "a smaller one is glad to");
+  assert.ok(V.collabChance({ ...base, mate: true }) > V.collabChance(base), "a team-mate is easier");
+  assert.ok(V.collabChance({ relation: -100, size: 1e7, mySize: 0 }) >= 0.03 && V.collabChance({ relation: 100, size: 0, mySize: 1e7, mate: true }) <= 0.95);
+  assert.equal(V.chanceWord(0.8), "likely");
+  const a = V.analyticsOf([
+    { id: 1, title: "A", views: 1000, minutes: 10, seconds: 0, retention: 0.5, ctr: 0.05, subs: 20, likes: 90, dislikes: 10 },
+    { id: 2, title: "B", views: 3000, minutes: 5, seconds: 0, retention: 0.4, ctr: 0.1, subs: 40, likes: 270, dislikes: 30 },
+    { id: 3, title: "C", views: 0 },
+  ]);
+  assert.equal(a.rows.length, 2, "videos without views are left out");
+  assert.equal(a.views, 4000);
+  assert.equal(a.impressions, 1000 / 0.05 + 3000 / 0.1);
+  assert.equal(a.ctr, Math.round((4000 / 50000) * 1000) / 1000);
+  assert.equal(a.avd, Math.round((300 * 1000 + 120 * 3000) / 4000), "the average view duration, weighted by views");
+  assert.equal(a.subs, 60);
+  assert.equal(a.likeRatio, 0.9);
+  assert.deepEqual(a.best, { id: 2, title: "B", views: 3000 });
+  // a new video brings believable numbers
+  const v = V.makeVideo({ id: 1, preset: "tutorial", title: "x", date: "2026-03-10", subs: 1000, y: 0, pick: "halfflip", rating: 80 }, seq(0.4, 0.5, 0.6));
+  assert.ok(v.retention >= 0.15 && v.retention <= 0.7 && v.ctr >= 0.01 && v.ctr <= 0.16);
+});
+
+test("main: collabs with people of the career: ask, yes or no, the video with both audiences, the relation moves", async () => {
+  const main = loadMain(DIR);
+  const state = main.newCareer({ currentDate: "2026-03-10" });
+  state.players[0].followers = 30000;
+  state.players.push({ id: 30, name: "Famous", teamId: 2, rating: 90, followers: 2e6 });
+  let r = await main.invoke("yt.collabs", {});
+  assert.equal(r.ok, true);
+  const keys = r.list.map((x) => x.key);
+  assert.ok(keys.includes("player:11") && keys.includes("player:30"), "the team-mate and the pros of the career");
+  assert.ok(r.list.some((x) => x.kind === "creator" && main.ctx.career.creators.get(x.key)), "the scene's creators");
+  assert.ok(!keys.includes("player:10"), "not the user");
+  assert.equal(r.list.find((x) => x.key === "player:11").mate, true);
+  assert.ok(r.list.find((x) => x.key === "player:11").chance > r.list.find((x) => x.key === "player:30").chance, "the team-mate says yes sooner than the star");
+  assert.equal((await main.invoke("yt.ask", { key: "player:999" })).ok, false, "only people who exist");
+  // someone who does not like the user and is far bigger: almost always no; asked again: blocked a while
+  main.ctx.career.relate(30, 10, -100, "test");
+  r = await main.invoke("yt.ask", { key: "player:30" });
+  assert.equal(r.ok, true);
+  assert.equal(r.yes, false);
+  const again = await main.invoke("yt.ask", { key: "player:30" });
+  assert.equal(again.ok, false);
+  assert.match(again.error, /14/, "ask again in 14 days");
+  // the team-mate who likes the user: yes
+  main.ctx.career.relate(11, 10, 60, "test");
+  r = await main.invoke("yt.ask", { key: "player:11" });
+  assert.equal(r.yes, true, "a friend in the team says yes");
+  let v = await main.invoke("view", {});
+  assert.deepEqual(v.youtube.collab, { name: "Mate", kind: "pro" });
+  const pre = await main.invoke("yt.preview", { preset: "qa" });
+  assert.match(pre.title, /\((ft\.|mit) Mate\)/, "the partner in the title");
+  const before = main.ctx.career.score(11, 10);
+  const up = await main.invoke("yt.upload", { preset: "qa" });
+  assert.equal(up.ok, true, up.error);
+  assert.equal(up.video.title, pre.title);
+  assert.deepEqual(up.video.collab, { name: "Mate", kind: "pro" });
+  assert.ok(main.ctx.career.score(11, 10) > before, "the partner thinks better of the user");
+  assert.ok(main.ctx.career.score(10, 11) > 0, "and the user of them");
+  v = await main.invoke("view", {});
+  assert.equal(v.youtube.collab, null, "the collab is used up");
+  const stored = main.instance.channels(state).youtube.videos[0];
+  assert.ok(stored.collab && stored.collab.size >= 0 && stored.rates.sub > 0);
+});
+
+test("main: comments of a video fit it; heart, pin and answer move the fans; analytics and a viral mail", async () => {
+  const main = loadMain(DIR);
+  const state = main.newCareer({ currentDate: "2026-03-10" });
+  state.players[0].followers = 80000;
+  state.players.push({ id: 30, name: "Zen", teamId: 2, rating: 92, followers: 900000 });
+  state.fixtures = [{ id: 1, homeId: 1, awayId: 2, date: "2026-03-09", played: true, homeWins: 3, awayWins: 2, bestOf: 5, games: [{ homeGoals: 1, awayGoals: 2 }, { homeGoals: 3, awayGoals: 2, overtime: true }] }];
+  const f = main.instance.facts(state);
+  assert.equal(f.recent[0].ot, true, "the last game went to overtime");
+  assert.equal(f.recent[0].star.name, "Zen", "the best-known player across the table");
+  const up = await main.invoke("yt.upload", { preset: "recent" });
+  assert.equal(up.ok, true, up.error);
+  const stored = main.instance.channels(state).youtube.videos[0];
+  assert.equal(stored.about.opp, "Rivals");
+  assert.equal(stored.about.star, "Zen");
+  assert.ok(stored.fate && stored.retention > 0 && stored.ctr > 0);
+  stored.fate = "viral"; // as if the draw had said so
+  for (const d of ["2026-03-11", "2026-03-12", "2026-03-13"]) {
+    state.currentDate = d;
+    main.emit("game:day-advanced", { state });
+  }
+  assert.ok(main.career.mail.some((m) => /viral/i.test(m.title)), "a mail when it goes viral");
+  assert.equal(main.career.mail.filter((m) => /viral/i.test(m.title)).length, 1, "once");
+  let d = await main.invoke("yt.video", { id: up.video.id });
+  assert.equal(d.ok, true);
+  assert.equal(d.video.trending, true);
+  assert.ok(d.video.dislikes >= 0 && d.video.avd > 0 && d.video.ctr > 0);
+  assert.ok(d.comments.length > 0 && d.comments.length <= 12);
+  assert.match(d.comments.map((c) => c.text).join("\n") + "\n" + V.commentsOf(stored, "en", (k) => main.ctx.career.rand(k), 40).map((c) => c.text).join("\n"), /Rivals|Zen|overtime|OT/);
+  const c = d.comments.find((x) => x.tone === "good") || d.comments[0];
+  const fans = main.ctx.career.score("fans", 10);
+  let r = await main.invoke("yt.comment", { id: up.video.id, comment: c.id, act: "heart" });
+  assert.equal(r.ok, true, r.error);
+  r = await main.invoke("yt.comment", { id: up.video.id, comment: c.id, act: "pin" });
+  assert.equal(r.comments[0].id, c.id, "pinned: first");
+  r = await main.invoke("yt.comment", { id: up.video.id, comment: c.id, act: "reply", answer: c.answers[0].id });
+  assert.equal(r.ok, true);
+  assert.ok(main.ctx.career.score("fans", 10) > fans, "the fans noticed");
+  assert.equal((await main.invoke("yt.comment", { id: up.video.id, comment: c.id, act: "heart" })).ok, false, "once");
+  d = await main.invoke("yt.video", { id: up.video.id });
+  assert.ok(d.comments.find((x) => x.id === c.id).reply, "the answer is kept");
+  const v = await main.invoke("view", {});
+  const a = v.youtube.analytics;
+  assert.equal(a.rows.length, 1);
+  assert.equal(a.views, v.youtube.list[0].views);
+  assert.ok(a.avd > 0 && a.ctr > 0 && a.impressions > a.views && a.subs >= 0);
+  assert.equal(a.best.id, up.video.id);
+});
+
+test("the page: the channel shows analytics, the video page heart and pin buttons", async () => {
+  const data = viewData();
+  data.youtube.videos = 1;
+  data.youtube.list = [1, 2, 3, 4, 5, 6].map((id) => ({ id, preset: "qa", cat: "question", title: id === 1 ? "Big video" : `Video ${id}`, date: "2026-01-09", views: id === 1 ? 5000 : 100, likes: 30, dislikes: 1, comments: 2, subs: 4, duration: "10:00", fresh: false, trending: id === 1 }));
+  data.youtube.videos = 6;
+  data.youtube.analytics = { rows: [{ id: 1, title: "Big video", views: 5000, avd: 245, ctr: 0.062, impressions: 80000, subs: 40 }], views: 5000, impressions: 80000, ctr: 0.062, avd: 245, subs: 40, likeRatio: 0.97, best: { id: 1, title: "Big video", views: 5000 } };
+  const calls = [];
+  const detail = { ok: true, video: { ...data.youtube.list[0], avd: 245, ctr: 0.062, earned: 15 }, comments: [{ id: 0, name: "fan", text: "first!", likes: 3, kind: "first", tone: "good", hearted: false, pinned: false, reply: null, answers: [{ id: "thanks", text: "Thank you! 🙏" }] }] };
+  const win = loadWindow(DIR, {
+    language: "en",
+    invoke: async (action, payload) => {
+      calls.push({ action, payload });
+      if (action === "yt.video") return detail;
+      if (action === "yt.comment") return { ok: true, fans: 0.3, comments: [{ ...detail.comments[0], hearted: true }] };
+      return data;
+    },
+  });
+  try {
+    win.ctx.game.snapshot = () => ({ career: { mode: "player" }, rlcCore: { plugins: {} } });
+    let page = win.render("creator-hub.hub");
+    await new Promise((r) => setImmediate(r));
+    win.click(byKey(page, "creator-hub.hub/switch/youtube")[0]);
+    page = win.render("creator-hub.hub");
+    await new Promise((r) => setImmediate(r));
+    win.click(byKey(page, "creator-hub.hub/videos/all")[0]);
+    page = win.render("creator-hub.hub");
+    await new Promise((r) => setImmediate(r));
+    const shown = text(page);
+    assert.match(shown, /Analytics/);
+    assert.match(shown, /4:05/, "the average view duration");
+    assert.match(shown, /6\.2%/, "the click rate");
+    assert.match(shown, /Subscribers gained/);
+    assert.match(shown, /Big video/, "the best video");
+    win.click(byKey(page, "creator-hub.hub/video/1")[0]);
+    page = win.render("creator-hub.hub");
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    assert.match(text(page), /first!/);
+    assert.match(text(page), /TRENDING/);
+    const heart = byKey(page, "creator-hub.hub/comment/0/heart")[0];
+    assert.ok(heart, "a heart button");
+    win.click(heart);
+    await new Promise((r) => setImmediate(r));
+    assert.ok(calls.some((c) => c.action === "yt.comment" && c.payload.act === "heart" && c.payload.comment === 0));
+  } finally {
+    win.leave();
+    win.restore();
+  }
+});

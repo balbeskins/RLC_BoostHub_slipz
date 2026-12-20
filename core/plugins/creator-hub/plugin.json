@@ -25,6 +25,22 @@
       "en": "Thumbnails with your face in the middle; views, likes, comments and new subscribers come in day by day; comments only under your own videos"
     },
     {
+      "de": "YouTube wie echt: die meisten Aufrufe in den ersten Tagen, manche Videos floppen, selten geht eins viral (eher bei einem Titel, einem Tor in der Verlängerung, einem Spiel gegen einen bekannten Pro); Likes, Dislikes und die Stimmung in den Kommentaren folgen, wie gut und wie umstritten das Video ist",
+      "en": "YouTube like the real thing: most views in the first days, some videos flop, now and then one goes viral (more likely for a title, an overtime winner, a game against a famous pro); likes, dislikes and the mood of the comments follow how good and how controversial the video is"
+    },
+    {
+      "de": "Kommentare, die zum Video passen: Gegner, Spielstand, Titel, Technik des Tutorials, dazu \"Erster!\", Zeitstempel, Fragen, Hate und die Insider deiner Stammzuschauer; der beliebteste oben, du kannst herzen, anpinnen oder kurz antworten, und deine Fans merken es",
+      "en": "Comments that fit the video: the opponent, the score, the title, the tutorial's mechanic, plus \"first!\", timestamps, questions, hate and your regulars' inside jokes; the top comment first, you can heart, pin or answer briefly, and your fans notice"
+    },
+    {
+      "de": "Collabs mit Leuten deiner Karriere (Teamkollegen, Pros, Creator der Szene): sie sagen zu oder ab, je nach Beziehung und Grösse; ein Collab bringt beide Publikum, neue Abos von der anderen Seite und eine bessere Beziehung",
+      "en": "Collabs with people of your career (team-mates, pros, the scene's creators): they say yes or no by your relation and their size; a collab brings both audiences, new subscribers from the other side and a better relation"
+    },
+    {
+      "de": "Analytics auf der Kanalseite: Aufrufe pro Video, durchschnittliche Wiedergabedauer, Klickrate, gewonnene Abos, bestes Video",
+      "en": "Analytics on the channel page: views per video, average view duration, click rate, subscribers gained, best video"
+    },
+    {
       "de": "Ein Video pro Tag, auf Y ankündbar; am Monatsanfang zahlt YouTube die Aufrufe aus (3 $ pro 1000)",
       "en": "One video a day, can be announced on Y; at the start of a month YouTube pays for the views ($3 per 1000)"
     },
@@ -131,6 +147,22 @@
         "de": "Am Monatsanfang zahlen YouTube (Aufrufe) und Twitch (Abos, Werbung) aus, aufs Konto oder ins Clubbudget. Aus: Videos und Streams bringen nur Follower und Abos.",
         "en": "At the start of a month YouTube (views) and Twitch (subs, ads) pay out, into your wallet or the club budget. Off: videos and streams only bring followers and subscribers."
       }
+    },
+    {
+      "key": "videoLuck",
+      "type": "select",
+      "default": "normal",
+      "scope": "save",
+      "label": { "de": "Virale Videos und Flops", "en": "Viral videos and flops" },
+      "description": {
+        "de": "Wie oft ein YouTube-Video floppt oder viral geht. Viral ist immer selten, bei einem grossen Moment (Titel, Tor in der Verlängerung, Spiel gegen einen bekannten Pro) wahrscheinlicher.",
+        "en": "How often a YouTube video flops or goes viral. Viral is always rare, more likely for a big moment (a title, an overtime winner, a game against a famous pro)."
+      },
+      "options": [
+        { "value": "calm", "label": { "de": "Ruhig", "en": "Calm" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "wild", "label": { "de": "Wild", "en": "Wild" } }
+      ]
     },
     {
       "key": "chatVisitors",
