@@ -223,6 +223,10 @@ module.exports = function bakkes(ctx, api) {
         else link.send(f, cmd, p);
         return true;
       },
+      /** co-op host: the board of the match just started, for the friends ({ profile, logos, at }; null: none) */
+      sharedBoard: () => (shared && Date.now() - shared.at < SHARED_MS ? { profile: shared.profile, logos: shared.logos, at: shared.at } : null),
+      /** co-op friend: the host's shared board in this Rocket League (false: off here, or nothing to draw) */
+      showHostBoard: (s) => showHostBoard(s),
       /** the plugin's status.json as read now ({ alive, where, coop, ... }; { alive: false } without the plugin) */
       status() {
         const f = files();
@@ -526,6 +530,41 @@ module.exports = function bakkes(ctx, api) {
   }
 
   let boardSent = "";
+  // ---- co-op: the host's board for its friends (board.shareable / board.forFriend; the coop plugin carries it)
+  let shared = null; // { profile, logos, at }: what this PC's last match gives its co-op friends
+  const SHARED_MS = 15 * 60 * 1000;
+  let fromHost = null; // { shared, at }: a host's board shown here while a logo of it is still being drawn
+  const wantedSvgs = new Map(); // logo name -> the game's SVG file, for this window to draw (logoSvgs)
+  /** a co-op host's board in this PC's Rocket League: the crests from this PC's own game copy (the same pictures),
+   *  an SVG one drawn by the window first (the board goes out again once it is there). false: nothing sent. */
+  function showHostBoard(sharedIn) {
+    const f = files();
+    if (!f || !enabled() || !installed().dll) return false;
+    const b = board.forFriend(sharedIn, ctx.settings.get(board.SETTING));
+    if (!b) return false;
+    const p = b.profile;
+    let missing = false;
+    for (const side of ["blue", "orange"]) {
+      const t = p[side];
+      if (!t || !t.logo) continue;
+      const src = b.logos.find((l) => l.name === t.logo);
+      let ok = false;
+      if (src && src.rank) ok = exportFile(f, rankFile(src.rank), t.logo);
+      else if (src && /\.svg$/i.test(src.file)) {
+        ok = fs.existsSync(path.join(f.dir, "board", t.logo));
+        if (!ok) {
+          wantedSvgs.set(t.logo, src.file);
+          missing = true;
+        }
+      } else if (src) ok = exportLogo(f, src.file, t.logo);
+      if (!ok) delete t.logo;
+    }
+    fromHost = missing ? { shared: sharedIn, at: Date.now() } : null;
+    if (missing) ctx.ui.push("bm", { kind: "logos" });
+    link.send(f, "board", p);
+    log.info(`scoreboard of the co-op host: ${p.design} (${p.blue ? p.blue.name : "?"} - ${p.orange ? p.orange.name : "?"})${missing ? ", a crest is being drawn" : ""}`);
+    return true;
+  }
   /** before each match and each game of a series (the hub plays a series in one go: the series count changes
    *  between games): the design and the teams to the plugin, also when Rocket League is not up yet (it waits) */
   /**
@@ -629,6 +668,13 @@ module.exports = function bakkes(ctx, api) {
     } catch (e) {
       log.warn("game menu:", e);
     }
+    // for the friends of a co-op match (the coop plugin hands it on): whatever this PC draws itself
+    try {
+      const sh = board.shareable(st, fixtureId, { lang: lang() });
+      shared = sh ? { ...sh, at: Date.now() } : null;
+    } catch (e) {
+      shared = null;
+    }
     const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang() });
     if (p && p.ivory) {
       try {
@@ -681,6 +727,24 @@ module.exports = function bakkes(ctx, api) {
     const teams = st && Array.isArray(st.teams) ? st.teams : [];
     const out = [];
     const seen = new Set();
+    // a co-op host's crests first: its match is about to start here
+    for (const [name, file] of wantedSvgs) {
+      if (fs.existsSync(path.join(f.dir, "board", name))) {
+        wantedSvgs.delete(name);
+        continue;
+      }
+      for (const dir of logoDirs()) {
+        const src = path.join(dir, path.basename(file));
+        try {
+          if (!fs.existsSync(src) || fs.statSync(src).size > SVG_MAX) continue;
+          out.push({ file, name, svg: fs.readFileSync(src, "utf8") });
+          seen.add(file);
+          break;
+        } catch (e) {
+          /* the next folder */
+        }
+      }
+    }
     for (const t of teams) {
       const file = t && typeof t.logo === "string" ? t.logo : "";
       if (!/\.svg$/i.test(file) || seen.has(file)) continue;
@@ -715,6 +779,8 @@ module.exports = function bakkes(ctx, api) {
       const tmp = dst + "." + process.pid + ".tmp";
       fs.writeFileSync(tmp, bytes);
       fs.renameSync(tmp, dst);
+      // the crest a co-op host's board waited for: the board again, now with it
+      if (wantedSvgs.delete(name) && fromHost && !wantedSvgs.size && Date.now() - fromHost.at < SHARED_MS) showHostBoard(fromHost.shared);
       return { ok: true };
     } catch (e) {
       log.warn("logo png:", e.message);

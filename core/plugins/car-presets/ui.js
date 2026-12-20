@@ -1006,6 +1006,11 @@ module.exports = function activate(ctx) {
   // presets saved in the editor inside Rocket League arrive here
   ctx.on("bm", (m) => {
     if (!m) return;
+    // a co-op host's board needs a crest this window has to draw first
+    if (m.kind === "logos") {
+      convertLogos().catch(() => {});
+      return;
+    }
     if (m.kind === "saved" && m.view && view) {
       view = m.view;
       if (els) {

@@ -256,4 +256,100 @@ function botNames(state, fixtureId, g = {}) {
   }
 }
 
-module.exports = { DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, profile, teamNames, botNames };
+// ---------------------------------------------------------------- the board for the friends in a co-op match
+// Only the host's hub knows the career, so only the host's Rocket League had the board. The host shares it: the
+// profile as "automatic" would draw it, and where each crest comes from (a picture of the game, which the friend's
+// game copy has too, or a rank emblem of the core). The friend draws it in the design of its own setting.
+
+const RANK_ICON = /^(rl\/)?[a-z]+(-[a-z]+)*(-[1-3])?$/;
+const LOGO_FILE = /^[A-Za-z0-9 _.()&'+-]{1,120}\.(png|jpe?g|svg)$/i;
+
+/**
+ * What the host shares with its friends for the match: { profile, logos } or null (nothing to draw). The profile is
+ * "automatic"'s, whatever the host's own setting (a host with the game's scorebug still gives its friends theirs).
+ * logos: [{ name, rank }] (a rank emblem) or [{ name, file }] (a picture of the game, its file name only).
+ */
+function shareable(state, fixtureId, opts = {}) {
+  const p = profile(state, fixtureId, { setting: "auto", lang: opts.lang, kind: opts.kind });
+  if (!p || p.design === "off" || (!p.blue && !p.orange)) return null;
+  const teams = state && Array.isArray(state.teams) ? state.teams : [];
+  const logos = [];
+  for (const side of ["blue", "orange"]) {
+    const t = p[side];
+    if (!t) continue;
+    if (t.rankIcon) {
+      if (t.logo) logos.push({ name: t.logo, rank: t.rankIcon });
+      delete t.rankIcon;
+      continue;
+    }
+    if (!t.logo) continue;
+    const own = teams.find((x) => x && logoName(x.logo) === t.logo);
+    const file = own ? String(own.logo).replace(/\\/g, "/").split("/").pop() : "";
+    if (file && LOGO_FILE.test(file)) logos.push({ name: t.logo, file });
+    else delete t.logo;
+  }
+  return { profile: p, logos };
+}
+
+/** a team of a shared profile, as far as it is sound (it came from another PC) */
+function cleanTeam(t) {
+  if (!t || typeof t !== "object") return null;
+  const name = typeof t.name === "string" ? t.name.slice(0, 64) : "";
+  if (!name) return null;
+  const out = { name };
+  if (typeof t.tag === "string" && t.tag) out.tag = t.tag.slice(0, 5);
+  const c1 = color(t.color);
+  const c2 = color(t.color2);
+  if (c1) out.color = c1;
+  if (c2) out.color2 = c2;
+  if (typeof t.logo === "string" && /^[A-Za-z0-9_-]{1,80}\.png$/.test(t.logo)) out.logo = t.logo;
+  return out;
+}
+
+/**
+ * The board a friend draws from what the host shared: { profile, logos } or null. `setting`: the friend's own
+ * "Scoreboard" (the game's or the hub's score line: nothing; automatic: the host's competition decides; a design:
+ * that one). Everything is checked again: a logo's name must be the one its source gives, so a peer can never
+ * name another file.
+ */
+function forFriend(shared, setting) {
+  const s = shared && typeof shared === "object" ? shared : null;
+  const src = s && s.profile && typeof s.profile === "object" ? s.profile : null;
+  if (!src) return null;
+  const mine = design(setting);
+  if (mine === "game" || mine === "hub") return null;
+  const hostDesign = ["pro", "minimal", "cyber"].includes(src.design) ? src.design : "minimal";
+  const out = { design: mine === "auto" ? hostDesign : choose(mine) };
+  if (mine === "ivory") out.ivory = true;
+  if (Number.isFinite(Number(src.match))) out.match = Math.trunc(Number(src.match));
+  const blue = cleanTeam(src.blue);
+  const orange = cleanTeam(src.orange);
+  if (!blue && !orange) return null;
+  if (blue) out.blue = blue;
+  if (orange) out.orange = orange;
+  const se = src.series && typeof src.series === "object" ? src.series : null;
+  if (se) {
+    const bestOf = Math.max(1, Math.min(15, Math.trunc(Number(se.bestOf)) || 1));
+    const n = (v) => Math.max(0, Math.min(15, Math.trunc(Number(v)) || 0));
+    out.series = { game: Math.max(1, Math.min(bestOf, Math.trunc(Number(se.game)) || 1)), bestOf, blue: n(se.blue), orange: n(se.orange) };
+  }
+  if (typeof src.event === "string" && src.event) out.event = src.event.slice(0, 60);
+  if (typeof src.round === "string" && src.round) out.round = src.round.slice(0, 60);
+  const wanted = new Set([out.blue && out.blue.logo, out.orange && out.orange.logo].filter(Boolean));
+  const logos = [];
+  for (const l of Array.isArray(s.logos) ? s.logos.slice(0, 4) : []) {
+    if (!l || typeof l !== "object" || !wanted.has(l.name)) continue;
+    if (typeof l.rank === "string" && RANK_ICON.test(l.rank) && logoName(`rank_${l.rank.replace(/\//g, "_")}.png`) === l.name) {
+      logos.push({ name: l.name, rank: l.rank });
+      wanted.delete(l.name);
+    } else if (typeof l.file === "string" && LOGO_FILE.test(l.file) && logoName(l.file) === l.name) {
+      logos.push({ name: l.name, file: l.file });
+      wanted.delete(l.name);
+    }
+  }
+  // a crest without a sound source: the tag in a badge
+  for (const side of ["blue", "orange"]) if (out[side] && out[side].logo && wanted.has(out[side].logo)) delete out[side].logo;
+  return { profile: out, logos };
+}
+
+module.exports = { DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, profile, teamNames, botNames, shareable, forFriend };

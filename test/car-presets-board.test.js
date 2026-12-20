@@ -246,3 +246,51 @@ test("bot names per side: the user's mates and the other club's line-up, as the 
   assert.equal(board.botNames(st, 1158, {}), null, "without the game's functions: nothing");
   assert.equal(board.botNames(st, 1158, { ...g, userSideId: () => null }), null, "not the user's match");
 });
+
+test("co-op: the host shares the board as automatic draws it, each crest with its source", () => {
+  const sh = board.shareable(state, 618, { lang: "en" });
+  assert.equal(sh.profile.design, "cyber"); // an open, whatever the host's own setting
+  assert.equal(sh.profile.blue.name, "Team Vitality");
+  assert.deepEqual(sh.logos, [
+    { name: "TeamVitality.png", file: "TeamVitality.png" },
+    { name: "Karmine_Corp.png", file: "Karmine Corp.png" },
+  ]);
+  // a ranked match: the rank emblems as crests, the icon in place of a file
+  const ranked = {
+    ...state,
+    fixtures: [{ id: 900, rlcRanked: true, rlcRankedSize: 2, homeId: 10, awayId: 13, rlcRank: { de: "Gold", en: "Gold", icon: "rl/gold-2" }, rlcOppRank: { de: "Gold", en: "Gold", icon: "rl/gold-3" } }],
+  };
+  const rk = board.shareable(ranked, 900, { lang: "en" });
+  if (rk) for (const l of rk.logos) assert.ok(l.rank && !l.file && !("rankIcon" in (rk.profile.blue || {})));
+  assert.equal(board.shareable(state, 99999, { lang: "en" }), null); // no fixture: nothing to share
+});
+
+test("co-op: the friend draws the host's board in its own design, and checks every part of it", () => {
+  const sh = board.shareable(state, 700, { lang: "en" });
+  assert.equal(board.forFriend(sh, "game"), null);
+  assert.equal(board.forFriend(sh, "hub"), null);
+  assert.equal(board.forFriend(sh, "auto").profile.design, "pro");
+  const iv = board.forFriend(sh, "ivory");
+  assert.equal(iv.profile.design, "minimal");
+  assert.equal(iv.profile.ivory, true);
+  assert.equal(board.forFriend(sh, "cyber").profile.design, "cyber");
+  assert.deepEqual(iv.profile.series, { game: 1, bestOf: 7, blue: 0, orange: 0 });
+  // a crest whose name is not the one its source gives is dropped: a peer can never name another file
+  const bad = board.forFriend(
+    {
+      profile: { design: "pro", blue: { name: "A", logo: "evil.png", color: "red" }, orange: { name: "B", logo: "rank_rl_gold-1.png" }, event: "x".repeat(200) },
+      logos: [
+        { name: "evil.png", file: "../../secret.png" },
+        { name: "rank_rl_gold-1.png", rank: "rl/gold-1" },
+      ],
+    },
+    "auto"
+  );
+  assert.equal(bad.profile.blue.logo, undefined);
+  assert.equal(bad.profile.blue.color, undefined);
+  assert.equal(bad.profile.orange.logo, "rank_rl_gold-1.png");
+  assert.deepEqual(bad.logos, [{ name: "rank_rl_gold-1.png", rank: "rl/gold-1" }]);
+  assert.equal(bad.profile.event.length, 60);
+  assert.equal(board.forFriend({ profile: { design: "pro" } }, "auto"), null);
+  assert.equal(board.forFriend(null, "auto"), null);
+});

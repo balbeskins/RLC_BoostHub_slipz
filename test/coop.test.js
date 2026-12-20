@@ -1004,3 +1004,20 @@ test("co-op career for every player: the calendar waits for a friend who is not 
     await relay.close();
   }
 });
+
+test("coop: the host's scoreboard travels clean (match:board)", () => {
+  const P = require("../core/plugins/coop/party");
+  const b = P.clean("match:board", {
+    match: "c618",
+    board: { design: "<script>", match: 618, blue: { name: "Team Vitality", tag: "VITALITY", color: "#fae100", logo: "../x.png" }, orange: { name: "Karmine Corp", logo: "Karmine_Corp.png" }, series: { game: 99, bestOf: 5, blue: 1, orange: 1 }, event: "Open 3" },
+    logos: [{ name: "Karmine_Corp.png", file: "Karmine Corp.png" }, {}, {}, {}, { name: "too", file: "many" }],
+  });
+  assert.equal(b.board.design, "minimal");
+  assert.equal(b.board.blue.tag, "VITAL");
+  assert.equal(b.board.blue.logo, undefined);
+  assert.equal(b.board.orange.logo, "Karmine_Corp.png");
+  assert.equal(b.board.series.game, 15);
+  assert.equal(b.logos.length, 4);
+  assert.equal(P.clean("match:board", { match: "c1", board: { design: "pro" } }), null);
+  assert.equal(P.clean("match:board", { match: "c1" }), null);
+});

@@ -3,7 +3,8 @@
 //
 // It shows only in the hub's offline match it was sent for: from the first kickoff countdown of that match (before
 // it the hub's match card is up) until its end (the podium shows no board), never online, in freeplay or in a match
-// of your own. Our window is opened for it the way it is for the notices (no input taken, the match goes on under
+// of your own. A co-op friend's Rocket League draws it in the host's match too (menuServer: the host's hub shares
+// its board through the friend's hub). Our window is opened for it the way it is for the notices (no input taken, the match goes on under
 // it). Rocket League's own scorebug stays underneath: the board's middle is opaque and covers it (board.h kNativeW
 // / kNativeH). The hub's plugin draws its own broadcast score line there too (rlcareer_scorebug): while our board
 // is on that one is switched off, and switched back on after it (also after a crash, at the next start).
@@ -159,6 +160,8 @@ void RLCareerCore::handleBoard(const Json& c) {
 		board_ = p;
 		boardSince_ = nowMs();
 		boardLive_ = BoardLive{};
+		// a logo that was not there before may be now (a co-op host's crest drawn by the hub after its first board)
+		for (auto it = boardLogos_.begin(); it != boardLogos_.end();) it = it->second ? std::next(it) : boardLogos_.erase(it);
 		boardLive_.ivory = c["ivory"].asBool(false);
 	}
 	if (!p.on) {
@@ -184,8 +187,7 @@ void RLCareerCore::endBoard(const std::string& why) {
 }
 
 void RLCareerCore::boardCountdown() {
-	if (where_ != Where::Offline) return;
-	ServerWrapper sw = gameWrapper->GetGameEventAsServer();
+	ServerWrapper sw = menuServer();
 	if (sw.IsNull()) return;
 	Lock lk(mx_);
 	if (board_.on) boardLive_.countdownOn = static_cast<uintptr_t>(sw.memory_address);
@@ -238,8 +240,9 @@ void RLCareerCore::boardTick() {
 	// wants it off too (a standing choice: the next board command says otherwise, and a restart gives it back first)
 	hubScorebug(on || hubLineOff_);
 	if (!on) return;
-	// only the hub's offline match: never online, never freeplay or training
-	ServerWrapper sw = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
+	// only the hub's offline match, or a friend's side of a co-op match (the host's hub sent its board here): never
+	// online, never freeplay or training
+	ServerWrapper sw = menuServer();
 	if (sw.IsNull()) {
 		{
 			Lock lk(mx_);

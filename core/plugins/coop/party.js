@@ -15,6 +15,8 @@
  *   host -> friend   match:join     { match, mode }                       the host's lobby is open: join it now
  *   friend -> host   match:joined   { match, name }                       in the host's match (name: the friend's
  *                                                                          name in Rocket League, for the scoreboard)
+ *   host -> friend   match:board    { match, board, logos }               the host's scoreboard for the match, so the
+ *                                                                          friend's Rocket League draws it too
  *   friend -> host   match:failed   { match, why }                        could not join
  *   host -> friend   match:stage    { match, stage }                      how far the start is (for the friend's screen)
  *   host -> friend   match:prepare  { label }                             a career match together is about to start: open
@@ -209,6 +211,35 @@ function clean(type, body) {
       // looks: everybody's title as Rocket League shows it, with effects, keyed like the lines
       const looks = Array.isArray(b.looks) ? b.looks.slice(0, 16).map((x) => titleLook(x, true)).filter(Boolean) : [];
       return { match: str(b.match, 24), lines, looks };
+    }
+    case "match:board": {
+      // the host's scoreboard for the match (car-presets board.shareable); the friend's hub checks it once more
+      // (board.forFriend) before anything reaches its Rocket League
+      const p = obj(b.board);
+      if (!p) return null;
+      const team = (t) => {
+        const x = obj(t);
+        if (!x || !str(x.name, 64)) return undefined;
+        const out = { name: str(x.name, 64), tag: str(x.tag, 5), color: str(x.color, 7), color2: str(x.color2, 7) };
+        if (/^[A-Za-z0-9_-]{1,80}\.png$/.test(String(x.logo || ""))) out.logo = String(x.logo);
+        return out;
+      };
+      const se = obj(p.series);
+      const board = {
+        design: pick(p.design, ["pro", "minimal", "cyber"], "minimal"),
+        match: int(p.match, 0, 1e9, 0),
+        blue: team(p.blue),
+        orange: team(p.orange),
+        series: se ? { game: int(se.game, 1, 15, 1), bestOf: int(se.bestOf, 1, 15, 1), blue: int(se.blue, 0, 15, 0), orange: int(se.orange, 0, 15, 0) } : undefined,
+        event: str(p.event, 60),
+        round: str(p.round, 60),
+      };
+      if (!board.blue && !board.orange) return null;
+      const logos = (Array.isArray(b.logos) ? b.logos : []).slice(0, 4).map((l) => {
+        const x = obj(l) || {};
+        return { name: str(x.name, 84), ...(typeof x.rank === "string" ? { rank: str(x.rank, 40) } : { file: str(x.file, 124) }) };
+      });
+      return { match: str(b.match, 24), board, logos };
     }
     case "match:failed":
       return { match: str(b.match, 24), why: str(b.why, 40) };

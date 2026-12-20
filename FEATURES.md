@@ -346,6 +346,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - ✅ **Forfeits in ranked.** Opponents give up when hopelessly behind, in teams by vote; you can give up in the pause menu.
 - 🛠️ **Forfeits in every match.** The same in career series, tournaments, showmatches and Kick Off: weak and shaky players give up sooner, pros rarely, everybody at 10:0. The game ends with its score and counts as normal. Both sides can be switched off.
 - 🛠️ **Team names on the Tab scoreboard, as in Rocket League:** your club and the opponent when club mates play together (league, tournaments, Majors, national team, Kick Off), otherwise Blue and Orange.
+- 🛠️ **Co-op friends see the scoreboard too:** the host's hub shares the match's board, each friend's Rocket League draws it with the crests from its own game copy, in the design of the friend's own setting.
 - 🛠️ **Scoreboard waits for the countdown** and hides the hub's old score line, so the two never show at once.
 - ✅ **In-game notices without a box.** Forfeit, forfeit offer and kickoff hold as plain text under the scoreboard, or at one of eight spots of your choice ("Notices in the match").
 - 📋 **Timeouts with tactics.** A timeout gets a real purpose:

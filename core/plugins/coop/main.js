@@ -404,6 +404,21 @@ module.exports = function activate(ctx) {
     }
   }
 
+  /** our scoreboard for the friends too (only the host's hub knows the teams): the board this PC's match just got
+   *  (car-presets keeps it for 15 minutes), to each friend once; one from before this match is not this one's */
+  function hostBoard(run) {
+    const bm = bmSvc();
+    const sh = bm && typeof bm.sharedBoard === "function" ? safe("shared board", () => bm.sharedBoard(), null) : null;
+    if (!sh || !sh.profile || sh.at < run.at - 2 * 60 * 1000) return;
+    const body = { match: run.id, board: sh.profile, logos: sh.logos || [] };
+    const text = JSON.stringify(body);
+    for (const f of run.friends) {
+      if (run.boardSent.get(f.id) === text) continue;
+      run.boardSent.set(f.id, text);
+      tell(f.id, "match:board", body);
+    }
+  }
+
   const LIFE = require("./career-life");
   /** the training plugin's pure rules (free play blocks, XP, the daily limit), lazily: the co-op plugin works without it */
   let trainModel;
@@ -562,6 +577,11 @@ module.exports = function activate(ctx) {
     } else if (type === "match:joined") {
       if (host.match && host.match.id === b.match) {
         host.match.joined.set(id, { name: b.name });
+        // in the match now: its scoreboard (again, should the first one have been lost on the way)
+        if (host.match.boardSent) {
+          host.match.boardSent.delete(id);
+          hostBoard(host.match);
+        }
         if (host.match.titleLines) {
           host.match.friendTitles.set(id, { name: b.name, line: b.title || null, look: b.look || null });
           hostTitles(host.match);
@@ -636,6 +656,11 @@ module.exports = function activate(ctx) {
       if (friend.match && friend.match.id === b.match) friend.match.stage = b.stage;
       else friend.match = { id: b.match, num: M.numOf(b.match), stage: b.stage, cancelled: false, why: "" };
       pushView();
+    } else if (type === "match:board") {
+      // the host's scoreboard in our Rocket League too (car-presets checks it and takes the crests from our game)
+      if (friend.party !== id || friend.done.has(b.match)) return;
+      const bm = bmSvc();
+      if (bm && typeof bm.showHostBoard === "function") safe("host board", () => bm.showHostBoard({ profile: b.board, logos: b.logos }), false);
     } else if (type === "match:titles") {
       if (friend.party !== id) return;
       const T = titlesSvc();
@@ -1000,7 +1025,10 @@ module.exports = function activate(ctx) {
     run.titleLines = T0 ? safe("title lines", () => T0.linesFor(Array.isArray(m.pids) ? m.pids : []), []) : null;
     run.friendTitles = new Map(); // friend id -> { name, line }
     run.titleSent = new Map(); // friend id -> the lines last sent
+    run.at = Date.now();
+    run.boardSent = new Map(); // friend id -> the scoreboard last sent
     if (run.titleLines) hostTitles(run);
+    hostBoard(run);
     host.match = run;
     host.phase = "starting";
     partyToAll();
@@ -1016,6 +1044,7 @@ module.exports = function activate(ctx) {
         run.stage = st;
         for (const f of run.friends) tell(f.id, "match:stage", { match: run.id, stage: st });
         if (run.titleLines) hostTitles(run);
+        hostBoard(run);
         // the kickoff: everyone into the game (the friends' hubs do the same on this stage)
         if (st === "kickoff") toFront("game", "co-op kickoff");
       }
