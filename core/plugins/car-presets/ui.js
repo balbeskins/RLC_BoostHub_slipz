@@ -9,6 +9,11 @@
  *              the preset's name and the one switch that matters: "Aktivieren"
  *      right:  the categories with what is chosen; a category opens its list in the same place.
  *              Moving over an item shows it on the car at once, confirming puts it on the preset.
+ *      under:  the garage sheet: every part the car really wears in a match (the preset's, else your own), with
+ *              its picture (or a clean placeholder), paint, the other team's differences and the colours
+ *  - the panel's second tab "All presets": every preset with all its settings at a glance
+ *  - the car in the garage is the body you drive: the 3D model for the Octane (the only model the game ships),
+ *    Rocket League's own picture of any other body, else a placeholder drawn in the preset's colours
  *  - a home card "Your car": the car you drive in your next match
  *  - the match preview shows "Your car" under the match details
  *  - Kick Off's match preview gets a "My car" row: your garage look or one of your presets
@@ -46,7 +51,6 @@ module.exports = function activate(ctx) {
   };
   const ORDER = ["body", "decal", "wheels", "boost", "antenna", "topper", "finish", "accent", "engine", "trail", "goal", "anthem"];
   const slotLabel = (key) => t(SLOT_LABEL[key] || L(key, key));
-  const OCTANE = 23;
 
   const paintName = (i) => {
     if (!i) return t(L("Unlackiert", "Unpainted"));
@@ -152,10 +156,16 @@ module.exports = function activate(ctx) {
     }
     if (picWant.size) picTimer = setTimeout(flushPics, 40);
   }
+  /** elements waiting for a picture: "list-id" -> Set of elements */
+  const picWaiting = new Map();
   function showPic(list, id, url) {
-    pics.set(picKey(list, id), url);
+    const key = picKey(list, id);
+    pics.set(key, url);
+    const waiting = picWaiting.get(key);
+    picWaiting.delete(key);
+    for (const el of waiting || []) if (el.isConnected && el.getAttribute("data-pic") === key) applyPic(el, url);
     if (!els) return;
-    for (const el of els.page.querySelectorAll(`[data-pic="${picKey(list, id)}"]`)) applyPic(el, url);
+    if (list === "body") drawCaption(carNow().look);
     const pv = st.preview;
     if (pv && pv.kind === "item" && pv.id === id && slotOf(pv.slot) && slotOf(pv.slot).list === list) drawPicCard();
   }
@@ -169,11 +179,16 @@ module.exports = function activate(ctx) {
   /** an element that gets the item's picture (now, or when it has been read) */
   function withPic(el, list, id) {
     if (!(id > 0) || list === "finish") return el;
-    el.setAttribute("data-pic", picKey(list, id));
-    const url = pics.get(picKey(list, id));
+    const key = picKey(list, id);
+    el.setAttribute("data-pic", key);
+    const url = pics.get(key);
     if (url) applyPic(el, url);
     else if (url === null) el.classList.add("nopic");
-    else wantPic(list, id);
+    else {
+      if (!picWaiting.has(key)) picWaiting.set(key, new Set());
+      picWaiting.get(key).add(el);
+      wantPic(list, id);
+    }
     return el;
   }
   function decalState(id) {
@@ -230,7 +245,8 @@ module.exports = function activate(ctx) {
       items: o.items,
       own: o.own !== undefined ? o.own : view && view.own,
       clubKit: kit,
-      useBody: view ? view.useBody !== false : true,
+      useBody: o.useBody !== undefined ? o.useBody : view ? view.useBody !== false : true,
+      drivenBody: o.drivenBody !== undefined ? o.drivenBody : view ? view.drivenBody || 0 : 0,
       name: nameOf,
       paints: cat && cat.paints,
     });
@@ -244,7 +260,7 @@ module.exports = function activate(ctx) {
   const st = {
     edit: 0, // the preset on screen
     team: "blue",
-    view: "cats", // "cats" | "list" | "colors" | "pros" | "pro"
+    view: "cats", // "cats" | "all" | "list" | "colors" | "pros" | "pro"
     slot: null,
     query: "",
     preview: null, // { kind: "item", slot, id, paint } | { kind: "paint", slot, paint } | { kind: "color", field, hex } | { kind: "look", preset, label }
@@ -262,6 +278,8 @@ module.exports = function activate(ctx) {
   let changeSeq = 0;
   let has3d = false;
   let detach = null;
+  /** takes the live 3D car away from the stage (null: not on it, a body picture shows instead) */
+  let stageOff = null;
 
   const data = () => view.data;
   const preset = () => data().presets[st.edit] || data().presets[0];
@@ -313,7 +331,8 @@ module.exports = function activate(ctx) {
           }
           view = v;
           has3d = !!ok;
-          st.edit = Math.min(st.edit, data().presets.length - 1);
+          // the garage opens on the car you drive: the active preset
+          st.edit = Math.max(0, Math.min(data().active, data().presets.length - 1));
           build(el, api);
         })
         .catch((e) => {
@@ -343,7 +362,9 @@ module.exports = function activate(ctx) {
       car: h("div", { class: "cp-stage-car" }),
       caption: h("div", { class: "cp-caption" }),
       pic: h("div", { class: "cp-pic" }),
+      body: h("div", { class: "cp-body" }),
       under: h("div", { class: "cp-under" }),
+      sheet: h("div", { class: "cp-sheet" }),
       rl: h("div", { class: "cp-rl" }),
       warn: h("div", { class: "cp-warns" }),
       panel: h("section", { class: "cp-panel" }),
@@ -355,23 +376,19 @@ module.exports = function activate(ctx) {
         h(
           "div",
           { class: "cp-main" },
-          h("div", { class: "cp-left" }, h("div", { class: "cp-stage" }, els.car, els.teams, els.pic, els.caption), els.under, els.rl, els.warn),
+          h("div", { class: "cp-left" }, h("div", { class: "cp-stage" }, els.car, els.body, els.teams, els.pic, els.caption), els.under, els.sheet, els.rl, els.warn),
           els.panel
         )
       );
     el.append(els.page);
     if (inHead) api.head({ center: els.top, action: els.more });
     const unfit = fitPage();
-    if (has3d) {
-      const off = STAGE.attach(els.car);
-      detach = () => {
-        off();
-        unfit();
-      };
-    } else {
-      detach = unfit;
-      drawFlat();
-    }
+    detach = () => {
+      if (stageOff) stageOff();
+      stageOff = null;
+      unfit();
+    };
+    if (!has3d) drawFlat();
     drawAll();
     rlWatch();
     // start on the parts, not on the chips above
@@ -444,7 +461,7 @@ module.exports = function activate(ctx) {
           role: "tab",
           "aria-selected": String(i === st.edit),
           "data-focus-key": "cp/p/" + i,
-          title: i === d.active ? t(L("Aktives Preset", "Active preset")) : null,
+          title: (i === d.active ? t(L("Aktives Preset", "Active preset")) + "\n" : "") + presetSummary(p),
           onclick: () => {
             if (st.edit === i) return;
             st.edit = i;
@@ -727,7 +744,10 @@ module.exports = function activate(ctx) {
     if (!els) return;
     rlSend();
     const { look, decal } = carNow();
+    drawSheet();
+    const model = showBody(look);
     drawCaption(look);
+    if (!model) return;
     if (!has3d) {
       drawFlat(look);
       return;
@@ -746,6 +766,53 @@ module.exports = function activate(ctx) {
       setTimeout(() => {
         if (seq === carSeq && els) show(artFor(look.decalId));
       }, 280);
+  }
+
+  /**
+   * The body on the stage: the 3D model when it is the Octane's shape, else Rocket League's own picture of the
+   * body (read from the player's game), else a placeholder in the car's colours. Returns true when the model shows.
+   */
+  function showBody(look) {
+    const fits = LOOK.modelFits(look.bodyId);
+    els.car.classList.toggle("away", !fits);
+    if (has3d && fits && !stageOff) stageOff = STAGE.attach(els.car);
+    else if (!fits && stageOff) {
+      stageOff();
+      stageOff = null;
+    }
+    els.body.classList.toggle("on", !fits);
+    if (fits) {
+      if (els.body.firstChild) swap(els.body, []);
+      els.body.removeAttribute("data-shown");
+      return true;
+    }
+    const key = [look.bodyId, look.primary, look.secondary].join("|");
+    if (els.body.getAttribute("data-shown") === key) return false;
+    els.body.setAttribute("data-shown", key);
+    swap(els.body, [bodyPicture(look, "cp-body-img"), h("div", { class: "cp-body-name" }, look.bodyName || slotLabel("body"))]);
+    return false;
+  }
+
+  /** a body that is not the Octane: its picture from Rocket League, a placeholder in the car's colours until then */
+  function bodyPicture(look, cls) {
+    const el = h("div", { class: ["cp-bodypic", cls] });
+    el.innerHTML = silhouette(look.primary, look.secondary);
+    return withPic(el, "body", look.bodyId);
+  }
+
+  /** our own plain car drawing (side view), in two colours: the placeholder for a body without a picture */
+  function silhouette(primary, secondary) {
+    const c1 = /^#[0-9a-f]{6}$/i.test(primary || "") ? primary : LOOK.TEAM_DEFAULT.blue;
+    const c2 = /^#[0-9a-f]{6}$/i.test(secondary || "") ? secondary : LOOK.ACCENT_DEFAULT;
+    return (
+      '<svg class="cp-sil" viewBox="0 0 240 112" aria-hidden="true">' +
+      '<ellipse cx="125" cy="100" rx="108" ry="7" fill="rgba(0,0,0,.35)"/>' +
+      `<path fill="${c1}" d="M16 76c0-12 8-19 22-21l40-5 26-21c6-5 14-7 24-7h36c10 0 18 4 24 10l17 17 18 6c8 3 11 8 11 16v9H16z"/>` +
+      `<path fill="${c2}" d="M22 74h205v6H22z" opacity=".9"/>` +
+      '<path fill="#0c0f14" d="M108 33c4-4 10-6 18-6h34c7 0 12 2 16 6l13 15H92z"/>' +
+      '<g fill="#15181d" stroke="#3b4049" stroke-width="6"><circle cx="64" cy="84" r="16"/><circle cx="190" cy="84" r="16"/></g>' +
+      "</svg>"
+    );
   }
 
   /** without 3D: the game's own little car drawing, in the colours */
@@ -779,10 +846,17 @@ module.exports = function activate(ctx) {
       text = [h("b", null, (pv.field === "accent" ? t(L("Akzentfarbe", "Accent colour")) : t(L("Hauptfarbe", "Primary colour"))) + ": " + (pv.hex ? swatchName(pv.hex) : t(L("deine eigene", "your own"))))];
     } else if (pv && pv.kind === "look") {
       text = [h("b", null, pv.label)];
+    } else if (!LOOK.modelFits(look.bodyId)) {
+      const url = pics.get(picKey("body", look.bodyId));
+      const note =
+        url === null
+          ? L(" · kein Bild gefunden: ein Platzhalter in deinen Farben", " · no picture found: a placeholder in your colours")
+          : url
+            ? L(" · das Bild aus deinem Rocket League, die Teile darunter", " · the picture from your Rocket League, the parts below")
+            : L(" · das Bild wird gelesen …", " · reading its picture …");
+      text = [h("b", null, look.bodyName || slotLabel("body")), t(note)];
     } else if (look.decalId && decalState(look.decalId) === "no") {
       text = [h("b", null, slotLabel("decal") + ": " + (itemName("decal", look.decalId) || "#" + look.decalId)), t(L(" – nur im Spiel sichtbar", " – only visible in game"))];
-    } else if (look.bodyId && look.bodyId !== OCTANE) {
-      text = [h("b", null, look.bodyName || slotLabel("body")), t(L(" · die Vorschau zeigt die Octane-Form", " · the preview shows the Octane's shape"))];
     } else if (view.clubKit && view.club) {
       text = [h("b", null, t(L("Vereinsfarben", "Club colours"))), " · " + view.club.name];
     }
@@ -796,7 +870,7 @@ module.exports = function activate(ctx) {
     if (!els || !els.pic) return;
     const pv = st.preview;
     let show = null;
-    if (pv && pv.kind === "item" && pv.id > 0 && pv.slot !== "finish" && pv.slot !== "accent") {
+    if (pv && pv.kind === "item" && pv.id > 0 && pv.slot !== "finish" && pv.slot !== "accent" && pv.slot !== "body") {
       const slot = slotOf(pv.slot);
       const shownIn3d = pv.slot === "decal" && decalState(pv.id) === "yes";
       if (slot && !shownIn3d) show = { list: slot.list, id: pv.id, slot: pv.slot };
@@ -820,7 +894,7 @@ module.exports = function activate(ctx) {
   function hiddenNote(slot, id) {
     if (!id || id === "same") return null;
     if (slot === "finish" || slot === "accent") return null;
-    if (slot === "body") return id === OCTANE ? null : t(L(" · Vorschau in Octane-Form", " · previewed as an Octane"));
+    if (slot === "body") return LOOK.modelFits(id) ? null : t(L(" · mit dem Bild aus Rocket League", " · with its picture from Rocket League"));
     if (slot === "decal") {
       const s = decalState(id);
       if (s === "yes") return null;
@@ -834,8 +908,7 @@ module.exports = function activate(ctx) {
     const d = data();
     const p = preset();
     const isActive = d.active === st.edit;
-    const items = LOOK.keyItems(p, nameOf, 4).map((x) => x[1]);
-    const sum = items.length ? items.join("  ·  ") : t(L("Noch alles wie in Rocket League", "Everything still as in Rocket League"));
+    const sum = presetCount(p);
     swap(els.under, [
       h("div", { class: "cp-under-text" }, h("div", { class: "cp-name" }, presetName(p)), h("div", { class: "cp-sum" }, sum)),
       h(
@@ -867,6 +940,242 @@ module.exports = function activate(ctx) {
         { action: "aux2", key: "T", label: L("Team wechseln", "Switch team"), run: () => els && setTeam(st.team === "blue" ? "orange" : "blue") },
       ].filter(Boolean)
     );
+  }
+
+  // ---------------------------------------------------------------- the garage sheet: every part, at a glance
+
+  /** small line glyphs for parts without a picture (24 x 24, our own drawings) */
+  const GLYPH = {
+    body: "M3.5 15.5v-2.8l2.2-4.4a2 2 0 0 1 1.8-1.1h7.3a2 2 0 0 1 1.6.8l2.6 3.4 1.8.7a1 1 0 0 1 .7 1v2.4h-2M3.5 15.5h1.8M9.5 15.5h5M7.5 17.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM16.5 17.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+    decal: "M4.5 5.5h15v13h-15zM4.5 15l4.5-4 3.5 3 2.5-2 4.5 3.5M15 9.5h.01",
+    wheels: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 4v5M12 15v5M4 12h5M15 12h5",
+    boost: "M12 3.5c1.2 3.2 5 5.2 5 10a5 5 0 0 1-10 0c0-2.6 1.4-3.8 2-6.2 1 1.1 1.8 2.1 2.6 3 .4-2.3.4-4.4.4-6.8Z",
+    antenna: "M12 20.5V10M12 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8 20.5h8",
+    topper: "M4 17.5h16M7 17.5v-7a5 5 0 0 1 10 0v7",
+    finish: "M12 3.5s6 6.4 6 10.5a6 6 0 0 1-12 0c0-4.1 6-10.5 6-10.5Z",
+    accent: "M12 3.5s6 6.4 6 10.5a6 6 0 0 1-12 0c0-4.1 6-10.5 6-10.5ZM9 14a3 3 0 0 0 3 3",
+    engine: "M4 9.5h4l5-4v13l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11",
+    trail: "M3 17c4 0 5-10 9-10s5 10 9 10M3 13c3 0 4-3 6-4",
+    goal: "M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8",
+    anthem: "M9 18a2.5 2.5 0 1 1-2.5-2.5H9V5l10-2v12.5a2.5 2.5 0 1 1-2.5-2.5H19",
+  };
+  /** a part's picture box: Rocket League's picture when there is one, else the part's glyph (a clean placeholder) */
+  function partPic(key, id, cls, paint) {
+    const el = h("i", { class: ["cp-pp", cls] });
+    const d = GLYPH[key] || GLYPH.decal;
+    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+    if (paint) el.style.setProperty("--cp-paint", paint);
+    const slot = slotOf(key);
+    return id > 0 && slot ? withPic(el, slot.list, id) : el;
+  }
+
+  /** "Titanium White", the paint dot and name of an item, or null when unpainted */
+  function paintBit(key, paint) {
+    const slot = slotOf(key);
+    if (!slot || !slot.paint || !paint) return null;
+    return h("span", { class: "cp-paint" }, h("i", { class: "cp-dot", style: { background: paintHex(paint) || "#888" } }), paintName(paint));
+  }
+
+  /** where a part comes from, when not from the preset */
+  function fromLabel(w) {
+    if (w.from === "own") return t(L("dein eigenes", "your own"));
+    if (w.from === "garage") return t(L("dein Garage-Auto", "your garage car"));
+    if (w.from === "off") return t(L("Karosserie in den Einstellungen aus", "body switched off in the settings"));
+    if (w.from === "kit") return view && view.club ? view.club.name : t(L("Verein", "Club"));
+    if (w.from === "none") return t(L("Standard von Rocket League", "Rocket League's default"));
+    return "";
+  }
+
+  /** the small line under a part's name: paint, where it comes from, the other team */
+  function metaLine(bits) {
+    const shown = bits.filter(Boolean);
+    return shown.length ? h("span", { class: "cp-tile-m" }, shown) : null;
+  }
+
+  function partName(key, id) {
+    const slot = slotOf(key);
+    return id > 0 ? (slot && itemName(slot.list, id)) || "#" + id : "";
+  }
+
+  /** the part's line for the other team, when the preset gives it something else there */
+  function diffLine(diff, other) {
+    if (!diff) return null;
+    const it = diff[other];
+    const name = it && it.id ? partName(diff.key, it.id) : t(L("dein eigenes", "your own"));
+    return h("span", { class: ["cp-diff", other] }, h("i", null), (other === "orange" ? t(L("Orange", "Orange")) : t(L("Blau", "Blue"))) + ": " + name);
+  }
+
+  /** the sheet under the car: what the car on screen wears in a match, slot by slot, and its colours */
+  function drawSheet() {
+    if (!els || !els.sheet) return;
+    const { p, side, items } = lookNow();
+    const kit = view.clubKit && view.club ? view.club : null;
+    const keys = ORDER.filter((k) => slotOf(k));
+    const worn = LOOK.wornItems(p, { side, items, own: view.own, clubKit: kit, useBody: view.useBody !== false, drivenBody: view.drivenBody || 0, keys });
+    const diffs = new Map(LOOK.teamDiffs(p).map((d) => [d.key, d]));
+    const other = side === "blue" ? "orange" : "blue";
+    const shown = carOf(p, side, { items }).look;
+    const finishColour = { finish: shown.primary, accent: shown.secondary };
+    const tiles = worn.map((w) => {
+      const name = w.id ? partName(w.key, w.id) : w.from === "kit" ? t(L("Vereins-Aufkleber", "Club decal")) : t(L("Standard", "Default"));
+      // "Default" says it all for a slot nothing sets
+      const from = w.from === "preset" || w.from === "none" ? null : h("span", { class: "cp-from" }, fromLabel(w));
+      return h(
+        "button",
+        { class: ["cp-tile", w.from !== "preset" && "dim"], "data-focus-key": "cp/sh/" + w.key, title: slotLabel(w.key) + ": " + name, onclick: () => openList(w.key) },
+        partPic(w.key, w.from === "kit" ? 0 : w.id, w.key === "finish" || w.key === "accent" ? "ball" : null, w.key === "finish" || w.key === "accent" ? finishColour[w.key] : null),
+        h(
+          "span",
+          { class: "cp-tile-t" },
+          h("small", null, slotLabel(w.key)),
+          h("b", null, name),
+          metaLine([paintBit(w.key, w.paint), from, diffLine(diffs.get(w.key), other)])
+        )
+      );
+    });
+    const cs = LOOK.colourSheet(p, { own: view.own, clubKit: kit });
+    const colour = (field, label) => {
+      const c = cs[field];
+      const from = c.from === "kit" ? (view.club ? view.club.name : t(L("Verein", "Club"))) : c.from === "own" ? t(L("deine eigene", "your own")) : c.from === "default" ? t(L("Standard von Rocket League", "Rocket League's default")) : null;
+      return h(
+        "button",
+        { class: ["cp-tile", "cp-tile-col", c.from !== "preset" && "dim"], "data-focus-key": "cp/sh/col/" + field, onclick: () => openColours() },
+        h("i", { class: "cp-pp cp-col", style: { background: c.hex } }),
+        h("span", { class: "cp-tile-t" }, h("small", null, label), h("b", null, swatchName(c.hex)), metaLine([from ? h("span", { class: "cp-from" }, from) : null]))
+      );
+    };
+    tiles.push(
+      colour("blue", t(L("Hauptfarbe Blau", "Primary blue"))),
+      colour("orange", t(L("Hauptfarbe Orange", "Primary orange"))),
+      colour("accent", t(L("Akzentfarbe", "Accent colour")))
+    );
+    const isActive = data().active === st.edit;
+    const title = isActive ? t(L("So fährst du im Spiel", "What you drive in a match")) : t(L("So fährt dieses Preset im Spiel", "How this preset drives in a match"));
+    const team = side === "orange" ? t(L("Oranges Team", "Orange team")) : t(L("Blaues Team", "Blue team"));
+    swap(els.sheet, [h("div", { class: "cp-sheet-h" }, h("b", null, title), h("span", null, team)), h("div", { class: "cp-tiles" }, tiles)]);
+  }
+
+  /** "6 parts set · 2 differences for orange", the line under the preset's name */
+  function presetCount(p) {
+    const n = Object.keys((p && p.items) || {}).length;
+    const diffs = LOOK.teamDiffs(p).length;
+    const bits = [];
+    bits.push(n === 0 ? t(L("Noch alles wie in Rocket League", "Everything still as in Rocket League")) : n === 1 ? t(L("1 Teil gesetzt", "1 part set")) : t(L("{n} Teile gesetzt", "{n} parts set"), { n }));
+    if (diffs) bits.push(diffs === 1 ? t(L("1 Unterschied fürs orange Team", "1 difference for the orange team")) : t(L("{n} Unterschiede fürs orange Team", "{n} differences for the orange team"), { n: diffs }));
+    if (p && p.colors) bits.push(t(L("eigene Farben", "own colours")));
+    return bits.join("  ·  ");
+  }
+
+  /** a preset as text, one line per setting (the chip's tooltip) */
+  function presetSummary(p) {
+    const lines = [];
+    for (const key of ORDER) {
+      const it = p && p.items && p.items[key];
+      if (!it || !it.id || !slotOf(key)) continue;
+      lines.push(slotLabel(key) + ": " + partName(key, it.id) + (slotOf(key).paint && it.paint ? " (" + paintName(it.paint) + ")" : ""));
+    }
+    for (const d of LOOK.teamDiffs(p)) lines.push(t(L("Orange", "Orange")) + " · " + slotLabel(d.key) + ": " + (d.orange && d.orange.id ? partName(d.key, d.orange.id) : t(L("dein eigenes", "your own"))));
+    const c = (p && p.colors) || {};
+    for (const [field, label] of [["blue", L("Hauptfarbe Blau", "Primary blue")], ["orange", L("Hauptfarbe Orange", "Primary orange")], ["accent", L("Akzentfarbe", "Accent colour")]]) {
+      if (c[field]) lines.push(t(label) + ": " + swatchName(c[field]));
+    }
+    return lines.length ? lines.join("\n") : t(L("Noch alles wie in Rocket League", "Everything still as in Rocket League"));
+  }
+
+  // ---------------------------------------------------------------- the panel's tabs: the parts, all presets
+
+  function panelTabs(meta) {
+    const tab = (id, label) =>
+      h(
+        "button",
+        {
+          class: ["rlc-pill", "cp-ptab", st.view === id && "active"],
+          role: "tab",
+          "aria-selected": String(st.view === id),
+          "data-focus-key": "cp/ptab/" + id,
+          onclick: () => {
+            if (st.view === id) return;
+            st.view = id;
+            st.preview = null;
+            drawPanel();
+            updateCar();
+          },
+        },
+        label
+      );
+    return h(
+      "div",
+      { class: "cp-phead cp-ptabs" },
+      h("div", { class: "rlc-pills", role: "tablist" }, tab("cats", t(L("Teile", "Parts"))), tab("all", t(L("Alle Presets ({n})", "All presets ({n})"), { n: data().presets.length }))),
+      meta ? h("span", { class: "meta" }, meta) : null
+    );
+  }
+
+  /** every preset with every setting: the items with picture and paint, the orange changes, the colours */
+  function drawOverview() {
+    const d = data();
+    const cards = d.presets.map((p, i) => {
+      const cells = ORDER.filter((k) => slotOf(k)).map((key) => {
+        const it = p.items[key];
+        const set = !!(it && it.id);
+        return h(
+          "div",
+          { class: ["cp-ov-cell", !set && "dim"] },
+          partPic(key, set ? it.id : 0, "small"),
+          h("span", null, h("small", null, slotLabel(key)), h("b", null, set ? partName(key, it.id) : key === "body" ? t(L("Garage-Auto", "Garage car")) : t(L("Eigenes", "Own"))), set ? paintBit(key, it.paint) : null)
+        );
+      });
+      const diffs = LOOK.teamDiffs(p);
+      const c = p.colors || {};
+      const col = (field, label) =>
+        h(
+          "span",
+          { class: ["cp-ov-col", !c[field] && "dim"] },
+          h("i", { class: "cp-dot", style: c[field] ? { background: c[field] } : null }),
+          h("small", null, t(label)),
+          c[field] ? swatchName(c[field]) : t(L("eigene", "own"))
+        );
+      const show = () => setPreview({ kind: "look", preset: p, label: presetName(p) });
+      return h(
+        "button",
+        {
+          class: ["cp-ov-card", i === st.edit && "editing", i === d.active && "live"],
+          "data-focus-key": "cp/ov/" + i,
+          onfocus: show,
+          onmouseenter: show,
+          onclick: () => {
+            st.edit = i;
+            st.view = "cats";
+            st.preview = null;
+            drawAll();
+          },
+        },
+        h(
+          "div",
+          { class: "cp-ov-h" },
+          h("b", null, presetName(p)),
+          i === d.active ? h("span", { class: "cp-ov-on" }, h("i", { class: "cp-live" }), t(L("Aktiv", "Active"))) : null,
+          i === st.edit ? h("span", { class: "cp-ov-ed" }, t(L("Im Editor", "In the editor"))) : null
+        ),
+        h("div", { class: "cp-ov-grid" }, cells),
+        diffs.length
+          ? h(
+              "div",
+              { class: "cp-ov-diff" },
+              h("small", null, t(L("Oranges Team", "Orange team"))),
+              diffs.map((x) => h("span", null, slotLabel(x.key) + ": " + (x.orange && x.orange.id ? partName(x.key, x.orange.id) : t(L("dein eigenes", "your own"))) + (x.orange && x.orange.paint && slotOf(x.key) && slotOf(x.key).paint ? " (" + paintName(x.orange.paint) + ")" : "")))
+            )
+          : null,
+        h(
+          "div",
+          { class: "cp-ov-cols" },
+          col("blue", L("Blau", "Blue")),
+          col("orange", L("Orange", "Orange")),
+          col("accent", L("Akzent", "Accent"))
+        )
+      );
+    });
+    swap(els.panel, [panelTabs(t(L("Wähle eins zum Bearbeiten", "Pick one to edit"))), h("div", { class: "cp-scroll cp-ov", onmouseleave: () => clearPreview() }, cards)]);
   }
 
   // ---------------------------------------------------------------- Rocket League: live and the editor in the game
@@ -1003,6 +1312,26 @@ module.exports = function activate(ctx) {
     ]);
   }
 
+  // the presets changed in the main part (another place switched the active one, a code, the game's editor):
+  // the garage follows the active preset at once. Our own saves come back here too: nothing to do for those.
+  ctx.on("presets", (m) => {
+    if (!m || !m.view || !m.view.data || !view || saveTimer) return;
+    const before = view.data;
+    if (JSON.stringify(before) === JSON.stringify(m.view.data)) {
+      view = { ...m.view, data: before };
+      return;
+    }
+    const switched = before.active !== m.view.data.active;
+    view = m.view;
+    if (!els) return;
+    if (switched) {
+      st.edit = data().active;
+      st.preview = null;
+      if (st.view !== "all") st.view = "cats";
+    } else st.edit = Math.min(st.edit, data().presets.length - 1);
+    drawAll();
+  });
+
   // presets saved in the editor inside Rocket League arrive here
   ctx.on("bm", (m) => {
     if (!m) return;
@@ -1087,6 +1416,7 @@ module.exports = function activate(ctx) {
   function drawPanel() {
     if (!els) return;
     if (st.view === "list") drawList();
+    else if (st.view === "all") drawOverview();
     else if (st.view === "colors") drawColours();
     else if (st.view === "pros") drawPros();
     else if (st.view === "pro") drawLooks();
@@ -1157,7 +1487,7 @@ module.exports = function activate(ctx) {
       )
     );
     swap(els.panel, [
-      head(t(L("Teile", "Parts")), st.team === "orange" ? t(L("Oranges Team: nur Abweichungen", "Orange team: differences only")) : null),
+      panelTabs(st.team === "orange" ? t(L("Oranges Team: nur Abweichungen", "Orange team: differences only")) : null),
       h("div", { class: "cp-cats" }, rows),
     ]);
     if (st.lastCat) {
@@ -1772,6 +2102,13 @@ module.exports = function activate(ctx) {
       updateCar();
       return true;
     }
+    if (st.view === "all") {
+      st.view = "cats";
+      st.preview = null;
+      drawPanel();
+      updateCar();
+      return true;
+    }
     if (st.view !== "cats") {
       backToCats();
       return true;
@@ -1813,9 +2150,10 @@ module.exports = function activate(ctx) {
 
   /** a picture of a preset's car: <img> filled when it is drawn; null without 3D */
   function carPicture(p, side, cls, w, hgt, opts) {
+    const { look, decal } = carOf(p, side, opts);
+    if (!LOOK.modelFits(look.bodyId)) return bodyPicture(look, cls);
     if (!STAGE) return null;
     const img = h("img", { class: cls, alt: "" });
-    const { look, decal } = carOf(p, side, opts);
     decal
       .then((d) => STAGE.snapshot(look, d, w, hgt))
       .then((url) => {
@@ -1842,7 +2180,11 @@ module.exports = function activate(ctx) {
           const d = v.data;
           const p = d.presets[d.active] || d.presets[0];
           const kit = v.clubKit && v.club ? v.club : null;
-          const rows = LOOK.keyItems(p, nameOf, 3).map(([key, name]) => h("div", { class: "cp-hc-row" }, h("span", null, slotLabel(key)), h("b", null, name)));
+          // every part the car wears in the match (the preset's, else your own), with its picture
+          const worn = LOOK.wornItems(p, { side: "blue", own: v.own, clubKit: kit, useBody: v.useBody !== false, drivenBody: v.drivenBody || 0, keys: ORDER.filter((k) => slotOf(k)) }).filter((w) => w.id > 0);
+          const rows = worn.length
+            ? [h("div", { class: "cp-hc-parts" }, worn.map((w) => h("div", { class: ["cp-hc-part", w.from !== "preset" && "dim"], title: slotLabel(w.key) + (w.from !== "preset" ? " · " + fromLabel(w) : "") }, partPic(w.key, w.id, "small"), h("span", null, h("small", null, slotLabel(w.key)), h("b", null, partName(w.key, w.id))))))]
+            : [];
           let note = null;
           if (!v.wear) note = t(L("In Karriere-Spielen ausgeschaltet", "Switched off in career matches"));
           else if (kit) note = t(L("Mit Vereinsfarben", "In club colours"));
@@ -1851,7 +2193,7 @@ module.exports = function activate(ctx) {
             h(
               "div",
               { class: "cp-hc" },
-              h("div", { class: "cp-hc-car" }, carPicture(p, "blue", "cp-hc-img", 560, 280, { kit, own: v.own })),
+              h("div", { class: "cp-hc-car" }, carPicture(p, "blue", "cp-hc-img", 560, 280, { kit, own: v.own, useBody: v.useBody !== false, drivenBody: v.drivenBody || 0 })),
               h(
                 "div",
                 { class: "cp-hc-info" },
@@ -1906,7 +2248,7 @@ module.exports = function activate(ctx) {
         "div",
         { class: "cp-mp-car" },
         h("div", { class: "cp-mp-h" }, t(L("Dein Auto", "Your car")), h("span", null, presetName(p))),
-        carPicture(p, side, "cp-mp-img", 520, 260, { kit, own: v.own }),
+        carPicture(p, side, "cp-mp-img", 520, 260, { kit, own: v.own, useBody: v.useBody !== false, drivenBody: v.drivenBody || 0 }),
         h("div", { class: "cp-mp-sum" }, kit ? t(L("Vereinsfarben", "Club colours")) + (items.length ? " · " : "") : "", items.join(" · "))
       )
     );
@@ -1969,7 +2311,7 @@ module.exports = function activate(ctx) {
       .catch(() => null)
       .then(() => {
         if (!box.isConnected) return;
-        const img = carPicture(p, "blue", "cp-ko-img", 400, 200, { kit: null, own: null });
+        const img = carPicture(p, "blue", "cp-ko-img", 400, 200, { kit: null, own: null, drivenBody: 0 });
         if (img) box.append(img);
       });
   }
@@ -2200,4 +2542,87 @@ const PAGE_CSS = `
 .cp-hc-row.dim { color: var(--rlc-text-faint); }
 .cp-hc-note { color: var(--rlc-gold-2); font-size: 12.5px; }
 .cp-hc-info .rlc-btn { align-self: flex-start; margin-top: 6px; }
+/* the body on the stage when it is not the Octane: Rocket League's picture, else our placeholder */
+.cp-stage-car.away { visibility: hidden; }
+.cp-body { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 64px 8% 64px; pointer-events: none; }
+.cp-body.on { display: flex; }
+.cp-bodypic { position: relative; display: grid; place-items: center; background: center / contain no-repeat; }
+.cp-bodypic .cp-sil { width: 100%; height: auto; max-height: 100%; }
+.cp-bodypic.pic .cp-sil { display: none; }
+.cp-body-img { width: min(62%, 520px); aspect-ratio: 2 / 1; }
+.cp-body-img.pic { aspect-ratio: 1; width: min(46%, 380px); max-height: 100%; filter: drop-shadow(0 22px 30px rgba(0,0,0,.45)); }
+.cp-body-name { color: var(--rlc-text-dim); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.cp-hc-img.cp-bodypic, .cp-mp-img.cp-bodypic, .cp-ko-img.cp-bodypic { width: 100%; height: 100%; aspect-ratio: 2 / 1; }
+
+/* a part's picture box: the picture, or the part's glyph as a clean placeholder */
+.cp-pp { flex: none; position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: #1a1d23 center / 88% no-repeat;
+  color: var(--rlc-text-faint); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); font-style: normal; }
+.cp-pp svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
+.cp-pp.pic svg { display: none; }
+.cp-pp.small { width: 30px; height: 30px; border-radius: 8px; }
+.cp-pp.small svg { width: 16px; height: 16px; }
+.cp-pp.ball { border-radius: 50%; background: radial-gradient(circle at 32% 28%, rgba(255,255,255,.55) 0, transparent 34%), var(--cp-paint, #2463c9); color: rgba(255,255,255,.0); }
+.cp-pp.cp-col { border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25), inset 0 -5px 10px rgba(0,0,0,.25); }
+
+/* the garage sheet under the car */
+.cp-sheet { padding: 10px 8px 0; }
+.cp-sheet:empty { display: none; }
+.cp-sheet-h { display: flex; align-items: baseline; gap: 12px; margin: 0 2px 8px; }
+.cp-sheet-h b { font-size: 12px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; color: var(--rlc-text-dim); }
+.cp-sheet-h span { color: var(--rlc-text-faint); font-size: 12px; }
+.cp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; max-height: 34vh; overflow: auto; }
+.cp-tile { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 10px 6px 6px; border: 1px solid transparent; border-radius: 12px; background: rgba(255,255,255,.03); text-align: left; color: var(--rlc-text); }
+.cp-tile:hover { background: rgba(255,255,255,.06); }
+.cp-tile.gp-focus { box-shadow: none !important; border-color: rgba(229,180,83,.7); background: linear-gradient(90deg, rgba(229,180,83,.13), rgba(229,180,83,.03)); }
+.cp-tile-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.cp-tile-t small { color: var(--rlc-text-faint); font-size: 11px; font-weight: 600; }
+.cp-tile-t b { font-size: 13px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-tile.dim .cp-tile-t b { color: var(--rlc-text-dim); font-weight: 550; }
+.cp-tile-m { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 1px; font-size: 11.5px; color: var(--rlc-text-faint); min-width: 0; }
+.cp-tile-m > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cp-paint { display: inline-flex; align-items: center; gap: 5px; color: var(--rlc-text-dim); }
+.cp-paint .cp-dot { width: 9px; height: 9px; }
+.cp-from { font-style: italic; }
+.cp-diff { display: inline-flex; align-items: center; gap: 5px; color: var(--rlc-text-dim); }
+.cp-diff i { width: 8px; height: 8px; border-radius: 50%; background: #2463c9; }
+.cp-diff.orange i { background: #e8761e; }
+
+/* the panel's tabs: the parts, all presets */
+.cp-ptabs .rlc-pills { margin: 0; }
+.cp-ptab { height: 34px; padding: 0 14px; font-size: 13px; }
+
+/* all presets at a glance */
+.cp-ov { display: flex; flex-direction: column; gap: 10px; }
+.cp-ov-card { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 12px; border: 1px solid var(--rlc-line); border-radius: 16px; background: rgba(255,255,255,.025); text-align: left; color: var(--rlc-text); }
+.cp-ov-card:hover { background: rgba(255,255,255,.05); }
+.cp-ov-card.editing { border-color: rgba(255,255,255,.22); }
+.cp-ov-card.live { box-shadow: inset 3px 0 0 var(--rlc-gold); }
+.cp-ov-card.gp-focus { box-shadow: none !important; border-color: rgba(229,180,83,.7); }
+.cp-ov-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cp-ov-h b { font-size: 15.5px; font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-ov-on { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px; border-radius: 999px; background: var(--rlc-gold-soft); color: var(--rlc-gold-2); font-size: 11.5px; font-weight: 750; }
+.cp-ov-on .cp-live { width: 6px; height: 6px; }
+.cp-ov-ed { margin-left: auto; color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 600; }
+.cp-ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.cp-ov-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cp-ov-cell > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.cp-ov-cell small { color: var(--rlc-text-faint); font-size: 10.5px; font-weight: 600; }
+.cp-ov-cell b { font-size: 12.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-ov-cell .cp-paint { font-size: 11px; }
+.cp-ov-cell.dim b { color: var(--rlc-text-faint); font-weight: 500; }
+.cp-ov-diff { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 8px; border-top: 1px solid var(--rlc-line); font-size: 12px; color: var(--rlc-text-dim); }
+.cp-ov-diff small, .cp-ov-col small { color: var(--rlc-text-faint); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.cp-ov-diff small { flex-basis: 100%; color: #e8761e; }
+.cp-ov-cols { display: flex; flex-wrap: wrap; gap: 6px 16px; padding-top: 8px; border-top: 1px solid var(--rlc-line); }
+.cp-ov-col { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; }
+.cp-ov-col.dim { color: var(--rlc-text-faint); font-weight: 500; }
+.cp-ov-col .cp-dot { background: repeating-linear-gradient(45deg, #2b3038 0 3px, #1c2027 3px 6px); }
+
+/* home card: every part */
+.cp-hc-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.cp-hc-part { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cp-hc-part > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.cp-hc-part small { color: var(--rlc-text-faint); font-size: 10.5px; }
+.cp-hc-part b { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-hc-part.dim b { color: var(--rlc-text-dim); font-weight: 500; }
 `;

@@ -99,7 +99,20 @@ module.exports = function activate(ctx) {
     ctx.game.save();
     remember(state, data);
     if (bm) bm.publish(state);
+    tellWindow(state);
     return data;
+  }
+
+  /**
+   * The presets changed (the editor, a code, a pro's look, the editor inside Rocket League, another plugin's
+   * "equip"): the window's garage shows the active one at once.
+   */
+  function tellWindow(state) {
+    try {
+      if (ctx.ui && typeof ctx.ui.push === "function") ctx.ui.push("presets", { kind: "changed", view: view(state) });
+    } catch (e) {
+      log.warn("the window was not told about the presets:", e);
+    }
   }
 
   function clubOf(state) {

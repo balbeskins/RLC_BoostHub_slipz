@@ -120,6 +120,9 @@ function sideItems(preset, side) {
  *   name(list, id)  the item's name ("" when unknown)
  *   paints     the game's paint names
  *
+ *   drivenBody the body in your Rocket League garage (0 = unknown): the body when neither the preset nor your
+ *              own setup names one
+ *
  * Returns { primary, secondary, finish, accentFinish, rim, decalId, bodyId, bodyName, ownColours }.
  */
 function lookOf(preset, opts) {
@@ -149,7 +152,9 @@ function lookOf(preset, opts) {
   const accent = pick("accent");
   const wheels = pick("wheels");
   const decal = pick("decal");
-  const body = o.useBody === false ? (ownItems.body && ownItems.body.id ? ownItems.body : null) : pick("body");
+  const driven = Number(o.drivenBody) > 0 ? { id: Number(o.drivenBody), paint: 0 } : null;
+  // the preset's body (when worn), else your own one, else the car in your Rocket League garage
+  const body = (o.useBody === false ? (ownItems.body && ownItems.body.id ? ownItems.body : null) : pick("body")) || driven;
   return {
     primary,
     secondary,
@@ -177,7 +182,97 @@ function keyItems(preset, name, limit) {
   return out;
 }
 
-const LOOK = { PAINTS, SWATCHES, TEAM_DEFAULT, ACCENT_DEFAULT, RIM_DEFAULT, rgbHex, paintHex, finishLook, sideItems, lookOf, keyItems };
+/** The body the 3D model is made of (the game ships the Octane only): other bodies show their picture instead. */
+const MODEL_BODY = 23;
+/** can the 3D model stand for this body? (0: unknown, the Octane is the safest guess) */
+const modelFits = (bodyId) => !(Number(bodyId) > 0) || Number(bodyId) === MODEL_BODY;
+
+/** every slot of the item mod, in the order the garage shows them */
+const SLOT_ORDER = ["body", "decal", "wheels", "boost", "antenna", "topper", "finish", "accent", "engine", "trail", "goal", "anthem"];
+
+/**
+ * What the car really wears on one team, slot by slot, as in a match: the preset's item, else your own (what your
+ * item mod setup keeps), else Rocket League's standard. For the garage's sheet and the preset overview.
+ *
+ * opts: the same as lookOf (side, items, own, clubKit, useBody, drivenBody), and
+ *   keys   the slots to list (default: every slot)
+ *
+ * Returns [{ key, id, paint, from }] with from:
+ *   "preset"  the preset sets it
+ *   "own"     your own item mod setup keeps it (the preset leaves the slot free)
+ *   "garage"  the body of your Rocket League garage
+ *   "kit"     your club's decal (club colours on)
+ *   "off"     the preset's body, but bodies are switched off in the settings (your garage car drives)
+ *   "none"    nothing set anywhere: Rocket League's standard
+ */
+function wornItems(preset, opts) {
+  const o = opts || {};
+  const side = o.side === "orange" ? "orange" : "blue";
+  const items = o.items || sideItems(preset, side);
+  const ownSide = (o.own && (side === "orange" ? o.own.orange || o.own.blue : o.own.blue)) || null;
+  const ownItems = (ownSide && ownSide.items) || {};
+  const keys = Array.isArray(o.keys) && o.keys.length ? o.keys : SLOT_ORDER;
+  const out = [];
+  for (const key of keys) {
+    const mine = items[key] && items[key].id > 0 ? items[key] : null;
+    const own = ownItems[key] && ownItems[key].id > 0 ? ownItems[key] : null;
+    let row = null;
+    if (key === "body") {
+      const driven = Number(o.drivenBody) > 0 ? { id: Number(o.drivenBody), paint: 0 } : null;
+      if (mine && o.useBody !== false) row = { ...mine, from: "preset" };
+      else if (own) row = { ...own, from: mine ? "off" : "own" };
+      else if (driven) row = { ...driven, from: mine ? "off" : "garage" };
+    } else if (key === "decal" && o.clubKit) row = { id: 0, paint: 0, from: "kit" };
+    else if (mine) row = { ...mine, from: "preset" };
+    else if (own) row = { ...own, from: "own" };
+    out.push(row ? { key, id: row.id, paint: row.paint || 0, from: row.from } : { key, id: 0, paint: 0, from: "none" });
+  }
+  return out;
+}
+
+/**
+ * The slots where the two teams differ (the preset's orange changes): [{ key, blue: { id, paint }|null, orange }]
+ * (null: your own item on that team).
+ */
+function teamDiffs(preset) {
+  const out = [];
+  if (!preset || !preset.orange) return out;
+  const blue = sideItems(preset, "blue");
+  const orange = sideItems(preset, "orange");
+  for (const key of SLOT_ORDER) {
+    if (!(key in preset.orange)) continue;
+    const b = blue[key] || null;
+    const o = orange[key] || null;
+    if ((b && b.id) === (o && o.id) && ((b && b.paint) || 0) === ((o && o.paint) || 0)) continue;
+    out.push({ key, blue: b ? { id: b.id, paint: b.paint || 0 } : null, orange: o ? { id: o.id, paint: o.paint || 0 } : null });
+  }
+  return out;
+}
+
+/**
+ * The colours a preset puts on the car, field by field: { blue, orange, accent } each { hex, from } with from
+ * "preset" (chosen), "own" (your own setup), "kit" (club colours on) or "default" (Rocket League's).
+ * opts: { own, clubKit }
+ */
+function colourSheet(preset, opts) {
+  const o = opts || {};
+  const c = (preset && preset.colors) || {};
+  const ownCol = (side) => {
+    const s = o.own && (side === "orange" ? o.own.orange || o.own.blue : o.own.blue);
+    return (s && s.colors) || null;
+  };
+  const kit = o.clubKit && hex(o.clubKit.primary) ? o.clubKit : null;
+  const field = (key) => {
+    if (kit) return { hex: key === "accent" ? hex(kit.secondary) || ACCENT_DEFAULT : hex(kit.primary), from: "kit" };
+    if (hex(c[key])) return { hex: hex(c[key]), from: "preset" };
+    const own = key === "accent" ? hex(ownCol("blue") && ownCol("blue").secondary) : hex(ownCol(key) && ownCol(key).primary);
+    if (own) return { hex: own, from: "own" };
+    return { hex: key === "accent" ? ACCENT_DEFAULT : TEAM_DEFAULT[key], from: "default" };
+  };
+  return { blue: field("blue"), orange: field("orange"), accent: field("accent") };
+}
+
+const LOOK = { MODEL_BODY, SLOT_ORDER, modelFits, wornItems, teamDiffs, colourSheet, PAINTS, SWATCHES, TEAM_DEFAULT, ACCENT_DEFAULT, RIM_DEFAULT, rgbHex, paintHex, finishLook, sideItems, lookOf, keyItems };
 
 /** game window: share the functions with the plugin's other files */
 module.exports = function activate(ctx) {
