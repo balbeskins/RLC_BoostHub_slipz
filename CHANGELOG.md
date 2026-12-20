@@ -10,6 +10,14 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
 **After beta.67** *(not released yet; tests pass)*
+- **Road to Pro: a player career from zero** (new plugin `road-to-pro`). Pick "Start as a free agent" in the career setup:
+  - You are on a team of your own, "Free Agent", that plays no event. The game's screens need a club, so this stands in for having none. The game's AI does not touch it (no players added or sold), it pays no wage and its contract never runs out.
+  - The calendar keeps running. You grind ranked and play the game's open 1v1 and 2v2 events.
+  - Clubs of your region notice you by your ranked rank (2v2 and 3v3 count most), your player rating and the region ladder, compared with the bar of their starting spots. Then they invite you to a trial.
+  - The trial is one game with two of the club's players against a side of the region, played in Rocket League or simulated. In Rocket League a win helps and a big loss hurts, and nothing counts for the season.
+  - A good trial brings an offer: starter or squad player, wage, length. You sign through the game's own free-agent signing (contract, role, the coach's trust, news, the welcome mail). A bid the game makes for you itself is signed the same way.
+  - Career › Road to Pro shows how the scouts rate you, the clubs that are watching, invitations, the trial, the offer and the history. Settings: how quickly clubs notice you, and trials in Rocket League on or off.
+  - Checked against the game's real engine (two seasons on the road, the AI kept off, signing and a season after it) and in the game (a career copy: the page, a day, an invitation, a simulated trial, the offer, the signing). Not yet tried in the game: a trial played in Rocket League, and starting through the career setup screens.
 - **Dialogs from the side panel show in front of it:** "End co-op?" (and every other question asked from the Tab panel) opened behind the panel, so it took a second click to reach. The panel now has a layer of its own, still over the game's windows but below the hub's dialogs and the button bar.
 - **Mails, news, coach talk and notices in Russian, Polish and Portuguese too:** about 900 texts that plugins write in the main process (training and staff mails, squad voice, tournaments, ranked mails and posts, social messages, creator hub, records, awards and more) now go through the language packs (`ctx.t`, the same lookup as the window), and the packs translate them (5,965 BoostHub texts each, line lists included). German and English stay as they were. Texts shown inside Rocket League stay German or English (its font has Latin letters only), as do the posts the Y generator builds and dates. Dates in the tournament calendar use the chosen language's format.
 

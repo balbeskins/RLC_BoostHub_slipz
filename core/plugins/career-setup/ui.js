@@ -37,7 +37,7 @@ module.exports = function activate(ctx) {
 `);
 
   // the choices of the start step (sent to main.js with the game's start button)
-  const sel = { rlBots: "off", money: "normal", startMoney: 0, rosterLock: false, matchLength: 5, humanBots: true };
+  const sel = { rlBots: "off", money: "normal", startMoney: 0, rosterLock: false, matchLength: 5, humanBots: true, roadToPro: false };
   let ranks = null; // difficulty id -> { low, mid, high } (rank names)
   let ranksAsked = false;
   function loadRanks() {
@@ -213,6 +213,9 @@ module.exports = function activate(ctx) {
       `<div class="rlc-setup-head"><b>${esc(tx("Karriere-Einstellungen", "Career settings"))}</b><span>${esc(tx("Alles lässt sich später in den Einstellungen ändern.", "Everything can be changed later in the settings."))}</span></div>` +
       (hint ? `<div class="rlc-setup-hint">${esc(hint)}</div>` : "") +
       `<div class="rlc-setup-grid"><div class="pre-col">` +
+      (get("preMode") === "player"
+        ? select("roadToPro", tx("Start der Karriere", "Career start"), [["false", tx("Bei einem Verein (wie im Spiel)", "At a club (as in the game)")], ["true", tx("Als Free Agent: Road to Pro", "As a free agent: road to pro")]], tx("Ohne Verein starten, Ranked grinden, bis dich ein Club zum Probetraining einlädt.", "Start without a club and grind ranked until a club invites you to a trial."))
+        : "") +
       select("money", tx("Geld", "Money"), [["normal", tx("Normal", "Normal")], ["easy", tx("Locker (-15 % Kosten, +15 % Einnahmen)", "Easy (-15% costs, +15% income)")]]) +
       select("startMoney", tx("Finanzspritze zum Start", "Start money"), [0, 25000, 100000, 250000].map((n) => [n, money(n)])) +
       `</div><div class="pre-col">` +
@@ -259,7 +262,7 @@ module.exports = function activate(ctx) {
     const key = el && el.getAttribute && el.getAttribute("data-rlc-setup");
     if (!key) return;
     const v = el.value;
-    sel[key] = key === "startMoney" || key === "matchLength" ? Number(v) : key === "rosterLock" || key === "humanBots" ? v === "true" : v;
+    sel[key] = key === "startMoney" || key === "matchLength" ? Number(v) : key === "rosterLock" || key === "humanBots" || key === "roadToPro" ? v === "true" : v;
   });
   document.addEventListener(
     "click",

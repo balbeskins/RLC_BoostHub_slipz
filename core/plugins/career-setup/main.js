@@ -13,6 +13,7 @@
  *   rosterLock      no transfers before the first split is over (career-settings "firstSplitLock")
  *   matchLength     how long a career match lasts (career-settings)
  *   humanBots       weaker bots play like people (bot-tuning; every career)
+ *   roadToPro       a player career starts without a club, as a free agent (road-to-pro)
  *
  * The choices wait here ("pending") from the start button until the game makes the career (engine:generateLeague),
  * then go to the plugins that own them, once. A career made without the setup changes nothing.
@@ -26,6 +27,7 @@ const SETTINGS = {
   matchLength: [3, 4, 5, 10],
   humanBots: [true, false],
   rlBots: ["off", "gold", "platinum", "diamond"],
+  roadToPro: [false, true],
 };
 const PENDING_MS = 10 * 60 * 1000;
 
@@ -111,6 +113,8 @@ module.exports = function activate(ctx) {
         if (s.rosterLock !== undefined || s.matchLength || s.startMoney) call("career-settings", "configureNew", [state, { firstSplitLock: s.rosterLock, matchLength: s.matchLength, startMoney: s.startMoney }], "career settings");
         if (s.humanBots !== undefined) call("bot-ranks", "setHumanBots", [s.humanBots], "bots");
         if (s.rlBots !== undefined) call("bot-ranks", "setRlBots", [s.rlBots], "Rocket League's bots");
+        // a player career that starts without a club (road-to-pro): last, once the rest of the career is set
+        if (s.roadToPro === true) call("road-to-pro", "armNew", [state], "road to pro");
         log.info(`career setup: the new career took ${done.join(", ") || "nothing"}`);
         return state;
       },

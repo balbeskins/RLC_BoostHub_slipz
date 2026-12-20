@@ -165,6 +165,8 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 - 📋 **Fights and making up** in the team, with decisions.
 
 ## 🎯 Ranked & Training 👤
+
+- ✅ **Road to Pro.** Start a player career without a club ("Start as a free agent" in the career setup). The calendar keeps running while you grind ranked and the open 1v1 and 2v2 events. Clubs of your region notice you by your ranked rank, your rating and the region ladder, against the bar of their starting spots, and invite you to a trial: one game with two of their players, played in Rocket League or simulated. A good trial brings an offer (starter or squad player, wage, length), signed through the game's own free-agent signing. A bid the game makes itself is signed the same way. Career › Road to Pro shows how the scouts rate you, which clubs are watching, invitations, offers and the history.
 - ✅ **Own ranked system** for 1v1, 2v2 and 3v3 with MMR and the real ranks.
   - At the start you choose where you begin (e.g. Champion 1) and work your way up.
   - Placement matches, streaks, top 100 leaderboards worldwide and per region.

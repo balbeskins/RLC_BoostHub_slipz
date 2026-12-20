@@ -4201,6 +4201,19 @@ module.exports = function activate(ctx) {
       return menuReport(state, {...p, mmr:p.userMmr, placed:fx.rlcRanked.rank?.i >= 0});
     }, null),
     nextOn: () => safe("service nextOn", () => nextOn(ctx.game.state()), false),
+    /** the user's ranked standing per mode (road-to-pro's scouts read it): [{ mode, mmr, tier, div, placement, pos, regionPos, w, l, form }] */
+    standing: () =>
+      safe(
+        "service standing",
+        () => {
+          const state = ctx.game.state();
+          if (!on(state) || !isPlayer(state)) return null;
+          const d = data(state);
+          const w = world(state, d);
+          return [1, 2, 3].map((mode) => modeSummary(state, d, w, mode));
+        },
+        null
+      ),
     /** the setting "First kickoff waits for you" (the rivals' showmatches hold their first kickoff by it too) */
     holdKickoff: () => safe("service holdKickoff", () => setting("holdKickoff", ctx.game.state()) !== false, true),
     /** a player's ranked numbers over every game (the user's; pros keep none here): the titles' trackers */
