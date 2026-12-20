@@ -211,7 +211,6 @@ module.exports = function activate(ctx) {
     asked: L("Er hat heute schon abgesagt.", "He already said no today."),
     asks: L("Für heute hast du genug Leute gefragt.", "You have asked enough people today."),
     noClub: L("Dafür brauchst du einen Verein.", "You need a club for that."),
-    versusSize: L("Gegeneinander: höchstens so viele Freunde, wie das Team Spieler hat.", "Against each other: at most as many friends as a team has players."),
     party2: L("Zu dritt geht nur 3v3. Schick einen Mate weg für 2v2.", "A 3-stack plays 3v3 only. Send one mate off for 2v2."),
     partyFull: L("Deine Party ist voll (du und zwei Mates).", "Your party is full (you and two mates)."),
     scrimsOff: L("Scrims sind in den Einstellungen aus.", "Scrims are off in the settings."),
@@ -667,8 +666,6 @@ module.exports = function activate(ctx) {
       me && me.mmr != null ? h("div", { class: "rk-center-m" }, h("b", null, nf(me.mmr)), " MMR") : null,
       h("div", { class: "rk-fp-list" }, (fp.mates || []).map(row)),
       h("small", { class: "rk-why" }, t(PH[fp.phase] || PH.idle, { host: fp.host || "?" })),
-      // you can start the search too (the host's career runs it): the mode, together or against each other
-      fp.kind !== "career" && (!fp.phase || fp.phase === "idle" || fp.phase === "result") ? friendSearch(fp) : null,
       h("small", { class: "rk-faint" }, t(L("Die MMR zählt in der Karriere von {host}: beide Bildschirme zeigen dieselben Zahlen.", "The MMR counts in {host}'s career: both screens show the same numbers."), { host: fp.host || "?" })),
       // your own Rocket League: the host's search waits for it; opened by the hub when you joined, else from here
       (fp.game && fp.game.state) !== "ready"
@@ -685,33 +682,49 @@ module.exports = function activate(ctx) {
     );
   }
 
-  /** the friend's own start of the search: together (2v2, 3v3) or against each other (1v1 to 3v3) */
-  let friendMode = 0;
-  function friendSearch(fp) {
+  /** the friend's own search in the host's career (its shared queue): a mode and "Search", like ranked anywhere;
+   *  whoever of the career searches the same mode near your MMR may land in your match, with you or against you */
+  let friendMode = 2;
+  let queueClock = null;
+  function friendQueue(fp) {
     const ready = (fp.game && fp.game.state) === "ready";
-    const others = (fp.mates || []).filter((x) => !x.you).length; // the host and any other friend
-    const modes = versusOn ? [1, 2, 3].filter((m) => m >= others) : [2, 3].filter((m) => m >= others + 1);
-    const mode = modes.includes(friendMode) ? friendMode : modes.includes(fp.mode) ? fp.mode : modes[0];
-    const pill = (on, label, key, act) => h("button", { class: ["rk-vs-b", on && "on"], "data-focus-key": key, "aria-pressed": String(!!on), onclick: act }, label);
+    const q = fp.queue;
+    if (q && q.phase === "searching") {
+      const secs = () => Math.max(0, Math.floor((Date.now() - (Number(q.since) || Date.now())) / 1000));
+      const clock = h("b", { class: "rk-fp-clock" }, `${Math.floor(secs() / 60)}:${String(secs() % 60).padStart(2, "0")}`);
+      if (queueClock) clearInterval(queueClock);
+      queueClock = setInterval(() => {
+        if (!clock.isConnected) return clearInterval(queueClock);
+        clock.textContent = `${Math.floor(secs() / 60)}:${String(secs() % 60).padStart(2, "0")}`;
+      }, 1000);
+      return h(
+        "div",
+        { class: "rk-fp-search" },
+        h("span", { class: "rk-fp-searching" }, t(L("Suche {m} läuft", "Searching {m}"), { m: `${q.mode}v${q.mode}` }), " ", clock),
+        h("button", { class: "rk-vs-b", "data-focus-key": "ranked/fp/unqueue", onclick: async () => (await ctx.invoke("coopUnqueue").catch(() => null), refresh()) }, t(L("Abbrechen", "Cancel")))
+      );
+    }
+    const pill = (m) => h("button", { class: ["rk-vs-b", m === friendMode && "on"], "data-focus-key": `ranked/fp/mode/${m}`, "aria-pressed": String(m === friendMode), onclick: () => ((friendMode = m), drawPlay()) }, `${m}v${m}`);
     return h(
       "div",
       { class: "rk-fp-search" },
-      h("div", { class: "rk-vs" }, pill(!versusOn, t(L("Zusammen", "Together")), "ranked/fp/vs/with", () => ((versusOn = false), drawPlay())), pill(versusOn, t(L("Gegeneinander", "Against each other")), "ranked/fp/vs/against", () => ((versusOn = true), drawPlay()))),
-      h("div", { class: "rk-vs" }, modes.map((m) => pill(m === mode, `${m}v${m}`, `ranked/fp/mode/${m}`, () => ((friendMode = m), drawPlay())))),
+      h("div", { class: "rk-vs" }, [1, 2, 3].map(pill)),
       h(
         "button",
         {
           class: "rk-go",
-          "data-focus-key": "ranked/fp/search",
+          "data-focus-key": "ranked/fp/queue",
           disabled: !ready || null,
           onclick: async () => {
-            const r = await ctx.invoke("coopSearch", { mode, versus: versusOn }).catch(() => null);
-            if (r && r.ok) ctx.ui.toast(t(L("Suche gestartet: {host} bekommt Bescheid.", "Search started: {host} gets it."), { host: fp.host || "Host" }), "ok");
+            const r = await ctx.invoke("coopQueue", { mode: friendMode }).catch(() => null);
+            if (!r || !r.ok) ctx.ui.toast(t(L("Die Suche ging nicht los.", "The search did not start.")), "error");
+            refresh();
           },
         },
-        ctx.icon ? ctx.icon(versusOn ? "target" : "users", 18) : null,
-        versusOn ? t(L("Gegen {host} suchen · {m}", "Queue against {host} · {m}"), { host: fp.host || "?", m: `${mode}v${mode}` }) : t(L("Zusammen suchen · {m}", "Queue together · {m}"), { m: `${mode}v${mode}` })
-      )
+        ctx.icon ? ctx.icon("play", 18) : null,
+        t(L("Suchen · {m}", "Queue · {m}"), { m: `${friendMode}v${friendMode}` })
+      ),
+      !ready ? h("small", { class: "rk-faint" }, t(L("Dein Rocket League muss bereit sein.", "Your Rocket League has to be ready."))) : null
     );
   }
 
@@ -724,15 +737,11 @@ module.exports = function activate(ctx) {
     const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
     // a co-op friend in the party: both play in Rocket League; the search waits until their game is ready
     const coopMates = v.party ? v.party.mates.filter((m) => m.coop) : [];
-    // only co-op friends in the party: they may also play against you (the other team, 1v1 too)
-    const canVs = coopMates.length > 0 && coopMates.length === v.party.mates.length;
-    const vs = canVs && versusOn;
-    // in a party 1v1 is closed (like the game: a party queues the team modes); against each other the friends are the
-    // other team, at most as many as the mode has players
-    const solo = vs ? coopMates.length > mode : !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
+    // in a party 1v1 is closed (like the game: a party queues the team modes)
+    const solo = !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
     const waitFor = coopMates.find((m) => !coopReady(m));
     const coopWait = !solo && waitFor ? t(L("Warte auf {name}: {state}", "Waiting for {name}: {state}"), { name: waitFor.name, state: coopLine(waitFor) }) : null;
-    const why = solo ? errText(vs ? "versusSize" : mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : coopWait || (!rl.ok && !coopMates.length ? errText(rl.why) : null);
+    const why = solo ? errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : coopWait || (!rl.ok && !coopMates.length ? errText(rl.why) : null);
     return h(
       "div",
       { class: "rk-center" },
@@ -748,30 +757,17 @@ module.exports = function activate(ctx) {
       // League; the quick sim is the quiet link under it, with its daily cap
       h(
         "button",
-        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: (!rl.ok && !coopMates.length) || solo || !!waitFor, onclick: () => queue(mode, null, "rl", vs) },
+        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: (!rl.ok && !coopMates.length) || solo || !!waitFor, onclick: () => queue(mode, null, "rl") },
         ctx.icon ? ctx.icon(v.party && !solo ? "users" : "play", 18) : null,
-        v.party && !solo ? (vs ? t(L("Gegen {name} suchen", "Queue against {name}"), { name: v.party.name }) : t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name })) : t(L("Matchmaking starten", "Start matchmaking"))
+        v.party && !solo ? t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name }) : t(L("Matchmaking starten", "Start matchmaking"))
       ),
-      canVs
-        ? h(
-            "div",
-            { class: "rk-vs" },
-            [false, true].map((on) =>
-              h(
-                "button",
-                { class: ["rk-vs-b", vs === on && "on"], "data-focus-key": `ranked/vs/${on ? "against" : "with"}`, "aria-pressed": String(vs === on), onclick: () => ((versusOn = on), drawPlay()) },
-                on ? t(L("Gegeneinander", "Against each other")) : t(L("Zusammen", "Together"))
-              )
-            )
-          )
-        : null,
       coopMates.length
         ? h("small", { class: "rk-sim rk-faint" }, t(L("Mit {name} in Rocket League", "With {name} in Rocket League"), { name: coopMates.map((m) => m.name).join(" & ") }))
         : h("button", { class: "rk-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
       why ? h("small", { class: "rk-why" }, why) : null,
       // in a friend's career party: ranked in their career, together or against them, started from here too
       v.coopFriend && v.coopFriend.kind === "career"
-        ? h("div", { class: "rk-fp-career" }, h("small", { class: "rk-faint" }, t(L("Ranked in der Karriere von {host}", "Ranked in {host}'s career"), { host: v.coopFriend.host || "?" })), friendSearch(v.coopFriend))
+        ? h("div", { class: "rk-fp-career" }, h("small", { class: "rk-faint" }, t(L("Ranked in der Karriere von {host}", "Ranked in {host}'s career"), { host: v.coopFriend.host || "?" })), friendQueue(v.coopFriend))
         : null,
       v.warn ? h("small", { class: "rk-why warn" }, t(v.warn === "burnout" ? L("Burnout droht: mach eine Pause.", "Burnout ahead: take a break.") : L("Du bist müde: jedes weitere Spiel kostet mehr.", "You are tired: every further game costs more."))) : null
     );
@@ -1794,10 +1790,8 @@ module.exports = function activate(ctx) {
   }
 
   /** how: "rl" (Rocket League) or "sim" (the quick sim), chosen on the mode card before the search */
-  /** co-op friends in the party: play together (the default) or against each other (they are the other team) */
-  let versusOn = false;
-  async function queue(mode, withPid, how, versus) {
-    const r = await call("queue", { mode, with: withPid, how: how === "sim" ? "sim" : "rl", versus: !!versus });
+  async function queue(mode, withPid, how) {
+    const r = await call("queue", { mode, with: withPid, how: how === "sim" ? "sim" : "rl" });
     if (!r) return;
     const v = await freshView();
     if (v && v.pending) openMatch("search", v);
@@ -2952,25 +2946,14 @@ module.exports = function activate(ctx) {
   // a co-op friend joined or left the party, or their game changed
   ctx.on("party", (m) => {
     if (isCard()) return;
-    // the host's career could not start the search we asked for
-    if (m && m.kind === "refused") {
-      // the host's reasons in the friend's words (ranked's own texts speak to the host)
-      const FRIEND_WHY = {
-        coopGame: L("Dein Rocket League ist noch nicht bereit: öffne es über «Rocket League öffnen».", "Your Rocket League is not ready yet: open it with \"Open Rocket League\"."),
-        coopAway: L("Ein Mitspieler der Party ist nicht online oder nicht in der Party.", "A party member is not online or not in the party."),
-        queued: L("Es läuft schon eine Suche.", "A search is running already."),
-        busy: L("Es läuft gerade ein Match.", "A match is on right now."),
-        locked: L("Ein Match ist schon gefunden.", "A match has been found already."),
-        match: L("Es läuft gerade ein Match.", "A match is on right now."),
+    // our search in the host's queue ended without a match (the host's career said why)
+    if (m && m.kind === "queue" && m.phase === "idle" && m.why && !["done", "cancelled", "called off", "left the search"].includes(m.why)) {
+      const WHY = {
         off: L("Ranked ist in der Karriere des Hosts aus.", "Ranked is off in the host's career."),
+        partyMode: L("Diesen Modus spielt dein Spieler dort nicht.", "Your player does not play this mode there."),
+        party: L("Du bist nicht mehr in der Party.", "You are not in the party any more."),
       };
-      const why = FRIEND_WHY[m.why] ? t(FRIEND_WHY[m.why]) : ERR[m.why] ? errText(m.why) : m.why || "?";
-      ctx.ui.toast(t(L("{host} kann gerade nicht suchen: {why}", "{host} cannot search now: {why}"), { host: m.name || "Host", why }), "error");
-    }
-    // a co-op friend started the search in our career: the search screen, as if we had pressed it
-    if (m && m.kind === "search") {
-      ctx.ui.toast(t(L("{name} hat die Suche gestartet.", "{name} started the search."), { name: m.name || t(L("Dein Freund", "Your friend")) }), "ok");
-      freshView().then((v) => v && v.pending && openMatch("search", v)).catch(() => {});
+      ctx.ui.toast(t(L("Suche beendet: {why}", "Search ended: {why}"), { why: WHY[m.why] ? t(WHY[m.why]) : m.why }), "error");
     }
     refresh();
     // a co-op friend: the host's match on our guest screen (every page, not only Play)
@@ -3135,6 +3118,8 @@ const CSS = `
 .rk-fp-search > .rk-go { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: linear-gradient(180deg, #f3cd72, #d9a943); color: #17130a; font: inherit; font-size: 15px; font-weight: 750; cursor: pointer; box-shadow: 0 8px 24px rgba(229,180,83,.25); }
 .rk-fp-search > .rk-go:hover:not(:disabled), .rk-fp-search > .rk-go:focus-visible { transform: translateY(-1px); }
 .rk-fp-search > .rk-go:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.rk-fp-searching { color: var(--rlc-text); font-size: 14px; }
+.rk-fp-clock { font-family: var(--rlc-font-num); color: var(--rlc-gold-2); margin-left: 4px; }
 .rk-vs { display: inline-flex; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
 .rk-vs-b { min-width: 150px; height: 34px; padding: 0 16px; border: 0; border-radius: 9px; background: none; color: var(--rlc-text-dim); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; }
 .rk-vs-b:hover, .rk-vs-b:focus-visible { color: var(--rlc-text); background: rgba(255,255,255,.05); }

@@ -408,7 +408,7 @@ test("a match result carries the match's sides for the friend's own save (bounde
   assert.equal(P.clean("match:result", { match: "rk1", mode: 2 }).teamMmr, 0, "an older host sends none: 0, the friend uses its own MMR");
 });
 
-test("against each other: the friend is the other team, their line theirs, their result turned round", () => {
+test("a friend on the other side (the shared queue put them there): their line theirs, their result turned round", () => {
   const sent = [];
   const { co, state } = rankedApi();
   // the service records the result each friend gets
@@ -417,7 +417,7 @@ test("against each other: the friend is the other team, their line theirs, their
   const p = {
     id: "rk8",
     mode: 1,
-    versus: [2],
+    pool: [2],
     userMmr: 900,
     mates: [],
     opps: [{ key: "p2", kind: "p", id: 2, name: "quindub", mmr: 950 }],
@@ -437,10 +437,14 @@ test("against each other: the friend is the other team, their line theirs, their
   assert.equal(b.lines.find((l) => l.id === 1).team, 1);
 });
 
-test("party messages: the friend's own search start and its refusal; a 1v1 match to join", () => {
-  assert.deepEqual(P.clean("party:search", { mode: 1, versus: true }), { mode: 1, versus: true });
-  assert.deepEqual(P.clean("party:search", { mode: 9, versus: "yes" }), { mode: 3, versus: false });
-  assert.deepEqual(P.clean("party:refused", { why: "coopGame" }), { why: "coopGame" });
+test("party messages: the friend's own search in the shared queue and its state; a 1v1 match to join", () => {
+  assert.deepEqual(P.clean("q:enter", { mode: 1, game: "ready" }), { mode: 1, game: "ready" });
+  assert.deepEqual(P.clean("q:enter", { mode: 9, game: "x" }), { mode: 3, game: "off" });
+  assert.deepEqual(P.clean("q:leave", { anything: 1 }), {});
+  const st = P.clean("q:state", { phase: "found", mode: 2, view: P.packView({ mode: 2, me: { kind: "u", id: 1, name: "Host", mmr: 900 }, mates: [], opps: [{ kind: "p", id: 2, name: "Friend", mmr: 950 }], chance: 50, you: 2 }), why: "" });
+  assert.equal(st.phase, "found");
+  assert.equal(st.view.opps[0].id, 2);
+  assert.equal(P.clean("q:state", { phase: "nonsense" }).phase, "idle");
   assert.equal(P.clean("match:join", { match: "rk8", mode: 1, team: 1 }).mode, 1);
   assert.equal(P.clean("match:join", { match: "rk8", mode: 4 }), null);
 });
@@ -451,4 +455,35 @@ test("party messages: a stream goes live or ends, a line for its chat (bounded, 
   assert.deepEqual(P.clean("live:chat", { text: "  what a save\n\nGG  " }), { text: "what a save GG" });
   assert.equal(P.clean("live:chat", { text: "   " }), null);
   assert.equal(P.clean("live:chat", { text: "x".repeat(500) }).text.length, 120);
+});
+
+test("the real people of a match: co-op friends among mates (team 0) and opponents (team 1), bots not", () => {
+  const { co, state } = rankedApi();
+  state.players.push({ id: 4, name: "other", teamId: 10, rlcCoop: "pair2" });
+  const p = { mates: [{ kind: "p", id: 2 }, { kind: "r", id: 9 }], opps: [{ kind: "p", id: 4 }, { kind: "p", id: 3 }] };
+  assert.deepEqual([...co.humansOf(state, p)], [[2, 0], [4, 1]]);
+});
+
+test("shared queue: the allowed MMR gap widens with the wait; a seat on a random side, closest in MMR", () => {
+  const POOL = require("../core/plugins/ranked/pool");
+  assert.equal(POOL.gap(0), 120);
+  assert.equal(POOL.gap(30), 360);
+  assert.equal(POOL.gap(9999), 700);
+  const now = 100000;
+  assert.equal(POOL.fits({ mode: 1, mmr: 1000, since: now }, { mode: 1, mmr: 1100, since: now }, now), true);
+  assert.equal(POOL.fits({ mode: 1, mmr: 1000, since: now }, { mode: 1, mmr: 1300, since: now }, now), false, "too far at once");
+  assert.equal(POOL.fits({ mode: 1, mmr: 1000, since: now - 30000 }, { mode: 1, mmr: 1300, since: now }, now), true, "after 30 s it fits");
+  assert.equal(POOL.fits({ mode: 2, mmr: 1000, since: now }, { mode: 1, mmr: 1000, since: now }, now), false, "another mode");
+  const free = (e) => e.kind !== "p";
+  // 1v1: always the other side
+  const one = { mode: 1, mates: [], opps: [{ kind: "r", mmr: 990 }] };
+  assert.deepEqual(POOL.seat(one, 1000, () => 0.1, free), { side: "opps", k: 0 });
+  // 2v2: the random number picks the side, the closest MMR the seat
+  const two = { mode: 2, mates: [{ kind: "r", mmr: 800 }], opps: [{ kind: "r", mmr: 700 }, { kind: "r", mmr: 1010 }] };
+  assert.deepEqual(POOL.seat(two, 1000, () => 0.1, free), { side: "mates", k: 0 });
+  assert.deepEqual(POOL.seat(two, 1000, () => 0.9, free), { side: "opps", k: 1 });
+  // a party mate is no seat: the other side
+  const party = { mode: 2, mates: [{ kind: "p", mmr: 1000 }], opps: [{ kind: "r", mmr: 1000 }, { kind: "r", mmr: 1000 }] };
+  assert.equal(POOL.seat(party, 1000, () => 0.1, free).side, "opps");
+  assert.equal(POOL.seat({ mode: 1, mates: [], opps: [{ kind: "p", mmr: 1 }] }, 1000, () => 0.5, free), null);
 });

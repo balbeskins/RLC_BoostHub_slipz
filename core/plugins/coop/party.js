@@ -29,9 +29,11 @@
  *   friend -> host   party:ready    { state }                             ready | training | match | away (the calendar)
  *   host -> friend   party:wait     { by }                                the host wants to go on: are you done?
  *   friend -> host   train:block    { minutes, touches, ok }              a block of free play for their player
- *   friend -> host   party:search   { mode, versus }                      the friend starts the search (versus: against
- *                                                                          each other, 1v1 to 3v3)
- *   host -> friend   party:refused  { why }                               that search could not start (ranked's code)
+ *   friend -> host   q:enter        { mode, game }                        the friend searches ranked on their own in the
+ *                                                                          host's career (the shared queue)
+ *   friend -> host   q:leave        {}                                    the friend stops searching
+ *   host -> friend   q:state        { phase, mode, view, why }            their search: searching, found into a match
+ *                                                                          (the match as their guest screen shows it), over
  *   host -> friend   train:got      { xp, capped, day, cap, rating }      what it gave their player
  *   both ways        you:face       { img }                               this hub's picture (64 px) for the header
  *   both ways        live:state     { on, title, viewers }                our stream on Twitch (creator-hub) or its end
@@ -54,6 +56,8 @@ const PHASES = ["idle", "searching", "found", "starting", "playing", "result"];
 // "normal": Rocket League runs, but our plugin does not answer in it (started by hand, with anti-cheat, so BakkesMod
 // cannot load; or the plugin is not installed yet): "closed" said the wrong thing (the owner: "his RL is open")
 const GAME = ["off", "starting", "ready", "busy", "failed", "normal"];
+/** a friend's search in the host's shared queue */
+const Q_PHASES = ["idle", "searching", "found", "starting", "playing"];
 /** the steps of a match start (host), as both screens show them */
 const STAGES = ["game", "lobby", "joining", "bots", "kickoff", "playing"];
 
@@ -248,11 +252,14 @@ function clean(type, body) {
       });
       return { match: str(b.match, 24), board, logos };
     }
-    case "party:search":
-      // the friend starts the search in the host's career: the mode, together or against each other
-      return { mode: int(b.mode, 1, 3, 2), versus: b.versus === true };
-    case "party:refused":
-      return { why: str(b.why, 40) };
+    case "q:enter":
+      // the friend searches ranked on their own in the host's career (the shared queue): the mode, their game
+      return { mode: int(b.mode, 1, 3, 2), game: pick(b.game, GAME, "off") };
+    case "q:leave":
+      return {};
+    case "q:state":
+      // the friend's search as the host's queue has it: searching, matched into a match (its view), or over (why)
+      return { phase: pick(b.phase, Q_PHASES, "idle"), mode: int(b.mode, 1, 3, 2), view: b.view ? viewOf(b.view) : null, why: str(b.why, 40) };
     case "match:failed":
       return { match: str(b.match, 24), why: str(b.why, 40) };
     case "match:stage":
@@ -324,4 +331,4 @@ function gameState(status, starting, rlOpen) {
   return rlOpen ? "normal" : "off";
 }
 
-module.exports = { clean, gameState, viewOf, packView, titleLook, MODES, MATCH_MODES, KINDS, PHASES, GAME, STAGES };
+module.exports = { clean, gameState, viewOf, packView, titleLook, MODES, MATCH_MODES, Q_PHASES, KINDS, PHASES, GAME, STAGES };

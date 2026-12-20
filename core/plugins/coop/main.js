@@ -34,7 +34,7 @@ const CAREER = require("./career");
 
 const MAX_FRIENDS = 20;
 /** the messages a party's host gets (all others go to its friends) */
-const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed", "party:ready", "train:block", "party:search"]);
+const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed", "party:ready", "train:block", "q:enter", "q:leave"]);
 const INVITE_MS = 15 * 60 * 1000;
 const ADDR_REFRESH_MS = 10 * 60 * 1000;
 
@@ -340,7 +340,7 @@ module.exports = function activate(ctx) {
       }
       return;
     }
-    if (/^(party|match|career|train):/.test(type)) {
+    if (/^(party|match|career|train|q):/.test(type)) {
       const b = P.clean(type, body);
       if (!b) return log.warn(`co-op: a message "${String(type).slice(0, 30)}" that does not fit was dropped`);
       // by what the message is, not by who made the code: either side can be a party's host
@@ -520,6 +520,7 @@ module.exports = function activate(ctx) {
   const friend = {
     invites: new Map(), // pairing id -> { mode, host, career, at }
     party: null, // pairing id of the host whose party we are in
+    q: null, // our own search in that host's career (shared queue): { host, mode, since, phase, view }
     state: null, // the host's last party:state
     game: { state: "off", why: "" },
     preparing: false,
@@ -643,11 +644,14 @@ module.exports = function activate(ctx) {
       ctx.events.emit("coop:party", { kind: "game", id, playerId: pid, state: b.state });
       ctx.ui.push("party", { kind: "game" });
       partyToAll();
-    } else if (type === "party:search") {
-      // the friend starts the search (the host's career runs it: ranked queues as if the host had pressed it)
-      if (!host.members.has(id)) return;
-      log.info(`co-op: ${name || "a friend"} starts the search (${b.mode}v${b.mode}${b.versus ? ", against each other" : ""})`);
-      ctx.events.emit("coop:search", { id, playerId: pid, name, mode: b.mode, versus: b.versus });
+    } else if (type === "q:enter" || type === "q:leave") {
+      // the shared queue: a friend of the career searches ranked on their own (ranked matches them, maybe with us)
+      if (!host.members.has(id)) return type === "q:enter" ? tell(id, "q:state", { phase: "idle", mode: b.mode, why: "party" }) : undefined;
+      if (type === "q:enter") {
+        host.game.set(id, { state: b.game, why: "" });
+        log.info(`co-op: ${name || "a friend"} searches ranked ${b.mode}v${b.mode} on their own`);
+      }
+      ctx.events.emit("coop:queue", { action: type === "q:enter" ? "enter" : "leave", id, playerId: pid, name, mode: b.mode, game: b.game });
     } else if (type === "party:ready") {
       if (!host.members.has(id)) return;
       host.ready.set(id, b.state);
@@ -708,6 +712,7 @@ module.exports = function activate(ctx) {
         }
         friend.party = null;
         friend.state = null;
+        friend.q = null;
         ctx.ui.push("party", { kind: b.kicked ? "kicked" : "closed", name: hostName });
       } else {
         friend.state = b;
@@ -728,12 +733,16 @@ module.exports = function activate(ctx) {
       const line = b.xp > 0 ? (de ? `Fuer deinen Spieler bei ${hostName}` : `For your player in ${hostName}'s career`) + (b.up ? (de ? `: Rating ${b.rating}!` : `: rated ${b.rating} now!`) : "") : de ? "Tageslimit erreicht: morgen wieder" : "Daily limit reached: again tomorrow";
       bmSend({ cmd: "training-toast", title: b.xp > 0 ? `+${b.xp} XP` : de ? "TAGESLIMIT" : "DAILY LIMIT", line });
       pushView();
-    } else if (type === "party:refused") {
-      // the host's career could not start the search we asked for
+    } else if (type === "q:state") {
+      // our search in the host's shared queue
       if (friend.party !== id) return;
-      log.info(`co-op: ${hostName} could not start the search (${b.why || "?"})`);
-      // ranked's screen says it (its window hears its own plugin only)
-      ctx.events.emit("coop:refused", { why: b.why, name: hostName });
+      if (b.phase === "idle") {
+        if (friend.q && b.why) log.info(`co-op: the search in ${hostName}'s career ended (${b.why})`);
+        friend.q = null;
+      } else friend.q = { host: id, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: b.phase, view: b.view ? { ...b.view, at: Date.now() - (Number(b.view.age) || 0) } : null };
+      // ranked's screen follows it (its window hears its own plugin only)
+      ctx.events.emit("coop:q", { phase: b.phase, why: b.why || "", name: hostName });
+      pushView();
     } else if (type === "party:wait") {
       if (friend.party !== id) return;
       ctx.ui.push("party", { kind: "wait", name: hostName });
@@ -1014,6 +1023,7 @@ module.exports = function activate(ctx) {
     if (friend.match) bmSend({ cmd: "coop", action: "stop", match: friend.match.num });
     friend.party = null;
     friend.state = null;
+    friend.q = null;
     friend.match = null;
   }
   /** host: the career party remembered in the career (who was in it, until they leave on purpose) */
@@ -2014,7 +2024,22 @@ module.exports = function activate(ctx) {
     friendParty: () => {
       if (!friend.party) return null;
       const st = friend.state || {};
-      return { id: friend.party, host: peerName(entryById(friend.party)), mode: st.mode || 2, kind: st.kind || "ranked", phase: st.phase || "idle", mates: st.mates || [], game: friend.game, match: friend.match ? { stage: friend.match.stage } : null, view: st.view || null };
+      // our own search in the host's queue found a match: its screen (a ranked guest screen, as in a party search)
+      const q = friend.q && friend.q.host === friend.party ? friend.q : null;
+      // (in a match as soon as the host's queue put us in one: its screen shows it while it still searches)
+      const qMatch = !!(q && q.view);
+      return {
+        id: friend.party,
+        host: peerName(entryById(friend.party)),
+        mode: qMatch ? q.mode : st.mode || 2,
+        kind: qMatch ? "ranked" : st.kind || "ranked",
+        phase: qMatch ? q.phase : st.phase || "idle",
+        mates: st.mates || [],
+        game: friend.game,
+        match: friend.match ? { stage: friend.match.stage } : null,
+        view: qMatch ? q.view : st.view || null,
+        queue: q ? { mode: q.mode, since: q.since, phase: q.phase } : null,
+      };
     },
     /** the friend: open (or try again to open) Rocket League for the host's party, the hub's own way */
     prepareGame: () => {
@@ -2025,19 +2050,34 @@ module.exports = function activate(ctx) {
       }
       return true;
     },
-    /** the friend: start the search in the host's career (mode 1 to 3; versus: against each other) */
-    askSearch: (mode, versus) => {
-      if (!friend.party) return false;
-      if (friend.match) return false;
+    /** the friend: search ranked on our own in the host's career (its shared queue); mode 1 to 3 */
+    queueEnter: (mode) => {
+      if (!friend.party || friend.match) return false;
       const m = Math.round(Number(mode));
-      tell(friend.party, "party:search", { mode: m >= 1 && m <= 3 ? m : 2, versus: !!versus });
+      const md = m >= 1 && m <= 3 ? m : 2;
+      friend.q = { host: friend.party, mode: md, since: Date.now(), phase: "searching", view: null };
+      if (friend.game.state !== "ready" && !friend.preparing) prepareFriendGame().catch(() => {});
+      tell(friend.party, "q:enter", { mode: md, game: friend.game.state });
+      pushView();
       return true;
     },
-    /** host: the search a friend asked for did not start (why: ranked's error code) */
-    refuseSearch: (id, why) => {
-      if (!host.members.has(id)) return false;
-      log.info(`co-op: the search ${peerName(entryById(id)) || "a friend"} asked for did not start (${why || "?"})`);
-      tell(id, "party:refused", { why: String(why || "").slice(0, 40) });
+    /** the friend: stop our search (only while it searches; a found match is played) */
+    queueLeave: () => {
+      if (!friend.q) return false;
+      if (friend.q.phase !== "searching") return false;
+      tell(friend.q.host, "q:leave", {});
+      friend.q = null;
+      pushView();
+      return true;
+    },
+    /** the friend: our search, or null ({ host, mode, since, phase }) */
+    queueOf: () => (friend.q ? { host: peerName(entryById(friend.q.host)), mode: friend.q.mode, since: friend.q.since, phase: friend.q.phase } : null),
+    /** host: a friend's search in our queue, as their screen shows it (phase, the match's view from our side, why) */
+    queueState: (pid, phase, mode, view, why) => {
+      const e = entryOfPlayer(pid);
+      if (!e) return false;
+      const packed = view ? P.packView({ ...view, age: 0, you: Number(pid) }) : null;
+      tell(e.id, "q:state", { phase, mode, view: packed, why: why || "" });
       return true;
     },
     /** the friend leaves the party they are in */

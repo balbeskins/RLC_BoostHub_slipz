@@ -27,6 +27,13 @@ module.exports = function makeCoop(api) {
   const isCoopId = (state, pid) => isCoop(playerOf(state, pid));
   /** the co-op mates of today's party */
   const coopMates = (state, d) => partyIds(d).filter((pid) => isCoopId(state, pid));
+  /** the real people of a match (co-op friends): its mates and its opponents who are co-op players; team 0 / 1 */
+  const humansOf = (state, p) => {
+    const out = new Map();
+    for (const e of (p && p.mates) || []) if (e && e.kind === "p" && isCoopId(state, e.id)) out.set(e.id, 0);
+    for (const e of (p && p.opps) || []) if (e && e.kind === "p" && isCoopId(state, e.id)) out.set(e.id, 1);
+    return out;
+  };
   /** world keys of the co-op players who are not in the party (never drawn by the AI into a match) */
   const skipKeys = (state, d) => {
     const inParty = new Set(partyIds(d));
@@ -141,6 +148,12 @@ module.exports = function makeCoop(api) {
     if (!s) return X.ERR("coopOff");
     const why = queueCheck(state, d, "rl");
     if (why) return X.ERR(why);
+    // the friends of the shared queue: online, in the career party, their game ready
+    for (const pid of p.pool || []) {
+      const f = safe("coop friend", () => s.friendOfPlayer(pid), null);
+      if (!f || !f.online || !f.inParty) return X.ERR("coopAway");
+      if (f.game !== "ready") return X.ERR("coopGame");
+    }
     const carFor = deps.mainFn("botCarFor");
     if (!carFor) return X.ERR("game");
     const engine = safe("engine", () => ctx.game.get("main", "engine"), null);
@@ -150,9 +163,10 @@ module.exports = function makeCoop(api) {
     const u = userOf(state);
     const home = deps.teamOf(state, state.userTeamId);
     const away = deps.awayClub(state, p);
-    const friends = new Set(coopMates(state, d));
-    // friends against the host ("Against each other"): on orange, among the opponents; no bot for them either
-    const vs = new Set(Array.isArray(p.versus) ? p.versus : []);
+    // the real people in it (a party mate, or a friend the shared queue put in as a mate or an opponent)
+    const humans = humansOf(state, p);
+    const friends = new Set(humans.keys());
+    const vs = new Set([...humans].filter(([, team]) => team === 1).map(([pid]) => pid));
     const cars = [];
     const bots = []; // in the order of the cars: { key, id, name (as RLBot names it), team }
     const ratings = [];
@@ -210,7 +224,7 @@ module.exports = function makeCoop(api) {
   function resultOf(state, p, ev) {
     const u = userOf(state);
     const friends = (p.coop && p.coop.friends) || [];
-    const vs = new Set(Array.isArray(p.versus) ? p.versus : []);
+    const vs = new Set([...humansOf(state, p)].filter(([, team]) => team === 1).map(([pid]) => pid));
     const s = v2();
     const lineOf = (x, id, name, me) => ({ id, me: !!me, name, score: Number(x && x.score) || 0, goals: Number(x && x.goals) || 0, assists: Number(x && x.assists) || 0, saves: Number(x && x.saves) || 0, shots: Number(x && x.shots) || 0 });
     const mine = [];
@@ -266,7 +280,7 @@ module.exports = function makeCoop(api) {
     const s = v2();
     if (!s) return;
     const w = world(state, d);
-    const vs = new Set(Array.isArray(p.versus) ? p.versus : []);
+    const vs = new Set([...humansOf(state, p)].filter(([, team]) => team === 1).map(([pid]) => pid));
     const hostSide = avgOf([p.userMmr, ...p.mates.map((e) => e.mmr)]);
     const oppSide = avgOf(p.opps.map((e) => e.mmr));
     for (const pid of (p.coop && p.coop.friends) || []) {
@@ -295,5 +309,5 @@ module.exports = function makeCoop(api) {
     return out;
   }
 
-  return { isCoop, isCoopId, coopMates, skipKeys, candidates, invite, onParty, closed, queueCheck, mateStates, phase, play, resultOf, sendResults, mmrBefore, svc: v2 };
+  return { isCoop, isCoopId, coopMates, humansOf, skipKeys, candidates, invite, onParty, closed, queueCheck, mateStates, phase, play, resultOf, sendResults, mmrBefore, svc: v2 };
 };
