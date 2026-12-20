@@ -142,4 +142,23 @@ const WHY = {
   error: L("Unbekannter Fehler.", "Unknown error."),
 };
 
-module.exports = { SAY, ANSWER, WRITE, NOTE, WHY };
+/**
+ * The creators' DMs (the game's Y): what the user can write to a creator in the panel and how the creator answers.
+ * Only talk: a deal (its offer, its terms, yes or no) stays the game's, in its own Y chat.
+ */
+const CREATOR = {
+  say: {
+    "c.thanks": { label: L("Danke für die Nachricht", "Thanks for the message"), hint: L("Freundlich zurückschreiben", "Write back"), text: L(["Danke für die Nachricht! Freut mich.", "Hey, danke, dass du dich meldest!", "Danke dir, schön von dir zu hören."], ["Thanks for the message! Glad to hear from you.", "Hey, thanks for reaching out!", "Thank you, nice to hear from you."]) },
+    "c.details": { label: L("Klingt spannend", "Sounds interesting"), hint: L("Zum Angebot", "About the offer"), text: L(["Klingt spannend. Ich schau mir dein Angebot genau an.", "Interessant! Ich melde mich zum Angebot.", "Das klingt gut. Ich denk drüber nach."], ["Sounds interesting. I'll take a close look at your offer.", "Interesting! I'll get back to you about the offer.", "That sounds good. I'll think about it."]) },
+    "c.content": { label: L("Starker Content", "Great content"), hint: L("Ein Kompliment", "A compliment"), text: L(["Dein letztes Video war richtig stark.", "Hab deinen Stream gesehen. Starker Content!", "Feier deinen Content, mach weiter so."], ["Your latest video was really good.", "Caught your stream. Great content!", "Love your content, keep it up."]) },
+    "c.later": { label: L("Gerade viel los", "Busy right now"), hint: L("Später reden", "Talk later"), text: L(["Gerade ist viel los mit der Saison. Lass uns bald reden.", "Bin gerade voll im Training. Ich meld mich.", "Viel los gerade, aber ich hab's nicht vergessen."], ["A lot going on with the season. Let's talk soon.", "Deep in practice right now. I'll get back to you.", "Busy right now, but I haven't forgotten."]) },
+  },
+  answer: {
+    "c.thanks": L(["Gerne! Freu mich auf mehr.", "Klar doch! Bis bald.", "Immer gerne. Wir bleiben in Kontakt."], ["Of course! Looking forward to more.", "Sure thing! Talk soon.", "Anytime. Let's stay in touch."]),
+    "c.details": L(["Lass dir Zeit, alles steht im Angebot.", "Perfekt, die Details stehen im Deal.", "Cool! Sag einfach Bescheid."], ["Take your time, it's all in the offer.", "Perfect, the details are in the deal.", "Cool! Just let me know."]),
+    "c.content": L(["Danke dir! Das nächste wird noch besser.", "Haha, danke! Das motiviert.", "Danke! Vielleicht bist du bald mal drin."], ["Thank you! The next one will be even better.", "Haha, thanks! That's motivating.", "Thanks! Maybe you'll be in one soon."]),
+    "c.later": L(["Kein Stress, viel Erfolg!", "Alles klar, ich warte.", "Verstehe. Melde dich, wenn's passt."], ["No stress, good luck!", "Alright, I'll wait.", "Got it. Get back to me when it suits you."]),
+  },
+};
+
+module.exports = { SAY, ANSWER, WRITE, NOTE, WHY, CREATOR };

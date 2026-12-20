@@ -34,6 +34,10 @@ const LIMIT = {
   pause: 7,
   /** the welcome of a team-mate: once per team, again only after this many days */
   welcome: 365,
+  /** messages to one creator in a day (the creators' DMs are the game's: the user writes there now and then) */
+  creatorPerDay: 1,
+  /** the same kind of message to one creator again after this many days */
+  creatorPause: 7,
 };
 
 /** what a message does to what he thinks of the user (ctx.career.relate, small steps) */
@@ -187,6 +191,25 @@ function presets(c) {
   return [...new Set(out)];
 }
 
+/**
+ * What the user can write to a creator in the panel now (the creators' DMs are the game's): thanks after the
+ * creator wrote, a word about the offer while the deal is open, a compliment, "busy right now". One message a day
+ * to one creator, the same kind again only after a pause. A deal itself (yes, no, terms) stays in the game's Y.
+ * @param {{ today: string, lastThem?: boolean, deal?: boolean, sentToday?: number, used?: Record<string, string> }} c
+ * @returns {string[]}
+ */
+function creatorPresets(c) {
+  if ((Number(c.sentToday) || 0) >= LIMIT.creatorPerDay) return [];
+  const used = c.used || {};
+  const fresh = (/** @type {string} */ k) => !used[k] || daysBetween(used[k], c.today) >= LIMIT.creatorPause;
+  const out = [];
+  if (c.lastThem && fresh("c.thanks")) out.push("c.thanks");
+  if (c.deal && fresh("c.details")) out.push("c.details");
+  if (fresh("c.content")) out.push("c.content");
+  if (c.deal && fresh("c.later")) out.push("c.later");
+  return out;
+}
+
 /** the user wrote something social: how he takes it (the key of his answer is `${kind}:${mood}`) */
 function moodFor(/** @type {string} */ kind, /** @type {number} */ him, /** @type {string} */ persona) {
   const h = Number(him) || 0;
@@ -319,4 +342,4 @@ function seededOrder(/** @type {any[]} */ list, /** @type {() => number} */ rand
   return out;
 }
 
-module.exports = { entryOf, lineId, linesFrom, pickLine, pruneLines, mayWrite, seededOrder, hash32, LIMIT, EFFECT, WARM, COLD, GROUPS, personaOf, textOf, variants, messageText, fill, langOf, groupOf, byCloseness, presets, moodFor, partyNo, effectOf, trim, pruneThreads, daysBetween };
+module.exports = { entryOf, lineId, linesFrom, pickLine, pruneLines, mayWrite, seededOrder, hash32, LIMIT, EFFECT, WARM, COLD, GROUPS, personaOf, textOf, variants, messageText, fill, langOf, groupOf, byCloseness, presets, creatorPresets, moodFor, partyNo, effectOf, trim, pruneThreads, daysBetween };

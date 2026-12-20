@@ -388,7 +388,7 @@ test("social: off in the settings: no panel data; no messages from players when 
 test("social: the game's chat list gets everyone else: own staff, creators, conversations, then friends without one", () => {
   const C = require("../core/plugins/social/contacts");
   const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
-  assert.deepEqual(raw.renderer, ["contacts.js", "ui.js"], "contacts.js loads before ui.js in the game window");
+  assert.deepEqual(raw.renderer, ["contacts.js", "gamechat.js", "ui.js"], "contacts.js and gamechat.js load before ui.js in the game window");
   const list = C.chatContacts({
     staff: [
       { role: "coach", name: "Kim Coach", unread: 2, last: "Train tomorrow" },
@@ -810,4 +810,216 @@ test("Messages tab: every row first, the hint after all of them and only without
   assert.ok(!/h\("b", null, r\.name\), h\("small"/.test(draw), "no long side text next to a staff row's name");
   assert.match(ui, /\.sx-name b \{ flex: 0 0 auto; max-width: 100%;/, "the name does not shrink for the side text");
   assert.match(ui, /\.sx-name small \{ flex: 0 1 auto; min-width: 0;[^}]*text-overflow: ellipsis/, "the side text is the one cut");
+});
+
+// ------------------------------------------------------------------ every chat in the panel: coach, agent, creators
+
+test("all chats: the game's messages read as they are, either shape of the coach and agent chat", () => {
+  const G = require("../core/plugins/social/gamechat");
+  assert.equal(G.sideOf({ from: "me", text: "x" }), "me");
+  assert.equal(G.sideOf({ from: "manager", text: "x" }), "them");
+  assert.equal(G.sideOf({ from: "note", text: "x" }), "note");
+  assert.equal(G.sideOf({ mine: true, body: "x" }), "me");
+  assert.deepEqual(G.normalize([{ from: "me", text: "Hi", date: "2026-02-09" }, { from: "agent", text: " Hello ", name: "Ali" }, { from: "them", text: "" }, "plain", null]), [
+    { by: "me", text: "Hi", date: "2026-02-09", name: null },
+    { by: "them", text: "Hello", date: null, name: "Ali" },
+    { by: "them", text: "plain", date: null, name: null },
+  ]);
+  // the save: careerChat.threads
+  const save = { threads: { manager: { messages: [{ from: "manager", text: "Train!" }], unread: 2, pending: { id: "playtime" } }, agent: { messages: [], unread: 0 } } };
+  const coach = G.careerThread(save, "manager");
+  assert.equal(coach.unread, 2);
+  assert.equal(coach.messages.length, 1);
+  assert.ok(coach.pending);
+  // the window's snapshot: careerChat.manager, careerChat.agent with agentMessages and agentUnread beside it
+  const snap = { manager: { name: "Coach Carl", messages: [{ from: "me", text: "Can I play?" }], unread: 1 }, agent: { name: "Ali Agent" }, agentMessages: [{ from: "agent", text: "New offer" }], agentUnread: 3 };
+  assert.equal(G.careerThread(snap, "manager").name, "Coach Carl");
+  const agent = G.careerThread(snap, "agent");
+  assert.equal(agent.name, "Ali Agent");
+  assert.equal(agent.unread, 3);
+  assert.equal(agent.messages[0].text, "New offer");
+  assert.equal(agent.holder, snap, "its unread counter sits beside it");
+  assert.equal(G.careerThread({}, "agent"), null);
+  assert.equal(G.careerThread(null, "manager"), null);
+  // marked read: only the counters, the messages stay
+  assert.equal(G.markRead(snap, /^agentUnread$/), 3);
+  assert.equal(snap.agentUnread, 0);
+  assert.equal(snap.manager.unread, 1, "the coach's counter is another chat");
+  assert.equal(snap.agentMessages.length, 1);
+});
+
+test("all chats: a new message in the shape of the game's own messages, or none", () => {
+  const G = require("../core/plugins/social/gamechat");
+  const dm = [{ from: "creator", text: "Want to collab?", date: "2026-02-08", name: "Lethamyr" }];
+  assert.deepEqual(G.mirror(dm, "me", "Sounds interesting.", "2026-02-10"), { from: "me", text: "Sounds interesting.", date: "2026-02-10" });
+  assert.deepEqual(G.mirror(dm, "them", "Cool!", "2026-02-10", "Lethamyr"), { from: "creator", text: "Cool!", date: "2026-02-10", name: "Lethamyr" });
+  // the game's word for the user, learned from its own messages
+  assert.deepEqual(G.mirror([{ who: "creator", body: "hey" }, { who: "player", body: "yo" }], "me", "x", "2026-02-10"), { who: "player", body: "x" });
+  // a flag instead of a word
+  assert.deepEqual(G.mirror([{ mine: false, text: "hey", day: "2026-02-01" }], "me", "x", "2026-02-10"), { mine: true, text: "x", day: "2026-02-10" });
+  // nothing to learn from: nothing is written
+  assert.equal(G.mirror([], "me", "x", "2026-02-10"), null);
+  assert.equal(G.mirror(undefined, "me", "x", "2026-02-10"), null);
+  assert.equal(G.mirror([{ from: "me", text: "only mine" }], "them", "x", "2026-02-10"), null, "the other side's word is unknown");
+});
+
+test("all chats: the coach's and the agent's answers are the game's own buttons, with what its click handling reads", () => {
+  const G = require("../core/plugins/social/gamechat");
+  const html =
+    '<div class="pc-pane"><div class="pc-msgs"><div class="pc-msg">Hi</div></div>' +
+    '<button class="pc-close" data-action="office-close">x</button>' +
+    '<div class="pc-opts">' +
+    '<button type="button" class="pc-opt" data-action="cc-say" data-msg="playtime" data-focus-key="cc/1"><span class="pc-opt-label">More playing time</span><span class="pc-opt-detail">Ask for &quot;more&quot; minutes</span></button>' +
+    '<button type="button" class="pc-opt" data-action="cc-say" data-msg="payrise" disabled><span class="pc-opt-label">Pay rise</span><span class="pc-opt-detail">Not yet</span></button>' +
+    '<button type="button" class="pc-opt sv-opt" data-sv="start" data-cat="team"><span class="pc-opt-label">Suggest a player to start</span></button>' +
+    '<div class="cc-ask"><button class="btn" data-action="cc-answer" data-ask="playtime" data-v=\'yes\'>Yes, coach</button></div>' +
+    "</div></div>";
+  const o = G.optionsFromHtml(html);
+  assert.deepEqual(
+    o.map((x) => [x.label, x.disabled]),
+    [
+      ["More playing time", false],
+      ["Pay rise", true],
+      ["Suggest a player to start", false],
+      ["Yes, coach", false],
+    ],
+    "the answers, not the window's own buttons"
+  );
+  assert.equal(o[0].hint, 'Ask for "more" minutes');
+  assert.deepEqual(o[0].attrs, { class: "pc-opt", "data-action": "cc-say", "data-msg": "playtime" });
+  assert.equal(o[2].attrs["data-sv"], "start", "other plugins' answers in the game's chat come along");
+  assert.deepEqual(o[3].attrs, { class: "btn", "data-action": "cc-answer", "data-ask": "playtime", "data-v": "yes" });
+  assert.deepEqual(G.optionsFromHtml(""), []);
+  assert.deepEqual(G.optionsFromHtml(/** @type {any} */ (null)), []);
+});
+
+test("all chats: coach and agent open in the panel from the game's data, read there", async () => {
+  const state = career();
+  state.careerChat = {
+    threads: {
+      manager: { messages: [{ from: "manager", text: "Training at ten.", date: "2026-02-09", name: "Carl" }, { from: "me", text: "On my way.", date: "2026-02-10" }, { from: "note", text: "Trust +2" }], unread: 1, pending: null },
+      agent: { messages: [{ from: "agent", text: "Club X is interested.", date: "2026-02-10" }], unread: 2 },
+    },
+  };
+  const { kernel, inv } = boot(state);
+  const coach = await inv("gameChat", { kind: "coach" });
+  assert.equal(coach.ok, true);
+  assert.deepEqual(coach.messages.map((m) => [m.by, m.text]), [["them", "Training at ten."], ["me", "On my way."], ["note", "Trust +2"]]);
+  assert.equal(coach.messages[1].day, "heute");
+  assert.equal(coach.unread, 1);
+  assert.deepEqual(coach.presets, [], "coach and agent answer with the game's own buttons (the window)");
+  const agent = await inv("gameChat", { kind: "agent" });
+  assert.equal(agent.unread, 2);
+  const r = await inv("gameRead", { kind: "agent" });
+  assert.equal(r.ok, true);
+  assert.equal(state.careerChat.threads.agent.unread, 0, "read in the game's own data");
+  assert.equal(state.careerChat.threads.manager.unread, 1, "only that chat");
+  assert.equal(state.careerChat.threads.agent.messages.length, 1, "nothing else changes");
+  assert.equal((await inv("gameChat", { kind: "coach" })).messages.length, 3);
+  // the game's data is the only copy: the panel holds no message of these chats
+  assert.ok(!JSON.stringify(state.rlcCore || {}).includes("Training at ten."));
+  // an older save: the agent's counter beside the chat
+  state.careerChat = { agent: { name: "Ali" }, agentMessages: [{ from: "agent", text: "Hi" }], agentUnread: 4 };
+  assert.equal((await inv("gameChat", { kind: "agent" })).person.name, "Ali");
+  await inv("gameRead", { kind: "agent" });
+  assert.equal(state.careerChat.agentUnread, 0);
+  assert.equal((await inv("gameChat", { kind: "coach" })).ok, false, "no coach chat in this save");
+  kernel.stop();
+});
+
+test("all chats: a creator's DM in the panel: read it, answer with fitting words written into the game's DM", async () => {
+  const state = career();
+  state.social.creators = [{ id: 7, name: "Lethamyr" }];
+  state.social.dms = [{ cid: 7, stage: "offer", unread: true, msgs: [{ from: "creator", text: "Want to do a video together?", date: "2026-02-09" }] }];
+  const { kernel, inv, saves } = boot(state);
+  let c = await inv("gameChat", { kind: "creator", id: 7 });
+  assert.equal(c.ok, true);
+  assert.equal(c.person.name, "Lethamyr");
+  assert.equal(c.deal, true);
+  assert.equal(c.unread, 1);
+  assert.deepEqual(c.messages.map((m) => [m.by, m.text]), [["them", "Want to do a video together?"]]);
+  assert.deepEqual(c.presets.map((p) => p.key), ["c.thanks", "c.details", "c.content", "c.later"], "fitting: he wrote, a deal is open");
+  assert.ok(c.presets.every((p) => p.label && p.hint && p.text));
+  await inv("gameRead", { kind: "creator", id: 7 });
+  assert.equal(state.social.dms[0].unread, false, "read in the game's DM");
+
+  const pick = c.presets.find((p) => p.key === "c.details");
+  const before = saves();
+  const r = await inv("creatorSay", { cid: 7, key: "c.details" });
+  assert.equal(r.ok, true);
+  assert.ok(saves() > before, "saved");
+  const msgs = state.social.dms[0].msgs;
+  assert.deepEqual(msgs[1], { from: "me", text: pick.text, date: "2026-02-10" }, "the text on the button, in the shape of the game's messages");
+  assert.equal(msgs[2].from, "creator", "his answer, as the game writes his messages");
+  assert.ok(T.CREATOR.answer["c.details"].de.includes(msgs[2].text), "in German, the game's language");
+  assert.deepEqual(r.chat.messages.map((m) => m.by), ["them", "me", "them"], "the panel shows the game's DM");
+  // the game's DM is the only copy: the plugin keeps the anti-repeat memory, not the messages
+  const memo = JSON.stringify(state.rlcCore.plugins.social.data.creators);
+  assert.ok(!memo.includes(pick.text) && !memo.includes(msgs[2].text), memo);
+  // one message a day to a creator
+  assert.equal(r.chat.limit, true);
+  assert.deepEqual(r.chat.presets, []);
+  assert.equal((await inv("creatorSay", { cid: 7, key: "c.content" })).error, "spam");
+  assert.equal(state.social.dms[0].msgs.length, 3);
+  // the next day: something else; the same kind only after the pause, then in new words
+  state.currentDate = "2026-02-11";
+  c = await inv("gameChat", { kind: "creator", id: 7 });
+  assert.ok(!c.presets.some((p) => p.key === "c.details"), "not the same kind again so soon");
+  state.currentDate = "2026-02-20";
+  c = await inv("gameChat", { kind: "creator", id: 7 });
+  const again = c.presets.find((p) => p.key === "c.details");
+  assert.ok(again, "after the pause");
+  assert.notEqual(again.text, pick.text, "a line not said in this DM yet");
+  // a DM without a message to learn the game's shape from: nothing is written, the game's Y is one button away
+  state.social.dms.push({ cid: 8, stage: "offer", msgs: [] });
+  c = await inv("gameChat", { kind: "creator", id: 8 });
+  assert.equal(c.ok, true);
+  assert.equal(c.writable, false);
+  assert.deepEqual(c.presets, []);
+  assert.equal((await inv("creatorSay", { cid: 8, key: "c.content" })).ok, false);
+  assert.deepEqual(state.social.dms[1].msgs, []);
+  assert.equal((await inv("gameChat", { kind: "creator", id: 99 })).ok, false);
+  kernel.stop();
+});
+
+test("all chats: the rules for creators: one a day, a pause per kind, fitting to the DM", () => {
+  const base = { today: "2026-02-10" };
+  assert.deepEqual(S.creatorPresets(base), ["c.content"], "no deal, he did not write last: a compliment");
+  assert.deepEqual(S.creatorPresets({ ...base, lastThem: true }), ["c.thanks", "c.content"]);
+  assert.deepEqual(S.creatorPresets({ ...base, deal: true }), ["c.details", "c.content", "c.later"]);
+  assert.deepEqual(S.creatorPresets({ ...base, deal: true, sentToday: 1 }), [], "one a day");
+  assert.ok(!S.creatorPresets({ ...base, used: { "c.content": "2026-02-05" } }).includes("c.content"));
+  assert.ok(S.creatorPresets({ ...base, used: { "c.content": "2026-02-03" } }).includes("c.content"));
+  for (const [k, x] of Object.entries(T.CREATOR.say)) {
+    for (const part of ["label", "hint", "text"]) assert.ok(x[part].de && x[part].en, `${k}.${part}`);
+    assert.equal(x.text.de.length, x.text.en.length);
+    assert.ok(T.CREATOR.answer[k] && T.CREATOR.answer[k].de.length === T.CREATOR.answer[k].en.length, k);
+  }
+});
+
+test("all chats: every conversation opens in the panel; Y mentions are answered there too", () => {
+  const ui = fs.readFileSync(path.join(PLUGIN_DIR, "ui.js"), "utf8");
+  const rows = ui.slice(ui.indexOf("function staffRows"), ui.indexOf("const staffUnread"));
+  assert.doesNotMatch(rows, /openOffice\(/, "coach and agent no longer leave for the office");
+  assert.doesNotMatch(rows, /x-chat-open/, "creators no longer leave for the game's Y chat");
+  assert.match(rows, /openGame\(kind, who, api\)/);
+  assert.match(rows, /openGame\("creator", dm\.cid, api\)/);
+  const draw = ui.slice(ui.indexOf("function drawMessages"), ui.indexOf("function drawPick"));
+  assert.match(draw, /drawGameChat\(el, api, view\.messages\.game\)/);
+  assert.match(draw, /C\.messageBlocks\(/, "still one list, newest first");
+  const chat = ui.slice(ui.indexOf("function drawGameChat"), ui.indexOf("async function reloadGame"));
+  assert.match(chat, /invoke\("gameChat"/);
+  assert.match(chat, /invoke\("gameRead"/, "opened: read in the game's data");
+  assert.match(chat, /careerAnswers\(g\.id\)/, "coach and agent: the game's own answers");
+  assert.match(ui, /optionsFromHtml\(careerChatHtml\(who\)\)/);
+  // the game's chat list (office): a creator opens in the panel as well
+  assert.match(ui, /if \(c\.kind === "creator"\) return openGame\("creator", c\.cid, null\);/);
+  // Y: answered right in the panel with Y's own answers
+  const y = ui.slice(ui.indexOf("function drawY"), ui.indexOf("New followers"));
+  assert.match(y, /"y-social:answer", \{ id: m\.id, where: m\.where, here: true \}/);
+  const yui = fs.readFileSync(path.join(__dirname, "..", "core", "plugins", "y-social", "ui.js"), "utf8");
+  assert.match(yui, /e\.here\) replyHere\(Number\(e\.id\)\)/);
+  // no game code: the panel learns the game's answers from the game at run time
+  const gc = fs.readFileSync(path.join(PLUGIN_DIR, "gamechat.js"), "utf8");
+  assert.ok(!/ß/.test(gc + ui));
 });

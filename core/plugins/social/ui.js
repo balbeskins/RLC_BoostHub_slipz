@@ -5,10 +5,11 @@
  *
  *   Friends     party, friends, team, rivals, known: a row each; ✕ opens his card (message, 2s, scrim, 1v1, file, Y)
  *   Messages    one list, newest first, unread marked: own staff, coach and agent (the game's chat), creator DMs
- *               (the game's Y), every player conversation; ✕ opens it
- *               (a conversation: the messages, an invite in it with yes/no, the messages the user can send now)
+ *               (the game's Y), every player conversation; ✕ opens it here, in the panel, every one of them
+ *               (a conversation: the messages, an invite in it with yes/no, the messages the user can send now;
+ *               coach and agent: the game's own answers; a creator: a few fitting words, written into the game's DM)
  *   Invites     everything waiting for an answer: ranked invites, scrim offers, 1v1 challenges (yes / no right here)
- *   Y           the posts waiting for an answer and new followers (answered in the game's Y)
+ *   Y           the posts waiting for an answer (answered right here, with Y's own answers) and new followers
  *   Inbox       the game's mails; ✕ opens the mail in the game's inbox
  *
  * The lists come from the main part (action "view"), the coach, the agent, Y and the mails from the game's own
@@ -320,7 +321,7 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ Friends
 
-  const view = { friends: { pid: null }, messages: { pid: null, pick: false, reveal: null }, lastRow: {} };
+  const view = { friends: { pid: null }, messages: { pid: null, pick: false, reveal: null, staff: null, game: null }, lastRow: {} };
 
   function personRow(p, onOpen, keyPrefix) {
     const chips = [];
@@ -470,6 +471,7 @@ module.exports = function activate(ctx) {
     return typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null;
   };
   const OWN_ROLE = { coach: ["Persönlicher Coach", "Personal coach"], mental: ["Mentalcoach", "Mental coach"], physio: ["Physio", "Physio"], analyst: ["Analyst", "Analyst"], social: ["Social-Media-Manager", "Social media manager"] };
+  const GC = ctx.socialGameChat || (typeof require === "function" ? require("./gamechat") : null);
   function staffRows() {
     const s = S();
     const cc = s.careerChat;
@@ -492,40 +494,39 @@ module.exports = function activate(ctx) {
         },
       });
     }
-    if (cc && cc.manager && cc.manager.name) {
-      const m = cc.manager;
-      const msgs = Array.isArray(m.messages) ? m.messages.filter((x) => x && x.from !== "note") : [];
+    // coach and agent: the game's chat (either shape of it: gamechat.js), opened here in the panel
+    for (const [kind, who, role] of [["coach", "manager", t("Trainer", "Coach")], ["agent", "agent", t("Berater", "Agent")]]) {
+      const th = GC ? GC.careerThread(cc, who) : null;
+      if (!th || !th.name) continue;
+      const msgs = GC.normalize(th.messages).filter((x) => x.by !== "note");
       const last = msgs[msgs.length - 1];
-      out.push({ key: "manager", name: m.name, role: t("Trainer", "Coach"), unread: Number(m.unread) || 0, last: last ? (last.from === "me" ? t("Du: ", "You: ") : "") + last.text : null, date: dateOf(last), run: () => openOffice("chat", { with: "manager" }) });
-    }
-    if (cc && cc.agent && cc.agent.name) {
-      const msgs = Array.isArray(cc.agentMessages) ? cc.agentMessages : [];
-      const last = msgs[msgs.length - 1];
-      out.push({ key: "agent", name: cc.agent.name, role: t("Berater", "Agent"), unread: Number(cc.agentUnread) || 0, last: last ? (last.from === "me" ? t("Du: ", "You: ") : "") + last.text : null, date: dateOf(last), run: () => openOffice("chat", { with: "agent" }) });
+      out.push({ key: who, game: kind, name: th.name, role, unread: th.unread, last: last ? (last.by === "me" ? t("Du: ", "You: ") : "") + last.text : null, date: last ? last.date : null, run: (api) => openGame(kind, who, api) });
     }
     const so = s.social || {};
     const dms = Array.isArray(so.dms) ? so.dms : [];
     const creators = Array.isArray(so.creators) ? so.creators : [];
     for (const dm of dms) {
+      if (!dm || typeof dm !== "object") continue;
       const c = creators.find((x) => x.id === dm.cid);
       let unread = 0;
       try {
         const f = game("xDmUnread");
-        unread = typeof f === "function" ? Number(f(dm.cid)) || 0 : 0;
+        unread = typeof f === "function" ? Number(f(dm.cid)) || 0 : Number(dm.unread) || (dm.unread === true ? 1 : 0);
       } catch (e) {
         unread = 0;
       }
+      // the last message of the DM (the game's own list), else the deal's stage
+      const msgs = GC ? GC.normalize(Array.isArray(dm.msgs) ? dm.msgs : dm.messages).filter((x) => x.by !== "note") : [];
+      const last = msgs[msgs.length - 1];
       out.push({
         key: "creator-" + dm.cid,
+        game: "creator",
         name: c ? c.name : t("Creator", "Creator"),
         role: t("Creator", "Creator"),
         unread,
-        last: dm.stage ? t("Deal: {s}", "Deal: {s}", { s: dm.stage }) : null,
-        date: dateOf(dm),
-        run: () => {
-          leave();
-          press("x-chat-open", { "data-cid": String(dm.cid) });
-        },
+        last: last ? (last.by === "me" ? t("Du: ", "You: ") : "") + last.text : dm.stage ? t("Deal: {s}", "Deal: {s}", { s: dm.stage }) : null,
+        date: (last && last.date) || dateOf(dm),
+        run: (api) => openGame("creator", dm.cid, api),
       });
     }
     return out;
@@ -534,6 +535,7 @@ module.exports = function activate(ctx) {
 
   function drawMessages(el, api) {
     if (view.messages.staff) return drawStaffChat(el, api, view.messages.staff);
+    if (view.messages.game) return drawGameChat(el, api, view.messages.game);
     if (view.messages.pick) return drawPick(el, api);
     if (view.messages.pid != null) return drawThread(el, api, view.messages.pid);
     withData(api, (v) => {
@@ -564,7 +566,7 @@ module.exports = function activate(ctx) {
       const staffRow = (r) =>
         h(
           "button",
-          { class: ["sx-row", r.unread && "unread"], "data-focus-key": `msg/staff/${r.key}`, onclick: () => r.run(api) },
+          { class: ["sx-row", r.unread && "unread"], "data-focus-key": `msg/staff/${r.key}`, "data-focus-default": r.game && view.lastRow.m === `${r.game}/${r.key === "manager" || r.key === "agent" ? r.key : String(r.key).slice(8)}` ? "" : null, onclick: () => r.run(api) },
           h("span", { class: "sx-face staff", style: { width: "40px", height: "40px", fontSize: "14px" } }, initials(r.name)),
           // the name has the line to itself; the role goes under it, with the last message
           h("span", { class: "sx-main" }, h("span", { class: "sx-line" }, h("span", { class: "sx-name" }, h("b", null, r.name))), h("span", { class: "sx-sub" }, [r.role, r.last || t("Im Chat öffnen", "Open in the chat")].filter(Boolean).join(" · "))),
@@ -877,6 +879,200 @@ module.exports = function activate(ctx) {
     }
   }
 
+  // ------------------------------------------------------------------ the game's own chats: coach, agent, creators
+
+  // The same conversation view as a player's: the game's messages (read from its data each time, main part
+  // "gameChat"), then what the user can say. Coach and agent: the game's own answers, lifted from the HTML the game
+  // draws for its chat (gamechat.optionsFromHtml) and sent by pressing a copy of the game's button, so the game does
+  // what its own chat does. A creator: a few fitting words (main part "creatorSay"), written into the game's DM.
+  // A deal itself (its terms, yes or no) and anything the panel cannot offer stay one button away in the game.
+
+  const gameChats = new Map(); // "kind/id" -> the last chat read
+  const gameKey = (g) => `${g.kind}/${g.id}`;
+  let gameSending = false;
+
+  /** open one of the game's chats in the panel (from the list, the game's chat list or another plugin) */
+  function openGame(kind, id, api) {
+    view.messages.game = { kind, id };
+    view.messages.staff = null;
+    view.messages.pid = null;
+    view.messages.pick = false;
+    view.lastRow.m = `${kind}/${id}`;
+    gameChats.delete(gameKey(view.messages.game));
+    if (api) return ui.sideTab !== TABS.messages ? api.open(TABS.messages) : api.refresh();
+    if (!on()) return;
+    if (ui.sideOpen && ui.sideTab === TABS.messages) ui.refreshSide();
+    else ui.openSide(TABS.messages);
+  }
+
+  /** the game's function that draws the chat with the coach ("manager") or the agent: its HTML has the answers */
+  function careerChatHtml(who) {
+    let name = who === "manager" ? "ccManagerHtml" : null;
+    if (!name) {
+      try {
+        const names = typeof ctx.game.names === "function" ? ctx.game.names() : [];
+        name = names.find((n) => /^cc\w*Agent\w*Html$/.test(n)) || null;
+      } catch (e) {
+        name = null;
+      }
+    }
+    const f = name ? game(name) : null;
+    if (typeof f !== "function") return "";
+    try {
+      const html = f(S().careerChat || {});
+      return typeof html === "string" ? html : "";
+    } catch (e) {
+      ctx.log.warn(`the game's ${name} failed:`, e && e.message);
+      return "";
+    }
+  }
+  /** what the user can answer the coach or agent: the game's own buttons, or none */
+  function careerAnswers(who) {
+    return GC ? GC.optionsFromHtml(careerChatHtml(who)).filter((o) => !o.disabled) : [];
+  }
+  /** press a copy of one of the game's answer buttons: the game's own click handling sends it */
+  function pressGame(attrs, who) {
+    try {
+      if (who) ctx.game.set("ccWith", who);
+    } catch (e) {
+      /* the game reads the button's own data then */
+    }
+    const b = document.createElement("button");
+    b.type = "button";
+    b.hidden = true;
+    for (const [k, v] of Object.entries(attrs || {})) b.setAttribute(k, v);
+    (document.getElementById("app") || document.body).appendChild(b);
+    b.click();
+    b.remove();
+  }
+
+  function drawGameChat(el, api, g) {
+    api.onBack(() => {
+      view.messages.game = null;
+      api.refresh();
+      return true;
+    });
+    const key = gameKey(g);
+    const c = gameChats.get(key);
+    if (!c) {
+      el.textContent = "";
+      el.append(loadingEl());
+      ctx
+        .invoke("gameChat", { kind: g.kind, id: g.id })
+        .then((r) => {
+          if (!r || !r.ok) {
+            view.messages.game = null;
+            return api.refresh();
+          }
+          gameChats.set(key, r);
+          // opened: read, in the game's own data (its list and badges show the same)
+          if (r.unread) ctx.invoke("gameRead", { kind: g.kind, id: g.id }).then(() => refreshGame(), () => {});
+          api.refresh();
+        })
+        .catch(() => {
+          view.messages.game = null;
+          api.refresh();
+        });
+      return;
+    }
+    el.textContent = "";
+    // the name the game's chat list shows (its snapshot names coach and agent even when the save's thread does not)
+    const shown = g.kind !== "creator" && GC ? GC.careerThread(S().careerChat, g.id) : null;
+    const p = { ...(c.person || {}), ...(shown && shown.name ? { name: shown.name } : {}) };
+    const box = h("div", { class: "sx" });
+    const inGame = () => {
+      if (g.kind === "creator") {
+        leave();
+        press("x-chat-open", { "data-cid": String(g.id) });
+      } else openOffice("chat", { with: g.id });
+    };
+    box.append(
+      h(
+        "div",
+        { class: "sx-head" },
+        h("span", { class: "sx-face staff", style: { width: "46px", height: "46px", fontSize: "15px" } }, initials(p.name || "?")),
+        h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, p.name || "?"), h("small", null, p.role || "")), h("span", { class: "sx-sub" }, g.kind === "creator" && p.stage ? t("Deal: {s}", "Deal: {s}", { s: p.stage }) : g.kind === "creator" ? "Y" : t("Chat im Büro", "Office chat"))),
+        h("button", { class: "sx-btn", "data-focus-key": `game/${key}/open`, onclick: inGame }, g.kind === "creator" ? t("Auf Y", "On Y") : t("Im Büro", "In the office"))
+      )
+    );
+    const msgs = h("div", { class: "sx-msgs" });
+    let lastDay = null;
+    for (const m of c.messages || []) {
+      if (m.day && m.day !== lastDay) {
+        msgs.append(h("div", { class: "sx-day" }, m.day));
+        lastDay = m.day;
+      }
+      msgs.append(h("div", { class: ["sx-msg", m.by === "me" ? "me" : m.by === "note" ? "note" : "them"] }, m.text));
+    }
+    if (!(c.messages || []).length) msgs.append(h("div", { class: "sx-empty" }, t("Noch keine Nachrichten.", "No messages yet.")));
+    if (gameSending) msgs.append(h("div", { class: "sx-msg them typing" }, h("i"), h("i"), h("i")));
+    box.append(msgs);
+    const says = h("div", { class: "sx-says" });
+    if (!gameSending) {
+      const say = (label, text, hint, fk, i, run) => h("button", { class: "sx-say", "data-focus-key": fk, "data-focus-default": i === 0 ? "" : null, onclick: run }, h("b", null, label), h("span", null, text || ""), h("em", null, hint || ""));
+      if (g.kind === "creator") {
+        if (c.limit) says.append(h("div", { class: "sx-tip" }, t("Für heute hast du genug geschrieben. Morgen wieder.", "You have written enough for today. Again tomorrow.")));
+        else if (c.presets && c.presets.length) {
+          says.append(h("div", { class: "sx-sec" }, t("Schreiben", "Write")));
+          c.presets.forEach((s, i) => says.append(say(s.label, s.text, s.hint, `gamesay/${key}/${s.key}`, i, () => creatorSay(api, g, s))));
+        } else says.append(h("div", { class: "sx-tip" }, t("Gerade gibt es nichts Neues zu sagen.", "Nothing new to say right now.")));
+        if (c.deal) says.append(h("div", { class: "sx-tip" }, t("Das Angebot selbst (annehmen, verhandeln, absagen) machst du auf Y.", "The offer itself (accept, negotiate, decline) is on Y.")));
+      } else {
+        const opts = careerAnswers(g.id);
+        if (opts.length) {
+          says.append(h("div", { class: "sx-sec" }, c.pending ? t("Er wartet auf deine Antwort", "He is waiting for your answer") : t("Schreiben", "Write")));
+          opts.forEach((o, i) => says.append(say(o.label, o.hint, "", `gamesay/${key}/${o.attrs["data-msg"] || o.attrs["data-ask"] || i}`, i, () => careerSay(api, g, o))));
+        } else says.append(h("div", { class: "sx-tip" }, t("Antworten gibt es gerade nur im Büro.", "Answers are only in the office right now.")));
+      }
+    }
+    box.append(says);
+    el.append(box);
+    const scroller = el.closest(".rlc-side-body");
+    if (scroller) requestAnimationFrame(() => (scroller.scrollTop = scroller.scrollHeight));
+  }
+
+  /** read a game chat again after the game had a moment to write its answer */
+  async function reloadGame(api, g, wait) {
+    await new Promise((res) => setTimeout(res, wait));
+    await refreshGame();
+    const r = await ctx.invoke("gameChat", { kind: g.kind, id: g.id }).catch(() => null);
+    if (r && r.ok) gameChats.set(gameKey(g), r);
+    else gameChats.delete(gameKey(g));
+    if (r && r.ok && r.unread) await ctx.invoke("gameRead", { kind: g.kind, id: g.id }).catch(() => null);
+  }
+  async function careerSay(api, g, o) {
+    if (gameSending) return;
+    gameSending = true;
+    api.refresh();
+    try {
+      pressGame(o.attrs, g.id);
+      await reloadGame(api, g, 900);
+    } catch (e) {
+      toast(errText("error"), "error");
+    } finally {
+      gameSending = false;
+      cacheAt = 0;
+      api.refresh();
+    }
+  }
+  async function creatorSay(api, g, s) {
+    if (gameSending) return;
+    gameSending = true;
+    api.refresh();
+    try {
+      const [r] = await Promise.all([ctx.invoke("creatorSay", { cid: g.id, key: s.key }), new Promise((res) => setTimeout(res, 900))]);
+      if (!r || !r.ok) toast(errText(r && r.error), "error");
+      else if (r.chat && r.chat.ok) gameChats.set(gameKey(g), r.chat);
+      else gameChats.delete(gameKey(g));
+      refreshGame();
+    } catch (e) {
+      toast(errText("error"), "error");
+    } finally {
+      gameSending = false;
+      api.refresh();
+    }
+  }
+
   /** an invite or offer inside a message: yes / no while it is open */
   function actEl(api, pid, a) {
     const box = h("div", { class: "sx-act" });
@@ -1033,10 +1229,8 @@ module.exports = function activate(ctx) {
                 class: ["sx-row", m.unseen && "unread"],
                 "data-focus-key": `y/m/${m.id}`,
                 "data-focus-default": i === 0 ? "" : null,
-                onclick: () => {
-                  leave();
-                  ctx.events.emit("y-social:answer", { id: m.id, where: m.where });
-                },
+                // answered right here: Y's own answers as a choice over the panel (y-social), not in the game's Y
+                onclick: () => ctx.events.emit("y-social:answer", { id: m.id, where: m.where, here: true }),
               },
               face(m.name, m.kind === "player" ? m.authorId : null, 40),
               h("span", { class: "sx-main" }, h("span", { class: "sx-line" }, h("span", { class: "sx-name" }, h("b", null, m.name), m.kind === "player" ? crewIcon(m.authorId) : null, h("small", null, `@${m.handle}`))), h("span", { class: "sx-sub" }, m.text)),
@@ -1219,6 +1413,9 @@ module.exports = function activate(ctx) {
   ctx.events.on("social:open", (e) => {
     // your own staff's chat (plugin player-staff): { staff: "coach" }
     if (e && e.staff) return openStaffFor(e.staff);
+    // the game's own chats: { game: "coach" | "agent" } or { game: "creator", cid }
+    if (e && (e.game === "coach" || e.game === "agent")) return openGame(e.game, e.game === "coach" ? "manager" : "agent", null);
+    if (e && e.game === "creator" && e.cid != null) return openGame("creator", e.cid, null);
     if (e && e.pid != null) openFor(e.pid);
     else if (e && e.tab && TABS[e.tab]) ui.openSide(TABS[e.tab]);
   });
@@ -1252,7 +1449,7 @@ module.exports = function activate(ctx) {
   }
   function openContact(c) {
     if (c.kind === "staff") return openStaffFor(c.staff);
-    if (c.kind === "creator") return c.run && c.run();
+    if (c.kind === "creator") return openGame("creator", c.cid, null);
     if (c.pid != null) openFor(c.pid);
   }
   function contactRow(c) {

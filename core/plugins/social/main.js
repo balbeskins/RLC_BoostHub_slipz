@@ -2,6 +2,7 @@
 
 const L = require("./logic");
 const T = require("./texts");
+const G = require("./gamechat");
 
 /**
  * Friends & messages (main process, player careers): the side panel's data (hold △ in the hub).
@@ -550,21 +551,9 @@ module.exports = function activate(ctx) {
       if (staff && typeof staff.read === "function") for (const role of ["coach", "mental", "physio", "analyst", "social"]) safe("staff read", () => staff.read(role, state), null);
       // the game's coach and agent chat: its unread counters (the conversations stay as they are)
       const cc = state.careerChat;
-      const zero = (o) => {
-        if (!o || typeof o !== "object") return;
-        for (const k of Object.keys(o)) {
-          if (/unread/i.test(k) && typeof o[k] === "number" && o[k] > 0) {
-            n.messages += o[k];
-            o[k] = 0;
-          } else if (/unread/i.test(k) && o[k] === true) {
-            n.messages++;
-            o[k] = false;
-          }
-        }
-      };
       if (cc && typeof cc === "object") {
-        zero(cc);
-        for (const th of Object.values(cc.threads || {})) zero(th);
+        n.messages += G.markRead(cc);
+        for (const th of Object.values(cc.threads || {})) n.messages += G.markRead(th);
       }
       // the creators' DMs on Y (the game reads dm.unread when it is set)
       for (const dm of (state.social && Array.isArray(state.social.dms) ? state.social.dms : [])) {
@@ -591,6 +580,136 @@ module.exports = function activate(ctx) {
       }
     }
     return { ok: true, read: n };
+  }
+
+  // ------------------------------------------------------------------ the game's own chats in the panel
+
+  // Coach and agent (the game's careerChat) and the creators' DMs (the game's Y: state.social.dms) open in the panel
+  // like every other conversation. Their messages are read from the game's data every time (no copy here); a
+  // creator gets the user's message and the answer written into the game's DM, in the shape of its own messages,
+  // so the game's Y chat shows the same. What this plugin keeps for a creator is only the anti-repeat memory
+  // (sent today, kinds used, lines used), never a message.
+
+  const GAME_WHO = { coach: "manager", agent: "agent" };
+  const dmsOf = (state) => (state.social && Array.isArray(state.social.dms) ? state.social.dms : []);
+  const dmOf = (state, cid) => dmsOf(state).find((x) => x && typeof x === "object" && String(x.cid) === String(cid)) || null;
+  const dmMsgs = (dm) => (dm && Array.isArray(dm.msgs) ? dm.msgs : dm && Array.isArray(dm.messages) ? dm.messages : null);
+  function creatorName(state, cid) {
+    const list = state.social && Array.isArray(state.social.creators) ? state.social.creators : [];
+    const c = list.find((x) => x && String(x.id) === String(cid));
+    if (c && c.name) return String(c.name);
+    const f = safe("creatorById", () => {
+      const g = ctx.game.get && ctx.game.get("league", "creatorById");
+      return typeof g === "function" ? g(state, cid) : null;
+    }, null);
+    return f && f.name ? String(f.name) : tr({ de: "Creator", en: "Creator" });
+  }
+  /** a deal that is still open (the game's dm.stage) */
+  const dealOpen = (dm) => !!(dm && dm.stage) && !/done|clos|declin|reject|expir|sign|accept|end|over|cancel/i.test(String(dm.stage));
+  /** this plugin's anti-repeat memory for a creator: sent today, kinds used, lines used */
+  function creatorMemo(d, cid) {
+    if (!d.creators || typeof d.creators !== "object") d.creators = {};
+    const id = String(cid);
+    if (!d.creators[id] || typeof d.creators[id] !== "object") d.creators[id] = { sent: { date: null, n: 0 }, used: {}, lines: {} };
+    const m = d.creators[id];
+    if (!m.sent || typeof m.sent !== "object") m.sent = { date: null, n: 0 };
+    if (!m.used || typeof m.used !== "object") m.used = {};
+    if (!m.lines || typeof m.lines !== "object") m.lines = {};
+    return m;
+  }
+  const creatorSeed = (state, cid, key) => Math.floor(ctx.career.rand(`social:creator:${cid}:${key}:${state.currentDate}`)() * 1e9);
+  /** the variant of what the user sends to a creator: fresh for this DM; the button shows the very text that is sent */
+  const creatorLine = (state, memo, cid, key) => L.pickLine({ by: "me", entry: T.CREATOR.say[key].text, lines: memo.lines, today: state.currentDate, seed: creatorSeed(state, cid, key), must: true });
+
+  /**
+   * One of the game's own chats as the panel shows it: { kind, id, person, messages, unread, presets, limit, game }.
+   * kind: "coach" | "agent" | "creator" (id: the creator's cid). presets only for creators (coach and agent answer
+   * with the game's own buttons, which the window lifts from the game's chat).
+   */
+  function gameChat(state, kind, id) {
+    const msgsView = (list) => G.normalize(list).map((m) => ({ by: m.by, text: m.text, date: m.date, day: dayName(state, m.date) }));
+    if (kind === "coach" || kind === "agent") {
+      const th = G.careerThread(state.careerChat, GAME_WHO[kind]);
+      if (!th) return { ok: false, error: "gone" };
+      const name = th.name || (kind === "coach" ? tr({ de: "Trainer", en: "Coach" }) : tr({ de: "Berater", en: "Agent" }));
+      return { ok: true, kind, id: GAME_WHO[kind], person: { name, role: kind === "coach" ? tr({ de: "Trainer", en: "Coach" }) : tr({ de: "Berater", en: "Agent" }) }, messages: msgsView(th.messages), unread: th.unread, pending: !!th.pending, presets: [], limit: false };
+    }
+    if (kind !== "creator") return { ok: false, error: "kind" };
+    const dm = dmOf(state, id);
+    if (!dm) return { ok: false, error: "gone" };
+    const raw = dmMsgs(dm) || [];
+    const d = data(state);
+    const memo = d.creators && d.creators[String(id)] ? creatorMemo(d, id) : { sent: { date: null, n: 0 }, used: {}, lines: {} };
+    const sentToday = memo.sent.date === state.currentDate ? Number(memo.sent.n) || 0 : 0;
+    const last = G.normalize(raw).filter((m) => m.by !== "note").pop();
+    // a message is written only in the shape of the DM's own messages: without one to learn from, nothing to pick
+    const writable = !!G.mirror(raw, "me", "x", state.currentDate);
+    const keys = writable ? L.creatorPresets({ today: state.currentDate, lastThem: !!last && last.by === "them", deal: dealOpen(dm), sentToday, used: memo.used }) : [];
+    const presets = keys.map((k) => {
+      const s = T.CREATOR.say[k];
+      return { key: k, kind: "talk", label: tr(s.label), hint: tr(s.hint), text: L.textOf(s.text, lang(), creatorLine(state, memo, id, k), {}, tr) };
+    });
+    const unread = Number(dm.unread) || (dm.unread === true ? 1 : 0);
+    return { ok: true, kind, id: dm.cid, person: { name: creatorName(state, dm.cid), role: tr({ de: "Creator", en: "Creator" }), stage: dm.stage || null }, messages: msgsView(raw), unread, deal: dealOpen(dm), presets, limit: writable && sentToday >= L.LIMIT.creatorPerDay, writable };
+  }
+
+  /** a chat of the game read: its own unread counters (nothing else changes) */
+  function gameRead(state, kind, id) {
+    let n = 0;
+    if (kind === "coach" || kind === "agent") {
+      const th = G.careerThread(state.careerChat, GAME_WHO[kind]);
+      if (!th) return { ok: false, error: "gone" };
+      n += G.markRead(th.thread);
+      if (th.holder) n += G.markRead(th.holder, /^agentUnread$/);
+    } else if (kind === "creator") {
+      const dm = dmOf(state, id);
+      if (!dm) return { ok: false, error: "gone" };
+      if (dm.unread) n++;
+      if (dm.unread !== undefined || n) dm.unread = false;
+    } else return { ok: false, error: "kind" };
+    return { ok: true, read: n };
+  }
+
+  /**
+   * The user writes to a creator in the panel: his message and the creator's short answer go into the game's DM
+   * (in the shape of its own messages), so the game's Y chat shows the same conversation. One a day per creator, a
+   * kind again only after a pause, no line twice within the line window (logic.pickLine).
+   */
+  function creatorSay(state, q) {
+    const cid = q && q.cid;
+    const key = q && String(q.key || "");
+    const dm = dmOf(state, cid);
+    if (!dm) return { ok: false, error: "gone" };
+    const raw = dmMsgs(dm);
+    const view = gameChat(state, "creator", cid);
+    if (!view.ok) return view;
+    if (view.limit) return { ok: false, error: "spam" };
+    const pick = view.presets.find((p) => p.key === key);
+    if (!pick || !raw) return { ok: false, error: "gone" };
+    const d = data(state);
+    const memo = creatorMemo(d, cid);
+    const today = state.currentDate;
+    const mine = G.mirror(raw, "me", pick.text, today);
+    if (!mine) return { ok: false, error: "gone" };
+    raw.push(mine);
+    const v = creatorLine(state, memo, cid, key);
+    memo.lines[L.lineId("me", T.CREATOR.say[key].text, v)] = today;
+    // the creator answers when a fresh line is left (rather quiet than the same again)
+    const entry = T.CREATOR.answer[key];
+    const av = L.pickLine({ by: "them", entry, lines: memo.lines, today, seed: creatorSeed(state, cid, "answer:" + key), must: false });
+    if (av >= 0) {
+      const back = G.mirror(raw, "them", L.textOf(entry, lang(), av, {}, tr), today, creatorName(state, dm.cid));
+      if (back) {
+        raw.push(back);
+        memo.lines[L.lineId("them", entry, av)] = today;
+      }
+    }
+    memo.used[key] = today;
+    memo.sent = { date: today, n: (memo.sent.date === today ? Number(memo.sent.n) || 0 : 0) + 1 };
+    L.pruneLines(memo.lines, today);
+    // the user just wrote: the DM is read
+    if (dm.unread) dm.unread = false;
+    return { ok: true, chat: gameChat(state, "creator", cid) };
   }
 
   // ------------------------------------------------------------------ what players write on their own
@@ -859,7 +978,15 @@ module.exports = function activate(ctx) {
     return r && r.ok ? { ...r, chat: withDays(state, r.chat) } : r;
   });
 
+  // the game's own chats (coach, agent, creators' DMs) in the panel
+  ctx.actions.register("gameChat", (q) => {
+    const state = current();
+    return gameChat(state, q && q.kind, q && q.id);
+  }, READ);
+  ctx.actions.register("gameRead", (q) => saved(gameRead(current(), q && q.kind, q && q.id)));
+  ctx.actions.register("creatorSay", (q) => saved(creatorSay(current(), q)));
+
   ctx.log.info("Friends & messages ready");
 
-  return { _internal: { knownIds, people, personOf, threadView, send, answer, daily, syncOffers, syncChallenges, openList, lastSeries, matchToday, data } };
+  return { _internal: { gameChat, gameRead, creatorSay, knownIds, people, personOf, threadView, send, answer, daily, syncOffers, syncChallenges, openList, lastSeries, matchToday, data } };
 };
