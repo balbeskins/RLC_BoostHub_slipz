@@ -26,6 +26,14 @@ const LIMIT = {
   keep: 60,
   /** conversations kept (the oldest quiet ones go first) */
   threads: 80,
+  /** the same line (the same text, whoever's key it is) not again in one conversation within this many days */
+  lines: 120,
+  /** messages a player starts on his own: at most one a day from the same player */
+  perContact: 1,
+  /** days a player waits before he writes the same kind of message again (default of the setting "dmPause") */
+  pause: 7,
+  /** the welcome of a team-mate: once per team, again only after this many days */
+  welcome: 365,
 };
 
 /** what a message does to what he thinks of the user (ctx.career.relate, small steps) */
@@ -98,11 +106,18 @@ const variants = (/** @type {any} */ entry) => (entry && Array.isArray(entry.en)
  */
 function messageText(m, lang, t) {
   if (!m) return "";
-  if (m.by === "me") return textOf(T.SAY[m.key] && T.SAY[m.key].text, lang, m.v, m.vars, t);
   if (m.by === "note") return textOf(T.NOTE[m.key], lang, 0, { ...(m.vars || {}), why: m.vars && m.vars.why ? textOf(T.WHY[m.vars.why] || T.WHY.error, lang, 0, undefined, t) : "" }, t);
+  return textOf(entryOf(m), lang, m.v, m.vars, t);
+}
+
+/** the text list a message of the user or of a player comes from ({ de: [..], en: [..] }), or null */
+function entryOf(/** @type {any} */ m) {
+  if (!m) return null;
+  if (m.by === "me") return (T.SAY[m.key] && T.SAY[m.key].text) || null;
+  if (m.by !== "them") return null;
   const [kind, mood] = String(m.key || "").split(":");
-  if (mood) return textOf(T.ANSWER[kind] && T.ANSWER[kind][mood], lang, m.v, m.vars, t);
-  return textOf(T.WRITE[kind], lang, m.v, m.vars, t);
+  if (mood) return (T.ANSWER[kind] && T.ANSWER[kind][mood]) || null;
+  return T.WRITE[kind] || null;
 }
 
 // ------------------------------------------------------------------ who he is to the user
@@ -223,4 +238,85 @@ function pruneThreads(threads) {
   return threads;
 }
 
-module.exports = { LIMIT, EFFECT, WARM, COLD, GROUPS, personaOf, textOf, variants, messageText, fill, langOf, groupOf, byCloseness, presets, moodFor, partyNo, effectOf, trim, pruneThreads, daysBetween };
+// ------------------------------------------------------------------ no repeats
+
+/**
+ * The id of a line: the speaker and the English template, hashed. Two keys with the same text ("Ok.") are the
+ * same line, so a conversation never shows it twice in a row of answers.
+ * @param {"me"|"them"} by @param {any} entry @param {number} v
+ */
+function lineId(by, entry, v) {
+  if (!entry) return "";
+  const list = Array.isArray(entry.en) ? entry.en : [entry.en];
+  const s = list.length ? list[Math.abs(Number(v) || 0) % list.length] : "";
+  return (by === "me" ? "m" : "t") + hash32(String(s)).toString(36);
+}
+
+/** the line memory of a conversation (lines: { id: date }) built from its messages, for conversations from before it */
+function linesFrom(/** @type {any[]} */ msgs, /** @type {(m: any) => any} */ entryOf) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const m of msgs || []) {
+    if (!m || (m.by !== "me" && m.by !== "them")) continue;
+    const id = lineId(m.by, entryOf(m), m.v);
+    if (id && (!out[id] || String(m.date || "") > out[id])) out[id] = String(m.date || "");
+  }
+  return out;
+}
+
+/**
+ * Pick a variant of a text that this conversation has not had within LIMIT.lines days.
+ * Among the fresh ones the seed decides (the same seed, the same pick: the button shows what will be sent).
+ * Nothing fresh left: with must (an answer the user asked for) the line used longest ago, else -1 (nothing is
+ * written: a player rather stays quiet than says the same again).
+ * @param {{ by: "me"|"them", entry: any, lines?: Record<string, string>, today: string, seed?: number, must?: boolean, days?: number }} o
+ * @returns {number}
+ */
+function pickLine(o) {
+  const n = Math.max(1, variants(o.entry));
+  const lines = o.lines || {};
+  const days = o.days == null ? LIMIT.lines : o.days;
+  const ago = (/** @type {number} */ v) => {
+    const at = lines[lineId(o.by, o.entry, v)];
+    return at ? daysBetween(at, o.today) : Infinity;
+  };
+  const fresh = [];
+  for (let v = 0; v < n; v++) if (ago(v) >= days) fresh.push(v);
+  const seed = Math.abs(Number(o.seed) || 0);
+  if (fresh.length) return fresh[seed % fresh.length];
+  if (!o.must) return -1;
+  let best = 0;
+  for (let v = 1; v < n; v++) if (ago(v) > ago(best)) best = v;
+  return best;
+}
+
+/** forget lines older than the window (the memory stays small) */
+function pruneLines(/** @type {Record<string, string>} */ lines, /** @type {string} */ today) {
+  for (const [id, at] of Object.entries(lines || {})) if (!at || daysBetween(at, today) >= LIMIT.lines) delete lines[id];
+  return lines;
+}
+
+/**
+ * May this player start a message of this kind today? (got: { kind: date, day: date } of his conversation)
+ *  - one message of his own a day at most
+ *  - the same kind again only after `pause` days (a welcome: once per team, see LIMIT.welcome)
+ * @param {Record<string, string>|null|undefined} got @param {string} kind @param {string} today @param {number} [pause]
+ */
+function mayWrite(got, kind, today, pause) {
+  const g = got || {};
+  if (g.day === today) return false;
+  const wait = String(kind).startsWith("welcome") ? LIMIT.welcome : Math.max(1, Number(pause) || LIMIT.pause);
+  return !g[kind] || daysBetween(g[kind], today) >= wait;
+}
+
+/** the seeded order in which candidates are tried: each one once, the first fitting one writes */
+function seededOrder(/** @type {any[]} */ list, /** @type {() => number} */ rand) {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1)) % (i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+module.exports = { entryOf, lineId, linesFrom, pickLine, pruneLines, mayWrite, seededOrder, hash32, LIMIT, EFFECT, WARM, COLD, GROUPS, personaOf, textOf, variants, messageText, fill, langOf, groupOf, byCloseness, presets, moodFor, partyNo, effectOf, trim, pruneThreads, daysBetween };

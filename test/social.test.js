@@ -489,3 +489,325 @@ test("social: mark all as read: mail, every chat and the Y mentions; a mention l
   assert.ok(saves() > before, "saved");
   kernel.stop();
 });
+
+// ------------------------------------------------------------------ no repeats (testers: "messages repeat all the time")
+
+const addDays = (date, n) => new Date(Date.parse(date + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+/** the messages of a conversation as the window gets them */
+const msgsOf = async (inv, pid) => (await inv("thread", { pid })).messages;
+
+test("no repeats: a line is not said twice in a conversation within the window; a player stays quiet rather than repeat", () => {
+  const entry = T.WRITE.jab;
+  const n = entry.en.length;
+  const lines = {};
+  const seen = new Set();
+  // every fresh line once, whatever the seed
+  for (let i = 0; i < n; i++) {
+    const v = S.pickLine({ by: "them", entry, lines, today: "2026-02-10", seed: 7, must: false });
+    assert.ok(v >= 0, "a fresh line left");
+    assert.ok(!seen.has(v), "never the same line twice");
+    seen.add(v);
+    lines[S.lineId("them", entry, v)] = "2026-02-10";
+  }
+  assert.equal(S.pickLine({ by: "them", entry, lines, today: "2026-02-11", seed: 7, must: false }), -1, "all said: he writes nothing");
+  // an answer the user asked for still comes: the line used longest ago
+  lines[S.lineId("them", entry, 3)] = "2026-01-01";
+  assert.equal(S.pickLine({ by: "them", entry, lines, today: "2026-02-11", seed: 7, must: true }), 3);
+  // after the window a line is fresh again, and the memory forgets it
+  assert.ok(S.pickLine({ by: "them", entry, lines, today: addDays("2026-02-10", S.LIMIT.lines), seed: 1, must: false }) >= 0);
+  S.pruneLines(lines, addDays("2026-02-10", S.LIMIT.lines));
+  assert.deepEqual(lines, {});
+  // the same seed, the same pick (the button shows what is sent)
+  assert.equal(S.pickLine({ by: "me", entry: T.SAY.gg.text, lines: {}, today: "2026-02-10", seed: 42 }), S.pickLine({ by: "me", entry: T.SAY.gg.text, lines: {}, today: "2026-02-10", seed: 42 }));
+  // the same text under two keys is the same line ("Ok." as a cold answer to thanks and to a hello)
+  assert.equal(S.lineId("them", T.ANSWER["re.thanks"].cold, 0), S.lineId("them", T.ANSWER["re.hello"].cold, 0));
+  assert.notEqual(S.lineId("them", T.ANSWER.thanks.cold, 0), S.lineId("me", T.ANSWER.thanks.cold, 0), "his words are not the user's");
+  // a conversation from before the memory: its messages fill it
+  const old = S.linesFrom([{ by: "them", key: "jab", v: 2, date: "2026-02-01" }, { by: "note", key: "read" }, { by: "me", key: "gg", v: 1, date: "2026-02-02" }], S.entryOf);
+  assert.equal(old[S.lineId("them", T.WRITE.jab, 2)], "2026-02-01");
+  assert.equal(old[S.lineId("me", T.SAY.gg.text, 1)], "2026-02-02");
+  assert.equal(Object.keys(old).length, 2);
+});
+
+test("no repeats: a player writes on his own at most once a day, the same kind only after the pause, a welcome once per team", () => {
+  assert.equal(S.mayWrite({}, "won", "2026-02-10", 7), true);
+  assert.equal(S.mayWrite({ day: "2026-02-10" }, "hello", "2026-02-10", 7), false, "one message of his own a day");
+  assert.equal(S.mayWrite({ won: "2026-02-05", day: "2026-02-05" }, "won", "2026-02-10", 7), false, "the same kind: not within the pause");
+  assert.equal(S.mayWrite({ won: "2026-02-03", day: "2026-02-03" }, "won", "2026-02-10", 7), true, "after the pause");
+  assert.equal(S.mayWrite({ won: "2026-02-05" }, "lost", "2026-02-10", 7), true, "another kind is fine");
+  assert.equal(S.mayWrite({ won: "2026-02-08" }, "won", "2026-02-10", 2), true, "the pause is the player's setting");
+  assert.equal(S.mayWrite({ "welcome:20": "2026-02-01" }, "welcome:20", "2026-06-01", 7), false, "a welcome to the same team: not again");
+  assert.equal(S.mayWrite({ "welcome:20": "2026-02-01" }, "welcome:30", "2026-02-10", 7), true, "a new team: a new welcome");
+  // the order in which players are asked: each one once, the same for the same seed
+  const order = S.seededOrder([1, 2, 3, 4, 5], () => 0.3);
+  assert.deepEqual([...order].sort(), [1, 2, 3, 4, 5]);
+  assert.deepEqual(order, S.seededOrder([1, 2, 3, 4, 5], () => 0.3));
+  // the setting is declared with a sane range
+  const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
+  const pause = raw.settings.find((s) => s.key === "dmPause");
+  assert.ok(pause && pause.type === "number" && pause.default === S.LIMIT.pause && pause.min >= 1 && pause.max > pause.min);
+});
+
+test("no repeats: more lines per kind, old variant numbers keep their text (saves store key + variant)", () => {
+  for (const [k, x] of Object.entries(T.WRITE)) assert.ok(x.en.length >= 8, `WRITE.${k}: at least 8 lines`);
+  for (const [k, moods] of Object.entries(T.ANSWER)) for (const [m, x] of Object.entries(moods)) assert.ok(x.en.length >= 4, `ANSWER.${k}.${m}: at least 4 lines`);
+  for (const [k, s] of Object.entries(T.SAY)) assert.ok(s.text.en.length >= 4, `SAY.${k}: at least 4 lines`);
+  // no list says the same thing twice
+  const lists = [...Object.values(T.WRITE), ...Object.values(T.ANSWER).flatMap((m) => Object.values(m)), ...Object.values(T.SAY).map((s) => s.text)];
+  for (const x of lists) for (const lang of ["de", "en"]) assert.equal(new Set(x[lang]).size, x[lang].length, `no double line in ${x.en[0]} (${lang})`);
+  // the first lines stayed where they were
+  assert.equal(T.WRITE.jab.en[0], "Played well... for you.");
+  assert.equal(T.WRITE.invite.en[1], "Hey, {mode}? I've got time right now.");
+  assert.equal(T.ANSWER.duo.gap.de[1], "Unsere Ränge liegen zu weit auseinander.");
+});
+
+test("no repeats: a rival after every loss: not the same player every day, never the same jab twice", async () => {
+  const state = career();
+  const { kernel, inv } = boot(state);
+  kernel.career.relate(4, 1, -60, "test: hates the user");
+  let day = "2026-02-10";
+  for (let i = 0; i < 60; i++) {
+    day = addDays(day, 1);
+    state.currentDate = day;
+    state.fixtures.push({ id: 1000 + i, homeId: 10, awayId: 30, date: addDays(day, -1), played: true, homeWins: 0, awayWins: 3 });
+    kernel.events.emit("game:day-advanced", { state });
+  }
+  const jabs = (await msgsOf(inv, 4)).filter((m) => m.by === "them");
+  assert.ok(jabs.length >= 2, "he does write now and then");
+  assert.equal(new Set(jabs.map((m) => m.text)).size, jabs.length, "every jab a different one");
+  for (let i = 1; i < jabs.length; i++) assert.ok(S.daysBetween(jabs[i - 1].date, jabs[i].date) >= S.LIMIT.pause, `a pause between ${jabs[i - 1].date} and ${jabs[i].date}`);
+  kernel.stop();
+});
+
+test("no repeats: a team-mate on match day and congratulations come back only after the pause, in new words", async () => {
+  const state = career();
+  const { kernel, inv } = boot(state);
+  kernel.settings.set("social", "dmPause", 5);
+  kernel.career.relate(3, 1, 30, "test: a friend");
+  let day = "2026-02-10";
+  for (let i = 0; i < 50; i++) {
+    day = addDays(day, 1);
+    state.currentDate = day;
+    // every day a match today and a won series yesterday
+    state.fixtures.push({ id: 2000 + i, homeId: 10, awayId: 20, date: day, played: false });
+    state.fixtures.push({ id: 3000 + i, homeId: 10, awayId: 30, date: addDays(day, -1), played: true, homeWins: 3, awayWins: 0 });
+    kernel.events.emit("game:day-advanced", { state });
+    state.fixtures.find((f) => f.id === 2000 + i).played = true;
+  }
+  for (const pid of [2, 3]) {
+    const mine = (await msgsOf(inv, pid)).filter((m) => m.by === "them");
+    assert.ok(mine.length >= 2, `player ${pid} writes`);
+    assert.equal(new Set(mine.map((m) => m.text)).size, mine.length, `player ${pid}: never the same text`);
+    for (let i = 1; i < mine.length; i++) assert.ok(S.daysBetween(mine[i - 1].date, mine[i].date) >= 5, `player ${pid}: the pause of the setting`);
+  }
+  kernel.stop();
+});
+
+test("no repeats: the same invite renewed day after day is one message; a new one after an answer, in other words", async () => {
+  const state = career();
+  const { kernel, rk, inv } = boot(state);
+  let day = "2026-02-10";
+  for (let i = 0; i < 6; i++) {
+    day = addDays(day, 1);
+    state.currentDate = day;
+    // a mate of a good evening asks again, every day a new invite from ranked
+    rk.invites = [{ pid: 3, mode: 2, why: "again", at: day, until: addDays(day, 2) }];
+    kernel.events.emit("game:day-advanced", { state });
+  }
+  let invites = (await msgsOf(inv, 3)).filter((m) => m.act);
+  assert.equal(invites.length, 1, "one waiting invite, not six");
+  assert.equal(invites[0].act.state, "open");
+  assert.equal(invites[0].date, day, "the latest one");
+  assert.equal((await inv("view")).threads.find((t) => t.pid === 3).unread, 1);
+  // answered: the next one is a new message, with a new line
+  await inv("answer", { kind: "party", pid: 3, yes: false });
+  day = addDays(day, 1);
+  state.currentDate = day;
+  rk.invites = [{ pid: 3, mode: 2, why: "again", at: day, until: addDays(day, 2) }];
+  kernel.events.emit("game:day-advanced", { state });
+  invites = (await msgsOf(inv, 3)).filter((m) => m.act);
+  assert.deepEqual(invites.map((m) => m.act.state), ["no", "open"]);
+  assert.notEqual(invites[0].text, invites[1].text, "in other words");
+  kernel.stop();
+});
+
+test("no repeats: one message per event, also when the day comes twice, the hub restarts or a save is loaded again", async () => {
+  const state = career();
+  const first = boot(state);
+  first.kernel.career.relate(4, 1, -60, "test");
+  first.kernel.career.relate(3, 1, 30, "test");
+  first.rk.invites.push({ pid: 3, mode: 2, why: "friend", at: "2026-02-10", until: "2026-02-12" });
+  first.rk.scrimOffers.push({ id: 7, from: 3, name: "juicy", club: "Karmine Corp", clubTag: "KC", mode: 3, bestOf: 3, date: "2026-02-13", until: "2026-02-12" });
+  // find a day on which someone writes after the loss
+  let day = "2026-02-10";
+  const count = (s) => Object.values(s.rlcCore.plugins.social.data.threads).reduce((n, th) => n + th.m.length, 0);
+  for (let i = 0; i < 20 && count(state) < 4; i++) {
+    day = addDays(day, 1);
+    state.currentDate = day;
+    state.fixtures.push({ id: 4000 + i, homeId: 10, awayId: 30, date: addDays(day, -1), played: true, homeWins: 0, awayWins: 3 });
+    first.kernel.events.emit("game:day-advanced", { state });
+  }
+  const before = count(state);
+  assert.ok(before >= 3, "an invite, a scrim offer and a message after a loss");
+  const saved = JSON.parse(JSON.stringify(state));
+  // the same day once more, and the career loaded again: nothing new
+  first.kernel.events.emit("game:day-advanced", { state });
+  first.kernel.events.emit("game:career-loaded", { state, type: "player" });
+  assert.equal(count(state), before, "the same day twice: no second message");
+  first.kernel.stop();
+  // the hub restarts with the save (ranked still has the same invite and offer open)
+  const again = boot(saved);
+  again.rk.invites.push({ pid: 3, mode: 2, why: "friend", at: "2026-02-10", until: "2026-02-12" });
+  again.rk.scrimOffers.push({ id: 7, from: 3, name: "juicy", club: "Karmine Corp", clubTag: "KC", mode: 3, bestOf: 3, date: "2026-02-13", until: "2026-02-12" });
+  again.kernel.events.emit("game:career-loaded", { state: saved, type: "player" });
+  again.kernel.events.emit("game:day-advanced", { state: saved });
+  assert.equal(count(saved), before, "after a restart: the same messages, none twice");
+  again.kernel.stop();
+  // an older save loaded and the day played again: the same messages as the first time, not more
+  const older = JSON.parse(JSON.stringify(saved));
+  const box = older.rlcCore.plugins.social.data;
+  const lastDay = older.currentDate;
+  for (const th of Object.values(box.threads)) th.m = th.m.filter((m) => m.date !== lastDay);
+  const run = boot(older);
+  run.kernel.career.relate(4, 1, -60, "test");
+  run.kernel.career.relate(3, 1, 30, "test");
+  run.rk.invites.push({ pid: 3, mode: 2, why: "friend", at: "2026-02-10", until: "2026-02-12" });
+  run.kernel.events.emit("game:day-advanced", { state: older });
+  const texts = (s) => Object.values(s.rlcCore.plugins.social.data.threads).flatMap((th) => th.m.map((m) => `${m.by}:${m.key}:${m.date}`));
+  for (const k of new Set(texts(older))) assert.ok(texts(older).filter((x) => x === k).length <= texts(saved).filter((x) => x === k).length, `${k}: not more often than the first time`);
+  run.kernel.stop();
+});
+
+test("no repeats: a conversation from an older save keeps its memory: old lines and old messages count", async () => {
+  const state = career();
+  // an old save: a rival's conversation with all but one of the jabs, no memory fields yet
+  const n = T.WRITE.jab.en.length;
+  const m = [];
+  for (let v = 0; v < n - 1; v++) m.push({ id: v + 1, by: "them", key: "jab", v, date: "2026-02-0" + ((v % 9) + 1) });
+  state.rlcCore = { v: 1, settings: {}, plugins: { social: { v: 1, data: { threads: { 4: { m, unread: 0, last: "2026-02-09:00000009", used: {}, sent: { date: null, n: 0 } } }, seq: n, day: { date: null, inbound: 0 }, done: {}, team: 10, chals: {} } } } };
+  const { kernel, inv } = boot(state);
+  kernel.career.relate(4, 1, -60, "test");
+  let day = "2026-02-10";
+  for (let i = 0; i < 40; i++) {
+    day = addDays(day, 1);
+    state.currentDate = day;
+    state.fixtures.push({ id: 5000 + i, homeId: 10, awayId: 30, date: addDays(day, -1), played: true, homeWins: 0, awayWins: 3 });
+    kernel.events.emit("game:day-advanced", { state });
+  }
+  const jabs = (await msgsOf(inv, 4)).filter((x) => x.by === "them");
+  assert.ok(jabs.length <= n, "at most the one line he had not said yet");
+  assert.equal(new Set(jabs.map((x) => x.text)).size, jabs.length, "no jab twice");
+  const th = state.rlcCore.plugins.social.data.threads[4];
+  assert.ok(th.lines && th.got && th.got.jab, "the memory is there now");
+  kernel.stop();
+});
+
+test("no repeats: what the user sends is the text on the button; his answers to the same message change", async () => {
+  const state = career();
+  const { kernel, inv } = boot(state);
+  kernel.career.relate(3, 1, 40, "test: likes the user");
+  const answers = [];
+  let day = "2026-02-10";
+  for (let i = 0; i < T.ANSWER.smalltalk.warm.en.length; i++) {
+    state.currentDate = day;
+    const th = await inv("thread", { pid: 3 });
+    const btn = th.presets.find((p) => p.key === "smalltalk");
+    assert.ok(btn, "small talk once a day");
+    const r = await inv("send", { pid: 3, key: "smalltalk" });
+    const msgs = r.thread.messages;
+    assert.equal(msgs[msgs.length - 2].text, btn.text, "sent what the button showed");
+    answers.push(msgs[msgs.length - 1].text);
+    day = addDays(day, 1);
+  }
+  assert.equal(new Set(answers).size, answers.length, "a different answer every time");
+  const mine = (await msgsOf(inv, 3)).filter((m) => m.by === "me").map((m) => m.text);
+  assert.equal(new Set(mine).size, Math.min(mine.length, T.SAY.smalltalk.text.en.length), "the user's own lines change too");
+  kernel.stop();
+});
+
+test("no repeats: a welcome once per team, also when the team flickers; a 1v1 is not declined when rivals cannot answer", async () => {
+  const state = career();
+  const { kernel, rv, inv } = boot(state);
+  const u = state.players.find((p) => p.id === 1);
+  const welcomes = async () => (await msgsOf(inv, 3)).filter((m) => m.by === "them" && T.WRITE.welcome.de.some((x) => m.text === x.replace("{club}", "Karmine Corp")));
+  // to KC: juicy says welcome
+  u.teamId = 20;
+  state.currentDate = "2026-02-11";
+  kernel.events.emit("game:day-advanced", { state });
+  assert.equal((await welcomes()).length, 1);
+  // a day without a team, then back at KC: no second welcome
+  u.teamId = -1;
+  state.currentDate = "2026-02-12";
+  kernel.events.emit("game:day-advanced", { state });
+  u.teamId = 20;
+  state.currentDate = "2026-02-13";
+  kernel.events.emit("game:day-advanced", { state });
+  assert.equal((await welcomes()).length, 1, "the same team: welcomed already");
+  // a 1v1 sent; rivals fails for a day: no false "declined"
+  u.teamId = 10;
+  await inv("send", { pid: 4, key: "challenge" });
+  const open = rv.open;
+  rv.open = null; // the service throws (null.some / iterating null)
+  kernel.services.get("rivals").open = () => {
+    throw new Error("down");
+  };
+  state.currentDate = "2026-02-14";
+  kernel.events.emit("game:day-advanced", { state });
+  const th = await msgsOf(inv, 4);
+  assert.ok(!th.some((m) => T.ANSWER.challenge.declined.de.includes(m.text)), "not declined while rivals is down");
+  rv.open = open;
+  kernel.stop();
+});
+
+test("no repeats: the Messages tab is one list, newest first, unread marked", () => {
+  const C = require("../core/plugins/social/contacts");
+  const list = C.messageList({
+    today: "2026-02-10",
+    staff: [
+      { key: "manager", name: "Coach", unread: 0, date: "2026-02-08" },
+      { key: "agent", name: "Agent", unread: 2 }, // no day, unread: new
+      { key: "own-mental", name: "Mia", unread: 0 }, // no day, read: at the end
+      { key: "creator-7", name: "Creator", unread: 0, date: "2026-02-10" },
+    ],
+    threads: [
+      { pid: 3, name: "juicy", unread: 1, last: "2026-02-10:00000012" },
+      { pid: 4, name: "Rival", unread: 0, last: "2026-02-09:00000010" },
+      { pid: 5, name: "Old", unread: 0, last: "2026-01-02:00000001" },
+    ],
+  });
+  assert.deepEqual(
+    list.map((x) => x.row.key || x.row.pid),
+    ["agent", 3, "creator-7", 4, "manager", 5, "own-mental"]
+  );
+  assert.equal(list.find((x) => x.row.pid === 3).unread, 1, "unread stays marked");
+  assert.deepEqual(C.messageList({}), []);
+  const ui = fs.readFileSync(path.join(PLUGIN_DIR, "ui.js"), "utf8");
+  assert.match(ui, /C\.messageBlocks\(/, "the tab draws the one list (messageBlocks: messageList, then the hint)");
+});
+
+test("Messages tab: every row first, the hint after all of them and only without a player conversation; the name keeps its room", () => {
+  const C = require("../core/plugins/social/contacts");
+  const coach = { key: "manager", name: "Coach", unread: 0, date: "2026-02-08" };
+  const hire = { key: "own-hire", name: "Your own staff", role: "Coach, mental coach, physio, analyst, social media manager" };
+  const order = (blocks) => blocks.map((b) => (b.row ? b.row.key || b.row.pid : b.kind));
+  // what testers saw: only the coach, nobody hired, no player conversation yet
+  assert.deepEqual(order(C.messageBlocks({ today: "2026-02-10", staff: [coach], threads: [], extra: hire })), ["manager", "own-hire", "hint"], "the hint after every row, never between them");
+  // a player conversation: no hint any more, the rows newest first, the extra row last
+  const juicy = { pid: 3, name: "juicy", unread: 1, last: "2026-02-10:00000004" };
+  assert.deepEqual(order(C.messageBlocks({ today: "2026-02-10", staff: [coach], threads: [juicy], extra: hire })), [3, "manager", "own-hire"]);
+  // still loading the player conversations: "loading" after the rows, no hint yet
+  assert.deepEqual(order(C.messageBlocks({ today: "2026-02-10", staff: [coach], threads: [], loading: true })), ["manager", "loading"]);
+  // nothing at all: just the hint
+  assert.deepEqual(order(C.messageBlocks({})), ["hint"]);
+  assert.equal(C.messageBlocks({ threads: [juicy] }).filter((b) => b.kind === "hint").length, 0);
+  // the window draws it that way: the hint and "loading" only after the list of rows
+  const ui = fs.readFileSync(path.join(PLUGIN_DIR, "ui.js"), "utf8");
+  const draw = ui.slice(ui.indexOf("function drawMessages"), ui.indexOf("function drawPick"));
+  assert.match(draw, /C\.messageBlocks\(/);
+  assert.ok(draw.indexOf('class: "sx-list"') < draw.indexOf('class: "sx-hint"'), "the hint is drawn after the list");
+  assert.ok(!/staffRow\(hire\)/.test(draw), "the extra row is part of the one list, not a list of its own after the hint");
+  // the name: the role of a staff row goes under it; side text shrinks before the name does
+  assert.ok(!/h\("b", null, r\.name\), h\("small"/.test(draw), "no long side text next to a staff row's name");
+  assert.match(ui, /\.sx-name b \{ flex: 0 0 auto; max-width: 100%;/, "the name does not shrink for the side text");
+  assert.match(ui, /\.sx-name small \{ flex: 0 1 auto; min-width: 0;[^}]*text-overflow: ellipsis/, "the side text is the one cut");
+});
