@@ -9,19 +9,24 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**After beta.67** *(not released yet; tests pass)*
+**After beta.67** *(released in v0.2.0-beta.68; tests pass, the plugin's self test 927; checked in the game: a Road to Pro trial played in Rocket League from start to offer with goals of both sides, the new setup walked through to a career started as a free agent, the Objectives page at 1920×1080 and 1600×900)*
 - **Objectives page fits the window and looks like the rest of BoostHub:** the group list on the left ran out under the hints at the bottom (the last groups half cut off) and could not be scrolled. Now the page takes the room there is, the group list and the objectives each scroll on their own (wheel, the controller's selection, the right stick), and a group picked low in the list stays in view when the game draws the page anew. Groups, objectives and the player card are cards like on every BoostHub page (rounded, the same frame, gold for the picked group and the progress bars), also in the first frame after a career loads. At the top rating the bar under it is full instead of empty. The title challenges' reward column is narrower, so their tasks wrap less.
 - **Rocket League froze or crashed at a goal of a team without a logo** (found while testing Road to Pro's trials; most likely the crash a tester had in co-op). The scoreboard's goal animation bounces the crest, and its size goes through zero. Without a logo the crest writes the team's tag and shrinks the font until it fits, and from 8 px down that loop never ended. It ran under the plugin's lock, so the whole game stopped. Now the font shrinks at least a pixel a step and a crest without room is not drawn. Teams with a logo (ranked emblems, clubs) were never hit, teams without one were: co-op sides, the trial's Free Agent side.
 - **Showmatches and trials started while Rocket League was still closed never began:** the game reports the match "finished" at once while it opens Rocket League, and the plugin took its match away before the game could load it. A match that was just started now stays a few minutes, a cancelled start still goes at once.
 - **Road to Pro: the game's welcome mail of the club you never joined** is gone at the start.
-- **Road to Pro: a player career from zero** (new plugin `road-to-pro`). Pick "Start as a free agent" in the career setup:
+- **Road to Pro: a player career from zero** (new plugin `road-to-pro`), a mode of its own in the career setup:
+  - **Mode:** a third tile beside "Manager career" and "Player career". No club to pick first and then a free-agent switch at the end: the tile decides.
+  - **Region instead of Team:** the step after it shows the region (arrows, its map and league) and what the road is (play ranked, get seen, trial, sign). Only the clubs of that region scout you, so the region is the one choice there. No club card, no club goals, no "Join ... as a sub". The game still makes a career from a club; it takes the region's weakest, and Road to Pro moves you out of it at once.
+  - **Your player:** the start step makes your own player (name, country, pronouns, age). No pros of a club to play as, a start rating of 50 instead of 60 (with its note), the save named "Road to Pro", the old "Career start" select gone.
+  - **No invitation before a ranked mode is placed:** the scouts watch the ladder, so with no placement done there is nothing of you on it. The Road to Pro page says so ("Get on the ladder first").
+  - The header shows "FA" for the Free Agent side (a club without a logo shows its initials), and the history starts with "Started as a free agent", not the club the game made the career from.
   - You are on a team of your own, "Free Agent", that plays no event. The game's screens need a club, so this stands in for having none. The game's AI does not touch it (no players added or sold), it pays no wage and its contract never runs out.
   - The calendar keeps running. You grind ranked and play the game's open 1v1 and 2v2 events.
   - Clubs of your region notice you by your ranked rank (2v2 and 3v3 count most), your player rating and the region ladder, compared with the bar of their starting spots. Then they invite you to a trial.
   - The trial is one game with two of the club's players against a side of the region, played in Rocket League or simulated. In Rocket League a win helps and a big loss hurts, and nothing counts for the season.
   - A good trial brings an offer: starter or squad player, wage, length. You sign through the game's own free-agent signing (contract, role, the coach's trust, news, the welcome mail). A bid the game makes for you itself is signed the same way.
   - Career › Road to Pro shows how the scouts rate you, the clubs that are watching, invitations, the trial, the offer and the history. Settings: how quickly clubs notice you, and trials in Rocket League on or off.
-  - Checked against the game's real engine (two seasons on the road, the AI kept off, signing and a season after it) and in the game (a career copy: the page, a day, an invitation, a simulated trial, the offer, the signing). Also in the game since: a new career started through the setup's own start (window.hub.newCareer), and a trial played in Rocket League from start to result (passed, offer).
+  - Checked against the game's real engine (two seasons on the road, the AI kept off, signing and a season after it) and in the game (a career copy: the page, a day, an invitation, a simulated trial, the offer, the signing; a trial played in Rocket League from start to result, passed, offer). The new setup walked through in the hub: the tile, the region step (two regions), the player form, the career started as a free agent at 50 with the page saying "Get on the ladder first".
 - **Dialogs from the side panel show in front of it:** "End co-op?" (and every other question asked from the Tab panel) opened behind the panel, so it took a second click to reach. The panel now has a layer of its own, still over the game's windows but below the hub's dialogs and the button bar.
 - **Mails, news, coach talk and notices in Russian, Polish and Portuguese too:** about 900 texts that plugins write in the main process (training and staff mails, squad voice, tournaments, ranked mails and posts, social messages, creator hub, records, awards and more) now go through the language packs (`ctx.t`, the same lookup as the window), and the packs translate them (5,965 BoostHub texts each, line lists included). German and English stay as they were. Texts shown inside Rocket League stay German or English (its font has Latin letters only), as do the posts the Y generator builds and dates. Dates in the tournament calendar use the chosen language's format.
 
@@ -801,6 +806,18 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.68] – Road to Pro, no freeze at goals, the Objectives page (2026-12-20)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay). For co-op: **everyone** updates.
+
+- **Road to Pro, a player career from zero:** a mode of its own in the career setup, beside manager and player career. Pick your region instead of a club, make your own player, and start as a free agent: play ranked, get seen by your region's clubs, play their trial (in Rocket League or simulated) and sign your first contract.
+- **Rocket League no longer freezes or crashes at a goal** of a side without a logo (co-op sides, Road to Pro's trials): the scoreboard's goal animation ran into an endless loop.
+- **Showmatches and trials start** when Rocket League was still closed (before, the match never began).
+- **Objectives page:** fits the window, the group list and the objectives scroll (mouse, controller, right stick), and everything is in BoostHub's card look.
+- **Mails, news and notices in Russian, Polish and Portuguese too** (about 900 more texts), and dialogs from the Tab side panel open in front of it.
 
 ---
 
