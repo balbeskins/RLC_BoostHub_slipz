@@ -45,15 +45,31 @@ function clubBar(ratings) {
 
 const PACE = { slow: 0.6, normal: 1, fast: 1.6 };
 
+/** the most a following on stream and YouTube can do: a little below the bar, a little more often */
+const VIS_LEVEL = 1.5;
+const VIS_RATE = 0.5;
+/**
+ * What a streamer's following (creator-hub's visibility, 0..1) is worth to the scouts: { level, rate }. Only on the
+ * road; never instead of ranked (the scouts still need a placed mode, see main.js), and capped.
+ */
+function visibilityBonus(vis, onRoad) {
+  const v = Number(vis);
+  if (!onRoad || !Number.isFinite(v) || v <= 0) return { level: 0, rate: 0 };
+  const x = Math.min(1, v);
+  return { level: Math.round(x * VIS_LEVEL * 100) / 100, rate: Math.round(x * VIS_RATE * 100) / 100 };
+}
+
 /**
  * The chance a club notices you today. Below its bar minus a margin: never. pace: "slow" | "normal" | "fast".
- * Clubs with a free spot (fewer than five players) look harder.
+ * Clubs with a free spot (fewer than five players) look harder. visibility: the streamer's following (0..1), a
+ * small capped bonus (visibilityBonus).
  */
 function noticeChance(level, bar, opts = {}) {
-  const fit = level - (bar - 7);
+  const vb = visibilityBonus(opts.visibility, true);
+  const fit = level - (bar - 7) + vb.level;
   if (!(fit > 0)) return 0;
   const room = opts.roster != null && opts.roster < 5 ? 1.4 : 1;
-  return Math.min(0.12, (0.006 + fit * 0.006) * (PACE[opts.pace] || 1) * room);
+  return Math.min(0.12, (0.006 + fit * 0.006) * (PACE[opts.pace] || 1) * room * (1 + vb.rate));
 }
 
 const logistic = (x) => 1 / (1 + Math.exp(-x));
@@ -99,4 +115,4 @@ function seeded(seed) {
   };
 }
 
-module.exports = { levelOfRank, scoutLevel, clubBar, noticeChance, trialChance, offerFor, PACE, isDate, addDays, daysBetween, seeded };
+module.exports = { levelOfRank, scoutLevel, clubBar, visibilityBonus, VIS_LEVEL, VIS_RATE, noticeChance, trialChance, offerFor, PACE, isDate, addDays, daysBetween, seeded };

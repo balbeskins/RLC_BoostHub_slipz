@@ -271,22 +271,34 @@ module.exports = function activate(ctx) {
     // the scouts look at the ladder: with no ranked mode placed yet there is nothing of you on it
     if (!me.best) return;
     const pace = setting("pace", state) || "normal";
+    // a streamer with a real following gets noticed a little earlier (creator-hub: streams and videos, last 30 days)
+    const visibility = visibilityOf(state);
     const rand = L.seeded(`road:${state.userPlayerId}:${today}`);
     const list = clubs(state).filter((c) => !(d.cool[c.team.id] && L.daysBetween(today, d.cool[c.team.id]) > 0));
     // the strongest club that rates you calls first
     list.sort((a, b) => b.bar - a.bar);
     for (const c of list) {
-      const p = L.noticeChance(me.level, c.bar, { pace, roster: c.team.playerIds.length });
+      const p = L.noticeChance(me.level, c.bar, { pace, roster: c.team.playerIds.length, visibility });
       if (p <= 0 || rand() >= p) continue;
-      invite(state, d, c, me);
+      invite(state, d, c, me, visibility >= STREAM_SEEN);
       return;
     }
   }
 
-  function invite(state, d, c, me) {
+  /** creator-hub's read of the user's streams and videos (0..1), 0 without it */
+  function visibilityOf(state) {
+    const ch = ctx.services.has("creator-hub") ? ctx.services.get("creator-hub") : null;
+    const v = ch && typeof ch.visibility === "function" ? safe("visibility", () => ch.visibility(state), 0) : 0;
+    return Number.isFinite(Number(v)) ? Math.max(0, Math.min(1, Number(v))) : 0;
+  }
+  /** the visibility from which the scouts say they saw the streams */
+  const STREAM_SEEN = 0.35;
+
+  function invite(state, d, c, me, stream) {
     d.seq++;
     d.invite = { id: d.seq, clubId: c.team.id, club: c.team.name, bar: c.bar, level: me.level, date: state.currentDate, expires: L.addDays(state.currentDate, INVITE_DAYS) };
-    remember(state, d, "invite", { club: c.team.name });
+    if (stream) d.invite.stream = true;
+    remember(state, d, "invite", stream ? { club: c.team.name, stream: true } : { club: c.team.name });
     inbox(
       state,
       t({ de: "{club} lädt dich zum Probetraining ein", en: "{club} invite you to a trial" }, { club: c.team.name }),
@@ -296,7 +308,7 @@ module.exports = function activate(ctx) {
           en: "{club}'s scouts have seen you on the ladder. They want to see you in a trial: one game with two of their players. Say yes by {date} (Career → Road to Pro).",
         },
         { club: c.team.name, date: d.invite.expires }
-      )
+      ) + (stream ? " " + t({ de: "Deine Streams haben sie auch gesehen.", en: "They have watched your streams too." }) : "")
     );
     ctx.ui.push("invite", { club: c.team.name });
     log.info(`road to pro: ${c.team.name} invite the user to a trial (level ${me.level}, bar ${c.bar})`);
@@ -332,7 +344,7 @@ module.exports = function activate(ctx) {
           ? { de: "Das Probetraining hat überzeugt. {club} bieten dir einen Vertrag als Stammspieler: {wage} pro Woche für {n} Saison(en). Das Angebot steht bis {date} (Karriere → Road to Pro).", en: "The trial did it. {club} offer you a contract as a starter: {wage} a week for {n} season(s). The offer stands until {date} (Career → Road to Pro)." }
           : { de: "Das Probetraining hat überzeugt. {club} bieten dir einen Vertrag als Kaderspieler: {wage} pro Woche für {n} Saison(en). Du fängst auf der Bank an. Das Angebot steht bis {date} (Karriere → Road to Pro).", en: "The trial did it. {club} offer you a contract as a squad player: {wage} a week for {n} season(s). You start on the bench. The offer stands until {date} (Career → Road to Pro)." },
         { club: tr.club, wage: `$${o.wage}`, n: o.seasons, date: d.offer.expires }
-      )
+      ) + (tr.stream ? " " + t({ de: "Wir haben deinen Stream gesehen: die Fans sind schon da.", en: "We saw your stream: the fans are already there." }) : "")
     );
     ctx.ui.push("offer", { club: tr.club, role: o.role });
     return { ok: true, passed: true, club: tr.club, offer: d.offer, chance: Math.round(p * 100) };
@@ -635,6 +647,8 @@ module.exports = function activate(ctx) {
     startNew: (state) => safe("startNew", () => startNew(state), { ok: false }),
     /** is the user on the road (on the Free Agent team) */
     onRoad: (state) => safe("onRoad", () => onRoad(state || ctx.game.state()), false),
+    /** what happened on the road, newest first ([{ kind, date, club? }]: invite, trial-passed, trial-failed, signed …) */
+    history: (state) => safe("history", () => (isPlayerCareer(state || ctx.game.state()) ? data(state || ctx.game.state()).history.map((x) => ({ ...x })) : []), []),
   });
 
   return { startNew, onRoad, daily, sign };

@@ -37,6 +37,13 @@ const path = require("path");
  *  - Manager careers: the world and the ladders run too; leaderboard free agents can be opened in the game's own
  *    player view (scouting, offers), unknown players can be invited to a trial and signed.
  */
+/** the known pros ("p<id>") and creators ("c:<id>") among a match's opponents: [{ kind: "p"|"c", name }] */
+function starsIn(opps) {
+  return (Array.isArray(opps) ? opps : [])
+    .filter((e) => e && e.name && /^(p\d|c:)/.test(String(e.key || "")))
+    .map((e) => ({ kind: String(e.key).startsWith("c:") ? "c" : "p", name: String(e.name).slice(0, 40) }));
+}
+
 module.exports = function activate(ctx) {
   const store = ctx.store.define({
     version: 1,
@@ -1480,7 +1487,9 @@ module.exports = function activate(ctx) {
     };
     // Use the rating that actually searched for this game, before the result.
     const lobbyTier = R.rankOf(p.partyMmr ?? p.userMmr, mode).i;
-    ctx.events.emit("ranked:game", { mode, lobbyTier, won: !!res.won, delta: out.delta, bonus: out.bonus || 0, streak: mm.streak, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null });
+    // rankBefore/rankAfter (tier index), placed/placedNow and the known pros and creators across the table: the
+    // stream chat (creator-hub) reacts to a rank up, a derank, the end of the placements and a pro in the lobby
+    ctx.events.emit("ranked:game", { mode, lobbyTier, won: !!res.won, delta: out.delta, bonus: out.bonus || 0, streak: mm.streak, mmr: out.after, pos: posAfter, party: Array.isArray(p.party) ? p.party : null, rankBefore: out.rankBefore.i, rankAfter: out.rankAfter.i, placed, placedNow, vs: starsIn(p.opps) });
     return result;
   }
 
@@ -2886,7 +2895,7 @@ module.exports = function activate(ctx) {
       round: 0,
       botShift: { mine: shiftOf(mates), opp: shiftOf(opps) },
       // for the scoreboard in Rocket League (car-presets board.js): your rank with its division, the opponents' average
-      rlcRanked: { id: p.id, timeline: require("crypto").randomBytes(16).toString("hex"), mode: p.mode, ghosts: gs, bots, tiers, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p) },
+      rlcRanked: { id: p.id, timeline: require("crypto").randomBytes(16).toString("hex"), mode: p.mode, ghosts: gs, bots, tiers, top, done: false, rank: myRankPart(state, d, p), opp: oppRankPart(p), vs: starsIn(p.opps) },
     };
     state.fixtures.push(fx);
     if (!installLive()) {

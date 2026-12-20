@@ -1022,9 +1022,31 @@ module.exports = function activate(ctx) {
 
   // ---- Twitch: the streamer view (the picture left, the chat right)
 
+  /** the name colours of the chat, the same as in Rocket League (our BakkesMod plugin picks them by name too) */
+  const NAME_COLORS = ["#ff7a7a", "#ffb35c", "#f5d76e", "#7ee07e", "#5cd6c9", "#6fb3ff", "#b18cff", "#ff8fd1"];
+  function nameColor(name) {
+    const bytes = new TextEncoder().encode(String(name || ""));
+    let x = 0;
+    for (const c of bytes) x = (Math.imul(x, 31) + c) >>> 0;
+    return NAME_COLORS[x % NAME_COLORS.length];
+  }
+  const BADGE = {
+    verified: { mark: "✓", title: () => t("Verifiziert", "Verified") },
+    mod: { mark: "M", title: () => t("Moderator", "Moderator") },
+    vip: { mark: "◆", title: () => "VIP" },
+    sub: { mark: "★", title: () => t("Abonnent", "Subscriber") },
+  };
   function chatLine(l) {
     if (!l.name) return h("div", { class: ["shb-chat-line", "sys", `k-${l.kind}`] }, l.text);
-    return h("div", { class: "shb-chat-line" }, h("b", null, l.name), ": ", h("span", null, l.text));
+    const badges = (Array.isArray(l.badges) ? l.badges : []).filter((b) => BADGE[b]);
+    return h(
+      "div",
+      { class: "shb-chat-line" },
+      ...badges.map((b) => h("i", { class: ["shb-badge", `b-${b}`], title: BADGE[b].title() }, BADGE[b].mark)),
+      h("b", { style: { color: nameColor(l.name) } }, l.name),
+      ": ",
+      h("span", null, l.text)
+    );
   }
 
   function bigStream(body) {
@@ -1518,6 +1540,11 @@ module.exports = function activate(ctx) {
     .shb-chat-lines { flex: 1; overflow-y: auto; scrollbar-width: thin; padding: 10px 22px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.35; }
     .shb-chat-line { word-break: break-word; color: var(--rlc-text-dim); }
     .shb-chat-line > b { color: var(--rlc-text); }
+    .shb-badge { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-right: 4px; border-radius: 4px; font-style: normal; font-size: 10.5px; font-weight: 800; line-height: 1; vertical-align: -2px; color: #fff; }
+    .shb-badge.b-verified { background: #9147ff; border-radius: 50%; }
+    .shb-badge.b-mod { background: #00ad03; }
+    .shb-badge.b-vip { background: #e005b9; }
+    .shb-badge.b-sub { background: #6441a5; }
     .shb-chat-line.sys { color: var(--rlc-text-faint); font-style: italic; font-size: 13px; }
     .shb-chat-line.k-sub, .shb-chat-line.k-follow { color: var(--rlc-gold); }
     .shb-chat-line.k-raid { color: var(--rlc-gold-2); font-weight: 700; font-style: normal; }

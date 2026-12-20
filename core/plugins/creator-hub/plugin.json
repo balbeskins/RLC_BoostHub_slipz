@@ -41,8 +41,36 @@
       "en": "In player and manager careers (there with the club's channels)"
     },
     {
-      "de": "Twitch: live gehen vor deinen Spielen; eine Streamer-Ansicht mit Chat, der auf jedes Spiel reagiert (Tore, 0:10, Comeback, Verlängerung), Zuschauer, Follower, Abos und Raids",
-      "en": "Twitch: go live before your games; a streamer view with a chat that reacts to every game (goals, 0:10, comeback, overtime), viewers, followers, subs and raids"
+      "de": "Twitch: live gehen vor deinen Spielen; eine Streamer-Ansicht mit Chat, der auf jedes Spiel reagiert (Gegner, Tore mit Spielstand, Ausgleich, Führung, 0:10, Comeback, Verlängerung, Serie, MVP, Hattrick), Zuschauer, Follower, Abos und Raids",
+      "en": "Twitch: go live before your games; a streamer view with a chat that reacts to every game (opponent, goals with the score, equaliser, lead, 0:10, comeback, overtime, series, MVP, hat trick), viewers, followers, subs and raids"
+    },
+    {
+      "de": "Ein Chat wie auf Twitch: Stammzuschauer kommen jeden Stream wieder, jeder mit seiner Art (Hype, Backseater, Troll, stiller Lurker, Mod), Mod-, VIP- und Abo-Abzeichen; keine Zeile kommt in einem Stream zweimal",
+      "en": "A chat like on Twitch: regulars come back every stream, each in their own style (hype, backseater, troll, quiet lurker, mod), mod, VIP and sub badges; no line comes twice in a stream"
+    },
+    {
+      "de": "Pros und Creator der Szene schauen ab und zu im Chat vorbei, mit Verifiziert-Abzeichen: öfter mit mehr Zuschauern und einem grösseren Namen; wie oft, stellst du ein",
+      "en": "Pros and creators of the scene drop by in the chat now and then, with a verified badge: more often with more viewers and a bigger name; how often is a setting"
+    },
+    {
+      "de": "Chat-Wellen: bei grossen Momenten (Tor in der Verlängerung, Last-Minute-Tor, Comeback, Titel, Entscheidungsspiel, grosser Rang-Aufstieg) explodiert der Chat mit Spam wie auf Twitch, über mehrere Sekunden, im Hub und in Rocket League; bittere Momente bekommen ihre eigene Welle",
+      "en": "Chat waves: on big moments (an overtime goal, a last-minute goal, a comeback, a title, a decider, a big rank up) the chat explodes with spam like on Twitch, over several seconds, in the hub and in Rocket League; bitter moments get their own wave"
+    },
+    {
+      "de": "Was auf dem Spiel steht, bringt Zuschauer: Liga < Cup < Playoffs, LAN und Major < Finale, Worlds, Entscheidungsspiel; dazu Rivalen, Pros und Creator als Gegner, Probetrainings. In einem Finale mit Verlängerung springen die Zuschauer am stärksten, danach gehen sie wieder",
+      "en": "Stakes bring viewers: league < cup < playoffs, LAN and Major < final, Worlds, a decider; plus rivals, pros and creators across the table, trials. Viewers jump the most in a final that goes to overtime, then drift off again"
+    },
+    {
+      "de": "Bekannte Spieler starten mit vielen Zuschauern (Rating, Y-Reichweite, Club), Unbekannte klein",
+      "en": "Known players start with a crowd (rating, Y reach, club), unknowns start small"
+    },
+    {
+      "de": "Der Chat kennt mehr Momente: Kickoff eines Finales, Last-Minute- und 0-Sekunden-Tore, Paraden am Ende, Titel, Ranked-Aufstieg und -Abstieg, Platzierung, Serien, Pros und Creator in der Lobby, Showmatches, Unterschriften",
+      "en": "The chat knows more moments: the kickoff of a final, last-minute and zero-second goals, saves at the end, titles, ranked rank up and down, placements, streaks, pros and creators in the lobby, showmatches, signings"
+    },
+    {
+      "de": "Road to Pro: Streams und Videos machen dich ein wenig sichtbarer für die Scouts; Probetrainings und Ranked auf dem Weg ziehen mehr Zuschauer, der Chat redet übers Verpflichtetwerden; eigene YouTube-Vorlagen für Probetraining, Angebot und Unterschrift",
+      "en": "Road to Pro: streams and videos make you a little more visible to the scouts; trials and ranked on the road draw more viewers, the chat talks about getting signed; YouTube presets of their own for the trial, the offer and the signing"
     },
     {
       "de": "LIVE-Anzeige oben im Hub, solange du streamst; Abos und Werbung zahlen jeden Monat aus",
@@ -103,6 +131,55 @@
         "de": "Am Monatsanfang zahlen YouTube (Aufrufe) und Twitch (Abos, Werbung) aus, aufs Konto oder ins Clubbudget. Aus: Videos und Streams bringen nur Follower und Abos.",
         "en": "At the start of a month YouTube (views) and Twitch (subs, ads) pay out, into your wallet or the club budget. Off: videos and streams only bring followers and subscribers."
       }
+    },
+    {
+      "key": "chatVisitors",
+      "type": "select",
+      "default": "normal",
+      "label": {
+        "de": "Pros und Creator im Chat",
+        "en": "Pros and creators in the chat"
+      },
+      "description": {
+        "de": "Wie oft Spieler und Creator der Szene in deinem Twitch-Chat vorbeischauen (mit Verifiziert-Abzeichen). Mehr Zuschauer und ein grösserer Name machen es wahrscheinlicher.",
+        "en": "How often players and creators of the scene drop by in your Twitch chat (with a verified badge). More viewers and a bigger name make it more likely."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Nie", "en": "Never" } },
+        { "value": "rare", "label": { "de": "Selten", "en": "Rarely" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "often", "label": { "de": "Oft", "en": "Often" } }
+      ]
+    },
+    {
+      "key": "chatWaves",
+      "type": "select",
+      "default": "normal",
+      "label": { "de": "Chat-Wellen", "en": "Chat waves" },
+      "description": {
+        "de": "Bei grossen Momenten spammt der Chat wie auf Twitch (\"W\", \"LETS GOOO\", \"OVERTIME!!!\"). Wild: grössere und längere Wellen.",
+        "en": "On big moments the chat spams like on Twitch (\"W\", \"LETS GOOO\", \"OVERTIME!!!\"). Wild: bigger and longer waves."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "wild", "label": { "de": "Wild", "en": "Wild" } }
+      ]
+    },
+    {
+      "key": "stakesEffect",
+      "type": "select",
+      "default": "normal",
+      "label": { "de": "Wie stark wichtige Spiele Zuschauer bringen", "en": "How strongly big matches bring viewers" },
+      "description": {
+        "de": "Finale, Entscheidungsspiele und Verlängerungen locken Zuschauer an, die nach dem Spiel wieder gehen. Aus: die Zuschauer hängen nur von deinem Kanal und deinem Namen ab.",
+        "en": "Finals, deciders and overtimes draw viewers who leave again after the match. Off: viewers only depend on your channel and your name."
+      },
+      "options": [
+        { "value": "off", "label": { "de": "Aus", "en": "Off" } },
+        { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
+        { "value": "strong", "label": { "de": "Stark", "en": "Strong" } }
+      ]
     },
     {
       "key": "overlay",
@@ -302,6 +379,23 @@
       "description": {
         "de": "Aus: nur LIVE und die Zuschauer.",
         "en": "Off: only LIVE and the viewers."
+      }
+    },
+    {
+      "key": "overlayBadges",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "LIVE in Rocket League",
+        "en": "LIVE in Rocket League"
+      },
+      "label": {
+        "de": "Abzeichen im Chat zeigen",
+        "en": "Show badges in the chat"
+      },
+      "description": {
+        "de": "Vor dem Namen steht [Verified], [Mod], [VIP] oder [Sub].",
+        "en": "The name shows [Verified], [Mod], [VIP] or [Sub] in front."
       }
     },
     {
