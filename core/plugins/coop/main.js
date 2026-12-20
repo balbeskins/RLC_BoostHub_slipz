@@ -34,7 +34,7 @@ const CAREER = require("./career");
 
 const MAX_FRIENDS = 20;
 /** the messages a party's host gets (all others go to its friends) */
-const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed", "party:ready", "train:block", "q:enter", "q:leave"]);
+const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed", "party:ready", "train:block", "q:enter", "q:leave", "q:run"]);
 const INVITE_MS = 15 * 60 * 1000;
 const ADDR_REFRESH_MS = 10 * 60 * 1000;
 
@@ -521,6 +521,7 @@ module.exports = function activate(ctx) {
     invites: new Map(), // pairing id -> { mode, host, career, at }
     party: null, // pairing id of the host whose party we are in
     q: null, // our own search in that host's career (shared queue): { host, mode, since, phase, view }
+    qRun: null, // our own match from that queue, hosted here: { id, num, host, names, ... }
     state: null, // the host's last party:state
     game: { state: "off", why: "" },
     preparing: false,
@@ -557,6 +558,86 @@ module.exports = function activate(ctx) {
     const w = ctx.services.has("rl-window") ? safe("rl-window", () => ctx.services.get("rl-window"), null) : null;
     if (w && typeof w[to === "game" ? "toGame" : "toHub"] === "function") safe("rl-window", () => w[to === "game" ? "toGame" : "toHub"](why));
   };
+  /**
+   * Our own ranked match from a host's queue (nobody of their career found in time): our game hosts it, our RLBot
+   * brings the bots, the cars made by our own game from what the host sent (botCarFor). The steps go to the host; the
+   * result too (bm:coop-result), and the host counts it in its career and sends our result screen.
+   */
+  async function runOwnMatch(hostId, b) {
+    const report = (kind, extra) => tell(hostId, "q:run", { match: b.match, kind, ...(extra || {}) });
+    let carFor = null;
+    try {
+      carFor = ctx.game.get("main", "botCarFor");
+    } catch (e) {
+      carFor = null;
+    }
+    if (typeof carFor !== "function") return report("failed", { why: "game" });
+    let cars;
+    try {
+      cars = b.bots.map((x) => {
+        const car = carFor(x.player, x.team, x.points, x.club, x.isHome, b.diff, x.seat, 0);
+        if (!car) throw new Error("botCarFor gave nothing");
+        return { ...car, name: String(car.name || x.player.name || "Bot").slice(0, 32) };
+      });
+    } catch (e) {
+      log.warn("co-op: own match: the bots could not be built: " + (e && e.message));
+      return report("failed", { why: "bots" });
+    }
+    const hostName = peerName(entryById(hostId));
+    const run = { id: b.match, num: M.numOf(b.match), mode: b.mode, friends: [], cars, seconds: b.seconds, kind: "ranked", host: hostId, cancelled: false, names: null, stage: "game", watch: null };
+    friend.qRun = run;
+    friend.q = { host: hostId, mode: b.mode, since: (friend.q && friend.q.since) || Date.now(), phase: "starting", view: b.view ? { ...b.view, at: Date.now() } : null };
+    log.info(`co-op: our own ranked ${b.mode}v${b.mode} ${run.id} from ${hostName || "the host"}'s queue: hosted here with ${cars.length} bots`);
+    pushView();
+    ctx.events.emit("coop:q", { phase: "starting", name: hostName });
+    coopMenu(b.mode, false, "ranked");
+    const r = await M.hostMatch(run, {
+      lanLobby: setting("lanLobby") === true,
+      freeplay: freeplayAfter(),
+      prepare: (sayIt, cancelled) => game.prepare("host", sayIt, cancelled),
+      spawnBots: (c, map) => game.spawnBots(c, run.num, map),
+      bmSend,
+      status: () => game.pluginStatus(),
+      tell: () => {},
+      joined: () => new Map(),
+      failed: () => new Map(),
+      stage: (st) => {
+        run.stage = st;
+        report("stage", { stage: st });
+        if (friend.q && friend.q.host === hostId) friend.q.phase = st === "playing" ? "playing" : "starting";
+        pushView();
+        if (st === "kickoff") toFront("game", "own ranked kickoff");
+      },
+      cancelled: () => run.cancelled || friend.qRun !== run,
+      log,
+    });
+    if (friend.qRun !== run) return;
+    if (!r.ok) {
+      friend.qRun = null;
+      friend.q = null;
+      log.warn(`co-op: our own ranked match ${run.id} did not start: ${r.why}`);
+      report("failed", { why: r.why });
+      pushView();
+      ctx.events.emit("coop:q", { phase: "idle", why: r.why, name: hostName });
+      return;
+    }
+    run.names = r.names;
+    // while it is on: Rocket League closed (our plugin silent half a minute) = it did not happen
+    let gone = 0;
+    run.watch = setInterval(() => {
+      if (friend.qRun !== run) return clearInterval(run.watch);
+      const st = game.pluginStatus();
+      gone = st && st.alive ? 0 : gone + 1;
+      if (gone < 6) return;
+      clearInterval(run.watch);
+      friend.qRun = null;
+      friend.q = null;
+      report("failed", { why: "closed" });
+      pushView();
+    }, 5000);
+    if (run.watch && typeof run.watch.unref === "function") run.watch.unref();
+  }
+
   /** our menu in Rocket League for a co-op match (pause and end screen), on every PC: the friends' plugins never got
    *  its settings (only the host had the end menu). canSearch: the host searches again from the end screen. */
   function coopMenu(mode, canSearch, kind, label) {
@@ -644,6 +725,9 @@ module.exports = function activate(ctx) {
       ctx.events.emit("coop:party", { kind: "game", id, playerId: pid, state: b.state });
       ctx.ui.push("party", { kind: "game" });
       partyToAll();
+    } else if (type === "q:run") {
+      // a friend's own match from our queue, played on their PC: its steps, why it was not played, its result
+      ctx.events.emit("coop:queue-run", { ...b, id, playerId: pid, name });
     } else if (type === "q:enter" || type === "q:leave") {
       // the shared queue: a friend of the career searches ranked on their own (ranked matches them, maybe with us)
       if (!host.members.has(id)) return type === "q:enter" ? tell(id, "q:state", { phase: "idle", mode: b.mode, why: "party" }) : undefined;
@@ -733,6 +817,15 @@ module.exports = function activate(ctx) {
       const line = b.xp > 0 ? (de ? `Fuer deinen Spieler bei ${hostName}` : `For your player in ${hostName}'s career`) + (b.up ? (de ? `: Rating ${b.rating}!` : `: rated ${b.rating} now!`) : "") : de ? "Tageslimit erreicht: morgen wieder" : "Daily limit reached: again tomorrow";
       bmSend({ cmd: "training-toast", title: b.xp > 0 ? `+${b.xp} XP` : de ? "TAGESLIMIT" : "DAILY LIMIT", line });
       pushView();
+    } else if (type === "q:match") {
+      // nobody of the host's career found in time: our own match, hosted here with bots (the host counts it)
+      if (friend.party !== id) return;
+      if (friend.qRun) return tell(id, "q:run", { match: b.match, kind: "failed", why: "busy" });
+      runOwnMatch(id, b).catch((e) => {
+        log.error("co-op: own ranked match:", e);
+        friend.qRun = null;
+        tell(id, "q:run", { match: b.match, kind: "failed", why: "error" });
+      });
     } else if (type === "q:state") {
       // our search in the host's shared queue
       if (friend.party !== id) return;
@@ -1423,6 +1516,18 @@ module.exports = function activate(ctx) {
   // the hosted match ended in the game: ranked counts it
   ctx.events.on("bm:coop-result", (ev) =>
     safe("coop result", () => {
+      // our own ranked match from a host's queue (hosted here): its result goes to that host, who counts it
+      const own = friend.qRun;
+      if (own && own.names && Number(ev && ev.match) === own.num) {
+        const res = M.readResult(ev, own.names);
+        clearInterval(own.watch);
+        friend.qRun = null;
+        if (friend.q && friend.q.host === own.host) friend.q.phase = "playing";
+        bmSend({ cmd: "coop", action: "stop", match: own.num });
+        log.info(`co-op: our own ranked match ${own.id} ended ${res.score[0]}-${res.score[1]}: to the host to count`);
+        tell(own.host, "q:run", { match: own.id, kind: "result", won: res.won, score: res.score, ot: res.ot, me: res.me ? { ...res.me, team: 0 } : null, bots: res.bots });
+        return;
+      }
       const run = host.match;
       if (!run || Number(ev && ev.match) !== run.num) return;
       const res = M.readResult(ev, run.names);
@@ -2072,6 +2177,14 @@ module.exports = function activate(ctx) {
     },
     /** the friend: our search, or null ({ host, mode, since, phase }) */
     queueOf: () => (friend.q ? { host: peerName(entryById(friend.q.host)), mode: friend.q.mode, since: friend.q.since, phase: friend.q.phase } : null),
+    /** host: a friend's own match from our queue, to be played on their PC ({ match, mode, seconds, diff, bots, view }) */
+    queueMatch: (pid, spec) => {
+      const e = entryOfPlayer(pid);
+      if (!e || !spec) return false;
+      const packed = spec.view ? P.packView({ ...spec.view, age: 0, you: Number(pid) }) : null;
+      tell(e.id, "q:match", { ...spec, view: packed });
+      return true;
+    },
     /** host: a friend's search in our queue, as their screen shows it (phase, the match's view from our side, why) */
     queueState: (pid, phase, mode, view, why) => {
       const e = entryOfPlayer(pid);

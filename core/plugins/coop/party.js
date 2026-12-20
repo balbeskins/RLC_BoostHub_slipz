@@ -32,6 +32,9 @@
  *   friend -> host   q:enter        { mode, game }                        the friend searches ranked on their own in the
  *                                                                          host's career (the shared queue)
  *   friend -> host   q:leave        {}                                    the friend stops searching
+ *   host -> friend   q:match        { match, mode, seconds, diff, bots, view }  nobody of the career found in time:
+ *                                                                          the friend's own match, on the friend's PC
+ *   friend -> host   q:run          { match, kind, stage, why, won, score, ... }  that match: its steps, its result
  *   host -> friend   q:state        { phase, mode, view, why }            their search: searching, found into a match
  *                                                                          (the match as their guest screen shows it), over
  *   host -> friend   train:got      { xp, capped, day, cap, rating }      what it gave their player
@@ -257,6 +260,35 @@ function clean(type, body) {
       return { mode: int(b.mode, 1, 3, 2), game: pick(b.game, GAME, "off") };
     case "q:leave":
       return {};
+    case "q:match": {
+      // the friend's own match from the host's queue (nobody of the career found in time): played on the friend's PC.
+      // bots: what the friend's game needs to make each car (the player as the host's career has them, the club)
+      const bots = (Array.isArray(b.bots) ? b.bots : []).slice(0, 5).map((x) => {
+        const o = obj(x) || {};
+        const player = obj(o.player);
+        if (!player || JSON.stringify(player).length > 20000) return null;
+        return { team: o.team === 1 ? 1 : 0, seat: int(o.seat, 0, 5, 0), points: Math.max(-60, Math.min(60, Number(o.points) || 0)), isHome: o.isHome === true, player, club: obj(o.club) };
+      });
+      if (bots.some((x) => !x) || !b.match) return null;
+      return { match: str(b.match, 24), mode: int(b.mode, 1, 3, 2), seconds: int(b.seconds, 60, 1200, 300), diff: obj(b.diff) || {}, bots, view: b.view ? viewOf(b.view) : null };
+    }
+    case "q:run": {
+      // the friend's own match, from their PC: how far it is, why it was not played, or its result
+      const line = (l) => {
+        const x = obj(l) || {};
+        return { name: str(x.name, 32), team: x.team === 1 ? 1 : 0, goals: int(x.goals, 0, 99, 0), assists: int(x.assists, 0, 99, 0), saves: int(x.saves, 0, 99, 0), shots: int(x.shots, 0, 99, 0), score: int(x.score, 0, 9999, 0) };
+      };
+      const kind = pick(b.kind, ["stage", "failed", "result"], "failed");
+      const out = { match: str(b.match, 24), kind, stage: pick(b.stage, STAGES, "game"), why: str(b.why, 40) };
+      if (kind === "result") {
+        out.won = b.won === true;
+        out.score = Array.isArray(b.score) ? [int(b.score[0], 0, 99, 0), int(b.score[1], 0, 99, 0)] : [0, 0];
+        out.ot = b.ot === true;
+        out.me = b.me ? line(b.me) : null;
+        out.bots = (Array.isArray(b.bots) ? b.bots : []).slice(0, 6).map(line);
+      }
+      return out;
+    }
     case "q:state":
       // the friend's search as the host's queue has it: searching, matched into a match (its view), or over (why)
       return { phase: pick(b.phase, Q_PHASES, "idle"), mode: int(b.mode, 1, 3, 2), view: b.view ? viewOf(b.view) : null, why: str(b.why, 40) };

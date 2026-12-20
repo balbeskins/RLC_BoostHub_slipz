@@ -487,3 +487,18 @@ test("shared queue: the allowed MMR gap widens with the wait; a seat on a random
   assert.equal(POOL.seat(party, 1000, () => 0.1, free).side, "opps");
   assert.equal(POOL.seat({ mode: 1, mates: [], opps: [{ kind: "p", mmr: 1 }] }, 1000, () => 0.5, free), null);
 });
+
+test("party messages: the friend's own match from the host's queue, and what comes back from it", () => {
+  const view = P.packView({ mode: 1, me: { kind: "p", id: 7, name: "Friend", mmr: 1000 }, mates: [], opps: [{ kind: "r", id: 9, name: "Zen", mmr: 990 }], chance: 51, you: 7 });
+  const m = P.clean("q:match", { match: "rq3", mode: 1, seconds: 300, diff: { level: 3 }, bots: [{ team: 1, seat: 0, points: 2.5, player: { id: 9, name: "Zen", rating: 80 }, club: { name: "X" } }], view });
+  assert.equal(m.bots.length, 1);
+  assert.equal(m.bots[0].team, 1);
+  assert.equal(m.view.me.id, 7);
+  assert.equal(P.clean("q:match", { match: "rq3", bots: [{ team: 1, player: null }] }), null, "a bot without a player");
+  assert.equal(P.clean("q:match", { match: "rq3", bots: [{ player: { blob: "x".repeat(30000) } }] }), null, "a player too big");
+  const r = P.clean("q:run", { match: "rq3", kind: "result", won: true, score: [3, 1], ot: false, me: { name: "Friend", goals: 2 }, bots: [{ name: "Zen", team: 1, goals: 1 }] });
+  assert.deepEqual(r.score, [3, 1]);
+  assert.equal(r.me.goals, 2);
+  assert.equal(r.bots[0].team, 1);
+  assert.equal(P.clean("q:run", { match: "rq3", kind: "nonsense" }).kind, "failed");
+});

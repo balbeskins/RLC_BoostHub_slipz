@@ -1720,7 +1720,25 @@ module.exports = function activate(ctx) {
   function guestPending(fp) {
     const v = fp.view;
     const isYou = (e) => e.kind === "p" && v.you != null && e.id === v.you;
-    // against each other: you are among the host's opponents, so your side is theirs and the host is on the other one
+    // your own match from the host's queue (nobody of the career in it): you are its "me"
+    if (v.me && v.you != null && v.me.id === v.you) {
+      return {
+        id: `guest:${fp.id}`,
+        mode: v.mode,
+        me: { ...v.me, kind: "u" },
+        mates: v.mates,
+        opps: v.opps,
+        chance: v.chance,
+        winGain: v.winGain,
+        lossCost: v.lossCost,
+        wait: v.wait,
+        autoStart: v.autoStart,
+        how: "rl",
+        coop: { stage: (fp.match && fp.match.stage) || "game", msg: "", why: "", friends: [] },
+        guest: { host: fp.host || "Host", at: Number(v.at) || Date.now(), own: true },
+      };
+    }
+    // the host's queue put you among its opponents: your side is theirs and the host is on the other one
     const against = !v.mates.some(isYou) && v.opps.some(isYou);
     const own = against ? v.opps : v.mates;
     const you = own.find(isYou) || null;
