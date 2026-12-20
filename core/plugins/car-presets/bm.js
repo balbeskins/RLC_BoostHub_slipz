@@ -345,6 +345,10 @@ module.exports = function bakkes(ctx, api) {
       const score = Array.isArray(ev.score) ? [n(ev.score[0], 99), n(ev.score[1], 99)] : [0, 0];
       const goals = (Array.isArray(ev.goals) ? ev.goals : []).slice(0, 60).map((g) => ({ team: g && g.team === 1 ? 1 : 0, t: n(g && g.t, 36000) }));
       ctx.events.emit("bm:match-report", { team: ev.team === 1 ? 1 : 0, score, overtime: !!ev.overtime, online: !!ev.online, hub: !!ev.hub, players, heat, goals, at: Date.now() });
+    } else if (ev.event === "match-event") {
+      // a moment of the hub's offline match as it happens (kickoff, goal, save, demo, clock, overtime, end): the
+      // commentator plugin checks and calls it (its README.md has the fields); passed on as it came
+      ctx.events.emit("bm:match-event", { ...ev, at: Date.now() });
     } else if (ev.event === "kickoff-released") {
       // the held first kickoff of the hub's match goes on: a key or button ("input"), the "timeout", or "failed"
       const how = typeof ev.how === "string" ? ev.how : "";

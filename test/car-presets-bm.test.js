@@ -425,6 +425,23 @@ test("bm main: the held first kickoff going on reaches the event bus as bm:kicko
   }
 });
 
+test("bm main: a moment of the match (the commentator's feed) reaches the event bus as bm:match-event", async () => {
+  const g = hubWithBakkes();
+  try {
+    const got = [];
+    g.handlers["bm:match-event"] = [(p) => got.push(p)];
+    fs.mkdirSync(g.p.outbox, { recursive: true });
+    fs.writeFileSync(path.join(g.p.outbox, link.queueName(Date.now(), 3)), JSON.stringify({ v: 1, kind: "rlcareercore-event", at: 1, event: "match-event", type: "goal", my: true, player: "ikwy", left: 74 }));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.equal(got.length, 1);
+    assert.equal(got[0].type, "goal");
+    assert.equal(got[0].player, "ikwy");
+    assert.ok(link.COMMANDS.includes("caster"), "the core may send the caster command");
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
 test("bm main: a preset saved in the game comes into its career, another career's waits", async () => {
   const g = hubWithBakkes();
   // presets.json is only written once the plugin is in BakkesMod
