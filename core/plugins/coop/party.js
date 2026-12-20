@@ -29,6 +29,9 @@
  *   friend -> host   party:ready    { state }                             ready | training | match | away (the calendar)
  *   host -> friend   party:wait     { by }                                the host wants to go on: are you done?
  *   friend -> host   train:block    { minutes, touches, ok }              a block of free play for their player
+ *   friend -> host   party:search   { mode, versus }                      the friend starts the search (versus: against
+ *                                                                          each other, 1v1 to 3v3)
+ *   host -> friend   party:refused  { why }                               that search could not start (ranked's code)
  *   host -> friend   train:got      { xp, capped, day, cap, rating }      what it gave their player
  *   both ways        you:face       { img }                               this hub's picture (64 px) for the header
  *
@@ -37,6 +40,8 @@
  */
 
 const MODES = [2, 3];
+/** the sizes a match may have: a party is 2v2 or 3v3, but friends against each other may play 1v1 too */
+const MATCH_MODES = [1, 2, 3];
 /** what the party is for: a ranked queue, or the career's own matches */
 const KINDS = ["ranked", "career"];
 const career = require("./career");
@@ -156,7 +161,7 @@ function viewOf(v) {
   const me = viewPlayer(x.me);
   if (!me) return null;
   return {
-    mode: MODES.includes(Number(x.mode)) ? Number(x.mode) : 2,
+    mode: MATCH_MODES.includes(Number(x.mode)) ? Number(x.mode) : 2,
     me,
     mates: list(x.mates),
     opps: list(x.opps),
@@ -198,7 +203,7 @@ function clean(type, body) {
     case "party:game":
       return { state: pick(b.state, GAME, "off"), why: str(b.why, 40) };
     case "match:join":
-      return MODES.includes(Number(b.mode)) ? { match: str(b.match, 24), mode: Number(b.mode), kind: pick(b.kind, KINDS, "ranked"), label: str(b.label, 80), team: b.team === 1 ? 1 : 0 } : null;
+      return MATCH_MODES.includes(Number(b.mode)) ? { match: str(b.match, 24), mode: Number(b.mode), kind: pick(b.kind, KINDS, "ranked"), label: str(b.label, 80), team: b.team === 1 ? 1 : 0 } : null;
     case "match:prepare":
       return { label: str(b.label, 80) };
     case "match:joined":
@@ -241,6 +246,11 @@ function clean(type, body) {
       });
       return { match: str(b.match, 24), board, logos };
     }
+    case "party:search":
+      // the friend starts the search in the host's career: the mode, together or against each other
+      return { mode: int(b.mode, 1, 3, 2), versus: b.versus === true };
+    case "party:refused":
+      return { why: str(b.why, 40) };
     case "match:failed":
       return { match: str(b.match, 24), why: str(b.why, 40) };
     case "match:stage":
@@ -256,7 +266,7 @@ function clean(type, body) {
       });
       return {
         match: str(b.match, 24),
-        mode: MODES.includes(Number(b.mode)) ? Number(b.mode) : 2,
+        mode: MATCH_MODES.includes(Number(b.mode)) ? Number(b.mode) : 2,
         won: b.won === true,
         score,
         ot: b.ot === true,
@@ -304,4 +314,4 @@ function gameState(status, starting, rlOpen) {
   return rlOpen ? "normal" : "off";
 }
 
-module.exports = { clean, gameState, viewOf, packView, titleLook, MODES, KINDS, PHASES, GAME, STAGES };
+module.exports = { clean, gameState, viewOf, packView, titleLook, MODES, MATCH_MODES, KINDS, PHASES, GAME, STAGES };

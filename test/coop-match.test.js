@@ -407,3 +407,40 @@ test("a match result carries the match's sides for the friend's own save (bounde
   assert.equal(b.oppMmr, 5000, "capped");
   assert.equal(P.clean("match:result", { match: "rk1", mode: 2 }).teamMmr, 0, "an older host sends none: 0, the friend uses its own MMR");
 });
+
+test("against each other: the friend is the other team, their line theirs, their result turned round", () => {
+  const sent = [];
+  const { co, state } = rankedApi();
+  // the service records the result each friend gets
+  const svc = co.svc();
+  svc.sendResult = (pid, body) => sent.push({ pid, body });
+  const p = {
+    id: "rk8",
+    mode: 1,
+    versus: [2],
+    userMmr: 900,
+    mates: [],
+    opps: [{ key: "p2", kind: "p", id: 2, name: "quindub", mmr: 950 }],
+    coop: { friends: [2], bots: [] },
+  };
+  const ev = { won: true, score: [2, 1], ot: false, me: { name: "ikwy", goals: 2, score: 400 }, friends: { pair1: { name: "quin", goals: 1, score: 300 } }, bots: [] };
+  const r = co.resultOf(state, p, ev);
+  assert.deepEqual(r.lines.mine.map((l) => l.id), [1]);
+  assert.deepEqual(r.lines.theirs.map((l) => [l.id, l.goals]), [[2, 1]], "the friend's line on the other side, no bot line for them");
+  co.sendResults(state, { me: {} }, p, { won: true, score: [2, 1], ot: false }, r, { 2: 950 });
+  assert.equal(sent.length, 1);
+  const b = sent[0].body;
+  assert.equal(b.won, false, "the host won, so the friend lost");
+  assert.deepEqual(b.score, [1, 2], "their own goals first");
+  const you = b.lines.find((l) => l.you);
+  assert.equal(you.team, 0, "the friend's own side is team 0 on their screen");
+  assert.equal(b.lines.find((l) => l.id === 1).team, 1);
+});
+
+test("party messages: the friend's own search start and its refusal; a 1v1 match to join", () => {
+  assert.deepEqual(P.clean("party:search", { mode: 1, versus: true }), { mode: 1, versus: true });
+  assert.deepEqual(P.clean("party:search", { mode: 9, versus: "yes" }), { mode: 3, versus: false });
+  assert.deepEqual(P.clean("party:refused", { why: "coopGame" }), { why: "coopGame" });
+  assert.equal(P.clean("match:join", { match: "rk8", mode: 1, team: 1 }).mode, 1);
+  assert.equal(P.clean("match:join", { match: "rk8", mode: 4 }), null);
+});

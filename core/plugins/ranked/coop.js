@@ -151,6 +151,8 @@ module.exports = function makeCoop(api) {
     const home = deps.teamOf(state, state.userTeamId);
     const away = deps.awayClub(state, p);
     const friends = new Set(coopMates(state, d));
+    // friends against the host ("Against each other"): on orange, among the opponents; no bot for them either
+    const vs = new Set(Array.isArray(p.versus) ? p.versus : []);
     const cars = [];
     const bots = []; // in the order of the cars: { key, id, name (as RLBot names it), team }
     const ratings = [];
@@ -173,26 +175,28 @@ module.exports = function makeCoop(api) {
     try {
       let seat = 1;
       for (const e of p.mates) if (!(e.kind === "p" && friends.has(e.id))) carOf(e, 0, seat++, home);
-      p.opps.forEach((e, k) => carOf(e, 1, k, away));
+      let oseat = 0;
+      for (const e of p.opps) if (!(e.kind === "p" && friends.has(e.id))) carOf(e, 1, oseat++, away);
     } catch (e) {
       ctx.log.error("co-op: the bots could not be built:", e);
       return X.ERR("game");
     }
     const list = [...friends].map((pid) => {
       const f = s.friendOfPlayer(pid);
-      return { id: f.id, pid, name: f.name };
+      return { id: f.id, pid, name: f.name, team: vs.has(pid) ? 1 : 0 };
     });
     p.started = true;
     p.found = true;
     p.failed = false;
     p.coop = { stage: "game", msg: "", friends: list.map((f) => f.pid), bots: bots.map(({ entry, ...b }) => b) };
     // the opponents may give up, as in every ranked match (Wingzxyy: 7:1 in co-op and they played on)
-    if (deps.forfeit) safe("coop forfeit", () => deps.forfeit(state, d, p, bots.filter((b) => b.team === 1)));
-    ctx.log.info(`ranked ${R.MODE_KEYS[p.mode]} co-op: ${u ? u.name : "?"} with ${list.map((f) => f.name).join(", ")}, bots ${ratings.join("/")}`);
+    // (not with a friend on the other team: a person never gives up for them)
+    if (deps.forfeit && !vs.size) safe("coop forfeit", () => deps.forfeit(state, d, p, bots.filter((b) => b.team === 1)));
+    ctx.log.info(`ranked ${R.MODE_KEYS[p.mode]} co-op: ${u ? u.name : "?"} ${vs.size ? "against" : "with"} ${list.map((f) => f.name).join(", ")}, bots ${ratings.join("/")}`);
     const id = p.id;
     // the bots who are career players: their titles over their cars (the coop plugin writes the titles file)
     const pids = bots.map((b) => Number(b.id)).filter((x) => Number.isInteger(x) && x > 0);
-    Promise.resolve(s.startMatch({ id, mode: p.mode, friends: list.map((f) => ({ id: f.id, name: f.name })), cars, seconds: 300, pids })).then(
+    Promise.resolve(s.startMatch({ id, mode: p.mode, friends: list.map((f) => ({ id: f.id, name: f.name, team: f.team })), cars, seconds: 300, pids })).then(
       (r) => deps.started(id, r || { ok: false, why: "error" }),
       (e) => deps.started(id, { ok: false, why: (e && e.message) || "error" })
     );
@@ -206,6 +210,7 @@ module.exports = function makeCoop(api) {
   function resultOf(state, p, ev) {
     const u = userOf(state);
     const friends = (p.coop && p.coop.friends) || [];
+    const vs = new Set(Array.isArray(p.versus) ? p.versus : []);
     const s = v2();
     const lineOf = (x, id, name, me) => ({ id, me: !!me, name, score: Number(x && x.score) || 0, goals: Number(x && x.goals) || 0, assists: Number(x && x.assists) || 0, saves: Number(x && x.saves) || 0, shots: Number(x && x.shots) || 0 });
     const mine = [];
@@ -215,7 +220,7 @@ module.exports = function makeCoop(api) {
       const f = s ? s.friendOfPlayer(pid) : null;
       const x = f ? (ev.friends || {})[f.id] : null;
       const pl = playerOf(state, pid);
-      mine.push(lineOf(x, pid, pl ? pl.name : "?", false));
+      (vs.has(pid) ? theirs : mine).push(lineOf(x, pid, pl ? pl.name : "?", false));
     }
     // the bots by the names RLBot gave them (the same name twice: the first one not taken yet)
     const left = (ev.bots || []).slice();
@@ -235,7 +240,7 @@ module.exports = function makeCoop(api) {
       if (e.kind === "p" && friends.includes(e.id)) continue;
       mine.push(lineOf(botFor(e, 0), e.id, e.name || "?", false));
     }
-    for (const e of p.opps) theirs.push(lineOf(botFor(e, 1), e.id, e.name || "?", false));
+    for (const e of p.opps) if (!(e.kind === "p" && vs.has(e.id))) theirs.push(lineOf(botFor(e, 1), e.id, e.name || "?", false));
     const all = [...mine, ...theirs];
     const best = all.reduce((a, b) => (b.score > (a ? a.score : -1) ? b : a), null);
     const winners = ev.won ? mine : theirs;
@@ -261,13 +266,20 @@ module.exports = function makeCoop(api) {
     const s = v2();
     if (!s) return;
     const w = world(state, d);
+    const vs = new Set(Array.isArray(p.versus) ? p.versus : []);
+    const hostSide = avgOf([p.userMmr, ...p.mates.map((e) => e.mmr)]);
+    const oppSide = avgOf(p.opps.map((e) => e.mmr));
     for (const pid of (p.coop && p.coop.friends) || []) {
       const st = W.statsOf(w, "p" + pid, p.mode);
       const after = st ? st.mmr : before[pid] || 0;
       const rk = R.rankOf(after, p.mode);
-      const lines = [...((r.lines && r.lines.mine) || []).map((l) => ({ ...l, team: 0, you: l.id === pid })), ...((r.lines && r.lines.theirs) || []).map((l) => ({ ...l, team: 1, you: false }))];
+      // a friend on the other team sees it from their side: their team first, their win when the host lost
+      const flip = vs.has(pid);
+      const side = (list, team) => (list || []).map((l) => ({ ...l, team: flip ? 1 - team : team, you: l.id === pid }));
+      const lines = [...side(r.lines && r.lines.mine, 0), ...side(r.lines && r.lines.theirs, 1)].sort((a, b) => a.team - b.team);
+      const score = Array.isArray(res.score) ? (flip ? [res.score[1], res.score[0]] : res.score) : res.score;
       safe("coop result", () =>
-        s.sendResult(pid, { match: p.id, mode: p.mode, won: !!res.won, score: res.score, ot: !!res.ot, mmr: { before: before[pid] || after, after, delta: Math.round(after - (before[pid] || after)), tier: rk.i, div: rk.div, placed: true }, lines, teamMmr: avgOf([p.userMmr, ...p.mates.map((e) => e.mmr)]), oppMmr: avgOf(p.opps.map((e) => e.mmr)) })
+        s.sendResult(pid, { match: p.id, mode: p.mode, won: flip ? !res.won : !!res.won, score, ot: !!res.ot, mmr: { before: before[pid] || after, after, delta: Math.round(after - (before[pid] || after)), tier: rk.i, div: rk.div, placed: true }, lines, teamMmr: flip ? oppSide : hostSide, oppMmr: flip ? hostSide : oppSide })
       );
     }
   }

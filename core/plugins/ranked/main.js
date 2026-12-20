@@ -1090,7 +1090,18 @@ module.exports = function activate(ctx) {
     let fixed = [];
     for (const pid of partyIds(d)) if (!isPro(state, playerOf(state, pid)) || !w.pros[pid]) safe("party mate gone", () => dropMate(state, d, pid, "gone"));
     const pids = partyIds(d);
-    if (pids.length) {
+    // co-op friends against each other ("Against each other"): they are the other team (orange), not mates; 1v1 too
+    const coopNow = CO().coopMates(state, d);
+    const versus = !!(o && o.versus) && pids.length > 0 && pids.every((pid) => coopNow.includes(pid));
+    const vsOpps = [];
+    if (versus) {
+      if (pids.length > mode) return X.ERR("versusSize");
+      for (const pid of pids) {
+        const s = W.statsOf(w, "p" + pid, mode);
+        if (!s) return X.ERR("partyMode");
+        vsOpps.push({ key: "p" + pid, kind: "p", id: pid, mmr: s.mmr });
+      }
+    } else if (pids.length) {
       if (mode === 1) return X.ERR("party1");
       if (pids.length + 1 > mode) return X.ERR("party2");
       for (const pid of pids) {
@@ -1108,24 +1119,24 @@ module.exports = function activate(ctx) {
     const rand = ctx.career.rand(`ranked:queue:${state.currentDate}:${seq}`);
     // solo: a partner the user gets on with may land in his team (they play at the same hours, near the same MMR)
     let met = null;
-    if (!fixed.length && mode >= 2 && setting("parties", state) !== false) {
+    if (!versus && !fixed.length && mode >= 2 && setting("parties", state) !== false) {
       met = safe("pal in queue", () => palInQueue(state, d, w, mode, mm.mmr, ctx.career.rand(`ranked:pal:${state.currentDate}:${seq}`)), null);
       if (met) fixed = [met];
     }
     // now and then a known duo or trio (team-mates or friends among the pros) is the other team
     // a party searches with its party MMR, weighted towards its strongest player (as in Rocket League)
-    const searchMmr = pids.length ? W.partyMmr([mm.mmr, ...fixed.map((e) => e.mmr)], champOf(mode)) : mm.mmr;
-    const group = safe("known group", () => knownGroup(state, d, w, mode, searchMmr, fixed, ctx.career.rand(`ranked:group:${state.currentDate}:${seq}`)), null);
+    const searchMmr = versus ? R.avg([mm.mmr, ...vsOpps.map((e) => e.mmr)]) : pids.length ? W.partyMmr([mm.mmr, ...fixed.map((e) => e.mmr)], champOf(mode)) : mm.mmr;
+    const group = versus ? null : safe("known group", () => knownGroup(state, d, w, mode, searchMmr, fixed, ctx.career.rand(`ranked:group:${state.currentDate}:${seq}`)), null);
     const proRegion = new Map();
     const entryRegion = (e) => {
       if (!e || e.kind !== "p") return null;
       if (!proRegion.has(e.id)) proRegion.set(e.id, regionOf(state, playerOf(state, e.id)));
       return proRegion.get(e.id);
     };
-    const m = W.makeMatch(w, mode, searchMmr, rand, { mates: fixed, opps: group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), regionOf: entryRegion, searching: searchingShare(state), skip: CO().skipKeys(state, d) });
+    const m = W.makeMatch(w, mode, searchMmr, rand, { mates: fixed, opps: versus ? vsOpps : group ? group.list : [], salt: `${state.currentDate}:${seq}`, region: regionOf(state, u), regionOf: entryRegion, searching: searchingShare(state), skip: CO().skipKeys(state, d) });
     // now and then a creator of the scene whose level fits the user's MMR (the shared roster, ctx.career.creators)
     // (not in a match with a known group: the creator would take one of their places)
-    if (!group) safe("ranked creator", () => addCreator(state, d, mode, searchMmr, m, seq));
+    if (!group && !versus) safe("ranked creator", () => addCreator(state, d, mode, searchMmr, m, seq));
     // everybody's form for this match ("Tagesform"): rolled once, the same in Rocket League and in the quick sim
     const formRand = ctx.career.rand(`ranked:form:${state.currentDate}:${seq}`);
     const formOf = (e) => {
@@ -1148,10 +1159,12 @@ module.exports = function activate(ctx) {
       mode,
       created: state.currentDate,
       userMmr: mm.mmr,
-      partyMmr: pids.length ? searchMmr : null,
+      partyMmr: pids.length && !versus ? searchMmr : null,
       myForm,
       duo: fixed.length ? fixed[0].id : null,
-      party: fixed.length && pids.length ? fixed.map((e) => e.id) : null,
+      party: !versus && fixed.length && pids.length ? fixed.map((e) => e.id) : null,
+      // co-op friends on the other team (orange): coop.js builds no bot for them, their result is the other side's
+      versus: versus ? vsOpps.map((e) => e.id) : null,
       met: met ? met.id : null,
       group: group ? { kind: group.kind, club: group.club, ids: group.list.map((e) => e.id) } : null,
       // a party mate on a losing run plays tilted (world.tiltForm): his form drops, the match screen says so
@@ -3240,6 +3253,23 @@ module.exports = function activate(ctx) {
       ctx.ui.push("party", { kind: ev.kind });
     })
   );
+  // a co-op friend starts the search from their hub: queued here as if the user had pressed it (together or against
+  // each other); what stops it goes back to them
+  ctx.events.on("coop:search", (ev) =>
+    safe("coop search", () => {
+      const state = ctx.game.state();
+      const refuse = (why) => {
+        const s = CO().svc();
+        if (s && typeof s.refuseSearch === "function") s.refuseSearch(ev.id, why);
+      };
+      if (!on(state) || !isPlayer(state)) return refuse("off");
+      const r = queue(state, { mode: Number(ev.mode) || 2, how: "rl", versus: !!ev.versus });
+      if (!r || r.ok === false) return refuse((r && r.error) || "error");
+      nextOff("queued by a co-op friend");
+      saveQuietly();
+      ctx.ui.push("party", { kind: "search", name: ev.name || "" });
+    })
+  );
   ctx.events.on("coop:stage", (ev) =>
     safe("coop stage", () => {
       const state = ctx.game.state();
@@ -3951,6 +3981,12 @@ module.exports = function activate(ctx) {
   ctx.actions.register("coopGame", () => {
     const s = CO().svc();
     return { ok: !!(s && typeof s.prepareGame === "function" && s.prepareGame()) };
+  });
+  /** the friend starts the search in the host's career (mode, versus: against each other) */
+  ctx.actions.register("coopSearch", (q) => {
+    const s = CO().svc();
+    const m = Number(q && q.mode);
+    return { ok: !!(s && typeof s.askSearch === "function" && s.askSearch(m >= 1 && m <= 3 ? m : 2, !!(q && q.versus))) };
   });
   /** the friend leaves the co-op party they are in (the Play page's button) */
   ctx.actions.register("coopLeave", () => {

@@ -34,7 +34,7 @@ const CAREER = require("./career");
 
 const MAX_FRIENDS = 20;
 /** the messages a party's host gets (all others go to its friends) */
-const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed", "party:ready", "train:block"]);
+const TO_HOST = new Set(["party:answer", "party:leave", "party:game", "match:joined", "match:failed", "party:ready", "train:block", "party:search"]);
 const INVITE_MS = 15 * 60 * 1000;
 const ADDR_REFRESH_MS = 10 * 60 * 1000;
 
@@ -566,6 +566,11 @@ module.exports = function activate(ctx) {
       ctx.events.emit("coop:party", { kind: "game", id, playerId: pid, state: b.state });
       ctx.ui.push("party", { kind: "game" });
       partyToAll();
+    } else if (type === "party:search") {
+      // the friend starts the search (the host's career runs it: ranked queues as if the host had pressed it)
+      if (!host.members.has(id)) return;
+      log.info(`co-op: ${name || "a friend"} starts the search (${b.mode}v${b.mode}${b.versus ? ", against each other" : ""})`);
+      ctx.events.emit("coop:search", { id, playerId: pid, name, mode: b.mode, versus: b.versus });
     } else if (type === "party:ready") {
       if (!host.members.has(id)) return;
       host.ready.set(id, b.state);
@@ -642,6 +647,10 @@ module.exports = function activate(ctx) {
       const line = b.xp > 0 ? (de ? `Fuer deinen Spieler bei ${hostName}` : `For your player in ${hostName}'s career`) + (b.up ? (de ? `: Rating ${b.rating}!` : `: rated ${b.rating} now!`) : "") : de ? "Tageslimit erreicht: morgen wieder" : "Daily limit reached: again tomorrow";
       bmSend({ cmd: "training-toast", title: b.xp > 0 ? `+${b.xp} XP` : de ? "TAGESLIMIT" : "DAILY LIMIT", line });
       pushView();
+    } else if (type === "party:refused") {
+      // the host's career could not start the search we asked for
+      if (friend.party !== id) return;
+      ctx.ui.push("party", { kind: "refused", why: b.why, name: hostName });
     } else if (type === "party:wait") {
       if (friend.party !== id) return;
       ctx.ui.push("party", { kind: "wait", name: hostName });
@@ -1854,6 +1863,20 @@ module.exports = function activate(ctx) {
         friend.game = { state: "off", why: "" };
         prepareFriendGame().catch(() => {});
       }
+      return true;
+    },
+    /** the friend: start the search in the host's career (mode 1 to 3; versus: against each other) */
+    askSearch: (mode, versus) => {
+      if (!friend.party) return false;
+      if (friend.match) return false;
+      const m = Math.round(Number(mode));
+      tell(friend.party, "party:search", { mode: m >= 1 && m <= 3 ? m : 2, versus: !!versus });
+      return true;
+    },
+    /** host: the search a friend asked for did not start (why: ranked's error code) */
+    refuseSearch: (id, why) => {
+      if (!host.members.has(id)) return false;
+      tell(id, "party:refused", { why: String(why || "").slice(0, 40) });
       return true;
     },
     /** the friend leaves the party they are in */

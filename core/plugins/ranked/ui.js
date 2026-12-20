@@ -211,6 +211,7 @@ module.exports = function activate(ctx) {
     asked: L("Er hat heute schon abgesagt.", "He already said no today."),
     asks: L("Für heute hast du genug Leute gefragt.", "You have asked enough people today."),
     noClub: L("Dafür brauchst du einen Verein.", "You need a club for that."),
+    versusSize: L("Gegeneinander: höchstens so viele Freunde, wie das Team Spieler hat.", "Against each other: at most as many friends as a team has players."),
     party2: L("Zu dritt geht nur 3v3. Schick einen Mate weg für 2v2.", "A 3-stack plays 3v3 only. Send one mate off for 2v2."),
     partyFull: L("Deine Party ist voll (du und zwei Mates).", "Your party is full (you and two mates)."),
     scrimsOff: L("Scrims sind in den Einstellungen aus.", "Scrims are off in the settings."),
@@ -666,7 +667,9 @@ module.exports = function activate(ctx) {
       me && me.mmr != null ? h("div", { class: "rk-center-m" }, h("b", null, nf(me.mmr)), " MMR") : null,
       h("div", { class: "rk-fp-list" }, (fp.mates || []).map(row)),
       h("small", { class: "rk-why" }, t(PH[fp.phase] || PH.idle, { host: fp.host || "?" })),
-      h("small", { class: "rk-faint" }, t(L("Nur {host} startet die Suche. Die MMR zählt in der Karriere von {host}: beide Bildschirme zeigen dieselben Zahlen.", "Only {host} starts the search. The MMR counts in {host}'s career: both screens show the same numbers."), { host: fp.host || "?" })),
+      // you can start the search too (the host's career runs it): the mode, together or against each other
+      fp.kind !== "career" && (!fp.phase || fp.phase === "idle" || fp.phase === "result") ? friendSearch(fp) : null,
+      h("small", { class: "rk-faint" }, t(L("Die MMR zählt in der Karriere von {host}: beide Bildschirme zeigen dieselben Zahlen.", "The MMR counts in {host}'s career: both screens show the same numbers."), { host: fp.host || "?" })),
       // your own Rocket League: the host's search waits for it; opened by the hub when you joined, else from here
       (fp.game && fp.game.state) !== "ready"
         ? h(
@@ -682,6 +685,36 @@ module.exports = function activate(ctx) {
     );
   }
 
+  /** the friend's own start of the search: together (2v2, 3v3) or against each other (1v1 to 3v3) */
+  let friendMode = 0;
+  function friendSearch(fp) {
+    const ready = (fp.game && fp.game.state) === "ready";
+    const others = (fp.mates || []).filter((x) => !x.you).length; // the host and any other friend
+    const modes = versusOn ? [1, 2, 3].filter((m) => m >= others) : [2, 3].filter((m) => m >= others + 1);
+    const mode = modes.includes(friendMode) ? friendMode : modes.includes(fp.mode) ? fp.mode : modes[0];
+    const pill = (on, label, key, act) => h("button", { class: ["rk-vs-b", on && "on"], "data-focus-key": key, "aria-pressed": String(!!on), onclick: act }, label);
+    return h(
+      "div",
+      { class: "rk-fp-search" },
+      h("div", { class: "rk-vs" }, pill(!versusOn, t(L("Zusammen", "Together")), "ranked/fp/vs/with", () => ((versusOn = false), drawPlay())), pill(versusOn, t(L("Gegeneinander", "Against each other")), "ranked/fp/vs/against", () => ((versusOn = true), drawPlay()))),
+      h("div", { class: "rk-vs" }, modes.map((m) => pill(m === mode, `${m}v${m}`, `ranked/fp/mode/${m}`, () => ((friendMode = m), drawPlay())))),
+      h(
+        "button",
+        {
+          class: "rk-go",
+          "data-focus-key": "ranked/fp/search",
+          disabled: !ready || null,
+          onclick: async () => {
+            const r = await ctx.invoke("coopSearch", { mode, versus: versusOn }).catch(() => null);
+            if (r && r.ok) ctx.ui.toast(t(L("Suche gestartet: {host} bekommt Bescheid.", "Search started: {host} gets it."), { host: fp.host || "Host" }), "ok");
+          },
+        },
+        ctx.icon ? ctx.icon(versusOn ? "target" : "users", 18) : null,
+        versusOn ? t(L("Gegen {host} suchen · {m}", "Queue against {host} · {m}"), { host: fp.host || "?", m: `${mode}v${mode}` }) : t(L("Zusammen suchen · {m}", "Queue together · {m}"), { m: `${mode}v${mode}` })
+      )
+    );
+  }
+
   function stageCenter(v, mode) {
     if (v.coopFriend && v.coopFriend.kind !== "career") return friendCenter(v);
     const m = v.modes[mode] || {};
@@ -689,13 +722,17 @@ module.exports = function activate(ctx) {
     const tier = placed ? m.tier : -1;
     const rl = (v.rl && v.rl[mode]) || { ok: false, why: "game" };
     const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
-    // in a party 1v1 is closed (like the game: a party queues the team modes)
-    const solo = !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
     // a co-op friend in the party: both play in Rocket League; the search waits until their game is ready
     const coopMates = v.party ? v.party.mates.filter((m) => m.coop) : [];
+    // only co-op friends in the party: they may also play against you (the other team, 1v1 too)
+    const canVs = coopMates.length > 0 && coopMates.length === v.party.mates.length;
+    const vs = canVs && versusOn;
+    // in a party 1v1 is closed (like the game: a party queues the team modes); against each other the friends are the
+    // other team, at most as many as the mode has players
+    const solo = vs ? coopMates.length > mode : !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
     const waitFor = coopMates.find((m) => !coopReady(m));
     const coopWait = !solo && waitFor ? t(L("Warte auf {name}: {state}", "Waiting for {name}: {state}"), { name: waitFor.name, state: coopLine(waitFor) }) : null;
-    const why = solo ? errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : coopWait || (!rl.ok && !coopMates.length ? errText(rl.why) : null);
+    const why = solo ? errText(vs ? "versusSize" : mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : coopWait || (!rl.ok && !coopMates.length ? errText(rl.why) : null);
     return h(
       "div",
       { class: "rk-center" },
@@ -711,10 +748,23 @@ module.exports = function activate(ctx) {
       // League; the quick sim is the quiet link under it, with its daily cap
       h(
         "button",
-        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: (!rl.ok && !coopMates.length) || solo || !!waitFor, onclick: () => queue(mode, null, "rl") },
+        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: (!rl.ok && !coopMates.length) || solo || !!waitFor, onclick: () => queue(mode, null, "rl", vs) },
         ctx.icon ? ctx.icon(v.party && !solo ? "users" : "play", 18) : null,
-        v.party && !solo ? t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name }) : t(L("Matchmaking starten", "Start matchmaking"))
+        v.party && !solo ? (vs ? t(L("Gegen {name} suchen", "Queue against {name}"), { name: v.party.name }) : t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name })) : t(L("Matchmaking starten", "Start matchmaking"))
       ),
+      canVs
+        ? h(
+            "div",
+            { class: "rk-vs" },
+            [false, true].map((on) =>
+              h(
+                "button",
+                { class: ["rk-vs-b", vs === on && "on"], "data-focus-key": `ranked/vs/${on ? "against" : "with"}`, "aria-pressed": String(vs === on), onclick: () => ((versusOn = on), drawPlay()) },
+                on ? t(L("Gegeneinander", "Against each other")) : t(L("Zusammen", "Together"))
+              )
+            )
+          )
+        : null,
       coopMates.length
         ? h("small", { class: "rk-sim rk-faint" }, t(L("Mit {name} in Rocket League", "With {name} in Rocket League"), { name: coopMates.map((m) => m.name).join(" & ") }))
         : h("button", { class: "rk-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
@@ -1669,17 +1719,22 @@ module.exports = function activate(ctx) {
   let guestHidden = "";
   function guestPending(fp) {
     const v = fp.view;
-    const you = v.mates.find((e) => e.kind === "p" && v.you != null && e.id === v.you) || null;
-    const others = v.mates.filter((e) => e !== you);
+    const isYou = (e) => e.kind === "p" && v.you != null && e.id === v.you;
+    // against each other: you are among the host's opponents, so your side is theirs and the host is on the other one
+    const against = !v.mates.some(isYou) && v.opps.some(isYou);
+    const own = against ? v.opps : v.mates;
+    const you = own.find(isYou) || null;
+    const others = own.filter((e) => e !== you);
     return {
       id: `guest:${fp.id}`,
       mode: v.mode,
       me: you ? { ...you, kind: "u" } : { name: t(L("Du", "You")), mmr: null, tier: -1, kind: "u" },
-      mates: [{ ...v.me, kind: "p" }, ...others],
-      opps: v.opps,
-      chance: v.chance,
-      winGain: v.winGain,
-      lossCost: v.lossCost,
+      mates: against ? others : [{ ...v.me, kind: "p" }, ...others],
+      opps: against ? [{ ...v.me, kind: "p" }, ...v.mates] : v.opps,
+      // the host's numbers turned round (close enough: a win for one is about the other's loss)
+      chance: against ? 100 - v.chance : v.chance,
+      winGain: against ? v.lossCost : v.winGain,
+      lossCost: against ? v.winGain : v.lossCost,
       wait: v.wait,
       autoStart: v.autoStart,
       how: "rl",
@@ -1734,8 +1789,10 @@ module.exports = function activate(ctx) {
   }
 
   /** how: "rl" (Rocket League) or "sim" (the quick sim), chosen on the mode card before the search */
-  async function queue(mode, withPid, how) {
-    const r = await call("queue", { mode, with: withPid, how: how === "sim" ? "sim" : "rl" });
+  /** co-op friends in the party: play together (the default) or against each other (they are the other team) */
+  let versusOn = false;
+  async function queue(mode, withPid, how, versus) {
+    const r = await call("queue", { mode, with: withPid, how: how === "sim" ? "sim" : "rl", versus: !!versus });
     if (!r) return;
     const v = await freshView();
     if (v && v.pending) openMatch("search", v);
@@ -2888,8 +2945,15 @@ module.exports = function activate(ctx) {
     else drawMatch();
   });
   // a co-op friend joined or left the party, or their game changed
-  ctx.on("party", () => {
+  ctx.on("party", (m) => {
     if (isCard()) return;
+    // the host's career could not start the search we asked for
+    if (m && m.kind === "refused") ctx.ui.toast(t(L("{host} kann gerade nicht suchen: {why}", "{host} cannot search now: {why}"), { host: m.name || "Host", why: ERR[m.why] ? errText(m.why) : m.why || "?" }), "error");
+    // a co-op friend started the search in our career: the search screen, as if we had pressed it
+    if (m && m.kind === "search") {
+      ctx.ui.toast(t(L("{name} hat die Suche gestartet.", "{name} started the search."), { name: m.name || t(L("Dein Freund", "Your friend")) }), "ok");
+      freshView().then((v) => v && v.pending && openMatch("search", v)).catch(() => {});
+    }
     refresh();
     // a co-op friend: the host's match on our guest screen (every page, not only Play)
     guestLook();
@@ -3046,6 +3110,11 @@ const CSS = `
 .rk-center > .rk-go { margin-top: 14px; display: inline-flex; flex-direction: row; gap: 12px; align-items: center; justify-content: center; min-width: 420px; height: 66px; border: 0; border-radius: 16px; background: linear-gradient(180deg, #f3cd72, #d9a943); color: #17130a; font: inherit; font-size: 21px; font-weight: 750; cursor: pointer; box-shadow: 0 10px 34px rgba(229,180,83,.3), inset 0 1px 0 rgba(255,255,255,.4); transition: transform .12s, box-shadow .12s; }
 .rk-go:hover:not(:disabled), .rk-go:focus-visible { transform: translateY(-1px); box-shadow: 0 14px 40px rgba(229,180,83,.42), inset 0 1px 0 rgba(255,255,255,.4); }
 .rk-go:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.rk-fp-search { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rk-vs { display: inline-flex; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+.rk-vs-b { min-width: 150px; height: 34px; padding: 0 16px; border: 0; border-radius: 9px; background: none; color: var(--rlc-text-dim); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; }
+.rk-vs-b:hover, .rk-vs-b:focus-visible { color: var(--rlc-text); background: rgba(255,255,255,.05); }
+.rk-vs-b.on { background: rgba(229,180,83,.16); color: var(--rlc-gold-2); }
 .rk-sim { background: none; border: 0; color: var(--rlc-text-faint); font: inherit; font-size: 13.5px; cursor: pointer; padding: 4px 10px; border-radius: 8px; }
 .rk-sim:hover:not(:disabled), .rk-sim:focus-visible { color: var(--rlc-text); background: rgba(255,255,255,.05); }
 .rk-sim:disabled { opacity: .45; cursor: default; }
