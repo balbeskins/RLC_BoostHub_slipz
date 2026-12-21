@@ -1662,3 +1662,30 @@ test("bracket before the draw: Swiss by records, the knockout tree with seeds, t
   const g = T.stagePreview({ type: "rr", expect: 16, groupCount: 4, advance: 2 });
   assert.deepEqual(g.groups.map((x) => `${x.letter}${x.n}`), ["A4", "B4", "C4", "D4"]);
 });
+
+test("open qualifier: the region's unseeded clubs, a knockout to the Open's places; the clubs through, a mail, no prize", () => {
+  const state = career({ user: 40 }); // a North American club far down
+  const data = T.newData();
+  const { log, env } = harness(state);
+  const na = state.teams.filter((t) => t.region === "na").map((t) => t.id);
+  const pool = na.slice(8); // 12 clubs, the user's among them
+  assert.ok(pool.includes(40));
+  const t = T.openQualifier(state, data, { key: "2|Open 2", open: "Open 2", openDate: "2026-03-02", teams: pool, through: 4, bestOf: 5, startDate: "2026-02-26", endDate: "2026-02-27", name: "Open 2 Qualifier" });
+  assert.ok(t && t.ai && t.openQual.key === "2|Open 2");
+  assert.equal(t.cfg.format.type, "qualifier");
+  assert.equal(t.invites.length, 12);
+  assert.ok(t.invites.every((r) => r.status === "accepted"));
+  assert.equal(T.openQualifier(state, data, { key: "x", teams: [1, 2, 3], through: 4 }), null, "too few clubs");
+  // played day by day: the user's matches are fixtures of the career
+  state.currentDate = "2026-02-25";
+  const done = runDays(state, data, env, 4);
+  assert.equal(done.length, 1);
+  assert.ok(state.fixtures.some((f) => f.rlcEvent && f.rlcEvent.event === t.id && (f.homeId === 40 || f.awayId === 40)));
+  const res = data.openQuals["2|Open 2"];
+  assert.equal(res.through.length, 4);
+  assert.ok(res.through.every((id) => pool.includes(id)));
+  assert.equal(log.prizes.length, 0);
+  assert.ok(log.mails.some((m) => /Open 2/.test(m.title)));
+  // an Open's qualifier is no tournament to win
+  assert.ok(!log.memory.some((m) => m.type === "tournament:placings"));
+});

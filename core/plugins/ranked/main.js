@@ -2889,7 +2889,9 @@ module.exports = function activate(ctx) {
     if (isCoopMatch(state, p)) {
       if (setting("playInRL", state) === false) return X.ERR("off");
       if (state.pendingMatch != null || ctx.game.matchRunning()) return X.ERR("match");
-      return CO().play(state, d, { mainFn, topAnchor, teamOf, awayClub, makeGhost, effRating, started: coopStarted, forfeit: sendCoopForfeit });
+      // rankParts: the board's ranks, as a fixture of our own would carry them (rlcRanked.rank / .opp)
+      const rankParts = safe("coop rank parts", () => ({ rank: myRankPart(state, d, p), opp: oppRankPart(p) }), null);
+      return CO().play(state, d, { mainFn, topAnchor, teamOf, awayClub, makeGhost, effRating, started: coopStarted, forfeit: sendCoopForfeit, rankParts });
     }
     const st = rlStatus(state, p.mode);
     if (!st.ok) return X.ERR(st.why);

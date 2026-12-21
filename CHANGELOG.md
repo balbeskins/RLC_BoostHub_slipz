@@ -9,6 +9,12 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**After beta.72** *(released in v0.2.0-beta.73; tests pass (1074); the Open qualifier checked with the game's own engine over half a season (won: in the Open, lost: out of it, every Open of the split); the scoreboard and caster fixes not yet in the game)*
+- **The Open qualifier is played** (World plus, a region with more than 16 orgs): when your club is not among an Open's 12 seeded teams by RLCS points, it plays the open qualifier in the days before (a knockout, best of 5, two days, the region's unseeded clubs) and is in the Open only when it is among the last 4 standing. Lose and you miss the Open, as in the real RLCS. A mail says when, the qualifier is on the calendar and under Tournaments. Running careers get it from the next Open on; Settings → World plus → "Play the open qualifier" off: your club always plays, as before.
+- **Fix: a World Cup match showed the last club match's teams.** After a club match (Vitality against Falcons) the World Cup match (your nation against Brazil) kept Vitality and Falcons on the scoreboard and on Rocket League's own score line, and the casters still talked about them. The national teams were never looked for where the game keeps them; now the scoreboard, the team names and the casters find them, with your nation on blue.
+- **Fix: in a co-op series every game read "game 1" on the scoreboard** while the hub was at game 3. The games after the first one start around the game's own start, which sent the scoreboard; now every game sends it, for the host and the friends.
+- **Fix: a ranked match together showed Rocket League's own scoreboard** on both PCs. It now gets ranked's scoreboard (the mode, your rank, the rank emblems, the clan names), and the friends get it from the host.
+
 **After beta.71** *(released in v0.2.0-beta.72; tests pass (1068); checked with the game's own data and in the hub's club screen)*
 - **Fix: the big orgs had wrong rosters in a new career** (beta.71). The new Liquipedia data also changed the game's own orgs, and for a big org Liquipedia's "active squad" is often its academy or its staff: Gen.G Mobil1 Racing got Stanz, JamaicanCoconut and GirardTV, NRG chellchee, FURIA its founders. Now it only adds: the game's orgs and their players stay exactly as the game has them, no org of the game is replaced, and the new orgs never take a player of the game's rosters. The new clubs with their crests stay.
 
@@ -847,6 +853,17 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.73] – The Open qualifier is played, World Cup and co-op scoreboard fixes (2026-12-21)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **The Open qualifier is played** (careers with more than 16 orgs in a region): is your club not among an Open's 12 seeded teams by RLCS points, it plays the open qualifier first (knockout, best of 5, two days). The last 4 standing are in the Open; lose and you miss it. Running careers get it from their next Open. Settings → World plus → "Play the open qualifier" switches it off.
+- **Fix: a World Cup match showed the last club match's teams** on the scoreboard and on Rocket League's score line, and the casters still talked about them. Now your nation and its opponent.
+- **Fix: in a co-op series every game read "game 1"** on the scoreboard. Now every game shows its number and the series score.
+- **Fix: a ranked match together showed Rocket League's own scoreboard.** Now ranked's scoreboard, for the host and the friends.
 
 ---
 

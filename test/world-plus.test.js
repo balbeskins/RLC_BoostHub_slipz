@@ -12,7 +12,7 @@ const { validateManifest } = require("../core/kernel/manifest");
 const packs = require("../core/plugins/world-plus/lib/packs");
 const { mergeWorld, buildIndex, yHandle } = require("../core/plugins/world-plus/lib/merge");
 const rating = require("../core/plugins/world-plus/lib/rating");
-const { qualifierField, missedStreaks, rememberedField } = require("../core/plugins/world-plus/lib/qualifier");
+const { qualifierField, qualifierNeed, missedStreaks, rememberedField } = require("../core/plugins/world-plus/lib/qualifier");
 const util = require("../core/plugins/world-plus/lib/util");
 const LP = require("../scripts/liquipedia-pack");
 
@@ -714,6 +714,29 @@ test("qualifier: 17 to 24 orgs give a field of 16, the best direct, the user's c
     // the same event gives the same field
     assert.deepEqual(qualifierField({ teams: qTeams(n), key: "open-" + n, slots: 4, userTeamId: n }).ids, r.ids);
   }
+});
+
+test("qualifier: a club outside the seeded places plays the qualifier; the clubs through it take the places, a loser never", () => {
+  const n = 24;
+  // the user's club (20) is not among the 12 seeded: it has to qualify, the pool is the rest in seed order
+  const need = qualifierNeed({ teams: qTeams(n), slots: 4, userTeamId: 20 });
+  assert.equal(need.need, true);
+  assert.deepEqual(need.direct, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.deepEqual(need.pool, [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
+  assert.equal(qualifierNeed({ teams: qTeams(n), slots: 4, userTeamId: 5 }).need, false, "seeded by its points");
+  assert.equal(qualifierNeed({ teams: qTeams(16), slots: 4, userTeamId: 16 }).need, false, "16 clubs: everyone plays");
+  // through: the user's club and three others
+  const won = qualifierField({ teams: qTeams(n), key: "o2", slots: 4, userTeamId: 20, played: [20, 24, 13, 17], lost: [14, 15, 16, 18, 19, 21, 22, 23] });
+  assert.deepEqual(won.direct, need.direct, "the user's club is not seeded with a played qualifier");
+  assert.deepEqual(won.qualified, [20, 24, 13, 17]);
+  // out: the user's club is not in the Open, and no loser gets a place on paper
+  const lost = qualifierField({ teams: qTeams(n), key: "o2", slots: 4, userTeamId: 20, played: [24, 13, 17, 21], lost: [14, 15, 16, 18, 19, 20, 22, 23] });
+  assert.equal(lost.ids.length, 16);
+  assert.ok(!lost.ids.includes(20));
+  // fewer through than places (a club gone): the place goes on paper to a club that did not play, never a loser
+  const short = qualifierField({ teams: qTeams(n), key: "o2", slots: 4, userTeamId: 20, played: [24, 13, 17], lost: [14, 15, 16, 18, 19, 20, 22, 23] });
+  assert.equal(short.ids.length, 16);
+  assert.ok(short.ids.includes(21) && !short.ids.includes(20));
 });
 
 test("qualifier: clubs that missed opens move up, so nobody waits for ever", () => {

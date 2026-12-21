@@ -64,9 +64,50 @@ function logoName(file) {
   return stem ? `${stem}.png` : null;
 }
 
+/**
+ * A team of the career by id, wherever the game keeps it: the clubs (state.teams), the national teams of its World
+ * Cup (state.intl.nations, ids from 90000) and the sides of a duel (state.duels.sides), as the game's teamById does.
+ * Only state.teams was looked at before: a World Cup match after a club match kept the club match's names on the
+ * board, the game's scoreboard and in the casters' mouths (a player's report, 2026-12-21).
+ */
 function teamOf(state, id) {
-  const list = state && Array.isArray(state.teams) ? state.teams : [];
-  return list.find((t) => t && t.id === id) || null;
+  if (!state || id == null) return null;
+  const find = (list) => (Array.isArray(list) ? list.find((t) => t && t.id === id) || null : null);
+  return find(state.teams) || find(state.intl && state.intl.nations) || find(state.duels && state.duels.sides) || null;
+}
+
+/**
+ * The user's side of a fixture (a team id) or null: the game's own userSideId when it is handed over (opts.userSideId:
+ * it knows the user's nation in a World Cup), else a side whose line-up has the user, else the user's club.
+ */
+function userSide(state, fx, userSideId) {
+  if (!state || !fx) return null;
+  if (typeof userSideId === "function") {
+    try {
+      const s = userSideId(state, fx);
+      if (s === fx.homeId || s === fx.awayId) return s;
+    } catch (e) {
+      /* the fallbacks below */
+    }
+  }
+  const uid = state.userPlayerId;
+  if (uid != null) {
+    for (const id of [fx.homeId, fx.awayId]) {
+      const ids = fx.lineups && Array.isArray(fx.lineups[id]) ? fx.lineups[id] : null;
+      if (ids && ids.includes(uid)) return id;
+      const t = Number(id) >= 90000 ? teamOf(state, id) : null;
+      if (t && ((Array.isArray(t.lineup) && t.lineup.includes(uid)) || (Array.isArray(t.playerIds) && t.playerIds.includes(uid)))) return id;
+    }
+  }
+  const user = state.userTeamId;
+  if (fx.homeId === user || fx.awayId === user) return user;
+  return null;
+}
+
+/** is the home side blue (the user's side is always blue in the hub's matches; no side of the user: home is blue) */
+function homeIsBlue(state, fx, userSideId) {
+  const side = userSide(state, fx, userSideId);
+  return side == null || side === fx.homeId;
 }
 
 function teamPart(t) {
@@ -168,8 +209,7 @@ function profile(state, fixtureId, opts = {}) {
     return out;
   }
   if (fx) {
-    const user = state.userTeamId;
-    const homeBlue = fx.awayId !== user || fx.homeId === user;
+    const homeBlue = homeIsBlue(state, fx, opts.userSideId);
     const blueId = homeBlue ? fx.homeId : fx.awayId;
     const orangeId = homeBlue ? fx.awayId : fx.homeId;
     const blue = teamPart(teamOf(state, blueId));
@@ -209,8 +249,7 @@ function teamNames(state, fixtureId, opts = {}) {
   const fixtures = state && Array.isArray(state.fixtures) ? state.fixtures : [];
   const fx = Number.isFinite(id) ? fixtures.find((f) => f && f.id === id) : null;
   if (!fx || fx.rlcRanked || fx.rlcShow) return out;
-  const user = state.userTeamId;
-  const homeBlue = fx.awayId !== user || fx.homeId === user;
+  const homeBlue = homeIsBlue(state, fx, opts.userSideId);
   const nameOf = (teamId) => {
     const t = teamOf(state, teamId);
     const n = t ? String(t.name || t.abbrev || "").trim() : "";
@@ -270,7 +309,7 @@ const LOGO_FILE = /^[A-Za-z0-9 _.()&'+-]{1,120}\.(png|jpe?g|svg)$/i;
  * logos: [{ name, rank }] (a rank emblem) or [{ name, file }] (a picture of the game, its file name only).
  */
 function shareable(state, fixtureId, opts = {}) {
-  const p = profile(state, fixtureId, { setting: "auto", lang: opts.lang, kind: opts.kind });
+  const p = profile(state, fixtureId, { setting: "auto", lang: opts.lang, kind: opts.kind, userSideId: opts.userSideId });
   if (!p || p.design === "off" || (!p.blue && !p.orange)) return null;
   const teams = state && Array.isArray(state.teams) ? state.teams : [];
   const logos = [];
@@ -352,4 +391,4 @@ function forFriend(shared, setting) {
   return { profile: out, logos };
 }
 
-module.exports = { DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, profile, teamNames, botNames, shareable, forFriend };
+module.exports = { DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, teamOf, userSide, profile, teamNames, botNames, shareable, forFriend };

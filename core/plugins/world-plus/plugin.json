@@ -2,7 +2,7 @@
   "id": "world-plus",
   "name": "Welt erweitern",
   "title": { "de": "Welt erweitern", "en": "World plus" },
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": {
     "de": "Bringt die ganze Szene ins Spiel: vollständige Orgs, Spieler mit Bildern und Y-Profilen, korrigierte Kader und Logos, aus Packs wie Liquipedia. Eigene Packs (Fussballer, Fortnite-Pros, Creator) legst du einfach in einen Ordner.",
     "en": "Brings the whole scene into the game: complete orgs, players with pictures and Y profiles, corrected rosters and logos, from packs such as Liquipedia. Own packs (footballers, Fortnite pros, creators) just go into a folder."
@@ -12,7 +12,7 @@
     { "de": "Alle echten Orgs der Szene: mehr Orgs pro Region (bis 96), jede mit einem eigenen Wappen, und viele vereinslose Spieler, keine neuen Regionen", "en": "Every real org of the scene: more orgs per region (up to 96), each with a crest of its own, and many free agents, no new regions" },
     { "de": "Mitgeliefert: 935 echte Spieler von Liquipedia, die das Spiel nicht hat (Legenden der frühen RLCS-Jahre, aktive Spieler, Talente), mit Nation", "en": "Built in: 935 real players on Liquipedia the game does not have (legends of the early RLCS years, active players, talents), with their nation" },
     { "de": "Content Creator raus aus den Profi-Kadern", "en": "Content creators off the pro rosters" },
-    { "de": "Faire Qualifikation für die Opens, wenn eine Region mehr als 16 Orgs hat", "en": "A fair qualifier for the opens when a region has more than 16 orgs" },
+    { "de": "Open-Qualifikation, wenn eine Region mehr als 16 Orgs hat: dein Club spielt sie selbst, wenn er nicht gesetzt ist", "en": "An open qualifier when a region has more than 16 orgs: your club plays it itself when it is not seeded" },
     { "de": "Wertungen nachvollziehbar aus Team-Niveau, Resultaten und Alter, auf der Skala des Spiels", "en": "Ratings worked out from team level, results and age, on the game's own scale" },
     { "de": "Logos und Fotos mit freier Lizenz, sonst Platzhalter; Y-Handles der Spieler und Orgs", "en": "Logos and photos with a free licence, else placeholders; Y handles of players and orgs" },
     { "de": "Kategorien einzeln wählbar: aktive Pros, Legenden, Creator, Fortnite-Pros, Fussballer, eigene Packs", "en": "Categories one by one: active pros, legends, creators, Fortnite pros, footballers, own packs" },
@@ -114,8 +114,19 @@
       "section": { "de": "Turniere", "en": "Events" },
       "label": { "de": "Qualifikationsplätze pro Open", "en": "Qualifier places per open" },
       "description": {
-        "de": "Bei mehr als 16 Orgs: die besten 16 minus diese Zahl nach Punkten sind dabei, der Rest spielt um diese Plätze (Stärke, +3 pro verpasstem Open in Folge, etwas Glück). Dein Club ist immer dabei.",
-        "en": "With more than 16 orgs: the best 16 minus this number by points are in, the rest play for these places (strength, +3 for each open missed in a row, some luck). Your club always plays."
+        "de": "Bei mehr als 16 Orgs: die besten 16 minus diese Zahl nach Punkten sind dabei, der Rest spielt um diese Plätze. Ist dein Club nicht gesetzt, spielt er die Open-Qualifikation (siehe unten).",
+        "en": "With more than 16 orgs: the best 16 minus this number by points are in, the rest play for these places. When your club is not seeded, it plays the open qualifier (see below)."
+      }
+    },
+    {
+      "key": "playedQualifier",
+      "type": "boolean",
+      "default": true,
+      "section": { "de": "Turniere", "en": "Events" },
+      "label": { "de": "Open-Qualifikation selbst spielen", "en": "Play the open qualifier" },
+      "description": {
+        "de": "Ist dein Club nicht unter den gesetzten Teams eines Opens, spielt er vorher die Qualifikation (K.-o., Best of 5, zwei Tage). Wer ausscheidet, verpasst das Open. Aus: dein Club ist immer dabei. Braucht das Turniere-Plugin.",
+        "en": "When your club is not among an Open's seeded teams, it plays the qualifier first (knockout, best of 5, two days). Go out and you miss the Open. Off: your club always plays. Needs the tournaments plugin."
       }
     },
     {

@@ -351,6 +351,12 @@ function makeCareerPlay(api) {
         status("launching", L("Co-op: niemand bereit, das Spiel startet normal.", "Co-op: nobody ready, the game starts it as usual."), "bots");
         return play ? play(fx.id, fx) : undefined;
       }
+      // the scoreboard of this game (its number in the series, the series score): the game's own start sends it
+      // through exportLocker, which a game together never passes; without it every game read "game 1" (a report)
+      safe("scoreboard", () => {
+        const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+        if (bm && typeof bm.sendBoard === "function") bm.sendBoard(fx.id);
+      });
       const done = waitFor(run);
       api.setPhase("starting");
       const size = (safe("sideLineup", () => engine().sideLineup(state(), fx), []) || []).length;

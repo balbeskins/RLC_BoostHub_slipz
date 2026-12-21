@@ -224,6 +224,15 @@ module.exports = function bakkes(ctx, api) {
         else link.send(f, cmd, p);
         return true;
       },
+      /** the scoreboard, team names and menu of a career fixture, as at a match start: co-op's games together go
+       *  around the game's own start (no exportLocker), so every game of a series sends it here (the series count) */
+      sendBoard(fixtureId) {
+        sendBoard(null, fixtureId);
+        return true;
+      },
+      /** a ranked match together (ranked's coop.js): its board here and for the friends, m: { mode, rank, opp,
+       *  clans }; false when the plugin is off or not there */
+      sendRankedBoard: (m) => sendRankedBoard(m),
       /** co-op host: the board of the match just started, for the friends ({ profile, logos, at }; null: none) */
       sharedBoard: () => (shared && Date.now() - shared.at < SHARED_MS ? { profile: shared.profile, logos: shared.logos, at: shared.at } : null),
       /** co-op friend: the host's shared board in this Rocket League (false: off here, or nothing to draw) */
@@ -484,10 +493,19 @@ module.exports = function bakkes(ctx, api) {
   const forMatch = new Map(); // cmd -> { payload, match, pid, at }
   const FOR_MATCH_MS = 30 * 60 * 1000;
   let namesSent = "";
+  /** one of the game's league functions (teamById, userSideId, ...), or null */
+  const leagueFn = (n) => {
+    try {
+      const fn = ctx.game.get("league", n);
+      return typeof fn === "function" ? fn : null;
+    } catch (e) {
+      return null;
+    }
+  };
   /** the team names on Rocket League's own scoreboard (board.teamNames): clubs in a club fixture, else blue/orange */
   function sendTeamNames(f, st, fixtureId, clans) {
     if (ctx.settings.get("teamNames") === false) return;
-    const p = board.teamNames(st, fixtureId, { lang: lang() });
+    const p = board.teamNames(st, fixtureId, { lang: lang(), userSideId: leagueFn("userSideId") });
     for (const side of ["blue","orange"]) if (clans?.[side].name) p[side] = clans[side].name;
     const sig = JSON.stringify(p);
     if (sig === namesSent) return;
@@ -699,29 +717,17 @@ module.exports = function bakkes(ctx, api) {
     }
     // for the friends of a co-op match (the coop plugin hands it on): whatever this PC draws itself
     try {
-      const sh = board.shareable(st, fixtureId, { lang: lang() });
+      const sh = board.shareable(st, fixtureId, { lang: lang(), userSideId: leagueFn("userSideId") });
       shared = sh ? { ...sh, at: Date.now() } : null;
     } catch (e) {
       shared = null;
     }
-    const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang() });
+    const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang(), userSideId: leagueFn("userSideId") });
     for (const side of ["blue","orange"]) if (clans?.[side].name && p?.[side]) {
       p[side].name = clans[side].name;
       p[side].tag = clans[side].tag;
     }
-    if (p && p.ivory) {
-      try {
-        const src = path.join(__dirname, "..", "..", "assets", "ranked", "postmatch", "IvorySaira.png");
-        const bdir = path.join(f.root, "board");
-        const dst = path.join(bdir, "IvorySaira.png");
-        if (fs.existsSync(src) && !fs.existsSync(dst)) {
-          fs.mkdirSync(bdir, { recursive: true });
-          fs.copyFileSync(src, dst);
-        }
-      } catch (e) {
-        /* font atlas optional: falls back to ImGui font */
-      }
-    }
+    if (p && p.ivory) ivoryFont(f);
     // the match start and the first game's locker both send: the same profile goes once
     const sig = JSON.stringify(p);
     if (sig === boardSent) return;
@@ -744,6 +750,65 @@ module.exports = function bakkes(ctx, api) {
     else link.send(f, "board", p);
     const game = p.series && p.series.bestOf > 1 ? `, game ${p.series.game} of ${p.series.bestOf}` : "";
     log.info(`scoreboard: ${p.design}${p.blue ? ` (${p.blue.name} - ${p.orange ? p.orange.name : "?"}${game})` : ""}`);
+  }
+  /** the Ivory design's font picture next to the board's logos (optional: the plugin falls back to its own font) */
+  function ivoryFont(f) {
+    try {
+      const src = path.join(__dirname, "..", "..", "assets", "ranked", "postmatch", "IvorySaira.png");
+      const bdir = path.join(f.root, "board");
+      const dst = path.join(bdir, "IvorySaira.png");
+      if (fs.existsSync(src) && !fs.existsSync(dst)) {
+        fs.mkdirSync(bdir, { recursive: true });
+        fs.copyFileSync(src, dst);
+      }
+    } catch (e) {
+      /* font atlas optional: falls back to ImGui font */
+    }
+  }
+
+  /**
+   * The board of a ranked match played together (ranked's coop.js): it goes through the coop plugin's own start, not
+   * the game's playMatch, and has no fixture, so sendBoard never ran for it and both PCs showed Rocket League's own
+   * scoreboard (a tester's report). The ranked board from what ranked hands over, m: { mode, rank, opp } (rank parts
+   * as in a fixture's rlcRanked) and the clan-tag sides { blue: { name, tag }, orange } when they are one clan each.
+   * It is also what this PC shares, so the coop plugin's hostBoard hands it to the friends. false: nothing sent.
+   */
+  function sendRankedBoard(m) {
+    const f = files();
+    if (!f || !enabled() || !installed().dll || !m) return false;
+    // a stand-in fixture for board.profile's ranked branch (no club, no event: only the rank parts and the size)
+    const fx = { id: 0, teamSize: Number(m.mode) || 2, bestOf: 1, games: [], rlcRanked: { rank: m.rank || null, opp: m.opp || null } };
+    const st = { ...(ctx.game.state() || {}), fixtures: [fx] };
+    const named = (p) => {
+      for (const side of ["blue", "orange"]) {
+        const c = m.clans && m.clans[side];
+        if (c && c.name && p && p[side]) {
+          p[side].name = String(c.name).slice(0, 64);
+          if (c.tag) p[side].tag = String(c.tag).slice(0, 5);
+        }
+      }
+      return p;
+    };
+    try {
+      const sh = board.shareable(st, fx.id, { lang: lang() });
+      shared = sh ? { ...sh, profile: named(sh.profile), at: Date.now() } : null;
+    } catch (e) {
+      shared = null;
+    }
+    const p = named(board.profile(st, fx.id, { setting: ctx.settings.get(board.SETTING), lang: lang() }));
+    if (p.ivory) ivoryFont(f);
+    for (const side of ["blue", "orange"]) {
+      const t = p[side];
+      if (!t || !t.rankIcon) continue;
+      const icon = t.rankIcon;
+      delete t.rankIcon;
+      if (t.logo && !exportFile(f, rankFile(icon), t.logo)) delete t.logo;
+    }
+    // not kept as the last board: the next career match's sendBoard always goes out
+    boardSent = "";
+    link.send(f, "board", p);
+    log.info(`scoreboard (ranked co-op): ${p.design}${p.round ? ` (${p.round})` : ""}`);
+    return true;
   }
 
   // ---------------------------------------------------------------- SVG logos as PNG for the scoreboard

@@ -320,6 +320,30 @@ test("main: the commentary can be switched off; a match of other teams is not ca
   assert.equal(other.instance.live(), null);
 });
 
+test("main: a World Cup match after a club match: the casters call the nations, not the club match again", async () => {
+  const main = loadMain(DIR);
+  const state = finalCareer(main);
+  main.emit("game:match-starting", { state, args: [50] });
+  assert.equal(main.instance.live().context.their.name, "Rivals");
+  main.emit("game:match-finished", { state, ok: true });
+  state.intl = {
+    nations: [
+      { id: 90003, national: true, name: "Brazil", lineup: [] },
+      { id: 90010, national: true, name: "Germany", lineup: [10] },
+    ],
+  };
+  state.fixtures.push({ id: 60, wcId: 1, homeId: 90003, awayId: 90010, date: "2026-05-11", bestOf: 1, games: [] });
+  state.pendingMatch = 60;
+  main.emit("game:match-starting", { state, args: [60] });
+  const c = main.instance.live().context;
+  assert.equal(c.my.name, "Germany");
+  assert.equal(c.their.name, "Brazil");
+  // a World Cup match of two other nations is not ours, and the last match's casters are gone
+  state.fixtures.push({ id: 61, wcId: 1, homeId: 90003, awayId: 90011, date: "2026-05-12", bestOf: 1, games: [] });
+  main.emit("game:match-starting", { state, args: [61] });
+  assert.equal(main.instance.live(), null);
+});
+
 test("main: the DLL's moments name the players and the clock; the score is then not called twice", async () => {
   const main = loadMain(DIR);
   const state = finalCareer(main, { stage: "groups", eventId: null });
