@@ -1,0 +1,384 @@
+"""BoostHub Brain: the macro-actions, what each is worth now (S_base) and whether it is still possible (pure Python).
+
+    U(a) = S_base(a, state) * W_trait(a) + C(a) * W_lock - P_team(a)        (decide.py puts it together)
+
+S_base in [0, 100] comes from the field's geometry, seen from one car: who reaches the ball first (our ETA against
+the team-mates' and the opponents'), where the ball is going (into our goal?), the angle to their net, our boost,
+whether we are the last one back. W_trait in [0, 2] comes from the profile's traits (TRAIT_OF below).
+
+Committed actions (a touch, a pickup, a demo) start with continuity C = 1 and lose it as they become physically
+impossible (`feasible` below). Positional actions (ROTATE_BACK, SHADOW_DEFEND, POSITION_PASS) never hold C: the
+bot leaves them at once when the play changes.
+"""
+
+import math
+
+from vec import (BOOST_PER_SECOND, FIELD_X, FIELD_Y, GOAL_HALF_WIDTH, Vec, ahead, clamp, clamp01, own_goal, ramp,
+                 side, their_goal)
+from world import JUMP_REACH_Z, eta, goal_bound, intercept
+
+CHALLENGE = "CHALLENGE"
+SHOOT = "SHOOT"
+CLEAR = "CLEAR"
+SAVE = "SAVE"
+PASS = "PASS"
+DRIBBLE = "DRIBBLE"
+AERIAL = "AERIAL"
+AIR_DRIBBLE = "AIR_DRIBBLE"
+DEMO_CHASE = "DEMO_CHASE"
+GET_BOOST = "GET_BOOST"
+ROTATE_BACK = "ROTATE_BACK"
+SHADOW_DEFEND = "SHADOW_DEFEND"
+POSITION_PASS = "POSITION_PASS"
+KICKOFF = "KICKOFF"            # not sampled: the kickoff role is fixed (kickoff.py)
+
+ACTIONS = (CHALLENGE, SHOOT, CLEAR, SAVE, PASS, DRIBBLE, AERIAL, AIR_DRIBBLE, DEMO_CHASE, GET_BOOST, ROTATE_BACK,
+           SHADOW_DEFEND, POSITION_PASS)
+POSITIONAL = frozenset((ROTATE_BACK, SHADOW_DEFEND, POSITION_PASS))
+# actions that go for the ball: two team-mates must not both hold one (the team blackboard)
+BALL = frozenset((CHALLENGE, SHOOT, CLEAR, SAVE, PASS, DRIBBLE, AERIAL, AIR_DRIBBLE))
+
+# which trait scales which action: (trait, share). W = 1 + share * (trait - 1), inside [0, 2]
+TRAIT_OF = {
+    CHALLENGE: ("aggression", 1.0),
+    DEMO_CHASE: ("aggression", 1.0),
+    SHOOT: ("aggression", 0.35),
+    AERIAL: ("air_mechanics", 1.0),
+    AIR_DRIBBLE: ("air_mechanics", 1.0),
+    DRIBBLE: ("ground_mechanics", 1.0),
+    GET_BOOST: ("boost_greed", 1.0),
+    ROTATE_BACK: ("defensive_discipline", 1.0),
+    SHADOW_DEFEND: ("defensive_discipline", 1.0),
+    CLEAR: ("defensive_discipline", 0.3),
+    SAVE: ("defensive_discipline", 0.2),
+    PASS: ("teamplay", 1.0),
+    POSITION_PASS: ("teamplay", 1.0),
+}
+
+
+def w_trait(action, traits):
+    trait, share = TRAIT_OF.get(action, (None, 0.0))
+    if trait is None:
+        return 1.0
+    return clamp(1.0 + share * (float(traits.get(trait, 1.0)) - 1.0), 0.0, 2.0)
+
+
+class Situation:
+    """What the brain works out once per evaluation, for one car. `world` is what the car sees (delayed)."""
+
+    def __init__(self, world, me, profile, human_margin=0.25):
+        self.world, self.me, self.profile = world, me, profile
+        self.team = me.team
+        self.now = world.time
+        self.aerial_height = float(profile.skill("aerial_height", 1000))
+        self.mates = world.mates(me)
+        self.opps = world.opponents(me)
+        self.human_margin = human_margin
+        ball = world.ball
+        self.ball = ball
+        self.mine = intercept(me, world, self.aerial_height)
+        self.my_dt = self.mine.dt if self.mine.slack >= 0.0 else self.mine.dt + 0.3
+        self.mate_dt = {c.index: intercept(c, world).dt for c in self.mates}
+        self.opp_int = {c.index: intercept(c, world) for c in self.opps}
+        self.first_mate = min(self.mate_dt.values(), default=math.inf)
+        self.first_opp = min((i.dt for i in self.opp_int.values()), default=math.inf)
+        self.first_opp_car = min(self.opps, key=lambda c: self.opp_int[c.index].dt, default=None)
+        self.shot = goal_bound(world.path, self.team)
+        self.their_shot = goal_bound(world.path, 1 - self.team)
+        self.ball_up = ahead(self.team, ball.pos.y)
+        self.int_up = ahead(self.team, self.mine.pos.y)
+        self.me_up = ahead(self.team, me.pos.y)
+        team = [me] + self.mates
+        self.last_man = all(ahead(self.team, c.pos.y) >= self.me_up - 1.0 for c in team)
+        self.goalside = self.me_up < self.ball_up - 200.0
+        # alignment of a shot from where I come: car -> ball -> their goal (1 = straight on)
+        to_ball = (self.mine.pos - me.pos).flat().normal()
+        self.shot_dir = shot_direction(self.mine.pos, self.team)
+        self.align = to_ball.dot(self.shot_dir)
+        away = (self.mine.pos - own_goal(self.team)).flat().normal()
+        self.clear_align = to_ball.dot(away)
+        # who has the ball: > 0 we are first, < 0 they are
+        ours = min(self.my_dt, self.first_mate)
+        self.possession = clamp((self.first_opp - ours) / 0.6, -1.0, 1.0)
+        self.danger = clamp01(max(ramp(self.ball_up, -1500.0, -4500.0) * 0.7 + (0.3 if self.ball_toward_goal() else 0.0),
+                                  1.0 if self.shot is not None else 0.0))
+        self.human = next((c for c in self.mates if c.human), None)
+        self.pad, self.pad_time = best_pad(me, world, self.team)
+
+    def ball_toward_goal(self):
+        vy = ahead(self.team, self.ball.vel.y)
+        return vy < -400.0
+
+    def first(self):
+        """1 when I am clearly first to the ball, 0 when an opponent clearly is."""
+        return ramp(self.my_dt - self.first_opp, 0.5, -0.35)
+
+
+def shot_direction(ball_pos, team):
+    """Where a shot from ball_pos should go: towards their goal, at the near side of the far post."""
+    goal = their_goal(team)
+    x = clamp(ball_pos.x * 0.15, -GOAL_HALF_WIDTH + 250.0, GOAL_HALF_WIDTH - 250.0)
+    return (Vec(x, goal.y, 0.0) - ball_pos).flat().normal()
+
+
+def clear_direction(ball_pos, team):
+    """Away from our goal: up the pitch and out to the wing the ball is on."""
+    x = math.copysign(FIELD_X * 0.8, ball_pos.x if abs(ball_pos.x) > 1.0 else 1.0)
+    return (Vec(x, side(team) * FIELD_Y * 0.6, 0.0) - ball_pos).flat().normal()
+
+
+def best_pad(me, world, team):
+    """The big pad (or a small one nearby) worth driving to: (pad, eta) or (None, inf)."""
+    best, best_t = None, math.inf
+    for p in world.pads:
+        if not p.active and p.timer > 1.5:
+            continue
+        t = eta(me, p.pos, boost_ok=False)
+        if not p.big:
+            if t > 0.6:
+                continue
+            t += 0.25          # a small pad is worth less
+        # going forward for boost costs a last man more: count the way back
+        t += max(0.0, ahead(team, p.pos.y) - ahead(team, me.pos.y)) / 4000.0
+        if not p.active:
+            t = max(t, p.timer)
+        if t < best_t:
+            best, best_t = p, t
+    return best, best_t
+
+
+# ---------------------------------------------------------------- S_base
+
+
+def s_base(action, s):
+    """The tactical value of an action now, 0..100."""
+    f = SCORERS.get(action)
+    return clamp(f(s), 0.0, 100.0) if f else 0.0
+
+
+def _ground_reach(s):
+    z = s.mine.pos.z
+    return 1.0 if z <= JUMP_REACH_Z else 0.0
+
+
+def _challenge(s):
+    if s.first_opp == math.inf or s.mine.pos.z > JUMP_REACH_Z:
+        return 0.0
+    opp_close = ramp(s.first_opp, 1.6, 0.25)
+    even = ramp(s.my_dt - s.first_opp, 0.7, -0.15)
+    risk = 0.45 if (s.last_man and not s.goalside) else 1.0
+    return 95.0 * opp_close * even * risk
+
+
+def _shoot(s):
+    if not _ground_reach(s):
+        return 0.0
+    attack = ramp(s.int_up, -3000.0, 2500.0)
+    align = ramp(s.align, -0.3, 0.85)
+    near = ramp(s.my_dt, 3.5, 0.4)
+    return 100.0 * s.first() ** 0.7 * (0.3 + 0.7 * align) * (0.35 + 0.65 * attack) * (0.5 + 0.5 * near)
+
+
+def _clear(s):
+    if not _ground_reach(s) or s.shot is not None:      # a shot on target is a SAVE
+        return 0.0
+    zone = ramp(s.int_up, 500.0, -4000.0)
+    align = ramp(s.clear_align, -0.4, 0.7)
+    contest = max(s.first(), 0.5 * ramp(s.my_dt - s.first_opp, 0.6, 0.0))
+    return 100.0 * zone * contest * (0.45 + 0.55 * align)
+
+
+def _save(s):
+    if s.shot is None:
+        return 0.0
+    # can I get between: my time to the ball's path before it crosses the line
+    t_left = s.shot.t - s.now
+    t_me = eta(s.me, s.shot.pos)
+    reach = ramp(t_me - t_left, 1.2, -0.2)
+    return 70.0 + 30.0 * reach
+
+
+def _pass(s):
+    """A centre to a team-mate who is open in front of their goal and further up than the ball (never backwards)."""
+    if not _ground_reach(s) or not s.mates:
+        return 0.0
+    wide = ramp(abs(s.mine.pos.x), 900.0, 2200.0)
+    deep = ramp(s.int_up, 1000.0, 3200.0)
+    best = 0.0
+    for m in s.mates:
+        m_up = ahead(s.team, m.pos.y)
+        if m_up < s.int_up - 300.0 or abs(m.pos.x) > 1800.0 or m_up < 1500.0:
+            continue
+        open_ = min((math.hypot(o.pos.x - m.pos.x, o.pos.y - m.pos.y) for o in s.opps), default=5000.0)
+        score = ramp(open_, 500.0, 1300.0) * (1.25 if m.human else 1.0)
+        best = max(best, score)
+    return 85.0 * min(1.0, best) * wide * deep * s.first()
+
+
+def _dribble(s):
+    if not s.profile.skill("dribble", False):
+        return 0.0
+    me, ball = s.me, s.ball
+    rel = ball.pos - me.pos
+    near = ramp(rel.flat().length(), 700.0, 150.0)
+    low = ramp(ball.pos.z, 260.0, 120.0)
+    calm = ramp((ball.vel - me.vel).length(), 900.0, 250.0)
+    free = ramp(s.first_opp - s.my_dt, 0.4, 1.4)
+    on_roof = 1.0 if (rel.flat().length() < 140.0 and 120.0 < rel.z < 220.0) else 0.0
+    base = 70.0 * near * low * calm * free * ramp(s.align, -0.2, 0.6)
+    return max(base, 90.0 * on_roof * ramp(s.first_opp - s.my_dt, 0.0, 0.8))
+
+
+def _aerial(s):
+    z = s.mine.pos.z
+    if z <= JUMP_REACH_Z or z > s.aerial_height or s.mine.slack < 0.0:
+        return 0.0
+    need = aerial_boost_need(s.me, s.mine)
+    fuel = ramp(s.me.boost - need, -5.0, 15.0)
+    toward = 1.0 if ahead(s.team, s.mine.pos.y) > -2000.0 else 0.8
+    defend = 1.2 if (s.shot is not None or s.danger > 0.6) else 1.0
+    return 90.0 * s.first() * fuel * toward * defend
+
+
+def _air_dribble(s):
+    if not s.profile.skill("air_dribble", False):
+        return 0.0
+    me, ball = s.me, s.ball
+    rel = ball.pos - me.pos
+    above = ramp(rel.z, 80.0, 250.0) * ramp(rel.flat().length(), 400.0, 150.0)
+    calm = ramp((ball.vel - me.vel).length(), 700.0, 200.0)
+    up = ramp(s.ball_up, -500.0, 1500.0)
+    return 80.0 * above * calm * up * ramp(me.boost, 30.0, 60.0) * ramp(s.first_opp - s.my_dt, 0.3, 1.0)
+
+
+def _demo(s):
+    if s.last_man or s.danger > 0.4 or s.me.boost < 25.0:
+        return 0.0
+    best = 0.0
+    for o in s.opps:
+        if o.demolished or not o.on_ground:
+            continue
+        d = s.me.pos.dist2d(o.pos)
+        reach = ramp(d, 2800.0, 900.0)
+        facing = ramp(math.cos(s.me.angle_to(o.pos)), 0.3, 0.9)
+        on_ball = 1.3 if s.first_opp_car is o else 1.0
+        best = max(best, reach * facing * on_ball)
+    return 45.0 * min(1.0, best) * ramp(s.me.boost, 25.0, 70.0)
+
+
+def _boost(s):
+    if s.pad is None:
+        return 0.0
+    need = ramp(s.me.boost, 60.0, 8.0)
+    near = ramp(s.pad_time, 4.0, 0.8)
+    calm = 1.0 - 0.8 * s.danger
+    not_mine = ramp(s.my_dt - min(s.first_mate, s.first_opp), -0.2, 0.6)
+    return 85.0 * need * near * calm * (0.4 + 0.6 * not_mine)
+
+
+def _rotate(s):
+    v = 25.0
+    if not s.goalside:
+        v += 40.0                                   # ahead of the ball: out of the play
+    if s.first_mate + 0.25 < s.my_dt:
+        v += 20.0                                   # a team-mate plays it: back to cover
+    if s.danger > 0.5 and s.my_dt > 1.2:
+        v += 15.0
+    if s.goalside and s.me_up < -3800.0:
+        v -= 20.0                                   # already back
+    return v
+
+
+def _shadow(s):
+    if s.possession >= 0.0:
+        return 0.0
+    theirs = ramp(-s.possession, 0.0, 0.7)
+    our_half = 0.5 + 0.5 * ramp(s.ball_up, 2500.0, -2500.0)
+    goalside = 1.0 if s.goalside else 0.55
+    return 80.0 * theirs * our_half * goalside
+
+
+def _support(s):
+    if not s.mates:
+        return 0.0
+    ours = ramp(s.my_dt - s.first_mate, 0.2, 0.8) * ramp(s.possession, -0.2, 0.4)
+    up = ramp(s.ball_up, -1500.0, 1500.0)
+    cover = 0.45 if s.last_man else 1.0
+    return 70.0 * ours * up * cover
+
+
+SCORERS = {
+    CHALLENGE: _challenge, SHOOT: _shoot, CLEAR: _clear, SAVE: _save, PASS: _pass, DRIBBLE: _dribble,
+    AERIAL: _aerial, AIR_DRIBBLE: _air_dribble, DEMO_CHASE: _demo, GET_BOOST: _boost, ROTATE_BACK: _rotate,
+    SHADOW_DEFEND: _shadow, POSITION_PASS: _support,
+}
+
+
+# ---------------------------------------------------------------- feasibility (for the continuity C)
+
+
+def aerial_boost_need(me, it):
+    """Boost (0..100) an aerial to the intercept needs: the delta-v to lift there in time, at the air boost's rate."""
+    t = max(0.25, it.dt)
+    rise = max(0.0, it.pos.z - me.pos.z)
+    # average upward acceleration needed against gravity, then how long boost must push for it
+    a_up = 2.0 * rise / (t * t) + 650.0
+    share = clamp(a_up / 1058.0, 0.0, 1.5)
+    return BOOST_PER_SECOND * t * share + 4.0
+
+
+def feasible(action, s, memo):
+    """How possible the committed action still is, 0..1 (1 = as planned). `memo`: what the action remembered when it
+    started (the pad, the demo's target ...)."""
+    if action == AERIAL or action == AIR_DRIBBLE:
+        if s.mine.pos.z <= JUMP_REACH_Z * 0.7 and s.me.on_ground:
+            return 0.0                              # the ball came down: a ground touch, choose again
+        fuel = ramp(s.me.boost - aerial_boost_need(s.me, s.mine), -8.0, 4.0)
+        lead = ramp(s.my_dt - s.first_opp, 0.35, -0.05)   # an opponent reaches the intercept first
+        late = ramp(s.mine.slack, -0.35, 0.0)
+        return min(fuel, lead, late)
+    if action in (SHOOT, DRIBBLE, PASS):
+        lead = ramp(s.my_dt - s.first_opp, 0.45, -0.05)
+        late = ramp(s.mine.slack, -0.5, 0.0)
+        high = 1.0 if s.mine.pos.z <= JUMP_REACH_Z + 80.0 else 0.0
+        return min(lead, late, high)
+    if action == CHALLENGE:
+        late = ramp(s.my_dt - s.first_opp, 1.0, 0.4)     # beaten by far: no point
+        high = 1.0 if s.mine.pos.z <= JUMP_REACH_Z + 80.0 else 0.0
+        return min(late, high)
+    if action == CLEAR:
+        late = ramp(s.mine.slack, -0.6, 0.0)
+        return min(late, 1.0 if s.mine.pos.z <= JUMP_REACH_Z + 80.0 else 0.0)
+    if action == SAVE:
+        if s.shot is None and s.danger < 0.5:
+            return 0.0                              # no longer on target
+        return 1.0
+    if action == GET_BOOST:
+        pad = memo.get("pad")
+        if pad is None:
+            return 0.0
+        live = next((p for p in s.world.pads if p.index == pad.index), None)
+        if live is None or (not live.active and live.timer > 1.0):
+            return 0.0
+        if s.me.boost >= 95.0:
+            return 0.0
+        return 1.0 - 0.9 * ramp(s.danger, 0.4, 0.9)
+    if action == DEMO_CHASE:
+        target = memo.get("target")
+        o = s.world.car(target) if target is not None else None
+        if o is None or o.demolished or s.me.boost < 5.0:
+            return 0.0
+        d = s.me.pos.dist2d(o.pos)
+        return min(ramp(d, 3500.0, 2500.0), 1.0 - ramp(s.danger, 0.3, 0.7))
+    return 0.0
+
+
+def demo_target(s):
+    best, best_v = None, 0.0
+    for o in s.opps:
+        if o.demolished or not o.on_ground:
+            continue
+        v = ramp(s.me.pos.dist2d(o.pos), 2800.0, 900.0) * (1.3 if s.first_opp_car is o else 1.0)
+        if v > best_v:
+            best, best_v = o.index, v
+    return best

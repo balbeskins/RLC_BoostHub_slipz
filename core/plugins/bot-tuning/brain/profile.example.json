@@ -1,0 +1,15 @@
+{
+ "format": "boosthub-brain-profile",
+ "v": 1,
+ "player_name": "Example",
+ "difficulty_tier": "Diamond_2",
+ "rank": 13,
+ "temperature": 0.45,
+ "reaction_delay_ms": 140,
+ "aim_noise_radians": 0.06,
+ "style": "aggressive",
+ "traits": { "aggression": 1.6, "ground_mechanics": 1.2, "air_mechanics": 0.8, "boost_greed": 1.4, "defensive_discipline": 0.7, "teamplay": 1.0 },
+ "decide_hz": 20,
+ "yield_margin": 0.25,
+ "seed": 12345
+}
