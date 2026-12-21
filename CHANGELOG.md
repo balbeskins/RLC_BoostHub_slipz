@@ -9,6 +9,9 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**After beta.71** *(released in v0.2.0-beta.72; tests pass (1068); checked with the game's own data and in the hub's club screen)*
+- **Fix: the big orgs had wrong rosters in a new career** (beta.71). The new Liquipedia data also changed the game's own orgs, and for a big org Liquipedia's "active squad" is often its academy or its staff: Gen.G Mobil1 Racing got Stanz, JamaicanCoconut and GirardTV, NRG chellchee, FURIA its founders. Now it only adds: the game's orgs and their players stay exactly as the game has them, no org of the game is replaced, and the new orgs never take a player of the game's rosters. The new clubs with their crests stay.
+
 **After beta.70** *(released in v0.2.0-beta.71; tests pass (1067); checked in the hub: a new career with 187 clubs (Europe 64), every new club with its crest on the club screen, a month played without an error, Europe's first Open with 16 clubs and three new ones qualified)*
 - **Every real org of the scene in a new career** (World plus): more clubs per region, as many as the scene has: Europe 64 instead of 16, North America 32, every region more. The orgs, rosters, coaches and Y handles come from Liquipedia (only esports orgs: no national, school or women's teams), the ratings from their level. They feel like the game's own clubs: each one has a **crest of its own** (a shape, its two colours, its tag) that is also its kit colours and its tag on the scoreboard, its players with their nation and age, a board, a budget, stars. The clubs past the region's best 16 play a qualifier for every Open. New careers only; the limit is a setting (World plus → Orgs per region at most, 16 to 96).
 - **The scoreboard in Rocket League shows the logos of the world editor** (World plus clubs, their crests, your own clubs): before, those clubs showed only their tag.
@@ -844,6 +847,14 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.72] – Fix: the big orgs' rosters (2026-12-21)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Fix: the big orgs had wrong rosters in a new career made with beta.71** (Gen.G, Shopify Rebellion, NRG, FURIA and others got academy players or staff). Now the game's orgs and players stay exactly as the game has them; the new clubs only come on top. **A career started with beta.71 keeps its rosters: start a new one to get the right ones.**
 
 ---
 
