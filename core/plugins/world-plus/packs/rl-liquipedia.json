@@ -8,8 +8,9 @@
    "en": "Rocket League (Liquipedia)"
   },
   "category": "rl-active",
-  "version": "2026.12.20",
-  "date": "2026-12-20",
+  "addOnly": true,
+  "version": "2026.12.21",
+  "date": "2026-12-21",
   "description": {
    "de": "Orgs, Kader, Spieler und Coaches aus dem Liquipedia-Wiki zu Rocket League.",
    "en": "Orgs, rosters, players and coaches from the Liquipedia Rocket League wiki."

@@ -172,6 +172,9 @@ function validatePack(raw, info = {}) {
       authors: Array.isArray(m.authors) ? m.authors.map((a) => text(a, 80)).filter(Boolean) : [],
       // packs are applied from low to high priority: a higher one wins where two packs disagree
       priority: numberOrNull(m.priority, -100, 100) || 0,
+      // only adds to the world: never changes an org or a player of the game (a scraped source like Liquipedia: its
+      // "active squad" of a big org can be its academy or its staff, the game's own rosters are curated)
+      addOnly: m.addOnly === true,
     },
     orgs: [],
     players: [],

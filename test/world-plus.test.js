@@ -1107,3 +1107,37 @@ test("merge: new orgs without a logo wear a drawn crest, with its colours and ta
   const plain = mergeWorld(game, [entry(pack)], { ...BASE_OPTS, photos: true, categories: ["rl-active"] });
   assert.ok(plain.real.regions.find((r) => r.id === "eu").teams.filter((t) => /^Crest Club/.test(t.name)).every((t) => t.logo === "custom:" + PLACEHOLDER_LOGO));
 });
+
+test("merge: an add-only pack (Liquipedia) never changes the game's orgs or players, it only adds (beta.71: Gen.G, NRG, FURIA got wrong rosters)", () => {
+  const game = hubReal();
+  const before = JSON.stringify(game.regions.map((r) => r.teams.map((t) => [t.name, t.players.map((p) => p.name)])));
+  const gameOrg = game.regions[0].teams[0];
+  const gamePlayer = gameOrg.players[0].name;
+  const pack = {
+    format: "rlc-world-pack",
+    formatVersion: 1,
+    manifest: { id: "add-only-test", name: "t", category: "rl-active", version: "1", date: "2026-01-01", addOnly: true, source: { name: "t", url: "https://x", licence: "CC0" } },
+    orgs: [
+      // the game's org with another "active squad" (an academy, its staff): ignored
+      { name: gameOrg.name, region: game.regions[0].id, status: "active", roster: ["Academy A", "Academy B", "Founder C"] },
+      // a game org called disbanded: not replaced
+      { name: game.regions[0].teams[1].name, region: game.regions[0].id, status: "disbanded" },
+      // a new org with a game pro on its roster: the pro stays where the game has him; three others make it
+      { name: "Brand New Org", region: game.regions[0].id, status: "active", tier: 3, roster: [gamePlayer, "New One", "New Two", "New Three"] },
+    ],
+    players: ["Academy A", "Academy B", "Founder C", "New One", "New Two", "New Three"].map((h) => ({ handle: h, nation: "France", role: "player", status: "active", tier: 3 })).concat([{ handle: gamePlayer, nation: "Brazil", role: "player", status: "creator", tier: 3 }]),
+    staff: [{ name: "Wrong Coach", role: "coach", team: gameOrg.name }],
+  };
+  const out = mergeWorld(game, [entry(pack)], { ...BASE_OPTS, categories: ["rl-active", "creators"], coaches: true, maxPerRegion: 96 });
+  const teams = out.real.regions.flatMap((r) => r.teams);
+  const after = JSON.stringify(out.real.regions.map((r) => r.teams.filter((t) => t.name !== "Brand New Org").map((t) => [t.name, t.players.map((p) => p.name)])));
+  assert.equal(after, before, "every game roster as the game has it");
+  assert.equal(out.report.replaced.length, 0, "no game org replaced");
+  assert.notEqual(teams.find((t) => t.name === gameOrg.name).coach, "Wrong Coach");
+  const added = teams.find((t) => t.name === "Brand New Org");
+  assert.ok(added, "the new org joins");
+  assert.ok(!added.players.some((p) => p.name === gamePlayer), "the game's pro stays at his club");
+  assert.deepEqual(added.players.map((p) => p.name).sort(), ["New One", "New Three", "New Two"]);
+  // the Liquipedia pack says so itself
+  assert.equal(JSON.parse(fs.readFileSync(path.join(PLUGIN, "packs", "rl-liquipedia.json"), "utf8")).manifest.addOnly, true);
+});

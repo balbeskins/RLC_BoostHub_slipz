@@ -550,6 +550,9 @@ function assemble(input) {
       id: "rl-liquipedia",
       name: { de: "Rocket League (Liquipedia)", en: "Rocket League (Liquipedia)" },
       category: "rl-active",
+      // only new orgs and free agents: the game's own orgs and players stay as the game has them (Liquipedia's
+      // "active squad" of a big org can be its academy or its staff: Gen.G, NRG, FURIA in beta.71)
+      addOnly: true,
       version: date.replace(/-/g, ".").replace(/\.0/g, "."),
       date,
       description: {

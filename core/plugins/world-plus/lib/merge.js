@@ -62,6 +62,7 @@ function mergeWorld(real, packs, options = {}) {
   }
   const onDate = opts.onDate || out.fetched || null;
   const art = (entry, rel) => (opts.photos && rel && typeof opts.art === "function" ? opts.art(entry, rel) || null : null);
+  packs = addOnlyPacks(packs, out);
 
   // ---------------------------------------------------------------- what the packs know
   /** fold(handle) -> { p, entry, cat, on } ; on = may be added to the world */
@@ -563,6 +564,34 @@ function mergeWorld(real, packs, options = {}) {
   report.freeAgents = chosen.length;
   for (const d of report.dropped) delete d.raw;
   return { real: out, report };
+}
+
+/**
+ * Packs that only add (manifest.addOnly): what they say about the game's own orgs and players is left out before the
+ * merge, so the game's curated rosters stay as they are. Out go: their orgs the game has (by name or alias, also the
+ * ones they call disbanded: no replacement), the game's rostered players (from their players and from the rosters of
+ * their new orgs), and the coaches of the game's orgs. Their new orgs and free agents stay. Other packs are untouched.
+ */
+function addOnlyPacks(packs, real) {
+  const list = packs || [];
+  if (!list.some((e) => e && e.pack && e.pack.manifest && e.pack.manifest.addOnly)) return list;
+  const orgKeys = new Set();
+  const playerKeys = new Set();
+  for (const r of real.regions || []) {
+    for (const t of r.teams || []) {
+      for (const n of [t.name, t.origName]) if (n) orgKeys.add(fold(n));
+      for (const p of t.players || []) if (p && p.name) playerKeys.add(fold(p.name));
+    }
+  }
+  const knownOrg = (o) => [o.name, o.id, ...(o.aliases || [])].some((n) => n && orgKeys.has(fold(n)));
+  return list.map((e) => {
+    if (!e || !e.pack || !e.pack.manifest || !e.pack.manifest.addOnly) return e;
+    const p = e.pack;
+    const orgs = (p.orgs || []).filter((o) => !knownOrg(o)).map((o) => ({ ...o, roster: (o.roster || []).filter((h) => !playerKeys.has(fold(h))) }));
+    const players = (p.players || []).filter((x) => !playerKeys.has(fold(x.handle)) && !(x.aliases || []).some((a) => playerKeys.has(fold(a))));
+    const staff = (p.staff || []).filter((s) => !(s.team && orgKeys.has(fold(resolveOrgName(p, s.team)))));
+    return { ...e, pack: { ...p, orgs, players, staff } };
+  });
 }
 
 /** an org known to two packs: the later one changes the fields it fills */
