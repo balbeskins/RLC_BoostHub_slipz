@@ -60,7 +60,28 @@ module.exports = function activate(ctx) {
     }
   };
   const isPlayer = (state) => ctx.game.careerType(state) === "player";
-  const teamOf = (state, id) => (state.teams || []).find((t) => t && t.id === id) || null;
+  // a team wherever the game keeps it: clubs, the World Cup's national teams (state.intl.nations), a duel's sides
+  const teamOf = (state, id) => {
+    const find = (list) => (Array.isArray(list) ? list.find((t) => t && t.id === id) || null : null);
+    return find(state.teams) || find(state.intl && state.intl.nations) || find(state.duels && state.duels.sides) || null;
+  };
+  /** the user's side of a fixture that the club is not in (the nation in a World Cup match), or null: the game's own
+   *  userSideId, else a side whose line-up (the fixture's, or the national team's squad) has the user */
+  const gameUserSide = (state, f) =>
+    safe("userSideId", () => {
+      if (!f) return null;
+      const fn = ctx.game.get("league", "userSideId");
+      const s = typeof fn === "function" ? fn(state, f) : null;
+      if (s != null && (s === f.homeId || s === f.awayId)) return s;
+      const uid = state.userPlayerId;
+      if (uid == null) return null;
+      for (const id of [f.homeId, f.awayId]) {
+        const t = teamOf(state, id);
+        const lists = [f.lineups && f.lineups[id], t && t.national ? t.lineup : null, t && t.national ? t.playerIds : null];
+        if (lists.some((l) => Array.isArray(l) && l.includes(uid))) return id;
+      }
+      return null;
+    }, null);
   const playerOf = (state, id) => (state.players || []).find((p) => p && p.id === id) || null;
   const myTeamId = (state) => (isPlayer(state) ? (playerOf(state, state.userPlayerId) || {}).teamId : state.userTeamId);
   const coachName = (state) => (state.manager && state.manager.name) || tr("Der Coach", "The coach");
@@ -83,7 +104,8 @@ module.exports = function activate(ctx) {
     const player = isPlayer(state);
     const me = player ? playerOf(state, state.userPlayerId) : null;
     const user = me ? me.name : coachName(state);
-    const teamId = myTeamId(state);
+    // the user's side of this fixture: the club, or the nation in a World Cup match
+    const teamId = (f && gameUserSide(state, f)) ?? myTeamId(state);
     const myTeam = teamOf(state, teamId);
     const opponents = tObj({ de: "die Gegner", en: "the opponents" });
     if (!f) return { kind: "other", my: { name: (myTeam && myTeam.name) || user }, their: { name: opponents }, user, stakes: E.stakesOf({}) };
@@ -233,7 +255,11 @@ module.exports = function activate(ctx) {
         const state = (e && e.state) || ctx.game.state();
         const f = fixtureOf(state, e && Array.isArray(e.args) ? e.args[0] : undefined);
         const teamId = myTeamId(state);
-        if (f && !f.rlcRanked && !f.rlcShow && !f.rlcTrial && f.homeId !== teamId && f.awayId !== teamId) return; // not ours
+        // not ours: neither the user's club nor a side the game gives the user (the nation in a World Cup match)
+        if (f && !f.rlcRanked && !f.rlcShow && !f.rlcTrial && f.homeId !== teamId && f.awayId !== teamId && gameUserSide(state, f) == null) {
+          live = null; // the last match's casters must not talk over this one
+          return;
+        }
         startLive(state, f);
       },
       null
@@ -293,7 +319,7 @@ module.exports = function activate(ctx) {
     const f = fixtureOf(state, live.fixtureId);
     if (f && !live.score && !live.recapped && on(state)) {
       // no score came from Rocket League: the hub played it, one line per game
-      const teamId = myTeamId(state);
+      const teamId = gameUserSide(state, f) ?? myTeamId(state);
       const home = f.homeId === teamId;
       const games = (Array.isArray(f.games) ? f.games : []).map((g) => g && { my: home ? g.homeGoals : g.awayGoals, their: home ? g.awayGoals : g.homeGoals, ot: !!g.overtime });
       emit(E.recapOfFixture(games, live.context, { lang: lang(), memo: store.get(state).memo, rand: ctx.career.rand(`recap:${f.id}:${++randSeq}`), t: tObj }), "recap");
@@ -307,7 +333,7 @@ module.exports = function activate(ctx) {
 
   /** the result of a fixture from the user's side */
   function resultOf(state, f) {
-    const teamId = myTeamId(state);
+    const teamId = gameUserSide(state, f) ?? myTeamId(state);
     const home = f.homeId === teamId;
     const games = (Array.isArray(f.games) ? f.games : []).filter(Boolean);
     const bo = Number(f.bestOf) || games.length || 1;

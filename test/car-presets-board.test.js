@@ -294,3 +294,32 @@ test("co-op: the friend draws the host's board in its own design, and checks eve
   assert.equal(board.forFriend({ profile: { design: "pro" } }, "auto"), null);
   assert.equal(board.forFriend(null, "auto"), null);
 });
+
+test("a World Cup match: the national teams from state.intl.nations, the user's nation blue (not the club's last names)", () => {
+  const st = {
+    ...state,
+    userPlayerId: 77,
+    intl: {
+      nations: [
+        { id: 90003, national: true, name: "Brazil", abbrev: "BRA", colors: ["#009c3b", "#ffdf00"], lineup: [] },
+        { id: 90010, national: true, name: "Germany", abbrev: "GER", colors: ["#000000", "#dd0000"], lineup: [77] },
+      ],
+    },
+    events: [...state.events, { id: 1100, kind: "world-cup", name: "World Cup 2026", international: true }],
+    fixtures: [...state.fixtures, { id: 900, eventId: 1100, wcId: 1, stage: "group", homeId: 90003, awayId: 90010, bestOf: 3, games: [{}], homeWins: 1, awayWins: 0 }],
+  };
+  // the user's nation away: blue all the same, from the squad (without the game's userSideId)
+  assert.deepEqual(board.teamNames(st, 900, { lang: "en" }), { match: 900, blue: "Germany", orange: "Brazil" });
+  const p = board.profile(st, 900, { setting: "auto", lang: "en" });
+  assert.equal(p.design, "pro");
+  assert.equal(p.blue.name, "Germany");
+  assert.equal(p.blue.tag, "GER");
+  assert.equal(p.orange.name, "Brazil");
+  assert.deepEqual(p.series, { game: 2, bestOf: 3, blue: 0, orange: 1 });
+  // the game's own userSideId wins when it is handed over
+  const q = board.teamNames(st, 900, { lang: "en", userSideId: () => 90003 });
+  assert.deepEqual(q, { match: 900, blue: "Brazil", orange: "Germany" });
+  // a duel's sides are found too
+  const duel = { ...state, duels: { sides: [{ id: 80001, name: "Side A" }, { id: 80002, name: "Side B" }] }, fixtures: [{ id: 5, homeId: 80001, awayId: 80002 }] };
+  assert.deepEqual(board.teamNames(duel, 5, { lang: "en" }), { match: 5, blue: "Side A", orange: "Side B" });
+});

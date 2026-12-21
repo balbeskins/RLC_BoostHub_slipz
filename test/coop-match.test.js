@@ -286,7 +286,9 @@ function rankedApi(over = {}) {
   const d = { me: { party: { mates: [{ pid: 2 }] } }, pending: null };
   const friend = { id: "pair1", playerId: 2, name: "quindub", online: true, inParty: true, game: "ready", why: "" };
   const svc = { version: 2, friends: () => [friend], friendOfPlayer: (pid) => (pid === 2 ? friend : null), sendResult: () => {}, phase: () => {}, remove: () => true, invite: () => ({ ok: true, name: "quindub" }) };
-  const ctx = { services: { has: () => true, get: () => svc }, log: { info() {}, warn() {}, error() {} }, game: { get: () => null } };
+  // over.bm: car-presets' bm-plugin service (only when a test gives one); every other name is the coop service
+  const bm = over.bm || null;
+  const ctx = { services: { has: (n) => (n === "bm-plugin" ? !!bm : n !== "clan-tag"), get: (n) => (n === "bm-plugin" ? bm : svc) }, log: { info() {}, warn() {}, error() {} }, game: { get: () => null } };
   const api = {
     ctx,
     R,
@@ -369,6 +371,44 @@ test("ranked: the plugin's scoreboard becomes ranked's result (lines in the matc
   assert.deepEqual(r.line, { goals: 1, assists: 1, saves: 2, shots: 3, mvp: false }, "the friend had the best score");
   assert.deepEqual(r.lines.mine.map((l) => [l.id, l.name, l.goals]), [[1, "ikwy", 1], [2, "quindub", 2]]);
   assert.deepEqual(r.lines.theirs.map((l) => [l.id, l.goals, l.score]), [[3, 0, 200], [9, 1, 300]]);
+});
+
+test("ranked together: the match gets our ranked board (with the ranks ranked handed over) before the coop start", async () => {
+  const boards = [];
+  let started = null;
+  const bm = { sendRankedBoard: (m) => (boards.push({ m, beforeStart: !started }), true) };
+  const { co, state, d } = rankedApi({ bm });
+  co.svc().startMatch = async (m) => ((started = m), { ok: true });
+  d.pending = {
+    id: "rk9",
+    mode: 2,
+    mates: [{ key: "p2", kind: "p", id: 2, name: "quindub", mmr: 1000 }],
+    opps: [
+      { key: "p3", kind: "p", id: 3, name: "Zen", mmr: 1000 },
+      { key: "r9", kind: "r", id: 9, name: "Joreuz", mmr: 1000 },
+    ],
+    pool: [],
+  };
+  const rank = { i: 15, div: 2, de: "Champion I · Div III", en: "Champion I · Div III", icon: "champion-1" };
+  const opp = { i: 14, div: 0, de: "Diamond III", en: "Diamond III", icon: "diamond-3" };
+  let done = null;
+  const deps = {
+    mainFn: () => (player) => ({ name: player.name }),
+    topAnchor: () => null,
+    teamOf: () => ({ id: 10, name: "Club" }),
+    awayClub: () => ({ id: 20, name: "Other" }),
+    makeGhost: (x) => x,
+    effRating: () => 60,
+    started: (id, r) => (done = r),
+    rankParts: { rank, opp },
+  };
+  const r = co.play(state, d, deps);
+  assert.equal(r.ok, true);
+  assert.equal(boards.length, 1, "the board goes out (playMatch, which sends it for ranked's own fixtures, never runs here)");
+  assert.equal(boards[0].beforeStart, true, "before the coop start, which hands it on to the friend");
+  assert.deepEqual([boards[0].m.mode, boards[0].m.rank, boards[0].m.opp], [2, rank, opp]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(started && done && done.ok);
 });
 
 test("host start and friend join: Rocket League closed (or crashed) is noticed within seconds, not after the step's time", async () => {

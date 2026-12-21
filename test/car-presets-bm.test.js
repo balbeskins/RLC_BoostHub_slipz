@@ -257,7 +257,7 @@ test("bm install: no BakkesMod or no DLL is said, not thrown", () => {
 
 const { SaveStore } = require("../core/kernel/storage");
 
-function hubWithBakkes(settings = {}) {
+function hubWithBakkes(settings = {}, services = null) {
   const bm = tmp("hub-bm");
   fs.mkdirSync(path.join(bm, "plugins"), { recursive: true });
   const LISTS = { body: [[23, "Octane"]], decal: [], wheels: [[376, "Cristiano"]], boost: [[32, "Standard"]], antenna: [], topper: [], finish: [[270, "Glossy"]], engine: [], trail: [], goal: [], anthem: [] };
@@ -281,6 +281,7 @@ function hubWithBakkes(settings = {}) {
     ui: { push: (ch, m) => pushed.push([ch, m]) },
     game: { state: () => state, get: (_s, name) => vars[name], save() {}, language: () => "de" },
   };
+  if (services) ctx.services = services;
   const inst = require("../core/plugins/car-presets/main.js")(ctx);
   return { bm, p: link.paths(bm), actions, handlers, pushed, globalData, vars, inst, state, ctx };
 }
@@ -497,6 +498,39 @@ test("bm main: the scoreboard of the match being started goes again when Rocket 
     alive(13);
     await new Promise((resolve) => setTimeout(resolve, 1100));
     assert.equal(boards().length, 0);
+  } finally {
+    g.inst.deactivate();
+  }
+});
+
+test("bm main: a ranked match together (no fixture, no playMatch) still gets our ranked board, shared with the friends", () => {
+  const provided = {};
+  const g = hubWithBakkes({}, { provide: (n, s) => (provided[n] = s), has: () => false, get: () => null });
+  try {
+    fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
+    const bm = provided["bm-plugin"];
+    assert.equal(typeof bm.sendRankedBoard, "function");
+    const rank = { i: 15, div: 2, de: "Champion I · Div III", en: "Champion I · Div III", icon: "champion-1" };
+    const opp = { i: 14, div: 0, de: "Diamond III", en: "Diamond III", icon: "diamond-3" };
+    assert.equal(bm.sendRankedBoard({ mode: 2, rank, opp, clans: { blue: { name: "Good Game", tag: "GG" }, orange: null } }), true);
+    const boards = fs.readdirSync(g.p.inbox).map((n) => JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8"))).filter((c) => c.cmd === "board");
+    assert.equal(boards.length, 1);
+    const b = boards[0];
+    assert.notEqual(b.design, "off");
+    assert.equal(b.event, "Ranked 2v2");
+    assert.equal(b.round, "Champion I · Div III");
+    assert.equal(b.blue.name, "Good Game", "a clan side keeps its clan name");
+    assert.equal(b.blue.tag, "GG");
+    assert.equal(b.orange.name, "Orange");
+    assert.equal(b.rankIcon, undefined);
+    // the coop plugin's hostBoard hands this on: the same match, fresh
+    const sh = bm.sharedBoard();
+    assert.ok(sh && sh.profile, "shared with the friends");
+    assert.equal(sh.profile.event, "Ranked 2v2");
+    assert.equal(sh.profile.blue.name, "Good Game");
+    assert.ok(Date.now() - sh.at < 5000);
+    // no fixture of the game was left behind
+    assert.equal(g.state.fixtures, undefined);
   } finally {
     g.inst.deactivate();
   }
