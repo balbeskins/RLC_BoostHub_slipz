@@ -107,6 +107,7 @@ module.exports = function activate(ctx) {
     swiss: { de: "Swiss und Playoffs", en: "Swiss and playoffs" },
     open: { de: "Open-Qualifikation, Swiss, Playoffs", en: "open qualifier, Swiss, playoffs" },
     league: { de: "Jeder gegen jeden", en: "round robin" },
+    qualifier: { de: "Open-Qualifikation (K.-o.)", en: "open qualifier (knockout)" },
   };
 
   // ------------------------------------------------------------------ the career
@@ -1119,8 +1120,56 @@ module.exports = function activate(ctx) {
     }
   });
 
+  // ------------------------------------------------------------------ the played qualifier of an RLCS Open (World plus)
+
+  /**
+   * World plus asks for it when the user's club is not among the seeded places of an Open in its region: a knockout
+   * of the clubs outside them on two days before the Open, ending `daysBefore` days before it at the latest and
+   * moved earlier when the user's club has something else then. q: { key, open, openDate, teams, through, bestOf,
+   * daysBefore }. -> { id, startDate, endDate } or null (off, too late, no free days, too few teams).
+   */
+  function openQualifier(state, q) {
+    if (!on(state) || !state.currentDate || !q || !q.key || !q.openDate) return null;
+    const data = store.get(state);
+    const had = data.list.find((t) => t && t.openQual && t.openQual.key === q.key);
+    if (had) return { id: had.id, startDate: had.startDate, endDate: had.endDate };
+    const earliest = addDays(state.currentDate, 2); // a mail first, then the matches
+    let end = addDays(q.openDate, -(q.daysBefore || 3));
+    let start = addDays(end, -1);
+    while (start >= earliest && userBusy(state, data, start, end)) {
+      end = addDays(end, -1);
+      start = addDays(end, -1);
+    }
+    if (start < earliest) return null;
+    const name = say(T.TEXT.qual.name, { open: q.open });
+    const t = T.openQualifier(state, data, { key: q.key, open: q.open, openDate: q.openDate, teams: q.teams, through: q.through, bestOf: q.bestOf || 5, startDate: start, endDate: end, name });
+    if (!t) return null;
+    const fx = effects(state, data);
+    if (t.invites.some((r) => r.teamId === state.userTeamId)) {
+      fx.mail(
+        say(T.TEXT.qual.title, { open: q.open }),
+        say(T.TEXT.qual.body, { open: q.open, date: date(q.openDate), direct: Number(q.direct) || 12, slots: q.through, teams: t.invites.length, bo: t.cfg.bo.qualifier, from: date(start), to: date(end) })
+      );
+    }
+    ctx.log.info(`${q.open}: open qualifier ${t.id}, ${t.invites.length} clubs for ${q.through} places, ${start} to ${end}`);
+    return { id: t.id, startDate: start, endDate: end };
+  }
+  /** a qualifier's state: { status: "running" | "done", through } or null (none for this key) */
+  function openQualifierResult(state, key) {
+    if (!state || !key) return null;
+    const data = store.get(state);
+    const res = data.openQuals && data.openQuals[key];
+    if (res) return { status: "done", through: (res.through || []).slice() };
+    const t = data.list.find((x) => x && x.openQual && x.openQual.key === key);
+    if (!t) return null;
+    return { status: t.status === "cancelled" ? "cancelled" : "running", through: [] };
+  }
+
   // for other plugins: what runs and what the user hosted
   ctx.services.provide("tournaments", {
+    /** an RLCS Open's played qualifier (World plus): made once per Open; see openQualifier above */
+    openQualifier: (state, q) => safe("open qualifier", () => openQualifier(state, q), null),
+    openQualifierResult: (state, key) => safe("open qualifier result", () => openQualifierResult(state, key), null),
     /** the career setup (career-setup): a new career's calendar and money ({ circuit, money }); unknown values stay */
     configureNew: (state, o) => {
       const ok = { circuit: ["realistic", "advanced", "off"], money: ["normal", "easy"] };
@@ -1142,7 +1191,8 @@ module.exports = function activate(ctx) {
       const out = [];
       const seen = new Set();
       for (const t of [...(data.list || []), ...(data.archive || [])]) {
-        if (!t || seen.has(t.id) || t.status !== "done" || !t.result || !Array.isArray(t.result.placings)) continue;
+        // an Open's qualifier is no tournament to win (its clubs through share the first place)
+        if (!t || seen.has(t.id) || t.status !== "done" || t.openQual || !t.result || !Array.isArray(t.result.placings)) continue;
         seen.add(t.id);
         out.push({ id: t.id, name: t.name, season: t.season != null ? t.season : s.season, startDate: t.startDate, endDate: t.endDate, tier: t.circuit ? t.circuit.tier : t.ai ? "region" : "own", short: t.circuit ? t.circuit.short || null : null, teamSize: t.cfg ? t.cfg.teamSize : 3, placings: t.result.placings.map((p) => ({ teamId: p.teamId, place: p.place, prize: p.prize || 0 })) });
       }

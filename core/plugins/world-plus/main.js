@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 const { loadPacks, categoriesPresent, CATEGORIES, playerCategory } = require("./lib/packs");
 const { mergeWorld, buildIndex, yHandle } = require("./lib/merge");
-const { qualifierField, rememberedField, FIELD } = require("./lib/qualifier");
+const { qualifierField, qualifierNeed, rememberedField, FIELD } = require("./lib/qualifier");
 const { ArtBank, PLACEHOLDER } = require("./lib/art");
 const { fold, hash32, artKey } = require("./lib/util");
 const CREST = require("./lib/crest");
@@ -455,42 +455,118 @@ module.exports = function activate(ctx) {
     return free[hash32(`${team.id}:${state.managerSeq || 0}:${state.currentDate || ""}`) % free.length].name;
   }
 
+  /**
+   * An Open of a region with more than 16 orgs (the game's field): what decides its field. null for anything else.
+   * -> { region, key, size, slots, rows (for qualifier.js), data (the career's memory), user (the user's club in
+   *    this region, or null), userRegion }
+   */
+  function openPlan(state, ev, regionId) {
+    if (!ev || ev.kind !== "open" || !state || !Array.isArray(state.teams)) return null;
+    const region = regionId || state.userRegion;
+    if (!region) return null;
+    const teams = state.teams.filter((t) => t && t.region === region && !t.national);
+    const size = Number(league("EVENT_FIELD")) || FIELD;
+    if (teams.length <= size) return null;
+    const data = store.get(state);
+    data.fields = data.fields && typeof data.fields === "object" ? data.fields : {};
+    const key = `${ev.id == null ? "" : ev.id}|${ev.name || ""}|${ev.startDate || ""}|${ev.split == null ? "" : ev.split}`;
+    const ratings = new Map();
+    for (const p of state.players || []) {
+      if (!p || p.retired || p.teamId == null || p.teamId < 0) continue;
+      if (!ratings.has(p.teamId)) ratings.set(p.teamId, []);
+      ratings.get(p.teamId).push(Number(p.rating) || 0);
+    }
+    const strength = (id) => {
+      const top = (ratings.get(id) || []).sort((a, b) => b - a).slice(0, 3);
+      return top.length ? top.reduce((sum, r) => sum + r, 0) / top.length : 0;
+    };
+    const last = state.lastRanking && typeof state.lastRanking === "object" ? state.lastRanking : {};
+    const rows = teams.map((t) => ({ id: t.id, points: Number(call("rankingPoints", state, t.id)) || 0, last: Number(last[t.id]) || 0, strength: strength(t.id) }));
+    const user = teams.some((t) => t.id === state.userTeamId) ? state.userTeamId : null;
+    return { region, key, size, slots: S("qualifierSlots", 4), rows, data, user, userRegion: region === state.userRegion };
+  }
+
+  // ---- the played qualifier: the user's club outside the seeded places plays for the Open's last places
+  const QUAL_DAYS_BEFORE = 3; // the qualifier ends this many days before the Open
+  const addDays = (d, n) => {
+    const x = new Date(`${d}T12:00:00Z`);
+    x.setUTCDate(x.getUTCDate() + n);
+    return x.toISOString().slice(0, 10);
+  };
+  const QUAL_MAX = 64; // clubs in a qualifier at most (the tournaments' biggest field)
+  const tournaments = () => (ctx.services.has("tournaments") ? ctx.services.get("tournaments") : null);
+  const playedOn = () => S("playedQualifier", true) !== false;
+  /** the qualifier of an Open (data.quals[key]): { status: "waiting" | "running" | "done" | "none", through, lost } */
+  function qualOf(plan) {
+    plan.data.quals = plan.data.quals && typeof plan.data.quals === "object" ? plan.data.quals : {};
+    return plan.data.quals[plan.key] || null;
+  }
+
+  /**
+   * The game draws an Open once every event before it is over. When the user's club has to qualify, the draw waits
+   * for the qualifier (made here through the tournaments plugin, played in the days before the Open). Without the
+   * tournaments plugin, without free days or on the day before the Open it is drawn as before (your club in).
+   */
+  hook("league:eventDrawable", "around", (next, state, ev, ...rest) => {
+    const ok = next(state, ev, ...rest);
+    if (!ok) return ok;
+    try {
+      if (!playedOn() || !state || !state.currentDate) return ok;
+      const plan = openPlan(state, ev, null);
+      if (!plan || plan.user == null || !plan.userRegion) return ok;
+      let q = qualOf(plan);
+      if (q && (q.status === "done" || q.status === "none")) return ok;
+      const today = state.currentDate;
+      const lastDay = ev.startDate ? addDays(ev.startDate, -1) : today;
+      const svc = tournaments();
+      if (!q) {
+        const need = qualifierNeed({ teams: plan.rows, size: plan.size, slots: plan.slots, userTeamId: plan.user });
+        if (!need.need) {
+          plan.data.quals[plan.key] = { status: "none", why: "seeded" };
+          return ok;
+        }
+        // a career being made (not the loaded one yet): the qualifier is made on its first day
+        if (generating || (ctx.game && typeof ctx.game.state === "function" && ctx.game.state() !== state)) return false;
+        let pool = need.pool.slice(0, QUAL_MAX);
+        if (!pool.includes(plan.user)) pool = pool.slice(0, QUAL_MAX - 1).concat(plan.user);
+        const made = svc && typeof svc.openQualifier === "function" ? svc.openQualifier(state, { key: plan.key, open: ev.name || "Open", openDate: ev.startDate, teams: pool, through: need.slots, direct: need.direct.length, bestOf: 5, daysBefore: QUAL_DAYS_BEFORE }) : null;
+        q = plan.data.quals[plan.key] = made ? { status: "running", id: made.id, pool } : { status: "none", why: svc ? "no days" : "no tournaments" };
+        ctx.log.info(`${ev.name}: ${made ? `your club plays the open qualifier (${made.startDate} to ${made.endDate})` : `no played qualifier (${q.why}), your club is in`}`);
+        if (!made) return ok;
+      }
+      const res = svc && typeof svc.openQualifierResult === "function" ? svc.openQualifierResult(state, plan.key) : null;
+      if (res && res.status === "done") {
+        q.status = "done";
+        q.through = res.through;
+        q.lost = (q.pool || []).filter((id) => !res.through.includes(id));
+        return ok;
+      }
+      if (!res || res.status === "cancelled" || today >= lastDay) {
+        // the qualifier is gone or not over in time: drawn as before, your club in
+        q.status = "none";
+        q.why = !res || res.status === "cancelled" ? "gone" : "late";
+        return ok;
+      }
+      return false;
+    } catch (e) {
+      ctx.log.warn("open qualifier: " + e.message);
+      return ok;
+    }
+  });
+
   hook("league:eventField", "around", (next, state, ev, regionId, ...rest) => {
     const res = next(state, ev, regionId, ...rest);
     try {
-      if (!ev || ev.kind !== "open" || !state || !Array.isArray(state.teams)) return res;
-      const region = regionId || state.userRegion;
-      if (!region) return res;
-      const teams = state.teams.filter((t) => t && t.region === region && !t.national);
-      const size = Number(league("EVENT_FIELD")) || FIELD;
-      if (teams.length <= size) return res;
-      const data = store.get(state);
-      data.fields = data.fields && typeof data.fields === "object" ? data.fields : {};
-      const key = `${ev.id == null ? "" : ev.id}|${ev.name || ""}|${ev.startDate || ""}|${ev.split == null ? "" : ev.split}`;
-      const ratings = new Map();
-      for (const p of state.players || []) {
-        if (!p || p.retired || p.teamId == null || p.teamId < 0) continue;
-        if (!ratings.has(p.teamId)) ratings.set(p.teamId, []);
-        ratings.get(p.teamId).push(Number(p.rating) || 0);
-      }
-      const strength = (id) => {
-        const top = (ratings.get(id) || []).sort((a, b) => b - a).slice(0, 3);
-        return top.length ? top.reduce((s, r) => s + r, 0) / top.length : 0;
-      };
-      const last = state.lastRanking && typeof state.lastRanking === "object" ? state.lastRanking : {};
-      const ids = rememberedField(data.fields, region, key, (history) =>
-        qualifierField({
-          teams: teams.map((t) => ({ id: t.id, points: Number(call("rankingPoints", state, t.id)) || 0, last: Number(last[t.id]) || 0, strength: strength(t.id) })),
-          size,
-          slots: S("qualifierSlots", 4),
-          userTeamId: teams.some((t) => t.id === state.userTeamId) ? state.userTeamId : null,
-          key,
-          history,
-        }).ids
+      const plan = openPlan(state, ev, regionId);
+      if (!plan) return res;
+      const q = plan.userRegion ? qualOf(plan) : null;
+      const played = q && q.status === "done" ? q.through || [] : null;
+      const ids = rememberedField(plan.data.fields, plan.region, plan.key, (history) =>
+        qualifierField({ teams: plan.rows, size: plan.size, slots: plan.slots, userTeamId: plan.user, key: plan.key, history, played, lost: played ? q.lost || [] : null }).ids
       );
-      const exist = new Set(teams.map((t) => t.id));
+      const exist = new Set(plan.rows.map((t) => t.id));
       const field = ids.filter((id) => exist.has(id));
-      return field.length >= Math.min(4, size) ? field : res;
+      return field.length >= Math.min(4, plan.size) ? field : res;
     } catch (e) {
       ctx.log.warn("qualifier: " + e.message);
       return res;

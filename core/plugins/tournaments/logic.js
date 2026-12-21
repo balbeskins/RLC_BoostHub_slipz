@@ -141,7 +141,9 @@ const PRESETS = {
   },
 };
 
-const FORMAT_TYPES = ["se", "de", "groups", "swiss", "open", "league"];
+// "qualifier": a knockout that stops when `through` clubs are left (the played qualifier of an RLCS Open, made by
+// openQualifier below; not offered when the user makes a tournament)
+const FORMAT_TYPES = ["se", "de", "groups", "swiss", "open", "league", "qualifier"];
 
 /** a full config with every field (defaults from the preset, then what the user changed) */
 function baseConfig(preset) {
@@ -192,6 +194,7 @@ function normalize(input) {
   f.groups = clamp(Math.round(Number(f.groups) || 4), 1, 8);
   f.advance = clamp(Math.round(Number(f.advance) || 2), 1, 8);
   f.cutTo = [8, 16, 32].includes(Number(f.cutTo)) ? Number(f.cutTo) : 16;
+  f.through = clamp(Math.round(Number(f.through) || 4), 1, Math.max(1, c.size - 1));
   // what the field size allows
   if (f.type === "de" && c.size < 4) f.type = "se";
   if (f.type === "swiss" && c.size < 8) {
@@ -266,6 +269,7 @@ function stagesFor(cfg, n) {
   if (f.type === "se") st = [{ key: "p", type: "se", third: f.third, bo: { all: bo.playoffs, semi: bo.semi, final: bo.final, third: bo.semi }, expect: n }];
   else if (f.type === "de") st = [{ key: "p", type: "de", reset: f.reset, bo: { all: bo.playoffs, semi: bo.semi, final: bo.final }, expect: n }];
   else if (f.type === "league") st = [{ key: "g", type: "rr", groups: 1, bo: { all: bo.groups }, expect: n }];
+  else if (f.type === "qualifier") st = [{ key: "q", type: "se", advance: Math.min(f.through, Math.max(1, n - 1)), bo: { all: bo.qualifier }, expect: n }];
   else if (f.type === "groups") {
     const per = Math.ceil(n / f.groups);
     const adv = f.groupKind === "gsl" ? (per >= 8 ? 4 : 2) : Math.min(f.advance, Math.max(1, per - 1));
@@ -641,7 +645,9 @@ function formatBands(cfg, n) {
     const s = st[k];
     const m = s.expect;
     if (k === st.length - 1) {
-      if (s.type === "se") counts.push(...seCounts(m, s.third));
+      // a qualifier: the clubs through share the first band, then the rounds they went out in
+      if (s.type === "se" && s.advance) counts.push(s.advance, ...qualifierOut(m, s.advance));
+      else if (s.type === "se") counts.push(...seCounts(m, s.third));
       else if (s.type === "de") counts.push(...deCounts(m));
       else for (let i = 0; i < m; i++) counts.push(1);
       continue;
@@ -1469,6 +1475,20 @@ const TEXT = {
     "{host} invites your club to {name}: {teams} teams, a {prize} prize pool, {format}, from {date}, online. Accept or decline under Competitions → Tournaments (until {until})."
   ),
   aiDoneTitle: L("{name}: Resultat", "{name}: result"),
+  qual: {
+    name: L("{open} Qualifikation", "{open} Qualifier"),
+    title: L("{open}: ihr müsst in die Qualifikation", "{open}: you have to qualify"),
+    body: L(
+      "Für {open} ({date}) sind die {direct} besten Teams der Region nach RLCS-Punkten gesetzt, dein Team nicht. Die restlichen {slots} Plätze spielt die Open-Qualifikation aus: {teams} Teams, K.-o., Best of {bo}, am {from} und {to}. Wer {slots} Teams übrig lässt, ist im Open; wer vorher verliert, verpasst es.",
+      "For {open} ({date}) the region's best {direct} teams by RLCS points are seeded, your team is not. The open qualifier plays out the last {slots} places: {teams} teams, knockout, best of {bo}, on {from} and {to}. The last {slots} teams standing are in the Open; lose before that and you miss it."
+    ),
+    inTitle: L("Qualifiziert für {open}", "Qualified for {open}"),
+    inBody: L("Dein Team hat die Qualifikation überstanden und spielt {open}. Ebenfalls dabei: {others}.", "Your team came through the qualifier and plays {open}. Also through: {others}."),
+    outTitle: L("{open} verpasst", "{open} missed"),
+    outBody: L("Dein Team ist in der Qualifikation ausgeschieden und spielt {open} nicht. Durch sind: {others}. Mehr RLCS-Punkte in den nächsten Events, und ihr seid gesetzt.", "Your team went out in the qualifier and will not play {open}. Through: {others}. More RLCS points in the next events, and you are seeded."),
+    newsHead: L("{open}: die Qualifikanten stehen", "{open}: the qualifiers are set"),
+    newsBody: L("Durch die Open-Qualifikation: {others}.", "Through the open qualifier: {others}."),
+  },
   aiDoneBody: L("{champ} gewinnt {name}. Dein Team wird {place}{prize}.", "{champ} win {name}. Your team finishes {place}{prize}."),
 };
 
@@ -1885,6 +1905,65 @@ function finalOf(ev) {
   return reset || slots.find((s) => s.stage === "final" && !s.resetOf) || null;
 }
 
+/**
+ * The played qualifier of an RLCS Open (World plus asks for it through the service): an "ai" tournament of the
+ * region's clubs outside the seeded places, the user's club in it, a knockout until `through` are left. Its matches
+ * are the career's own fixtures, played like any other. q: { key, open (the Open's name), openDate, teams (ids, seed
+ * order), through, startDate, endDate, bestOf, name }. Returns the tournament, or null (too few teams).
+ */
+function openQualifier(state, data, q) {
+  const ids = (q.teams || []).filter((x, i, a) => x != null && a.indexOf(x) === i);
+  if (ids.length < MIN_FIELD || !(q.through >= 1) || ids.length <= q.through) return null;
+  const today = state.currentDate;
+  const days = Math.max(1, daysBetween(q.startDate, q.endDate) + 1);
+  const { cfg } = normalize({ preset: "custom", teamSize: 3, size: ids.length, format: { type: "qualifier", through: q.through }, bo: { qualifier: q.bestOf || 5 }, lan: false, production: "basic", prize: 0, dist: "top", days: [days], name: q.name, invite: { mode: "pick", picks: ids } });
+  const t = {
+    id: `T${++data.seq}`,
+    ai: true,
+    openQual: { key: q.key, open: q.open, openDate: q.openDate || null, through: q.through },
+    name: q.name,
+    status: "announced",
+    created: today,
+    season: state.season,
+    host: { teamId: null, name: "RLCS", career: "ai" },
+    cfg,
+    startDate: q.startDate,
+    endDate: q.endDate,
+    days,
+    stagesPlan: [{ key: "q", days }],
+    invites: ids.map((teamId) => ({ teamId, why: "qualifier", status: "accepted", sent: today, answerOn: today, answered: today })),
+    reserve: [],
+    order: ids.slice(),
+    sponsors: [],
+    budget: { forecast: { rest: 0, cost: 0, income: [] }, lines: [], paid: 0, received: 0 },
+    lineups: {},
+    event: null,
+    result: null,
+  };
+  data.list.push(t);
+  return t;
+}
+
+/** a qualifier's end: the clubs still standing are through (their result for World plus), a mail, the news */
+function finishQualifier(state, data, t, env) {
+  const fx = env.fx;
+  const info = env.info(t);
+  const ev = t.event;
+  const through = (ev.placings || []).filter((p) => p && p.place === 1).map((p) => p.teamId);
+  const own = state.userTeamId;
+  t.result = { champion: null, runnerUp: null, score: "", placings: (ev.placings || []).map((p) => ({ teamId: p.teamId, place: p.place, prize: 0 })), own: null, through };
+  data.openQuals = data.openQuals && typeof data.openQuals === "object" ? data.openQuals : {};
+  data.openQuals[t.openQual.key] = { through, date: state.currentDate, tournament: t.id };
+  const names = (ids) => ids.map((id) => info.name(id)).join(", ");
+  const vars = { open: t.openQual.open, others: names(through.filter((id) => id !== own)) || "-" };
+  if ((ev.field || []).includes(own)) {
+    const inn = through.includes(own);
+    fx.mail(fx.say(inn ? TEXT.qual.inTitle : TEXT.qual.outTitle, vars), fx.say(inn ? TEXT.qual.inBody : TEXT.qual.outBody, vars));
+  }
+  if (through.length) fx.news({ headline: fx.say(TEXT.qual.newsHead, vars), body: fx.say(TEXT.qual.newsBody, Object.assign({}, vars, { others: names(through) })), teamId: through.includes(own) ? own : null });
+  archive(data, t);
+}
+
 /** the end: placings, prize money, the real income, the money sheet and what it does to the career */
 function finish(state, data, t, env) {
   const fx = env.fx;
@@ -1893,6 +1972,7 @@ function finish(state, data, t, env) {
   ev.stage = "done";
   t.status = "done";
   t.finished = state.currentDate;
+  if (t.openQual) return finishQualifier(state, data, t, env);
   const n = ev.field.length;
   const pays = payouts(ev.placings, t.cfg.prize, bandsOf(t.cfg, n), n);
   const own = t.host.teamId;
@@ -2017,6 +2097,7 @@ function summaryOf(t) {
     name: t.name,
     status: t.status,
     ai: !!t.ai,
+    openQual: t.openQual || undefined,
     season: t.season,
     host: t.host,
     preset: t.cfg.preset,
@@ -2559,6 +2640,8 @@ module.exports = {
   ORGANIZED_PER_SEASON,
   organizedIn,
   announceOrganized,
+  openQualifier,
+  finishQualifier,
   MIGRATIONS,
   PRESETS,
   PRESET_KEYS,

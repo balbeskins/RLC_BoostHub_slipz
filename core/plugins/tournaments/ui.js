@@ -77,6 +77,7 @@ module.exports = function activate(ctx) {
     swiss: L("Swiss + Playoffs", "Swiss + playoffs"),
     open: L("Open (Quali, Swiss, Playoffs)", "Open (qualifier, Swiss, playoffs)"),
     league: L("Jeder gegen jeden", "Round robin"),
+    qualifier: L("Open-Qualifikation", "Open qualifier"),
   };
   const FORMAT_HINT = {
     se: L("Wer verliert, ist raus.", "Lose once and you are out."),
@@ -85,6 +86,7 @@ module.exports = function activate(ctx) {
     swiss: L("Gleiche Bilanz trifft sich; mit 3 Siegen weiter, mit 3 Niederlagen raus.", "Same records meet; 3 wins and you are through, 3 losses and you are out."),
     open: L("Grosses Feld: K.-o.-Qualifikation, dann Swiss, dann Playoffs.", "A big field: knockout qualifier, then Swiss, then playoffs."),
     league: L("Eine Tabelle, jeder spielt gegen jeden (bis 10 Teams).", "One table, everyone plays everyone (up to 10 teams)."),
+    qualifier: L("K.-o., bis nur noch die Plätze im Open übrig sind.", "Knockout until only the Open's places are left."),
   };
   const STAGE_TYPE = {
     se: L("K.-o.", "Knockout"),
@@ -183,6 +185,7 @@ module.exports = function activate(ctx) {
     swiss: L("Gleiche Bilanz trifft sich", "Same records meet"),
     open: L("Quali, Swiss, Playoffs (ab 32 Teams)", "Qualifier, Swiss, playoffs (32+ teams)"),
     league: L("Eine Tabelle (bis 10 Teams)", "One table (up to 10 teams)"),
+    qualifier: L("K.-o. bis zu den Open-Plätzen", "Knockout to the Open's places"),
   };
   const TEAM_HINT = { 3: L("Standard", "Standard"), 2: L("Duos", "Duos"), 1: L("Solo", "Solo") };
   const INVITE_HINT = {
@@ -2310,6 +2313,7 @@ function formatStages(cfg) {
   if (f.type === "groups") return [f.groupKind === "gsl" ? SHORT.gsl : SHORT.groups, playoff];
   if (f.type === "swiss") return [SHORT.swiss, playoff];
   if (f.type === "open") return [SHORT.qualifier, SHORT.swiss, playoff];
+  if (f.type === "qualifier") return [SHORT.qualifier];
   return [SHORT.ko];
 }
 
