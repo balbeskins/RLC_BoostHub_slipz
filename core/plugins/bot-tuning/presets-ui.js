@@ -108,7 +108,10 @@ module.exports = function activate(ctx) {
   const allPresets = () => (st ? [...st.builtin, ...st.own.filter((o) => o.preset && o.id)] : []);
   const presetById = (id) => allPresets().find((p) => p.id === id) || null;
   const rankById = (id) => (st ? st.ranks.find((r) => r.id === id) : null) || null;
-  const botById = (id) => (st ? st.bots.list.find((b) => b.id === id) : null) || null;
+  /** our own bot (BoostHub Brain): not one of the game's eleven, it plays any rank by its own profile */
+  const BRAIN = { id: "brain", name: "BoostHub Brain", brain: true };
+  const brainOn = () => !!(st && st.brain && st.brain.mode && st.brain.mode !== "off");
+  const botById = (id) => (id === BRAIN.id ? BRAIN : (st ? st.bots.list.find((b) => b.id === id) : null) || null);
   const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
   const signed = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : "±0");
 
@@ -494,6 +497,36 @@ module.exports = function activate(ctx) {
         })
       );
     }
+    // our own bot: what it is, whether it is on, who designed it
+    right.append(
+      kit.card({
+        title: L("BoostHub Brain", "BoostHub Brain"),
+        className: "rlc-list",
+        body: [
+          kit.row({
+            title: BRAIN.name,
+            text: t(
+              L(
+                "Unser eigener Bot ohne maschinelles Lernen: spielt jeden Rang von Bronze bis SSL wie ein Mensch dieses Rangs, jeder Spieler in seiner eigenen Spielweise (aggressiv, mechanisch, positionell, boosthungrig, Spielmacher). Schwächer heisst später, langsamer und ungenauer, nie zufällige Aussetzer.",
+                "Our own bot without machine learning: plays every rank from Bronze to SSL like a person of that rank, each player in his own style (aggressive, mechanical, positional, boost-greedy, playmaker). Weaker means later, slower and less precise, never random freezes."
+              )
+            ),
+            key: "bp/brain",
+            right: kit.chip(brainOn() ? L("An", "On") : L("Aus", "Off"), brainOn() ? "gold" : ""),
+          }),
+          h(
+            "p",
+            { class: "bp-note" },
+            t(
+              L(
+                "Wo er spielt: Einstellungen → Bots → «BoostHub Brain» (aus, nur in Presets, Mitspieler, Gegner, alle). Idee und Design: Mr Figg [DUCK].",
+                "Where it plays: Settings → Bots → \"BoostHub Brain\" (off, only in presets, team-mates, opponents, everybody). Idea and design: Mr Figg [DUCK]."
+              )
+            )
+          ),
+        ],
+      })
+    );
     right.append(
       kit.card({
         title: L("Ränge auf der Bot-Skala (Schätzung)", "Ranks on the bot scale (estimate)"),
@@ -726,13 +759,21 @@ module.exports = function activate(ctx) {
           const r = rankById(b.rank);
           return { value: b.id, label: `${b.name} · ${fmt1(b.native)} · ~${r ? t(r.name) : ""}${b.installed === false ? ` · ${t(L("nicht installiert", "not installed"))}` : ""}` };
         }),
+        { value: BRAIN.id, label: `${BRAIN.name} · ${t(L("unser eigener Bot, Bronze bis SSL", "our own bot, Bronze to SSL"))}${brainOn() ? "" : ` · ${t(L("aus", "off"))}`}` },
       ];
       const chosen = p.bot !== "auto" ? botById(p.bot) : null;
       presetRows.push(
         sel(
           "bot",
           L("Spielt mit", "Played by"),
-          chosen && chosen.installed === false
+          p.bot === BRAIN.id
+            ? brainOn()
+              ? L(
+                  "BoostHub Brain spielt den Rang des Presets wie ein Mensch dieses Rangs: später, langsamer und ungenauer statt mit Aussetzern, in der Spielweise des Spielers. Teamspiel und Quick-Chat gelten wie bei jedem Bot.",
+                  "BoostHub Brain plays the preset's rank like a person of that rank: later, slower and less precise instead of with freezes, in the player's style. Team play and quick chat apply as for any bot."
+                )
+              : L("BoostHub Brain ist aus: erst unter Einstellungen → Bots → «BoostHub Brain» einschalten, bis dahin spielt der automatisch gewählte Bot.", "BoostHub Brain is off: switch it on under Settings → Bots → \"BoostHub Brain\" first; until then the automatic pick plays.")
+            : chosen && chosen.installed === false
             ? L("Nicht installiert: es spielt der automatisch gewählte Bot.", "Not installed: the automatic pick plays instead.")
             : p.bot === "nexto"
               ? L("Nexto spielt höchstens auf seiner eigenen Stufe (90) und nicht schwächer als etwa Gold II.", "Nexto plays at most at its own level (90) and no weaker than about Gold II.")

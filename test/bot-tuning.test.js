@@ -927,3 +927,91 @@ test("bot-tuning: community bots: an installed one plays the middle ranks, with 
     fs.rmSync(appData, { recursive: true, force: true });
   }
 });
+
+// ------------------------------------------------------------------ BoostHub Brain (brain.js, brain/)
+
+test("bot-tuning: BoostHub Brain is off by default; switched on it plays its side behind our relay, with a profile per player", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-brain-"));
+  const appData = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-brain-app-"));
+  const before = process.env.APPDATA;
+  process.env.APPDATA = appData; // the plugin's folder for the Brain's files (no Electron in the test)
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  const kernel = start(game, { rlBots: "off", communityBots: false, chatAmount: "few", yieldWhen: "late" });
+  try {
+    const car = (i, team, seat = 0) => game.main.run(`botCarFor(state.players[${i}], ${team}, 0, null, false, { id: "professional" }, ${seat})`);
+    // off (the default): the game's bots, nothing of the Brain
+    assert.equal(kernel.settings.get("bot-tuning", "brainBot"), "off");
+    assert.ok(!car(4, 1).brain);
+    assert.ok(!car(1, 0).brain);
+
+    // the opponents: their cars play the Brain, the team-mates stay the game's
+    kernel.settings.set("bot-tuning", "brainBot", "opponents");
+    const opp = car(4, 1, 1);
+    assert.equal(opp.brain, true);
+    assert.equal(opp.type, "rlbot");
+    assert.equal(opp.name, "Opp B");
+    assert.ok(!car(1, 0).brain, "team-mates are not the Brain's here");
+    const brainDir = path.join(appData, "rl-career-hub", "rlbot", "boosthub-brain");
+    assert.equal(path.dirname(opp.botToml), brainDir);
+    // our relay in front of it (team rules, quick chat), without a hold or the human shaping: the Brain has its own
+    const text = fs.readFileSync(opp.botToml, "utf8");
+    assert.match(T.tomlString(text, "run_command"), /#bots_relay"$/);
+    const spec = JSON.parse(fs.readFileSync(opp.botToml.replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
+    assert.match(spec.cmd, /brain[\\/]bot\.py" ".*t1s1\.profile\.json"$/);
+    assert.equal(spec.hold, 0);
+    assert.equal(spec.human, null);
+    assert.equal(spec.chat.amount, "few");
+    assert.equal(spec.rules.yieldWhen, "late");
+    // the profile: the player's, the same every match
+    const profilePath = path.join(brainDir, "t1s1.profile.json");
+    const prof = JSON.parse(fs.readFileSync(profilePath, "utf8"));
+    assert.equal(prof.player_name, "Opp B");
+    assert.equal(prof.player_id, 5);
+    assert.ok(/_/.test(prof.difficulty_tier) || prof.difficulty_tier === "Supersonic_Legend");
+    assert.equal(prof.yield_margin, 0.45, "the user's \"leave the ball\" setting");
+    car(4, 1, 1);
+    assert.deepEqual(JSON.parse(fs.readFileSync(profilePath, "utf8")), prof, "stable per player");
+    // the settings reach the profile
+    kernel.settings.set("bot-tuning", "brainReaction", 200);
+    kernel.settings.set("bot-tuning", "brainStyles", false);
+    car(4, 1, 1);
+    const scaled = JSON.parse(fs.readFileSync(profilePath, "utf8"));
+    assert.equal(scaled.reaction_delay_ms, prof.reaction_delay_ms * 2);
+    assert.ok(Object.values(scaled.traits).every((v) => v === 1));
+
+    // everybody
+    kernel.settings.set("bot-tuning", "brainBot", "all");
+    assert.equal(car(1, 0).brain, true);
+
+    // only where a preset picks it
+    kernel.settings.set("bot-tuning", "brainBot", "presets");
+    assert.ok(!car(4, 1).brain, "no preset: the game's bot");
+    game.main.run("state.pendingMatch = null");
+    const id = (await kernel.invoke("bot-tuning", "presets.save", { preset: { name: "Brain opps", bot: "brain", rank: "gold-2" } })).id;
+    await kernel.invoke("bot-tuning", "presets.assign", { target: "opponents", id });
+    game.main.run("state.pendingMatch = 5");
+    const byPreset = car(4, 1);
+    assert.equal(byPreset.brain, true);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(brainDir, "t1s0.profile.json"), "utf8")).difficulty_tier, "Gold_2", "the preset's rank");
+    assert.ok(!car(1, 0).brain, "the team-mates have no preset");
+    // off wins over a preset (some players do not want it at all)
+    kernel.settings.set("bot-tuning", "brainBot", "off");
+    assert.ok(!car(4, 1).brain);
+  } finally {
+    kernel.stop();
+    if (before === undefined) delete process.env.APPDATA;
+    else process.env.APPDATA = before;
+    fs.rmSync(appData, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("bot-tuning: BoostHub Brain's Python tests (decisions, controllers, pilot)", (t) => {
+  if (!fs.existsSync(HUB_PYTHON)) return t.skip("the hub's Python is not installed here");
+  const r = spawnSync(HUB_PYTHON, ["-B", "-m", "unittest", "discover", "-s", path.join(PLUGIN, "brain"), "-p", "test_*.py"], {
+    encoding: "utf8",
+    timeout: 120000,
+  });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stderr, /OK/);
+});

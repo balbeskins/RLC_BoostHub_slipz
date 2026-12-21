@@ -345,6 +345,11 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
   - **Bots & ranks**: the 11 bots strongest first with their own level and the rank each plays at (an estimate), and how far the strongest (GalactusV2) is above a Supersonic Legend.
   - **Quick test**: a Kick Off match 1v1, 2v2 or 3v3 (Bo1) with the preset as it is, saved or not; then save it and assign it. Built in: one preset per rank tier and one "as in the game".
   - **Sharing**: every preset is a file in `Documents\RL Career Core\bot-presets` (send it, drop the ones you get in), or a short code through the clipboard (Copy code / Paste a code).
+- 🛠️ **BoostHub Brain** (off, opt-in). Our own bot, without machine learning and without a GPU, as one more bot to choose next to Nexto and the community bots: it plays every rank from Bronze to SSL like a person of that rank, and each player in their own style. Idea and design by **Mr Figg [DUCK]**. *(not tested in Rocket League yet)*
+  - A decision brain weighs 13 plays 20 times a second (shoot, clear, save, challenge, pass, dribble, aerial, air dribble, demo, boost, rotate back, shadow, support) by the field, the player's style and the team-mates. A play it has started it finishes while it is still possible (an aerial is kept until the boost or the time runs out) and drops at once when not; it never goes for a ball a team-mate (or you) already goes for.
+  - Weaker means later, more human choices and a less precise aim, steadily: Bronze sees the play about 330 ms late and sometimes takes the corner boost instead of rotating, SSL 70 ms and methodical. No random freezes or whiffs.
+  - Styles from the players' playstyles in the game (aggressive, mechanical, positional, boost-greedy, playmaker), the same every match. Half-flips, dribbles, flicks, air roll and air dribbles only at the ranks that use them; kickoffs by rank (slow, straight, flip, speed flip), "left goes".
+  - Settings → Bots → BoostHub Brain: off, only in bot presets, team-mates, opponents or everybody; human decisions, reaction time and aim error in %; styles on or off. Our relay's team rules and quick chat work with it as with any bot. Runs on the game's Python, nothing to download; light enough for six of them.
 - ✅ **Mates by team chemistry.** With good chemistry your teammate bots play cleaner and sharper with you, with bad chemistry sloppier. Against your rival, the opponent gives everything.
 - ✅ **Rocket League stays open** after series and training; the next match starts in the already open game, and the game comes to the front for the next drill. The drill's loading screen is in the BoostHub look.
   - a match of another team size (a 1v1 or 2v2 ranked game after a 3v3 series) restarts Rocket League first, so it never loads into the old lobby.
@@ -431,6 +436,7 @@ Many ideas come from the community. They are built here independently and from s
 - **Yami**: Records Book.
 - **Fibby**: Cross Regional Stats.
 - **r1nnit**: Keep RL Open, Sim the Rest, Car Presets, Play as a Pro, Light Bots.
+- **Mr Figg [DUCK]**: BoostHub Brain (the decision brain with continuity and team blackboard, execution with steady human imperfection, profiles per player).
 - **Liam (LMDZN)**: Liam's X-tra (Invitationals, Creator Showmatches, Sketchy Offers, Quick Sim, Away on Orange, Creators+, Keep Open, Match Skip).
 - **Jinxy**: RL Career+.
 - **Modifier** and **Overhaul**.

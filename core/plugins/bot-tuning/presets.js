@@ -68,6 +68,12 @@ const BOTS = [
   { id: "nexto", name: "Nexto", kind: "nexto", native: T.NEXTO_NATIVE, theta: 1.7028 },
 ];
 const BOT_IDS = BOTS.map((b) => b.id);
+/**
+ * Our own bot, BoostHub Brain (brain.js): not one of the game's eleven (no ladder, no strength to hold back); it
+ * plays the rank it is given, by its own profile. A preset may pick it; Settings → Bots decides whether it plays.
+ */
+const BRAIN = { id: "brain", name: "BoostHub Brain", kind: "brain" };
+const PRESET_BOTS = ["auto", ...BOT_IDS, BRAIN.id];
 
 // ------------------------------------------------------------------ ranks
 
@@ -255,7 +261,7 @@ function clean(input) {
   return {
     name,
     note: src.note && typeof src.note === "object" ? { de: text(src.note.de, NOTE_MAX), en: text(src.note.en, NOTE_MAX) } : text(src.note, NOTE_MAX),
-    bot: src.bot === "auto" || BOT_IDS.includes(src.bot) ? src.bot : d.bot,
+    bot: PRESET_BOTS.includes(src.bot) ? src.bot : d.bot,
     ignoreSkill: bool(src.ignoreSkill, d.ignoreSkill),
     rank: RANK_BY_ID.has(src.rank) ? src.rank : d.rank,
     fine: inRange(src.fine, LIMITS.fine, d.fine, 0.5),
@@ -510,6 +516,8 @@ module.exports = {
   DEEP_FLOOR,
   BOTS,
   BOT_IDS,
+  BRAIN,
+  PRESET_BOTS,
   RANKS,
   TIER_NAMES,
   LIMITS,

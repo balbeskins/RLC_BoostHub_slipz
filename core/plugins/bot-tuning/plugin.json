@@ -29,17 +29,14 @@
       "en": "One bot per player for the whole match, no switch at every kickoff"
     },
     {
-      "de": "Mitspieler lassen dir den Ball, wenn du klar zuerst dran bist, und rempeln dich nicht",
-      "en": "Team-mates leave you the ball when you are clearly first and don't bump you"
+      "de": "Mitspieler lassen dir den Ball, wenn du klar zuerst dran bist, und rempeln dich nicht; Bots im selben Team gehen nicht beide auf den Ball",
+      "en": "Team-mates leave you the ball when you are clearly first and don't bump you; bots in the same team don't both go for the ball"
     },
     {
       "de": "Boost-Disziplin und Flanken zu dir, wenn du frei stehst",
       "en": "Boost discipline, and centres to you when you are open"
     },
-    {
-      "de": "Bots im selben Team gehen nicht beide auf den Ball",
-      "en": "Bots in the same team don't both go for the ball"
-    },
+
     {
       "de": "Quick-Chat: «Hab ihn!», «Schiess!», «Schöner Schuss!», auf Deutsch oder Englisch",
       "en": "Quick chat: \"I got it!\", \"Take the shot!\", \"Nice shot!\", in English or German"
@@ -47,6 +44,10 @@
     {
       "de": "Mitspieler spielen nach Teamchemie und Zustand besser oder schlechter mit dir (in der Match-Vorschau); gegen deinen Rivalen gibt das andere Team alles",
       "en": "Team-mates play better or worse with you by chemistry and condition (shown in the match preview); against your rival the other team gives everything"
+    },
+    {
+      "de": "BoostHub Brain (aus, zum Einschalten): unser eigener Bot ohne maschinelles Lernen, spielt jeden Rang von Bronze bis SSL wie ein Mensch dieses Rangs und jeder Spieler in seiner Spielweise; wählbar in den Bot-Presets. Idee und Design: Mr Figg [DUCK]",
+      "en": "BoostHub Brain (off, opt-in): our own bot without machine learning, plays every rank from Bronze to SSL like a person of that rank, each player in his own style; selectable in the bot presets. Idea and design: Mr Figg [DUCK]"
     }
   ],
   "author": "BoostHub",
@@ -240,6 +241,137 @@
           }
         }
       ]
+    },
+    {
+      "key": "brainBot",
+      "type": "select",
+      "default": "off",
+      "section": {
+        "de": "BoostHub Brain",
+        "en": "BoostHub Brain"
+      },
+      "label": {
+        "de": "BoostHub Brain spielt",
+        "en": "BoostHub Brain plays"
+      },
+      "description": {
+        "de": "Unser eigener Bot (Idee und Design: Mr Figg [DUCK]), ohne maschinelles Lernen: er wägt in jedem Moment ab, was ein Spieler seines Rangs tun würde (schiessen, klären, rotieren, Boost holen, Pass, Aerial ...), und spielt jeden Rang von Bronze bis SSL. Schwächer heisst später reagieren, menschlichere Entscheidungen und ungenauer zielen, nie zufällige Aussetzer. Jeder Spieler hat seine eigene, feste Spielweise. Mitspieler-Regeln und Quick-Chat gelten wie bei jedem Bot. Läuft auf dem Python des Spiels, ohne Download. Aus: die Bots bleiben wie sie sind. Nur in Presets: wo ein Bot-Preset ihn wählt. Gilt ab dem nächsten Match.",
+        "en": "Our own bot (idea and design: Mr Figg [DUCK]), without machine learning: at every moment it weighs what a player of its rank would do (shoot, clear, rotate, get boost, pass, aerial ...), and it plays every rank from Bronze to SSL. Weaker means reacting later, more human decisions and less precise aim, never random freezes. Each player has his own fixed style. The team-mate rules and quick chat apply as for any bot. Runs on the game's Python, nothing to download. Off: the bots stay as they are. Only in presets: where a bot preset picks it. From the next match."
+      },
+      "options": [
+        {
+          "value": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off"
+          }
+        },
+        {
+          "value": "presets",
+          "label": {
+            "de": "Nur in Bot-Presets",
+            "en": "Only in bot presets"
+          }
+        },
+        {
+          "value": "mates",
+          "label": {
+            "de": "Meine Mitspieler",
+            "en": "My team-mates"
+          }
+        },
+        {
+          "value": "opponents",
+          "label": {
+            "de": "Die Gegner",
+            "en": "The opponents"
+          }
+        },
+        {
+          "value": "all",
+          "label": {
+            "de": "Alle Bots",
+            "en": "Every bot"
+          }
+        }
+      ]
+    },
+    {
+      "key": "brainTemperature",
+      "type": "number",
+      "default": 100,
+      "min": 0,
+      "max": 200,
+      "step": 10,
+      "section": {
+        "de": "BoostHub Brain",
+        "en": "BoostHub Brain"
+      },
+      "label": {
+        "de": "Menschliche Entscheidungen (%)",
+        "en": "Human decisions (%)"
+      },
+      "description": {
+        "de": "Wie oft er nicht das Beste tut, sondern etwas, das ein Mensch seines Rangs auch tun würde (Boost in der Ecke statt rotieren, ein später Zweikampf). 100 = wie sein Rang, 0 = immer die beste Wahl, 200 = doppelt so locker. Nie etwas Unsinniges.",
+        "en": "How often it does not do the best thing but something a person of its rank would also do (the corner boost instead of rotating, a late challenge). 100 = as its rank, 0 = always the best choice, 200 = twice as loose. Never anything absurd."
+      }
+    },
+    {
+      "key": "brainReaction",
+      "type": "number",
+      "default": 100,
+      "min": 0,
+      "max": 200,
+      "step": 10,
+      "section": {
+        "de": "BoostHub Brain",
+        "en": "BoostHub Brain"
+      },
+      "label": {
+        "de": "Reaktionszeit (%)",
+        "en": "Reaction time (%)"
+      },
+      "description": {
+        "de": "Wie spät er das Spiel sieht, gleichmässig: 100 = wie sein Rang (Bronze etwa 330 ms, Diamant II 140 ms, SSL 70 ms), 0 = sofort, 200 = doppelt so spät.",
+        "en": "How late it sees the play, steadily: 100 = as its rank (Bronze about 330 ms, Diamond II 140 ms, SSL 70 ms), 0 = at once, 200 = twice as late."
+      }
+    },
+    {
+      "key": "brainAim",
+      "type": "number",
+      "default": 100,
+      "min": 0,
+      "max": 200,
+      "step": 10,
+      "section": {
+        "de": "BoostHub Brain",
+        "en": "BoostHub Brain"
+      },
+      "label": {
+        "de": "Zielfehler (%)",
+        "en": "Aim error (%)"
+      },
+      "description": {
+        "de": "Wie weit ein Schuss im Schnitt neben die gewollte Linie geht, einmal pro Aktion gezogen, ohne Zittern: 100 = wie sein Rang, 0 = genau.",
+        "en": "How far a shot goes off the wanted line on average, drawn once per action, no shaking: 100 = as its rank, 0 = exact."
+      }
+    },
+    {
+      "key": "brainStyles",
+      "type": "boolean",
+      "default": true,
+      "section": {
+        "de": "BoostHub Brain",
+        "en": "BoostHub Brain"
+      },
+      "label": {
+        "de": "Spielweisen",
+        "en": "Styles"
+      },
+      "description": {
+        "de": "Jeder Spieler spielt in seiner Spielweise (aus dem Spiel, sonst fest nach dem Spieler): aggressiv, mechanisch, positionell, boosthungrig oder Spielmacher. Aus: alle gleich ausgewogen.",
+        "en": "Each player plays in his style (from the game, else fixed by the player): aggressive, mechanical, positional, boost-greedy or playmaker. Off: all equally balanced."
+      }
     },
     {
       "key": "humanBots",

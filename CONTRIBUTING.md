@@ -19,6 +19,8 @@ save or the installed game copy when they are on your machine and are skipped ot
 Other parts:
 
 - **Bots relay (Python):** `<RL Career Hub>\resources\python\python.exe -m unittest discover -s core/plugins/bot-tuning/relay -p "test_*.py"`
+- **BoostHub Brain (Python):** `<RL Career Hub>\resources\python\python.exe -m unittest discover -s core/plugins/bot-tuning/brain -p "test_*.py"`
+  (see [core/plugins/bot-tuning/brain/README.md](core/plugins/bot-tuning/brain/README.md))
 - **BakkesMod plugin (C++):** `scripts\build-bakkesmod.cmd` (Visual Studio 2022 C++ and BakkesMod's SDK; see
   [bakkesmod/README.md](bakkesmod/README.md)). It builds, runs the self test and copies `RLCareerCore.dll` into
   `core/plugins/car-presets/bakkesmod/`.

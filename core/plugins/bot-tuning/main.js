@@ -44,6 +44,7 @@ const os = require("os");
 const path = require("path");
 const T = require("./tuning");
 const P = require("./presets");
+const BR = require("./brain");
 const { createStore } = require("./preset-store");
 
 const WRAPPED = ["playerStrength", "switchStrengths", "strengthOn", "formOn", "worseOn"];
@@ -51,6 +52,10 @@ const RELAY_DIR = path.join(__dirname, "relay");
 const RELAY_SCRIPT = path.join(RELAY_DIR, "bots_relay.py");
 const YIELD = ["early", "normal", "late"];
 const AMOUNTS = ["off", "few", "normal", "many"];
+/** where BoostHub Brain plays (setting "brainBot"): nowhere, where a bot preset picks it, or for a side */
+const BRAIN_MODES = ["off", "presets", "mates", "opponents", "all"];
+/** seconds a player must be clearly first before a team-mate leaves him the ball (as relay/rules.py MARGINS) */
+const YIELD_MARGIN = { early: 0.1, normal: 0.25, late: 0.45 };
 
 module.exports = function activate(ctx) {
   const log = ctx.log;
@@ -68,6 +73,11 @@ module.exports = function activate(ctx) {
       return Number.isFinite(v) ? Math.max(-10, Math.min(10, v)) : 0;
     };
     const pick = (k, list, d) => (list.includes(get(k)) ? get(k) : d);
+    /** a percent setting (0..200, 100 = as it is) as a factor */
+    const scale100 = (k) => {
+      const v = Number(get(k));
+      return Number.isFinite(v) ? Math.max(0, Math.min(2, v / 100)) : 1;
+    };
     const cfg = {
       steady: on("consistent"),
       amount: pct("consistency", 100),
@@ -94,6 +104,14 @@ module.exports = function activate(ctx) {
       chemAmount: pct("chemistryStrength", 100),
       rival: on("rival"),
       waitBots: on("waitBots"),
+      // BoostHub Brain (brain.js): where it plays, its scales (1 = the tier's own) and the styles
+      brain: {
+        mode: pick("brainBot", BRAIN_MODES, "off"),
+        temperature: scale100("brainTemperature"),
+        reaction: scale100("brainReaction"),
+        aim: scale100("brainAim"),
+        styles: on("brainStyles"),
+      },
     };
     // the presets of both sides for this match: a team's own first, then the one for every bot; a quick test wins
     let sides = { mates: null, opponents: null, ids: { mates: null, opponents: null } };
@@ -336,6 +354,11 @@ module.exports = function activate(ctx) {
       const pp = P.planOf(preset, { mate, ranked: !!(fx && fx.rlcRanked), scale: scaleNow() });
       Object.assign(out, { s: pp.s, rating: 0, steps: pp.rating, fixed: pp.fixed, bot: pp.bot, teamOnly: pp.teamOnly, manual: pp.manual });
       if (pp.bot === "nexto") out.cap = T.NEXTO_NATIVE;
+      if (pp.bot === BR.ID) {
+        // BoostHub Brain replaces the game's car in botCarFor; the game still builds its own bot first (auto)
+        out.brainPreset = true;
+        out.bot = "auto";
+      }
       dayForm = pp.form;
       chemOn = pp.chemistry;
       rivalOn = pp.rival;
@@ -654,6 +677,13 @@ module.exports = function activate(ctx) {
     ctx.hooks.around("main:botCarFor", (next, player, team, points, club, isHome, difficulty, ...rest) => {
       const car = next(player, team, points, club, isHome, difficulty, ...rest);
       if (!car || typeof car !== "object" || car.type !== "rlbot") return car;
+      // BoostHub Brain where it is switched on (opt-in): before every other replacement
+      try {
+        const own = brainCar(car, player, points, difficulty);
+        if (own) return own;
+      } catch (e) {
+        warnOnce("brain", e);
+      }
       if (fixtureOf(ctx.game.state())?.rlcRanked?.timeline) return car; // keep the input relay for Quick Chat
       const below = RL_BOTS_BELOW[String(ctx.settings.get("rlBots") || "off")] || 0;
       const community = ctx.settings.get("communityBots") !== false;
@@ -800,6 +830,99 @@ module.exports = function activate(ctx) {
   ctx.actions.register("community.remove", (p) => communityRemove(p && p.id));
   ctx.actions.register("community.state", () => ({ ok: true, list: communityView(), on: ctx.settings.get("communityBots") !== false }));
 
+  // ---------------------------------------------------------------- BoostHub Brain (brain.js, brain/)
+
+  /** each player's plan of the last botTomlFor (botCarFor builds the Brain's car from it) */
+  const plans = new Map();
+  /** where the Brain's bot.toml and profile of each car go: beside the community bots */
+  function brainDir() {
+    const c = communityDir();
+    if (c) return path.join(path.dirname(c), "boosthub-brain");
+    try {
+      return path.join(ctx.filesDir, "brain");
+    } catch (e) {
+      return "";
+    }
+  }
+  /** does the Brain play this player: the setting's side, or a bot preset that picks it (setting not "off") */
+  function brainWanted(cfg, p, team) {
+    const mode = cfg.brain.mode;
+    if (mode === "off") return false;
+    if (p && p.brainPreset) return true;
+    const mate = p ? p.mate : team === 0;
+    return mode === "all" || (mode === "mates" && mate) || (mode === "opponents" && !mate);
+  }
+  /** the game's playstyle of a player ({ main, extra }), or null */
+  function playstyleOf(player) {
+    try {
+      const pb = playerBots();
+      const st = pb && typeof pb.playstyleFor === "function" ? pb.playstyleFor(player) : null;
+      return st && typeof st === "object" && st.main ? st : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  /** the loadout file the game wrote for this car (its club kit), so the Brain wears it too */
+  function loadoutOf(tomlPath) {
+    try {
+      const m = /^\s*loadout_file\s*=\s*"([^"]+)"/m.exec(fs.readFileSync(tomlPath, "utf8"));
+      if (!m) return null;
+      const file = path.isAbsolute(m[1]) ? m[1] : path.join(path.dirname(tomlPath), m[1]);
+      return fs.existsSync(file) ? file : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  /** the car of BoostHub Brain for this player, or null (not wanted, no Python, no rank) */
+  function brainCar(car, player, points, difficulty) {
+    const p = player && player.id != null ? plans.get(String(player.id)) || null : null;
+    const cfg = (p && p.cfg) || config();
+    if (!brainWanted(cfg, p, car.team)) {
+      if (p && p.brainPreset) log.info(`brain: ${car.name}: a preset picks BoostHub Brain, but it is off (Settings → Bots)`);
+      return null;
+    }
+    const python = pythonExe();
+    const dir = brainDir();
+    if (!python || !dir || !fs.existsSync(BR.SCRIPT)) return null;
+    let rating = p && Number.isFinite(p.brainRating) ? p.brainRating : null;
+    if (rating == null) {
+      const botRating = ctx.game.get("league", "botRating");
+      rating = typeof botRating === "function" ? botRating(Number(points) || 0, difficulty) : null;
+    }
+    const est = Number.isFinite(rating) ? P.rankOf({ rating }, scaleNow()) : null;
+    if (!est || !est.rank) return null;
+    fs.mkdirSync(dir, { recursive: true });
+    const slot = `t${car.team}s${car.seat != null ? car.seat : 0}`;
+    const id = player.id != null ? player.id : car.name;
+    const profile = BR.profileFor({
+      id,
+      name: car.name,
+      rankIndex: est.rank.i,
+      playstyle: playstyleOf(player),
+      styles: cfg.brain.styles,
+      scale: { temperature: cfg.brain.temperature, reaction: cfg.brain.reaction, aim: cfg.brain.aim },
+      decideHz: BR.decideHzFor(cfg.light),
+      yieldMargin: YIELD_MARGIN[cfg.rules.yieldWhen] != null ? YIELD_MARGIN[cfg.rules.yieldWhen] : 0.25,
+    });
+    const profilePath = path.join(dir, `${slot}.profile.json`);
+    fs.writeFileSync(profilePath, JSON.stringify(profile, null, 1), "utf8");
+    const tomlPath = path.join(dir, `${slot}.bot.toml`);
+    const loadout = typeof car.botToml === "string" ? loadoutOf(car.botToml) : null;
+    fs.writeFileSync(tomlPath, BR.tomlFor({ python, profile: profilePath, name: car.name, agentId: `boosthub/brain/${slot}`, loadout }), "utf8");
+    // our relay in front, like for every bot: team rules, quick chat, light bots; no hold and no human shaping
+    // (the Brain has its own steady delay and aim)
+    let relayed = "";
+    if (p && p.relay) {
+      try {
+        relayed = chain(tomlPath, cfg, { ...p, hold: 0, humanRank: null, tier: est.rank.i });
+      } catch (e) {
+        warnOnce("brain relay", e);
+      }
+    }
+    log.info(`brain: ${car.name} plays as ${BR.NAME} (${est.rank.id}, ${profile.style}${p && p.brainPreset ? ", preset" : ""}${relayed ? ", relay" : ""})`);
+    return { ...car, botToml: tomlPath, brain: true };
+  }
+
   /** our BakkesMod plugin's link folder, for the lines in Rocket League's own chat; null: RLBot's text instead */
   function chatBox(cfg) {
     if (cfg.chatAmount === "off" || cfg.chatWhere !== "game") return null;
@@ -907,6 +1030,7 @@ module.exports = function activate(ctx) {
       if (!current || current.rated || !Number.isFinite(r)) return r;
       if (!current.rating && !current.steps && !current.form && current.fixed == null && current.cap == null) {
         current.rated = true;
+        current.brainRating = r; // the strength BoostHub Brain plays at (it has its own human shaping, no lift)
         return humanLift(r);
       }
       current.rated = true; // once per bot
@@ -920,6 +1044,7 @@ module.exports = function activate(ctx) {
         if (current.form) out = T.withForm(out, current.form, scale);
       }
       if (current.cap != null) out = Math.min(out, current.cap);
+      current.brainRating = Math.round(out * 1000) / 1000;
       return humanLift(Math.round(out * 1000) / 1000);
     });
   }
@@ -969,6 +1094,8 @@ module.exports = function activate(ctx) {
       } catch (e) {
         warnOnce("log", e);
       }
+      // what botCarFor needs if BoostHub Brain plays this player instead (the plan, the strength)
+      if (player && player.id != null) plans.set(String(player.id), mine);
       return result;
     });
   } else log.warn("main:botTomlFor not found: the bots stay as the game makes them");
@@ -1116,6 +1243,7 @@ module.exports = function activate(ctx) {
       community: communityView(),
       communityOn: ctx.settings.get("communityBots") !== false,
       difficultyNow: s && s.difficulty ? String(s.difficulty) : null,
+      brain: { mode: config().brain.mode, name: BR.NAME },
     };
   });
 
