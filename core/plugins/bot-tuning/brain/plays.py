@@ -1,0 +1,342 @@
+"""BoostHub Brain: execution, the chosen action as controls 120 times a second (pure Python, test_plays.py).
+
+Two speeds:
+    plan(choice, situation)   at each decision step (15-30 a second), on what the car sees (delayed): where and when
+                              to meet the ball and which way to send it (with the action's aim error), which pad,
+                              which car to demo, which spot to hold
+    tick(me, seen, now)       every tick, on the car's own current state: the controllers of control.py towards that
+                              plan; timed sequences (jumps, flips) run to their end once started
+
+The ball's current position, where a play needs it every tick (a dribble), comes from the delayed path read at
+the current time: where the ball should be by now if nobody touched it, as a person predicts it.
+
+Tier gates (tiers.json): half-flips, powerslides, dribbles and flicks, air roll, air dribbles and wavedashes only
+where the tier uses them; aerials only up to the tier's aerial height (actions.py).
+"""
+
+import math
+
+import actions as A
+from control import (AirControl, Controls, aerial, arrive, dodge, drive, flick, half_flip, jump, launch_ready,
+                     recover)
+from kickoff import Kickoff
+from perceive import turn
+from vec import (BALL_RADIUS, FIELD_X, FIELD_Y, GOAL_HALF_WIDTH, MAX_SPEED, Vec, ahead, clamp, own_goal, side,
+                 their_goal)
+from world import JUMP_REACH_Z, clamp_field
+
+CONTACT = BALL_RADIUS + 55.0      # the car's centre this far behind the ball's at a touch
+
+
+class Plan:
+    __slots__ = ("kind", "t", "ball", "dir", "flip", "pos", "face", "speed", "boost", "target", "soft")
+
+    def __init__(self, kind, t=0.0, ball=None, dir=None, flip=False, pos=None, face=None, speed=MAX_SPEED,
+                 boost=True, target=None, soft=False):
+        self.kind, self.t, self.ball, self.dir, self.flip = kind, t, ball, dir, flip
+        self.pos, self.face, self.speed, self.boost, self.target, self.soft = pos, face, speed, boost, target, soft
+
+    def __repr__(self):
+        return f"Plan({self.kind} t={self.t:.2f} ball={self.ball} pos={self.pos})"
+
+
+class Executor:
+    def __init__(self, index, profile, seed=0):
+        self.index = index
+        self.profile = profile
+        self.air = AirControl()
+        self.seq = None
+        self.plan_ = None
+        self.choice = None
+        self.kick = Kickoff(profile, seed)
+        self.airborne_since = None
+        self.jump_t = None             # time since an aerial's takeoff began
+        self.recover_s = float(profile.skill("recover_ms", 150)) / 1000.0
+        self.share = float(profile.skill("speed_share", 1.0))
+
+    def skill(self, key):
+        return bool(self.profile.skill(key, False))
+
+    # ---- at each decision step
+    def plan(self, choice, s):
+        """Work out the plan for `choice` from the situation `s` (actions.Situation, delayed)."""
+        self.choice = choice
+        if choice is None:
+            self.plan_ = None
+            return None
+        a = choice.action
+        team = s.team
+        it = s.mine
+        p = None
+        if a in (A.SHOOT, A.CLEAR, A.SAVE, A.CHALLENGE, A.PASS):
+            if a == A.SHOOT:
+                d = A.shot_direction(it.pos, team)
+            elif a in (A.CLEAR, A.SAVE):
+                d = A.clear_direction(it.pos, team)
+            elif a == A.PASS:
+                d = pass_direction(it.pos, s) or A.shot_direction(it.pos, team)
+            else:
+                d = (it.pos - s.me.pos).flat().normal(Vec(0.0, side(team), 0.0))
+            d = turn(d, choice.aim)
+            p = Plan("strike", t=it.t, ball=it.pos, dir=d, flip=a != A.PASS)
+            if a == A.SAVE and it.slack < -0.15 and s.shot is not None:
+                # too late to reach it on its way: get on the line in front of the goal
+                goal = own_goal(team)
+                spot = Vec(clamp(s.shot.pos.x, -GOAL_HALF_WIDTH + 150, GOAL_HALF_WIDTH - 150), goal.y * 0.97, 0.0)
+                p = Plan("spot", pos=spot, face=s.ball.pos, speed=MAX_SPEED)
+        elif a in (A.AERIAL, A.AIR_DRIBBLE):
+            d = A.shot_direction(it.pos, team) if ahead(team, it.pos.y) > -1500.0 else A.clear_direction(it.pos, team)
+            d = turn(d, choice.aim)
+            p = Plan("aerial", t=it.t, ball=it.pos, dir=d, soft=a == A.AIR_DRIBBLE)
+        elif a == A.DRIBBLE:
+            p = Plan("dribble", target=their_goal(team))
+        elif a == A.DEMO_CHASE:
+            o = s.world.car(choice.memo.get("target")) if choice.memo.get("target") is not None else None
+            p = Plan("demo", target=o.index if o else None, pos=o.pos if o else None, face=o.vel if o else None,
+                     t=s.now) if o else Plan("spot", pos=back_post(s), face=s.ball.pos, speed=self.share * 1800.0)
+        elif a == A.GET_BOOST:
+            pad = choice.memo.get("pad") or s.pad
+            p = Plan("boost", pos=pad.pos if pad else back_post(s), speed=MAX_SPEED * self.share)
+        elif a == A.ROTATE_BACK:
+            p = Plan("spot", pos=back_post(s), face=s.ball.pos, speed=MAX_SPEED * self.share,
+                     boost=s.danger > 0.5 or s.me.boost > 60.0)
+        elif a == A.SHADOW_DEFEND:
+            p = Plan("spot", pos=shadow_spot(s), face=s.ball.pos, speed=shadow_speed(s), boost=s.danger > 0.6)
+        elif a == A.POSITION_PASS:
+            p = Plan("spot", pos=support_spot(s), face=s.ball.pos, speed=1600.0 * self.share + 400.0, boost=False)
+        elif a == A.KICKOFF:
+            p = Plan("kickoff")
+        self.plan_ = p
+        return p
+
+    # ---- every tick
+    def tick(self, me, seen, now):
+        """Controls for this tick. `me`: the car now; `seen`: the world the brain sees (delayed)."""
+        if me is None or me.demolished:
+            self.seq = None
+            self.kick.reset()
+            return Controls()
+        if me.on_ground:
+            self.airborne_since = None
+        elif self.airborne_since is None:
+            self.airborne_since = now
+        if seen is not None and seen.kickoff:
+            return self.kick.tick(me, seen, now).clamped()
+        if self.kick.role is not None:
+            self.kick.reset()
+        if self.seq is not None:
+            c = self.seq.tick(me)
+            if self.seq.done:
+                self.seq = None
+            return c
+        p = self.plan_
+        if p is None:
+            return self.fallback(me, seen, now)
+        if p.kind == "aerial":
+            c = self.do_aerial(me, p, now)
+        elif not me.on_ground:
+            c = self.in_air(me, now)
+        elif p.kind == "strike":
+            c = self.do_strike(me, p, now)
+        elif p.kind == "dribble":
+            c = self.do_dribble(me, seen, now)
+        elif p.kind == "demo":
+            c = self.do_demo(me, seen, p, now)
+        elif p.kind in ("spot", "boost"):
+            c = self.do_spot(me, p)
+        else:
+            c = self.fallback(me, seen, now)
+        return c.clamped()
+
+    # ---- the pieces
+    def fallback(self, me, seen, now):
+        if not me.on_ground:
+            return self.in_air(me, now)
+        goal = own_goal(me.team) * 0.85
+        return drive(me, goal, 1400.0, boost_ok=False)
+
+    def in_air(self, me, now):
+        since = now - self.airborne_since if self.airborne_since is not None else 0.0
+        c = recover(me, self.air, since, self.recover_s)
+        # a wavedash where the tier does it: a forward dodge the moment before the wheels touch, landing level
+        if self.skill("wavedash") and not me.flipped and me.pos.z < 60.0 and me.vel.z < -200.0 and \
+                me.ori.up.z > 0.93 and since > self.recover_s:
+            self.seq = dodge((1.0, 0.0), jump_time=0.0)
+            self.seq.t = 0.05             # straight to the dodge's second press
+            return self.seq.tick(me)
+        return c
+
+    def turn_round(self, me, target):
+        """A half-flip where the tier does it: the target behind, slow, far enough to be worth it."""
+        if not self.skill("half_flip") or not me.on_ground:
+            return None
+        if abs(me.angle_to(target)) > 2.7 and me.forward_speed < 300.0 and me.pos.dist2d(target) > 1200.0:
+            self.seq = half_flip()
+            return self.seq.tick(me)
+        return None
+
+    def do_spot(self, me, p):
+        target = p.pos
+        dist = me.pos.dist2d(target)
+        c = self.turn_round(me, target)
+        if c is not None:
+            return c
+        if dist < 350.0 and p.face is not None:
+            # there: face the play, rolling slowly
+            c = drive(me, p.face, 250.0, boost_ok=False)
+            if abs(me.angle_to(p.face)) < 0.4:
+                c.throttle = 0.0 if me.forward_speed > 100.0 else 0.15
+            return c
+        want = p.speed if dist > 1200.0 else max(500.0, p.speed * dist / 1200.0)
+        boost_ok = p.boost and me.boost > 12.0 and dist > 1500.0
+        if p.kind == "boost":
+            boost_ok = me.boost > 30.0 and dist > 1800.0
+        return drive(me, target, want, boost_ok, powerslide=self.skill("powerslide"))
+
+    def do_strike(self, me, p, now):
+        ball = p.ball
+        time_left = p.t - now
+        contact = ball - p.dir * CONTACT
+        contact = Vec(contact.x, contact.y, 0.0)
+        dist = me.pos.dist2d(contact)
+        ang = abs(me.angle_to(ball))
+        # the touch itself: a flip into a low ball for power, a jump for a bouncing one
+        near = me.pos.dist2d(ball)
+        if p.flip and ball.z < 200.0 and near < 330.0 and time_left < 0.18 and ang < 0.5:
+            loc = me.local(ball)
+            self.seq = dodge((loc.x, loc.y), jump_time=0.04)
+            return self.seq.tick(me)
+        if 200.0 <= ball.z <= JUMP_REACH_Z + 40.0 and near < 450.0 and time_left < 0.25 + (ball.z - 200.0) / 900.0:
+            self.seq = jump(hold=0.2)
+            return self.seq.tick(me)
+        c = self.turn_round(me, contact)
+        if c is not None:
+            return c
+        # come in along the shot's line: a point behind the ball, closer as the car gets near
+        if dist > 400.0:
+            lead = clamp(dist * 0.45, 0.0, 1100.0)
+            aim = clamp_field(ball - p.dir * (CONTACT + lead))
+        else:
+            aim = contact
+        if time_left <= 0.05:
+            return drive(me, ball, MAX_SPEED, boost_ok=True, powerslide=self.skill("powerslide"))
+        return arrive(me, aim, time_left, boost_ok=True, powerslide=self.skill("powerslide"), early=0.05)
+
+    def do_aerial(self, me, p, now):
+        time_left = p.t - now
+        target = p.ball - p.dir * (BALL_RADIUS * 0.9)
+        if time_left < -0.2:
+            self.plan_ = None
+            self.jump_t = None
+            return self.in_air(me, now)
+        if me.on_ground and self.jump_t is None:
+            under = Vec(p.ball.x, p.ball.y, 0.0) - p.dir * 400.0
+            if launch_ready(me, target, time_left) and abs(me.angle_to(under)) < 0.5:
+                self.jump_t = 0.0
+                self.air.reset()
+            else:
+                return arrive(me, under, max(0.1, time_left - 0.6), boost_ok=True, powerslide=self.skill("powerslide"))
+        if self.jump_t is not None:
+            self.jump_t += 1.0 / 120.0
+        c = aerial(me, target, time_left, self.air, roll_ok=self.skill("air_roll"), soft=p.soft)
+        if self.jump_t is not None and self.jump_t < 0.2:
+            c.jump = True                       # hold the first jump for its full height
+        elif self.jump_t is not None and 0.24 < self.jump_t < 0.27 and target.z - me.pos.z > 450.0:
+            c.jump = True                       # the second jump, sticks centred (not a dodge)
+            c.pitch = c.yaw = c.roll = 0.0
+        if not me.on_ground and self.jump_t is None:
+            self.jump_t = 0.3
+        return c
+
+    def do_dribble(self, me, seen, now):
+        ball = seen.ball_at(now).pos if seen is not None else None
+        if ball is None:
+            return self.fallback(me, seen, now)
+        goal = their_goal(me.team)
+        loc = me.local(ball)
+        on_roof = 80.0 < loc.z < 260.0 and abs(loc.x) < 170.0 and abs(loc.y) < 130.0
+        if on_roof:
+            near_opp = min((me.pos.dist2d(o.pos) for o in seen.cars if o.team != me.team and not o.demolished),
+                           default=9999.0)
+            if self.skill("flick") and (near_opp < 1000.0 or ahead(me.team, me.pos.y) > 3000.0):
+                g = me.local(goal)
+                n = math.hypot(g.x, g.y) or 1.0
+                self.seq = flick((g.x / n, g.y / n))
+                return self.seq.tick(me)
+            c = drive(me, goal, 1100.0, boost_ok=False)
+            # keep the ball a little ahead of the roof's middle: speed up when it runs ahead, ease off when behind
+            c.throttle = clamp((loc.x - 15.0) / 60.0 + 0.3, -1.0, 1.0)
+            c.steer = clamp(c.steer * 0.6 + loc.y / 90.0, -1.0, 1.0)
+            return c
+        # on the ground in front: a soft push towards their goal from behind the ball
+        d = (goal - ball).flat().normal()
+        behind = ball - d * 140.0
+        speed = clamp(seen.ball_at(now).vel.flat().length() + 300.0, 500.0, 1400.0)
+        return drive(me, Vec(behind.x, behind.y, 0.0), speed, boost_ok=False)
+
+    def do_demo(self, me, seen, p, now):
+        o = seen.car(p.target) if (seen is not None and p.target is not None) else None
+        if o is None:
+            return self.fallback(me, seen, now)
+        lag = max(0.0, now - seen.time)
+        pos = o.pos + o.vel * lag
+        hit = pos.dist(me.pos) / max(1200.0, me.speed)
+        aim = pos + o.vel * hit
+        return drive(me, aim, MAX_SPEED, boost_ok=True)
+
+
+# ---------------------------------------------------------------- where to stand
+
+
+def back_post(s):
+    """Rotating back: towards the far post as the ball sits, along the side away from the ball."""
+    team = s.team
+    goal_y = -side(team) * (FIELD_Y - 350.0)
+    x = -math.copysign(GOAL_HALF_WIDTH - 50.0, s.ball.pos.x if abs(s.ball.pos.x) > 50.0 else 1.0)
+    # still far up: aim first at a point on the way, wide of the ball
+    if ahead(team, s.me.pos.y) > ahead(team, s.ball.pos.y) - 500.0 and abs(s.me.pos.x - s.ball.pos.x) < 1200.0:
+        wide = -math.copysign(2600.0, s.ball.pos.x if abs(s.ball.pos.x) > 50.0 else -s.me.pos.x or 1.0)
+        return Vec(wide, (s.me.pos.y + goal_y) * 0.5, 0.0)
+    return Vec(x, goal_y, 0.0)
+
+
+def shadow_spot(s):
+    """Between the ball and our goal, a distance in front of the ball that grows with its speed."""
+    goal = own_goal(s.team) * 0.95
+    ball = s.ball.pos.flat()
+    gap = clamp(1100.0 + s.ball.vel.flat().length() * 0.5, 1100.0, 2600.0)
+    d = (goal - ball).normal()
+    spot = ball + d * min(gap, (goal - ball).length() * 0.8)
+    return clamp_field(spot, 300.0)
+
+
+def shadow_speed(s):
+    toward = -ahead(s.team, s.ball.vel.y)
+    return clamp(toward + 500.0, 600.0, MAX_SPEED)
+
+
+def support_spot(s):
+    """Behind the play and on the other side of the ball's lane: ready for a pass or a second touch."""
+    team = s.team
+    x = clamp(-s.ball.pos.x * 0.6, -2200.0, 2200.0)
+    y = s.ball.pos.y - side(team) * 2200.0
+    y = clamp(y, -FIELD_Y + 1200.0, FIELD_Y - 1800.0)
+    return Vec(x, y, 0.0)
+
+
+def pass_direction(ball_pos, s):
+    """Towards the best open team-mate further up (a centre); None when there is none."""
+    best, best_v = None, -1.0
+    for m in s.mates:
+        if ahead(s.team, m.pos.y) < ahead(s.team, ball_pos.y) - 300.0:
+            continue
+        open_ = min((m.pos.dist2d(o.pos) for o in s.opps), default=5000.0)
+        v = open_ + (800.0 if m.human else 0.0)
+        if v > best_v:
+            best, best_v = m, v
+    if best is None:
+        return None
+    # in front of the receiver, towards the goal: where the ball meets him
+    spot = best.pos + Vec(0.0, side(s.team) * 450.0, 0.0)
+    spot = Vec(clamp(spot.x, -FIELD_X + 600.0, FIELD_X - 600.0), spot.y, 0.0)
+    return (spot - ball_pos).flat().normal()

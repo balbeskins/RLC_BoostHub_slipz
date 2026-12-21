@@ -1,0 +1,93 @@
+# BoostHub Brain
+
+Our own Rocket League bot for the Bots plugin. A utility AI: no machine learning, no GPU, no downloads. It runs on
+the hub's bundled Python with the `rlbot` package that is already there. Idea and design by **Mr Figg [DUCK]**.
+
+It is opt-in (Settings → Bots → BoostHub Brain, default off) and does not change any of the other bots.
+
+## How it plays
+
+Three layers, each in its own file:
+
+1. **Decide** (`decide.py`, `actions.py`, `blackboard.py`): 20 times a second (12 to 20 on slow PCs) every action
+   gets a utility
+
+   `U(a) = S_base(a) · W_trait(a) + C · W_lock − P_team(a)`
+
+   - `S_base` (0..100) scores the play from the field: intercept times, who is goalside, shots on target, boost.
+   - `W_trait` comes from the player's traits (aggression, ground and air mechanics, boost greed, defensive
+     discipline, teamplay).
+   - `C` is continuity: 1 for the action the bot is doing, it falls with the action's feasibility (time constant
+     0.12 s). An aerial is kept while the bot can still reach the ball with its boost, and dropped at once when not.
+     Positional actions (rotate back, shadow, get boost, support) are looked at again whenever the play changes.
+   - `P_team` is the team blackboard: every Brain posts its claim (action, eta) to its team through RLBot's match
+     messages; for team-mates that do not post (humans, other bots) the claim is estimated from how they move. One
+     total priority order decides who goes, so two bots never both commit to the ball (a human team-mate who is about
+     as close goes first).
+
+   A new action is drawn only when the current one ends, becomes infeasible or `C` drops, from a softmax over the
+   actions within 70 points of the best: `P(a) ∝ exp(U(a) / (50 · T))`. A low temperature `T` (SSL 0.1) nearly always
+   picks the best play; a high one (Bronze 1.2) takes the second-best one often, the way people do.
+
+2. **Execute** (`plays.py`, `control.py`, `kickoff.py`): turns the chosen action into controls 120 times a second:
+   driving with powerslides, approach and shot with flips, clears, saves, aerials with a PD air controller, recoveries,
+   half-flips, wavedashes, dribbles and flicks, kickoffs. What a rank can do comes from `tiers.json`.
+
+3. **Handicaps** (`perceive.py`), all steady, never random freezes:
+   - reaction delay: the bot decides on what it saw `reaction_delay_ms` ago (own car always current),
+   - aim noise: one Gaussian error per committed action (capped at 2.5 σ), so a shot is a little off the whole way,
+     not jittery,
+   - temperature, see above.
+
+`pilot.py` puts the layers together, `bot.py` is the RLBot entry (`python bot.py <profile.json>`).
+
+## Profiles
+
+Each bot gets a profile JSON (see `profile.example.json`), written by `../brain.js` for every bot slot:
+
+- `difficulty_tier` from the rank the plugin already uses for the match (`Bronze_1` … `Supersonic_Legend`),
+- `temperature`, `reaction_delay_ms`, `aim_noise_radians` from that tier, times the settings in %,
+- `traits` from the career player's playstyle and a hash of the player id: the same player plays the same way every
+  match.
+
+## Tier values
+
+`tiers.json` is shared by the plugin and the bot. The values are hand-tuned, not measured:
+
+| | Bronze I | Gold I | Diamond II | Champion I | Grand Champion I | SSL |
+| --- | --- | --- | --- | --- | --- | --- |
+| temperature | 1.2 | 0.85 | 0.45 | 0.36 | 0.22 | 0.1 |
+| reaction (ms) | 330 | 230 | 140 | 120 | 95 | 70 |
+| aim noise (rad) | 0.22 | 0.13 | 0.06 | 0.048 | 0.03 | 0.015 |
+
+Mechanics unlock by rank: powerslide from Gold I, half-flip from Platinum I, dribbles from Platinum II, flicks from
+Diamond II, air roll from Champion I, wavedash from Champion II, air dribbles from Grand Champion I. Replay calibration (phase 4) is not done yet.
+
+## CPU
+
+Six bots have to run next to Rocket League on a mid-range PC. Decisions run at 20 Hz (15 or 12 with the relay's
+light mode), the 120 Hz part is a few vector operations. The ball path is read every 4th prediction slice and
+intercepts are searched coarse-to-fine and cached per decision. In the tests a tick costs well under 4 ms of Python
+on one core; in a toy 2v2 it was about 0.1 ms per bot per tick.
+
+## Tests
+
+From the repository root (they start no game, no RLBotServer and no hub):
+
+```
+python -m unittest discover -s core/plugins/bot-tuning/brain -p "test_*.py"
+```
+
+`test_toysim.py` is a tiny car model used by the tests, not a test itself. One test needs the `rlbot` package (the
+hub's Python has it) and is skipped without it.
+
+## Known limits
+
+- Not tried in Rocket League yet: everything is tested on synthetic states and a toy simulation.
+- A team hand-over (one bot backs off, the other goes) can overlap for one decision step while the message is on its
+  way.
+- No replay calibration yet; tier values are estimates.
+
+## Licence
+
+All code here is our own. No code from other bots (RLBotPack or elsewhere) is copied in.
