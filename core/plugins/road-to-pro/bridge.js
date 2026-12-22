@@ -18,7 +18,7 @@ const Y_TEXT = {
   upset: [["{me} and {team} just sent {opp} home. Orgless. Remember the name.", "{me} und {team} haben gerade {opp} rausgeworfen. Ohne Organisation. Den Namen merken."], ["{opp} out against {team}?? The scene is healthy, folks.", "{opp} raus gegen {team}?? Der Szene geht es gut, Leute."]],
   top16: [["Top {place} at {event} for {team}. {me} is for real.", "Top {place} bei {event} für {team}. {me} meint es ernst."], ["Did not have {team} in the top {place} of {event}. Respect, {me}.", "{team} in den Top {place} bei {event} hatte ich nicht auf dem Zettel. Respekt, {me}."]],
   title: [["{team} win {event}! What a run by {me}.", "{team} gewinnen {event}! Was für ein Lauf von {me}."]],
-  sixS: [["{me} made Rank S in 6Mans. Those lobbies are no joke.", "{me} hat Rang S in 6Mans erreicht. Diese Lobbys sind kein Spaß."]],
+  sixS: [["{me} made Rank S in 6Mans. Those lobbies are no joke.", "{me} hat Rang S in 6Mans erreicht. Diese Lobbys sind kein Spass."]],
   signed: [["{club} sign {me}. Smart pickup.", "{club} verpflichten {me}. Kluger Griff."], ["Been waiting for somebody to sign {me}. {club} did it.", "Ich habe darauf gewartet, dass jemand {me} holt. {club} hat es getan."]],
   pro: [["From fastcups to {club}: {me} is officially one of us now.", "Von Fastcups zu {club}: {me} ist jetzt offiziell einer von uns."]],
 };

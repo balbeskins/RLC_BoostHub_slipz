@@ -120,7 +120,7 @@ module.exports = function person(ctx) {
         "div",
         { class: "rp-person-h" },
         avatarEl(f.me ? { name, status: "Online" } : m, 72, f.me),
-        h("div", null, h("b", { class: roleClassOf(m) }, name), f.me ? null : ratingTag(m, f.series.length + f.cups.length + (mate?.played || 0)), h("span", null, [team || t(L("Ohne Team", "No team")), m.region ? String(m.region).toUpperCase() : null, m.sixRank ? t(L(`6Mans Rang ${m.sixRank}`, `6Mans rank ${m.sixRank}`)) : null].filter(Boolean).join(" · ")), mate ? h("span", null, `${X(mate.role)} · ${X(mate.slot)} · ${X(mate.goal)}`) : m.status ? h("span", { class: "dim" }, m.status) : null)
+        h("div", null, h("b", { class: roleClassOf(m) }, name), f.me ? null : ratingTag(m, sc.met?.[name] || 0), h("span", null, [team || t(L("Ohne Team", "No team")), m.region ? String(m.region).toUpperCase() : null, m.sixRank ? t(L(`6Mans Rang ${m.sixRank}`, `6Mans rank ${m.sixRank}`)) : null].filter(Boolean).join(" · ")), mate ? h("span", null, `${X(mate.role)} · ${X(mate.slot)} · ${X(mate.goal)}`) : m.status ? h("span", { class: "dim" }, X(m.status)) : null)
       ),
       teamStanding(team, f.me || f.inTeam ? sc.region : m.region),
       acts.length ? h("div", { class: "rp-acts" }, acts) : null,

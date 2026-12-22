@@ -181,7 +181,7 @@ module.exports = function pages(ctx) {
     const v = sc.lifeVersion, plan = (type, label, o = {}) => offerButton({ action: "plan", payload: { type, id: e.id, version: v }, label, ...o }, `rp/cup/act/${type}`);
     const say = (text, tone = "") => h("p", { class: ["rp-say", tone] }, X(text));
     const parts = [
-      h("div", { class: "rp-cup-h" }, LOGO(e, 72), h("div", null, h("h2", null, e.title), h("span", null, [`${fmtDateShort(e.start)}`, `${e.mode}v${e.mode}`, `Best of ${m?.bestOf || e.bestOf}${!m && e.bestOfFinals > e.bestOf ? " / " + e.bestOfFinals : ""}`, e.filter && e.filter !== "Open" ? e.filter : null].filter(Boolean).join(" · "))), tierTag(e.tier)),
+      h("div", { class: "rp-cup-h" }, LOGO(e, 72), h("div", null, h("h2", null, e.title), h("span", null, [`${fmtDateShort(e.start)}`, `${e.mode}v${e.mode}`, `Best of ${m?.bestOf || e.bestOf}${!m && e.bestOfFinals > e.bestOf ? " / " + e.bestOfFinals : ""}`, e.filter && e.filter !== "Open" ? X(e.filter) : null].filter(Boolean).join(" · "))), tierTag(e.tier)),
     ];
     if (m) {
       const myName = m.mySide?.name || sc.club || sc.teamName || sc.name;
@@ -223,7 +223,10 @@ module.exports = function pages(ctx) {
       parts.push(
         h("div", { class: "rp-vs" }, h("div", null, h("small", null, m.roster.length ? [sc.name, ...m.roster].join(", ") : `${mode}v${mode}`), h("b", null, myName)), h("span", null, m.resume ? `${m.resume.mine}–${m.resume.theirs}` : T("gegen", "vs")), h("div", null, h("small", null, X(m.stage)), h("b", null, oppName))),
         m.mySide || m.oppSide ? h("div", { class: "rp-matchup" }, sideCol(m.mySide, "mine"), sideCol(m.oppSide, "opp")) : null,
-        m.record ? h("button", { class: "rp-more", "data-focus-key": "rp/cup/rival", onclick: () => road.rival(m.opponent) }, T(`Ihr kennt euch: ${m.record.w} Siege, ${m.record.l} Niederlagen`, `You have met: ${m.record.w} won, ${m.record.l} lost`), ctx.icon("chevron", 14)) : null,
+        !m.record ? null
+          : b.rivals.some((x) => x.name === m.opponent)
+            ? h("button", { class: "rp-more", "data-focus-key": "rp/cup/rival", onclick: () => road.rival(m.opponent) }, T(`Ihr kennt euch: ${m.record.w} Siege, ${m.record.l} Niederlagen`, `You have met: ${m.record.w} won, ${m.record.l} lost`), ctx.icon("chevron", 14))
+            : note(L(`Ihr kennt euch: ${m.record.w} Siege, ${m.record.l} Niederlagen`, `You have met: ${m.record.w} won, ${m.record.l} lost`)),
         m.possible.length ? note(L(`Danach wartet ${m.possible.join(" oder ")}.`, `Next in the draw: ${m.possible.join(" or ")}.`)) : null
       );
       if (m.live) parts.push(say(L("Das Match läuft in Rocket League. Das Ergebnis kommt von selbst.", "The match is running in Rocket League. The result arrives by itself.")), h("div", { class: "rp-acts" }, kit.button(L("Abbrechen", "Cancel"), { kind: "danger", key: "rp/cup/cancel", onClick: () => act("cancelLive", undefined, L("Abgebrochen. Nichts wurde gewertet.", "Cancelled. Nothing counted.")) })));
@@ -724,7 +727,7 @@ module.exports = function pages(ctx) {
         h("div", { class: "rp-pro-n" }, big(fmtNum(x.days), T("Tage", "days")), big(x.startMmr ? `${fmtNum(x.startMmr)} → ${fmtNum(x.mmr)}` : fmtNum(x.mmr), "MMR"), big(String(x.ovr), "OVR"), big(fmtNum(x.cups), T("Cups gewonnen", "cups won")), big(money(x.money), T("verdient", "earned"))),
         x.six ? h("div", { class: "rp-pro-six" }, road.svgSpan(road.sixMansCrestSvg(x.six, 96), "rtp-ms-crest"), h("span", null, T(`Höchster 6Mans-Rang: ${x.six}`, `Highest 6Mans rank: ${x.six}`))) : null,
         x.place ? kv(L("Bestes RLCS-Ergebnis", "Best RLCS result"), x.place === 1 ? T("Gewonnen", "Won") : `Top ${x.place}`) : null,
-        x.best ? kv(L("Größter Sieg", "Biggest win"), x.best) : null,
+        x.best ? kv(L("Grösster Sieg", "Biggest win"), x.best) : null,
         x.titles.length ? kv(L("Titel", "Titles"), x.titles.join(", ")) : null,
         x.mates.length ? kv(L("Mitspieler auf dem Weg", "Mates on the way"), x.mates.join(", ")) : null,
         x.rivals.length ? kv(L("Rivalen", "Rivals"), x.rivals.join(", ")) : null)),

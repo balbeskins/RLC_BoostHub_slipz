@@ -1,8 +1,19 @@
 "use strict";
 const { addDays } = require("./logic");
 
+/** somebody you shared a match with, on either side; eight times are enough to know him (handles.js) */
+function meet(r, names) {
+  r.met ||= {};
+  for (const n of new Set(names)) if (n && n !== r.name) r.met[n] = Math.min(8, (r.met[n] || 0) + 1);
+}
+
 function migrate(r) {
   if (!r) return;
+  // also for a scene that got a revision before it had been through here (a career from before 2.0)
+  r.completed ||= {};
+  r.mateStats ||= {};
+  if (r.six) r.six.totalPlayed ??= Math.max(r.six.history?.length || 0, r.six.wins + r.six.losses + (r.six.monthsArchive || []).reduce((n, x) => n + x.wins + x.losses, 0));
+  if (!r.met) for (const g of (r.met = {}, r.six?.history || [])) meet(r, (g.players || []).filter((p) => !p.isUser).map((p) => p.name));
   if (r.roadRevision >= 3) return upgrade(r);
   r.entries ||= {};
   r.archive ||= [];
@@ -220,4 +231,4 @@ function ready(state, r, en) {
   en.roster ||= list;
   return true;
 }
-module.exports = { sessionSign, season, checkCore, provenCore, stackIds, migrate, closed, expire, buyout, lineup, ready, findPlayer };
+module.exports = { meet, sessionSign, season, checkCore, provenCore, stackIds, migrate, closed, expire, buyout, lineup, ready, findPlayer };

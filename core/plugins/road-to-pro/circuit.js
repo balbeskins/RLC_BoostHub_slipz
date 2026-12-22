@@ -393,7 +393,7 @@ function field(r, e, region, size, first = [], members = null) {
         if (!byClub.has(k)) byClub.set(k, []);
         byClub.get(k).push(m);
       }
-      if (m.stackName) {
+      if (m.stackName && String(m.region || "").toLowerCase() === regLow) {
         const k = m.stackName.toLowerCase();
         if (!byClub.has(k)) byClub.set(k, []);
         byClub.get(k).push(m);
@@ -402,17 +402,22 @@ function field(r, e, region, size, first = [], members = null) {
     }
   }
   const mKey = "mmr" + mode;
+  const inCup = new Set(); // everybody plays for one team only
   const pickFreeRoster = (teamName, mmrHint) => {
     if (!regFree.length) return null;
     const pr = seeded(`ros:${e.id}:${region}:${teamName}`);
-    const near = regFree.filter((m) => Math.abs((Number(m[mKey] || m.mmr2 || m.mmr) || 1450) - mmrHint) <= 220);
-    const src = near.length >= mode ? near : regFree;
+    const free = regFree.filter((m) => !inCup.has(m.name));
+    const near = free.filter((m) => Math.abs((Number(m[mKey] || m.mmr2 || m.mmr) || 1450) - mmrHint) <= 220);
+    const src = near.length >= mode ? near : free;
+    if (src.length < mode) return null;
     const picked = [], used = new Set();
-    for (let k = 0; k < mode * 3 && picked.length < mode; k++) {
+    for (let k = 0; k < mode * 8 && picked.length < mode; k++) {
       const m = src[Math.floor(pr() * src.length)];
       if (m && !used.has(m.name)) { used.add(m.name); picked.push(playerCard(m, mode)); }
     }
-    return picked.length >= mode ? picked : null;
+    if (picked.length < mode) return null;
+    for (const n of used) inCup.add(n);
+    return picked;
   };
   const add = (t) => {
     if (!t.name || seen.has(t.name)) return;
@@ -467,6 +472,7 @@ function field(r, e, region, size, first = [], members = null) {
   }
   // Attach real-player rosters to any chosen non-club stack that didn't match by name
   if (regFree.length) {
+    for (const p of [...chosen.flatMap((t) => t.roster || []), ...(r.stack || []).map((name) => ({ name }))]) inCup.add(p.name);
     for (const t of chosen) {
       if (!t.roster) {
         const ros = pickFreeRoster(t.name, t.mmr || target);

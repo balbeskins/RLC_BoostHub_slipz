@@ -10,7 +10,7 @@ const EAR = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke=
 const GEAR = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg>`;
 const say = (de, en) => ({ de, en });
 const TOPIC = {
-  "g-tier-cups": say("Offene Cups für alle, jede Woche neue", "Open cups for everybody, new ones every week"), "d-tier-events": say("Serien der Region, für Teams", "Regional series, for teams"), "c-tier-events": say("Große Drittanbieter-Cups und LANs", "Big third-party cups and LANs"), "b-tier-events": say("Cups, die Profis spielen", "Cups that pros play"), "ewc-news": say("Alles zum Esports World Cup", "Everything about the Esports World Cup"),
+  "g-tier-cups": say("Offene Cups für alle, jede Woche neue", "Open cups for everybody, new ones every week"), "d-tier-events": say("Serien der Region, für Teams", "Regional series, for teams"), "c-tier-events": say("Grosse Drittanbieter-Cups und LANs", "Big third-party cups and LANs"), "b-tier-events": say("Cups, die Profis spielen", "Cups that pros play"), "ewc-news": say("Alles zum Esports World Cup", "Everything about the Esports World Cup"),
   news: say("Ergebnisse, Wechsel, Überraschungen", "Results, transfers, upsets"), general: say("Reden über alles", "Talk about anything"), lft: say("Mitspieler suchen und finden", "Looking for team mates"), scrims: say("Übungsspiele absprechen", "Arrange practice matches"),
   announcements: say("Termine und Regeln", "Dates and rules"), registration: say("Hier meldest du dich an", "Enter here"), brackets: say("Deine Spiele in diesem Cup", "Your matches in this cup"),
 };

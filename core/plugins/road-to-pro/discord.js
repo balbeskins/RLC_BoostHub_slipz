@@ -301,7 +301,14 @@ function buildMemberPool(r, rankedPool = [], extendedPlayers = []) {
 
   // 3. Deduplicated 100-team regional pool (Modifier Top 64 + slipz-extendedplus #65-#100 across all 7 regions!)
   for (const ep of extendedPlayers || []) {
-    if (!ep || !ep.name || map.has(ep.name.toLowerCase())) continue;
+    if (!ep || !ep.name) continue;
+    const known = map.get(ep.name.toLowerCase());
+    if (known) {
+      // a friend was put into the save as a free agent: he still plays for his imported team
+      if (!known.club && known.region === ep.region && !r.stack?.includes(known.name))
+        Object.assign(known, { club: ep.club, clubTag: orgTagOf(ep.club, ep.clubTag), orgless: Boolean(ep.orgless), extendedTeam: true, ovr: known.ovr || ep.ovr || null, portraitFile: known.portraitFile || ep.portraitFile || null });
+      continue;
+    }
     add(shapeMember(ep));
   }
 
@@ -376,22 +383,29 @@ function buildMemberPool(r, rankedPool = [], extendedPlayers = []) {
   const began = !r.trios, taken = new Set();
   r.trios = (r.trios || []).filter((x) => {
     const people = x.names.map((n) => map.get(n.toLowerCase()));
-    if (!people.every(loose)) return false;
+    if (!people.every(loose) || people.some((m) => m.region !== people[0].region)) return false;
     link(x.team, people);
     for (const n of x.names) taken.add(n);
     return true;
   });
   const asked = began ? new Set() : new Set([...(r.life?.market || []).map((m) => m.name), ...(r.friends || []), r.life?.tryout?.name, r.life?.reserve?.name]);
-  const freeAgents = all.filter((m) => loose(m) && !taken.has(m.name) && !asked.has(m.name)).sort((a, b) => b.mmr2 - a.mmr2);
+  const freeAgents = all.filter((m) => loose(m) && !taken.has(m.name) && !asked.has(m.name))
+    .sort((a, b) => (a.region < b.region ? -1 : a.region > b.region ? 1 : b.mmr2 - a.mmr2)); // three people of one region
+  const names = new Set([...all.map((m) => m.club), ...r.trios.map((x) => x.team)].filter(Boolean).map((n) => n.toLowerCase()));
   let stackIdx = r.trioNo || 0;
   for (let i = 0; i + 2 < freeAgents.length && (began || r.trios.length < r.trioMax); i += 3) {
     const a = freeAgents[i];
     const b = freeAgents[i + 1];
     const c = freeAgents[i + 2];
     if (seeded(`mkstk:${a.name}`)() > 0.34) continue;
-    if (Math.abs(a.mmr2 - c.mmr2) > 160) continue;
+    if (a.region !== c.region || Math.abs(a.mmr2 - c.mmr2) > 160) continue;
     stackIdx++;
-    const sName = a.mmr2 >= 1750 ? World.seriousTeamName(`stk:${stackIdx}:${a.name}`) : World.jokeTeamName(`stk:${stackIdx}:${a.name}`);
+    let sName;
+    for (let k = 0; k < 20; k++) {
+      sName = (a.mmr2 >= 1750 ? World.seriousTeamName : World.jokeTeamName)(`stk:${stackIdx}:${a.name}${k ? ":" + k : ""}`);
+      if (!names.has(sName.toLowerCase())) break;
+    }
+    names.add(sName.toLowerCase());
     r.trios.push({ team: sName, names: [a.name, b.name, c.name] });
     link(sName, [a, b, c]);
   }

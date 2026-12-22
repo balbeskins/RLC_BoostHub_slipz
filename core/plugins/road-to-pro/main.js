@@ -482,6 +482,7 @@ module.exports = function activate(ctx) {
     Object.assign(d, { active: true, teamId: fa.id, invite: null, trial: null, offer: null });
     d.cool[from.id] = L.addDays(state.currentDate, COOL_DAYS);
     remember(state, d, "start", { from: from.name });
+    syncBadge(state, r);
     safe("save", () => ctx.game.save());
     return { ok: true, teamId: fa.id };
   }
@@ -898,7 +899,7 @@ module.exports = function activate(ctx) {
   // the ranking of 4,000 teams changes with the day, a result or a roster, not with every look at a page
   let powerOf = { sig: null, data: null };
   function teamRanks(r, members) {
-    const sig = [r.since, r.name, r.day, r.stack.join(), r.club, r.teamName, r.rlcs?.sig, members.length].join("|");
+    const sig = [r.since, r.name, r.day, r.stack.join(), r.club, r.teamName, r.rlcs?.sig, members.length, r.region, r.officialOvr, Object.keys(r.circuit || {}).length].join("|");
     if (powerOf.sig !== sig) powerOf = { sig, data: Power.ranks(r, members) };
     return powerOf.data;
   }
@@ -909,6 +910,8 @@ module.exports = function activate(ctx) {
     if (!d.scene && onRoad(state)) {
       const fa = faTeam(state);
       d.scene = createScene(state, (fa && fa.region) || "eu");
+      Career.migrate(d.scene);
+      syncRankedSnapshot(state, d.scene);
       World.tickWorld(d.scene, state, (ch, text) => Discord.post(d.scene, ch, text, "BoostHub"));
     }
     if (d.scene) {
@@ -1333,7 +1336,7 @@ module.exports = function activate(ctx) {
             de: "{club} hat dich gescoutet ({kind}, geschätzt {ovr} OVR). Antwort bis {date}.",
             en: "{club} scouted you ({kind}, evaluated {ovr} OVR). Answer by {date}.",
           },
-          { club: c.team.name, kind, ovr: ev.ovr, date: d.invite.expires }
+          { club: c.team.name, kind: t({ de: { "Full Roster Buyout": "Vertrag für das ganze Team", "Academy Tryout": "Probetraining der Akademie" }[kind] || "Aushilfe und Probetraining", en: kind }), ovr: ev.ovr, date: d.invite.expires }
         ) + (stream ? " " + t({ de: "Deine Streams haben sie auch gesehen.", en: "They have watched your streams too." }) : "")
       );
       ctx.ui.push("invite", { club: c.team.name });
@@ -1446,6 +1449,7 @@ module.exports = function activate(ctx) {
         rankIcon: Ranks.rankIcon(pMmr, roundMode),
       };
     });
+    Career.meet(r, [...(en.roster || []), ...oppPlayersSnap].map((p) => p.name));
     en.rounds.push({
       stage: stageName, roundId:eventId+"/"+en.rounds.length,
       mode: roundMode,
@@ -3137,6 +3141,7 @@ module.exports = function activate(ctx) {
 
   function afterSixMansResult(state, r, rec) {
     if (!rec) return;
+    Career.meet(r, rec.players.filter((p) => !p.isUser).map((p) => p.name));
     const partner = rec.players.find((x) => x.side === "blue" && x.name === r.life?.tryout?.name);
     if (Recruit.played(r, "sixmans", partner ? [partner.name] : [], { won: rec.won, note: rec.score, mine: rec.delta, his: partner?.win ? 26 : -22 })) tryoutNews(state, r);
     const layer = ["S", "A"].includes(rec.rank) ? "d_tier" : ["B", "C"].includes(rec.rank) ? "sixmans_mid" : "sixmans_low";
@@ -3271,6 +3276,7 @@ module.exports = function activate(ctx) {
     if (!r) return;
     tickStackMates(state,r,buildAllMembers(state,r));
     Life.played(r,"Ranked",info.won,(info.mates||[]).map(p=>({...p,id:p.playerId})));
+    Career.meet(r, (info.mates || []).map((p) => p.name));
     Standing.recordRankedGame(r.pacing, state.currentDate);
     if (Recruit.played(r, "ranked", (info.mates || []).map((p) => p.name), { won: info.won, mine: info.delta })) {
       // only what your games together did to his rating, not his own evenings

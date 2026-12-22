@@ -131,6 +131,8 @@ module.exports = function activate(ctx) {
   function setRtp(on) {
     on = !!on;
     if (on && !rtp) rtpRated = false;
+    // another mode after all: the save gets the game's own name again
+    if (!on && rtp && /^Road to Pro/.test(String(get("preSaveName") || ""))) ctx.game.set("preSaveNameAuto", true);
     rtp = on;
     sel.roadToPro = on;
     if (on) document.documentElement.setAttribute("data-rlc-road-to-pro", "1");

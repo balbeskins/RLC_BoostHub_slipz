@@ -476,7 +476,7 @@ function offers(r, state, d) {
     for (const o of r.orgPickupOffers || [])
       out.push({
         id: o.id, name: o.orgName, kind: T("Organisation für euer Team", "Organisation for your team"), until: null, role: T("Unverändert", "Unchanged"), term: T("126 Tage", "126 days"),
-        sure: T(`$${o.grant} einmalig`, `$${o.grant} once`), bonus: T(`$${o.bonus} für: ${o.goal}`, `$${o.bonus} for: ${o.goal}`), orgless: ORGLESS_NO, who: [r.name, ...r.stack].join(", "), duty: T("Der Bonus gilt nur für genau diese drei.", "The bonus only counts for exactly these three."),
+        sure: T(`$${o.grant} einmalig`, `$${o.grant} once`), bonus: T(`$${o.bonus} für: ${say(o.goal).de}`, `$${o.bonus} for: ${o.goal}`), orgless: ORGLESS_NO, who: [r.name, ...r.stack].join(", "), duty: T("Der Bonus gilt nur für genau diese drei.", "The bonus only counts for exactly these three."),
         actions: [{ action: "discord", payload: { type: "acceptOrgOffer", offerId: o.id }, label: T("Annehmen", "Accept"), main: true, ask: true }],
       });
   const l = r.life;
@@ -496,7 +496,7 @@ function offers(r, state, d) {
 function deals(r) {
   const l = r.life;
   return {
-    org: r.orgSigned ? { name: r.orgSigned.name, goal: r.orgSigned.goal, bonus: r.orgSigned.bonus, paid: Boolean(r.orgSigned.paid), until: r.orgSigned.until } : null,
+    org: r.orgSigned ? { name: r.orgSigned.name, goal: say(r.orgSigned.goal), bonus: r.orgSigned.bonus, paid: Boolean(r.orgSigned.paid), until: r.orgSigned.until } : null,
     partner: l.sponsor ? { until: l.sponsor.until, paid: Boolean(l.sponsor.paid) } : null,
     ledger: l.ledger.slice(0, 30).map((x) => {
       const run = (r.archive || []).find((a) => a.eventId === x.id);

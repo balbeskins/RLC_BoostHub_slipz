@@ -160,7 +160,7 @@ module.exports = function activate(ctx) {
   ui.setIdentity(() => {
     const id = readIdent();
     if (!id) return null;
-    const badge = me()?.roadBadge;
+    const badge = roadOf("roadBadge");
     if (badge && !badge.unlocked) return null;
     if (badge && badge.unlocked) {
       id.ovr = String(badge.ovr);
@@ -699,7 +699,7 @@ module.exports = function activate(ctx) {
         )
       );
     } else if (!play && data && data.advance) {
-      const roadMatch = me()?.roadMatchDay;
+      const roadMatch = roadOf("roadMatchDay");
       if (roadMatch) {
         buttons.push(
           h(
@@ -896,7 +896,7 @@ module.exports = function activate(ctx) {
     const t = ctx.t;
     const m = data.choices.find((x) => x.sub) || data.choices[0];
     if (!m) {
-      const roadMatch = me()?.roadMatchDay || me()?.roadNextEvent;
+      const roadMatch = roadOf("roadMatchDay") || roadOf("roadNextEvent");
       if (roadMatch) {
         const assetUrl = (rel) => {
           try {
@@ -918,7 +918,7 @@ module.exports = function activate(ctx) {
             "span",
             { style: { display: "inline-flex", alignItems: "center", gap: "6px" } },
             rlcsUrl ? h("img", { src: rlcsUrl, alt: "RLCS", style: { width: "18px", height: "18px", objectFit: "contain" } }) : null,
-            `${tierText} · ${roadMatch.stage}`
+            `${tierText} · ${roundName(roadMatch.stage)}`
           );
         } else if (roadMatch.logoSvg) {
           const logoEl = h("span", { style: { display: "inline-flex", width: "20px", height: "20px", flexShrink: "0", alignItems: "center", justifyContent: "center" } });
@@ -927,10 +927,10 @@ module.exports = function activate(ctx) {
             "span",
             { style: { display: "inline-flex", alignItems: "center", gap: "6px" } },
             logoEl,
-            `${tierText} · ${roadMatch.stage}`
+            `${tierText} · ${roundName(roadMatch.stage)}`
           );
         } else {
-          compBadge = `${tierText} · ${roadMatch.stage}`;
+          compBadge = `${tierText} · ${roundName(roadMatch.stage)}`;
         }
         return h(
           "div",
@@ -948,7 +948,7 @@ module.exports = function activate(ctx) {
             { class: "cu-when" },
             icon("calendar", 16),
             roadMatch.title,
-            h("span", { class: "dim" }, `${roadMatch.today ? "" : (roadMatch.start ? roadMatch.start + " · " : "")}Bo${roadMatch.bestOf || 3} · ${modeText}`)
+            h("span", { class: "dim" }, `${roadMatch.today ? "" : (roadMatch.start ? formatDate(roadMatch.start) + " · " : "")}Bo${roadMatch.bestOf || 3} · ${modeText}`)
           )
         );
       }
@@ -2116,6 +2116,13 @@ module.exports = function activate(ctx) {
     const mo = (de ? ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])[d.getUTCMonth()];
     return de ? `${wd}, ${d.getUTCDate()}. ${mo} ${d.getUTCFullYear()}` : `${wd}, ${d.getUTCDate()} ${mo} ${d.getUTCFullYear()}`;
   }
+  /** a field Road to Pro keeps on the player: worth nothing once that plugin is off */
+  function roadOf(key) {
+    return window.RLC?.plugins?.has("road-to-pro") ? me()?.[key] : null;
+  }
+  /** a round's name in the player's language (Road to Pro's own words) */
+  const ROUND = { "Grand Final": "Finale", Final: "Finale", Semifinals: "Halbfinale", Quarterfinals: "Viertelfinale", "Upper Quarterfinals": "Oberes Viertelfinale", "Lower Quarterfinals": "Unteres Viertelfinale", "Lower Round 1": "Untere Runde 1", "Lower Round 2": "Untere Runde 2", "Round of 16": "Achtelfinale", "Open Qualifiers": "Offene Qualifikation", "Open Bracket": "Offenes Bracket", "Swiss Stage": "Schweizer System", "Group Stage": "Gruppenphase", "Play-In": "Play-in" };
+  const roundName = (x) => ctx.t(L(ROUND[x] || x, x));
   function RLC_lang() {
     return ctx.t(L("de", "en"));
   }

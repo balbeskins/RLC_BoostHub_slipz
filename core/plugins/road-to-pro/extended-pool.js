@@ -106,7 +106,8 @@ function buildDeduplicatedPool(state, homeRegion = "eu") {
     for (const k of teamKeys(t.name)) existingTeams.add(k);
   }
   for (const p of (state && state.players) || []) {
-    if (!p || !p.name || p.retired) continue;
+    // a Discord friend is somebody of the community put into the save: his imported team is still his
+    if (!p || !p.name || p.retired || p.rlcDiscordFriend) continue;
     const pk = playerKey(p.name);
     if (pk) existingPlayers.add(pk);
   }
@@ -227,7 +228,7 @@ function recordOrglessBreakthrough(r, placement, eventTitle, date) {
 
 /** an organisation nobody has yet: two teams never play under one name */
 function freeOrg(r, rand) {
-  const taken = new Set(r.world.extendedTeams.flatMap((t) => [t.name, t.signedOrg]).concat(r.orgSigned?.name, r.teamName, ...Object.values(r.world).flatMap((w) => (w?.clubs || []).map((c) => c.name))).filter(Boolean).map((n) => n.toLowerCase()));
+  const taken = new Set(r.world.extendedTeams.flatMap((t) => [t.name, t.signedOrg]).concat(r.orgSigned?.name, r.teamName, ...Object.values(r.world).flatMap((w) => [...(w?.clubs || []).map((c) => c.name), ...(w?.names || [])])).filter(Boolean).map((n) => n.toLowerCase()));
   for (let i = 0; i < 40; i++) {
     const name = `${ORG_FIRST[Math.floor(rand() * ORG_FIRST.length)]} ${ORG_LAST[Math.floor(rand() * ORG_LAST.length)]}`;
     if (!taken.has(name.toLowerCase())) return name;

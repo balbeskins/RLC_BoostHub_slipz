@@ -449,6 +449,22 @@ function eventStatus(r, e) {
 
 // ------------------------------------------------------------------ 600-Team Hybrid Living World
 
+/** the names a region's generated teams must not take: its clubs and every imported team */
+let imported = null;
+function takenNames(clubs, names = []) {
+  imported ||= Object.values(require("./extended-pool").loadDb().regions || {}).flatMap((l) => l.map((t) => t.n.toLowerCase()));
+  return new Set([...imported, ...clubs.map((c) => c.name.toLowerCase()), ...names.map((n) => n.toLowerCase())]);
+}
+/** a name nobody in `used` has; walks through all pairs from a seeded start, so it always ends */
+function freeName(used, left, right, seed) {
+  const size = left.length * right.length, start = Math.floor(seeded(seed)() * size);
+  for (let k = 0; k < size; k++) {
+    const at = (start + k * 101) % size, n = `${left[at % left.length]} ${right[Math.floor(at / left.length)]}`;
+    if (!used.has(n.toLowerCase())) return used.add(n.toLowerCase()), n;
+  }
+  return `${left[start % left.length]} ${right[0]}`;
+}
+
 function seedRegion(teams, players, region) {
   const byId = new Map((players || []).map((p) => [p.id, p]));
   const realClubs = (teams || [])
@@ -464,7 +480,7 @@ function seedRegion(teams, players, region) {
     .slice(0, 128);
 
   const rand = seeded(`world600:${region}`);
-  const used = new Set(realClubs.map((c) => c.name.toLowerCase()));
+  const used = takenNames(realClubs);
   // Each slot: [mmr, lossStreak, matured(0/1), cooldownWeeks, chemistry]
   const slots = [];
   const names = [];
@@ -473,12 +489,7 @@ function seedRegion(teams, players, region) {
       slots.push([Math.round(realClubs[i].bar * 25.5), 0, 1, 0, 65]);
       names.push(realClubs[i].name);
     } else {
-      let n = jokeTeamName(`${region}:${i}`);
-      let tries = 0;
-      while (used.has(n.toLowerCase()) && tries < 10) {
-        n = jokeTeamName(`${region}:${i}:${++tries}`);
-      }
-      used.add(n.toLowerCase());
+      const n = freeName(used, JOKE_LEFT, JOKE_RIGHT, `joke:${region}:${i}`);
       const mmr = Math.round(1150 + rand() * 540);
       slots.push([mmr, 0, 0, 0, Math.floor(rand() * 35)]);
       names.push(n);
@@ -506,6 +517,7 @@ function tickWorld(r, state, announce) {
 
     const candidates = [];
     let fullCount = 0;
+    const used = takenNames(w.clubs, w.names.concat((r.world.extendedTeams || []).map((t) => t.signedOrg).filter(Boolean)));
 
     for (let i = 0; i < w.slots.length; i++) {
       const slot = w.slots[i];
@@ -533,7 +545,7 @@ function tickWorld(r, state, announce) {
         if (isHome && slot[2] && rand() < 0.35) {
           announce("lft", `${w.names[i]} just disbanded after rough quals, ex-players lf2 rn`);
         }
-        w.names[i] = jokeTeamName(`${region}:new:${week}:${i}`);
+        w.names[i] = freeName(used, JOKE_LEFT, JOKE_RIGHT, `joke:${region}:new:${week}:${i}`);
         slot[0] = 1280 + Math.floor(rand() * 220);
         slot[1] = 0;
         slot[2] = 0;
@@ -551,7 +563,7 @@ function tickWorld(r, state, announce) {
     while (candidates.length && w.breakouts < targetBreakouts) {
       const idx = candidates.shift();
       const oldName = w.names[idx];
-      const newName = seriousTeamName(`${region}:${season}:${idx}`);
+      const newName = freeName(used, SERIOUS_LEFT, SERIOUS_RIGHT, `serious:${region}:${season}:${idx}`);
       w.names[idx] = newName;
       w.slots[idx][2] = 1;
       w.slots[idx][0] += Math.round(140 + rand() * 90);
