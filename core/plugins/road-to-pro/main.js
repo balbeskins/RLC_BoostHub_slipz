@@ -1654,40 +1654,40 @@ module.exports = function activate(ctx) {
     const orgAuthor = e.ewc ? "EWC Official" : e.official ? "RLCS Admin" : "Bracket Bot";
 
     // Organizer Final Results Announcement in the tournament server's #announcements (podium, tiered prizes, line-by-line bracket run, @ping!)
-    const totalPool = Math.round(Number(e.prize) || 0);
-    const firstPrize = totalPool;
-    const secondPrize = totalPool >= 25 ? Math.max(5, Math.round(totalPool * 0.2)) : 0;
-    const thirdPrize = totalPool >= 100 ? Math.max(5, Math.round(totalPool * 0.1)) : 0;
+    const meLabel = `@${r.name}${e.mode > 1 && winnerLabel !== r.name ? ` (${winnerLabel})` : ""}`;
+    // The podium is the draw's own. An Open, a Major or Worlds is decided by the career (Circuit.settle): only a final
+    // you played in is final here, everybody else's result comes with the career's
+    const out = en.draw?.out || [];
+    const decided = champion || place === 2 || !(e.mode === 3 && ["open", "major", "worlds"].includes(e.kind));
+    const nameAt = (key, x) => (key === "user" ? meLabel : x?.name);
+    const podium = (n) => out.filter((x) => x.place === n).map((x) => nameAt(x.key, x)).filter(Boolean);
+    const pay = (n) => Math.round((e.kind ? Circuit.prizeFor(e, n) : n === 1 ? e.prize : e.prize * 0.2) || 0);
+    const money = (n, each) => (pay(n) ? ` ($${pay(n)}${each ? " each" : ""})` : "");
+    const firstPrize = pay(1);
     const lastRound = en.rounds[en.rounds.length - 1] || null;
-    const semiRound = en.rounds.find((x) => /semi/i.test(String(x.stage || ""))) || (en.rounds.length >= 2 ? en.rounds[en.rounds.length - 2] : null);
-    const otherSemiOpp = World.pickOpponent(r, e, Math.max(0, (e.stages?.length || 3) - 2))?.name || null;
+    const firstPlaceName = champion ? meLabel : (result?.champion || lastRound?.opponent || "Champion");
 
-    const firstPlaceName = champion ? `@${r.name}${e.mode > 1 && winnerLabel !== r.name ? ` (${winnerLabel})` : ""}` : (lastRound?.opponent || "Champion");
-    const secondPlaceName = champion
-      ? (lastRound?.opponent || "Finalist")
-      : (en.stageIdx >= (e.stages?.length || 1) - 1 ? `@${r.name}${e.mode > 1 && winnerLabel !== r.name ? ` (${winnerLabel})` : ""}` : (otherSemiOpp || "Finalist"));
-    const thirdNames = [
-      champion ? semiRound?.opponent : (deepRun && en.stageIdx < (e.stages?.length || 1) - 1 ? `@${r.name}` : semiRound?.opponent),
-      otherSemiOpp && otherSemiOpp !== semiRound?.opponent && otherSemiOpp !== lastRound?.opponent ? otherSemiOpp : null,
-    ].filter(Boolean);
-
-    const standingsLines = [
-      `🥇 1st — ${firstPlaceName}${firstPrize ? ` ($${firstPrize})` : ""}`,
-      `🥈 2nd — ${secondPlaceName}${secondPrize ? ` ($${secondPrize})` : ""}`,
-      thirdNames.length ? `🥉 3rd–4th — ${thirdNames.join(" / ")}${thirdPrize ? ` ($${thirdPrize} each)` : ""}` : null,
-    ].filter(Boolean);
+    const standingsLines = decided
+      ? [
+          `🥇 1st — ${firstPlaceName}${money(1)}`,
+          podium(2).length ? `🥈 2nd — ${podium(2)[0]}${money(2)}` : null,
+          podium(4).length ? `🥉 3rd–4th — ${podium(4).join(" / ")}${money(4, true)}` : null,
+        ].filter(Boolean)
+      : [`${meLabel}: Top ${place}${money(place)}`];
 
     const bracketLines = (en.rounds || []).map(
       (rd) => `• ${rd.stage}: ${winnerLabel} ${rd.score} ${rd.opponent} (${rd.won ? "W" : "L"})`
     );
 
     const annParts = [
-      `🏆 **${e.title} — Final Results**`,
+      decided ? `🏆 **${e.title} — Final Results**` : `**${e.title} — run over for ${winnerLabel}**`,
       champion
         ? `Congrats to ${firstPlaceName} on winning **${e.title}**! 🎉`
-        : `**${e.title}** has concluded! Congrats to ${firstPlaceName} on taking the title and to all top finishers!`,
+        : decided
+          ? `**${e.title}** has concluded! Congrats to ${firstPlaceName} on taking the title and to all top finishers!`
+          : `The event goes on without ${meLabel}. The champion is announced when it is over.`,
       "",
-      "**Final Standings & Prizes:**",
+      decided ? "**Final Standings & Prizes:**" : "**Result:**",
       ...standingsLines,
     ];
     if (bracketLines.length) {
@@ -1706,7 +1706,7 @@ module.exports = function activate(ctx) {
     const modeTag = e.mode === 1 ? "1s" : `${e.mode}v${e.mode}`;
 
     if (champion || deepRun) {
-      const srvPool = Discord.membersForServer(e.name, allMem, state ? eventsOf(state, r) : [e], r.stack, homeReg)
+      const srvPool = Discord.membersForServer(e.name, allMem, World.generateCalendar(r, state.currentDate), r.stack, homeReg)
         .filter((m) => m && m.name && m.name !== r.name);
       const proPool = allMem.filter((m) => m && m.name && m.name !== r.name && (m.pro || m.semi || (m.mmr || 0) >= 1800));
       const regPeers = allMem.filter((m) => m && m.name && m.name !== r.name && m.region === homeReg);
