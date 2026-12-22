@@ -757,15 +757,15 @@ module.exports = function activate(ctx) {
 
   function daily(state) {
     if (!isOurs(state)) return;
-    if (isUnknownRoad(state)) return;
     const u = user(state);
     if (!u) return;
-    const d = data(state);
+    const d = data(state), unknown = isUnknownRoad(state), club = team(state, u.teamId);
     const lang = postLang(state);
 
     // the user changed clubs
-    if (d.teamId != null && u.teamId !== d.teamId && u.teamId >= 0) transfer(state, u, team(state, d.teamId), team(state, u.teamId));
+    if (d.teamId != null && u.teamId !== d.teamId && u.teamId >= 0 && !unknown && !club?.rlcFreeAgent) transfer(state, u, team(state, d.teamId), club);
     d.teamId = u.teamId;
+    if (unknown) return;
 
     if (d.lastDay === state.currentDate) return;
     d.lastDay = state.currentDate;

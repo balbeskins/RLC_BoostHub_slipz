@@ -17,14 +17,17 @@ const MODEST = { level: 6 }; // enough next to a top 8 of an Open or a Major
 function bestPlace(r) {
   const own = (r.archive || []).filter((a) => a.kind && a.kind !== "qualifier" && a.mode === 3 && a.result?.points).map((a) => a.result.points.place);
   const club = Object.values(r.clubRuns || {}).map((x) => x.place);
-  return Math.min(99, ...own, ...club);
+  return Math.min(99, r.rlcsBest || 99, ...own, ...club);
 }
 
 /** where you stand on the last stretch: [{ id, have, need, met }] */
 function goals(r, power, ovr) {
-  const mine = r.club ? power?.of?.[`${r.region}:${r.club.toLowerCase()}`] : null;
-  const need = ["EU", "NA"].includes(r.region) ? GOALS.club : GOALS.clubSmall;
-  const place = bestPlace(r), level = Number(r.standing?.level) || 1, tier = (r.archive || []).some((a) => a.won && a.tier === "B") || (r.provenTier || 0) >= 3;
+  // the club may play in another region than the one the road began in
+  const end = r.club ? ":" + r.club.toLowerCase() : null, of = power?.of || {};
+  const key = end && (of[r.region + end] ? r.region + end : Object.keys(of).find((k) => k.endsWith(end)));
+  const mine = key ? of[key] : null, region = key ? key.split(":")[0] : r.region;
+  const need = ["EU", "NA"].includes(region) ? GOALS.club : GOALS.clubSmall;
+  const place = bestPlace(r), level = Number(r.standing?.level) || 1, tier = (r.archive || []).some((a) => a.won && a.tier === "B");
   const best = Math.max(Number(r.mmr2) || 0, Number(r.mmr3) || 0, Number(r.mmr) || 0);
   return [
     { id: "club", have: mine ? mine[1] : null, need, met: Boolean(r.club && mine && mine[1] <= need) },
@@ -51,12 +54,18 @@ function story(r, ovr) {
 function check(r, power, ovr) {
   if (r.proGraduated || !r.club || !goals(r, power, ovr).every((x) => x.met)) return null;
   r.proGraduated = story(r, ovr);
-  // a pro queues with pros: nobody sends him back to the amateur lobbies
-  if (r.six && ["E", "D", "C", "B"].includes(r.six.rank) && !r.six.lobby) Object.assign(r.six, { rank: "A", points: 1000, wins: 0, losses: 0, streak: 0, peakRank: ["A", "S"].includes(r.six.peakRank) ? r.six.peakRank : "A", calibrated: true });
+  floor(r);
   return r.proGraduated;
 }
 /** the pro's career: signed and through. Without a club the scene is open again, the milestone stays */
 const active = (r) => Boolean(r?.proGraduated && r.club);
+
+/** a pro queues with pros: nobody sends him back to the amateur lobbies. Called every day and after every series */
+function floor(r) {
+  if (!r.six) return;
+  r.six.floor = active(r) ? "A" : null;
+  if (active(r) && !r.six.lobby && ["E", "D", "C", "B"].includes(r.six.rank)) Object.assign(r.six, { rank: "A", points: 1000, wins: 0, losses: 0, streak: 0, peakRank: ["A", "S"].includes(r.six.peakRank) ? r.six.peakRank : "A", calibrated: true });
+}
 
 /**
  * Would a pro team play this cup? B-Tier and above: yes. C-Tier: rarely, and hardly ever in a week with the RLCS.
@@ -71,4 +80,4 @@ function wouldPlay(r, e) {
   return { ok: false, message: "Your teammates do not want to play this C-Tier cup.", said: busy ? `nah man we have the rlcs that week, no way we grind a c-tier on top` : `ngl i'd rather scrim than play that one, let's save it for something bigger` };
 }
 
-module.exports = { GOALS, goals, check, active, wouldPlay, bestPlace };
+module.exports = { GOALS, goals, check, active, floor, wouldPlay, bestPlace };

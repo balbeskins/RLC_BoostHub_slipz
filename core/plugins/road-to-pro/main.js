@@ -469,6 +469,8 @@ module.exports = function activate(ctx) {
     state.freeAgency = null;
     for (const en of Object.values(r.entries)) Life.note(r, "Withdrawn on transfer · " + en.event.title, en.event.id);
     r.entries = {};
+    // the rating he leaves the club with, not the one he came with (syncBadge writes officialOvr into the save)
+    r.officialOvr = Math.round(Number(u.rating) || r.officialOvr);
     r.club = null;
     r.officialTeam = false;
     r.officialCore = null;
@@ -482,6 +484,7 @@ module.exports = function activate(ctx) {
     Object.assign(d, { active: true, teamId: fa.id, invite: null, trial: null, offer: null });
     d.cool[from.id] = L.addDays(state.currentDate, COOL_DAYS);
     remember(state, d, "start", { from: from.name });
+    Pro.floor(r);
     syncBadge(state, r);
     safe("save", () => ctx.game.save());
     return { ok: true, teamId: fa.id };
@@ -795,12 +798,15 @@ module.exports = function activate(ctx) {
       r.stack=[];
       r.cup2v2Partner=null;
       r.officialTeam = true;
+      const before = r.wikiUnlocked ? r.officialOvr || 0 : 0; // rated before this contract
       r.wikiUnlocked = true;
       r.wikiDate ||= state.currentDate;
-      r.officialOvr = o.evalOvr || (u ? Math.round(ratingOf(u)) : 65);
-      if (u && o.evalOvr) {
-        u.rating = o.evalOvr;
-        if (u.ratingExact != null) u.ratingExact = o.evalOvr;
+      // a scout's estimate rates somebody nobody has rated; it does not take a rating away
+      const rated = Math.max(before, o.evalOvr || 0);
+      r.officialOvr = rated || (u ? Math.round(ratingOf(u)) : 65);
+      if (u && rated) {
+        u.rating = rated;
+        if (u.ratingExact != null) u.ratingExact = rated;
       }
       Standing.gainStanding(r.standing, { layer: "c_tier", points: 90, currentDate: state.currentDate });
       syncBadge(state, r);
@@ -1246,8 +1252,10 @@ module.exports = function activate(ctx) {
       }
       delete r.six.todaySeries;
       if (sixUpsetNews) Discord.post(r, "news", sixUpsetNews, "RL6Mans News");
+      for (const m of members) m.sixRank = SixMans.memberRank(r.six, m); // yesterday's series moved some of them
       news.echo(state, r, members);
       proCheck(state, r, members);
+      Pro.floor(r);
 
       Discord.dailySocialTick(r, members, events);
 
@@ -1522,6 +1530,8 @@ module.exports = function activate(ctx) {
     const tierIdx = World.TIERS.indexOf(e.tier);
     const champion = Boolean(won && isFinal);
     const place = result?.points?.place || (champion ? 1 : 2 ** (e.stages.length - en.stageIdx));
+    // the archive keeps 50 cups; the best RLCS place counts for longer (pro.js)
+    if (e.kind && e.kind !== "qualifier" && e.mode === 3 && result?.points) r.rlcsBest = Math.min(r.rlcsBest || 99, place);
     // a deep run: the playoffs of an RLCS event, the semifinals of any other cup
     const deepRun = champion || (e.kind ? place <= 8 : en.stageIdx >= Math.max(1, e.stages.length - 2));
     const prize=e.kind?Circuit.prizeFor(e,place):champion?e.prize:deepRun?e.prize*0.2:0;
@@ -3685,6 +3695,7 @@ module.exports = function activate(ctx) {
       }
       return ERR(partyRes?.why || "party", "Could not form Ranked party right now (finish any active queue first).");
     }
+    if (Pro.active(r) && (q?.type === "postLft" || q?.channel === "lft")) return ERR("club", "A club contract is active.");
     const previousName=r.teamName,previousCrest=r.crest;
     if(q?.type==="acceptOrgOffer" && (r.club||r.orgSigned || (r.runCore && Life.unit(r.stack.map(name=>Career.findPlayer(state,r,name)||{name}))!==r.runCore))) return ERR("roster","Roster has changed since this offer.");
     const res = Discord.handleAction(r, q || {}, members, events);

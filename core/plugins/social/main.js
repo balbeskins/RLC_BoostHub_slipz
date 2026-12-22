@@ -103,6 +103,9 @@ module.exports = function activate(ctx) {
     return { follows, followers };
   }
 
+  /** a friend of the Road to Pro Discord is written to there, until a real club signs him */
+  const discordOnly = (state, p) => !!p.rlcDiscordFriend && (!(p.teamId >= 0) || !!teamOf(state, p.teamId)?.rlcFreeAgent);
+
   /** everyone the user knows: Map(pid -> why) */
   function knownIds(state, d) {
     const u = userOf(state);
@@ -112,7 +115,7 @@ module.exports = function activate(ctx) {
       const id = Number(pid);
       if (!Number.isFinite(id) || id === u.id) return;
       const p = playerOf(state, id);
-      if (!p || p.retired || p.rlcDiscordFriend) return;
+      if (!p || p.retired || discordOnly(state, p)) return;
       const o = ids.get(id) || {};
       o[k] = true;
       ids.set(id, o);
@@ -177,7 +180,7 @@ module.exports = function activate(ctx) {
   function personOf(state, d, pid, why) {
     const u = userOf(state);
     const p = playerOf(state, pid);
-    if (!u || !p || p.rlcDiscordFriend) return null;
+    if (!u || !p || discordOnly(state, p)) return null;
     const t = teamOf(state, p.teamId);
     const him = Math.round(score(p.id, u.id));
     const me = Math.round(score(u.id, p.id));
@@ -321,7 +324,7 @@ module.exports = function activate(ctx) {
   function threadView(state, d, pid) {
     const u = userOf(state);
     const p = playerOf(state, pid);
-    if (!u || !p || p.rlcDiscordFriend) return null;
+    if (!u || !p || discordOnly(state, p)) return null;
     const why = knownIds(state, d).get(p.id) || {};
     const person = personOf(state, d, p.id, why);
     const th = d.threads[p.id] ? threadOf(d, p.id) : { m: [], used: {}, sent: {} };
@@ -723,7 +726,7 @@ module.exports = function activate(ctx) {
     let n = 0;
     for (const inv of safe("invites", () => rk.invites() || [], [])) {
       const target = playerOf(state, inv.pid);
-      if (target && target.rlcDiscordFriend) continue;
+      if (target && discordOnly(state, target)) continue;
       const k = `inv:${inv.pid}:${inv.at || inv.until}` + (inv.why === "quick" ? ":quick" : "");
       if (d.done[k]) continue;
       d.done[k] = state.currentDate;
@@ -746,7 +749,7 @@ module.exports = function activate(ctx) {
     const sc = safe("scrims", () => rk.scrims(), { offers: [] }) || { offers: [] };
     for (const o of sc.offers || []) {
       const target = playerOf(state, o.from);
-      if (target && target.rlcDiscordFriend) continue;
+      if (target && discordOnly(state, target)) continue;
       const k = `scrim:${o.id}`;
       if (d.done[k]) continue;
       d.done[k] = state.currentDate;

@@ -61,6 +61,7 @@ module.exports = function discordPage(ctx) {
 
   function renderDiscord(v) {
     const sc = v.scene;
+    if (sc.pro?.active && activeServer === "hub" && ["g-tier-cups", "d-tier-events", "lft"].includes(activeChannel)) activeChannel = "c-tier-events";
     const allMembers = sc.members || [];
     const srvIdList = sc.serverMemberIds?.[activeServer];
     const srvIdSet = Array.isArray(srvIdList) ? new Set(srvIdList) : null;
@@ -102,7 +103,7 @@ module.exports = function discordPage(ctx) {
       const list = (sc.feed || []).filter((m) => m.channel === feedKey);
       const at = last ? list.findIndex((m) => m.id === last) : -1;
       const n = at >= 0 ? at : count;
-      if (n > 0 && n < list.length) newFrom[feedKey] = n;
+      if (n > 0 && n < list.length) newFrom[feedKey] = list[n - 1].id;
     };
     const inviteLink = (server, cls = "") => {
       const url = vanityOf(server);
@@ -557,7 +558,7 @@ module.exports = function discordPage(ctx) {
       // the answer that just came waits a moment behind three dots
       const wait = typing && typing.channel === currentChannelKey && Date.now() < typing.until ? typing : null;
       const shownItems = wait ? items.filter((m, i) => !(i < wait.count && m.from === wait.from)) : items;
-      const fresh = newFrom[currentChannelKey] ? shownItems[newFrom[currentChannelKey] - 1]?.id : null;
+      const fresh = newFrom[currentChannelKey] || null;
       for (const m of [...shownItems].reverse()) {
         const dt = m.date && m.date <= v.date ? m.date : v.date;
         if (dt !== lastDate) {
@@ -679,7 +680,7 @@ module.exports = function discordPage(ctx) {
                 if (!isLftInv) return null;
                 // Only show inline accept/decline on the latest unanswered invite in this DM thread
                 const mIdx = shownItems.indexOf(m);
-                const answeredLater = shownItems.slice(mIdx + 1).some((x) => x && (x.mine || x.from === sc.name));
+                const answeredLater = shownItems.slice(0, mIdx).some((x) => x && x.from === sc.name);
                 const inParty = (sc.rankedPartyNames || []).includes(m.from);
                 const inStack = (sc.stack || []).includes(m.from);
                 if (answeredLater && !inParty) return null;
@@ -714,7 +715,7 @@ module.exports = function discordPage(ctx) {
                         "button",
                         {
                           class: "rlc-btn small",
-                          onclick: () => act("discord", { type: "dm", to: m.from, text: "appreciate the dm bro, gonna pass for now — gl!" }),
+                          onclick: () => act("discord", { type: "dm", to: m.from, action: "decline", text: "appreciate the dm bro, gonna pass for now — gl!" }),
                         },
                         T("Ablehnen", "Decline")
                       )
@@ -1390,6 +1391,9 @@ module.exports = function discordPage(ctx) {
           const chKey = activeServer === "hub" ? activeChannel : activeServer === "rlcs" ? "rlcs:general" : `t:${activeServer}:general`;
           await act("discord", { type: "generalPost", channel: chKey, tone: activeTone || meta.tone, text: txt });
         }
+        // the answer arrived in the channel you are looking at
+        const readKey = activeServer === "hub" ? "hub:" + activeChannel : currentChannelKey, now = road.scene();
+        if (now?.unreadCh?.[readKey] || now?.softUnreadCh?.[readKey]) await act("discord", { type: "markRead", key: readKey });
       };
       bar.append(h("div", { class: "rtp-comp-row" }, inp, h("button", { class: "rlc-btn small gold", onclick: sendMsg }, T("Senden", "Send"))));
       main.append(bar);

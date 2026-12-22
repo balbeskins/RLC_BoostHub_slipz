@@ -358,7 +358,7 @@ function resolveLobby(six, { won, myGames = 3, oppGames = 1, multiplier = 1, dat
     six.points = 1000;
     promoted = six.rank;
     if (RANK_INDEX[six.rank] > (RANK_INDEX[six.peakRank] ?? 0)) six.peakRank = six.rank;
-  } else if (six.points <= 850 && idx > 0) {
+  } else if (six.points <= 850 && idx > (RANK_INDEX[six.floor] ?? 0)) {
     six.rank = SIX_RANKS[idx - 1].id;
     six.points = 1000;
     demoted = six.rank;

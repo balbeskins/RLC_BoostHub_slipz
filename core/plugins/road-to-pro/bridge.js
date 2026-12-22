@@ -71,8 +71,8 @@ module.exports = function bridge(ctx) {
     if (seen[mode] == null) seen[mode] = at; // the rank the career began with is nothing to celebrate
     else if (at > seen[mode]) {
       seen[mode] = at;
-      const peers = members.filter((m) => Talk.memberHasRank(m, now));
-      tell(r, Talk.buzz(r, peers.length >= 3 ? peers : members, `rank:${mode}:${now}`, [`@${r.name} ${now} in ${mode}s, gg. took me ages to get here`, `another one in ${now} lobbies lol, gl up here @${r.name}`], now === "SSL" ? `SSL???? BRO. we're celebrating this one` : `${now} in ${mode}s!! knew u had it`));
+      const peers = members.filter((m) => rankShort(m["mmr" + mode], mode) === now);
+      tell(r, Talk.buzz(r, peers, `rank:${mode}:${now}`, [`@${r.name} ${now} in ${mode}s, gg. took me ages to get here`, `another one in ${now} lobbies lol, gl up here @${r.name}`], now === "SSL" ? `SSL???? BRO. we're celebrating this one` : `${now} in ${mode}s!! knew u had it`));
     }
     if (info.won && r.rankedStreak === 7) tell(r, Talk.buzz(r, members, `rstreak:${r.day}`, [], `7 wins in a row wtf, let me in the party next time`));
     const top = r.rankedRegionRank != null && r.rankedRegionRank <= 100;

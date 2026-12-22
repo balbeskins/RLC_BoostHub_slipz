@@ -4903,6 +4903,7 @@ module.exports = function activate(ctx) {
             out.push({
               id: "p:" + p.id,
               playerId: p.id,
+              ...(p.rlcDiscordFriend ? { community: true } : {}),
               name: p.name,
               region: pReg,
               isHomeRegion: pReg === homeReg,

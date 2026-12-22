@@ -135,7 +135,8 @@ module.exports = function base(ctx) {
   const CLYDE_SVG = `<svg viewBox="0 0 24 24" width="60%" height="60%" fill="#ffffff"><path d="M19.73 4.87A18.2 18.2 0 0 0 15.2 3.5a12.5 12.5 0 0 0-.58 1.19 16.8 16.8 0 0 0-5.24 0A12.5 12.5 0 0 0 8.8 3.5a18.2 18.2 0 0 0-4.54 1.37C1.4 9.15.62 13.32 1 17.43a18.4 18.4 0 0 0 5.56 2.81c.45-.61.85-1.26 1.2-1.94a11.9 11.9 0 0 1-1.88-.9c.16-.12.31-.24.46-.37a13 13 0 0 0 11.32 0c.15.13.3.25.46.37-.6.35-1.23.66-1.88.9.35.68.75 1.33 1.2 1.94a18.4 18.4 0 0 0 5.56-2.81c.46-4.76-.78-8.89-3.27-12.56ZM8.68 14.9c-1.08 0-1.97-.99-1.97-2.2s.87-2.2 1.97-2.2 1.99 1 1.97 2.2c0 1.21-.87 2.2-1.97 2.2Zm6.64 0c-1.08 0-1.97-.99-1.97-2.2s.87-2.2 1.97-2.2 1.99 1 1.97 2.2c0 1.21-.87 2.2-1.97 2.2Z"/></svg>`;
 
   function wantsDefaultDiscordAvatar(member) {
-    if (!member || member.pro || member.portraitFile || member.playerId != null) return false;
+    // his picture stays the same when somebody of the community becomes a player of the save
+    if (!member || member.pro || member.portraitFile || (member.playerId != null && !member.community)) return false;
     return hashStr("defav:" + member.name) % 100 < 17;
   }
 
@@ -284,7 +285,7 @@ module.exports = function base(ctx) {
     const joined = sc.servers || [];
     const channels = {};
 
-    const hubChs = ["g-tier-cups", "d-tier-events", "c-tier-events", "b-tier-events", "ewc-news", "news", "general", "lft", "scrims"];
+    const hubChs = ["g-tier-cups", "d-tier-events", "c-tier-events", "b-tier-events", "ewc-news", "news", "general", "lft", "scrims"].filter((c) => !sc.pro?.active || !["g-tier-cups", "d-tier-events", "lft"].includes(c));
     let hub = 0;
     for (const c of hubChs) {
       const k = `hub:${c}`;

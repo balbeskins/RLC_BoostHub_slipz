@@ -168,7 +168,7 @@ function post(r, channel, text, from = "BoostHub News", extra = {}) {
   if (author !== r.name) {
     const chKey = unreadChannelKey(channel);
     const lowTxt = String(text || "").toLowerCase();
-    const meHandle = r.name ? "@" + String(r.name).toLowerCase() : "";
+    const meHandle = r.name ? Handles.mentions(lowTxt, Handles.directory([r.name])).some((x) => x.name === String(r.name).toLowerCase()) : false;
     const isDm = channel.startsWith("@");
     const isPing = Boolean(
       isDm ||
@@ -176,7 +176,7 @@ function post(r, channel, text, from = "BoostHub News", extra = {}) {
         extra.everyone ||
         lowTxt.includes("@everyone") ||
         lowTxt.includes("@here") ||
-        (meHandle && lowTxt.includes(meHandle))
+        meHandle
     );
     // Discord-accurate notifications (#3): ONLY DMs, direct @mentions, and @everyone/@here create red badges!
     // Normal #general / #news chatter marks only a subtle unread dot (softUnreadCh) without red pings.
@@ -261,6 +261,7 @@ function buildMemberPool(r, rankedPool = [], extendedPlayers = []) {
       semi: Boolean(raw.semi) || (!raw.pro && mmr >= 1860),
       club: raw.club || null,
       clubId: raw.clubId ?? null,
+      ...(raw.community ? { community: true } : {}),
       clubTag, // Real orgs and extended 100-team rosters get clubTag; solo Free Agents NEVER get random tags!
       orgless: Boolean(raw.orgless),
       extendedTeam: Boolean(raw.extendedTeam),
@@ -648,7 +649,7 @@ function onMatchDiscover(r, { teammateName, teammateMmr, playerId=null, won, sou
     if(playerId!=null) existing.playerId=playerId;
     if(!won) existing.winsWith=0;
     if (won) existing.winsWith = (existing.winsWith || 0) + 1;
-    if (won && existing.winsWith >= 2 && !r.stack.includes(existing.name) && r.stack.length < 2) {
+    if (won && existing.winsWith === 2 && !r.club && !r.stack.includes(existing.name) && r.stack.length < 2) {
       existing.invitingToTeam = true;
       post(r, "@" + existing.name, `yo we actually play super well together (${existing.winsWith} dubs in a row), tryna run a 3s stack for fastcups?`, existing.name);
     }
@@ -705,13 +706,13 @@ function dailySocialTick(r, members = [], events = []) {
   const recentRlcs = new Set(
     (r.feed || [])
       .filter((m) => m && m.channel === "rlcs:general")
-      .slice(-24)
+      .slice(0, 24)
       .map((m) => String(m.text || "").toLowerCase().replace(/@\S+/g, "").trim())
   );
   const recentAuthors = new Set(
     (r.feed || [])
       .filter((m) => m && m.channel === "rlcs:general")
-      .slice(-4)
+      .slice(0, 4)
       .map((m) => m.from)
   );
   const pickFreshPair = (pool, maxN) => {
@@ -1315,8 +1316,18 @@ function handleAction(r, q, members = [], events = []) {
   if (q.type === "dm") {
     // a club's or a creator's account is nobody you can play with
     if (!byName(q.to) && ["recruit", "stack", "q2s", "q3s"].includes(q.action)) return { ok: false, why: "missing", message: "Unavailable" };
-    const target = byName(q.to) || { name: q.to, mmr: r.mmr || 1450, mmr2: r.mmr || 1450, pro: false };
     const text = (q.text && String(q.text).trim()) || `yo found u on boosthub rl, wanna q a few ranked games?`;
+    const target = byName(q.to) || (r.contacts || []).find((c) => c.name === q.to);
+    // a club's scout, an agent or a creator writes to you, but is nobody to queue or team up with
+    if (!target) {
+      post(r, "@" + q.to, text, r.name);
+      return { ok: true, reply: null, friendAdded: null, partyRequest: null };
+    }
+    if (q.action === "decline") {
+      post(r, "@" + target.name, text, r.name);
+      post(r, "@" + target.name, `no worries bro, maybe another time`, target.name);
+      return { ok: true, reply: null, friendAdded: null, partyRequest: null };
+    }
     // "do you want to play in my team?": recruit.js decides, also when the message came from an older button
     if (q.action === "recruit" || q.action === "stack") {
       Life.init(r);

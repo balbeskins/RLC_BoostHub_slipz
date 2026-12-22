@@ -70,7 +70,7 @@ const rankIcon = (mmr, mode = 2) => "ranks/rl/" + ICONS[Math.max(0, rankInfo(mmr
 /** what a page needs of a player: everything else follows from the ratings (see grow) */
 function slim(m) {
   const out = {};
-  for (const k of ["id", "playerId", "portraitFile", "name", "region", "mmr1", "mmr2", "mmr3", "peak1", "peak2", "peak3", "rk1", "rk2", "rk3", "peakMmr", "peakMode", "sixRank", "ovr", "pro", "semi", "club", "clubTag", "orgless", "stackName", "stackTag", "type", "status"])
+  for (const k of ["id", "playerId", "community", "portraitFile", "name", "region", "mmr1", "mmr2", "mmr3", "peak1", "peak2", "peak3", "rk1", "rk2", "rk3", "peakMmr", "peakMode", "sixRank", "ovr", "pro", "semi", "club", "clubTag", "orgless", "stackName", "stackTag", "type", "status"])
     if (m[k] != null && m[k] !== false) out[k] = m[k];
   if (m.mmr !== m.mmr2) out.mmr = m.mmr;
   return out;

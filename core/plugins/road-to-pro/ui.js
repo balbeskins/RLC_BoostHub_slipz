@@ -131,7 +131,7 @@ module.exports = function roadToPro(ctx) {
         e.preventDefault();
         e.stopPropagation();
         const res = await road.act("goFree", undefined, L("Du bist wieder ohne Verein.", "You are a free agent again."));
-        if (res?.ok) ctx.ui.select(TAB.home);
+        if (res?.ok) (rename(), ctx.ui.select(TAB.home));
       },
       true
     );
