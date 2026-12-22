@@ -23,14 +23,15 @@ module.exports = function activate(ctx) {
       const fx =
         (s && s.pendingMatch != null ? fixtures.find((f) => f && f.id === s.pendingMatch) : null) ||
         (fixtures.length ? fixtures[fixtures.length - 1] : null);
-      const ranked = !!(fx && fx.rlcRanked);
+      const ranked = !!(fx && (fx.rlcRanked || fx.rlcSixMans));
+      const roadCup = !ranked && !!(fx && fx.rlcRoadCup);
       // a showmatch (the rivals plugin) is two players, not the user's club: its title names the winner, as ranked's.
       // Its fixture leaves the career as soon as the series is counted, before this report arrives: rivals says so.
       const rv = ctx.services && ctx.services.has("rivals") ? ctx.services.get("rivals") : null;
       const recentShow = !!(s && s.pendingMatch == null && rv && typeof rv.recentLive === "function" && rv.recentLive());
-      const show = !ranked && (!!(fx && fx.rlcShow) || recentShow);
-      let team = (t && t.name) || null;
-      if ((ranked || show) && r && Array.isArray(r.players) && Array.isArray(r.score)) {
+      const show = !ranked && !roadCup && (!!(fx && fx.rlcShow) || recentShow);
+      let team = roadCup ? (fx.rlcRoadCup.myTeam || (u && u.name) || null) : (t && !t.rlcFreeAgent ? t.name : (u && u.name) || (t && t.name) || null);
+      if ((ranked || show || (roadCup && fx.rlcRoadCup.mySolo)) && r && Array.isArray(r.players) && Array.isArray(r.score)) {
         const winTeam = r.score[1] > r.score[0] ? 1 : 0;
         const winners = r.players
           .filter((p) => p && p.team === winTeam)

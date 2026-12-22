@@ -746,8 +746,18 @@ module.exports = function activate(ctx) {
 
   // ------------------------------------------------------------------ quiet days, transfers
 
+  function isUnknownRoad(state) {
+    try {
+      const rtp = ctx.services && ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null;
+      return !!(rtp && typeof rtp.isUnknown === "function" && rtp.isUnknown(state));
+    } catch (e) {
+      return false;
+    }
+  }
+
   function daily(state) {
     if (!isOurs(state)) return;
+    if (isUnknownRoad(state)) return;
     const u = user(state);
     if (!u) return;
     const d = data(state);
@@ -1192,6 +1202,7 @@ module.exports = function activate(ctx) {
 
   function follows(state) {
     if (!isOurs(state)) return;
+    if (isUnknownRoad(state)) return;
     const u = user(state);
     if (!u || setting("prompts", state) === false) return;
     const d = data(state);
