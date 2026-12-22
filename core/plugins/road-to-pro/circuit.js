@@ -216,6 +216,8 @@ function standings(r, e) {
       row.last = t.place;
       row.name = t.name;
     }
+  // the season's points belong to the core that won them: with two new mates it is another team, from the first day on
+  if (rows.user && e.mode === 3 && r.mates?.length === 2 && !rows.user.core?.some((id) => r.mates.includes(id))) delete rows.user;
   // level on points: event wins, then the best place, then the latest one (the rules play a decider here)
   return Object.values(rows).sort((a, b) => b.points - a.points || b.wins - a.wins || a.best - b.best || a.last - b.last || a.key.localeCompare(b.key));
 }
@@ -233,13 +235,13 @@ function lcqWinners(r, season) {
   return (c?.points || []).filter((x) => x.place === 1 && !(x.key === "user" && r.club));
 }
 
-/** the teams that are in, best first: [{ ...row, how: "direct" | "lcq" }] */
-function seeds(r, e) {
-  const rows = standings(r, e).filter((x) => x.points > 0);
+/** the teams that are in, best first: [{ ...row, how: "direct" | "lcq" }]. withMe false: you do not play, your region's next team does */
+function seeds(r, e, withMe = true) {
+  const rows = standings(r, e).filter((x) => x.points > 0 && (withMe || x.key !== "user"));
   if (e.kind === "ewc") return rows.slice(0, 16).map((x) => ({ ...x, how: "direct" }));
   const list = regions.flatMap((reg) => rows.filter((x) => x.region === reg).slice(0, slots(e, reg))).map((x) => ({ ...x, how: "direct" }));
   if (e.kind === "worlds" && e.mode === 3)
-    for (const w of lcqWinners(r, e.season)) if (!list.some((x) => x.key === w.key)) list.push({ ...w, points: rows.find((x) => x.key === w.key)?.points || 0, how: "lcq" });
+    for (const w of lcqWinners(r, e.season)) if ((withMe || w.key !== "user") && !list.some((x) => x.key === w.key)) list.push({ ...w, points: rows.find((x) => x.key === w.key)?.points || 0, how: "lcq" });
   return list.sort((a, b) => Number(a.how === "lcq") - Number(b.how === "lcq") || b.points - a.points || b.wins - a.wins || a.best - b.best || a.key.localeCompare(b.key));
 }
 
@@ -499,7 +501,7 @@ function start(r, e, roster, region = e.region, members = null) {
   const me = roster ? { key: "user", name: meName, solo: !hasMyTeam, region: r.region || region, mmr: r["mmr" + e.mode] || (e.mode === 1 ? 1150 : r.mmr), core: roster.map((p) => p.id) } : null;
   let teams, phases, byes = [];
   if (e.tier === "S") {
-    const list = seeds(r, e), size = fieldSize(e);
+    const list = seeds(r, e, Boolean(me)), size = fieldSize(e);
     teams = list.filter((x) => (me ? true : x.key !== "user")).map(({ parts, points, wins, best, last, how, place, ...x }) => (x.key === "user" ? me : { ...x, org: x.clubId != null }));
     if (me && !teams.includes(me)) teams[Math.min(teams.length, size - 1)] = me;
     // a place nobody can take goes to the next best of the season
@@ -595,7 +597,7 @@ function finish(r, e, t) {
     r.circuit[e.id] = {
       season: e.season, mode: e.mode, kind: e.kind, split: e.split, index: e.index || 0, title: e.title, end: e.end,
       // the table needs who scored; the rest of 448 teams would only make the save bigger
-      points: points.filter((x) => x.place <= 16 || x.key === "user"),
+      points: points.filter((x) => x.place <= (e.kind === "worlds" ? 20 : 16) || x.key === "user"),
       winner: Bracket.teamOf(t, t.winner).name,
     };
     for (const [id, x] of Object.entries(r.circuit)) if (x.season < e.season - 1) delete r.circuit[id];
@@ -611,8 +613,27 @@ function finish(r, e, t) {
 
 // ------------------------------------------------------------------ one season with the clubs
 
+/** a club of the career as a row of the scene */
+function clubRow(r, t) {
+  const region = String(t.region).toUpperCase(), w = r.world?.[region];
+  return { name: t.name, key: region + ":club:" + t.id, clubId: t.id, region, mmr: w?.slots?.[w.clubs.findIndex((x) => x?.id === t.id)]?.[0] || 2200 };
+}
+
+/** the career's Last Chance Qualifier sends its first four to Worlds; a place you won yourself stays yours */
+function settleLcq(r, state, c, order) {
+  const mine = c.points.some((x) => x.key === "user" && x.place === 1);
+  const direct = new Set(seeds(r, { kind: "worlds", mode: 3, season: c.season, tier: "S" }).filter((x) => x.how === "direct").map((x) => x.key));
+  const old = c.points.filter((x) => x.place === 1 && x.key !== "user");
+  const next = [...order].sort((a, b) => a[1] - b[1]).slice(0, LCQ_REGIONS).map(([id]) => (state.teams || []).find((t) => t.id === id)).filter((t) => t && !t.rlcFreeAgent);
+  const rows = next.map((t) => ({ ...clubRow(r, t), place: 1, points: 0 })).filter((x) => !direct.has(x.key));
+  const win = [...rows, ...old.filter((x) => !rows.some((y) => y.key === x.key))].slice(0, LCQ_REGIONS - Number(mine));
+  c.points = [...c.points.filter((x) => !old.includes(x) && !win.some((y) => y.key === x.key)), ...win];
+  c.winner = (c.points.find((x) => x.place === 1 && x.region === r.region) || win[0])?.name || c.winner;
+  c.settled = true;
+}
+
 /** the clubs' order in an event of the career: Map club id -> rank. null: that event is not over yet */
-const careerEvent = (state, c) => (state.events || []).find((e) => e && e.kind === c.kind && (c.kind === "worlds" || Number(e.index) === c.index));
+const careerEvent = (state, c) => (state.events || []).find((e) => e && e.kind === c.kind && (["worlds", "lcq"].includes(c.kind) || Number(e.index) === c.index));
 
 /** was the user on the pitch for his club in this event of the career? null: the career has no line-ups of it */
 function appeared(state, c) {
@@ -645,23 +666,28 @@ function careerOrder(r, state, c) {
  */
 function settle(r, state) {
   const changed = [];
+  let seen = null;
   if (!r.rlcs || Number(state?.season || 1) !== r.rlcs.season) return changed;
   for (const [id, c] of Object.entries(r.circuit || {})) {
-    if (c.settled || c.season !== r.rlcs.season || c.mode !== 3 || !["open", "major", "worlds"].includes(c.kind)) continue;
+    if (c.settled || c.season !== r.rlcs.season || c.mode !== 3 || !["open", "major", "lcq", "worlds"].includes(c.kind)) continue;
     const order = careerOrder(r, state, c);
     if (!order) continue;
     const rank = (x) => order.get(x.clubId) ?? 999;
+    if (c.kind === "lcq") {
+      settleLcq(r, state, c, order);
+      changed.push({ id, winner: c.winner, title: c.title });
+      continue;
+    }
     // your own final counts: whoever beat you in it has won the event
     const me = c.points.find((x) => x.key === "user");
     const beat = me?.place === 2 ? c.points.find((x) => x.place === 1 && (c.kind !== "open" || x.region === me.region)) : null;
-    for (const reg of c.kind === "open" ? regions : [null]) {
-      // an Open: all of the region's places are known. A Major or Worlds: the clubs share out the places they have
-      const rows = c.points.filter((x) => (reg ? x.region === reg : x.clubId != null) && x.key !== "user" && x !== beat && x.place <= 20).sort((a, b) => a.place - b.place);
+    for (const only of c.kind === "open" ? regions : [null]) {
+      // an Open is settled region by region, a Major or Worlds as a whole. Who played it in the career comes first
+      const rows = c.points.filter((x) => (!only || x.region === only) && x.key !== "user" && x !== beat && x.place <= 20).sort((a, b) => a.place - b.place);
       const places = rows.map((x) => x.place);
       let clubs = rows.slice();
-      if (reg)
-        for (const t of state.teams || [])
-          if (order.has(t.id) && !t.rlcFreeAgent && !t.national && t.id !== beat?.clubId && String(t.region).toUpperCase() === reg && !clubs.some((x) => x.clubId === t.id)) clubs.push({ name: t.name, key: reg + ":club:" + t.id, clubId: t.id, region: reg, mmr: r.world?.[reg]?.slots?.[r.world[reg].clubs.findIndex((x) => x?.id === t.id)]?.[0] || 2200 });
+      for (const t of state.teams || [])
+        if (order.has(t.id) && !t.rlcFreeAgent && !t.national && t.id !== beat?.clubId && (!only || String(t.region).toUpperCase() === only) && !clubs.some((x) => x.clubId === t.id)) clubs.push(clubRow(r, t));
       clubs = clubs.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]).slice(0, places.length);
       const rest = c.points.filter((x) => !rows.includes(x));
       c.points = [...rest, ...clubs.map((x, i) => ({ ...x, place: places[i], points: pointsFor(c, places[i]) }))];
@@ -669,9 +695,10 @@ function settle(r, state) {
     const home = c.points.filter((x) => x.place === 1 && (c.kind !== "open" || x.region === r.region))[0];
     if (home) c.winner = home.name;
     c.settled = true;
-    if (c.kind === "open") r.rlcs.seen = { season: c.season, split: c.split, points: { ...(state.splitRanking?.[c.split] || {}) } };
+    if (c.kind === "open") seen = { season: c.season, split: c.split, points: { ...(state.splitRanking?.[c.split] || {}) } };
     changed.push({ id, winner: c.winner, title: c.title });
   }
+  if (seen) r.rlcs.seen = seen;
   return changed;
 }
 

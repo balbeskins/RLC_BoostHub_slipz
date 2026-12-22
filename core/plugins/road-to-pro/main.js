@@ -1131,6 +1131,16 @@ module.exports = function activate(ctx) {
    * Entries that wait for their first match get a new draw when a result changed who is seeded where.
    */
   function rlcsDay(state, r) {
+    r.mates = Career.stackIds(state, r);
+    // the scene is where you play: a club abroad takes you to its region, with its cups and its qualification
+    const home = String(state.teams.find((t) => t.id === state.userTeamId)?.region || "").toUpperCase();
+    if (home !== r.region && World.REGIONS.includes(home)) {
+      Object.assign(r, { region: home, subRegion: (World.SUB_REGIONS[home] || [home])[0] });
+      for (const [id, en] of Object.entries(r.entries)) if (!en.rounds.length && en.fixtureId == null && !en.resume) {
+        Life.note(r, "Withdrawn on transfer · " + en.event.title, id);
+        delete r.entries[id];
+      }
+    }
     const done = Circuit.settle(r, state);
     Circuit.sync(r, state);
     Circuit.catchUp(r);
@@ -1380,6 +1390,7 @@ module.exports = function activate(ctx) {
   }
 
   function loseCore(state, r) {
+    r.mates = Career.stackIds(state, r);
     if (Career.checkCore(state, r)) Life.note(r, "New roster: the official team status went with the old one. A deep D-Tier run earns it again.");
   }
 
@@ -1675,10 +1686,10 @@ module.exports = function activate(ctx) {
 
     // Organizer Final Results Announcement in the tournament server's #announcements (podium, tiered prizes, line-by-line bracket run, @ping!)
     const meLabel = `@${r.name}${e.mode > 1 && winnerLabel !== r.name ? ` (${winnerLabel})` : ""}`;
-    // The podium is the draw's own. An Open, a Major or Worlds is decided by the career (Circuit.settle): only a final
+    // The podium is the draw's own. An RLCS event in 3v3 is decided by the career (Circuit.settle): only a final
     // you played in is final here, everybody else's result comes with the career's
     const out = en.draw?.out || [];
-    const decided = champion || place === 2 || !(e.mode === 3 && ["open", "major", "worlds"].includes(e.kind));
+    const decided = champion || place === 2 || !(e.mode === 3 && ["open", "major", "lcq", "worlds"].includes(e.kind));
     const nameAt = (key, x) => (key === "user" ? meLabel : x?.name);
     const podium = (n) => out.filter((x) => x.place === n).map((x) => nameAt(x.key, x)).filter(Boolean);
     const pay = (n) => Math.round((e.kind ? Circuit.prizeFor(e, n) : n === 1 ? e.prize : e.prize * 0.2) || 0);

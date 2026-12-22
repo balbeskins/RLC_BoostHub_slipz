@@ -465,6 +465,15 @@ function freeName(used, left, right, seed) {
   return `${left[start % left.length]} ${right[0]}`;
 }
 
+/** what a club is worth today: the third best of its players, as in seedRegion */
+function clubBars(teams, players) {
+  const byId = new Map((players || []).map((p) => [p.id, p.rating]));
+  return new Map((teams || []).filter(Boolean).map((t) => {
+    const best = (t.playerIds || []).map((id) => byId.get(id)).filter(Number.isFinite).sort((a, b) => b - a);
+    return [t.id, best[2] || best[0] || 65];
+  }));
+}
+
 function seedRegion(teams, players, region) {
   const byId = new Map((players || []).map((p) => [p.id, p]));
   const realClubs = (teams || [])
@@ -504,6 +513,7 @@ function tickWorld(r, state, announce) {
   r.worldWeek = week;
   const season = 1 + Math.floor(week / 52);
   r.world ||= {};
+  const bars = clubBars(state.teams, state.players);
 
   for (const region of REGIONS) {
     const isHome = region === String(r.region || "EU").toUpperCase();
@@ -535,7 +545,9 @@ function tickWorld(r, state, announce) {
       }
       const winProb = Math.min(0.82, Math.max(0.2, 0.44 + (slot[0] - 1450) / 2200 + slot[4] / 600));
       const won = rand() < winProb;
-      slot[0] = Math.max(950, Math.min(2550, slot[0] + (won ? 14 : -10)));
+      // a club swings around what its players are worth today; without that pull every club ends at the cap
+      const pull = isReal && bars.get(w.clubs[i].id) ? (bars.get(w.clubs[i].id) * 25.5 - slot[0]) * 0.12 : 0;
+      slot[0] = Math.round(Math.max(950, Math.min(2550, slot[0] + (isReal ? (won ? 12 : -12) : won ? 14 : -10) + pull)));
       slot[4] = Math.max(0, Math.min(100, slot[4] + (won ? 3 : -2)));
       slot[1] = won ? 0 : slot[1] + 1;
 
