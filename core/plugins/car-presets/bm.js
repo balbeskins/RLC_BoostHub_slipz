@@ -683,13 +683,12 @@ module.exports = function bakkes(ctx, api) {
       (sixMans && fx.rlcSixMans.timeline) ||
       (roadCup && !isProRoadCup && fx.rlcRoadCup.timeline) ||
       null;
-    // For 6Mans Bo5: keep kind="ranked" so bot Quick Chat stays enabled, but only attach the full-time Ranked report card
+    // For a series (6Mans, Road cups): keep kind="ranked" so bot Quick Chat stays enabled, but only attach the full-time Ranked report card
     // on a potential series-deciding game (match point or Bo1) so intermediate games transition cleanly to Game N+1!
-    const sixBestOf = sixMans ? Math.max(1, Number(fx.bestOf) || 5) : 1;
-    const sixNeed = Math.floor(sixBestOf / 2) + 1;
-    const sixCanEnd = !sixMans || sixBestOf <= 1 || Math.max(Number(fx.homeWins) || 0, Number(fx.awayWins) || 0) >= sixNeed - 1;
-    const sixReport = sixMans && sixCanEnd && rtp && typeof rtp.menuReport === "function" ? rtp.menuReport(st, fx) : undefined;
-    const cupReport = roadCup && rtp && typeof rtp.menuReport === "function" ? rtp.menuReport(st, fx) : undefined;
+    const roadBestOf = Math.max(1, Number(fx?.bestOf) || (sixMans ? 5 : 1));
+    const canEnd = Math.max(Number(fx?.homeWins) || 0, Number(fx?.awayWins) || 0) >= Math.floor(roadBestOf / 2);
+    const sixReport = sixMans && canEnd && rtp && typeof rtp.menuReport === "function" ? rtp.menuReport(st, fx) : undefined;
+    const cupReport = roadCup && canEnd && rtp && typeof rtp.menuReport === "function" ? rtp.menuReport(st, fx) : undefined;
     const p = {
       on: ctx.settings.get("gameMenu") !== false,
       match: Number.isFinite(id) ? id : undefined,

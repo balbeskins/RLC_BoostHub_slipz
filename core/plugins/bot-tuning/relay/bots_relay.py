@@ -371,7 +371,7 @@ class Brain:
             if chatter is None:
                 chatter = self.chatters[index] = C.Chatter(self.chat_lang, self.chat_amount,
                                                            seed=(os.getpid() * 7919 + index))
-            line = chatter.say(chat_kind, world.time, opponent=is_opp)
+            line = chatter.say(chat_kind, world.time, opponent=is_opp, answer=kind == "opp_thanks_2")
             if not line:
                 continue
             team_only = False if banter else G.team_only(chat_kind, human is not None and me.team == human.team)

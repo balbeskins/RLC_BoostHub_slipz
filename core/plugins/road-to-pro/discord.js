@@ -308,10 +308,10 @@ function buildMemberPool(r, rankedPool = [], extendedPlayers = []) {
   // 4. Fill remaining grassroots ladder (Diamond I -> GC3) so EVERY 6Mans rank band (especially GC1 1435-1575!) has rich organic spread
   const TARGET_POOL = Math.max(2400, map.size + 420);
   if (map.size < TARGET_POOL) {
-    const rand = seeded(`bhpool:${homeReg}:${r.since || "2026"}`);
     let idx = 0;
     while (map.size < TARGET_POOL && idx < 4500) {
       idx++;
+      const rand = seeded(`bhpool:${homeReg}:${r.since || "2026"}:${idx}`); // a stream of its own: a name that is taken moves nobody else
       const a = PREF[Math.floor(rand() * PREF.length)];
       const b = PREF[Math.floor(rand() * PREF.length)];
       const m = rand() < 0.4 ? MID[Math.floor(rand() * MID.length)] : "";
@@ -366,9 +366,25 @@ function buildMemberPool(r, rankedPool = [], extendedPlayers = []) {
 
   // 5. Group ~30% of free-agent grinders (by similar MMR & region) into REAL 3-man stacks (Fixes #23!)
   // Solo players NOT in a stack keep stackName: null, stackTag: null, teamRoster: null!
-  const freeAgents = all.filter((m) => !m.club && !r.stack?.includes(m.name)).sort((a, b) => b.mmr2 - a.mmr2);
-  let stackIdx = 0;
-  for (let i = 0; i + 2 < freeAgents.length; i += 3) {
+  // A trio stays together from day to day (r.trios); it ends when one of them signs, joins you or is gone. A new one
+  // takes its place, but never from people who are looking for a team or whom you are talking to.
+  const loose = (m) => m && !m.club && !r.stack?.includes(m.name);
+  const link = (team, people) => {
+    const trio = people.map((p) => ({ name: p.name, mmr: p.mmr2, rankShort: p.rank2Short, rankFull: p.rank2Full }));
+    for (const m of people) Object.assign(m, { stackName: team, stackTag: orgTagOf(team, null), teamRoster: trio });
+  };
+  const began = !r.trios, taken = new Set();
+  r.trios = (r.trios || []).filter((x) => {
+    const people = x.names.map((n) => map.get(n.toLowerCase()));
+    if (!people.every(loose)) return false;
+    link(x.team, people);
+    for (const n of x.names) taken.add(n);
+    return true;
+  });
+  const asked = began ? new Set() : new Set([...(r.life?.market || []).map((m) => m.name), ...(r.friends || []), r.life?.tryout?.name, r.life?.reserve?.name]);
+  const freeAgents = all.filter((m) => loose(m) && !taken.has(m.name) && !asked.has(m.name)).sort((a, b) => b.mmr2 - a.mmr2);
+  let stackIdx = r.trioNo || 0;
+  for (let i = 0; i + 2 < freeAgents.length && (began || r.trios.length < r.trioMax); i += 3) {
     const a = freeAgents[i];
     const b = freeAgents[i + 1];
     const c = freeAgents[i + 2];
@@ -376,14 +392,11 @@ function buildMemberPool(r, rankedPool = [], extendedPlayers = []) {
     if (Math.abs(a.mmr2 - c.mmr2) > 160) continue;
     stackIdx++;
     const sName = a.mmr2 >= 1750 ? World.seriousTeamName(`stk:${stackIdx}:${a.name}`) : World.jokeTeamName(`stk:${stackIdx}:${a.name}`);
-    const sTag = orgTagOf(sName, null);
-    const trio = [a, b, c].map((p) => ({ name: p.name, mmr: p.mmr2, rankShort: p.rank2Short, rankFull: p.rank2Full }));
-    for (const m of [a, b, c]) {
-      m.stackName = sName;
-      m.stackTag = sTag;
-      m.teamRoster = trio;
-    }
+    r.trios.push({ team: sName, names: [a.name, b.name, c.name] });
+    link(sName, [a, b, c]);
   }
+  r.trioNo = stackIdx;
+  if (began) r.trioMax = r.trios.length;
 
   // User's own stack roster link
   if (r.stack && r.stack.length) {
@@ -894,10 +907,35 @@ function dailySocialTick(r, members = [], events = []) {
   }
 }
 
+/** a new face in the team: what the others have built up does not cover him yet */
+function settleIn(r, name) {
+  if (r.stack.includes(name)) return;
+  r.chem = r.stack.length ? Math.round(((r.chem ?? 50) + 50) / 2) : 50;
+  r.stack.push(name);
+  if (r.life?.tryout?.name === name) r.life.tryout = null;
+  if (r.life?.reserve?.name === name) r.life.reserve = null;
+}
+
+/** what talking does in one day has a limit, for the team ("") and for each person; the rest is earned by playing */
+const TALK = 6;
+function warm(r, name, delta) {
+  if (r.warmth?.day !== r.day) r.warmth = { day: r.day, by: {} };
+  const by = r.warmth.by, was = by[name] || 0;
+  const n = delta > 0 ? Math.min(delta, Math.max(0, TALK - was)) : delta;
+  if (n > 0) by[name] = was + n;
+  const clamp = (x) => Math.max(5, Math.min(100, x + n));
+  if (!name) r.chem = clamp(r.chem ?? 50);
+  else {
+    const f = ((r.friendMeta ||= {})[name] ||= { since: r.day, chem: 50, talks: 0 });
+    f.chem = clamp(f.chem ?? 50);
+  }
+  return n;
+}
+
 /** somebody becomes a team mate: friend, contact, team name, and a place in the team chat, also as the second of two */
 function joinStack(r, target) {
   const first = r.stack.length === 0;
-  if (!r.stack.includes(target.name)) r.stack.push(target.name);
+  settleIn(r, target.name);
   if (!r.friends.includes(target.name)) r.friends.push(target.name);
   r.friendMeta ||= {};
   r.friendMeta[target.name] = { ...(r.friendMeta[target.name] || {}), since: r.friendMeta[target.name]?.since || r.day, chem: Math.max(60, r.friendMeta[target.name]?.chem || 60), talks: r.friendMeta[target.name]?.talks || 0, removed: false };
@@ -1024,11 +1062,10 @@ function handleAction(r, q, members = [], events = []) {
       if (r.usedReplies.length > 260) r.usedReplies.splice(0, r.usedReplies.length - 260);
     }
     post(r, "@" + target.name, chosen.txt, target.name);
-    const cur = r.friendMeta[target.name] || { since: r.day, chem: 50, talks: 0 };
+    const cur = (r.friendMeta[target.name] ||= { since: r.day, chem: 50, talks: 0 });
     cur.talks = (cur.talks || 0) + 1;
-    cur.chem = Math.min(100, (cur.chem || 50) + (cur.talks <= 12 ? 3 : 1));
-    r.friendMeta[target.name] = cur;
-    if (r.stack.includes(target.name)) r.chem = Math.min(100, (r.chem || 50) + 1);
+    warm(r, target.name, cur.talks <= 12 ? 3 : 1);
+    if (r.stack.includes(target.name)) warm(r, "", 1);
     return { ok: true, reply: chosen.txt, chem: cur.chem };
   }
 
@@ -1088,7 +1125,7 @@ function handleAction(r, q, members = [], events = []) {
       ];
       if (mates[0]) post(r, "group:stack", r1[Math.floor(rand() * r1.length)], mates[0]);
       if (mates[1]) post(r, "group:stack", r2[Math.floor(rand() * r2.length)], mates[1]);
-      r.chem = Math.min(100, (r.chem || 50) + 2);
+      warm(r, "", 2);
       return { ok: true };
     }
     if (kind === "ask2v2cup") {
@@ -1116,23 +1153,22 @@ function handleAction(r, q, members = [], events = []) {
       const agreed = rand() < agreeRate;
       const pool = agreed ? agreePool : disagreePool;
       const raw = pool[Math.floor(rand() * pool.length)];
-      const delta = agreed ? (isRisky ? 3 : 2) : (isRisky ? -3 : -1);
+      const delta = warm(r, mn, agreed ? (isRisky ? 3 : 2) : (isRisky ? -3 : -1));
       totalChem += delta;
       post(r, "group:stack", idx === 0 ? `@${r.name} ${raw}` : raw, mn, {
         stance: agreed ? "agree" : "disagree",
         chemDelta: delta,
         riskyReply: isRisky,
       });
-      r.friendMeta ||= {};
-      if (r.friendMeta[mn]) r.friendMeta[mn].chem = Math.max(5, Math.min(100, (r.friendMeta[mn].chem || 55) + delta));
     });
-    r.chem = Math.max(5, Math.min(100, (r.chem || 50) + Math.max(-5, Math.min(5, totalChem))));
+    warm(r, "", Math.max(-5, Math.min(5, totalChem)));
     return { ok: true, chemDelta: totalChem, chem: r.chem };
   }
 
   if (q.type === "choose2v2Partner") {
     const chosen = q.name;
     if (!chosen || !(r.stack || []).includes(chosen)) return { ok: false, why: "missing" };
+    const again = r.cup2v2Partner === chosen;
     r.cup2v2Partner = chosen;
     const other = (r.stack || []).find((x) => x !== chosen);
     post(r, "group:stack", `@${chosen} let's run the 2v2 cup together bro!`, r.name);
@@ -1140,9 +1176,10 @@ function handleAction(r, q, members = [], events = []) {
     if (other) {
       post(r, "group:stack", `all good boys gl!! go win that 2s bracket, ill be cheering from vc`, other);
     }
-    r.friendMeta ||= {};
-    if (r.friendMeta[chosen]) r.friendMeta[chosen].chem = Math.min(100, (r.friendMeta[chosen].chem || 55) + 3);
-    r.chem = Math.min(100, (r.chem || 50) + 1);
+    if (!again) {
+      warm(r, chosen, 3);
+      warm(r, "", 1);
+    }
     return { ok: true, partner: chosen };
   }
 
@@ -1159,9 +1196,8 @@ function handleAction(r, q, members = [], events = []) {
         post(r, ch, follow, rt.from, { replyTo: { from: r.name, text: text.slice(0, 110) } });
         if (ch === "group:stack" || ch.startsWith("@")) {
           const dChem = q.tone === "spicy" ? (rand() < 0.5 ? -1 : 2) : 2;
-          r.friendMeta ||= {};
-          if (r.friendMeta[rt.from]) r.friendMeta[rt.from].chem = Math.max(5, Math.min(100, (r.friendMeta[rt.from].chem || 55) + dChem));
-          if ((r.stack || []).includes(rt.from)) r.chem = Math.max(5, Math.min(100, (r.chem || 50) + dChem));
+          if (r.friendMeta?.[rt.from]) warm(r, rt.from, dChem);
+          if ((r.stack || []).includes(rt.from)) warm(r, "", dChem);
         }
       }
     }
@@ -1204,9 +1240,15 @@ function handleAction(r, q, members = [], events = []) {
       r.groupProposal = null;
       return { ok: true };
     }
+    // since the offer one of them may have signed, or your team may have filled up
+    const free = prop.mates.filter((mn) => !r.stack.includes(mn) && !byName(mn)?.club).slice(0, Math.max(0, 2 - r.stack.length));
+    if (!free.length) {
+      r.groupProposal = null;
+      return { ok: false, why: "full", message: r.stack.length >= 2 ? "Your 3-man stack is already full." : "Player now under contract." };
+    }
     const added = [];
-    for (const mn of prop.mates.slice(0, 2)) {
-      if (r.stack.length < 2 && !r.stack.includes(mn)) r.stack.push(mn);
+    for (const mn of free) {
+      settleIn(r, mn);
       if (!r.friends.includes(mn)) r.friends.push(mn);
       added.push(mn);
       r.friendMeta ||= {};
@@ -1223,29 +1265,6 @@ function handleAction(r, q, members = [], events = []) {
     r.groupProposal = null;
     post(r, "group:stack", `yo welcome to the ${r.teamName} group chat!! @${r.name} ping us anytime for 2s, 3s, 6mans or cups`, added[0], { pingUser: true });
     if (added[1]) post(r, "group:stack", `lets gooo!! squad locked in, we're actually gonna fry this split 🔥`, added[1]);
-    return { ok: true, stack: r.stack, teamName: r.teamName, friendsAdded: added };
-  }
-
-  if (q.type === "proposeTwoFriendsStack") {
-    if (r.club) return { ok: false, why: "club" };
-    const names = (Array.isArray(q.names) ? q.names : []).filter(Boolean).slice(0, 2);
-    if (!names.length) return { ok: false, why: "empty" };
-    const added = [];
-    for (const mn of names) {
-      const target = byName(mn);
-      if (target && target.pro) continue;
-      if (r.stack.length < 2 && !r.stack.includes(mn)) r.stack.push(mn);
-      if (!r.friends.includes(mn)) r.friends.push(mn);
-      added.push(mn);
-    }
-    if (!added.length) return { ok: false, why: "pro", message: "Can only form an orgless stack with non-pro friends." };
-    if (!r.teamName) {
-      r.teamName = World.jokeTeamName(`${r.since}:${r.name}`);
-      r.crest = World.makeCrest(r.teamName);
-    }
-    post(r, "group:stack", `yo created the ${r.teamName} stack chat! ping @everyone whenever ur ready for 3s, 2s or 6mans`, r.name);
-    if (added[0]) post(r, "group:stack", `bet lets lock in! hyped to grind cups & ranked with the squad`, added[0]);
-    if (added[1]) post(r, "group:stack", `lets run it!! drop a ping whenever u wanna queue 3s or 6mans`, added[1]);
     return { ok: true, stack: r.stack, teamName: r.teamName, friendsAdded: added };
   }
 
@@ -1280,6 +1299,8 @@ function handleAction(r, q, members = [], events = []) {
   }
 
   if (q.type === "dm") {
+    // a club's or a creator's account is nobody you can play with
+    if (!byName(q.to) && ["recruit", "stack", "q2s", "q3s"].includes(q.action)) return { ok: false, why: "missing", message: "Unavailable" };
     const target = byName(q.to) || { name: q.to, mmr: r.mmr || 1450, mmr2: r.mmr || 1450, pro: false };
     const text = (q.text && String(q.text).trim()) || `yo found u on boosthub rl, wanna q a few ranked games?`;
     // "do you want to play in my team?": recruit.js decides, also when the message came from an older button
@@ -1392,21 +1413,6 @@ function handleAction(r, q, members = [], events = []) {
       post(r, ch, replyTxt, m.name);
     }
     return { ok: true };
-  }
-
-  if (q.type === "inviteStack") {
-    if (r.club) return { ok: false, why: "club", message: "You are already signed with a club." };
-    if (r.stack.length >= 2) return { ok: false, why: "full", message: "Your 3-man stack is already full." };
-    const target = byName(q.name);
-    if (!target) return { ok: false, why: "missing" };
-    if (target.pro) return { ok: false, why: "pro", message: `${target.name} is already signed to ${target.club || "a pro org"}.` };
-    if (target.mmr - (r.mmr || 1450) > 220) {
-      post(r, "@" + target.name, `appreciate the invite bro but im lf a slightly higher mmr squad rn`, target.name);
-      return { ok: false, why: "gap", message: `${target.name} wants a higher-MMR stack right now.` };
-    }
-    joinStack(r, target);
-    post(r, "@" + target.name, `lets run it!! locked in for ${r.teamName}, sign us up for the next cup`, target.name);
-    return { ok: true, stack: r.stack, teamName: r.teamName, friendAdded: target.name };
   }
 
   if (q.type === "removeStack") {

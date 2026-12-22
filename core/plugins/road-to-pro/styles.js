@@ -254,11 +254,6 @@ module.exports = (ctx) => ctx.ui.addStyle(`
 .rtp-chem-wrap { display: flex; align-items: center; gap: 8px; font-size: 11px; color: #9ea6b6; }
 .rtp-chem-bar { flex: 1; max-width: 140px; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .rtp-chem-bar i { display: block; height: 100%; background: linear-gradient(90deg, #d9a943, #59d08c); border-radius: 999px; }
-.rtp-stack-builder { padding: 12px 14px; border-radius: 10px; background: rgba(242,207,131,0.06); border: 1px solid rgba(242,207,131,0.28); display: grid; gap: 8px; }
-.rtp-sb-h { display: grid; gap: 2px; }
-.rtp-sb-h b { font-size: 13.5px; color: #f2cf83; }
-.rtp-sb-h small { font-size: 11.5px; color: #9ea6b6; }
-.rtp-sb-picks { display: flex; gap: 6px; flex-wrap: wrap; }
 .rtp-choice.gold-box { border-color: rgba(242,207,131,0.5) !important; background: rgba(242,207,131,0.09) !important; }
 .rtp-danger-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 9px; border-radius: 7px; border: 1px solid rgba(248,113,113,0.3); background: rgba(248,113,113,0.08); color: #fca5a5; font: 700 12px/1 inherit; cursor: pointer; }
 .rtp-danger-btn:hover { background: rgba(248,113,113,0.18); border-color: rgba(248,113,113,0.55); }

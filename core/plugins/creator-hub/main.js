@@ -910,8 +910,9 @@ module.exports = function activate(ctx) {
       return out;
     }
     if (f.rlcRoadCup) {
-      const stage = String(f.rlcRoadCup.stage || "").toLowerCase();
-      out.final = /final/.test(stage) && !/quarter|semi/.test(stage);
+      const round = String(f.rlcRoadCup.stage || "").toLowerCase();
+      const stage = /quarter/.test(round) ? "quarter" : /semi/.test(round) ? "semi" : /final/.test(round) ? "final" : round;
+      out.final = stage === "final";
       const rival = me.kind === "player" && facts(state).rivals.some((r) => r.name === f.rlcRoadCup.oppTeam);
       out.stakes = S.stakesOf({ kind: f.rlcRoadCup.tier === "A" ? "open" : f.rlcRoadCup.tier === "S" ? "major" : "cup", stage, decider: out.decider, rival });
       return out;

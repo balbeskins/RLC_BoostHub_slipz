@@ -178,7 +178,9 @@ module.exports = function activate(ctx) {
         out.rivalId = them[0].id;
       }
     }
-    out.stakes = E.stakesOf({ kind, stage: f.stage || (ev && ev.stage), eventKind: ev && ev.kind, decider, seriesPoint: out.seriesPoint, rival: !!out.rival, star: !!out.star, rankUp: out.rankUp, rank: out.rank });
+    // a Road cup's fixture is of the stage "cup"; the round has its own name
+    const round = String(f.rlcRoadCup?.stage || "").toLowerCase();
+    out.stakes = E.stakesOf({ kind, stage: (round && (/^(grand )?final$/.test(round) ? "final" : round)) || f.stage || (ev && ev.stage), eventKind: ev && ev.kind, decider, seriesPoint: out.seriesPoint, rival: !!out.rival, star: !!out.star, rankUp: out.rankUp, rank: out.rank });
     return out;
   }
 

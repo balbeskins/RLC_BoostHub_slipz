@@ -11,6 +11,7 @@
  */
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const L = require("./logic");
@@ -1173,9 +1174,9 @@ module.exports = function activate(ctx) {
     if (!t) return;
     const p = t.playerId != null ? player(state, t.playerId) : null;
     const said = Recruit.day(r, {
-      sessions: t.playerId != null ? rankedSvc()?.roadSessions?.(state, t.playerId) || [] : [],
+      sessions: t.playerId != null ? (rankedSvc()?.roadSessions?.(state, t.playerId) || []).filter((x) => x.date === today) : [],
       series: (r.six.results || []).filter((g) => g.date === today && g.players.some((x) => x.name === t.name)),
-      gone: Boolean(p && p.teamId !== -1 && p.teamId !== state.userTeamId),
+      gone: Boolean(p && (p.retired || p.teamId !== -1) && p.teamId !== state.userTeamId),
     });
     if (said) {
       Discord.post(r, "@" + said.from, said.text, said.from);
@@ -1185,7 +1186,7 @@ module.exports = function activate(ctx) {
 
   /** one day of the scene: standing, world, ranked friends, plans, 6Mans, Discord, automatic entries */
   function sceneDay(state, r, today) {
-      Career.expire(r,today);
+      Career.expire(r,today,state);
       r.day = today;
       syncRankedSnapshot(state, r);
       Standing.applyDailyDecay(r.standing, {
@@ -1213,6 +1214,8 @@ module.exports = function activate(ctx) {
       Board.closeSplit(r,data(state),today);
       if(stackBefore!==r.stack.join("|")) syncStackToFaTeam(state,r,members);
       loseCore(state,r);
+      // somebody of the community who became a player of the save keeps his rank and his row
+      for (const m of local) if (m.playerId != null && r.six.ranks?.["n:" + m.name.toLowerCase()]) SixMans.linkPlayer(r.six, m.name, m.playerId);
       const resetInfo = SixMans.checkMonthlyReset(r.six, today, members, r.name);
       if (resetInfo) {
         Discord.post(
@@ -1427,6 +1430,7 @@ module.exports = function activate(ctx) {
     rival.meetings.splice(8);
     if(r.life.appearances && r.club) r.life.appearances.count++;
     r.cupGames=(r.cupGames||0)+1;
+    r.cupDay={day:state.currentDate,n:(r.cupDay?.day===state.currentDate?r.cupDay.n:0)+1};
     en.resume=null;
     const roundMode = Number(e.mode) || 3;
     const rawOppRoster = Array.isArray(opp.roster) && opp.roster.length
@@ -1504,6 +1508,8 @@ module.exports = function activate(ctx) {
     }
     if(next){
       Object.assign(en,next,{status:"active"});
+      // a series that was cut off is finished after the cup's last day: so is the rest of the run
+      if (state.currentDate > e.end) en.resume = { homeWins: 0, awayWins: 0, games: [] };
       syncBadge(state,r);
       return {ok:true,won,finished:false,nextStage:en.label||e.stages[en.stageIdx],opponent:en.opponent};
     }
@@ -2314,6 +2320,9 @@ module.exports = function activate(ctx) {
                 }
               }
             }
+            // cancelled while we waited: there is nothing to start any more
+            const now = ctx.game.state();
+            if (!now || now.pendingMatch !== fx.id || !roadFixtures(now).includes(fx)) return undefined;
             return next(fx, ...rest);
           },
           any
@@ -2417,24 +2426,38 @@ module.exports = function activate(ctx) {
   /** matches this hub started since it was opened: an open one in the save that is not here was cut off by a closed hub */
   const launched = new Set();
 
+  /**
+   * With Rocket League still closed, the game's match start reports "finished" at once and opens the game, then loads
+   * the match (seen 2026-12-20): a fixture that was just started and is not played yet stays for a while.
+   */
+  const STARTING_MS = 3 * 60 * 1000;
+  /** the files the relay and the game shared for this match */
+  function dropMatchFiles(fx) {
+    const token = (fx.rlcSixMans || fx.rlcRoadCup)?.timeline;
+    if (!/^[0-9a-f]{32}$/.test(token || "")) return;
+    for (const end of [".json", ".qc", ".qc.results"]) fs.rm(path.join(os.tmpdir(), "boosthub-" + token + end), { force: true }, () => {});
+  }
+  /** before a new start: whatever was left open by a start that never came */
+  const freshen = (state) => (roadFixtures(state).length && !ctx.game.matchRunning() ? purgeRoadFixtures(state) : 0);
+
   function purgeRoadFixtures(state, force = false) {
     if (!state) return 0;
     const list = roadFixtures(state);
     if (!list.length) syntheticPlayers.clear();
     let n = 0;
     for (const fx of list) {
-      if(force && !fx.played && (fx.homeWins||fx.awayWins)) {
+      if (!force && (state.pendingMatch === fx.id || (!fx.played && Date.now() - (fx.rlcAt || 0) < STARTING_MS))) continue;
+      if(!fx.played && (fx.homeWins||fx.awayWins)) {
         const sc=data(state).scene;
         const entry=fx.rlcSixMans?sc?.six?.lobby:sc?.entries?.[fx.rlcRoadCup?.eventId];
         if(entry?.fixtureId===fx.id) entry.resume={homeWins:fx.homeWins,awayWins:fx.awayWins,games:fx.games||[]};
       }
-      if (!force && state.pendingMatch === fx.id) continue;
-      if (!force && !fx.played && !fx.rlcDone) continue;
       if (state.pendingMatch === fx.id) {
         state.pendingMatch = null;
         if ("liveGame" in state) state.liveGame = false;
       }
       state.fixtures = (state.fixtures || []).filter((x) => x !== fx);
+      dropMatchFiles(fx);
       n++;
     }
     const r = isPlayerCareer(state) ? data(state).scene : null;
@@ -2529,8 +2552,7 @@ module.exports = function activate(ctx) {
     safe("road match-finished", () => {
       if (!state || !isPlayerCareer(state) || state.pendingMatch != null) return;
       const open = roadFixtures(state).filter((f) => !f.played);
-      if (open.length) {
-        purgeRoadFixtures(state, true);
+      if (open.length && purgeRoadFixtures(state, ok === false)) {
         ctx.ui.push("roadMatchFailed", { ok: ok !== false });
       }
     })
@@ -2647,6 +2669,7 @@ module.exports = function activate(ctx) {
       mode: "ranked",
       round: 0,
       botShift,
+      rlcAt: Date.now(),
       ...meta,
     };
     const sc=data(state).scene;
@@ -3034,35 +3057,37 @@ module.exports = function activate(ctx) {
       const tierTxt = rc.tier === "G" ? "Community Tournament" : `${rc.tier}-Tier`;
       return {
         id: String(rc.eventId || fx.id),
-        today: (r?.cupGames || 0) + 1,
+        today: (r?.cupDay?.day === state.currentDate ? r.cupDay.n : 0) + 1,
         people,
         avatar,
         moments: [],
         ot: Boolean(fx.overtime),
         delta: 0,
         rank: `${rc.eventTitle || tierTxt} · ${rc.stage || "Match"}`.slice(0, 60),
-        lo: Math.max(0, (rc.myMmr || 1150) - 100),
-        hi: (rc.myMmr || 1150) + 100,
+        lo: 0,
+        hi: 0,
       };
     }
     return {
       id: String(sm.id || fx.id),
-      today: (r?.six?.playedToday || 0) + 1,
+      today: (r?.six?.lastPlayDate === state.currentDate ? r.six.playedToday || 0 : 0) + 1,
       people,
       avatar,
       moments: [],
       ot: Boolean(fx.overtime),
       delta: 0,
       rank: `RL6Mans · Rank ${sm.rank}`,
-      lo: 850,
-      hi: 1150,
+      lo: 0,
+      hi: 0,
     };
   }
 
   let lastLive = null;
+  let lastRoadFx = null;
   function finishLiveMatch(state, fx) {
     // CRITICAL FIX (#10): NEVER remove `fx` or clear `syntheticPlayers` synchronously inside `league:applyUserResult`!
     // Defer fixture cleanup to a microtask after tryApplyResultFile finishes reading the result object!
+    lastRoadFx = { at: Date.now(), fx };
     if (fx.rlcSixMans) fx.rlcSixMans.done = true;
     if (fx.rlcRoadCup) fx.rlcRoadCup.done = true;
 
@@ -3107,7 +3132,6 @@ module.exports = function activate(ctx) {
   function tryoutNews(state, r) {
     const t = r.life?.tryout;
     if (!t) return;
-    if (t.playerId != null && t.startMmr != null) t.hisMmr = (rankedSvc()?.ratingOf?.(state, t.playerId, 2) ?? t.startMmr) - t.startMmr;
     if (t.done) Life.note(r, `Tryout with ${t.name} finished`);
   }
 
@@ -3144,10 +3168,11 @@ module.exports = function activate(ctx) {
     }
     // 2-Teammate Stack Proposal (#9): evaluate FIRST so the bot NEVER sends two back-to-back DMs for one match!
     let proposedStack = false;
-    if (rec.won && !r.club && (!r.stack || r.stack.length === 0) && !r.groupProposal && Array.isArray(rec.mates) && rec.mates.length >= 2) {
+    const signed = new Set(rec.players.filter((p) => p.club).map((p) => p.name)), mates = (rec.mates || []).filter((n) => !signed.has(n));
+    if (rec.won && !r.club && (!r.stack || r.stack.length === 0) && !r.groupProposal && mates.length >= 2) {
       const rand = L.seeded(`gprop:6m:${state.currentDate}:${r.six.wins}`);
       if (rand() < 0.45) {
-        const [m1, m2] = rec.mates;
+        const [m1, m2] = mates;
         r.groupProposal = { mates: [m1, m2], source: `RL6Mans Rank ${rec.rank}`, date: state.currentDate };
         Discord.post(
           r,
@@ -3247,7 +3272,13 @@ module.exports = function activate(ctx) {
     tickStackMates(state,r,buildAllMembers(state,r));
     Life.played(r,"Ranked",info.won,(info.mates||[]).map(p=>({...p,id:p.playerId})));
     Standing.recordRankedGame(r.pacing, state.currentDate);
-    if (Recruit.played(r, "ranked", (info.mates || []).map((p) => p.name), { won: info.won, mine: info.delta })) tryoutNews(state, r);
+    if (Recruit.played(r, "ranked", (info.mates || []).map((p) => p.name), { won: info.won, mine: info.delta })) {
+      // only what your games together did to his rating, not his own evenings
+      const x = r.life.tryout, own = Number(info.mates.find((p) => p.name === x.name)?.delta) || 0;
+      x.hisRaw = (x.hisRaw || 0) + own;
+      x.hisMmr = Math.round(x.hisRaw);
+      tryoutNews(state, r);
+    }
     r.rankedGamesPlayed = (Number(r.rankedGamesPlayed) || 0) + 1;
     syncRankedSnapshot(state, r);
 
@@ -3265,7 +3296,8 @@ module.exports = function activate(ctx) {
     if (Array.isArray(info.mates) && info.mates.length) {
       let proposedStack = false;
       if (info.won && info.mates.length >= 2 && !r.club && (!r.stack || r.stack.length === 0) && !r.groupProposal) {
-        const names = info.mates.map((x) => x && x.name).filter(Boolean).slice(0, 2);
+        const free = new Set(buildAllMembers(state, r).filter((m) => !m.club).map((m) => m.name));
+        const names = info.mates.map((x) => x && x.name).filter((n) => free.has(n)).slice(0, 2);
         if (names.length === 2 && L.seeded(`gprop:rk:${state.currentDate}:${r.rankedGamesPlayed}`)() < 0.35) {
           r.groupProposal = { mates: names, source: "3v3 Ranked", date: state.currentDate };
           Discord.post(
@@ -3409,7 +3441,7 @@ module.exports = function activate(ctx) {
 
       const activeSixFx = roadFixtures(state).find((f) => f.rlcSixMans && !f.played) || null;
       // the page reads the world, the rules' own records and the season through the board: they stay here
-      const { world, life, circuit, series, permits, ...page } = r;
+      const { world, life, circuit, series, permits, trios, ...page } = r;
       const { table, results, ranks, ...six } = r.six || {};
       sceneView = {
         ...page,
@@ -3548,6 +3580,7 @@ module.exports = function activate(ctx) {
     const state = ctx.game.state();
     if (!onRoad(state)) return ERR("road");
     if (ctx.game.matchRunning()) return ERR("match");
+    freshen(state);
     const d = data(state);
     if (!d.trial) return ERR("trial");
     if(d.trial.fixtureId!=null || d.trial.expires<state.currentDate) return ERR("unavailable");
@@ -3611,7 +3644,8 @@ module.exports = function activate(ctx) {
   function joinFriendsInRanked(state, r, names, mode, members) {
     const rk = rankedSvc();
     if (!rk || typeof rk.joinDiscordParty !== "function") return { ok: false, why: "ranked" };
-    const list = (Array.isArray(names) ? names : [names]).filter(Boolean).map((nm) => {
+    const known = (nm) => [...(members || []), ...(r.contacts || []), ...[...r.friends, ...r.stack].map((name) => ({ name }))].some((x) => x?.name?.toLowerCase() === String(nm).toLowerCase());
+    const list = (Array.isArray(names) ? names : [names]).filter((nm) => nm && known(nm)).map((nm) => {
       return (
         (members || []).find((x) => x && x.name.toLowerCase() === String(nm).toLowerCase()) ||
         (r.contacts || []).find((x) => x && x.name.toLowerCase() === String(nm).toLowerCase()) ||
@@ -3628,7 +3662,7 @@ module.exports = function activate(ctx) {
     if (!r) return ERR("road");
     const events = World.generateCalendar(r, state.currentDate);
     const members = buildAllMembers(state, r);
-    const changesTeam=["resolveGroupProposal","proposeTwoFriendsStack","inviteStack","removeStack","resolvePoach"].includes(q?.type) ||
+    const changesTeam=["resolveGroupProposal","removeStack","resolvePoach"].includes(q?.type) ||
       (q?.type==="removeFriend" && r.stack.includes(q.name)) || (q?.type==="resolveOutgrow" && q.choice==="peaceful");
     if(r.club && changesTeam) return ERR("club","A club contract is active.");
     if(changesTeam && Object.values(r.entries).some(en=>en.resume || en.fixtureId!=null || en.rounds.length)) return ERR("locked","Finish the current cup before changing the roster.");
@@ -3711,6 +3745,7 @@ module.exports = function activate(ctx) {
       return done(res);
     }
     if (q.type === "play") {
+      freshen(state);
       if (t.done || !["party", "sim"].includes(t.how)) return ERR("stale", "This tryout is over.");
       if (t.what === "ranked") {
         const joined = joinFriendsInRanked(state, r, [t.name], 2, members);
@@ -3722,11 +3757,15 @@ module.exports = function activate(ctx) {
         if (!res || res.ok === false) return ERR("busy", "Ranked is busy. Finish the open search or match there first.");
         return done({ ok: true, won: Boolean(res.won ?? res.entry?.won) });
       }
+      if (r.six.lobby?.fixtureId != null) return ERR("match");
       if (r.six.lobby && r.six.lobby.partner !== t.name) return ERR("lobby", "Finish or leave your current 6Mans lobby first.");
       if (!r.six.lobby) {
         const lim = SixMans.dailyLimit(r.six, state.currentDate, r.pacing?.mode === "fast");
         if (!lim.ok) return ERR("limit", `Daily 6Mans limit reached (${lim.cap} Bo5 matches/day). Advance to the next day to queue again.`);
-        sixLobby(state, r, members, t.name);
+        if (sixLobby(state, r, members, t.name).partner !== t.name) {
+          r.six.lobby = null;
+          return ERR("rank", "You two cannot queue 6Mans together right now.");
+        }
       }
       if (t.how === "party") return done({ ok: true, open: "sixmans" });
       r.six.lobby.form = Life.performance(r, r.six.lobby.blue.filter((p) => !p.isUser).map((p) => ({ ...p, id: p.playerId })), null);
@@ -3783,6 +3822,7 @@ module.exports = function activate(ctx) {
     const state = ctx.game.state();
     const r = ensureScene(state);
     if (!r) return ERR("road");
+    freshen(state);
     const events = World.generateCalendar(r, state.currentDate);
     if (q.type === "register") {
       const e = events.find((x) => x.id === q.eventId);
@@ -3797,7 +3837,7 @@ module.exports = function activate(ctx) {
       if(q.round!==r.entries[q.eventId]?.rounds.length || q.stageIdx!==r.entries[q.eventId]?.stageIdx) return ERR("stale");
       const en=r.entries[q.eventId];
       if(!en) return ERR("eligibility","Roster or eligibility changed.");
-      if(!en.resume && World.checkEligibility(r,en.event)) return ERR("eligibility","Roster or eligibility changed.");
+      if(!en.resume && !en.rounds.length && World.checkEligibility(r,en.event)) return ERR("eligibility","Roster or eligibility changed.");
       if (q.how === "rl") return playLiveCup(state, r, q.eventId);
       const res = simulateCupRound(state, r, q.eventId);
       if (res.ok) safe("save", () => ctx.game.save());
@@ -3810,6 +3850,7 @@ module.exports = function activate(ctx) {
     const state = ctx.game.state();
     const r = ensureScene(state);
     if (!r) return ERR("road");
+    freshen(state);
     const members = buildAllMembers(state, r);
     if(r.six.lobby?.fixtureId!=null) return ERR("match");
     if(q.type==="draft") {
@@ -3821,7 +3862,8 @@ module.exports = function activate(ctx) {
       if(r.six.lobby) return {ok:true,lobby:r.six.lobby};
       const lim = SixMans.dailyLimit(r.six, state.currentDate, r.pacing?.mode === "fast");
       if (!lim.ok) return ERR("limit", `Daily 6Mans limit reached (${lim.cap} Bo5 matches/day). Advance to the next day to queue again.`);
-      const lobby = sixLobby(state, r, members);
+      const x = r.life?.tryout;
+      const lobby = sixLobby(state, r, members, x && !x.done && x.how === "party" && x.what === "sixmans" ? x.name : null);
       safe("save", () => ctx.game.save());
       return { ok: true, lobby };
     }
@@ -3917,6 +3959,8 @@ module.exports = function activate(ctx) {
       ),
     onRankedMatch: (state, info) => safe("onRankedMatch", () => onRankedMatch(state || ctx.game.state(), info), undefined),
     matchDay: (state) => safe("matchDay", () => matchDayOf(state || ctx.game.state()), null),
+    /** the match that was counted a moment ago: its fixture is gone when Rocket League's report arrives */
+    recentLive: () => (lastRoadFx && Date.now() - lastRoadFx.at < 60000 ? lastRoadFx.fx : null),
     menuReport: (state, fx) => safe("menuReport", () => buildSixMansMenuReport(state || ctx.game.state(), fx), null),
   });
 

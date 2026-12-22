@@ -122,9 +122,16 @@ function closed(r, e) {
   );
 }
 
-function expire(r, date) {
+/** can the team that began this series still play it? */
+function stands(state, r, en) {
+  const list = lineup(state, r, en.event);
+  return Boolean(list && (!en.roster || list.every((p, i) => p.id === en.roster[i]?.id)));
+}
+
+/** cups whose last day is over. A series that was cut off may still be finished, as long as its team is there */
+function expire(r, date, state = null) {
   for (const [id, en] of Object.entries(r.entries)) {
-    if (en.event.end && en.event.end < date && !en.fixtureId && !en.resume) {
+    if (en.event.end && en.event.end < date && !en.fixtureId && !(en.resume && (!state || stands(state, r, en)))) {
       r.completed[id] = date;
       r.archive.unshift({
         eventId: id,

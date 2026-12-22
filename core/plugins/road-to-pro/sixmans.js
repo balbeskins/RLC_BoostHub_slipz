@@ -195,7 +195,12 @@ function queueLobby(six, pool, userInfo, seedKey) {
     .map(id=>sameRank.find(p=>key(p)===id)).filter(Boolean);
   // somebody who queues with you plays on your side
   const partner=userInfo.partner ? sameRank.find(p=>p.name===userInfo.partner) : null;
-  if(partner) priority.unshift(partner);
+  if(partner) {
+    // after leaving a lobby he is in the list already
+    const at=priority.indexOf(partner);
+    if(at>=0) priority.splice(at,1);
+    priority.unshift(partner);
+  }
   delete six.priority;
 
   for (const off of targetOffsets) {
@@ -413,7 +418,7 @@ function linkPlayer(six,name,id){
     if(rows[before]&&!rows[after]){
       rows[after]={...rows[before],id:after,playerId:id};
       delete rows[before];
-    }
+    } else if(rows[before]) delete rows[before]; // one person, one row
   }
   for(const p of [...(six.lobby?.blue||[]),...(six.lobby?.orange||[])])
     if(!p.isUser && p.name===name && p.playerId==null) p.playerId=id;

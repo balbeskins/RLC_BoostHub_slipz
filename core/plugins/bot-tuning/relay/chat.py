@@ -73,14 +73,15 @@ class Chatter:
         self.last_at = -1e9
         self.last_line = None
 
-    def say(self, kind, now, opponent=False):
-        """The line for a moment of this kind at game time `now`, or None (not now, not this time)."""
+    def say(self, kind, now, opponent=False, answer=False):
+        """The line for a moment of this kind at game time `now`, or None (not now, not this time).
+        answer: the reply that closes an exchange this car began; it does not wait after its own line."""
         eff_share = self.opp_share if opponent else self.share
         if eff_share <= 0.0 or kind not in KINDS:
             return None
         chance, urgent = KINDS[kind]
         gap = now - self.last_at
-        if gap < URGENT_GAP or (not urgent and gap < self.cooldown):
+        if not answer and (gap < URGENT_GAP or (not urgent and gap < self.cooldown)):
             return None
         if self.rng.random() >= chance * eff_share:
             return None

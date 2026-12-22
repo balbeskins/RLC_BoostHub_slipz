@@ -20,7 +20,11 @@ module.exports = function activate(ctx) {
       const u = s && Array.isArray(s.players) ? s.players.find((p) => p && p.id === s.userPlayerId) : null;
       const t = s && Array.isArray(s.teams) && u ? s.teams.find((x) => x && x.id === u.teamId) : null;
       const fixtures = s && Array.isArray(s.fixtures) ? s.fixtures : [];
+      // a 6Mans series or a Road cup leaves the career the same way; road-to-pro keeps the last one for a moment
+      const road = ctx.services && ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null;
+      const recentRoad = s && s.pendingMatch == null && road && typeof road.recentLive === "function" ? road.recentLive() : null;
       const fx =
+        recentRoad ||
         (s && s.pendingMatch != null ? fixtures.find((f) => f && f.id === s.pendingMatch) : null) ||
         (fixtures.length ? fixtures[fixtures.length - 1] : null);
       const ranked = !!(fx && (fx.rlcRanked || fx.rlcSixMans));

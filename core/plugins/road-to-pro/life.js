@@ -51,7 +51,6 @@ function fillMarket(r, members, date, door = doorOf(members)) {
       m.region === r.region.toLowerCase() &&
       !m.club &&
       !m.stackName &&
-      !m.pro &&
       m.name !== r.name &&
       !r.stack.includes(m.name) &&
       Math.abs(m.mmr - r.mmr) < 280,

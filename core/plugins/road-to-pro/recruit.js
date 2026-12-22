@@ -88,7 +88,8 @@ function chance(r, m) {
   if (![l.role, ...(r.stack || []).map((n) => Life.style(n).role)].includes(how.role)) add(0.08);
   if ((r.friends || []).includes(m.name)) add(0.16 + ((r.friendMeta?.[m.name]?.chem ?? 50) - 50) / 250);
   add(((Number(r.standing?.level) || 1) - 1) * 0.03);
-  return { p: Math.max(0.05, Math.min(0.94, p)), why: against.sort((a, b) => a[0] - b[0])[0]?.[1] || "busy", slot: how.slot };
+  // somebody far above you never says yes by luck: enough messages would find one
+  return { p: Math.max(steps > 2 * ONE_RANK ? 0 : 0.05, Math.min(0.94, p)), why: against.sort((a, b) => a[0] - b[0])[0]?.[1] || "busy", slot: how.slot };
 }
 
 /** may this player get the message now? { ok } or { ok: false, message } */
@@ -109,7 +110,7 @@ function ask(r, m) {
   const may = canAsk(r, m);
   if (!may.ok) return may;
   const rand = seeded(`recruit:${r.since}:${r.day}:${m.name}`), c = chance(r, m);
-  const why = m.club || m.pro ? "club" : rand() < c.p ? null : c.why;
+  const why = m.club ? "club" : rand() < c.p ? null : c.why;
   if (why) return { ok: true, outcome: "declined", why, until: cool(r, m.name), posts: [line(NO[why], rand, { slot: String(c.slot).toLowerCase() })] };
   const steps = Handles.steps(mmrOf(m)) - Handles.steps(r.mmr2 || r.mmr || 1450);
   if (steps > ONE_RANK) {
@@ -175,6 +176,7 @@ function day(r, { sessions = [], series = [], gone = false } = {}) {
   if (watched(r, sessions, series)) return null;
   if (t.until < r.day) {
     r.life.tryout = null;
+    if (t.done) return { from: t.name, text: `never heard back after our games so im looking elsewhere, no hard feelings`, note: "No decision on " + t.name + " in time" };
     return { from: t.name, text: `hey seems like the tryout isn't happening, all good. hmu if u wanna queue sometime`, note: "The tryout with " + t.name + " ran out" };
   }
   return null;

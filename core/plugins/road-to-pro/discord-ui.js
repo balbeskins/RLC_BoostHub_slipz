@@ -27,7 +27,6 @@ module.exports = function discordPage(ctx) {
   let friendsTab = "all";
   let friendsQuery = "";
   let confirmRemoveFriend = null;
-  let stackPickNames = [];
   let dmFreeTalkOpen = false;
   let activeFreeTalkTone = "checkin";
   let replyTarget = null; // { channel, from, text }
@@ -770,53 +769,6 @@ module.exports = function discordPage(ctx) {
           );
         }
 
-        // Quick 3-Man Stack Builder (if solo & 2+ non-pro friends!)
-        const nonProFriends = allFriends.filter((f) => !f.m.pro);
-        if (!sc.club && (sc.stack?.length || 0) === 0 && nonProFriends.length >= 2) {
-          stackPickNames = stackPickNames.filter((n) => nonProFriends.some((f) => f.name === n));
-          frWrap.append(
-            h(
-              "div",
-              { class: "rtp-stack-builder" },
-              h("div", { class: "rtp-sb-h" }, h("b", null, T("Ein Team bilden", "Form a team")), h("small", null, T("Wähle zwei Freunde. Ihr bekommt einen eigenen Teamchat und könnt zu dritt in Cups antreten.", "Pick two friends. You get a team chat and can enter cups as three."))),
-              h(
-                "div",
-                { class: "rtp-sb-picks" },
-                nonProFriends.slice(0, 10).map((f) => {
-                  const picked = stackPickNames.includes(f.name);
-                  return h(
-                    "button",
-                    {
-                      class: ["rtp-tpl", picked && "on"],
-                      onclick: () => {
-                        if (picked) stackPickNames = stackPickNames.filter((x) => x !== f.name);
-                        else if (stackPickNames.length < 2) stackPickNames = [...stackPickNames, f.name];
-                        ctx.ui.refresh();
-                      },
-                    },
-                    `${picked ? "✓ " : "+ "}${f.name} (${f.m.rank2Short || rankLabelOfMmr(f.m.mmr2 || f.m.mmr)})`
-                  );
-                })
-              ),
-              stackPickNames.length >= 1
-                ? h(
-                    "button",
-                    {
-                      class: "rlc-btn small gold",
-                      onclick: async () => {
-                        const picked = [...stackPickNames];
-                        stackPickNames = [];
-                        const r = await act("discord", { type: "proposeTwoFriendsStack", names: picked }, L("Ihr seid jetzt ein Team.", "You are a team now."));
-                        if (r && r.ok !== false) openGroupChat();
-                      },
-                    },
-                    T(`Team mit ${stackPickNames.join(" und ")} bilden`, `Form a team with ${stackPickNames.join(" and ")}`)
-                  )
-                : null
-            )
-          );
-        }
-
         // In-place search box for Friends Hub
         const frListBox = h("div", { class: "rtp-fr-list" });
         const fillFriendsList = () => {
@@ -874,7 +826,7 @@ module.exports = function discordPage(ctx) {
                     },
                     f.inParty ? T("In der Party", "In the party") : T("In die Party", "To the party")
                   ),
-                  !f.m.pro && !f.inStack && !sc.club && (sc.stack?.length || 0) < 2
+                  !f.m.club && !f.inStack && !sc.club && (sc.stack?.length || 0) < 2
                     ? h("button", { class: "rlc-btn small", disabled: Boolean(blocked(f.name)), title: blocked(f.name) ? T(`Ab ${road.fmtDay(blocked(f.name))} wieder`, `Again on ${road.fmtDay(blocked(f.name))}`) : "", onclick: () => road.recruit(f.name) }, T("Ins Team", "To the team"))
                     : null,
                   h(
@@ -1266,7 +1218,10 @@ module.exports = function discordPage(ctx) {
 
         const no = blocked(activeDm);
         const recruitBtn = { key: "recruit", label: no ? T(`Abgelehnt, wieder ab ${road.fmtDay(no)}`, `Declined, ask again on ${road.fmtDay(no)}`) : T("Ins Team holen", "Recruit"), off: Boolean(no) || Boolean(sc.board?.tryout), action: "recruit", pool: dlg.recruit || [] };
-        const dmBtns = targetMem.pro
+        const account = !byName.has(activeDm.toLowerCase()); // a club or a creator: nobody to play with
+        const dmBtns = account
+          ? [{ key: "respect", label: T("Respekt", "Respect"), action: "", pool: fallbackPool("respect", `yo big fan of ur gameplay bro, gl in the next rlcs open`) }]
+          : targetMem.pro
           ? [
               { key: "respect", label: T("Respekt", "Respect"), action: "", pool: fallbackPool("respect", `yo big fan of ur gameplay bro, gl in the next rlcs open`) },
               { key: "q2s", label: T("2v2 Ranked", "2v2 Ranked"), action: "q2s", pool: fallbackPool("q2s", `yo saw u on boosthub rl, ever down to run a few 2s games?`) },

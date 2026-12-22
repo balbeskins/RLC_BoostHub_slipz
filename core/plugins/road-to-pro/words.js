@@ -88,6 +88,8 @@ const LINES = [
   [/^This tryout is over\.$/, "Dieses Tryout ist vorbei."],
   [/^The tryout has begun\.$/, "Das Tryout hat schon begonnen."],
   [/^Finish the tryout first\.$/, "Spielt zuerst das Tryout zu Ende."],
+  [/^You two cannot queue 6Mans together right now\.$/, "Ihr könnt gerade nicht zusammen 6Mans spielen."],
+  [/^No decision on (.+) in time$/, "Keine rechtzeitige Entscheidung über $1"],
   [/^You two play in different 6Mans ranks\.$/, "Ihr spielt in verschiedenen 6Mans-Rängen."],
   [/^Choose your starting rank in Ranked first\.$/, "Wähle zuerst in Ranked deinen Startrang."],
   [/^Ranked is busy\. Finish the open search or match there first\.$/, "Ranked ist beschäftigt. Beende dort zuerst die offene Suche oder das Match."],

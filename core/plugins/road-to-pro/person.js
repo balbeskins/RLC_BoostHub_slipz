@@ -111,7 +111,7 @@ module.exports = function person(ctx) {
       f.friend
         ? kit.button(f.party ? L("In deiner Ranked-Party", "In your Ranked party") : L("In die Ranked-Party", "To the Ranked party"), { small: true, disabled: f.party, key: key + "/party", onClick: run(() => act("discord", { type: "partyRanked", names: [name], mode: 2 }, L(`${name} ist in deiner 2v2-Party.`, `${name} is in your 2v2 party.`))) })
         : kit.button(L("Als Freund hinzufügen", "Add as a friend"), { small: true, key: key + "/friend", onClick: run(() => act("discord", { type: "addFriend", name }, L(`${name} ist jetzt dein Freund.`, `${name} is your friend now.`))) }),
-      !f.inTeam && !m.pro && !m.club && !sc.club && (sc.stack || []).length < 2 ? teamButton(name, key, close) : null,
+      !f.inTeam && !m.club && !sc.club && (sc.stack || []).length < 2 ? teamButton(name, key, close) : null,
     ].filter(Boolean);
     return h(
       "div",

@@ -1424,6 +1424,7 @@ module.exports = function activate(ctx) {
         if (!s) continue;
         const side = !mates ? oppMmr : queuedTogether && p.party.includes(e.id) ? W.sideMmr(s.mmr, teamW) : teamW;
         const dd = R.delta(side, mates ? oppMmr : teamW, mates ? !!res.won : !res.won, s.u, mode, kMul(state));
+        e.moved = dd;
         const row = e.kind === "p" ? w.pros[e.id] : W.findRandom(w, e.id);
         if(row && e.kind==="p" && ctx.services.has("road-to-pro") && ctx.services.get("road-to-pro")?.reserved?.(state)) logSession(d,state.currentDate,e.id,mode,mates?res.won:!res.won,dd,s.mmr);
         if (row) W.setMode(row, e.kind === "p" ? 0 : W.RND_HEAD, mode, { mmr: s.mmr + dd, u: R.afterGame(s.u), peak: Math.max(s.peak, s.mmr + dd), prev: s.prev, games: s.games + 1 });
@@ -1498,7 +1499,7 @@ module.exports = function activate(ctx) {
           won: !!res.won,
           delta: Math.round(out.delta || 0),
           carry: Boolean(res.line && (res.line.mvp || (res.line.goals || 0) >= 3 || (res.line.score || 0) >= 850)),
-          mates: (p.mates || []).map((e) => ({ name: e.name, mmr: e.mmr, playerId: e.kind === "p" ? e.id : null })),
+          mates: (p.mates || []).map((e) => ({ name: e.name, mmr: e.mmr, playerId: e.kind === "p" ? e.id : null, delta: Number(e.moved) || 0 })),
         })
       );
     }
@@ -4884,6 +4885,7 @@ module.exports = function activate(ctx) {
             if (!p || p.id === state.userPlayerId || p.retired) continue;
             const tm = teamById.get(p.teamId);
             if (tm?.national || tm?.duelSide) continue;
+            const signed = Boolean(tm && !tm.rlcFreeAgent);
             const pReg = regionOf(state, p);
             const s1 = W.statsOf(w, "p" + p.id, 1);
             const s2 = W.statsOf(w, "p" + p.id, 2);
@@ -4916,8 +4918,9 @@ module.exports = function activate(ctx) {
               rk1: rankMaps[1].get(pk) || null,
               rk2: rankMaps[2].get(pk) || null,
               rk3: rankMaps[3].get(pk) || null,
-              pro: (p.rating || 0) >= 72,
-              semi: (p.rating || 0) >= 60 && (p.rating || 0) < 72,
+              // a pro has a club: somebody strong without one can be asked, and says yes or no for himself
+              pro: signed && (p.rating || 0) >= 72,
+              semi: (p.rating || 0) >= 60 && !(signed && p.rating >= 72),
               club: tm?.rlcFreeAgent?null:tm?.name||null,
               clubId: tm?.id??null,
               clubTag: tm?.abbrev || null,
@@ -5046,6 +5049,12 @@ module.exports = function activate(ctx) {
             ];
             commit(d, w);
           }
+          // whoever plays only one mode has no rating in the others yet, and could not be queued with
+          for (const [m, mmr, peak] of [[2, mmr2, peak2], [3, mmr3, mmr3]])
+            if (!Number.isFinite(W.statsOf(w, "p" + p.id, m)?.mmr)) {
+              W.setMode(w.pros[p.id], 0, m, { mmr, u: 100, peak, prev: mmr, games: 0 });
+              commit(d, w);
+            }
           const curTo = score(p.id, u.id);
           const curFrom = score(u.id, p.id);
           if (curTo < 45) ctx.career.relate(p.id, u.id, 45 - curTo, "discord: friend");
