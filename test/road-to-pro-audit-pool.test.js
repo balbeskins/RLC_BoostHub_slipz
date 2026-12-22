@@ -105,9 +105,12 @@ test("Audit pool • the ranks on the page follow a finished RLCS event at once"
   Lab.team(lab);
   lab.advance(2);
   const r = lab.scene();
+  r.teamName = "Audit Five";
   await lab.view();
-  r.circuit = { ...(r.circuit || {}), "x:open": { season: r.rlcs.season, mode: 3, kind: "open", split: 1, index: 9, title: "x", end: r.day, points: [{ name: r.teamName, key: "user", region: r.region, place: 1, points: 15, mmr: 1500, core: [] }], winner: r.teamName } };
+  r.circuit = { ...(r.circuit || {}), "x:open": { season: r.rlcs.season, mode: 3, kind: "open", split: 1, index: 1, title: "x", end: r.day, points: [{ name: r.teamName, key: "user", region: r.region, place: 1, points: 15, mmr: 1500, core: [] }], winner: r.teamName } };
   const v = await lab.view();
+  const own = v.scene.teamRanks.of[Power.keyOf(r.region, r.teamName)];
+  assert.equal(own[2], 1, "first in points: " + own);
   assert.deepEqual(v.scene.teamRanks.of, Power.ranks(r, v.scene.members).of);
   lab.stop();
 });
