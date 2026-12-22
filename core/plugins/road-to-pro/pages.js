@@ -491,6 +491,7 @@ module.exports = function pages(ctx) {
           kv(L("Teamchemie", "Team chemistry"), `${tm.chem} / 100`), bar(tm.chem / 100),
           kv(L("Kapitän", "Captain"), tm.captain),
           tm.reserve ? kv(L("Ersatz", "Reserve"), tm.reserve) : null,
+          tm.bringIn ? h("div", { class: "rp-acts" }, offerButton(tm.bringIn, "rp/team/reserve")) : null,
           kv(L("RLCS-Status", "RLCS status"), tm.official ? T("offizielles Team", "official team") : T("noch nicht offiziell", "not official yet")),
           tm.mates.length === 2 ? h("div", { class: "rp-acts" }, ch.actions.map((a) => offerButton(a, "rp/charter/" + a.payload.type))) : note(L("Eine feste Abmachung trefft ihr, sobald ihr zu dritt seid.", "You settle a fixed agreement once you are three."))
         ),

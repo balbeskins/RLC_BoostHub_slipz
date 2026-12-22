@@ -24,6 +24,15 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Mates have evenings:** a goal, a number of games and a reason to stop (goal reached, three losses in a row, out of time). A mate prepares in the mode of your next cup.
 - **A closed hub does not cost a series:** when it closes at 2-1 in a 6Mans series or a cup, the series goes on from 2-1.
 - **After a contract** you can carry on as a free agent in the same career, with your cups, points and friends. The game's own "contract is up" screen has a button for it.
+- **Checked end to end before the release** (every mechanic of the pull request; each fix has a test that failed before it). What players notice:
+  - A finished cup no longer throws an error, and its results post names the team that really won.
+  - A Road career from before 2.0 goes on; it stopped at its first new day.
+  - "Play in RL" with Rocket League closed starts the match again. A series that was cut off no longer blocks cups and contracts when a mate has left, and a win after the cup's last day counts.
+  - Majors, the Last Chance Qualifier and Worlds have the career's field and winner, so a run with your club counts. RLCS points stay with the core that won them. A club abroad takes you to its region.
+  - A team is only made by asking: the "Form a team" shortcut is gone, offers of a trio respect contracts, and talking raises the team chemistry by a few points a day at most. A reserve can take an empty place.
+  - A new friend from another team no longer deletes that team. Every region keeps 600 different teams, and clubs keep the strength of their players over the seasons.
+  - The rating you earned at a club stays when you leave. A lost B-Tier final is no win on the way to the pros, and pros stay in 6Mans rank A or S.
+  - "Decline" under an invite declines it.
 - Older Road to Pro careers come along: trial, offer and history stay, sessions get their right unit (MMR, points or a place). Regionals of an earlier test version become Opens 1 to 6 with the official points; a cup in progress is finished by the rules it began with.
 
 **After beta.73** *(not released yet; tests pass (1082) and the bot's own 46 Python tests with the hub's Python 3.12 and rlbot; not yet played in Rocket League)*

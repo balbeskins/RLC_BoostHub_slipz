@@ -178,3 +178,18 @@ test("Audit recruit • the tryout's end: retired is gone, finished but undecide
   assert.match(Recruit.day(r).note, /No decision/);
   assert.equal(r.life.tryout, null);
 });
+
+test("Audit recruit • the reserve takes an empty place, not only somebody's", async () => {
+  const { lab, r } = await begin();
+  Lab.team(lab, ["mirow"]);
+  const p = lab.state().players.find((x) => x.name === "tessel");
+  r.life.reserve = { name: "tessel", playerId: p.id, mmr: 1500, mmr2: 1500 };
+  const go = (await lab.view()).scene.board.team.bringIn;
+  assert.ok(go, "the team page offers it");
+  const res = await lab.act("plan", go.payload);
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.deepEqual([...r.stack], ["mirow", "tessel"]);
+  assert.equal(r.life.reserve, null);
+  assert.equal((await lab.view()).scene.board.team.bringIn, null);
+  lab.stop();
+});

@@ -351,7 +351,7 @@ function team(r, state, events) {
         { ...plan(r, "equal"), label: T("Gleiche Anteile, 1 Training pro Woche", "Equal shares, 1 practice a week"), off: Boolean(l.charter && !l.charter.strict) },
         { ...plan(r, "strict"), label: T("40/30/30, 2 Trainings pro Woche", "40/30/30, 2 practices a week"), off: Boolean(l.charter?.strict) },
       ] },
-    reserve: l.reserve ? l.reserve.name : null, leaving: l.transfer ? { name: l.transfer.name, to: l.transfer.suitor, date: l.transfer.date } : null,
+    reserve: l.reserve ? l.reserve.name : null, bringIn: l.reserve && !r.club && r.stack.length < 2 ? { ...plan(r, "replace", ""), label: T(`${l.reserve.name} ins Team holen`, `Bring ${l.reserve.name} into the team`) } : null, leaving: l.transfer ? { name: l.transfer.name, to: l.transfer.suitor, date: l.transfer.date } : null,
     poach: r.poach ? { name: r.poach.mate, by: r.poach.suitor, until: r.poach.expires, delay: r.club ? null : plan(r, "delay") } : null,
     former: (r.formerStack || []).map((n) => Career.findPlayer(state, r, n)).filter(Boolean).map((p) => ({ name: p.name, club: state.teams.find((x) => x.id === p.teamId)?.name || null, played: l.links[keyOf(p)]?.played || 0, thank: l.thanked?.includes(p.id) ? null : plan(r, "thanks", p.id) })),
   };

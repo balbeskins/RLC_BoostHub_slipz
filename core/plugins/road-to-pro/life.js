@@ -420,7 +420,7 @@ function desk(r, state, events) {
       );
     }
     if (l.tryout) row("Market", l.tryout.name + " · tryout until " + l.tryout.until);
-    if (l.reserve) row("Team", "Reserve · " + l.reserve.name, ...r.stack.map((n) => btn("Replace " + n, "replace", n)));
+    if (l.reserve) row("Team", "Reserve · " + l.reserve.name, ...r.stack.map((n) => btn("Replace " + n, "replace", n)), r.stack.length < 2 && btn("Bring in " + l.reserve.name, "replace", ""));
     if (r.poach) row("Team", r.poach.suitor + " wants " + r.poach.mate, btn("Finish current commitments", "delay"));
     if (!r.orgSigned && !l.sponsor && r.stack.length === 2 && r.archive.some((a) => a.mode === 3))
       row(
@@ -656,8 +656,12 @@ function decide(r, state, events, q) {
       if (state.players.some((x) => x.name === p.name && x.teamId !== -1 && x.teamId !== state.userTeamId))
         return fail("Player now under contract.");
       if (!r.contacts.some((c) => c.name === p.name)) r.contacts.push({ ...p, type: "quiet", pro: false });
+      // a new face: what the others have built up does not cover him yet
+      r.chem = r.stack.length > (id ? 1 : 0) ? Math.round(((r.chem ?? 50) + 50) / 2) : 50;
       if (q.type === "replace") {
-        r.stack[r.stack.indexOf(id)] = p.name;
+        // an empty place is simply taken
+        if (id) r.stack[r.stack.indexOf(id)] = p.name;
+        else r.stack.push(p.name);
         l.reserve = null;
       } else {
         r.stack.push(p.name);
