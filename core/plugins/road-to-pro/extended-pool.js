@@ -4,7 +4,7 @@
  * Road to Pro 2.0 — Extended 100-Team Regional Pool & Orgless Club Lifecycle.
  *
  * Imports the user's ~100-team-per-region database (Modifier Top 64 + slipz-extendedplus ranks #65-#100 across
- * all 7 RLCS regions = 672 teams / 2,016 players / 417 start.gg portraits), strictly deduplicating against
+ * all 7 RLCS regions = 672 teams / 2,016 players), strictly deduplicating against
  * BoostHub's native clubs & players (BoostHub's native roster ALWAYS wins on collision!).
  *
  * - Maps every player's OVR (44..88) to realistic calibrated Ranked MMR (1v1, 2v2, 3v3, Peak MMR).
@@ -145,8 +145,6 @@ function buildDeduplicatedPool(state, homeRegion = "eu") {
           ovr: p.o,
           age: p.a || 19,
           nation: p.c || "",
-          startggId: p.p || null,
-          portraitFile: p.p ? `road-to-pro/portraits/${p.p}.jpg` : null,
           ...mmrs,
           pro: !t.ol && p.o >= 64,
           semi: Boolean(t.ol ? p.o >= 56 : p.o >= 58) || mmrs.mmr >= 1750,

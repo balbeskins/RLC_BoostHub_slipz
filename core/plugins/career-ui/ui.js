@@ -912,15 +912,7 @@ module.exports = function activate(ctx) {
         const myCrestSrc = !roadMatch.mySolo && id.logo ? id.logo : assetUrl(roadMatch.myRankAsset);
         const oppCrestSrc = assetUrl(roadMatch.oppRankAsset);
         let compBadge;
-        if (roadMatch.logoKind === "rlcs" || (roadMatch.official && !roadMatch.logoSvg)) {
-          const rlcsUrl = assetUrl("road-to-pro/rlcs.png");
-          compBadge = h(
-            "span",
-            { style: { display: "inline-flex", alignItems: "center", gap: "6px" } },
-            rlcsUrl ? h("img", { src: rlcsUrl, alt: "RLCS", style: { width: "18px", height: "18px", objectFit: "contain" } }) : null,
-            `${tierText} · ${roundName(roadMatch.stage)}`
-          );
-        } else if (roadMatch.logoSvg) {
+        if (roadMatch.logoSvg) {
           const logoEl = h("span", { style: { display: "inline-flex", width: "20px", height: "20px", flexShrink: "0", alignItems: "center", justifyContent: "center" } });
           logoEl.innerHTML = roadMatch.logoSvg;
           compBadge = h(

@@ -110,6 +110,8 @@ function logoSvg(spec, size = 40) {
   const id = `rl${hash([s.kind, s.primary, s.tag, size].join()).toString(36)}`;
   const open = (box) => `<svg viewBox="0 0 ${box} ${box}" width="${size}" height="${size}" aria-hidden="true">`;
   if (SERIES[s.kind]) return `${open(48)}${SERIES[s.kind][1](id)}</svg>`;
+  // our own sign for the RLCS, not the league's logo
+  if (s.kind === "rlcs") return `${open(64)}<defs>${grad(id, "#5b8cff", "#1e4fc4", "#0b1c4d")}</defs><path fill="#f2cf83" d="M32 2l26 9v20c0 16-10 25-26 31C16 56 6 47 6 31V11z"/><path fill="url(#${id})" d="M32 6l22 7.500V31c0 13.500-8 21.500-22 27-14-5.500-22-13.500-22-27V13.500z"/><path fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2" d="M18 20a18 18 0 0 1 28 0"/><circle cx="32" cy="18" r="5" fill="#fff"/><path fill="#0b1c4d" d="M4 29h56v14H4z"/><path fill="#f2cf83" d="M4 29h56v1.800H4zM4 41.200h56V43H4z"/>${word("RLCS", 32, 40, 12.5, { ls: ".6" })}</svg>`;
   if (s.kind === "ewc") return `${open(64)}<defs>${grad(id, "#fff0b8", "#d9a943", "#7a5210")}</defs><circle cx="32" cy="32" r="27" fill="#14110a"/><circle cx="32" cy="32" r="25" fill="none" stroke="url(#${id})" stroke-width="4"/><path fill="url(#${id})" d="M17 40l3-17 7 7 5-11 5 11 7-7 3 17z"/>${word("EWC", 32, 51, 9, { fill: "#f3cf6b", ls: ".6" })}</svg>`;
   if (s.kind === "fifae") return `${open(64)}<defs>${grad(id, "#5a93ff", "#0b5cff", "#062a80")}</defs><rect x="5" y="5" width="54" height="54" rx="12" fill="url(#${id})"/>${word("FIFAe", 32, 38, 16)}<path fill="#c8f04b" d="M14 44h36v4H14z"/></svg>`;
   const n = /^l\d+$/.test(s.kind) ? Number(s.kind.slice(1)) : hash(s.kind + s.tag) % LAYOUTS.length;

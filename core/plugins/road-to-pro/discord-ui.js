@@ -186,7 +186,6 @@ module.exports = function discordPage(ctx) {
 
     // ---- Column 1: Server Rail (Real BoostHub PNG + Real RLCS PNG + Crisp SVG DM Icon + Centered Red Badges!)
     const bhUrl = coreAsset("boosthub.png");
-    const rlcsUrl = coreAsset("road-to-pro/rlcs.png");
 
     const rail = h(
       "div",
@@ -227,7 +226,7 @@ module.exports = function discordPage(ctx) {
           title: `RLCS Official · ${vanityOf("rlcs")}`,
           onclick: () => openChannel("rlcs", (bracketPings.rlcs?.count || 0) > 0 ? "brackets" : "announcements"),
         },
-        rlcsUrl ? h("img", { class: "rtp-srv-img contain", src: rlcsUrl, alt: "RLCS" }) : tournamentLogoEl({ kind: "rlcs" }, 38),
+        tournamentLogoEl({ kind: "rlcs" }, 38),
         badges.rlcs > 0 ? h("span", { class: "rtp-badge" }, (bracketPings.rlcs?.count || 0) > 0 ? `@${bracketPings.rlcs.count}` : String(badges.rlcs)) : null
       ),
       joined.length ? h("div", { class: "rtp-rail-sep" }) : null,

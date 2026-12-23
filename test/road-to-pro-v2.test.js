@@ -325,16 +325,21 @@ test("6Mans in-game scoreboard uses RL6Mans + Ranked rank emblems instead of clu
   assert.equal(names.orange, "Orange Team");
 });
 
-test("344 custom Discord avatars exist including expanded GC1+ Anime & Moody Aesthetic pool", () => {
+test("the community's pictures: 240 of our own, one per name, the same in the hub and in Rocket League", () => {
   const fs = require("fs");
   const path = require("path");
-  const dir = path.join(__dirname, "../core/assets/road-to-pro");
-  let count = 0;
-  for (let i = 1; i <= 344; i++) {
-    const p = path.join(dir, `av-${String(i).padStart(2, "0")}.jpg`);
-    if (fs.existsSync(p) && fs.statSync(p).size > 500) count++;
+  const Handles = require("../core/plugins/road-to-pro/handles"), Avatars = require("../scripts/road-avatars");
+  const root = path.join(__dirname, "../core/assets"), dir = path.join(root, "road-to-pro");
+  assert.equal(Handles.AVATARS, Avatars.TOTAL);
+  assert.deepEqual(fs.readdirSync(dir).sort(), Array.from({ length: Avatars.TOTAL }, (_, i) => Avatars.file(i + 1)).sort(), "nothing but the drawn pictures");
+  const used = new Set();
+  for (let i = 0; i < 4000; i++) {
+    const f = Handles.avatarFile("player" + i);
+    assert.equal(f, Handles.avatarFile("player" + i));
+    used.add(f);
   }
-  assert.equal(count, 344, `Expected all 344 custom avatars (av-01..av-344), found ${count}`);
+  assert.equal(used.size, Avatars.TOTAL);
+  for (const f of used) assert.ok(fs.statSync(path.join(root, f)).size > 500, f);
 });
 
 test("cancelLive cleans pending Road fixture and startNextSeriesGame hook emits roadMatchGame on Bo5 Game 2", async () => {

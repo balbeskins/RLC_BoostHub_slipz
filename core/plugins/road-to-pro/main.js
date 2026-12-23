@@ -27,6 +27,7 @@ const World = require("./world");
 const SixMans = require("./sixmans");
 const Discord = require("./discord");
 const Ranks = require("./ranks");
+const Handles = require("./handles");
 const Emblems = require("./emblems");
 const Dialogue = require("./dialogue");
 const ExtendedPool = require("./extended-pool");
@@ -677,7 +678,7 @@ module.exports = function activate(ctx) {
       today: e.start <= state.currentDate,
       official: Boolean(e.official || e.kind),
       logoKind: isRlcs ? "rlcs" : (logoSpec?.kind || null),
-      logoSvg: isRlcs ? null : Emblems.logoSvg(logoSpec, 28),
+      logoSvg: Emblems.logoSvg(isRlcs ? { kind: "rlcs" } : logoSpec, 28),
       myName,
       mySolo,
       myRankAsset: Ranks.rankIcon(userModeMmr, size),
@@ -2114,28 +2115,6 @@ module.exports = function activate(ctx) {
 
   // ---- Export Bot Scoreboard Avatars to BakkesMod photos/<key>.png (#7!) ----
   const exportedPhotoKeys = new Set();
-  function hashBotName(str) {
-    let v = 2166136261;
-    for (let i = 0; i < String(str || "").length; i++) v = Math.imul(v ^ String(str).charCodeAt(i), 16777619);
-    return v >>> 0;
-  }
-
-  const AVATAR_TOTAL = 344;
-  const GC_AVATAR_POOL = (() => {
-    const arr = [];
-    for (let i = 17; i <= 56; i++) arr.push(i);
-    for (let i = 136; i <= 344; i++) arr.push(i);
-    return arr;
-  })();
-
-  function pickBotAvatarIdx(name, mmr = 1400) {
-    const key = String(name || "bot");
-    if (Number(mmr) >= 1435 && (hashBotName("avpool:" + key) % 100) < 85) {
-      return GC_AVATAR_POOL[hashBotName("avgc:" + key) % GC_AVATAR_POOL.length];
-    }
-    return (hashBotName("av344:" + key) % AVATAR_TOTAL) + 1;
-  }
-
   function exportMatchBotAvatars(state, fixtureId) {
     const bmDataFile = fn("main", "bmDataFile");
     if (!bmDataFile || !state) return;
@@ -2146,15 +2125,6 @@ module.exports = function activate(ctx) {
     if (!fx || !(fx.rlcSixMans || fx.rlcRoadCup || fx.rlcRanked)) return;
 
     const assetsRoot = path.join(__dirname, "..", "..", "assets");
-    const r = data(state)?.scene;
-    const ext = r ? getExtendedPool(state, r.region) : null;
-    const extPortraitByName = new Map();
-    if (ext) {
-      for (const p of ext.players || []) {
-        if (p.portraitFile) extPortraitByName.set(p.name.toLowerCase(), p.portraitFile);
-      }
-    }
-
     const ids = new Set([].concat(...Object.values(fx.lineups || {})));
     let electron = null;
     try {
@@ -2178,16 +2148,7 @@ module.exports = function activate(ctx) {
           exportedPhotoKeys.add(key);
           continue;
         }
-        // Prefer real start.gg portrait if available, else deterministic GC-weighted Anime/Aesthetic avatar (matching ui.js!)
-        const ghostMeta = (fx.rlcSixMans?.ghosts || fx.rlcRoadCup?.ghosts || []).find((g) => g.id === id);
-        const relPortrait = ghostMeta?.portraitFile || extPortraitByName.get(p.name.toLowerCase()) || null;
-        const botMmr = Number((fx.rlcSixMans?.meta || fx.rlcRoadCup?.meta)?.[id]?.mmr || ghostMeta?.mmr) || 1500;
-        const avIdx = pickBotAvatarIdx(p.name, botMmr);
-        const avFile = path.join(assetsRoot, "road-to-pro", `av-${String(avIdx).padStart(2, "0")}.jpg`);
-        const avFallback = path.join(assetsRoot, "road-to-pro", `av-${String((hashBotName(p.name) % 48) + 1).padStart(2, "0")}.jpg`);
-        const srcPath =
-          (relPortrait && fs.existsSync(path.join(assetsRoot, relPortrait)) ? path.join(assetsRoot, relPortrait) : null) ||
-          (fs.existsSync(avFile) ? avFile : avFallback);
+        const srcPath = path.join(assetsRoot, ...Handles.avatarFile(p.name).split("/")); // the picture the hub shows
         if (!fs.existsSync(srcPath)) continue;
 
         let pngBytes = null;

@@ -80,7 +80,7 @@ module.exports = function base(ctx) {
     return v >>> 0;
   }
 
-  /** Resolve real RL Career Hub + player-photos portrait, plus real start.gg portraits for imported 100-team players */
+  /** Resolve real RL Career Hub + player-photos portrait */
   const photoCache = new Map();
   function resolvePhoto(member) {
     if (!member) return null;
@@ -113,11 +113,6 @@ module.exports = function base(ctx) {
         return res;
       }
     }
-    // Real start.gg portrait for imported extended-pool players (417+ authentic portraits!)
-    if (member.portraitFile) {
-      const url = coreAsset(member.portraitFile);
-      if (url) return { src: url, pos: "50% 35%" };
-    }
     return null;
   }
 
@@ -130,9 +125,9 @@ module.exports = function base(ctx) {
     return null;
   }
 
-  /** Authentic Discord default Clyde SVG + classic Discord palette for realistic no-PFP players */
+  /** some people never set a picture: a plain figure on one of six colours */
   const DISCORD_DEFAULT_COLORS = ["#5865f2", "#3ba55c", "#faa61a", "#ed4245", "#eb459e", "#747f8d"];
-  const CLYDE_SVG = `<svg viewBox="0 0 24 24" width="60%" height="60%" fill="#ffffff"><path d="M19.73 4.87A18.2 18.2 0 0 0 15.2 3.5a12.5 12.5 0 0 0-.58 1.19 16.8 16.8 0 0 0-5.24 0A12.5 12.5 0 0 0 8.8 3.5a18.2 18.2 0 0 0-4.54 1.37C1.4 9.15.62 13.32 1 17.43a18.4 18.4 0 0 0 5.56 2.81c.45-.61.85-1.26 1.2-1.94a11.9 11.9 0 0 1-1.88-.9c.16-.12.31-.24.46-.37a13 13 0 0 0 11.32 0c.15.13.3.25.46.37-.6.35-1.23.66-1.88.9.35.68.75 1.33 1.2 1.94a18.4 18.4 0 0 0 5.56-2.81c.46-4.76-.78-8.89-3.27-12.56ZM8.68 14.9c-1.08 0-1.97-.99-1.97-2.2s.87-2.2 1.97-2.2 1.99 1 1.97 2.2c0 1.21-.87 2.2-1.97 2.2Zm6.64 0c-1.08 0-1.97-.99-1.97-2.2s.87-2.2 1.97-2.2 1.99 1 1.97 2.2c0 1.21-.87 2.2-1.97 2.2Z"/></svg>`;
+  const FIGURE_SVG = '<svg viewBox="0 0 24 24" width="64%" height="64%" fill="#fff"><circle cx="12" cy="8.500" r="4.500"/><path d="M3.500 21c0-5 3.800-7.500 8.500-7.500s8.500 2.500 8.500 7.500z"/></svg>';
 
   function wantsDefaultDiscordAvatar(member) {
     // his picture stays the same when somebody of the community becomes a player of the save
@@ -140,36 +135,15 @@ module.exports = function base(ctx) {
     return hashStr("defav:" + member.name) % 100 < 17;
   }
 
-  /**
-   * A picture for everybody without one, by the name alone: it used to follow the MMR as well, so a player got a new
-   * face the moment he was promoted.
-   */
-  const AVATAR_TOTAL = 344;
-  const GC_HIGH_POOL = (() => {
-    const arr = [];
-    for (let i = 17; i <= 56; i++) arr.push(i);   // AI anime / aesthetic / cyberpunk / cars
-    for (let i = 136; i <= 344; i++) arr.push(i); // 125 SFW anime + 84 moody/dark aesthetic
-    return arr;
-  })();
-
-  function botAvatarUrl(name) {
-    const key = String(name || "bot");
-    let idx;
-    if (hashStr("avpool:" + key) % 100 < 70) {
-      idx = GC_HIGH_POOL[hashStr("avgc:" + key) % GC_HIGH_POOL.length];
-    } else {
-      idx = (hashStr("av344:" + key) % AVATAR_TOTAL) + 1;
-    }
-    return coreAsset(`road-to-pro/av-${String(idx).padStart(2, "0")}.jpg`);
-  }
+  const botAvatarUrl = (name) => coreAsset(Handles.avatarFile(name));
 
   /** the picture of an official account: never one of the people's avatars. `logo`: the cup a bracket bot speaks for */
   function officialAvatar(kind, size, logo) {
     const wrap = h("div", { class: ["rtp-av official", kind], style: { width: `${size}px`, height: `${size}px` } });
-    const src = kind === "rlcs" ? coreAsset("road-to-pro/rlcs.png") : kind === "boosthub" ? coreAsset("boosthub.png") : "";
+    const src = kind === "boosthub" ? coreAsset("boosthub.png") : "";
     if (kind === "bracket" && logo) wrap.append(tournamentLogoEl(logo, Math.round(size * 0.82)));
     else if (src) wrap.append(h("img", { src, alt: "", draggable: "false" }));
-    else wrap.innerHTML = Emblems.officialSvg(kind, size);
+    else wrap.innerHTML = kind === "rlcs" ? Emblems.logoSvg({ kind: "rlcs" }, size) : Emblems.officialSvg(kind, size);
     return wrap;
   }
 
@@ -186,7 +160,7 @@ module.exports = function base(ctx) {
       const bg = DISCORD_DEFAULT_COLORS[hashStr("defc:" + (member?.name || "")) % DISCORD_DEFAULT_COLORS.length];
       wrap.style.background = bg;
       const clyde = h("span", { class: "rtp-av-clyde" });
-      clyde.innerHTML = CLYDE_SVG;
+      clyde.innerHTML = FIGURE_SVG;
       wrap.append(clyde);
     } else {
       const src = photo ? photo.src : botSrc;
@@ -270,8 +244,6 @@ module.exports = function base(ctx) {
 
   function tournamentLogoEl(logo, size = 40) {
     const px = { width: `${size}px`, height: `${size}px` };
-    const rlcs = logo?.kind === "rlcs" ? coreAsset("road-to-pro/rlcs.png") : "";
-    if (rlcs) return h("img", { class: "rtp-logo-img", src: rlcs, alt: "RLCS", style: px });
     const box = h("span", { class: "rtp-logo-svg", style: px });
     box.innerHTML = Emblems.logoSvg(logo, size);
     return box;

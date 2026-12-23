@@ -144,5 +144,13 @@ const steps = (mmr, mode = 2) => {
   return r.tier * 4 + (r.div || 1);
 };
 
-module.exports = { officialOf, OFFICIAL, vanityOf, directory, mentions, rating, ovrOfMmr, steps };
+/** the picture of somebody without a photo: by the name alone, the same in the hub and on Rocket League's scoreboard */
+const AVATARS = 240; // scripts/road-avatars.js draws them
+function avatarFile(name) {
+  let v = 2166136261;
+  for (const c of "avatar:" + (name || "bot")) v = Math.imul(v ^ c.charCodeAt(0), 16777619);
+  return `road-to-pro/av-${String(((v >>> 0) % AVATARS) + 1).padStart(2, "0")}.jpg`;
+}
+
+module.exports = { avatarFile, AVATARS, officialOf, OFFICIAL, vanityOf, directory, mentions, rating, ovrOfMmr, steps };
 if (typeof ctx === "object" && ctx) ctx.roadHandles = module.exports;
