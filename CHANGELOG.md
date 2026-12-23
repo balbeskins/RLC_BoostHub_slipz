@@ -9,7 +9,7 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
-**Road to Pro 2.0** *(built on slipz's work from pull request #10; not released; every test of it passes; played in a separate copy of the real hub from the first message to the end of the road, with simulated matches; not yet played in Rocket League)*
+**Road to Pro 2.0** *(slipz, pull request #16; released in v0.2.0-beta.74; tests pass, CHECKED)*
 - **A page of its own.** Road to Pro is a section in the menu with six pages: Overview (what to do next and why, your day, what is coming), Discord, 6Mans, Team, Cups & RLCS and Career. All in the hub's own look, in German and English. A result opens where it came from: a cup its rounds and payout, a player the series you share, a rival every meeting.
 - **From solo queue to a club.** Ranked, 6Mans in six ranks with a monthly table, small cups up to the RLCS, your own team with a market for the third player, trials, contracts, sponsors. Only Ranked changes MMR; 6Mans has its own points.
 - **The real RLCS, on the career's own dates** (the official rules of RLCS 2026): Opens 1 to 3, Major 1, Opens 4 to 6, Major 2, the Last Chance Qualifiers and the World Championship. An Open is open to every team of three: open bracket (out after two losses), Swiss, groups, playoffs; the best eight of the split so far start Opens 2, 3, 5 and 6 in the Swiss stage. Points, places per region and prize money are the official ones: a Major takes the 16 best by the points of its three Opens, Worlds 16 by the points of the whole season and the winners of four Last Chance Qualifiers. The table shows every team's points per event, the line and how far you are from it.
@@ -24,6 +24,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **Mates have evenings:** a goal, a number of games and a reason to stop (goal reached, three losses in a row, out of time). A mate prepares in the mode of your next cup.
 - **A closed hub does not cost a series:** when it closes at 2-1 in a 6Mans series or a cup, the series goes on from 2-1.
 - **After a contract** you can carry on as a free agent in the same career, with your cups, points and friends. The game's own "contract is up" screen has a button for it.
+- **Pictures of our own.** 240 profile pictures drawn for BoostHub (`scripts/road-avatars.js`); a player has the same one in the hub and on Rocket League's scoreboard.
 - **Checked end to end before the release** (every mechanic of the pull request; each fix has a test that failed before it). What players notice:
   - A finished cup no longer throws an error, and its results post names the team that really won.
   - A Road career from before 2.0 goes on; it stopped at its first new day.
@@ -35,7 +36,7 @@ Currently being built as built-in plugins. Each one can be switched off on its o
   - "Decline" under an invite declines it.
 - Older Road to Pro careers come along: trial, offer and history stay, sessions get their right unit (MMR, points or a place). Regionals of an earlier test version become Opens 1 to 6 with the official points; a cup in progress is finished by the rules it began with.
 
-**After beta.73** *(not released yet; tests pass (1082) and the bot's own 46 Python tests with the hub's Python 3.12 and rlbot; not yet played in Rocket League)*
+**After beta.73** *(released in v0.2.0-beta.74; tests pass (1082) and the bot's own 46 Python tests with the hub's Python 3.12 and rlbot; not yet played in Rocket League)*
 - **BoostHub Brain: our own bot** (pull request #13; idea and design: Mr Figg [DUCK]), opt-in under Settings → Bots (off by default, every other bot unchanged). A utility AI without machine learning: it plays Bronze to SSL like people of that rank (later reactions, a steady aim error and more human choices lower down; powerslides, half-flips, flicks, air roll and wavedashes as the rank grows), each career player in their own style the same way every match, never double-committing with team-mates, behind our relay so team rules and quick chat keep working.
 
 **After beta.72** *(released in v0.2.0-beta.73; tests pass (1074); the Open qualifier checked with the game's own engine over half a season (won: in the Open, lost: out of it, every Open of the split); the scoreboard and caster fixes not yet in the game)*
@@ -882,6 +883,22 @@ Everything builds on the shared career system (condition, relationships, memory)
 - **Italian and Polish**, complete and translated by people.
 - **Menu themes**, **couch transitions** (the hub comes to the front automatically after the series).
 - **Plugin browser** in game, **save backups** with restore.
+
+---
+
+## [0.2.0-beta.74] – Road to Pro 2.0 and BoostHub Brain (2026-12-23)
+
+Installs with automatic updates on (and **Beta versions too**) get it by themselves; otherwise Settings → Updates → **Check now**, or unpack the ZIP and run `Install.bat` once over your install (saves, settings and plugin choices stay).
+
+- **Road to Pro 2.0** (by slipz, pull request #16): the player career from zero has a section of its own with six pages: Overview, Discord, 6Mans, Team, Cups & RLCS and Career. Start it in the career setup with "Road to Pro". Older Road to Pro careers go on.
+  - **Find your team in Discord:** write to players, try each other out in three Ranked games or a 6Mans series (played in Rocket League or simulated), then decide.
+  - **RL6Mans** in six ranks with points and a monthly table of their own; only Ranked changes your MMR.
+  - **Cups from the open circuit to the pros and the real RLCS 2026:** six Opens, two Majors, the Last Chance Qualifier and Worlds, on the career's own dates and with the same winners as the clubs' season.
+  - **Become a pro:** a contract, a pro's rating, a result against pros and a name in the scene. After a contract you can go on as a free agent.
+  - A series you cut off goes on from the same score.
+- **BoostHub Brain: our own bot** (pull request #13, idea and design by Mr Figg [DUCK]), off by default: Settings → Bots. It plays Bronze to SSL like people of that rank.
+- **Quick chat:** a controller that reports twice (DS4Windows, Steam Input) no longer sends a line twice, and opponents talk to each other after a good play.
+- New here and tested mostly with simulated matches: please report what goes wrong in a Road to Pro match in Rocket League.
 
 ---
 
