@@ -407,6 +407,26 @@ module.exports = function activate(ctx) {
       ui.refresh();
     }, 3200);
   }
+  // the same stop for the plain "Advance", after the game has drawn the new day
+  let roadSeen = null;
+  try {
+    ctx.hooks.after("hub:render", () => {
+      const now = NE && NE.roadKey ? NE.roadKey(roadOf("roadMatchDay")) : null;
+      const stop = ctx.game.has("stopAutoAdvance") ? ctx.game.get("stopAutoAdvance") : null;
+      if (!nextRun && typeof stop === "function" && ctx.game.has("autoAdvance") && NE.roadStops(ctx.game.get("autoAdvance") === true, roadSeen, now)) {
+        roadSeen = now; // first: the redraw below comes back here
+        stop();
+        advPending = 0;
+        advNote = nextNote("road-match", 0);
+        ctx.log.info("advance: stopped on " + topDate() + ", a Road to Pro cup match is due");
+        setTimeout(() => (ctx.game.render(), ui.refresh()), 0);
+      }
+      roadSeen = now;
+    });
+  } catch (e) {
+    ctx.log.warn("advance: no stop on cup days:", e);
+  }
+
   // The season is over: the game's engine stops every advance ("season-end") and its own home shows
   // "Start next season" instead. Ours does the same, with the game's own call.
   const isSeasonOver = () => !!(NE && NE.seasonOver ? NE.seasonOver(gameState()) : gameState().seasonComplete);
@@ -526,11 +546,11 @@ module.exports = function activate(ctx) {
         }
         const known = new Set(ids());
         const prevDate = NE.marks(snap()).date;
-        const prevRoad = me()?.roadMatchDay ? `${me().roadMatchDay.eventId}:${me().roadMatchDay.stage}` : null;
+        const prevRoad = NE.roadKey(roadOf("roadMatchDay"));
         await step();
         run.days++;
         const S = snap();
-        const curRoad = me()?.roadMatchDay ? `${me().roadMatchDay.eventId}:${me().roadMatchDay.stage}` : null;
+        const curRoad = NE.roadKey(roadOf("roadMatchDay"));
         reason = NE.stopReason({
           start,
           now: NE.marks(S),
