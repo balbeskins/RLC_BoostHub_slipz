@@ -5148,11 +5148,12 @@ module.exports = function activate(ctx) {
      * placements count as played (the rank shows at once), the peaks follow; the match history stays. Returns the new
      * { mmr, tier, div } or null.
      */
-    setUserMmr: (mode, mmr) =>
+    /** `of`: a career that is only being made is not the open one yet (Road to Pro's start) */
+    setUserMmr: (mode, mmr, of) =>
       safe(
         "service setUserMmr",
         () => {
-          const state = ctx.game.state();
+          const state = of || ctx.game.state();
           if (!on(state) || !isPlayer(state)) return null;
           const m = Number(mode);
           if (!R.MODES.includes(m) || !Number.isFinite(Number(mmr))) return null;

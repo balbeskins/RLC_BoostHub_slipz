@@ -515,9 +515,9 @@ module.exports = function activate(ctx) {
     // Apply starting MMRs chosen in Career Setup directly to BoostHub's Ranked plugin (min Diamond I per mode)
     const rk = rankedSvc();
     if (fresh && rk && typeof rk.setUserMmr === "function") {
-      if (Number.isFinite(Number(cfg.mmr1)) && Number(cfg.mmr1) > 0) safe("setMmr1", () => rk.setUserMmr(1, Math.max(810, Number(cfg.mmr1))));
-      if (Number.isFinite(Number(cfg.mmr2)) && Number(cfg.mmr2) > 0) safe("setMmr2", () => rk.setUserMmr(2, Math.max(835, Number(cfg.mmr2))));
-      if (Number.isFinite(Number(cfg.mmr3)) && Number(cfg.mmr3) > 0) safe("setMmr3", () => rk.setUserMmr(3, Math.max(835, Number(cfg.mmr3))));
+      if (Number.isFinite(Number(cfg.mmr1)) && Number(cfg.mmr1) > 0) safe("setMmr1", () => rk.setUserMmr(1, Math.max(810, Number(cfg.mmr1)), state));
+      if (Number.isFinite(Number(cfg.mmr2)) && Number(cfg.mmr2) > 0) safe("setMmr2", () => rk.setUserMmr(2, Math.max(835, Number(cfg.mmr2)), state));
+      if (Number.isFinite(Number(cfg.mmr3)) && Number(cfg.mmr3) > 0) safe("setMmr3", () => rk.setUserMmr(3, Math.max(835, Number(cfg.mmr3)), state));
     }
 
     const d = data(state);

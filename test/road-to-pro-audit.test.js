@@ -63,3 +63,15 @@ test("out in the first round: the results post names the draw's real winner, not
   lab.stop();
   assert.ok(other > 0, "at least one champion is not the user's last opponent");
 });
+
+test("the start MMR of the career setup reaches Ranked, although the new career is not open yet", () => {
+  const Lab2 = require("./fixtures/road-lab");
+  const game = Lab2.fakeGame(Lab2.makeState());
+  const lab = Lab2.boot(game, {});
+  const made = Lab2.makeState({ name: "fresh" }); // the game is still making this one: ctx.game.state() is another
+  assert.equal(lab.road.armNew(made, { mmr1: 1170, mmr2: 1450, mmr3: 1435, pacing: "realistic" }).ok, true);
+  const me = made.rlcCore.plugins.ranked.data?.me || made.rlcCore.plugins.ranked.me;
+  assert.ok(me.start, "no second question for a start rank");
+  assert.deepEqual([1, 2, 3].map((m) => (me.modes ? me.modes[m] : me[m]).mmr), [1170, 1450, 1435]);
+  lab.stop();
+});
