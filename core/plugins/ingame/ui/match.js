@@ -19,15 +19,10 @@ module.exports = function activate(ctx) {
     setTimeout(ig.sync, 60);
   };
   const label = (action) => ((q(`[data-action="${action}"]`) || {}).textContent || "").trim();
-  /** the game's crest as it is (some are a cut-out of a wider picture) */
+  /** the game's crest as it is (a cut-out of a wider picture shows only its mark: core, renderer/logos.js) */
   const crest = (el, cls) => {
     const own = el && el.querySelector(".crest");
-    const copy = own ? own.cloneNode(true) : ctx.icon("shield", 60);
-    // the mark sits centred in its cut-out: what is right of it belongs to the name beside it
-    const img = own && own.classList.contains("cropped") ? copy.querySelector("img") : null;
-    const left = img ? parseFloat(img.style.left) : 0;
-    if (left > 0) copy.style.clipPath = `inset(0 ${left + 0.5}% 0 0)`;
-    return h("span", { class: ["m-crest", cls] }, copy);
+    return h("span", { class: ["m-crest", cls] }, own ? own.cloneNode(true) : ctx.icon("shield", 60));
   };
   const face = (img) => h("span", { class: "v-art m-face", style: img ? { backgroundImage: `url("${img.src}")`, backgroundPosition: img.style.objectPosition || "50% 30%" } : null }, img ? null : ctx.icon("user", 34));
   const mineFirst = (a, b, swap) => (swap ? [b, a] : [a, b]);

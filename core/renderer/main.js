@@ -25,6 +25,7 @@ const { createKit } = require("./kit");
 const { setupUpdatePill } = require("./update-pill");
 const semver = require("../kernel/semver");
 const skin = require("./ingame-skin");
+const { logoCss } = require("./logos");
 
 /** the oldest RL Career Hub BoostHub is made for: older ones lack game parts (Y answers, 1v1/2v2 in Rocket League ...) */
 const MIN_GAME = "0.2.0-beta.38";
@@ -110,6 +111,13 @@ function start(boot, globals, plugins) {
   const overlays = new Overlays({ theme: theme.css, focus, shell, t: i18n.t, dress, extra: ingame ? skin.CSS : "" });
   focus.overlays = overlays;
   shell.overlays = overlays;
+  // logos that are a cut-out of a wider picture: in the game's screens, the core's pages and the dialogs
+  const logos = logoCss(boot.logos);
+  if (logos) {
+    document.head.appendChild(dom.h("style", { id: "rlc-logos" }, logos));
+    shell.addStyle(logos);
+    overlays.addStyle(logos);
+  }
 
   const RLC = {
     __loaded: true,

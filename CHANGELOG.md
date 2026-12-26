@@ -9,6 +9,10 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fix: wrong and broken logos on the match preview** (Gash) *(not released yet; tests pass; seen in a separate hub with Team Falcons; the menu inside Rocket League only checked with its style sheets, not in the game; not confirmed by Gash)*
+- **Only the mark is shown.** Some logo files hold the club's name beside the mark (Team Falcons, Shopify Rebellion, Wildcard, NOVO Esports). The form box showed the whole file, the team label on the pitch squashed it into its small box, and beside the big logo a strip of the name was left. The mark is cut out once now and shown on every page, not only on this one.
+- **Every logo stays in its box.** On the pitch the logo lay over the team's short name, tall logos (Team Vitality) hung out of the form box and were cut off at the bottom in the menu inside Rocket League, and in the small circle of a player without a photo only the middle of the logo was seen (career-ui 0.1.25, squad-cards 0.3.2, ingame 0.2.8).
+
 **Fix: closing the training always led to Home** (Gash) *(not released yet; tests pass; tried in a separate hub, player and manager career; not confirmed by Gash)*
 - The cross, Esc and the back button lead to the page you opened the training from: a page of your career, the squad or Home. There was a way back to Team already, but it never worked: opening the training counted as going somewhere else (career-ui 0.1.25).
 
