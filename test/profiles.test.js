@@ -229,6 +229,7 @@ test("profiles: the game's own transfers are written down with their fee", async
 /** run ui.js against a small window; answers(kind, id) is the main part */
 async function windows(answer, { known = () => true, user = null } = {}) {
   const hooks = {};
+  const marked = [];
   const snap = { career: { startDate: "2025-10-01", season: 1, currentDate: "2026-01-01", fixtures: [], players: [], userTeamId: 0, userPlayerId: user } };
   const fill = (s, v) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m)) : s);
   const ctx = {
@@ -238,6 +239,7 @@ async function windows(answer, { known = () => true, user = null } = {}) {
     ui: { money: (n) => "$" + n },
     hooks: { around: (id, fn) => (hooks[id] = fn) },
     log: { warn() {} },
+    focus: { current: null, mark: (el) => marked.push(el), preferStart: () => () => {} },
   };
   const before = { RLC: global.RLC, document: global.document };
   global.RLC = {};
@@ -245,7 +247,7 @@ async function windows(answer, { known = () => true, user = null } = {}) {
   global.document = { querySelectorAll: () => [], addEventListener: (type, fn) => clicks.push(fn), removeEventListener() {} };
   require("../core/plugins/profiles/ui.js")(ctx);
   const api = global.RLC.profiles;
-  return { api, clicks, open: (hook, x) => hooks[hook](() => '<div class="modal-b"><div class="btnrow">x</div></div>', x), done: async () => (await new Promise((r) => setTimeout(r, 5)), Object.assign(global, before)) };
+  return { api, clicks, marked, focus: ctx.focus, open: (hook, x) => hooks[hook](() => '<div class="modal-b"><div class="btnrow">x</div></div>', x), done: async () => (await new Promise((r) => setTimeout(r, 5)), Object.assign(global, before)) };
 }
 const seasonRow = { season: 1, seasonLabel: null, now: true, ovr: 84, clubs: [{ id: 0, name: "A<b>", abbrev: "A" }], stats: stats(3, 4) };
 const none = { all: 0, worlds: 0, major: 0, open: 0, other: 0 };
@@ -302,12 +304,38 @@ test("profiles: a long list is short first, and one press shows all of it", asyn
     assert.match(html, /<button[^>]* data-pf-more[^>]*>Show all \(30\)</);
     const place = { dataset: { pf: "team0" }, innerHTML: "" };
     const button = { closest: (q) => (q === "[data-pf-more]" ? button : q === "[data-pf]" ? place : null) };
-    w.clicks[0]({ target: button, preventDefault() {}, stopPropagation() {} });
+    const press = () => w.clicks[0]({ target: button, preventDefault() {}, stopPropagation() {} });
+    press(); // with the mouse: nothing is selected, nothing gets selected
     assert.equal(place.innerHTML.match(/Cup no\. /g).length, 30);
     assert.doesNotMatch(place.innerHTML, /data-pf-more/);
+    assert.deepEqual(w.marked, []);
+    // with keys or a controller the selection goes to the window's own button, so the list stays where it is
+    const close = {};
+    place.contains = (x) => x === button;
+    place.parentElement = { querySelector: (q) => (q.startsWith(":scope > .btnrow") ? close : null) };
+    w.focus.current = button;
+    press();
+    assert.deepEqual(w.marked, [close]);
   } finally {
     await w.done();
   }
+});
+
+test("profiles: a window longer than the screen scrolls between its head and its buttons (issue 85)", () => {
+  const css = fs.readFileSync(path.join(PLUGINS, "profiles", "ui.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = (sel) => {
+    const at = css.indexOf(sel + " {");
+    assert.ok(at >= 0, sel);
+    return css.slice(at, css.indexOf("}", at));
+  };
+  const box = rule("#modal-root .modal:has(> .modal-b)");
+  assert.match(box, /display: flex; flex-direction: column/);
+  assert.match(box, /max-height: calc\(100vh - \d+px\)/, "never higher than the screen");
+  assert.match(rule("#modal-root .modal > .modal-h"), /flex: none/);
+  const body = rule("#modal-root .modal > .modal-b");
+  assert.match(body, /min-height: 0/, "or it would not get smaller than its text");
+  assert.match(body, /overflow: hidden auto/);
+  assert.match(rule("#modal-root .modal > .modal-b > .btnrow:last-child"), /position: sticky/, "the button to close it is always there");
 });
 
 test("profiles: friends in one career share what was written down", () => {

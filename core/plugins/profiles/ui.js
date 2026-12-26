@@ -13,6 +13,8 @@ module.exports = function activate(ctx) {
   const RETIRED = -2;
   /** lines of a list in a window before "Show all" */
   const ROWS = 12;
+  /** the button that closes a window of the game, in the row at its end */
+  const CLOSE = ".btnrow [data-action='close-modal']";
 
   // ------------------------------------------------------------------ the data: asked once per day of the career
 
@@ -204,9 +206,17 @@ module.exports = function activate(ctx) {
     const [, kind, id] = /^(player|team)(\d+)$/.exec(el.dataset.pf) || [];
     const d = kind && peek(kind, Number(id));
     if (!d) return;
+    // with keys or a controller the selection was on this button, which is gone now: it goes to "Close", so the list
+    // stays where it is instead of jumping to the first button of the window
+    const f = ctx.focus;
+    const held = !!(f && f.current && el.contains(f.current));
     el.innerHTML = HTML[kind](d, true);
+    const close = held && el.parentElement && el.parentElement.querySelector(":scope > " + CLOSE);
+    if (close) f.mark(close, true);
   }
   document.addEventListener("click", onClick, true);
+  // a club's window has nothing to press above its history: it starts on "Close" and at its top, not in the middle of it
+  const start = ctx.focus && ctx.focus.preferStart ? ctx.focus.preferStart(`#modal-root .modal-b:has(> .club-head) > ${CLOSE}`) : null;
 
   function add(point, kind) {
     try {
@@ -232,6 +242,7 @@ module.exports = function activate(ctx) {
   return {
     deactivate() {
       document.removeEventListener("click", onClick, true);
+      if (start) start();
       if (typeof RLC !== "undefined") delete RLC.profiles;
     },
   };

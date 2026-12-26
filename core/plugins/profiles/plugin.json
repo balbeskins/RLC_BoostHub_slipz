@@ -2,7 +2,7 @@
   "id": "profiles",
   "name": "Profile",
   "title": { "de": "Profile", "en": "Profiles" },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "de": "Mehr in den Profilen von Spielern und Clubs: jede Saison mit Club, Overall und Statistiken, jeder Wechsel mit Ablöse, Titel und Platzierungen. Alles ab dem Start deiner Karriere.",
     "en": "More in the profiles of players and clubs: every season with club, overall and stats, every move with its fee, titles and placements. All of it from the start of your career on."

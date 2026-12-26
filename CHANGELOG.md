@@ -28,6 +28,11 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **The side panel in a player career** (players, your staff, coach, agent, creators): a chat you had open before is there at once, and what is new in it follows. The first time, his name shows right away instead of an empty "Loading". A chat that is gone no longer closes another one you opened meanwhile.
 - **In the menu inside Rocket League** an unread chat is marked as read once, not again with every move over its row (career-ui 0.1.25, social 0.1.10, ingame 0.2.8).
 
+**Fix: long player and club profiles ran out of the picture** (mafe, issue 85) *(not released yet; tests pass; tried in a separate hub with a career in its fifth season, from 1280×720 to Full HD, with the mouse and the arrow keys; not confirmed by mafe)*
+- **They scroll now.** With a few seasons of history the window got higher than the screen: its top and the "Close" button were out of the picture and nothing scrolled. It ends at the edge of the screen now, its title stays at the top and its buttons at the bottom. The same goes for every other window of the game that gets too long.
+- **Keyboard and controller:** "down" goes through a long list step by step instead of jumping over it to the next button, what is selected never hides behind the buttons, and after "Show all" you stay where you were reading.
+- The menu inside Rocket League was not affected: its profiles scroll already (profiles 0.1.1).
+
 **Profiles that tell a career** (mafe, issue 69) *(released in v0.3.0-beta.26; tests pass; four seasons played with the game's own engine, one of RLCS History; seen in the hub's window and inside Rocket League, there with the controller's buttons too; a career together tried with two hubs on one PC)*
 - **Players: season by season** with the club, the overall as the season began, games, goals, assists, saves and MVPs. Below it every move with its day and transfer fee, and the titles and places won with the club they had on that day.
 - **Clubs: titles and places** at Worlds, Majors, the LCQ and the cups, the world rank and points of every season, and who came and went for how much.

@@ -211,6 +211,10 @@ class FocusNav {
       if (!sideways) return scrollStep(scrollerOf(cur), direction === "down" ? 1 : -1);
       return false;
     }
+    // the next thing is far out of the picture, with a long list or text in between: a step towards it first, so
+    // nothing is jumped over unread
+    const list = sideways ? null : scrollerOf(cur);
+    if (list && list.contains(best) && !pinned(best) && beyond(best, list, direction) > list.clientHeight * 0.75 && scrollStep(list, direction === "down" ? 1 : -1)) return true;
     this.mark(best, true);
     return true;
   }
@@ -281,7 +285,7 @@ class FocusNav {
     if (focus) {
       if (!el.matches("button, a[href], input, select, textarea, [tabindex]")) el.setAttribute("tabindex", "-1");
       el.focus({ preventScroll: true });
-      if (!still) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (!still && !pinned(el)) el.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   }
 
@@ -387,6 +391,22 @@ function scrollerOf(el) {
     if (/(auto|scroll)/.test(st.overflowY) && x.scrollHeight > x.clientHeight + 4) return x;
   }
   return null;
+}
+
+/** does el stick to the edge of the list it is in, in full view (the buttons under a long window)? The browser would
+ *  scroll the list for it all the same */
+function pinned(el) {
+  const list = scrollerOf(el);
+  if (!list || beyond(el, list, "down") > 0 || beyond(el, list, "up") > 0) return false;
+  for (let x = el; x && x !== list; x = x.parentElement) if (getComputedStyle(x).position === "sticky") return true;
+  return false;
+}
+
+/** how far el lies outside of what its list shows now, below or above (0 or less: it is in the picture) */
+function beyond(el, list, dir) {
+  const a = el.getBoundingClientRect();
+  const b = list.getBoundingClientRect();
+  return dir === "down" ? a.bottom - b.bottom : b.top - a.top;
 }
 
 /** scroll one step; false when it cannot go further */
