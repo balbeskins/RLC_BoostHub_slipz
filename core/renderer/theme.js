@@ -100,9 +100,15 @@ button { cursor: pointer; }
 /* every section names itself: the icon with its name under it, like the top bar of Rocket League (players could not
    tell the icons apart); the section you are in is gold with the bar under it */
 .rlc-nav { gap: 2px; min-width: 0; flex-shrink: 1; }
-.rlc-nav-item { flex-direction: column; justify-content: center; gap: 3px; padding: 0 clamp(6px, 0.7vw, 11px); min-width: clamp(46px, 4.2vw, 62px); }
+.rlc-nav-item { flex: none; flex-direction: column; justify-content: center; gap: 3px; padding: 0 clamp(6px, 0.7vw, 11px); min-width: clamp(46px, 4.2vw, 62px); }
 .rlc-nav-item.active { padding: 0 clamp(6px, 0.7vw, 11px); }
 .rlc-nav-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .02em; line-height: 1; white-space: nowrap; }
+/* a narrow window with long names (French): closer together, or the names ran into each other */
+@media (max-width: 1400px) {
+  .rlc-nav { gap: 0; }
+  .rlc-nav-item, .rlc-nav-item.active { padding: 0 5px; min-width: 0; }
+  .rlc-nav-label { font-size: 10.5px; letter-spacing: 0; }
+}
 .rlc-nav-item.active .rlc-nav-label { color: var(--rlc-text); font-weight: 700; }
 .rlc-nav-item.active::after { left: 10px; right: 10px; }
 .rlc-nav-item .badge { position: absolute; top: 50%; left: 50%; margin: -24px 0 0 4px; transform: scale(.85); transform-origin: left center; }
