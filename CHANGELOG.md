@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Road to Pro: the ranked limit says what it is, and you can set it** (M8 Poulet) *(not released; tests pass; seen in the browser preview, not in Rocket League yet)*
+- **Its own message.** At the realistic pace, Road to Pro allows 6 ranked games a day, simulated and played together. When they were used up, Ranked said "No quick sims left today", also with 30 quick sims a day in the editor, and sent you to Rocket League, where the limit counts too. Now it names the limit and where to change it.
+- **New setting: "Ranked games per day at the realistic pace"**, 1 to 30, 6 as before. In Settings → Road to Pro and in the rules of the career, in the hub's window and in the menu inside Rocket League. It counts at once. The fast pace has no such limit.
+- **You see it before you hit it.** Ranked shows how many games Road to Pro leaves for today, the number of quick sims never promises more than that, and the editor says so next to "Quick sims per day". Only in Road to Pro careers at the realistic pace; every other career stays as it is (ranked 0.5.39, road-to-pro 2.1.7, ingame 0.2.8, editor 0.3.1).
+
 **Profiles that tell a career** (mafe, issue 69) *(released in v0.3.0-beta.26; tests pass; four seasons played with the game's own engine, one of RLCS History; seen in the hub's window and inside Rocket League, there with the controller's buttons too; a career together tried with two hubs on one PC)*
 - **Players: season by season** with the club, the overall as the season began, games, goals, assists, saves and MVPs. Below it every move with its day and transfer fee, and the titles and places won with the club they had on that day.
 - **Clubs: titles and places** at Worlds, Majors, the LCQ and the cups, the world rank and points of every season, and who came and went for how much.

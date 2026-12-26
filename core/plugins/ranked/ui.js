@@ -185,6 +185,7 @@ module.exports = function activate(ctx) {
     busy: L("Dieses Spiel läuft schon in Rocket League.", "This game is already running in Rocket League."),
     none: L("Kein Spiel in der Queue.", "No game in the queue."),
     simCap: L("Für heute sind alle schnellen Simulationen aufgebraucht. Spiel in Rocket League oder morgen wieder.", "No quick sims left today. Play in Rocket League, or again tomorrow."),
+    roadCap: L("Limit erreicht: {n} Ranked-Spiele am Tag im realistischen Tempo von Road to Pro. Morgen geht es weiter, oder stell das Limit in den Regeln von Road to Pro höher.", "Limit reached: {n} ranked games a day at Road to Pro's realistic pace. Go to the next day, or raise the limit in the Road to Pro rules."),
     off: L("Spielen in Rocket League ist in den Einstellungen aus.", "Playing in Rocket League is off in the settings."),
     freeAgency: L("Ohne Team startet das Spiel keine Matches in Rocket League. Simuliere oder finde zuerst ein Team.", "Without a team the game starts no matches in Rocket League. Simulate, or find a team first."),
     club: L("Ohne Team startet das Spiel keine Matches in Rocket League.", "Without a team the game starts no matches in Rocket League."),
@@ -239,7 +240,9 @@ module.exports = function activate(ctx) {
     const m = /^0\.2\.0-beta\.(\d+)/.exec(String((typeof RLC !== "undefined" && RLC.gameVersion) || ""));
     return !m || Number(m[1]) < 38;
   };
-  const errText = (code) => t(ERR[code === "gameOld" && !oldGame() ? "gameMod" : code] || L("Das ging nicht.", "That did not work."));
+  const errText = (code, vars) => t(ERR[code === "gameOld" && !oldGame() ? "gameMod" : code] || L("Das ging nicht.", "That did not work."), vars);
+  /** Road to Pro's limit for today in one line ("" = this career has none) */
+  const roadLine = (v) => (v.road ? t(L("Road to Pro: noch {a} von {b} Ranked-Spielen heute", "Road to Pro: {a} of {b} ranked games left today"), { a: v.road.left, b: v.road.of }) : "");
   const REGION = { eu: "EU", na: "NA", sam: "SAM", mena: "MENA", oce: "OCE", apac: "APAC", ssa: "SSA" };
   // numbers like the game and the other screens: 1,437
   const fmt = (n) => (n == null || !Number.isFinite(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"));
@@ -263,7 +266,7 @@ module.exports = function activate(ctx) {
     try {
       const r = await ctx.invoke(action, payload);
       if (r && r.ok === false) {
-        if (!quiet) ctx.ui.toast(errText(r.error), "error");
+        if (!quiet) ctx.ui.toast(errText(r.error, { n: r.of }), "error");
         return null;
       }
       return r;
@@ -740,14 +743,16 @@ module.exports = function activate(ctx) {
     const placed = m.placement && m.placement.done;
     const tier = placed ? m.tier : -1;
     const rl = (v.rl && v.rl[mode]) || { ok: false, why: "game" };
-    const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
+    const simsLeft = v.simsLeft || 0;
+    // Road to Pro's games for today are played (a match found already is still played)
+    const capped = !!v.road && v.road.left <= 0 && !v.pending;
     // a co-op friend in the party: both play in Rocket League; the search waits until their game is ready
     const coopMates = v.party ? v.party.mates.filter((m) => m.coop) : [];
     // in a party 1v1 is closed (like the game: a party queues the team modes)
     const solo = !!v.party && (mode === 1 || (mode === 2 && v.party.size >= 3) || (mode === 3 && v.party.blocked3));
     const waitFor = coopMates.find((m) => !coopReady(m));
     const coopWait = !solo && waitFor ? t(L("Warte auf {name}: {state}", "Waiting for {name}: {state}"), { name: waitFor.name, state: coopLine(waitFor) }) : null;
-    const why = solo ? errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : coopWait || (!rl.ok && !coopMates.length ? errText(rl.why) : null);
+    const why = capped ? errText("roadCap", { n: v.road.of }) : solo ? errText(mode === 1 ? "party1" : mode === 3 ? "partyRanks" : "party2") : coopWait || (!rl.ok && !coopMates.length ? errText(rl.why) : null);
     return h(
       "div",
       { class: "rk-center" },
@@ -763,13 +768,14 @@ module.exports = function activate(ctx) {
       // League; the quick sim is the quiet link under it, with its daily cap
       h(
         "button",
-        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: (!rl.ok && !coopMates.length) || solo || !!waitFor, onclick: () => queue(mode, null, "rl") },
+        { class: "rk-go", "data-focus-key": `ranked/queue/${mode}`, disabled: (!rl.ok && !coopMates.length) || solo || !!waitFor || capped, onclick: () => queue(mode, null, "rl") },
         ctx.icon ? ctx.icon(v.party && !solo ? "users" : "play", 18) : null,
         v.party && !solo ? t(L("Mit {name} suchen", "Queue with {name}"), { name: v.party.name }) : t(L("Matchmaking starten", "Start matchmaking"))
       ),
       coopMates.length
         ? h("small", { class: "rk-sim rk-faint" }, t(L("Mit {name} in Rocket League", "With {name} in Rocket League"), { name: coopMates.map((m) => m.name).join(" & ") }))
         : h("button", { class: "rk-sim", "data-focus-key": `ranked/sim/${mode}`, disabled: simsLeft <= 0 || solo, onclick: () => queue(mode, null, "sim") }, t(L("Simulieren ({n} übrig)", "Simulate ({n} left)"), { n: simsLeft })),
+      v.road && !capped ? h("small", { class: "rk-why" }, roadLine(v)) : null,
       why ? h("small", { class: "rk-why" }, why) : null,
       // in a friend's career party: ranked in their career, together or against them, started from here too
       v.coopFriend && v.coopFriend.kind === "career"
@@ -912,7 +918,7 @@ module.exports = function activate(ctx) {
 
   /** everything that is not needed to play: the day, every mode's numbers, the recent games, the seasons */
   function showHistory(v) {
-    const simsLeft = Math.max(0, (v.simCap || 0) - (v.sims || 0));
+    const simsLeft = v.simsLeft || 0;
     const modeRow = (mode) => {
       const m = v.modes[mode] || {};
       if (m.mmr == null) return h("div", { class: "rk-hy-m" }, h("b", null, MODE[mode]), h("span", { class: "rk-faint" }, t(L("Noch nicht gespielt", "Not played yet"))));
@@ -942,6 +948,7 @@ module.exports = function activate(ctx) {
               "div",
               { class: "rk-hy-day" },
               t(L("Heute: {g} von {n} Spielen · {s} Simulationen übrig", "Today: {g} of {n} games · {s} sims left"), { g: v.games, n: v.limit, s: simsLeft }),
+              v.road ? ` · ${roadLine(v)}` : "",
               v.fatigue != null ? ` · ${t(L("Müdigkeit {n}", "Fatigue {n}"), { n: v.fatigue })}` : ""
             ),
             h("div", { class: "rk-hy-modes" }, MODES.map(modeRow)),

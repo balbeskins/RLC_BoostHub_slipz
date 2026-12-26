@@ -129,7 +129,7 @@ module.exports = function activate(ctx) {
       sub: (v) => t(L("Heute {g} von {n} Spielen", "{g} of {n} games today"), { g: v.games, n: v.limit }),
       every: 30000,
       load: () => R().view(),
-      sig: (v) => [(v.log || []).length, v.games, v.sims],
+      sig: (v) => [(v.log || []).length, v.games, v.simsLeft, v.road],
       parts: () => [{ id: "games", title: L("Matches", "Matches") }, { id: "now", title: L("Diese Saison", "This season") }, { id: "past", title: L("Frühere Saisons", "Past seasons") }],
       view: (v, part) => (part === "now" ? seasonView(v) : part === "past" ? pastView(v) : gamesView(v)),
     })
@@ -165,7 +165,7 @@ module.exports = function activate(ctx) {
         return ig.panel(vs(m), show(emblem(ok ? x.tier : -1, 120), ok ? R().rankLabel(x.tier, x.div) : L("Nicht platziert", "Unranked"), ok ? `${n0(x.mmr)} MMR` : ""), ig.kv([[L("Bilanz", "Record"), `${x.w || 0} – ${x.l || 0}`], x.streak ? [L("Serie", "Streak"), t(x.streak > 0 ? L("{n} Siege", "{n} wins") : L("{n} Niederlagen", "{n} losses"), { n: Math.abs(x.streak) })] : null, ok ? [L("Weltweit", "Worldwide"), x.pos ? "#" + n0(x.pos) : "–"] : null, ok && region ? [L("Region", "Region"), region] : null, ok && x.peak ? [L("Bestwert", "Peak"), R().boards.peakText(x.peak, x.peakRank)] : null, x.bonus ? [L("Serien-Bonus", "Streak bonus"), `+${x.bonus} MMR`] : null]));
       },
     });
-    const day = ig.panel(L("Heute", "Today"), ig.kv([[L("Spiele", "Games"), `${v.games} / ${v.limit}`], [L("Simulationen übrig", "Sims left"), String(Math.max(0, (v.simCap || 0) - (v.sims || 0)))], v.fatigue != null ? [L("Müdigkeit", "Fatigue"), String(v.fatigue)] : null]));
+    const day = ig.panel(L("Heute", "Today"), ig.kv([[L("Spiele", "Games"), `${v.games} / ${v.limit}`], [L("Simulationen übrig", "Sims left"), String(v.simsLeft || 0)], v.road ? [L("Übrig in Road to Pro", "Left in Road to Pro"), `${v.road.left} / ${v.road.of}`] : null, v.fatigue != null ? [L("Müdigkeit", "Fatigue"), String(v.fatigue)] : null]));
     return { left: { nodes: [ld.list, h("div", { class: "tl-top" }), day] }, right: { nodes: ld.detail } };
   }
   function pastView(v) {

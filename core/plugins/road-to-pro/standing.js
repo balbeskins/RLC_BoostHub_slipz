@@ -56,14 +56,15 @@ function createPacing(mode = "realistic") {
   };
 }
 
-function canPlayRanked(pacing, currentDate) {
+/** may another ranked game be played today? cap: the career's own limit (setting "rankedCap"), else the usual 6 */
+function canPlayRanked(pacing, currentDate, cap = pacing && pacing.dailyRankedCap) {
   if (!pacing || !pacing.locked) return { ok: true, remaining: 999 };
   const played = pacing.lastRankedDate === currentDate ? Number(pacing.rankedPlayedToday) || 0 : 0;
-  const remaining = Math.max(0, pacing.dailyRankedCap - played);
+  const remaining = Math.max(0, cap - played);
   if (remaining <= 0) {
-    return { ok: false, remaining: 0, reason: `Realistic Grind daily limit reached (${pacing.dailyRankedCap} ranked games/day).` };
+    return { ok: false, remaining: 0, of: cap, reason: `Realistic Grind daily limit reached (${cap} ranked games/day).` };
   }
-  return { ok: true, remaining };
+  return { ok: true, remaining, of: cap };
 }
 
 function recordRankedGame(pacing, currentDate) {

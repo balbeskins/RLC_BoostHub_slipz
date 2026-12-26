@@ -811,7 +811,7 @@ module.exports = function activate(ctx) {
           rule("rewardWins", L("Siege pro Belohnungsstufe", "Wins per reward level"), L("Siege in einem Rang für seine Saison-Stufe. Rocket League: 10.", "Wins at a rank for its season level. Rocket League: 10."), 1, 10),
           rule("placements", L("Platzierungsspiele", "Placement matches"), L("Spiele pro Modus und Saison bis zum Rang. Rocket League: 10.", "Games per mode and season before the rank shows. Rocket League: 10."), 1, 10),
           rule("partyAsks", L("Party-Einladungen pro Tag", "Party invites per day"), L("Einladungen an Spieler pro Tag. Co-op-Freunde zählen nie mit.", "Invites to players a day. Co-op friends never count."), 1, 30),
-          rule("quickSims", L("Schnell simulieren pro Tag", "Quick sims per day"), L("Ranked-Spiele pro Tag, die du simulieren statt spielen kannst.", "Ranked games a day you can simulate instead of play."), 0, 30),
+          rule("quickSims", L("Schnell simulieren pro Tag", "Quick sims per day"), rk.road ? `${t(L("Ranked-Spiele pro Tag, die du simulieren statt spielen kannst.", "Ranked games a day you can simulate instead of play."))} ${t(L("Road to Pro erlaubt in dieser Karriere {n} Ranked-Spiele am Tag, simuliert und gespielt zusammen. Das Limit änderst du in den Regeln von Road to Pro.", "Road to Pro allows {n} ranked games a day in this career, simulated and played together. You change that limit in the Road to Pro rules."), { n: rk.road.of })}` : L("Ranked-Spiele pro Tag, die du simulieren statt spielen kannst.", "Ranked games a day you can simulate instead of play."), 0, 30),
         ]),
       };
     },
