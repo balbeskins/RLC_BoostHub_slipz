@@ -470,6 +470,7 @@ function start(game, settings = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-"));
   const builtin = path.join(base, "builtin");
   fs.cpSync(PLUGIN, path.join(builtin, "bot-tuning"), { recursive: true });
+  fs.cpSync(path.join(PLUGIN, "..", "ranked", "quick-chat.js"), path.join(builtin, "ranked", "quick-chat.js")); // it asks it which match has a Quick Chat
   const logger = new Logger({ console: false });
   const kernel = new Kernel({
     coreVersion: "0.1.0",
@@ -694,6 +695,44 @@ test("bot-tuning: the team-mates' quick chat follows the setting in tournaments 
   kernel.settings.set("bot-tuning", "chatAmount", "off");
   assert.equal(chat()[0], "off");
   kernel.stop();
+});
+
+test("bot-tuning: in an invitational the bots hear the user's own Quick Chat, and nothing else about them changes (issue 81)", () => {
+  const QC = require("../core/plugins/ranked/quick-chat");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-bt-quick-"));
+  const game = fakeGame(packLadder(), { tomlDir: dir, python: process.execPath });
+  const kernel = start(game, { chemistry: false, rival: false });
+  const make = () => JSON.parse(fs.readFileSync(game.main.run(`botTomlFor(state.players[1], 0, {}, "t0s0")`).replace(/\.bot\.toml$/, ".bots.json"), "utf8"));
+  const before = make();
+  assert.equal(before.quick, undefined);
+  game.main.run(`state.fixtures[0].rlcEvent = { owner: "tournaments", teamSize: 2 }`);
+  const { quick, ...rest } = make();
+  const state = JSON.parse(game.main.run("JSON.stringify(state)"));
+  assert.equal(quick, path.join(os.tmpdir(), "boosthub-" + QC.matchToken(state, state.fixtures[0]) + ".qc"), "the file our BakkesMod plugin writes");
+  const { quickTilt, ...same } = rest;
+  assert.ok(!quickTilt);
+  assert.deepEqual(same, before);
+  game.main.run(`state.fixtures[0].rlcEvent.official = true`);
+  assert.equal(make().quick, undefined);
+  kernel.stop();
+});
+
+test("quick chat: the files of old matches go, fresh ones and everything else stay", async () => {
+  const QC = require("../core/plugins/ranked/quick-chat");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-qc-sweep-"));
+  const old = new Date(Date.now() - 48 * 3600 * 1000);
+  const file = (name, stale) => {
+    fs.writeFileSync(path.join(dir, name), "x");
+    if (stale) fs.utimesSync(path.join(dir, name), old, old);
+  };
+  file("boosthub-" + "a".repeat(32) + ".qc", true);
+  file("boosthub-" + "a".repeat(32) + ".qc.results", true);
+  file("boosthub-" + "b".repeat(32) + ".qc", false);
+  file("boosthub-" + "a".repeat(32) + ".json", true);
+  file("other.qc", true);
+  QC.sweep(dir);
+  for (let i = 0; i < 50 && fs.readdirSync(dir).length > 3; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["boosthub-" + "a".repeat(32) + ".json", "boosthub-" + "b".repeat(32) + ".qc", "other.qc"].sort());
 });
 
 // ------------------------------------------------------------------ light bots

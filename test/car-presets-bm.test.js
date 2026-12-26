@@ -760,7 +760,8 @@ test("clan: BakkesMod gets both Ranked sides and restores the official fixture",
     g.state.userPlayerId=1;
     g.state.teams.push({id:20,name:"Other"});
     g.state.players=[{id:1,name:"Me"},{id:2,name:"Mate"},{id:3,name:"Pro"}];
-    g.state.fixtures=[{id:7,homeId:10,awayId:20,teamSize:2,rlcRanked:{timeline:"a".repeat(32)}},{id:8,homeId:10,awayId:20}];
+    g.state.fixtures=[{id:7,homeId:10,awayId:20,teamSize:2,rlcRanked:{timeline:"a".repeat(32)}},{id:8,homeId:10,awayId:20,eventId:3}];
+    g.state.events=[{id:3,kind:"open",name:"Open 1"}];
     Object.assign(g.vars,{sideLineup:()=>[1,2],userSideId:()=>10,teamById:()=>g.state.teams[1],lineupFor:()=>[3],playerById:(s,id)=>s.players[id-1]});
     const ranked={quickChat:token=>({token,teams:[true,false,false,false]}),clanBoard:(_,id)=>id===7?{blue:{name:"Good Game",tag:"GG",gameNames:["[GG] Me","[GG] Mate"]},orange:{name:"Overtime",tag:"OT",gameNames:["[OT] Pro"]},clanScored:true,clanChat:false,clanNames:[{name:"Me",tagged:"[GG] Me"}]}:null};
     g.ctx.services={has:id=>id==="ranked",get:()=>ranked};
@@ -782,6 +783,36 @@ test("clan: BakkesMod gets both Ranked sides and restores the official fixture",
     assert.equal(get(8,"team-names").blue,"Club");
     assert.deepEqual(get(8,"bot-names").theirs,["Pro"]);
   } finally { g.inst.deactivate(); }
+});
+
+test("bm main: the user's Quick Chat goes to every match but the RLCS and the EWC, one token per series (issue 81)", () => {
+  const g = hubWithBakkes();
+  try {
+    fs.writeFileSync(path.join(g.bm, "plugins", install.DLL), "dll");
+    g.state.userPlayerId = 1;
+    g.state.players = [{ id: 1, name: "Me" }];
+    g.state.events = [{ id: 3, kind: "major", name: "Major 1" }];
+    const cup = (id, more) => ({ id, homeId: 10, awayId: 20, bestOf: 3, games: [], rlcEvent: { owner: "tournaments", name: "Duo Masters", teamSize: 2, ...more } });
+    g.state.fixtures = [cup(1), cup(2), cup(3, { official: true }), { id: 4, homeId: 10, awayId: 20, eventId: 3 }, { id: 5, homeId: 95001, awayId: 95002, duelId: 6, mode: 2 }, { id: 6, homeId: 10, awayId: 20, kickoff: true, teamSize: 1, rlcShow: {} }];
+    g.ctx.services = { has: (id) => id === "ranked", get: () => ({ quickChat: (token) => ({ token, slots: [], teams: [] }) }) };
+    const start = (id) => {
+      fs.rmSync(g.p.inbox, { recursive: true, force: true });
+      fs.mkdirSync(g.p.inbox, { recursive: true });
+      g.ctx.events.emit("game:match-starting", { state: g.state, args: [id] });
+      return fs.readdirSync(g.p.inbox).map((n) => JSON.parse(fs.readFileSync(path.join(g.p.inbox, n), "utf8"))).find((c) => c.cmd === "game-menu");
+    };
+    const first = start(1);
+    assert.match(first.quick.token, /^[a-f0-9]{32}$/);
+    assert.notEqual(first.matchKind, "ranked", "it stays what it is: no ranked end screen");
+    g.state.fixtures[0].games.push({});
+    g.state.fixtures[0].homeWins = 1;
+    assert.equal(start(1).quick.token, first.quick.token, "the series' next game");
+    assert.notEqual(start(2).quick.token, first.quick.token, "another match");
+    assert.ok(start(6).quick, "a showmatch");
+    for (const id of [3, 4, 5]) assert.equal(start(id).quick, undefined, `official: ${id}`);
+  } finally {
+    g.inst.deactivate();
+  }
 });
 
 test("bm main: everybody's MMR goes to the Tab scoreboard, and a club's match takes it off again", () => {

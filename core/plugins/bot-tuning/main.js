@@ -51,6 +51,7 @@ const path = require("path");
 const T = require("./tuning");
 const P = require("./presets");
 const BR = require("./brain");
+const QC = require("../ranked/quick-chat");
 const { createStore } = require("./preset-store");
 
 const WRAPPED = ["playerStrength", "switchStrengths", "strengthOn", "formOn", "worseOn"];
@@ -66,6 +67,7 @@ const YIELD_MARGIN = { early: 0.1, normal: 0.25, late: 0.45 };
 module.exports = function activate(ctx) {
   const log = ctx.log;
   const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+  QC.sweep();
 
   function config() {
     const get = (k) => ctx.settings.get(k);
@@ -357,20 +359,17 @@ module.exports = function activate(ctx) {
     };
     // RLCS / EWC pro events: no Quick Chat box and no banter. The bots' own lines follow the user's setting: every event of
     // a club career is one of these kinds, so switching them off here left the whole career silent (Jalon).
-    const evObj = fx && Array.isArray(state?.events) ? state.events.find((e) => e && e.id === fx.eventId) : null;
-    const isProTourney = Boolean(
-      fx &&
-        ((fx.rlcRoadCup && (fx.rlcRoadCup.official || fx.rlcRoadCup.ewc || fx.rlcRoadCup.tier === "A" || fx.rlcRoadCup.tier === "S")) ||
-          (fx.rlcEvent && fx.rlcEvent.owner === "ewc") ||
-          (evObj && ["open", "major", "lcq", "worlds", "ewc", "qualifier"].includes(evObj.kind)))
-    );
+    const isProTourney = QC.proEvent(state, fx);
     out.pro = isProTourney;
     out.noChat = isProTourney && !cfg.chatPro;
     const token = fx?.rlcRanked?.timeline || fx?.rlcSixMans?.timeline || fx?.rlcRoadCup?.timeline;
     if (token && /^[a-f0-9]{32}$/.test(token) && fx.lineups?.[fx.awayId]?.[0] === player.id)
       out.timeline = path.join(require("os").tmpdir(), "boosthub-" + token + ".json");
-    if (!isProTourney && token && /^[a-f0-9]{32}$/.test(token))
-      out.quick = path.join(os.tmpdir(), "boosthub-" + token + ".qc");
+    // the bots answer the user's own Quick Chat. Ranked and its like need the relay for it whatever is set; elsewhere the
+    // settings decide about the relay, as before
+    const quick = QC.matchToken(state, fx);
+    if (quick) out.quick = path.join(os.tmpdir(), "boosthub-" + quick + ".qc");
+    out.quickRelay = !!quick && isRankedLike;
     let dayForm = cfg.dayForm;
     let chemOn = cfg.chem;
     let rivalOn = cfg.rival;
@@ -695,7 +694,7 @@ module.exports = function activate(ctx) {
     const chat = cfg.chatAmount !== "off";
     // the spec is per toml, and Nexto's toml is shared by every car at the same strength (either team): whatever one
     // of them needs, the relay works out at run time which car is whose
-    return !!p.quick || teamRules || r.teamwork || chat || p.s > 0 || !!p.manual || cfg.light !== "off" || !!readyBox(cfg) || ctx.settings.get("humanBots") !== false;
+    return !!p.quickRelay || teamRules || r.teamwork || chat || p.s > 0 || !!p.manual || cfg.light !== "off" || !!readyBox(cfg) || ctx.settings.get("humanBots") !== false;
   }
 
   /** our BakkesMod plugin's link folder, for the bot's "started" / "loaded" lines (the first kickoff waits for them); null: off or no plugin */

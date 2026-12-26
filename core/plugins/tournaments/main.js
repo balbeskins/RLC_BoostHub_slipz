@@ -600,6 +600,8 @@ module.exports = function activate(ctx) {
           group: groupOf(t, s),
           arena: arenaOf(t.cfg),
           teamSize: t.cfg.teamSize,
+          // the RLCS' own parts (Club League, Kick-Off, an Open's qualifier), unlike a cup or an invitational
+          official: !!t.openQual || (!!t.circuit && t.circuit.tier === "rlcs") || undefined,
           mixed: t.mixed ? t.mixed.kind : undefined,
           sides: t.mixed ? { [s.teamA]: (MIX.teamOf(t, s.teamA) || {}).name || "", [s.teamB]: (MIX.teamOf(t, s.teamB) || {}).name || "" } : undefined,
           lineups: t.cfg.teamSize < 3 || t.mixed ? { [s.teamA]: (t.lineups || {})[s.teamA] || [], [s.teamB]: (t.lineups || {})[s.teamB] || [] } : null,
