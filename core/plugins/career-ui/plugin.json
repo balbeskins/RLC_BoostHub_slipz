@@ -45,7 +45,8 @@
     "next-event.js",
     "calendar.js",
     "ui.js",
-    "chat.js"
+    "chat.js",
+    "quick-open.js"
   ],
   "styles": [
     "skin.css",
