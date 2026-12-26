@@ -284,6 +284,43 @@ test("forfeits: every match but ranked gets the opponents' nerve and the user's 
   assert.ok(weak.orange.tolerance <= r.orange.tolerance, "weak and shaky players give up sooner");
 });
 
+test("forfeits: in the RLCS 1v1/2v2 and the World Cup the user's side is not the club: the game names it (issue 84)", () => {
+  const state = ffCareer();
+  // a duel: the sides are the entered players, with ids of their own and no line-ups in the fixture
+  const sides = [{ id: 95001, name: "ikwy / Hyderr", entry: true, duelSide: true, playerIds: [1, 2] }, { id: 95002, name: "Vatira / juicy", duelSide: true, playerIds: [21, 23] }];
+  state.duels = { sides };
+  const duel = { id: 900, duelId: 6, mode: 2, homeId: 95002, awayId: 95001, bestOf: 3, games: [] };
+  state.fixtures.push(duel);
+  const all = [...state.teams, ...sides];
+  const game = {
+    userSideId: (s, f) => (f.duelId != null ? 95001 : f.homeId === s.userTeamId || f.awayId === s.userTeamId ? s.userTeamId : null),
+    teamById: (s, id) => all.find((t) => t.id === id) || null,
+    teamSizeOf: (f) => (f.duelId != null ? 2 : 3),
+    lineupFor: (s, team) => team.playerIds.slice(0, 3),
+  };
+  const r = FF.profileFor(state, duel, game);
+  assert.deepEqual(r.cmd.teams.orange.names, ["Vatira", "juicy"]);
+  assert.deepEqual(r.cmd.you.names, ["ikwy", "Hyderr"]);
+  assert.equal(r.cmd.mode, 2);
+  // the plugin asks the game for it
+  const f = fakeCtx(state);
+  const get = f.ctx.game.get;
+  f.ctx.game.get = (scope, name) => (scope === "league" && game[name]) || get(scope, name);
+  plugin(f.ctx);
+  f.locker({ id: 900 });
+  assert.deepEqual(f.sent.filter((x) => x.cmd === "forfeit-profile").map((x) => [x.match, x.you.names.length]), [[900, 2]]);
+  // a duel of others, a side the fixture does not have, a game function that fails: nobody to give up, no crash
+  assert.equal(FF.profileFor(state, duel, { ...game, userSideId: () => null }), null);
+  assert.equal(FF.profileFor(state, duel, { ...game, userSideId: () => 10 }), null);
+  const broken = () => {
+    throw new Error("x");
+  };
+  assert.equal(FF.profileFor(state, duel, { ...game, userSideId: broken }), null);
+  // a club's match is as before, also when the game's functions fail
+  const club = state.fixtures.find((x) => x.id === 765);
+  assert.deepEqual(FF.profileFor(state, club, { userSideId: broken, teamById: broken, teamSizeOf: broken, lineupFor: broken }).cmd, FF.profileFor(state, club, {}).cmd);
+});
+
 test("forfeits: the profile goes to the plugin before every game, and is cleared when the match is over", () => {
   const state = ffCareer();
   const f = fakeCtx(state);

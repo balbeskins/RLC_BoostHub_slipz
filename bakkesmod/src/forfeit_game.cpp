@@ -16,7 +16,8 @@
 // behind, an offer shows (the same spot): holding Square (X on Xbox) or F for 1.5 s gives up, the same way as a bot
 // team (the user's team is blue). The match ends once the pause is closed, as a loss with the score it has.
 //
-// The profile is cleared when the match ends, when the match is left, and when the plugin unloads.
+// The profile is cleared when the match ends, when the match is left (once it has begun: forfeit.h, Watch), when no
+// match came, and when the plugin unloads.
 #include "imgui.h"
 
 #include "plugin.h"
@@ -98,7 +99,7 @@ void RLCareerCore::handleForfeitProfile(const Json& c) {
 	}
 	ff_ = p;
 	ffEvals_[0] = ffEvals_[1] = 0;
-	ffTracking_ = false;
+	ffWatch_ = {};
 	std::string teams;
 	for (int i = 0; i < 2; i++)
 		if (p.team[i].on) {
@@ -114,7 +115,7 @@ void RLCareerCore::clearForfeit(const char* why) {
 	if (ff_.any() || ffTeam_ >= 0) logLine(std::string("forfeit: profile cleared (") + why + ")");
 	youOfferOff();
 	ff_ = forfeit::Profile{};
-	ffTracking_ = false;
+	ffWatch_ = {};
 	ffTeam_ = -1;
 	ffYou_ = false;
 	ffEnding_ = false;
@@ -122,7 +123,7 @@ void RLCareerCore::clearForfeit(const char* why) {
 }
 
 void RLCareerCore::forfeitMatchEnded(ServerWrapper& sw) {
-	if (!ffTracking_ && ffTeam_ < 0) return;
+	if (!ffWatch_.on && ffTeam_ < 0) return;
 	int score[2];
 	readScores(sw, score);
 	if (ffTeam_ >= 0 && ffEnding_) {
@@ -160,10 +161,15 @@ void RLCareerCore::forfeitTick() {
 	// only the hub's offline match: never online, never freeplay or training
 	ServerWrapper sw = where_ == Where::Offline ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
 	if (sw.IsNull()) {
-		if (ffTracking_) {
+		const bool watched = ffWatch_.on;
+		// somebody is giving up: that was the match, however short it was
+		if (ffWatch_.gone(now) || ffTeam_ >= 0) {
 			if (ffEnding_) logLine("forfeit: the match was left before its end was seen: no forfeit event");
 			endNotice(false);
-			clearForfeit("left the match");
+			clearForfeit(watched ? "left the match" : "no match came");
+		} else if (watched) {
+			youOfferOff();
+			logLine("forfeit: the arena from before is gone, the profile waits for match " + std::to_string(ff_.match));
 		}
 		return;
 	}
@@ -176,8 +182,7 @@ void RLCareerCore::forfeitTick() {
 		return;
 	}
 
-	if (!ffTracking_) {  // the match is here: from now on goals and the clock count
-		ffTracking_ = true;
+	if (ffWatch_.see(sw.memory_address, now)) {  // the match is here: from now on goals and the clock count
 		ffLast_[0] = score[0];
 		ffLast_[1] = score[1];
 		ffNextEval_ = (std::floor(clk.played / forfeit::kEvalEvery) + 1.f) * forfeit::kEvalEvery;

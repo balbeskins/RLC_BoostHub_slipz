@@ -335,7 +335,10 @@ exhibition). The plugin acts only in an offline match: never online, never in fr
   is closed (the notice says so meanwhile). The `forfeit` event then has `team: "blue"` and `you: true`.
   With our own pause menu on, the same keys work in it from every row (held 1.2 s), and so does the mouse held on
   "Forfeit"; a key the menu needs itself (A, B, Start, up, down) does not.
-- **Cleared**: when the match ends, when it is left, when the plugin unloads, and by a new profile.
+- **Cleared**: when the match ends, when it is left, when the plugin unloads, and by a new profile. A match counts as
+  left only once it had its kickoff (or was there for 10 s): the arena from before the match is an offline match for a
+  moment on its way out, and took the profile of a series' first game with it. A profile kept that way goes when no
+  match comes within 5 minutes.
 
 ### Hold the first kickoff
 
@@ -411,11 +414,13 @@ do. Team-mates' calls ("I got it!", "Defending...", "Centering!") go on the team
 ("Nice shot!", "What a save!") and opponents' lines on the match channel. The channel values come from the game's
 own `EChatChannel` enum. Only in an offline match, never online. Where the chat feed sits is the game's own.
 
-The player's own Quick Chat (`quick_chat.h`, `quick_chat.inl`: 1-4 or the D-pad) needs the `quick` part of a ranked
-match's `game-menu` command: `token` (32 hex digits, one per match or series), `slots` (16 phrase ids), `teams` (four
-groups, true: team only) and `file` (false: what is said is not written to the match's file; co-op). The settings go
-when their match is left. Settings that arrive while the last match is still up stay for the next one. In co-op the
-host gets them (its match is an offline one here) and the friends get the host's lines through `ChatMessage_TA`.
+The player's own Quick Chat (`quick_chat.h`, `quick_chat.inl`: 1-4 or the D-pad) needs the `quick` part of the
+match's `game-menu` command, whatever its `kind`: `token` (32 hex digits, one per match or series), `slots` (16 phrase
+ids), `teams` (four groups, true: team only) and `file` (false: what is said is not written to the match's file; co-op).
+The core sends it for every match but the RLCS and the EWC (`core/plugins/ranked/quick-chat.js`, `matchToken`). Without
+it, and for somebody who only watches, the keys stay the game's. The settings go when their match is left. Settings that
+arrive while the last match is still up stay for the next one. In co-op the host gets them (its match is an offline one
+here) and the friends get the host's lines through `ChatMessage_TA`.
 
 ## Co-op
 

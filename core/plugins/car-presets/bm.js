@@ -24,6 +24,7 @@ const rlKeys = require("./rl-keys");
 const notices = require("./notices");
 const board = require("./board");
 const { boardPictures } = require("./board-picture");
+const { matchToken } = require("../ranked/quick-chat");
 
 /** commands that belong to one match (payload.match): sent again when Rocket League restarted before it */
 const FOR_MATCH = new Set(["board", "match-length", "forfeit-profile", "team-names", "bot-names", "board-names", "game-menu", "match-look", "title-fx"]);
@@ -766,11 +767,7 @@ module.exports = function bakkes(ctx, api) {
       /* avatar export is optional */
     }
     const isProRoadCup = Boolean(roadCup && (fx.rlcRoadCup.official || fx.rlcRoadCup.ewc || fx.rlcRoadCup.tier === "A" || fx.rlcRoadCup.tier === "S"));
-    const qcToken =
-      (ranked && fx.rlcRanked.timeline) ||
-      (sixMans && fx.rlcSixMans.timeline) ||
-      (roadCup && !isProRoadCup && fx.rlcRoadCup.timeline) ||
-      null;
+    const qcToken = matchToken(st, fx);
     // For a series (6Mans, Road cups): keep kind="ranked" so bot Quick Chat stays enabled, but only attach the full-time Ranked report card
     // on a potential series-deciding game (match point or Bo1) so intermediate games transition cleanly to Game N+1!
     const roadBestOf = Math.max(1, Number(fx?.bestOf) || (sixMans ? 5 : 1));

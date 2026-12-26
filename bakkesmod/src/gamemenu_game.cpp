@@ -120,7 +120,7 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 	p.on = c["on"].asBool(false);
 	p.title = c["title"].str("").substr(0, 80);
 	p.kind = c["matchKind"].str(c["kind"].str("")).substr(0, 20);
-	configureChat(p.kind == "ranked" ? c["quick"] : Json{});
+	configureChat(c["quick"]);  // the core says which matches have it (null: this one does not)
 	// Keep the native goal announcement independent of the two HUD name columns.
 	clanNames_.clear();
 	clanScored_ = c["clanScored"].asBool(true);

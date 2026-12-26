@@ -38,6 +38,15 @@ Currently being built as built-in plugins. Each one can be switched off on its o
 - **New setting: "Ranked games per day at the realistic pace"**, 1 to 30, 6 as before. In Settings → Road to Pro and in the rules of the career, in the hub's window and in the menu inside Rocket League. It counts at once. The fast pace has no such limit.
 - **You see it before you hit it.** Ranked shows how many games Road to Pro leaves for today, the number of quick sims never promises more than that, and the editor says so next to "Quick sims per day". Only in Road to Pro careers at the realistic pace; every other career stays as it is (ranked 0.5.39, road-to-pro 2.1.7, ingame 0.2.8, editor 0.3.1).
 
+**Fix: no "Forfeit" in the first game of a series, and none at all in the RLCS 1v1/2v2 and the World Cup** (poggerinho, issue 84) *(in progress; tests pass; the 1v1/2v2 checked with the game's own engine; not seen in Rocket League yet)*
+- **Every game of a series can be given up while you are behind.** As the first game loads, the arena from before still counts as a match for a moment. Leaving it took the permission to forfeit away, for you and for the bots; from the second game on it was there. Only a match that has begun takes it along now.
+- **RLCS 1v1 and 2v2, World Cup:** your side there is the entered players or your nation, not your club. BoostHub looked for the club, so nobody could give up in any game (career-settings 0.2.7, new BakkesMod plugin).
+
+**Fix: no Quick Chat of your own in an invitational** (poggerinho, issue 81) *(in progress; tests pass; not seen in Rocket League yet)*
+- **1–4 and the D-pad open the Quick Chat** in the season's cups and invitationals, your own tournaments, showmatches and Kick Off too, and the bots answer. Until now only ranked, 6Mans and the smaller Road to Pro cups had it. It stays out of the RLCS and the EWC, as before.
+- **While you only watch,** the number keys stay with the camera.
+- Which bot plays and how is the same as before (ranked 0.5.39, car-presets 0.4.43, bot-tuning 0.5.5, tournaments 0.4.5).
+
 **Profiles that tell a career** (mafe, issue 69) *(released in v0.3.0-beta.26; tests pass; four seasons played with the game's own engine, one of RLCS History; seen in the hub's window and inside Rocket League, there with the controller's buttons too; a career together tried with two hubs on one PC)*
 - **Players: season by season** with the club, the overall as the season began, games, goals, assists, saves and MVPs. Below it every move with its day and transfer fee, and the titles and places won with the club they had on that day.
 - **Clubs: titles and places** at Worlds, Majors, the LCQ and the cups, the world rank and points of every season, and who came and went for how much.

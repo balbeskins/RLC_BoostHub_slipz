@@ -183,6 +183,9 @@ module.exports = function activate(ctx) {
       bots: ffSetting("forfeitBots", state),
       mine: ffSetting("forfeitMine", state),
       lineupFor: typeof lineupFor === "function" ? lineupFor : null,
+      userSideId: ctx.game.get("league", "userSideId"),
+      teamById: ctx.game.get("league", "teamById"),
+      teamSizeOf: ctx.game.get("league", "teamSizeOf"),
       rating: typeof matchRating === "function" ? (p) => matchRating(p) : null,
       mind: (p) => {
         const c = ctx.career && typeof ctx.career.peekCondition === "function" ? ctx.career.peekCondition(p) : null;

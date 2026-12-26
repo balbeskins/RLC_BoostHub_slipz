@@ -311,6 +311,7 @@ function start(game, settings = {}) {
   const base = tmp("rlc-bp-k-");
   const builtin = path.join(base, "builtin");
   fs.cpSync(PLUGIN, path.join(builtin, "bot-tuning"), { recursive: true });
+  fs.cpSync(path.join(PLUGIN, "..", "ranked", "quick-chat.js"), path.join(builtin, "ranked", "quick-chat.js"));
   const logger = new Logger({ console: false });
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger, pluginDirs: [{ path: builtin, source: "builtin" }] });
   new GameAdapter({ kernel, scopes: { main: game.main.run, league: game.league.run }, engine: game.engine, logger: logger.child("game") }).attach();

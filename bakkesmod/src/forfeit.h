@@ -26,6 +26,31 @@ struct Team {
 	uint64_t seed = 0;
 };
 
+/**
+ * Is the match on the screen the profile's? The profile comes before its match, while the arena from before (free play,
+ * Rocket League's menu) is still going away, and that one counts as an offline match for a moment. Leaving it is not
+ * leaving the match: the profile went with it once, and the first game of a series was played without any forfeit
+ * (issue 84). So only a match that has begun takes its profile along.
+ */
+struct Watch {
+	bool on = false;      // a match is there and watched
+	bool begun = false;   // it had a kickoff, or was there for kBegunMs (the plugin loaded into a running match)
+	uint64_t game = 0;    // the game event watched
+	int64_t last = 0;     // when it was seen last
+	int64_t seen = 0;     // how long it was there, without the time Rocket League stood still to load an arena
+	int64_t waiting = 0;  // the profile was kept for the match to come, since when (0: not)
+
+	/** a game event is there. True: a new one, its score and clock are the start */
+	bool see(uint64_t event, int64_t now);
+	/** a kickoff countdown runs in it */
+	void kickedOff() { if (on) begun = true; }
+	/** no match is there. True: the profile goes (its match was left, or none came) */
+	bool gone(int64_t now);
+};
+constexpr int64_t kBegunMs = 10000;            // an arena on its way out is gone much sooner
+constexpr int64_t kLookMs = 1000;              // two looks further apart than this: the game stood still in between
+constexpr int64_t kWaitMs = 5 * 60 * 1000;     // no match for this long: it is not coming
+
 /** 0 = blue, 1 = orange (the game's team numbers) */
 struct Profile {
 	int match = -1;
