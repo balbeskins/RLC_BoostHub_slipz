@@ -30,8 +30,11 @@ module.exports = function activate(ctx) {
   const placed = (m) => !!(m && m.placement && m.placement.done);
   const n0 = (n) => (n == null || !Number.isFinite(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"));
 
+  /** Road to Pro's ranked games for today are played */
+  const capped = (v) => !!v.road && v.road.left <= 0 && !v.pending;
   /** why this playlist cannot be searched now ("" = it can) */
   function blocked(v, m) {
+    if (capped(v)) return R().errText("roadCap", { n: v.road.of });
     const mates = v.party ? v.party.mates.filter((x) => x.coop) : [];
     if (v.party && m === 1) return R().errText("party1");
     if (v.party && m === 2 && v.party.size >= 3) return R().errText("party2");
@@ -114,7 +117,7 @@ module.exports = function activate(ctx) {
         ig.btn2("ranked/boards", "globe", L("Bestenliste", "Leaderboard"), () => ig.boardsOf(m)),
         ig.btn2("ranked/history", "calendar", L("Letzte Matches", "Match history"), () => ig.rankedLog()),
         s && s.rewards ? ig.btn2("ranked/rewards", "medal", L("Belohnungen", "Rewards"), () => ig.rankedRewards()) : null,
-        ig.btn2("ranked/sim", "forward", t(L("Simulieren ({n})", "Simulate ({n})"), { n: Math.max(0, (v.simCap || 0) - (v.sims || 0)) }), () => R().queue(m, null, "sim"))
+        ig.btn2("ranked/sim", "forward", t(L("Simulieren ({n})", "Simulate ({n})"), { n: v.simsLeft || 0 }), () => R().queue(m, null, "sim"))
       )
     );
   }
@@ -165,10 +168,10 @@ module.exports = function activate(ctx) {
       [t(L("Dein Match wartet noch", "Your match is still waiting")), h("strong", null, t(L("gegen {n}", "vs {n}"), { n: (waits.opps || []).map((x) => x.name).join(", ") }))],
       { key: "ranked/find", title: L("Zum Match", "To the match"), icon: "play", first: true, sub: nameOf(waits.mode), run: () => R().queue(waits.mode, null, "rl") }
     ) : ig.bar(
-      [[t(L("Du spielst mit: ", "Queueing with: ")), h("strong", null, mates.length ? mates.map((x) => x.name).join(", ") : t(L("allein", "solo")))], v.warn ? h("em", { class: "g-down" }, t(v.warn === "burnout" ? L("Burnout droht", "Burnout ahead") : L("Du bist müde", "You are tired"))) : region ? [t(L("Region: ", "Region: ")), h("strong", null, String(region).toUpperCase())] : null],
+      [[t(L("Du spielst mit: ", "Queueing with: ")), h("strong", null, mates.length ? mates.map((x) => x.name).join(", ") : t(L("allein", "solo")))], v.warn ? h("em", { class: "g-down" }, t(v.warn === "burnout" ? L("Burnout droht", "Burnout ahead") : L("Du bist müde", "You are tired"))) : region && !v.road ? [t(L("Region: ", "Region: ")), h("strong", null, String(region).toUpperCase())] : null, v.road ? [t(L("Heute übrig: ", "Left today: ")), h("strong", null, `${v.road.left} / ${v.road.of}`)] : null],
       live
         ? { key: "ranked/find", title: L("Abbrechen", "Cancel"), icon: "close", busy: true, first: true, sub: h("span", null, t(L("Suche ", "Searching ")), nameOf(m), " · ", time), run: () => R().leaveQueue() }
-        : { key: "ranked/find", title: L("Match suchen", "Find match"), icon: "search", off: !!why, sub: why || nameOf(m), run: () => find(v) }
+        : { key: "ranked/find", title: L("Match suchen", "Find match"), icon: "search", off: !!why, sub: capped(v) ? L("Limit für heute erreicht", "Limit for today reached") : why || nameOf(m), run: () => find(v) }
     );
     // now and then there is more: a scrim, or the career of a friend you play with
     const more = [
@@ -196,7 +199,7 @@ module.exports = function activate(ctx) {
     when: () => !!R(),
     sig: () => {
       if (Date.now() - asked > 5000) load();
-      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.sims, view.coopFriend, view.invites, view.scrims, view.warn], mode]);
+      return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn], mode]);
     },
     draw(el) {
       const v = view;

@@ -808,8 +808,8 @@
         "en": "Quick sims per day"
       },
       "description": {
-        "de": "So viele Ranked-Spiele pro Tag lassen sich simulieren, statt sie selbst zu spielen.",
-        "en": "This many ranked games a day can be simulated instead of played."
+        "de": "So viele Ranked-Spiele pro Tag lassen sich simulieren, statt sie selbst zu spielen. Im realistischen Tempo von Road to Pro gilt zuerst das Limit dort.",
+        "en": "This many ranked games a day can be simulated instead of played. At Road to Pro's realistic pace, the limit set there comes first."
       }
     },
     {

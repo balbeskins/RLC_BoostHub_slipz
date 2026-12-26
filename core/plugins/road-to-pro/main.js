@@ -118,6 +118,8 @@ module.exports = function activate(ctx) {
   const player = (state, id) => (state && Array.isArray(state.players) ? state.players.find((p) => p && p.id === id) : null) || null;
   const team = (state, id) => (state && Array.isArray(state.teams) ? state.teams.find((x) => x && x.id === id) : null) || null;
   const user = (state) => (state ? player(state, state.userPlayerId) : null);
+  /** ranked games a day at the realistic pace, simulated and played together (setting "rankedCap", usual: 6) */
+  const rankedCap = (state) => Math.min(30, Math.max(1, Math.round(Number(setting("rankedCap", state)) || 6)));
   const isPlayerCareer = (state) => !!state && Array.isArray(state.teams) && state.userPlayerId != null && ctx.career.isPlayer(state);
   const faTeam = (state) => (state && Array.isArray(state.teams) ? state.teams.find((x) => x && x.rlcFreeAgent) : null) || null;
   const onRoad = (state) => {
@@ -3767,7 +3769,7 @@ module.exports = function activate(ctx) {
         stackSuggestions: World.suggestStackNames(`${r.since}:${r.stack.length}`, Boolean(r.pendingRebrand)),
         subRegions: World.SUB_REGIONS[r.region] || [r.region],
         worldSummary: homeWorld ? { fullSimulated: homeWorld.fullSimulated, realClubs: homeWorld.clubs.length, extendedTeams: (r.world?.extendedTeams || []).length, breakouts: homeWorld.breakouts, quota: homeWorld.quota } : null,
-        rankedCap: Standing.canPlayRanked(r.pacing, state.currentDate),
+        rankedCap: { ...Standing.canPlayRanked(r.pacing, state.currentDate, rankedCap(state)), of: rankedCap(state) },
         roadFixtureIds: roadFixtures(state).map((f) => f.id),
       };
     }
@@ -4110,6 +4112,7 @@ module.exports = function activate(ctx) {
         const res = rankedSvc()?.simParty?.(state, 2);
         if (res?.error === "start") return { ...ERR("start", "Choose your starting rank in Ranked first."), open: "ranked" };
         if (res?.error === "simCap") return ERR("limit", "No more simulated Ranked games today.");
+        if (res?.error === "roadCap") return ERR("limit", `Ranked limit reached (${res.of} games/day). Go to the next day, or raise the limit in the rules.`);
         if (!res || res.ok === false) return ERR("busy", "Ranked is busy. Finish the open search or match there first.");
         return done({ ok: true, won: Boolean(res.won ?? res.entry?.won) });
       }
@@ -4247,6 +4250,10 @@ module.exports = function activate(ctx) {
     if (!r) return ERR("road");
     if (q.type === "unlock") {
       Standing.unlockRealistic(r.pacing);
+    } else if (q.type === "rankedCap") {
+      const n = Math.round(Number(q.value));
+      if (!(n >= 1 && n <= 30)) return ERR("invalid");
+      ctx.settings.set("rankedCap", n, state);
     } else if (q.type === "multipliers") {
       const res = Standing.setSpeedMultipliers(r.pacing, q);
       if (!res.ok) return res;
@@ -4313,7 +4320,7 @@ module.exports = function activate(ctx) {
           const s = state || ctx.game.state();
           const r = s && isPlayerCareer(s) ? data(s).scene : null;
           if (!r) return null;
-          return { ...r.pacing, ...Standing.canPlayRanked(r.pacing, s.currentDate) };
+          return { ...r.pacing, dailyRankedCap: rankedCap(s), ...Standing.canPlayRanked(r.pacing, s.currentDate, rankedCap(s)) };
         },
         null
       ),
