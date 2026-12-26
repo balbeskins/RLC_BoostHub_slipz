@@ -32,6 +32,7 @@ namespace {
 constexpr int64_t kPostAfterMs = 9000;      // after the final whistle: the end menu at the latest after this
 constexpr int64_t kPostEarliestMs = 4500;   // and never before (the goal and the celebration first)
 constexpr int64_t kFallbackMs = 700;        // our resume: Rocket League's pause still on after this, Escape
+constexpr int64_t kNameForgetMs = 5 * 60 * 1000;  // no match for this long: the name was for one that is over
 
 struct FNameRaw {
 	int32_t index, number;
@@ -167,6 +168,8 @@ void RLCareerCore::handleGameMenu(const Json& c) {
 		}
 	}
 	picture.reset();
+	cnOn_ = !pName.empty();
+	cnSince_ = nowMs();
 	applyCareerName();
 	logLine(std::string("game menu: ") + (p.on ? "on" : "off") + (p.title.empty() ? "" : " (" + p.title + ")") +
 	        (pName.empty() ? "" : " [name=" + pName + "]") + (pAvatar.empty() ? "" : " [avatar=" + pAvatar + "]"));
@@ -187,11 +190,41 @@ void RLCareerCore::applyCareerName() {
 	if (name.empty() || !gameWrapper->IsInGame() || gameWrapper->IsInOnlineGame()) return;
 	PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
 	if (pc.IsNull()) return;
+	// the controller here is the user's own, so its player is too. IsLocalPlayerPRI is only said in the log: were it
+	// ever false here (the online account gone in a long pause, say; not seen yet), the name would stay away for good
 	PriWrapper pri = pc.GetPRI();
-	if (!pri.IsNull() && !pri.GetbDeleteMe() && pri.IsLocalPlayerPRI()) {
-		UnrealStringWrapper cur = pri.GetPlayerName();
-		if (cur.IsNull() || toUtf8(cur.ToWideString()) != name) pri.eventSetPlayerName(name);
+	if (pri.IsNull() || pri.GetbDeleteMe()) return;
+	UnrealStringWrapper cur = pri.GetPlayerName();
+	const std::string had = cur.IsNull() ? std::string() : toUtf8(cur.ToWideString());
+	if (!botnames::carries(had, name)) {
+		pri.eventSetPlayerName(name);
+		if (cnSet_ && ++cnBack_ <= 3)
+			logLine("career name: Rocket League had \"" + (had.empty() ? std::string("(none)") : had) + "\" in the match, put back" +
+			        (pri.IsLocalPlayerPRI() ? "" : " (the player no longer counts as the local one)"));
 	}
+	if (cnMatch_) cnSet_ = true;
+}
+
+// The user's name for as long as the hub's match lasts. It was set as the match began and after that only while our
+// scoreboard was on (boardTick): with Rocket League's own scoreboard, a name the game put back stayed until a restart
+// (a player was away for 5 to 10 minutes in the pause, and the name was gone).
+void RLCareerCore::careerNameTick(int64_t now) {
+	if (!cnOn_) return;
+	ServerWrapper sw = where_ == Where::Offline && !gameWrapper->IsInOnlineGame() ? gameWrapper->GetGameEventAsServer() : ServerWrapper(0);
+	if (sw.IsNull()) {
+		cnMatch_ = 0;
+		cnSet_ = false;
+		if (now - cnSince_ > kNameForgetMs) cnOn_ = false;  // it was for the hub's match
+		return;
+	}
+	cnSince_ = now;
+	const uintptr_t addr = static_cast<uintptr_t>(sw.memory_address);
+	if (cnMatch_ != addr) {
+		cnMatch_ = addr;
+		cnSet_ = false;
+		cnBack_ = 0;
+	}
+	applyCareerName();
 }
 
 void RLCareerCore::drawCareerPortrait(CanvasWrapper canvas) {

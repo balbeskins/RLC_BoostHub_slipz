@@ -9,6 +9,11 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fix: your name was gone after a long pause** (a friend of the owner's) *(in progress; the plugin's self test passes; the cause is read from the code; not tried in Rocket League yet)*
+- **Your career's name stays for the whole match.** Somebody paused for 5 to 10 minutes, and after that the name was gone until Rocket League was restarted. With Rocket League's own scoreboard ("Game default") the name was only set as the match began, so one the game put back stayed. It is looked at five times a second now, with every scoreboard, and put back at once.
+- If Rocket League changes it in a match, BakkesMod's log says so with the name it had ("career name: ...").
+- A name with accents is no longer written anew all the time (car-presets 0.4.43, new BakkesMod plugin).
+
 **The manager career in our look** (Gash) *(not released yet; tests pass; its pages and the windows named here looked at in a separate hub, in English and French, from 1280×720 to Full HD; bought a building, signed a media offer, placed a bet and got an answer to a contract offer; not seen in a player's hub or around a match yet)*
 - **The windows behind the Office** were still RL Career Hub's own, half coloured over: facilities, board expectations, media offers, bets, transfers, scouting, agents and coaches. They had red checkerboards, texts that ran out of the picture and no cross. They are cards like on every page now.
 - **Contracts and transfer offers could not be read:** the squad role and the length of the contract were white on white, and the button to send an offer did not look like one.

@@ -675,6 +675,10 @@ static void testBotNames() {
 	// how the game shows "Kérian" set byte by byte: U+FFC3 U+FFA9
 	CHECK(asGameReads("K\xC3\xA9rian") == "K\xEF\xBF\x83\xEF\xBE\xA9rian");
 	CHECK(asGameReads("abc") == "abc");
+	// the user's own name: written again only when it is really another one
+	CHECK(carries("ikwy", "ikwy") && carries(asGameReads("K\xC3\xA9rian"), "K\xC3\xA9rian"));
+	CHECK(carries("0123456789012345678901234567890X", "0123456789012345678901234567890XYZ"));
+	CHECK(!carries("", "ikwy") && !carries("SomeEpicName", "ikwy") && !carries("ikwy", "[GG] ikwy") && !carries("ikw", "ikwy"));
 
 	const std::vector<std::string> mine = {"Hyderr", "Gramma"};
 	const std::vector<std::string> theirs = {"snuckon", "K\xC3\xA9rian", "Thyyder"};
