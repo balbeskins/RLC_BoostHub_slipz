@@ -3020,6 +3020,22 @@ test("ranked: a BoostHub crew member carries his badge in the leaderboard, the m
   kernel.stop();
 });
 
+test("ranked: the crew switched off is out of the leaderboard at once, and back when switched on", async () => {
+  const game = fakeGame(playerCareer());
+  const { kernel, inv } = boot(game, { quickSims: 30 });
+  const state = game.state();
+  const pro = state.players.find((p) => p.teamId === 20);
+  const there = async () => (await inv("leaderboard", { mode: 1, filter: "pros", limit: 200 })).rows.some((r) => r.id === pro.id);
+  assert.equal(await there(), true);
+  pro.retired = true;
+  kernel.events.emit("crew:changed", { state, on: false });
+  assert.equal(await there(), false);
+  pro.retired = false;
+  kernel.events.emit("crew:changed", { state, on: true });
+  assert.equal(await there(), true);
+  kernel.stop();
+});
+
 test("ranked: the window shows a crew member's icon next to his name in the invite list", async () => {
   const game = fakeGame(playerCareer());
   const { kernel, inv } = boot(game, { quickSims: 30 });

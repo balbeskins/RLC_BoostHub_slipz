@@ -73,6 +73,14 @@ function boot(state) {
     makePlayer: (rand, used, o) => ({ id: o.id, name: o.name + "?", teamId: o.teamId, age: o.age, rating: o.rating, nation: o.nation, potential: o.rating - 5, followers: 100, form: 0 }),
     usedNamesSet: (s) => new Set(s.players.map((p) => p.name)),
     nationPool: () => ["Germany"],
+    // the game's transfer: (state, player, from, to, fee, seasons, wage, rand)
+    completeTransfer: (s, p, from, to) => {
+      if (from) (from.playerIds = from.playerIds.filter((x) => x !== p.id)), (from.lineup = from.lineup.filter((x) => x !== p.id));
+      p.teamId = to ? to.id : -1;
+      if (to) to.playerIds.push(p.id);
+    },
+    autoLineup: (s, t) => t.playerIds.slice(0, 3),
+    ROSTER_MAX: 7,
   };
   const titles = { keyOf: (name) => String(name).toLowerCase() };
   const engine = { matchTitleLines: (s, ids) => ids.map((id) => `${String((look(s, id) || {}).name).toLowerCase()}\tGameTitle\tGAME` ) };
@@ -81,11 +89,14 @@ function boot(state) {
   const scopes = { league, titles, main };
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "rlc-crew-"));
   fs.cpSync(PLUGIN_DIR, path.join(base, "builtin", "crew"), { recursive: true });
+  // what it takes from its neighbours (the editor's transfer), without their plugins
+  for (const f of ["editor/clubs.js", "editor/logic.js", "world-plus/lib/mine.js", "world-plus/lib/util.js"]) fs.cpSync(path.join(PLUGIN_DIR, "..", f), path.join(base, "builtin", f));
   const kernel = new Kernel({ coreVersion: "0.1.0", gameVersion: "0.2.0-beta.38", dataDir: path.join(base, "data"), logger: new Logger({ console: false }), pluginDirs: [{ path: path.join(base, "builtin"), source: "builtin" }] });
   kernel.game = {
     state: () => state,
     careerType: (s) => (s ? (s.mode === "player" ? "player" : "manager") : null),
     save: () => true,
+    matchRunning: () => state.pendingMatch != null,
     scopeGet: (sc, n) => scopes[sc] && scopes[sc][n],
     scopeSet: (sc, n, v) => (scopes[sc][n] = v),
     scopes,
@@ -155,5 +166,94 @@ test("crew: a renamed member: the player he already is takes the new name, nobod
   assert.equal(him[0].name, "patsoniccc");
   assert.equal(him[0].rlcCrew, "patsoniccc");
   assert.equal(kernel.services.get("crew").of(50).tag, "Tester");
+  kernel.stop();
+});
+
+/** a career with two clubs, the crew in it: STA plays for the other club, quindub for the user's */
+function withCrew(mode) {
+  const p = (id, teamId, more) => ({ id, name: "p" + id, teamId, rating: 80, age: 20, ...more });
+  const state = {
+    mode, season: 1, currentDate: "2026-01-10", userPlayerId: mode === "player" ? 1 : null, userTeamId: 10, regions: [{ id: "eu" }],
+    teams: [
+      { id: 10, name: "GHT", region: "eu", playerIds: [1, 2], lineup: [] },
+      { id: 11, name: "Other", region: "eu", playerIds: [4, 5], lineup: [] },
+    ],
+    players: [p(1, 10, mode === "player" ? { name: "ikwy", isUser: true } : {}), p(2, 10), p(4, 11), p(5, 11), p(6, -1), p(7, -1), p(8, 11, { name: "PaLeRider" })],
+  };
+  state.teams[1].playerIds.push(8);
+  const { kernel, main } = boot(state);
+  kernel.events.emit("game:career-loaded", { state, type: mode });
+  const crew = (key) => state.players.find((x) => x.rlcCrew === key);
+  const join = (x, t) => ((x.teamId = t.id), t.playerIds.push(x.id), (t.lineup = t.playerIds.slice(0, 3)));
+  state.teams[1].playerIds = [4, 5];
+  state.players.find((x) => x.id === 8).teamId = -1;
+  join(crew("sta"), state.teams[1]);
+  join(crew("quindub"), state.teams[0]);
+  return { state, kernel, main, crew, join };
+}
+const active = (state) => state.players.filter((p) => p.rlcCrew != null && !p.retired);
+
+test("crew: switched off they leave the career, their clubs too, and switched on they are back (Gash)", () => {
+  const { state, kernel, crew } = withCrew("player");
+  const said = [];
+  kernel.events.on("crew:changed", (e) => said.push(e.on));
+  const all = active(state).length;
+  assert.ok(all > 30);
+  const n = state.players.length;
+  kernel.settings.set("crew", "enabled", false);
+  assert.equal(active(state).length, 0, "nobody of the crew plays any more");
+  assert.equal(state.players.length, n, "nobody is deleted: old results still name them");
+  for (const t of state.teams) {
+    assert.equal(t.playerIds.length, 3, `${t.name} is complete`);
+    assert.ok(t.playerIds.every((id) => state.players.find((p) => p.id === id).rlcCrew == null), `${t.name} signed no other crew member`);
+    assert.deepEqual(t.lineup, t.playerIds);
+  }
+  assert.ok(!state.players.find((p) => p.name === "ikwy").retired, "the user stays");
+  assert.ok(!state.players.find((p) => p.name === "PaLeRider").retired, "a player of World plus with the same name stays");
+  // nobody comes back by himself
+  kernel.events.emit("game:day-advanced", { state });
+  kernel.events.emit("game:career-loaded", { state, type: "player" });
+  assert.equal(active(state).length, 0);
+  assert.equal(state.players.length, n);
+  // someone who retired by himself stays retired, one the game cleared away joins anew, the rest is back
+  const old = crew("milan");
+  delete old.rlcCrewOut;
+  state.players = state.players.filter((p) => p.rlcCrew !== "axalt");
+  kernel.settings.set("crew", "enabled", true);
+  assert.equal(active(state).length, all - 1);
+  assert.equal(old.retired, true);
+  assert.equal(crew("sta").teamId, -1, "a free agent");
+  assert.equal(crew("axalt").name, "axalt");
+  assert.equal(state.players.length, n);
+  assert.deepEqual(said, [false, true], "ranked hears of it, once each");
+  kernel.stop();
+});
+
+test("crew: off in an older save: they leave as it loads; during a match only after it", () => {
+  const { state, kernel } = withCrew("player");
+  state.pendingMatch = { id: 1 };
+  kernel.settings.set("crew", "enabled", false);
+  assert.ok(active(state).length > 30, "not during the match");
+  state.pendingMatch = null;
+  kernel.events.emit("game:match-finished", { state, ok: true });
+  assert.equal(active(state).length, 0);
+  // a save from before: off, and they are all still there
+  for (const p of state.players) if (p.rlcCrewOut) delete p.rlcCrewOut, (p.retired = false);
+  assert.ok(active(state).length > 30);
+  kernel.events.emit("game:career-loaded", { state, type: "player" });
+  assert.equal(active(state).length, 0);
+  kernel.stop();
+});
+
+test("crew: a manager's own squad of three keeps its crew member until there is another player", () => {
+  const { state, kernel, crew, join } = withCrew("manager");
+  kernel.settings.set("crew", "enabled", false);
+  assert.deepEqual(active(state).map((p) => p.name), ["quindub"]);
+  assert.equal(state.teams[0].playerIds.length, 3);
+  join(state.players.find((p) => p.teamId === -1 && p.rlcCrew == null), state.teams[0]);
+  kernel.events.emit("game:day-advanced", { state });
+  assert.equal(active(state).length, 0);
+  assert.equal(state.teams[0].playerIds.length, 3);
+  assert.equal(crew("quindub").teamId, -1);
   kernel.stop();
 });

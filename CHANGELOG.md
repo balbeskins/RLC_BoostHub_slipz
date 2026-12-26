@@ -9,6 +9,12 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fix: "The crew in the world" switched off only took the tags away** (Gash) *(in progress; tests pass; played over a season with the game's own engine on three careers; not seen in the hub or in Rocket League yet)*
+- **Off means gone now.** The people behind BoostHub and its testers leave the career: out of the ranked leaderboards at once, out of the free agents and out of their clubs. A club left with fewer than three players signs a free agent of its level. Until now they stayed as ordinary players without their icon.
+- **Nothing old breaks.** Results, tables and news of before still name them. Switched on again, they are back as free agents.
+- **Already off in your career?** They leave as you load it. During a match nothing changes, only after it.
+- **Who stays:** your own player, and players of World plus who have the same name (PaLeRider, Jalon). As a manager your own squad keeps at least three players: a crew member in it leaves once you have another one (crew 0.3.11, ranked 0.5.39).
+
 **Profiles that tell a career** (mafe, issue 69) *(released in v0.3.0-beta.26; tests pass; four seasons played with the game's own engine, one of RLCS History; seen in the hub's window and inside Rocket League, there with the controller's buttons too; a career together tried with two hubs on one PC)*
 - **Players: season by season** with the club, the overall as the season began, games, goals, assists, saves and MVPs. Below it every move with its day and transfer fee, and the titles and places won with the club they had on that day.
 - **Clubs: titles and places** at Worlds, Majors, the LCQ and the cups, the world rank and points of every season, and who came and went for how much.
