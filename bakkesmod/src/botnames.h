@@ -23,6 +23,10 @@ std::string plain(const std::string& utf8);
 /** how the game reads a name back that was set byte by byte (each byte above 0x7F one broken character) */
 std::string asGameReads(const std::string& utf8);
 
+/** does a player already carry the name we set? As it is, as the game reads it back (asGameReads), or cut at its 32
+ *  characters: written again five times a second otherwise */
+bool carries(const std::string& current, const std::string& want);
+
 // Match only labels supplied by the hub; a bracketed nickname is not a clan.
 std::string chatSender(const std::string& sender, const std::vector<std::pair<std::string,std::string>>& names, bool show);
 

@@ -375,6 +375,13 @@ private:
 	int portraitBoxX_ = 0, portraitBoxY_ = 0, portraitBoxSide_ = 0;
 	uint64_t portraitCheckAt_ = 0;
 	void applyCareerName();
+	// the name is held for the whole match, not only set as it begins (game thread)
+	bool cnOn_ = false;           // the hub's match has a name for the user
+	int64_t cnSince_ = 0;         // the command or the last tick with a match
+	uintptr_t cnMatch_ = 0;       // the match (server) the two below belong to
+	bool cnSet_ = false;          // our name was on the user in it
+	int cnBack_ = 0;              // times it was put back in it
+	void careerNameTick(int64_t now);
 	void drawCareerPortrait(CanvasWrapper canvas);
 	QuickChat qc_;
 	void configureChat(const Json& config);

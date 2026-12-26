@@ -83,6 +83,12 @@ std::string asGameReads(const std::string& utf8) {
 	return out;
 }
 
+bool carries(const std::string& current, const std::string& want) {
+	if (current.empty()) return want.empty();
+	const std::string cut = want.substr(0, 32);  // (the game cuts what BakkesMod hands it: bytes)
+	return current == want || current == cut || current == asGameReads(want) || current == asGameReads(cut);
+}
+
 std::vector<Rename> plan(const std::vector<Bot>& bots, int myTeam, const std::vector<std::string>& mine, const std::vector<std::string>& theirs) {
 	std::vector<Rename> want;  // unordered
 	if (myTeam != 0 && myTeam != 1) return want;
