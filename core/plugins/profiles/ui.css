@@ -10,3 +10,14 @@
 .pf-chips { justify-content: flex-start; margin: 10px 0 8px; }
 .pf-note { margin: 8px 0 0; font-size: var(--f-small); color: var(--text-dim); }
 .pf-more { margin: 10px 0 0; }
+
+/* The game centres its windows, cuts off what stands out and gives them no highest height: a long history pushed the head
+   and the buttons out of the picture, and nothing scrolled (mafe, issue 85). Now the window ends at the screen: its head
+   stays at the top, its buttons at the bottom, and what is between them scrolls. A short window looks as before.
+   (24px: the game's own margin inside a window; --navy-1: the colour its ground ends in) */
+#modal-root .modal:has(> .modal-b) { display: flex; flex-direction: column; max-height: calc(100vh - 48px); }
+#modal-root .modal > .modal-h { flex: none; }
+#modal-root .modal > .modal-b { flex: 0 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
+#modal-root .modal > .modal-b > .btnrow:last-child { position: sticky; bottom: -24px; z-index: 2; margin-left: -24px; margin-right: -24px; margin-bottom: -24px; padding: 12px 24px 24px; background: var(--navy-1); }
+/* what the keys or a controller select stops above those buttons (two rows of them at most), never behind them */
+#modal-root .modal > .modal-b:has(> .btnrow:last-child) { scroll-padding: 16px 0 148px; }
