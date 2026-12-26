@@ -447,7 +447,7 @@ A platform for **RL Career Hub**: a new menu in a graphite-and-gold look, full c
 ---
 
 ### 🧢 The BoostHub crew
-- ✅ **The crew in your world.** The people behind BoostHub, RL Career Hub and its add-ons, and the testers, as real players in every career: in ranked, cups, on Y, in transfers. In Rocket League their role in the name ("ikwy | Developer"), in the hub their role's icon next to the name on Y and in ranked; not a title, only the crew list gives it.
+- ✅ **The crew in your world.** The people behind BoostHub, RL Career Hub and its add-ons, and the testers, as real players in every career: in ranked, cups, on Y, in transfers. In Rocket League their role in the name ("ikwy | Developer"), in the hub their role's icon next to the name on Y and in ranked; not a title, only the crew list gives it. Switched off in the settings, they leave the career, ranked and their clubs too.
 
 ### 🧪 Testers
 Thanks to everyone who tests BoostHub, reports bugs and sends ideas: **quindub**, **vouvent**, **Mr Figg**, **Paskii**, **patsoniccc**, **axalt**, **riesxzz**, **riptide**, **Mercury**, **super_shad**, **qieson**, **jdace**, **CN**, **mafe**, **mintrivis**, **Frantickzz**, **PaLeRider** and **Jalon**.

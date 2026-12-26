@@ -2,7 +2,7 @@
   "id": "crew",
   "name": "BoostHub Crew",
   "title": { "de": "BoostHub Crew", "en": "BoostHub Crew" },
-  "version": "0.3.10",
+  "version": "0.3.11",
   "description": {
     "de": "Die Leute hinter BoostHub, RL Career Hub und seinen Add-ons und die Tester von BoostHub: als echte Spieler in jeder Karriere. In Rocket League mit ihrer Rolle im Namen («ikwy | Developer»), im Hub mit einem Icon auf Y und in Ranked. Kein Titel: Das gibt nur die Crew-Liste.",
     "en": "The people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers: real players in every career. In Rocket League with their role in the name (\"ikwy | Developer\"), in the hub with an icon on Y and in ranked. Not a title: only the crew list gives it."
@@ -55,8 +55,8 @@
         "en": "The crew in the world"
       },
       "description": {
-        "de": "Die Leute hinter BoostHub, RL Career Hub und seinen Add-ons spielen als echte Spieler mit (zuerst als Free Agents), mit ihrem Tag neben dem Namen. Aus: keine neuen, keine Tags; wer schon da ist, bleibt ein normaler Spieler.",
-        "en": "The people behind BoostHub, RL Career Hub and its add-ons play as real players (free agents at first), with their tag next to the name. Off: none added, no tags; those already there stay as ordinary players."
+        "de": "Die Leute hinter BoostHub, RL Career Hub und seinen Add-ons spielen als echte Spieler mit (zuerst als Free Agents), mit ihrem Tag neben dem Namen. Aus: Sie verlassen die Karriere, auch Ranked und ihre Clubs. Alte Resultate bleiben, und wieder eingeschaltet sind sie als Free Agents zurück. Dein eigener Kader als Manager behält mindestens 3 Spieler.",
+        "en": "The people behind BoostHub, RL Career Hub and its add-ons play as real players (free agents at first), with their tag next to the name. Off: they leave the career, ranked and their clubs too. Old results stay, and switched on again they are back as free agents. Your own squad as a manager keeps at least 3 players."
       }
     },
     {

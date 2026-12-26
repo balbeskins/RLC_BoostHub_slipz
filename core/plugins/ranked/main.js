@@ -4212,6 +4212,18 @@ module.exports = function activate(ctx) {
     })
   );
 
+  // the crew left the career or came back (the crew plugin's switch): in the ladders at once, not on the next day
+  ctx.events.on("crew:changed", ({ state }) =>
+    safe("crew", () => {
+      if (!on(state)) return;
+      const d = data(state);
+      const w = world(state, d);
+      syncWorldPros(state, w);
+      commit(d, w);
+      ctx.ui.push("party", { kind: "settings" });
+    })
+  );
+
   ctx.settings.onChange(({ key }) => {
     if (key === "worldSize") {
       const s = ctx.game.state();
