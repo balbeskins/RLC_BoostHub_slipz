@@ -38,6 +38,21 @@ test("navigation: Team → Training is not what Team opens next time; every sele
   assert.equal(s.navSeq, 7);
 });
 
+test("navigation: a select says which page it came from (the training goes back there)", () => {
+  const tab = (id, section) => ({ id, section, order: 0, activate: () => {} });
+  const s = fakeShell([tab("wellbeing.main", "career"), tab("career-ui.training", "team"), tab("home.dashboard", "home")]);
+  let now = "wellbeing.main";
+  s.activeTab = () => s.tabs.get(now) || null;
+  s.select("career-ui.training");
+  assert.equal(s.cameFrom, "wellbeing.main");
+  now = "career-ui.training";
+  s.select("career-ui.training");
+  assert.equal(s.cameFrom, "wellbeing.main", "the same page once more is no new place");
+  now = "nothing";
+  s.select("home.dashboard");
+  assert.equal(s.cameFrom, "wellbeing.main", "no page known: the last one stays");
+});
+
 test("side panel: a step out leads from a conversation to its list, then closes the panel", () => {
   const s = fakeShell([]);
   const calls = [];

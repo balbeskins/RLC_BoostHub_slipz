@@ -490,6 +490,8 @@ function uiApi(shell, overlays, game, i18n, boot) {
     activeTab: () => shell.activeTab(),
     /** a number that goes up with every page or tab the player opens */
     navSeq: () => shell.navSeq,
+    /** the page the player was on when the last one opened (its id), or null */
+    cameFrom: () => shell.cameFrom,
   };
   /** the building blocks of every page (kit.js): cards, rows, stats, pills, sub-tabs, sub-pages, form controls */
   api.kit = createKit({
