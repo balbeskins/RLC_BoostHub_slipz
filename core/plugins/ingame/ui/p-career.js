@@ -971,7 +971,12 @@ module.exports = function activate(ctx) {
         if ((c.options || []).length || note) log.classList.add("less");
         return [ig.panel(null, who(face(photoOf(c.playerId, c.name), 84), c.name, t(L("Rating {n}, {a} Jahre", "Rating {n}, age {a}"), { n: c.rating == null ? "?" : c.rating, a: c.age }), morale(c)), log), note ? ig.panel(null, ig.line(note)) : null, (c.options || []).length ? h("div", { class: "g-cards g-rows" }, c.options.map((o) => say(`chat/${c.playerId}/${o.id}`, o, () => (ig.act({ action: "chat-reply", pid: c.playerId, opt: o.id }), soon(page))))) : null];
       },
-      onPick: (c) => c.unread && Promise.resolve(window.hub.chatRead(c.playerId)).then((r) => r && r.career && ctx.game.set("S", r)).catch(() => {}),
+      onPick: (c) => {
+        if (!c.unread) return;
+        const n = c.unread;
+        c.unread = 0; // asked once: marking as read saves the whole career, not again with every move over the row
+        Promise.resolve(window.hub.chatRead(c.playerId)).then((r) => r && r.career && ctx.game.set("S", r)).catch(() => (c.unread = n));
+      },
       run: () => {},
     });
     return { left: { nodes: ig.scroll("chat", ld.list) }, right: { nodes: ig.scroll("chat/d", ld.detail) } };

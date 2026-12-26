@@ -230,6 +230,8 @@ module.exports = function activate(ctx) {
         rule("placements", t("Platzierungsspiele", "Placement matches"), t("Spiele pro Modus und Saison bis zum Rang. Rocket League: 10.", "Games per mode and season before the rank shows. Rocket League: 10.")),
         rule("partyAsks", t("Party-Einladungen pro Tag", "Party invites per day"), t("Einladungen an Spieler pro Tag. Co-op-Freunde zählen nie mit.", "Invites to players a day. Co-op friends never count."), 1, 30),
         rule("quickSims", t("Schnell simulieren pro Tag", "Quick sims per day"), t("Ranked-Spiele pro Tag, die du simulieren statt spielen kannst.", "Ranked games a day you can simulate instead of play."), 0, 30),
+        // its own line: beside the slider the card is too narrow for it
+        rk.road ? h("p", { class: "ed-note" }, t("Road to Pro erlaubt in dieser Karriere {n} Ranked-Spiele am Tag, simuliert und gespielt zusammen. Das Limit änderst du in den Regeln von Road to Pro.", "Road to Pro allows {n} ranked games a day in this career, simulated and played together. You change that limit in the Road to Pro rules.", { n: rk.road.of })) : null,
       ],
     });
   }

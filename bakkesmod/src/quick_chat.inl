@@ -34,6 +34,11 @@ void RLCareerCore::chatKey(void* params) {
 	int dir = -1;
 	for (int i = 0; i < 8; ++i) if (key > 0 && key == qc_.keys[i]) dir = i % 4;
 	if (dir < 0) return;
+	auto pc = gameWrapper->GetPlayerController();
+	if (pc.IsNull()) return;
+	auto pri = pc.GetPRI();
+	if (pri.IsNull()) return;
+	if (pri.IsSpectator() && pri.GetTeamNum() > 1) return;  // only watching (no team): the number keys pick the camera there
 	const auto type = p[12];
 	p[12] = 255;
 	if (type != 0) return;
@@ -50,10 +55,6 @@ void RLCareerCore::chatKey(void* params) {
 		}
 	}
 	if (blocked) return;
-	auto pc = gameWrapper->GetPlayerController();
-	if (pc.IsNull()) return;
-	auto pri = pc.GetPRI();
-	if (pri.IsNull()) return;
 	auto nick = botnames::chatSender(careerName_, clanNames_, false);
 	if (nick.empty()) {
 		auto n = pri.GetPlayerName();

@@ -191,6 +191,7 @@ module.exports = function activate(ctx) {
     el.innerHTML = b.icon;
     return el;
   }
+  const staffFace = (name) => h("span", { class: "sx-face staff", style: { width: "46px", height: "46px", fontSize: "15px" } }, initials(name));
   const nameLine = (name, pid) => h("span", { class: "sx-name" }, h("b", null, name), crewIcon(pid));
 
   // ------------------------------------------------------------------ styles
@@ -500,7 +501,7 @@ module.exports = function activate(ctx) {
         date: dateOf(p),
         run: (api) => {
           show({ staff: p.role });
-          staffChats.delete(p.role); // read again: a day later he can be asked again
+          chats.again("staffChat", p.role); // read again: a day later he can be asked again
           if (api) api.refresh();
         },
       });
@@ -671,14 +672,29 @@ module.exports = function activate(ctx) {
     });
   }
 
-  /** a conversation: cached per player, fetched when opened and after every message */
+  /** a chat that was open before shows at once, and is read again behind that (reader.js) */
+  const chats = (ctx.socialReader || (typeof require === "function" ? require("./reader") : null)).chatReader((action, query) => ctx.invoke(action, query));
+  /** the head of a chat while its messages are on their way (the first time only) */
+  function chatOpening(el, pic, name, small) {
+    el.textContent = "";
+    el.append(h("div", { class: "sx" }, h("div", { class: "sx-head" }, pic, h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, name), small ? h("small", null, small) : null))), loadingEl()));
+  }
+  /** what the lists know about a player before his conversation is there: { name, org } */
+  function knownPlayer(pid) {
+    const row = cache && (cache.threads || []).find((x) => x.pid === pid);
+    if (row) return row;
+    for (const list of Object.values((cache && cache.people) || {})) for (const p of Array.isArray(list) ? list : []) if (p.id === pid) return p;
+    return null;
+  }
+
+  /** a conversation: kept per player, read when opened and after every message */
   const threads = new Map();
   function openThread(api, pid) {
     if (realOf(pid)) return openTalk(`p${pid}`, api); // somebody real: they answer themselves
     show({ pid });
     view.lastRow.m = pid;
     view.friends.pid = view.friends.pid === pid ? null : view.friends.pid;
-    threads.delete(pid);
+    chats.again("thread", pid);
     if (ui.sideTab !== TABS.messages) api.open(TABS.messages);
     else api.refresh();
   }
@@ -692,29 +708,28 @@ module.exports = function activate(ctx) {
       return true;
     });
     const th = threads.get(pid);
+    chats.read({
+      store: threads,
+      key: pid,
+      action: "thread",
+      query: { pid },
+      open: () => view.messages.pid === pid,
+      close: () => (view.messages.pid = null),
+      seen: (r) => {
+        if (!r.person || !r.person.unread) return;
+        r.person.unread = 0;
+        ctx.invoke("read", { pid }).then(() => {
+          cacheAt = 0;
+          refreshGame();
+        }, () => {});
+      },
+      refresh: () => api.refresh(),
+    });
     if (!th) {
+      const p = knownPlayer(pid);
+      if (p) return chatOpening(el, face(p.name, pid, 46), p.name, p.org);
       el.textContent = "";
       el.append(loadingEl());
-      ctx
-        .invoke("thread", { pid })
-        .then((r) => {
-          if (!r || !r.ok) {
-            view.messages.pid = null;
-            return api.refresh();
-          }
-          threads.set(pid, r);
-          if (r.person && r.person.unread) {
-            ctx.invoke("read", { pid }).then(() => {
-              cacheAt = 0;
-              refreshGame();
-            });
-          }
-          api.refresh();
-        })
-        .catch(() => {
-          view.messages.pid = null;
-          api.refresh();
-        });
       return;
     }
     el.textContent = "";
@@ -822,24 +837,26 @@ module.exports = function activate(ctx) {
       return true;
     });
     const c = staffChats.get(role);
+    chats.read({
+      store: staffChats,
+      key: role,
+      action: "staffChat",
+      query: { role },
+      open: () => view.messages.staff === role,
+      close: () => (view.messages.staff = null),
+      seen: (r) => {
+        if (!r.unread) return;
+        r.unread = 0;
+        ctx.invoke("staffRead", { role }).then(() => refreshGame(), () => {});
+      },
+      refresh: () => api.refresh(),
+    });
     if (!c) {
+      const own = plugin("player-staff");
+      const who = ((own && own.people) || []).find((x) => x.role === role);
+      if (who) return chatOpening(el, staffFace(who.name), who.name, t(...(OWN_ROLE[role] || [role, role])));
       el.textContent = "";
       el.append(loadingEl());
-      ctx
-        .invoke("staffChat", { role })
-        .then((r) => {
-          if (!r || !r.ok) {
-            view.messages.staff = null;
-            return api.refresh();
-          }
-          staffChats.set(role, r);
-          if (r.unread) ctx.invoke("staffRead", { role }).then(() => refreshGame(), () => {});
-          api.refresh();
-        })
-        .catch(() => {
-          view.messages.staff = null;
-          api.refresh();
-        });
       return;
     }
     el.textContent = "";
@@ -850,7 +867,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "sx-head" },
-        h("span", { class: "sx-face staff", style: { width: "46px", height: "46px", fontSize: "15px" } }, initials(p.name)),
+        staffFace(p.name),
         h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, p.name), h("small", null, p.roleName)), h("span", { class: "sx-sub" }, `${t("Dein Staff", "Your staff")} · ${ctx.ui.money(p.wage, { full: true })} ${t("pro Woche", "a week")} · ${mood}`)),
         h("button", { class: "sx-btn", "data-focus-key": `staff/${role}/page`, onclick: () => { leave(); ctx.ui.select("player-staff.staff"); } }, t("Profil", "Profile"))
       )
@@ -924,7 +941,7 @@ module.exports = function activate(ctx) {
   function openGame(kind, id, api) {
     show({ game: { kind, id } });
     view.lastRow.m = `${kind}/${id}`;
-    gameChats.delete(gameKey(view.messages.game));
+    chats.again("gameChat", gameKey(view.messages.game));
     if (api) return ui.sideTab !== TABS.messages ? api.open(TABS.messages) : api.refresh();
     if (!on()) return;
     if (ui.sideOpen && ui.sideTab === TABS.messages) ui.refreshSide();
@@ -980,25 +997,26 @@ module.exports = function activate(ctx) {
     });
     const key = gameKey(g);
     const c = gameChats.get(key);
+    chats.read({
+      store: gameChats,
+      key,
+      action: "gameChat",
+      query: { kind: g.kind, id: g.id },
+      open: () => !!view.messages.game && gameKey(view.messages.game) === key,
+      close: () => (view.messages.game = null),
+      seen: (r) => {
+        // opened: read, in the game's own data (its list and badges show the same)
+        if (!r.unread) return;
+        r.unread = 0;
+        ctx.invoke("gameRead", { kind: g.kind, id: g.id }).then(() => refreshGame(), () => {});
+      },
+      refresh: () => api.refresh(),
+    });
     if (!c) {
+      const row = staffRows().find((x) => x.key === (g.kind === "creator" ? `creator-${g.id}` : g.id));
+      if (row) return chatOpening(el, staffFace(row.name), row.name, row.role);
       el.textContent = "";
       el.append(loadingEl());
-      ctx
-        .invoke("gameChat", { kind: g.kind, id: g.id })
-        .then((r) => {
-          if (!r || !r.ok) {
-            view.messages.game = null;
-            return api.refresh();
-          }
-          gameChats.set(key, r);
-          // opened: read, in the game's own data (its list and badges show the same)
-          if (r.unread) ctx.invoke("gameRead", { kind: g.kind, id: g.id }).then(() => refreshGame(), () => {});
-          api.refresh();
-        })
-        .catch(() => {
-          view.messages.game = null;
-          api.refresh();
-        });
       return;
     }
     el.textContent = "";
@@ -1016,7 +1034,7 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "sx-head" },
-        h("span", { class: "sx-face staff", style: { width: "46px", height: "46px", fontSize: "15px" } }, initials(p.name || "?")),
+        staffFace(p.name),
         h("span", { class: "sx-main" }, h("span", { class: "sx-name" }, h("b", null, p.name || "?"), h("small", null, p.role || "")), h("span", { class: "sx-sub" }, g.kind === "creator" && p.stage ? t("Deal: {s}", "Deal: {s}", { s: p.stage }) : g.kind === "creator" ? "Y" : t("Chat im Büro", "Office chat"))),
         h("button", { class: "sx-btn", "data-focus-key": `game/${key}/open`, onclick: inGame }, g.kind === "creator" ? t("Auf Y", "On Y") : t("Im Büro", "In the office"))
       )
@@ -1691,7 +1709,7 @@ module.exports = function activate(ctx) {
     if (realOf(pid)) return openTalk(`p${Number(pid)}`, null);
     show({ pid: Number(pid) });
     view.lastRow.m = Number(pid);
-    threads.delete(Number(pid));
+    chats.again("thread", Number(pid));
     if (ui.sideOpen && ui.sideTab === TABS.messages) ui.refreshSide();
     else ui.openSide(TABS.messages);
   }
@@ -1699,7 +1717,7 @@ module.exports = function activate(ctx) {
   function openStaffFor(role) {
     if (!on()) return;
     show({ staff: String(role) });
-    staffChats.delete(String(role));
+    chats.again("staffChat", String(role));
     if (ui.sideOpen && ui.sideTab === TABS.messages) ui.refreshSide();
     else ui.openSide(TABS.messages);
   }
@@ -1928,6 +1946,8 @@ module.exports = function activate(ctx) {
       lastDate = d;
       cache = null;
       threads.clear();
+      staffChats.clear();
+      gameChats.clear();
       view.friends.pid = null;
       view.messages.pid = null;
       view.messages.pick = false;

@@ -77,3 +77,58 @@ test("focus: a page does not start in its search field (the keys for the next se
   assert.equal(FocusNav.prototype.firstIn.call(self, [search, button]), button);
   assert.equal(FocusNav.prototype.firstIn.call(self, [search]), search, "unless there is nothing else");
 });
+
+// ---------------------------------------------------------------- a long window: its text scrolls, its buttons stay
+
+/**
+ * A window with a list that scrolls: `items` are [name, where it lies in the list, height]; "close" sticks to the
+ * bottom edge. The numbers are those of a club's window at 1280x720.
+ */
+function longWindow(t, items, { height = 617, max = 2891 } = {}) {
+  const { FocusNav } = require("../core/renderer/focus");
+  const before = global.getComputedStyle;
+  const doc = global.document;
+  t.after(() => Object.assign(global, { getComputedStyle: before, document: doc }));
+  global.document = /** @type {any} */ ({ documentElement: null });
+  global.getComputedStyle = (x) => x.style;
+  const log = [];
+  const list = { nodeType: 1, style: { overflowY: "auto", position: "static" }, scrollTop: 0, scrollHeight: height + max, clientHeight: height, parentElement: null };
+  list.getBoundingClientRect = () => R(360, 79, 560, height);
+  list.contains = (x) => x === list || x.parentElement === list || (x.parentElement && x.parentElement.parentElement === list);
+  list.scrollBy = ({ top }) => (list.scrollTop = Math.max(0, Math.min(max, list.scrollTop + top)));
+  const el = (name, parent, rect) => ({ name, nodeType: 1, style: { overflowY: "visible", position: "static" }, scrollHeight: 0, clientHeight: 0, parentElement: parent, isConnected: true, dataset: {}, classList: { add() {}, remove() {} }, contains: (x) => x === null, getBoundingClientRect: rect, getRootNode: () => ({}), getAttribute: () => null, className: "", tagName: "BUTTON", textContent: name, matches: () => true, focus() {}, scrollIntoView: () => log.push(name) });
+  const foot = el("foot", list, () => R(360, 79 + height - 79, 560, 79));
+  foot.style.position = "sticky";
+  const close = el("close", foot, () => R(595, 79 + height - 67, 80, 43));
+  const all = [...items.map(([name, top, h]) => el(name, list, () => R(384, 79 + top - list.scrollTop, 500, h))), close];
+  const nav = Object.assign(Object.create(FocusNav.prototype), { shell: { chromeEl: { contains: () => false } }, current: null, candidates: () => all, modalNow: () => null });
+  global.ShadowRoot = global.ShadowRoot || class {};
+  nav.current = close;
+  return { nav, list, log, go: (dir) => (nav.move(dir), nav.current.name) };
+}
+
+test("focus: what lies far below is reached step by step, not jumped to over a list nobody has read", (t) => {
+  const w = longWindow(t, [["row 1", 3300, 40], ["row 2", 3340, 40]]);
+  const seen = [];
+  for (let i = 0; i < 20 && w.nav.current.name === "close"; i++) {
+    const at = w.list.scrollTop;
+    w.go("down");
+    seen.push(w.list.scrollTop - at);
+  }
+  assert.equal(w.nav.current.name, "row 1");
+  assert.ok(seen.length > 6 && seen.every((d) => d < w.list.clientHeight * 0.75), "each press shows what comes next: " + seen);
+});
+
+test("focus: a thing close by is selected at once, as ever", (t) => {
+  const w = longWindow(t, [["row 1", 700, 40], ["row 2", 740, 40]]);
+  assert.equal(w.go("down"), "row 1");
+  assert.equal(w.list.scrollTop, 0);
+  assert.deepEqual(w.log, ["row 1"], "and brought into the picture");
+});
+
+test("focus: a button that sticks to the edge of a window scrolls nothing when it is selected", (t) => {
+  const w = longWindow(t, [["row 1", 100, 40]]);
+  w.nav.current = w.nav.candidates()[0];
+  assert.equal(w.go("down"), "close");
+  assert.deepEqual(w.log, []);
+});

@@ -14,6 +14,32 @@ float num(const Json& j, float def) {
 }
 }  // namespace
 
+bool Watch::see(uint64_t event, int64_t now) {
+	waiting = 0;
+	if (on && event == game) {
+		seen += std::max<int64_t>(0, std::min(kLookMs, now - last));
+		last = now;
+		if (seen >= kBegunMs) begun = true;
+		return false;
+	}
+	on = true;
+	begun = false;
+	game = event;
+	last = now;
+	seen = 0;
+	return true;
+}
+
+bool Watch::gone(int64_t now) {
+	if (on) {
+		if (begun) return true;
+		*this = Watch{};
+		waiting = now;
+		return false;
+	}
+	return waiting && now - waiting >= kWaitMs;
+}
+
 bool parse(const Json& cmd, Profile* out, std::string* why) {
 	auto no = [&](const char* w) {
 		if (why) *why = w;

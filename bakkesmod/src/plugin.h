@@ -297,7 +297,7 @@ private:
 	void closeNoticeWindowIfDone();
 	void renderNotice();  // render thread, under mx_
 	forfeit::Profile ff_;
-	bool ffTracking_ = false;     // the match is running and watched
+	forfeit::Watch ffWatch_;      // the match that is running and watched
 	int ffEvals_[2] = {0, 0};     // rolls so far per team (the dice's number)
 	int ffLast_[2] = {0, 0};      // the score last time (a goal: roll)
 	float ffNextEval_ = forfeit::kEvalEvery;  // game time of the next timed roll

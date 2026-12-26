@@ -1,6 +1,7 @@
 "use strict";
 
 const C = require("./logic");
+const O = require("./out");
 
 /**
  * BoostHub crew (main process): the people behind BoostHub, RL Career Hub and its add-ons, and BoostHub's testers
@@ -15,6 +16,8 @@ const C = require("./logic");
  *    and stats are not touched.
  *  - In the hub his role's icon next to his name: on Y and in ranked (the window's data, the service "crew":
  *    { of(playerId), list(), gameName(playerId) }).
+ *  - Switched off, they leave the career (out.js): out of ranked, their clubs and the free agents. They stay in old
+ *    results, and switched on again they are back as free agents.
  */
 module.exports = function activate(ctx) {
   const store = ctx.store.define({ version: 1, defaults: () => ({ added: {} }) });
@@ -67,6 +70,8 @@ module.exports = function activate(ctx) {
     if (!make) return 0;
     const d = store.get(state);
     if (!d.added || typeof d.added !== "object") d.added = {};
+    const returned = O.back(state, d);
+    if (returned) ctx.log.info(`crew: ${returned} member(s) are back as free agents`);
     // a crew member who was renamed (crew.json "was"): the player he already is takes the new name and mark
     for (const [pid, x] of C.match(state.players, crew().people)) {
       const p = state.players.find((q) => q && q.id === pid);
@@ -78,7 +83,7 @@ module.exports = function activate(ctx) {
       cache = { players: null, n: -1, map: new Map() };
     }
     const want = C.missing(state.players, crew().people).filter((x) => d.added[x.key] == null);
-    if (!want.length) return 0;
+    if (!want.length) return returned;
     const usedFn = league("usedNamesSet");
     const used = usedFn ? safe("usedNamesSet", () => usedFn(state), new Set()) : new Set(state.players.map((p) => p && p.name));
     const pool = league("nationPool");
@@ -107,10 +112,39 @@ module.exports = function activate(ctx) {
       cache = { players: null, n: -1, map: new Map() };
       ctx.log.info(`crew: ${n} member(s) joined the career as free agents`);
     }
+    return n + returned;
+  }
+
+  /** switched off: everyone this plugin added leaves the career; returns how many did now */
+  function leave(state) {
+    if (on() || !isCareer(state)) return 0;
+    const transfer = league("completeTransfer");
+    const max = Number(ctx.game.get("league", "ROSTER_MAX"));
+    const r = O.takeOut(state, store.get(state), {
+      ...(max > 0 ? { max } : {}),
+      transfer: transfer && ((s, p, from, to, seasons, wage) => transfer(s, p, from, to, 0, seasons, wage, ctx.career.rand(`crew:move:${p.id}:${to ? to.id : -1}:${s.currentDate}`))),
+      lineup: league("autoLineup"),
+      wageFor: league("wageFor"),
+    });
+    if (r.out.length) ctx.log.info(`crew: ${r.out.length} member(s) left the career${r.signed.length ? `, their clubs signed ${r.signed.join(", ")}` : ""}`);
+    if (r.stay.length) ctx.log.info(`crew: still there until their club can let them go: ${r.stay.join(", ")}`);
+    return r.out.length;
+  }
+
+  /** the career as the setting says; never while a match is on (the next day or the end of the match does it then) */
+  function apply(state) {
+    if (!isCareer(state) || ctx.game.matchRunning()) return 0;
+    const n = on() ? ensure(state) : leave(state);
+    // ranked has its own list of players
+    if (n) ctx.events.emit("crew:changed", { state, on: on() });
     return n;
   }
-  ctx.events.on("game:career-loaded", ({ state }) => safe("crew", () => ensure(state)));
-  ctx.events.on("game:day-advanced", ({ state }) => safe("crew", () => ensure(state)));
+  ctx.events.on("game:career-loaded", ({ state }) => safe("crew", () => apply(state)));
+  ctx.events.on("game:day-advanced", ({ state }) => safe("crew", () => apply(state)));
+  ctx.events.on("game:match-finished", ({ state }) => safe("crew", () => apply(state)));
+  ctx.settings.onChange(({ key }) => {
+    if (key === "enabled") safe("crew", () => apply(ctx.game.state()));
+  });
 
   /** a player's crew badge, or null */
   function of(state, pid) {
@@ -161,5 +195,5 @@ module.exports = function activate(ctx) {
       ),
   });
 
-  return { _internal: { ensure, members, of, crew } };
+  return { _internal: { ensure, leave, members, of, crew } };
 };

@@ -5,7 +5,7 @@
     "de": "Road to Pro",
     "en": "Road to Pro"
   },
-  "version": "2.1.6",
+  "version": "2.1.7",
   "description": {
     "de": "Der Weg vom Spieler ohne Verein bis in die RLCS: Ranked, 6Mans, ein eigenes Team, Cups und der erste Vertrag.",
     "en": "The way from a player without a club to the RLCS: Ranked, 6Mans, a team of your own, cups and the first contract."
@@ -107,6 +107,23 @@
           }
         }
       ]
+    },
+    {
+      "key": "rankedCap",
+      "type": "number",
+      "min": 1,
+      "max": 30,
+      "step": 1,
+      "default": 6,
+      "scope": "save",
+      "label": {
+        "de": "Ranked-Spiele pro Tag im realistischen Tempo",
+        "en": "Ranked games per day at the realistic pace"
+      },
+      "description": {
+        "de": "Gilt nur in einer Karriere mit Road to Pro im realistischen Tempo. Simulierte und gespielte Spiele zählen zusammen. Im schnellen Tempo gibt es dieses Limit nicht.",
+        "en": "Only in a Road to Pro career at the realistic pace. Simulated and played games count together. The fast pace has no such limit."
+      }
     },
     {
       "key": "cupLength",

@@ -2314,6 +2314,8 @@ html.rlc-hints-on .office-window.ow-preview .ow-panel {
   height: 52px;
   flex: 0 0 auto;
   display: grid;
+  /* the row must not grow with the picture: a tall logo hung out of its box */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
 }
 #office-root .cu-form-crest img {

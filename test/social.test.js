@@ -403,7 +403,7 @@ test("social: off in the settings: no panel data; no messages from players when 
 test("social: the game's chat list gets everyone else: own staff, creators, conversations, then friends without one", () => {
   const C = require("../core/plugins/social/contacts");
   const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, "plugin.json"), "utf8"));
-  assert.deepEqual(raw.renderer, ["contacts.js", "gamechat.js", "ui.js"], "contacts.js and gamechat.js load before ui.js in the game window");
+  assert.deepEqual(raw.renderer, ["contacts.js", "gamechat.js", "reader.js", "ui.js"], "contacts.js, gamechat.js and reader.js load before ui.js in the game window");
   const list = C.chatContacts({
     staff: [
       { role: "coach", name: "Kim Coach", unread: 2, last: "Train tomorrow" },
@@ -1023,7 +1023,7 @@ test("all chats: every conversation opens in the panel; Y mentions are answered 
   assert.match(draw, /drawGameChat\(el, api, view\.messages\.game\)/);
   assert.match(draw, /C\.messageBlocks\(/, "still one list, newest first");
   const chat = ui.slice(ui.indexOf("function drawGameChat"), ui.indexOf("async function reloadGame"));
-  assert.match(chat, /invoke\("gameChat"/);
+  assert.match(chat, /action: "gameChat"/);
   assert.match(chat, /invoke\("gameRead"/, "opened: read in the game's data");
   assert.match(chat, /careerAnswers\(g\.id\)/, "coach and agent: the game's own answers");
   assert.match(ui, /optionsFromHtml\(careerChatHtml\(who\)\)/);
@@ -1045,4 +1045,58 @@ test("one conversation at a time: every way into a chat closes the one before", 
   assert.match(ui, /const show = \(open\) => \(view\.messages = \{ pid: null, pick: false, reveal: null, staff: null, game: null, talk: null, \.\.\.open \}\);/);
   assert.doesNotMatch(ui, /view\.messages\.(staff|game|talk) = (?!null)/, "opened only through show()");
   assert.doesNotMatch(ui, /view\.messages\.pid = (?!null)/, "opened only through show()");
+});
+
+test("a chat opened again shows at once: read again behind it, drawn again only for something new", async () => {
+  const { chatReader } = require("../core/plugins/social/reader");
+  const asked = [];
+  const reader = chatReader((action, query) => new Promise((ok, no) => asked.push({ action, query, ok, no })));
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const store = new Map();
+  let now = 7; // the chat on the screen
+  let draws = 0;
+  const seen = [];
+  const draw = (key) => reader.read({ store, key, action: "thread", query: { pid: key }, open: () => now === key, close: () => (now = null), seen: (r) => seen.push(r.n), refresh: () => (draws++, now != null && draw(now)) });
+  // the first time: asked once, however often the panel is drawn meanwhile
+  reader.again("thread", 7);
+  draw(7);
+  draw(7);
+  assert.equal(asked.length, 1);
+  asked[0].ok({ ok: true, n: 1 });
+  await tick();
+  assert.deepEqual([draws, store.get(7).n, asked.length], [1, 1, 1], "drawn with the answer, not asked again");
+  // opened again, nothing new: asked, not drawn
+  reader.again("thread", 7);
+  assert.ok(store.has(7), "the copy stays to be shown");
+  draw(7);
+  asked[1].ok({ ok: true, n: 1 });
+  await tick();
+  assert.equal(draws, 1);
+  // something new: drawn
+  reader.again("thread", 7);
+  draw(7);
+  asked[2].ok({ ok: true, n: 2 });
+  await tick();
+  assert.deepEqual([draws, store.get(7).n], [2, 2]);
+  // opened again while the answer is on its way: asked once more after it
+  reader.again("thread", 7);
+  draw(7);
+  reader.again("thread", 7);
+  draw(7);
+  assert.equal(asked.length, 4);
+  asked[3].ok({ ok: true, n: 2 });
+  await tick();
+  assert.equal(asked.length, 5);
+  // another chat was opened meanwhile: a late "not there any more" does not close it
+  now = 8;
+  asked[4].ok({ ok: false });
+  await tick();
+  assert.equal(now, 8);
+  assert.ok(!store.has(7));
+  // the one on the screen is gone: closed; the same when the main part fails
+  draw(8);
+  asked[5].no(new Error("no"));
+  await tick();
+  assert.equal(now, null);
+  assert.deepEqual(seen, [1, 1, 2, 2]);
 });

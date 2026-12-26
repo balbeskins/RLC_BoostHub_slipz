@@ -161,6 +161,17 @@ module.exports = function activate(ctx) {
   };
   /** the quick sims used today */
   const simsToday = (state, d) => (d.me.today && d.me.today.date === state.currentDate ? Number(d.me.today.sims) || 0 : 0);
+  /** Road to Pro at the realistic pace: so many ranked games a day, simulated and played together ({ of, left }), else null */
+  const roadCap = (state) => {
+    const s = ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null;
+    const r = s && typeof s.pacingRules === "function" ? s.pacingRules(state) : null;
+    return r && r.locked ? { of: r.dailyRankedCap, left: r.remaining } : null;
+  };
+  /** the quick sims still open today: the daily number, and never more than Road to Pro leaves */
+  const simsLeft = (state, d) => {
+    const road = roadCap(state);
+    return Math.max(0, Math.min(simCap(state) - simsToday(state, d), road ? road.left : Infinity));
+  };
   const worldSize = (state) => {
     const v = setting("worldSize", state);
     return W.SIZES[v] ? v : "normal";
@@ -1152,9 +1163,8 @@ module.exports = function activate(ctx) {
     if (d.pending && (d.pending.started || d.pending.found)) return X.ERR(d.pending.started ? "busy" : "locked");
     // how the user plays it, chosen before the search: in Rocket League (default) or the quick sim (daily cap)
     const how = o && o.how === "sim" ? "sim" : "rl";
-    const roadSvc = ctx.services.has("road-to-pro") ? ctx.services.get("road-to-pro") : null;
-    const roadRules = roadSvc && typeof roadSvc.pacingRules === "function" ? roadSvc.pacingRules(state) : null;
-    if (roadRules && roadRules.locked && !roadRules.ok) return X.ERR("simCap");
+    const road = roadCap(state);
+    if (road && road.left <= 0) return { ...X.ERR("roadCap"), of: road.of };
     if (how === "sim" && simsToday(state, d) >= simCap(state)) return X.ERR("simCap");
     const u = userOf(state);
     const mm = W.userMode(d.me, mode);
@@ -4212,6 +4222,18 @@ module.exports = function activate(ctx) {
     })
   );
 
+  // the crew left the career or came back (the crew plugin's switch): in the ladders at once, not on the next day
+  ctx.events.on("crew:changed", ({ state }) =>
+    safe("crew", () => {
+      if (!on(state)) return;
+      const d = data(state);
+      const w = world(state, d);
+      syncWorldPros(state, w);
+      commit(d, w);
+      ctx.ui.push("party", { kind: "settings" });
+    })
+  );
+
   ctx.settings.onChange(({ key }) => {
     if (key === "worldSize") {
       const s = ctx.game.state();
@@ -4279,7 +4301,8 @@ module.exports = function activate(ctx) {
       rl,
       games: today.games,
       sims: today.sims,
-      simCap: simCap(state),
+      simsLeft: simsLeft(state, d),
+      road: roadCap(state),
       limit: grindLimit(state),
       fatigue: c ? Math.round(c.fatigue) : null,
       mind: c ? Math.round(c.mind) : null,
@@ -4728,7 +4751,7 @@ module.exports = function activate(ctx) {
       const de = lang() === "de";
       ctx.log.info(`next match in game: the queue refused (${(r && r.error) || "?"}): the offer shows again`);
       next.offerAt = Date.now();
-      return nextSend("offer", { title: modeTitle(mode), head: de ? "Suche nicht möglich" : "Could not search", sub: de ? "Mehr dazu im Hub" : "More in the hub", mode });
+      return nextSend("offer", { title: modeTitle(mode), head: de ? "Suche nicht möglich" : "Could not search", sub: r && r.error === "roadCap" ? (de ? `Limit erreicht: ${r.of} Ranked-Spiele am Tag` : `Limit reached: ${r.of} ranked games a day`) : de ? "Mehr dazu im Hub" : "More in the hub", mode });
     }
     const p = data(state).pending;
     // together: the search shows on every hub (the owner: "the hub opens with the search and the opponents, then the
@@ -5599,7 +5622,7 @@ module.exports = function activate(ctx) {
             const r = mmr != null ? R.rankOf(mmr, m) : null;
             out[m] = { mmr, tier: r ? r.i : -1, div: r ? r.div : 0, placed: R.placement(mm.placed, placements(state)).done };
           }
-          return { modes: out, max: R.RULES.maxMmr, rules: { rewardWins: rewardWins(state), placements: placements(state), partyAsks: asksPerDay(state), quickSims: simCap(state) } };
+          return { modes: out, max: R.RULES.maxMmr, rules: { rewardWins: rewardWins(state), placements: placements(state), partyAsks: asksPerDay(state), quickSims: simCap(state) }, road: roadCap(state) };
         },
         null
       ),

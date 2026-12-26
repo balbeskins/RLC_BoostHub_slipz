@@ -509,6 +509,34 @@ static void testForfeit() {
 	CHECK(youLine(1, true) == "Du gibst auf" && youLine(2, false) == "Your team forfeits" && !offerLine(true).empty());
 	CHECK(!p.you);  // no "you": the user can not give up
 
+	{  // whose match is it: the profile of a series' first game must outlive the arena from before (issue 84)
+		Watch w;
+		CHECK(!w.gone(1000) && !w.gone(1000 + kWaitMs * 2));  // sent early, Rocket League still starts: it waits
+		CHECK(w.see(0xF1, 2000) && w.on);                     // free play on its way out, "offline" for a moment
+		CHECK(!w.see(0xF1, 2200));
+		CHECK(!w.gone(17000) && !w.on);                       // gone after a long load: the profile stays
+		CHECK(!w.gone(18000));
+		CHECK(w.see(0xA1, 20000) && !w.see(0xA1, 20200));     // the match
+		w.kickedOff();
+		CHECK(w.gone(21000));                                 // left after its kickoff: the profile goes with it
+		w = {};
+		CHECK(w.see(0xF1, 1000) && w.see(0xA1, 1200) && !w.begun);  // straight from one to the other: a new start
+		w.kickedOff();
+		CHECK(w.see(0xA2, 1400) && !w.begun);
+		w = {};
+		w.kickedOff();                                        // a countdown nobody watches says nothing
+		CHECK(!w.begun);
+		int64_t t = 1000;
+		w.see(0xB1, t);
+		for (int i = 0; i < 49; i++) w.see(0xB1, t += 200);
+		CHECK(!w.begun);
+		w.see(0xB1, t += 200);
+		CHECK(w.begun && w.gone(t));                          // loaded into a running match: 10 s in it are enough
+		w = {};
+		w.see(0xF1, 1000);
+		CHECK(!w.gone(1200) && !w.gone(1200 + kWaitMs - 1) && w.gone(1200 + kWaitMs));  // no match came
+	}
+
 	// how much of the match is played
 	CHECK(approx(elapsedFraction(150.f, 150.f, false), 0.5f) && elapsedFraction(300.f, 0.f, true) == 1.f && elapsedFraction(0.f, 0.f, false) == 0.f);
 	// the chance: from `tolerance` goals behind, more per goal and later

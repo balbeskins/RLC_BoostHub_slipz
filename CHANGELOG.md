@@ -9,6 +9,44 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**Fix: "The crew in the world" switched off only took the tags away** (Gash) *(in progress; tests pass; played over a season with the game's own engine on three careers; not seen in the hub or in Rocket League yet)*
+- **Off means gone now.** The people behind BoostHub and its testers leave the career: out of the ranked leaderboards at once, out of the free agents and out of their clubs. A club left with fewer than three players signs a free agent of its level. Until now they stayed as ordinary players without their icon.
+- **Nothing old breaks.** Results, tables and news of before still name them. Switched on again, they are back as free agents.
+- **Already off in your career?** They leave as you load it. During a match nothing changes, only after it.
+- **Who stays:** your own player, and players of World plus who have the same name (PaLeRider, Jalon). As a manager your own squad keeps at least three players: a crew member in it leaves once you have another one (crew 0.3.11, ranked 0.5.39).
+
+**Fix: wrong and broken logos on the match preview** (Gash) *(not released yet; tests pass; seen in a separate hub with Team Falcons; the menu inside Rocket League only checked with its style sheets, not in the game; not confirmed by Gash)*
+- **Only the mark is shown.** Some logo files hold the club's name beside the mark (Team Falcons, Shopify Rebellion, Wildcard, NOVO Esports). The form box showed the whole file, the team label on the pitch squashed it into its small box, and beside the big logo a strip of the name was left. The mark is cut out once now and shown on every page, not only on this one.
+- **Every logo stays in its box.** On the pitch the logo lay over the team's short name, tall logos (Team Vitality) hung out of the form box and were cut off at the bottom in the menu inside Rocket League, and in the small circle of a player without a photo only the middle of the logo was seen (career-ui 0.1.25, squad-cards 0.3.2, ingame 0.2.8).
+
+**Fix: closing the training always led to Home** (Gash) *(not released yet; tests pass; tried in a separate hub, player and manager career; not confirmed by Gash)*
+- The cross, Esc and the back button lead to the page you opened the training from: a page of your career, the squad or Home. There was a way back to Team already, but it never worked: opening the training counted as going somewhere else (career-ui 0.1.25).
+
+**Fix: a wait after clicking a chat or a player in the transfer search** (Gash) *(tests pass; measured in a browser with the base game's own window and engine and a new manager career; not seen in the hub or in Rocket League yet, not confirmed by the tester)*
+- **Chats with your players open at once** (manager career): about 2 instead of 130 to 160 ms on a fast PC, and slower PCs waited longer. The game marked the chat as read first, which saves the whole career, and drew it only after that, also when nothing in it was new. Now the chat shows first, and the career is saved only when there was something unread. The same for a chat opened from the home screen and for the tabs Chats and Inbox.
+- **Players in the search results and on the scouting list show at once:** about 2 instead of 400 to 500 ms with 1750 players found. The game built the card of every player found again for each click; now only the mark moves and the right side changes. The list also keeps its place and the selected button.
+- **The side panel in a player career** (players, your staff, coach, agent, creators): a chat you had open before is there at once, and what is new in it follows. The first time, his name shows right away instead of an empty "Loading". A chat that is gone no longer closes another one you opened meanwhile.
+- **In the menu inside Rocket League** an unread chat is marked as read once, not again with every move over its row (career-ui 0.1.25, social 0.1.10, ingame 0.2.8).
+
+**Fix: long player and club profiles ran out of the picture** (mafe, issue 85) *(not released yet; tests pass; tried in a separate hub with a career in its fifth season, from 1280×720 to Full HD, with the mouse and the arrow keys; not confirmed by mafe)*
+- **They scroll now.** With a few seasons of history the window got higher than the screen: its top and the "Close" button were out of the picture and nothing scrolled. It ends at the edge of the screen now, its title stays at the top and its buttons at the bottom. The same goes for every other window of the game that gets too long.
+- **Keyboard and controller:** "down" goes through a long list step by step instead of jumping over it to the next button, what is selected never hides behind the buttons, and after "Show all" you stay where you were reading.
+- The menu inside Rocket League was not affected: its profiles scroll already (profiles 0.1.1).
+
+**Road to Pro: the ranked limit says what it is, and you can set it** (M8 Poulet) *(not released; tests pass; seen in the browser preview, not in Rocket League yet)*
+- **Its own message.** At the realistic pace, Road to Pro allows 6 ranked games a day, simulated and played together. When they were used up, Ranked said "No quick sims left today", also with 30 quick sims a day in the editor, and sent you to Rocket League, where the limit counts too. Now it names the limit and where to change it.
+- **New setting: "Ranked games per day at the realistic pace"**, 1 to 30, 6 as before. In Settings → Road to Pro and in the rules of the career, in the hub's window and in the menu inside Rocket League. It counts at once. The fast pace has no such limit.
+- **You see it before you hit it.** Ranked shows how many games Road to Pro leaves for today, the number of quick sims never promises more than that, and the editor says so next to "Quick sims per day". Only in Road to Pro careers at the realistic pace; every other career stays as it is (ranked 0.5.39, road-to-pro 2.1.7, ingame 0.2.8, editor 0.3.1).
+
+**Fix: no "Forfeit" in the first game of a series, and none at all in the RLCS 1v1/2v2 and the World Cup** (poggerinho, issue 84) *(in progress; tests pass; the 1v1/2v2 checked with the game's own engine; not seen in Rocket League yet)*
+- **Every game of a series can be given up while you are behind.** As the first game loads, the arena from before still counts as a match for a moment. Leaving it took the permission to forfeit away, for you and for the bots; from the second game on it was there. Only a match that has begun takes it along now.
+- **RLCS 1v1 and 2v2, World Cup:** your side there is the entered players or your nation, not your club. BoostHub looked for the club, so nobody could give up in any game (career-settings 0.2.7, new BakkesMod plugin).
+
+**Fix: no Quick Chat of your own in an invitational** (poggerinho, issue 81) *(in progress; tests pass; not seen in Rocket League yet)*
+- **1–4 and the D-pad open the Quick Chat** in the season's cups and invitationals, your own tournaments, showmatches and Kick Off too, and the bots answer. Until now only ranked, 6Mans and the smaller Road to Pro cups had it. It stays out of the RLCS and the EWC, as before.
+- **While you only watch,** the number keys stay with the camera.
+- Which bot plays and how is the same as before (ranked 0.5.39, car-presets 0.4.43, bot-tuning 0.5.5, tournaments 0.4.5).
+
 **Profiles that tell a career** (mafe, issue 69) *(released in v0.3.0-beta.26; tests pass; four seasons played with the game's own engine, one of RLCS History; seen in the hub's window and inside Rocket League, there with the controller's buttons too; a career together tried with two hubs on one PC)*
 - **Players: season by season** with the club, the overall as the season began, games, goals, assists, saves and MVPs. Below it every move with its day and transfer fee, and the titles and places won with the club they had on that day.
 - **Clubs: titles and places** at Worlds, Majors, the LCQ and the cups, the world rank and points of every season, and who came and went for how much.

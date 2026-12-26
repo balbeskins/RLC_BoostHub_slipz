@@ -208,7 +208,7 @@ void RLCareerCore::onLoad() {
 			int64_t at = nowMs();
 			for (auto& line : pendingGgs_) line.at = at += std::uniform_int_distribution<int>(220, 520)(rng);
 		}
-		if (ffTeam_ < 0 && !ffTracking_) return;
+		if (ffTeam_ < 0 && !ffWatch_.on) return;
 		logLine("forfeit: the game's EventMatchEnded fired (a normal match end)");
 		ServerWrapper sw = gameWrapper->GetGameEventAsServer();
 		if (!sw.IsNull()) forfeitMatchEnded(sw);
@@ -218,6 +218,7 @@ void RLCareerCore::onLoad() {
 	gameWrapper->HookEventPost("Function GameEvent_Soccar_TA.Countdown.BeginState", [this](std::string) {
 		// (not the new game Rocket League's LAN lobby begins by itself in a finished co-op match)
 		if (where_ == Where::Offline && !coopDoneServer_) qc_.kickedOff();
+		if (where_ == Where::Offline) ffWatch_.kickedOff();
 		kickoffCountdownStarted();
 		boardCountdown();
 	});

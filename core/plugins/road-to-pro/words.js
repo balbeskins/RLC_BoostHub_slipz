@@ -93,6 +93,7 @@ const LINES = [
   [/^You two play in different 6Mans ranks\.$/, "Ihr spielt in verschiedenen 6Mans-Rängen."],
   [/^Choose your starting rank in Ranked first\.$/, "Wähle zuerst in Ranked deinen Startrang."],
   [/^Ranked is busy\. Finish the open search or match there first\.$/, "Ranked ist beschäftigt. Beende dort zuerst die offene Suche oder das Match."],
+  [/^Ranked limit reached \((\d+) games\/day\)\..*$/, "Tageslimit erreicht: $1 Ranked-Spiele am Tag. Morgen geht es weiter, oder stell das Limit in den Regeln höher."],
   [/^No more simulated Ranked games today\.$/, "Für heute sind keine simulierten Ranked-Spiele mehr übrig."],
   [/^Finish or leave your current 6Mans lobby first\.$/, "Beende oder verlasse zuerst deine 6Mans-Lobby."],
   [/^Overall (\d+) → (\d+) · (.+)$/, "Gesamtwertung $1 → $2 · $3"],

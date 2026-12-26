@@ -50,6 +50,7 @@ class Shell {
     this.page = null; // id of the open page tab
     this.cleanup = null;
     this.lastTabOf = new Map(); // section -> last tab used
+    /** @type {string | null} */ this.cameFrom = null; // the page before the last select
     this.navSeq = 0; // counts every select: a plugin can tell whether the player went somewhere since
     this.listeners = new Set();
     this.hintList = [];
@@ -613,6 +614,9 @@ class Shell {
   select(tabId) {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
+    // where the player was: a screen the game closes by itself (the training) can lead back there
+    const was = safe(() => this.activeTab(), null);
+    if (was && was.id !== tabId) this.cameFrom = was.id;
     this.closeMenu();
     this.navSeq++;
     // a tab with remember: false (a screen reached from the section, e.g. Team → Training) is not what the section
