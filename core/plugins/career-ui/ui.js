@@ -1008,9 +1008,9 @@ module.exports = function activate(ctx) {
           h(
             "div",
             { class: "cu-vs" },
-            h("div", { class: "cu-team" }, myCrestSrc ? h("div", { class: "cu-crest" }, h("img", { src: myCrestSrc })) : null, h("b", null, myName)),
+            h("div", { class: "cu-team" }, myCrestSrc ? h("div", { class: "cu-crest" }, crestImg(myCrestSrc)) : null, h("b", null, myName)),
             h("span", { class: "cu-vs-x" }, "VS"),
-            h("div", { class: "cu-team" }, oppCrestSrc ? h("div", { class: "cu-crest" }, h("img", { src: oppCrestSrc })) : null, h("b", null, oppName))
+            h("div", { class: "cu-team" }, oppCrestSrc ? h("div", { class: "cu-crest" }, crestImg(oppCrestSrc)) : null, h("b", null, oppName))
           ),
           h(
             "div",
@@ -1048,8 +1048,8 @@ module.exports = function activate(ctx) {
     const vs = m.sub.split(/\s+vs\.?\s+/i);
     const opponent = vs.length > 1 ? vs[1] : m.sub;
     const home = /^(heim|home)/i.test(vs[0] || "");
-    const mine = h("div", { class: "cu-team" }, h("div", { class: "cu-crest" }, id.logo ? h("img", { src: id.logo }) : null), h("b", null, (myTeam() || {}).name || id.club));
-    const theirs = h("div", { class: "cu-team" }, h("div", { class: "cu-crest" }, m.crest ? h("img", { src: m.crest }) : null), h("b", null, opponent));
+    const mine = h("div", { class: "cu-team" }, h("div", { class: "cu-crest" }, id.logo ? crestImg(id.logo) : null), h("b", null, (myTeam() || {}).name || id.club));
+    const theirs = h("div", { class: "cu-team" }, h("div", { class: "cu-crest" }, m.crest ? crestImg(m.crest) : null), h("b", null, opponent));
     return h(
       "div",
       { class: "cu-card featured clickable", role: "button", tabindex: "0", "data-focus-key": "home/match", onclick: () => press(".grid-home .match-choice [data-action]", m.index) },
@@ -1144,7 +1144,7 @@ module.exports = function activate(ctx) {
             "div",
             { class: ["cu-tr", r.me && "me"] },
             h("span", { class: "pos num" }, r.cells[0]),
-            r.logo ? h("img", { src: r.logo }) : h("i"),
+            r.logo ? crestImg(r.logo) : h("i"),
             h("span", { class: "name" }, r.cells[1] || ""),
             valueCols.map((i) => h("span", { class: "v num" }, r.cells[i] || ""))
           )
@@ -1455,6 +1455,104 @@ module.exports = function activate(ctx) {
     if (!on || list.scrollHeight <= list.clientHeight) return;
     const top = on.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
     if (top + on.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + on.offsetHeight - list.clientHeight + 8;
+  }
+
+  // the manager's Office and the player's agency: boxes the game leaves empty (it had pictures there) say what waits
+  // behind them
+  function syncOffice() {
+    const page = $("#app .office-page, #app .agency-page");
+    const s = page && ctx.game.has("S") ? ctx.game.get("S") : null;
+    if (!s || !s.career) return;
+    const tl = (/** @type {string} */ en, /** @type {any} */ v) => (ctx.game.has("tl") ? ctx.game.get("tl")(en, v) : en);
+    const sponsors = s.career.mode === "player" ? (s.player && s.player.sponsors) || null : null;
+    if (s.career.mode === "player" && !sponsors) return;
+    const count = (/** @type {number} */ n, /** @type {any} */ one, /** @type {any} */ many) => ctx.t(n === 1 ? one : many, { n });
+    const said = {
+      media: () => {
+        if (sponsors) {
+          const offers = (s.mediaOffers || []).length;
+          const line = !sponsors.open ? tl("{n} followers needed", { n: Number(sponsors.need || 0).toLocaleString("en-US") }) : offers ? ctx.t(L("{n} Angebote", "{n} offers"), { n: offers }) : ctx.t(L("Gerade kein Angebot", "No offer right now"));
+          return ["coin", line, ""];
+        }
+        const n = (s.mediaOffers || []).filter((/** @type {any} */ o) => !o.accepted).length;
+        const text = L("Marken wollen deine Spieler. Der Club bekommt das Geld, der Spieler fehlt so lange.", "Brands want your players. The club gets the money, the player is away for that long.");
+        return ["star", n ? count(n, L("1 Angebot für deine Spieler", "1 offer for your players"), L("{n} Angebote für deine Spieler", "{n} offers for your players")) : tl("No offers on the board."), ctx.t(text)];
+      },
+      bets: () => {
+        const b = s.bets || {};
+        const open = (b.open || []).length;
+        const cards = (b.cards || []).length;
+        const line = open ? count(open, L("1 Wette läuft", "1 bet running"), L("{n} Wetten laufen", "{n} bets running")) : count(cards, L("1 Partie offen", "1 match open"), L("{n} Partien offen", "{n} matches open"));
+        return ["target", line, ctx.t(L("Einsätze kommen aus dem Transferbudget.", "Stakes come out of the transfer budget."))];
+      },
+      facilities: () => {
+        const own = ((s.facilities && s.facilities.list) || []).find((/** @type {any} */ x) => x.owned);
+        return ["home", own ? own.name : tl("The club has no headquarters yet."), ""];
+      },
+    };
+    for (const [key, say] of Object.entries(said)) {
+      const body = $(`.tile[data-key='${key}'] .tile-body, .agency-panel[data-key='${key}'] .panel-body`, page);
+      if (!body || (body.children.length && !body.classList.contains("cu-office"))) continue;
+      const [ic, line, more] = say();
+      const sig = `${line}|${more}`;
+      if (body.dataset.cuSig === sig) continue;
+      body.dataset.cuSig = sig;
+      body.classList.add("cu-office");
+      body.replaceChildren(h("span", { class: "cu-office-ic" }, icon(ic, 26)), h("div", { class: "cu-office-n" }, line), more ? h("div", { class: "cu-office-t" }, more) : "");
+    }
+  }
+
+  // black crests (Karmine Corp, Ninjas in Pyjamas ...) on our dark pages: a thin light edge, or nobody sees them
+  /** picture -> is it dark? @type {Map<string, boolean>} */
+  const darkCrest = new Map();
+  function isDark(/** @type {HTMLImageElement} */ img) {
+    const known = darkCrest.get(img.src);
+    if (known !== undefined) return known;
+    let dark = false;
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = 32;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      if (g) {
+        g.drawImage(img, 0, 0, 32, 32);
+        const d = g.getImageData(0, 0, 32, 32).data;
+        let all = 0;
+        let black = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 120) continue;
+          all++;
+          if (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2] < 52) black++;
+        }
+        dark = all > 20 && black / all > 0.78;
+      }
+    } catch (e) {
+      dark = false; // a picture that cannot be read stays as it is
+    }
+    darkCrest.set(img.src, dark);
+    return dark;
+  }
+  /** a crest on our own pages (the game's crests get the class from syncCrests) @param {string} src */
+  const crestImg = (src) =>
+    h("img", {
+      src,
+      onload: (/** @type {any} */ e) => {
+        const img = e.currentTarget || e.target;
+        if (isDark(img)) img.style.filter = "drop-shadow(0 0 1px rgba(255, 255, 255, .9)) drop-shadow(0 0 2px rgba(255, 255, 255, .35))";
+      },
+    });
+  function syncCrests() {
+    for (const img of /** @type {HTMLImageElement[]} */ ($$("#app .crest img, #office-root .crest img, #modal-root .crest img"))) {
+      if (img.dataset.cuSeen === img.src) continue;
+      if (!img.complete || !img.naturalWidth) {
+        if (!img.dataset.cuWait) {
+          img.dataset.cuWait = "1";
+          img.addEventListener("load", () => queue(), { once: true });
+        }
+        continue;
+      }
+      img.dataset.cuSeen = img.src;
+      img.classList.toggle("cu-crest-dark", isDark(img));
+    }
   }
 
   function syncInbox() {
@@ -1878,6 +1976,8 @@ module.exports = function activate(ctx) {
     syncPreview();
     syncGameHead();
     syncObjectives();
+    syncOffice();
+    syncCrests();
     const on = inCareer();
     document.documentElement.classList.toggle("cu-on", on);
     syncTabs();
@@ -2082,6 +2182,16 @@ module.exports = function activate(ctx) {
   // Only while the preview is drawn: the squad page keeps the club's own line-up.
   try {
     let previewed = null;
+    // Matches → Honours is written around the player of the career: a manager has none, the page failed and the tab
+    // did nothing. A manager gets the list of titles alone.
+    ctx.hooks.around("hub:honoursViewHtml", (next, ...args) => {
+      const c = career();
+      if (!c || c.mode === "player" || c.userPlayerId != null) return next(...args);
+      const tl = (/** @type {string} */ en) => (ctx.game.has("tl") ? ctx.game.get("tl")(en) : en);
+      const esc = (/** @type {any} */ x) => String(x).replace(/[&<>"]/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
+      const rows = (c.honours || []).slice().reverse().map((/** @type {any} */ x) => `<div class="honour-row">&#127942; ${esc(x)}</div>`);
+      return `<div class="stats-group"><div class="stats-head">${esc(tl("Honours"))}</div>${rows.join("") || `<div class="leader-row"><span class="leader-team">${esc(tl("No completed seasons yet."))}</span></div>`}</div>`;
+    });
     ctx.hooks.around("hub:matchPreviewHtml", (next, ...args) => {
       const get = ctx.game.get("previewFixture");
       try {

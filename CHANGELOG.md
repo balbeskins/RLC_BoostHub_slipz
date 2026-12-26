@@ -9,6 +9,16 @@ The full feature overview is in [FEATURES.md](FEATURES.md).
 
 Currently being built as built-in plugins. Each one can be switched off on its own in the settings.
 
+**The manager career in our look** (Gash) *(not released yet; tests pass; its pages and the windows named here looked at in a separate hub, in English and French, from 1280×720 to Full HD; bought a building, signed a media offer, placed a bet and got an answer to a contract offer; not seen in a player's hub or around a match yet)*
+- **The windows behind the Office** were still RL Career Hub's own, half coloured over: facilities, board expectations, media offers, bets, transfers, scouting, agents and coaches. They had red checkerboards, texts that ran out of the picture and no cross. They are cards like on every page now.
+- **Contracts and transfer offers could not be read:** the squad role and the length of the contract were white on white, and the button to send an offer did not look like one.
+- **Every window has the same margins.** The titles of the season, matches, finances, the World Cup and the training stuck to the edge of smaller windows.
+- **The Office says what is behind its boxes:** media offers, bets, facilities and, in a player career, sponsors were empty.
+- **The names in a club's profile** stand next to the ratings.
+- **Matches → Honours did nothing in a manager career.** It lists the titles of every season now.
+- **Black crests** (Karmine Corp, Ninjas in Pyjamas) have a light edge, so they can be seen.
+- **Keyboard and controller:** a window no longer opens with the cross selected, where Enter closed it at once. In a narrow window the names in the top bar no longer run into each other in French (career-ui 0.1.25).
+
 **Fix: "The crew in the world" switched off only took the tags away** (Gash) *(in progress; tests pass; played over a season with the game's own engine on three careers; not seen in the hub or in Rocket League yet)*
 - **Off means gone now.** The people behind BoostHub and its testers leave the career: out of the ranked leaderboards at once, out of the free agents and out of their clubs. A club left with fewer than three players signs a free agent of its level. Until now they stayed as ordinary players without their icon.
 - **Nothing old breaks.** Results, tables and news of before still name them. Switched on again, they are back as free agents.

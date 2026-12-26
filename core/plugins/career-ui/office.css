@@ -1,0 +1,378 @@
+/*
+ * The windows of a manager career (board, facilities, media offers, bets, transfers, scouting, contracts) and the heads
+ * of the game's other windows, in the look of our pages: the same margins, cards with a thin line, one gold accent.
+ * The game built them as two blocks edge to edge, with its red as the accent and a white contract book.
+ * Only the hub's own window: the menu inside Rocket League draws pages of its own.
+ */
+
+/* ---------------------------------------------------------------- one frame for every window */
+/* (not: the match windows, the training center, the news and the inbox have a frame of their own) */
+html.cu-on:not(.rlc-ingame) .office-window:not(.ow-preview, .ow-fulltime, .ow-seriessim, .ow-lineup, .ow-full, .ow-x, .ow-news, .fifa-inbox) .ow-panel {
+  width: min(calc(100vw - 128px), 1792px) !important;
+  max-width: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+html.cu-on:not(.rlc-ingame) .office-window:is(.ow-facilities, .ow-board, .ow-media, .ow-bets, .ow-search, .ow-scouting, .ow-world, .ow-calendar, .ow-deal) .ow-body {
+  flex: 1 1 auto;
+  padding: 0 !important;
+}
+html.cu-on:not(.rlc-ingame) #office-root .ow-title,
+html.cu-on:not(.rlc-ingame) #office-root .tb-title,
+html.cu-on:not(.rlc-ingame) #office-root .sf-title {
+  margin: 0 0 4px !important;
+  color: #f3f3f5 !important;
+  font-size: 34px !important;
+  font-weight: 760 !important;
+  line-height: 1.1 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+html.cu-on:not(.rlc-ingame) #office-root .ow-head {
+  align-items: center !important;
+  margin-bottom: 6px;
+}
+
+/* ---------------------------------------------------------------- two blocks: the list, and a card with what is picked */
+html:not(.rlc-ingame) #office-root .two-blocks,
+html:not(.rlc-ingame) #office-root .two-blocks > .tb-dark {
+  /* the game's red is its accent in here; what is really bad has its own red below */
+  --red: #e5b453 !important;
+  --red-ink: #1c1406 !important;
+  --bad: #ff8a80;
+}
+html:not(.rlc-ingame) #office-root .two-blocks {
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1.55fr) minmax(400px, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch !important;
+  gap: 22px;
+  aspect-ratio: auto !important;
+}
+html:not(.rlc-ingame) #office-root .two-blocks:is(.cal-screen, .world-screen) {
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 28%) !important;
+}
+html:not(.rlc-ingame) #office-root .two-blocks > .tb-light {
+  padding: 0 !important;
+  background: none !important;
+}
+html:not(.rlc-ingame) #office-root .two-blocks:is(.fac-screen, .media-screen, .search-screen, .bets-screen) > .tb-light {
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 16px;
+}
+html:not(.rlc-ingame) #office-root .two-blocks:is(.cal-screen, .world-screen) > .tb-light { overflow: hidden auto; padding-right: 6px !important; }
+html:not(.rlc-ingame) #office-root .two-blocks .tb-col {
+  padding-right: 0 !important;
+}
+html:not(.rlc-ingame) #office-root .two-blocks > .tb-dark {
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(27, 30, 37, 0.96), rgba(17, 19, 24, 0.96)) !important;
+  clip-path: none !important;
+}
+html:not(.rlc-ingame) #office-root .tb-dark > .tb-scroll {
+  padding: 24px 26px !important;
+}
+html:not(.rlc-ingame) #office-root .two-blocks > .tb-close {
+  display: grid !important;
+  place-items: center;
+  position: absolute;
+  top: 16px !important;
+  right: 16px !important;
+  z-index: 3;
+  margin: 0 !important;
+}
+html:not(.rlc-ingame) #office-root .tb-head,
+html:not(.rlc-ingame) #office-root .tb-sechead {
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+html:not(.rlc-ingame) #office-root .tb-head { padding-right: 48px; font-size: 26px !important; }
+
+/* the cards of the left side */
+html:not(.rlc-ingame) #office-root :is(.fac-card, .mo-card, .sr-card, .bt-card, .sf-card) {
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  background: linear-gradient(180deg, rgba(29, 32, 40, 0.9), rgba(19, 21, 27, 0.9)) !important;
+  color: #f3f3f5;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+html:not(.rlc-ingame) #office-root :is(.fac-card, .mo-card, .sr-card, .bt-card):hover {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+html:not(.rlc-ingame) #office-root :is(.fac-card, .mo-card, .sr-card, .bt-card).on {
+  outline: 0 !important;
+  border-color: #e5b453 !important;
+  background: linear-gradient(180deg, rgba(229, 180, 83, 0.17), rgba(229, 180, 83, 0.07)), #15181e !important;
+}
+html:not(.rlc-ingame) #office-root :is(.fac-card-name, .mo-card-title, .sr-card-name),
+html:not(.rlc-ingame) #office-root .on :is(.fac-card-name, .mo-card-title, .sr-card-name) {
+  color: #f3f3f5 !important;
+  font-size: 19px !important;
+  font-weight: 720 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+html:not(.rlc-ingame) #office-root .on :is(.fac-card-desc, .mo-card-away, .sr-card-sub, .bt-card-sub) { color: #c3c6cd !important; }
+html:not(.rlc-ingame) #office-root .on :is(.mo-card-fee, .sr-card-rating, .fac-card-price:not(.bd-pr-text)) { color: #f3f3f5 !important; }
+html:not(.rlc-ingame) #office-root .two-blocks :is(.mo-card-away, .sr-card-sub, .mo-fact span, .mo-closes-big, .fac-row-k, .fac-card-price, .bt-card-kind, .bt-card-price span, .bt-slip-kind, .bt-stake-k, .bt-open-k, .bd-status) {
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+html:not(.rlc-ingame) #office-root .two-blocks :is(.mo-card-away, .sr-card-sub, .bt-card-kind, .bt-card-sub, .bt-card-price span, .bt-slip-kind, .bt-stake-k, .fac-row-k, .fac-card-desc, .fac-sub, .mo-fact span) {
+  font-size: 13px !important;
+  font-weight: 500;
+}
+
+/* facilities and the board */
+html:not(.rlc-ingame) #office-root .fac-sub { margin: 0 !important; }
+html:not(.rlc-ingame) #office-root .fac-cards { gap: 14px; }
+html:not(.rlc-ingame) #office-root .fac-card {
+  align-items: flex-start !important;
+  gap: 8px !important;
+  padding: 18px 20px !important;
+  text-align: left !important;
+}
+html:not(.rlc-ingame) #office-root .fac-card-desc { max-width: 34ch; line-height: 1.45 !important; }
+html:not(.rlc-ingame) #office-root .fac-card-foot { flex-direction: row !important; gap: 9px !important; }
+html:not(.rlc-ingame) #office-root .fac-badge:not(.bd-pr) { background: rgba(229, 180, 83, 0.18) !important; color: #f2cf83 !important; }
+html:not(.rlc-ingame) #office-root .fac-card.owned .fac-badge { background: rgba(98, 210, 147, 0.2) !important; color: #62d293 !important; }
+html:not(.rlc-ingame) #office-root .fac-badge.bd-pr { background: rgba(255, 255, 255, 0.1) !important; color: #f3f3f5 !important; }
+html:not(.rlc-ingame) #office-root .fac-badge.bd-pr-1 { background: rgba(255, 138, 128, 0.2) !important; color: #ff8a80 !important; }
+html:not(.rlc-ingame) #office-root .fac-badge.bd-pr-2 { background: rgba(240, 149, 27, 0.22) !important; color: #f5b45c !important; }
+html:not(.rlc-ingame) #office-root .fac-card-price.bd-pr-text { color: #c3c6cd !important; font-size: 14px !important; }
+html:not(.rlc-ingame) #office-root .bd-status { font-size: 14px !important; font-weight: 650 !important; }
+html:not(.rlc-ingame) #office-root .bd-status:is(.bd-on, .bd-met) { color: #62d293 !important; }
+html:not(.rlc-ingame) #office-root .bd-status.bd-risk { color: #f5b45c !important; }
+html:not(.rlc-ingame) #office-root .bd-status.bd-missed { color: var(--bad) !important; }
+html:not(.rlc-ingame) #office-root .fac-d-head { flex-wrap: wrap; gap: 4px 14px; padding-right: 48px !important; }
+html:not(.rlc-ingame) #office-root .fac-d-name { font-size: 26px !important; font-weight: 750 !important; letter-spacing: 0 !important; text-transform: none !important; }
+html:not(.rlc-ingame) #office-root .fac-d-tag { font-size: 14px !important; font-weight: 650 !important; }
+html:not(.rlc-ingame) #office-root .fac-d-sub { margin: 4px 0 18px !important; padding: 0 !important; background: none !important; color: #a3a6ad !important; font-size: 14px; font-weight: 500 !important; }
+html:not(.rlc-ingame) #office-root .fac-pic { max-height: 34vh; border-radius: 14px; }
+html:not(.rlc-ingame) #office-root .fac-row-top { flex-wrap: wrap; gap: 2px 12px; }
+html:not(.rlc-ingame) #office-root .fac-row-v { margin-left: auto; font-size: 14px !important; }
+html:not(.rlc-ingame) #office-root .fac-bar { height: 8px !important; border-radius: 99px !important; }
+html:not(.rlc-ingame) #office-root .bd-note { font-size: 13.5px !important; }
+html:not(.rlc-ingame) #office-root .bd-row { font-size: 14.5px !important; }
+
+/* what one can do: gold, round, as on every page */
+html:not(.rlc-ingame) #office-root :is(.fac-buy, .bt-place, .mo-accept, .sf-btn.go, .tsq-act.primary, .dl-submit) {
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #f0c773, #dca947) !important;
+  color: #1c1406 !important;
+  font-weight: 720 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+html:not(.rlc-ingame) #office-root :is(.fac-buy, .bt-place, .mo-accept, .sf-btn.go, .tsq-act.primary, .dl-submit):hover:not([disabled]) { filter: brightness(1.07); }
+html:not(.rlc-ingame) #office-root :is(.fac-buy, .bt-place, .mo-accept, .sf-btn.go, .tsq-act.primary, .dl-submit)[disabled] {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #8d9098 !important;
+  opacity: 1 !important;
+}
+html:not(.rlc-ingame) #office-root .fac-buy { padding: 14px 18px !important; font-size: 16px !important; }
+html:not(.rlc-ingame) #office-root :is(.sf-btn:not(.go), .tsq-act:not(.primary), .kst-tab:not(.on)) {
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #f3f3f5 !important;
+  font-weight: 650 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+html:not(.rlc-ingame) #office-root .kst-tab.on { border-radius: 999px !important; background: linear-gradient(180deg, #f0c773, #dca947) !important; color: #1c1406 !important; }
+html:not(.rlc-ingame) #office-root .kst-tab { font-size: 14px !important; letter-spacing: 0 !important; text-transform: none !important; }
+
+/* media offers */
+html:not(.rlc-ingame) #office-root .mo-cards { grid-auto-rows: minmax(128px, 1fr) !important; padding-right: 4px; }
+html:not(.rlc-ingame) #office-root .mo-card-title { flex: none; -webkit-line-clamp: 2 !important; }
+html:not(.rlc-ingame) #office-root .mo-card-fee { font-size: 20px !important; font-weight: 720 !important; }
+html:not(.rlc-ingame) #office-root .mo-card-art .mo-mark { min-height: 0; overflow: hidden; }
+html:not(.rlc-ingame) #office-root .mo-head {
+  flex: none;
+  gap: 16px 20px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 0 18px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: none !important;
+}
+html:not(.rlc-ingame) #office-root .mo-from { padding-right: 48px; }
+html:not(.rlc-ingame) #office-root .mo-from .mo-mark { width: 84px !important; border-radius: 14px; }
+html:not(.rlc-ingame) #office-root .mo-from-brand { color: #f3f3f5 !important; font-size: 26px !important; font-weight: 750 !important; line-height: 1.15 !important; text-transform: none !important; }
+html:not(.rlc-ingame) #office-root .mo-from-job { margin-top: 4px !important; font-size: 16px !important; line-height: 1.35 !important; }
+html:not(.rlc-ingame) #office-root .mo-money { gap: 4px !important; }
+html:not(.rlc-ingame) #office-root .mo-fee-big { font-size: 28px !important; font-weight: 750 !important; }
+html:not(.rlc-ingame) #office-root .mo-closes-big { font-size: 13.5px !important; font-weight: 600 !important; }
+html:not(.rlc-ingame) #office-root .mo-closes-big.urgent { color: var(--bad) !important; }
+html:not(.rlc-ingame) #office-root .mo-photo { width: 64px !important; height: 64px !important; }
+html:not(.rlc-ingame) #office-root .mo-who { align-items: center !important; }
+html:not(.rlc-ingame) #office-root .mo-who-name { font-size: 18px !important; }
+html:not(.rlc-ingame) #office-root .mo-facts { margin-top: 4px !important; }
+html:not(.rlc-ingame) #office-root .mo-fact b { font-size: 15px !important; }
+html:not(.rlc-ingame) #office-root .mo-mail { padding: 18px 0 !important; font-size: 14.5px !important; line-height: 1.6 !important; }
+html:not(.rlc-ingame) #office-root .mo-mail p { margin-bottom: 12px !important; }
+html:not(.rlc-ingame) #office-root .mo-foot-row { margin: auto 0 0 !important; padding-top: 12px !important; }
+html:not(.rlc-ingame) #office-root .mo-warn { margin: 0 0 10px !important; background: rgba(255, 138, 128, 0.12) !important; }
+html:not(.rlc-ingame) #office-root .mo-warn.calm { background: none !important; }
+html:not(.rlc-ingame) #office-root .mo-accept { gap: 10px !important; padding: 14px 18px !important; }
+html:not(.rlc-ingame) #office-root :is(.mo-accept-fee, .mo-accept-word) { font-size: 16px !important; font-weight: 720 !important; letter-spacing: 0 !important; text-transform: none !important; }
+
+/* bets */
+html:not(.rlc-ingame) #office-root .bt-cards { gap: 10px !important; padding-right: 6px; }
+html:not(.rlc-ingame) #office-root .bt-card { padding: 10px 18px !important; }
+html:not(.rlc-ingame) #office-root .bt-card.yours:not(.on) { border-color: rgba(229, 180, 83, 0.4) !important; }
+html:not(.rlc-ingame) #office-root .bt-pl.down { color: var(--bad) !important; }
+html:not(.rlc-ingame) #office-root .bt-slip-head { padding-right: 48px; }
+html:not(.rlc-ingame) #office-root .bt-slip-title { font-size: 22px !important; }
+html:not(.rlc-ingame) #office-root .bt-runners { gap: 8px !important; }
+html:not(.rlc-ingame) #office-root :is(.bt-runner, .bt-open-row) { padding: 11px 16px !important; border: 1px solid rgba(255, 255, 255, 0.08) !important; border-radius: 12px !important; background: rgba(255, 255, 255, 0.04) !important; color: #f3f3f5 !important; }
+html:not(.rlc-ingame) #office-root .bt-runner.on { border-color: #e5b453 !important; background: rgba(229, 180, 83, 0.16) !important; }
+html:not(.rlc-ingame) #office-root .bt-open-row.past:not(.won) .bt-open-odds { color: var(--bad) !important; }
+html:not(.rlc-ingame) #office-root .bt-stake-in { border: 1px solid rgba(255, 255, 255, 0.12) !important; border-radius: 12px !important; }
+
+/* searching and scouting players */
+html:not(.rlc-ingame) #office-root .sf-screen { padding: 0 !important; background: none !important; box-shadow: none !important; }
+html:not(.rlc-ingame) #office-root .sf-close { top: 4px !important; right: 4px !important; }
+html:not(.rlc-ingame) #office-root .sf-label { color: #f3f3f5; font-size: 17px !important; font-weight: 700 !important; letter-spacing: 0 !important; text-transform: none !important; }
+html:not(.rlc-ingame) #office-root .sf-val { background: rgba(255, 255, 255, 0.04) !important; color: #a3a6ad !important; font-weight: 600 !important; }
+html:not(.rlc-ingame) #office-root :is(.sf-text, .sf-num, .sf-select) { border-color: rgba(255, 255, 255, 0.12) !important; border-radius: 10px !important; background: rgba(255, 255, 255, 0.05) !important; color: #f3f3f5 !important; }
+html:not(.rlc-ingame) #office-root .sf-actions.inline { flex-wrap: wrap; margin: 6px 0 0 !important; }
+html:not(.rlc-ingame) #office-root .sr-cards { grid-auto-rows: minmax(136px, calc((100% - 36px) / 4)) !important; padding-right: 4px; }
+html:not(.rlc-ingame) #office-root .sr-cards > .sr-none { grid-column: 1 / -1; font-size: 15px !important; }
+html:not(.rlc-ingame) #office-root .sr-card-style { color: #e5b453 !important; }
+html:not(.rlc-ingame) #office-root .sr-top { padding-right: 48px !important; }
+html:not(.rlc-ingame) #office-root .sr-bigname { font-size: 26px !important; letter-spacing: 0 !important; text-transform: none !important; }
+
+/* ---------------------------------------------------------------- the contract book */
+html:not(.rlc-ingame) #office-root .dl {
+  --dl-paper: #15181e;
+  --dl-ink: #f3f3f5;
+  --dl-dim: #a3a6ad;
+  --dl-rule: rgba(255, 255, 255, 0.09);
+  --dl-line: rgba(229, 180, 83, 0.55);
+  --dl-edge: rgba(255, 255, 255, 0.1);
+  --dl-hi: rgba(229, 180, 83, 0.15);
+  --dl-good: #62d293;
+  --dl-warn: #f5b45c;
+  --dl-bad: #ff8a80;
+  align-items: stretch !important;
+  height: 100%;
+  min-height: 0 !important;
+}
+html:not(.rlc-ingame) #office-root .dl-book {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr) !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 20px !important;
+  background: linear-gradient(180deg, rgba(27, 30, 37, 0.97), rgba(17, 19, 24, 0.97)) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45) !important;
+}
+html:not(.rlc-ingame) #office-root .dl-page { overflow: hidden auto !important; border: 0 !important; padding: 22px 28px !important; }
+html:not(.rlc-ingame) #office-root .dl-spine { border: 0 !important; background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.35) 50%, transparent) !important; }
+html:not(.rlc-ingame) #office-root .dl-pen { width: 26px !important; margin-left: -13px !important; }
+html:not(.rlc-ingame) #office-root .dl-head { border-bottom-width: 2px !important; }
+html:not(.rlc-ingame) #office-root :is(.dl-head-k, .dl-sub, .dl-opts-k) { letter-spacing: 0 !important; text-transform: none !important; }
+html:not(.rlc-ingame) #office-root .dl-head-k { font-size: 24px !important; font-weight: 750 !important; }
+html:not(.rlc-ingame) #office-root :is(.dl-sub, .dl-opts-k) { border-bottom: 0 !important; font-size: 17px !important; font-weight: 700 !important; }
+html:not(.rlc-ingame) #office-root :is(.dl-row, .dl-note, .dl-note-k, .dl-opt, .dl-card-line) { font-size: 14px !important; }
+html:not(.rlc-ingame) #office-root .dl-card { overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.09) !important; border-radius: 16px; background: rgba(255, 255, 255, 0.03) !important; color: #f3f3f5; }
+html:not(.rlc-ingame) #office-root .dl-card-banner { background: rgba(229, 180, 83, 0.13) !important; color: #f3f3f5 !important; }
+html:not(.rlc-ingame) #office-root :is(.dl-k, .dl-card-line span, .dl-field > span, .dl-card-club) { font-size: 12px !important; font-weight: 600; letter-spacing: 0 !important; text-transform: none !important; }
+/* white on white: the drop-downs of the terms could not be read */
+html:not(.rlc-ingame) #office-root .dl :is(input, select) {
+  box-sizing: border-box;
+  min-height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 10px !important;
+  background-color: #1f232b !important;
+  color: #f3f3f5 !important;
+  color-scheme: dark;
+}
+html:not(.rlc-ingame) #office-root .dl select option { background: #1f232b; color: #f3f3f5; }
+html:not(.rlc-ingame) #office-root .dl-opt { border: 1px solid transparent !important; border-radius: 12px !important; }
+html:not(.rlc-ingame) #office-root .dl-opt:hover { background: rgba(255, 255, 255, 0.05) !important; }
+html:not(.rlc-ingame) #office-root .dl-opt.on { border-color: rgba(229, 180, 83, 0.55) !important; background: var(--dl-hi) !important; }
+html:not(.rlc-ingame) #office-root .dl-dot { background: rgba(255, 255, 255, 0.16) !important; }
+html:not(.rlc-ingame) #office-root .dl-opt.on .dl-dot { background: #e5b453 !important; }
+html:not(.rlc-ingame) #office-root .dl-submit { min-width: 240px; padding: 13px 28px !important; font-size: 16px !important; text-align: center; }
+html:not(.rlc-ingame) #office-root .dl-back {
+  flex: none;
+  padding: 9px 20px !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #f3f3f5 !important;
+  font-size: 14px !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+/* ---------------------------------------------------------------- the other windows */
+html:not(.rlc-ingame) #office-root .ow-finances .fin { max-width: none !important; }
+html:not(.rlc-ingame) #office-root .ow-training .tsq-wrap { max-width: none !important; }
+html:not(.rlc-ingame) #office-root .tsq { border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px !important; }
+html:not(.rlc-ingame) #office-root .tsq-label { font-size: 17px !important; letter-spacing: 0 !important; text-transform: none !important; }
+html:not(.rlc-ingame) #office-root .btn { border-radius: 999px !important; letter-spacing: 0 !important; text-transform: none !important; }
+html:not(.rlc-ingame) :is(#office-root, #modal-root) .btn.primary:not(.ghost),
+html:not(.rlc-ingame) #office-root .btn:not(.ghost):not(.danger) {
+  border-color: transparent !important;
+  background: linear-gradient(180deg, #f0c773, #dca947) !important;
+  color: #1c1406 !important;
+}
+html:not(.rlc-ingame) #office-root .btn.ghost { border: 1px solid rgba(255, 255, 255, 0.12) !important; background: rgba(255, 255, 255, 0.05) !important; color: #f3f3f5 !important; }
+html:not(.rlc-ingame) #modal-root .modal-h { border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; color: #f3f3f5 !important; letter-spacing: 0 !important; text-transform: none !important; }
+
+html:not(.rlc-ingame) #office-root .kst-tab .kst-count { color: inherit !important; font-size: 12px !important; letter-spacing: 0 !important; text-transform: none !important; opacity: 0.75; }
+html:not(.rlc-ingame) #office-root :is(.tsq.picking, .tsq.lead) { border-color: #e5b453 !important; background: linear-gradient(180deg, rgba(229, 180, 83, 0.2), rgba(229, 180, 83, 0.08)), #15181e !important; color: #f3f3f5 !important; }
+html:not(.rlc-ingame) #office-root :is(.tsq.picking, .tsq.lead) .tsq-num { border-color: #e5b453 !important; color: #f2cf83 !important; }
+html:not(.rlc-ingame) #office-root .tsq-choose { border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px !important; }
+html:not(.rlc-ingame) #office-root .tsq-choose-h { font-size: 13px !important; letter-spacing: 0 !important; text-transform: none !important; }
+html:not(.rlc-ingame) #office-root .tsq-opt { border: 1px solid rgba(255, 255, 255, 0.1) !important; border-radius: 999px !important; }
+
+html:not(.rlc-ingame) #office-root .wc-views > .sog { padding: 9px 20px !important; border: 1px solid rgba(255, 255, 255, 0.1) !important; border-radius: 999px !important; background: rgba(255, 255, 255, 0.05) !important; }
+html:not(.rlc-ingame) #office-root .wc-views > .sog.on { border-color: transparent !important; background: linear-gradient(180deg, #f0c773, #dca947) !important; color: #1c1406 !important; }
+html:not(.rlc-ingame) #office-root .wc-views > .sog.on .sog-name { color: #1c1406 !important; }
+
+/* a club's players: the name next to the rating, not at the far side of the table */
+html:not(.rlc-ingame) #modal-root .tbl tr:has(> td:first-child > .rating-badge) > td:first-child { width: 76px; }
+html:not(.rlc-ingame) #modal-root .tbl tr:has(> td:first-child > .rating-badge) > td:nth-child(2) { width: auto; }
+html:not(.rlc-ingame) #modal-root .tbl.roomy:has(td:first-child > .rating-badge) th:first-child { width: 76px; }
+html:not(.rlc-ingame) #modal-root .tbl.roomy:has(td:first-child > .rating-badge) td:nth-child(n + 3) { width: 92px; white-space: nowrap; }
+
+/* scrollbars inside the windows: ours, not the white one of Windows */
+#office-root ::-webkit-scrollbar { width: 10px; height: 10px; }
+#office-root ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 5px; background: rgba(255, 255, 255, 0.14); background-clip: padding-box; }
+#office-root ::-webkit-scrollbar-track, #office-root ::-webkit-scrollbar-corner { background: transparent; }
+#office-root ::-webkit-scrollbar-button { display: none; }
+html:not(.rlc-ingame) #office-root .office-window:is(.ow-season, .ow-training, .ow-finances, .ow-worldcup, .ow-history, .ow-stats, .ow-results, .ow-honours) :is(.ow-screen, .ftr) { overflow-x: hidden !important; }
+#office-root .evtabs { scrollbar-width: auto !important; padding-bottom: 6px; }
+
+/* the season's calendar card: the next event never runs into the card's title */
+html.cu-on:not(.rlc-ingame) #app .big-cal .cal-head { max-width: calc(100% - 130px); }
+html.cu-on:not(.rlc-ingame) #app .rlc-cal-card .cal-head .rlc-cal-next { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html.cu-on:not(.rlc-ingame) #app .rlc-cal-card .cal-head > :not(.rlc-cal-next) { flex: none; }
+
+/* ---------------------------------------------------------------- the Office page */
+html.cu-on:not(.rlc-ingame) #app .office-page .trow { margin: 0 !important; padding: 9px 0 !important; }
+html.cu-on:not(.rlc-ingame) #app .office-page .trow-k { color: #a3a6ad !important; font-weight: 500 !important; letter-spacing: 0 !important; }
+html.cu-on:not(.rlc-ingame) #app .office-page .trow-v { color: #f3f3f5 !important; }
+html.cu-on:not(.rlc-ingame) #app .office-page .trow-v.bad { color: #ff8a80 !important; }
+html.cu-on:not(.rlc-ingame) #app .office-page .trow-v.good { color: #62d293 !important; }
+/* tiles the game leaves empty say what waits behind them (ui.js syncOffice) */
+#app :is(.office-page .tile-body, .agency-page .panel-body).cu-office { display: flex !important; flex-direction: column; gap: 10px; min-height: 0; padding-top: 12px; }
+#app .cu-office-ic { color: #e5b453; }
+#app .cu-office-n { color: #f3f3f5; font-size: 18px; font-weight: 700; line-height: 1.25; }
+#app .cu-office-t { color: #a3a6ad; font-size: 13.5px; line-height: 1.45; }
+#app .office-low .cu-office-ic, #app .office-low .cu-office-t { display: none; }
+
+/* a black crest on our dark pages (ui.js syncCrests) */
+img.cu-crest-dark { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 2px rgba(255, 255, 255, 0.35)) !important; }

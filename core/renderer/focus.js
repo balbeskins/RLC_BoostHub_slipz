@@ -157,8 +157,9 @@ class FocusNav {
   candidates() {
     const out = [];
     for (const area of this.areas()) {
-      // scroll areas that take keyboard focus (tabindex) are not things to select
-      for (const el of area.querySelectorAll(SEL)) if (!el.classList.contains("rlc-bumper") && !el.closest(".rlc-no-focus") && visible(el) && !isPane(el)) out.push(el);
+      // scroll areas that take keyboard focus (tabindex) are not things to select, nor is the cross of the game's
+      // windows: it came first, so Enter right after opening closed the window again (Esc / ○ closes it)
+      for (const el of area.querySelectorAll(SEL)) if (!el.classList.contains("rlc-bumper") && !el.closest(".rlc-no-focus, #office-root .ow-close") && visible(el) && !isPane(el)) out.push(el);
     }
     // a drawing that does the same as a button (the regions of a world map and their buttons): only the button
     const plain = new Set(out.filter((el) => !(el instanceof SVGElement)).map((el) => sig(el)));
