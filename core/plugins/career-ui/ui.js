@@ -247,11 +247,15 @@ module.exports = function activate(ctx) {
   // squad and the staff: the tab goes to the game's home and presses that tile.
   const trainingShown = () => !!$("#app .office-window.ow-training");
   let trainingTry = 0;
-  /** the navigation count when Team → Training opened it: a close with nothing opened since was the way back */
-  let trainingFromTeam = null;
+  const navCount = () => (typeof ui.navSeq === "function" ? ui.navSeq() : null);
+  /** the page the training was opened from, and the navigation count then: closed with nothing opened since, it goes back
+   *  there @type {{ from: string, seq: number } | null} */
+  let trainingBack = null;
   function openTraining() {
-    trainingFromTeam = typeof ui.navSeq === "function" ? ui.navSeq() : null;
     if (trainingShown()) return;
+    const from = typeof ui.cameFrom === "function" ? ui.cameFrom() : null;
+    const seq = navCount();
+    trainingBack = from && seq != null ? { from, seq } : null;
     if (activeHubTab() !== "home") pressTab("home");
     const t0 = ++trainingTry;
     let n = 0;
@@ -1399,11 +1403,11 @@ module.exports = function activate(ctx) {
         ctx.log.warn("could not reset the training view: " + e.message);
       }
     }
-    // opened from Team and closed with Esc or the back button (nothing else opened since): back to Team, not Home
-    if (trainingOpen && !open && trainingFromTeam != null) {
-      const seq = trainingFromTeam;
-      trainingFromTeam = null;
-      if (typeof ui.navSeq === "function" && ui.navSeq() === seq && inCareer()) setTimeout(() => ui.selectSection && ui.selectSection("team"), 0);
+    // closed with the cross, Esc or the back button (nothing else opened since): back to the page it was opened from
+    if (trainingOpen && !open && trainingBack) {
+      const back = trainingBack;
+      trainingBack = null;
+      if (navCount() === back.seq && inCareer()) setTimeout(() => ui.select(back.from), 0);
     }
     trainingOpen = open;
   }
@@ -1879,7 +1883,12 @@ module.exports = function activate(ctx) {
     syncTabs();
     ui.setChrome(on);
     // the game is on its home screen: show the dashboard (unless a core page is open)
-    if (on && useDashboard() && activeHubTab() === "home" && !ui.page) ui.select("home.dashboard");
+    if (on && useDashboard() && activeHubTab() === "home" && !ui.page) {
+      // (the training lies over the game's home: that select is ours, not the player going somewhere else)
+      const ours = !!trainingBack && trainingBack.seq === navCount();
+      ui.select("home.dashboard");
+      if (ours && trainingBack) trainingBack.seq = Number(navCount());
+    }
     const sig = [on, activeHubTab(), JSON.stringify(readIdent()), text($("#app .topbar .statstrip")), hubTabs().map((x) => x.id + x.badge).join()].join("|");
     if (sig !== lastSig) {
       lastSig = sig;

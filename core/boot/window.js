@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const { buildRendererBundle, coreRendererModules, topLevelNames } = require("../kernel/bundle");
+const { logoMarks } = require("./logos");
 
 /**
  * Connects the core to the game window:
@@ -53,6 +54,8 @@ class WindowLink {
     this.windows = new Set();
     /** @type {string[]|null} */
     this.globals = null;
+    /** @type {Record<string, string>|null} the cut-out logos, made once */
+    this.logos = null;
     /** @type {any} set by boot once the language packs are read */
     this.languages = null;
   }
@@ -206,6 +209,8 @@ class WindowLink {
         assets: require("url").pathToFileURL(path.join(this.coreDir, "assets")).href,
         languages: this.languages ? safeCall(() => this.languages.forWindow(), null) : null,
         settings: k.settings.describe(),
+        // logos that are a cut-out of a wider picture (renderer/logos.js)
+        logos: this.logos || (this.logos = logoMarks({ appDir: this.gameAppDir, nativeImage: this.electron.nativeImage, log: this.log })),
       },
       globals: this.gameGlobals(),
       plugins,
