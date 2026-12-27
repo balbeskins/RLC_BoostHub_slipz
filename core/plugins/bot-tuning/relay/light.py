@@ -197,6 +197,45 @@ def watch(tree, log, label, stop, looks=(2.0, 8.0, 30.0, 120.0), every=60.0):
                 log(f"{label}: {got[0] * 100:.0f}% of one core, {got[1]:.0f} MB in {got[2]} processes")
 
 
+# ---------------------------------------------------------------- loading while a match runs (co-op)
+
+SOFT_LOAD_S = 25.0            # a bot that never says it has loaded gets its normal priority back after this
+BELOW_NORMAL = 0x4000         # BELOW_NORMAL_PRIORITY_CLASS: Windows hands it on to everything the bot starts
+
+
+def soft_flags(spec):
+    """How the bot's process starts: behind the game while it loads, when the hub asks for it (spec "softLoad"). In a
+    lobby with friends everybody already drives while the bots load their brains (alone, the kickoff waits for them),
+    and that load took the CPU from the game that is the server of the match. 0: as always."""
+    if os.name != "nt" or not isinstance(spec, dict) or spec.get("softLoad") is not True:
+        return 0
+    try:
+        import psutil  # noqa: F401  (without it nobody could give the priority back)
+    except Exception:
+        return 0
+    return BELOW_NORMAL
+
+
+def soft_end(tree, load, stop, limit=SOFT_LOAD_S, step=0.2):
+    """In a thread: the normal priority back for all of the bot's processes once it has loaded (or after `limit`). A
+    bot that plays must never wait for the CPU. Returns how many processes got it."""
+    end = clock() + limit
+    while not load.ready and clock() < end and not stop.wait(step):
+        pass
+    done = 0
+    for _ in range(2):        # twice: a process started in between still inherited the low one
+        for p in tree.processes():
+            try:
+                if p.nice() == BELOW_NORMAL:
+                    p.nice(0x20)  # NORMAL_PRIORITY_CLASS
+                    done += 1
+            except Exception:
+                continue
+        if stop.wait(step):
+            break
+    return done
+
+
 # ---------------------------------------------------------------- what a message is, from its first bytes
 
 def union_type(body):

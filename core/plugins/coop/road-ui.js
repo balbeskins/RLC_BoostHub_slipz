@@ -4,6 +4,7 @@
  * Road to Pro in the friend's own hub: the road of the host's career as one dialog, with or without a career open here.
  * "Play" shows the next match, what is open to the two of them and the team's chat; "The two of you" what they did
  * together. The friend suggests, votes and writes; the host's own click changes the career (road.js has the messages).
+ * "1v1" is the friend's alone: they enter those cups and play them by themselves (road-to-pro/solo.js).
  * ui.js loads the data and hands it over (ctx.coopRoad.update).
  */
 
@@ -18,6 +19,7 @@ module.exports = function roadUi(ctx) {
     .coop-r .num { font-family: var(--rlc-font-num); font-variant-numeric: tabular-nums; }
     .coop-r-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
     .coop-r-top > span { color: var(--rlc-text-dim); font-size: 14.5px; }
+    .coop-r-top .coop-r-me { display: block; margin-bottom: 4px; color: var(--rlc-text); font-size: 17px; font-weight: 650; }
     .coop-r-two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 34px; }
     .coop-r h4 { margin: 18px 0 4px; font-size: 14px; font-weight: 650; color: var(--rlc-text-dim); }
     .coop-r h4:first-child { margin-top: 0; }
@@ -133,7 +135,7 @@ module.exports = function roadUi(ctx) {
         : n.due && n.with
           ? h("button", { class: "coop-r-go", "data-focus-key": "coop/road/go", "data-focus-default": "", disabled: !on || !x.theirParty || Boolean(asked) || null, onclick: () => ask("cup", { id: n.id }) }, asked ? t("Vorgeschlagen, {name} entscheidet", "Suggested, {name} decides", { name: host }) : running ? t("Serie fortsetzen", "Resume the series") : t("Lass uns spielen", "Let's play"))
           : !n.with
-            ? h("p", null, n.mode === 1 ? t("Ein Einzelturnier: {name} spielt allein.", "A solo event: {name} plays alone.", { name: host }) : t("Für diesen Cup stehst du nicht in der Aufstellung.", "You are not in the line-up of this cup."))
+            ? h("p", null, n.mode === 1 ? (r.solo ? t("Ein 1v1-Cup: {name} spielt für sich. Deine eigenen stehen unter 1v1.", "A 1v1 cup: {name} plays for themselves. Your own are under 1v1.", { name: host }) : t("Ein Einzelturnier: {name} spielt allein.", "A solo event: {name} plays alone.", { name: host })) : t("Für diesen Cup stehst du nicht in der Aufstellung.", "You are not in the line-up of this cup."))
             : null
     );
   }
@@ -192,6 +194,101 @@ module.exports = function roadUi(ctx) {
     );
   }
 
+  // ------------------------------------------------------------------ 1v1: your own cups (the menu inside Rocket League has the same words)
+
+  const and = (list) => list.join(t(" und ", " and "));
+  const FAIL = {
+    closed: L("Rocket League wurde geschlossen. Der Stand der Serie bleibt.", "Rocket League was closed. The series keeps its score."),
+    normal: L("Dein Rocket League läuft ohne BoostHub. Schliess es, der Hub öffnet es beim nächsten Start richtig.", "Your Rocket League runs without BoostHub. Close it, the hub opens it the right way with the next start."),
+    anticheat: L("Easy Anti-Cheat läuft noch. Schliess Rocket League ganz und starte nochmals.", "Easy Anti-Cheat is still running. Close Rocket League fully and start again."),
+    plugin: L("BakkesMod antwortet nicht. Starte Rocket League und BakkesMod neu.", "BakkesMod does not answer. Restart Rocket League and BakkesMod."),
+  };
+  /** why something did not go */
+  const WHY = {
+    closed: () => t("Dieser Cup ist nicht mehr offen.", "This cup is no longer open."),
+    started: () => t("Dieser Cup hat schon begonnen.", "This cup has already begun."),
+    rules: () => t("Du erfüllst die Bedingungen dieses Cups nicht.", "You do not meet the rules of this cup."),
+    waits: () => t("Dein nächster Gegner steht noch nicht fest.", "Your next opponent is not known yet."),
+    party: (n) => t("Du bist nicht in der Party von {name}. Von dort kommt die Einladung.", "You are not in {name}'s party. The invite comes from there.", { name: n }),
+    busy: () => t("Du bist noch in einem Match.", "You are still in a match."),
+    search: () => t("Du suchst gerade ein Ranked-Match.", "You are searching for a ranked match right now."),
+    running: () => t("Du bist noch in einem Match.", "You are still in a match."),
+    offline: (n) => t("{name} ist gerade nicht erreichbar.", "{name} cannot be reached right now.", { name: n }),
+  };
+  const soloWhy = (doing, why, n) => (why === "day" ? (doing === "enter" ? t("An dem Tag spielst du schon einen Cup.", "You already play a cup on that day.") : t("Der Cup hat noch nicht begonnen.", "The cup has not begun yet.")) : (WHY[why] || (() => t("Das ging gerade nicht. Versuch es nochmals.", "That did not work. Try again.")))(n));
+  const solo = {
+    /** a match of this cup is yours to play now */
+    turn: (c) => c.due && !!c.opp && !c.live,
+    /** where you stand in a cup, in one sentence */
+    line(c, x) {
+      const r = x.road;
+      if (c.live) return t("Dein Match startet oder läuft in Rocket League.", "Your match is starting or running in Rocket League.");
+      if (!c.due) return `${date(c.start)}, ${inDays(days(r.date, c.start))}`;
+      if (!c.opp) return c.waits.length ? t("Du bist eine Runde weiter. Der Turnierbaum wartet auf {names}.", "You are through to the next round. The draw waits for {names}.", { names: and(c.waits) }) : t("Dein nächster Gegner steht noch nicht fest.", "Your next opponent is not known yet.");
+      if (c.fail) return ctx.t(FAIL[c.fail] || L("Das Match kam nicht zustande. Versuch es nochmals.", "The match did not come about. Try again."));
+      if (c.vs === "host") return t("Du triffst auf {name}. Ihr spielt gegeneinander in Rocket League.", "You meet {name}. You play each other in Rocket League.", { name: x.name });
+      if (c.calls) return t("{name} will jetzt gegen dich spielen.", "{name} wants to play you now.", { name: c.opp });
+      if (c.said) return t("Du bist bereit. {name} muss noch zusagen.", "You are ready. {name} has to say yes too.", { name: c.opp });
+      return c.last ? t("Heute ist der letzte Tag. Danach wird dein Match simuliert.", "Today is the last day. After that your match is simulated.") : t("Du spielst auf deinem PC, {name} muss nichts tun.", "You play on your own PC, {name} has nothing to do.", { name: x.name });
+    },
+    /** the same for a row of a list */
+    short: (c, x) => (c.live ? t("läuft", "under way") : !c.due ? `${date(c.start)}, ${inDays(days(x.road.date, c.start))}` : c.opp ? `${stage(c.stage)} · ${t("gegen {o}", "against {o}", { o: c.opp })}` : t("wartet auf {names}", "waits for {names}", { names: and(c.waits) || "–" })),
+    /** what can be done now, the main thing first: { do, label, icon, off } (off: why not, "" when it can) */
+    buttons(c, x) {
+      const there = x.online && x.careerOpen, off = !there ? WHY.offline(x.name) : "";
+      if (c.live) return [];
+      if (!c.due) return c.fixed ? [] : [{ do: "leave", icon: "close", label: L("Abmelden", "Withdraw"), off }];
+      if (!c.opp) return [];
+      const party = off || (x.theirParty ? "" : WHY.party(x.name));
+      if (c.vs === "host") return [{ do: "ask", icon: "play", label: x.roadAsked ? L("Vorgeschlagen", "Suggested") : L("Lass uns spielen", "Let's play"), off: party || (x.roadAsked ? t("Vorgeschlagen, {name} entscheidet", "Suggested, {name} decides", { name: x.name }) : "") }];
+      const play = { do: "play", icon: "play", label: c.score[0] || c.score[1] ? L("Serie fortsetzen", "Resume the series") : L("Spielen", "Play"), off: party };
+      return c.vs === "friend" ? [play] : [play, { do: "sim", icon: "forward", label: L("Simulieren", "Simulate"), off }];
+    },
+    /** does it. Simulating is asked once more: it counts */
+    async act(x, doing, c) {
+      pair = x.id;
+      if (doing === "ask") return ask("cup", { id: c.id });
+      if (doing === "sim" && !(await ui.kit.confirm({ title: t("Match simulieren?", "Simulate the match?"), text: t("Das Ergebnis zählt. Du spielst diese Serie dann nicht selbst.", "The result counts. You do not play this series yourself then."), yes: t("Simulieren", "Simulate") }))) return null;
+      if (busy) return null;
+      busy = true;
+      const r = await ctx.invoke("roadSolo", { pair: x.id, do: doing, id: c.id }).catch(() => null);
+      busy = false;
+      if (!r || !r.ok) ui.toast(soloWhy(doing, (r && r.error) || "offline", x.name || "?"), "error");
+      return r;
+    },
+  };
+  let soloOpen = "";
+  function soloView(x, r) {
+    const s = r.solo, there = x.online && x.careerOpen;
+    const c = s.mine.find((y) => y.id === soloOpen) || s.mine.find((y) => solo.turn(y)) || s.mine[0] || null;
+    const names = (a, b, won) => h("div", { class: "coop-r-row" }, h("span", { class: won === 0 ? "up" : "" }, a), h("span", { class: won === 1 ? "up" : "" }, b));
+    const info = (y) => [ctx.t(TIER[y.tier]), date(y.start), `Best of ${y.bestOf}`, y.prize ? `$${fmt(y.prize)}` : null, y.also.length ? t("mit {names}", "with {names}", { names: and(y.also) }) : null].filter(Boolean).join(" · ");
+    const act = (doing, y) => () => solo.act(x, doing, y);
+    const [first, ...more] = c ? solo.buttons(c, x) : [];
+    const running = c && (c.score[0] || c.score[1]);
+    return h("div", { class: "coop-r-two" },
+      h("div", null,
+        c
+          ? h("div", { class: "coop-r-next" },
+              h("small", { class: "gold" }, c.due ? (c.last ? t("nur noch heute", "today only") : t("Spieltag", "Match day")) : `${date(c.start)}, ${inDays(days(r.date, c.start))}`),
+              h("h3", null, c.title), h("p", null, info(c)),
+              c.due ? h("div", { class: "coop-r-vs" }, h("b", null, t("du", "you")), h("span", { class: "num" }, running ? `${c.score[0]}–${c.score[1]}` : t("gegen", "vs")), h("b", null, c.opp || t("noch offen", "to be decided"))) : null,
+              c.due && c.stage ? h("p", null, stage(c.stage)) : null,
+              c.due ? h("p", { class: c.live ? "up" : "" }, solo.line(c, x)) : null,
+              first && first.do !== "leave" ? h("button", { class: "coop-r-go", "data-focus-key": "coop/solo/" + first.do, "data-focus-default": "", disabled: Boolean(first.off) || null, onclick: act(first.do, c) }, ctx.t(first.label)) : null,
+              first && first.off ? h("p", { class: "coop-r-note" }, first.off) : null,
+              h("div", { class: "coop-r-acts" }, [...(first && first.do === "leave" ? [first] : []), ...more].map((b) => ui.kit.button(b.label, { small: true, disabled: Boolean(b.off), key: "coop/solo/" + b.do, onClick: act(b.do, c) }))),
+              c.rounds.length ? [h("h4", null, t("Bisher", "So far")), c.rounds.map((y) => h("div", { class: "coop-r-row" }, h("div", null, h("b", null, y.opp), h("small", null, stage(y.stage))), h("b", { class: ["num", y.won ? "up" : "down"] }, `${y.score[0]}–${y.score[1]}`)))] : null,
+              c.round.length ? [h("h4", null, t("Diese Runde", "This round")), c.round.map((p) => names(...p))] : null)
+          : h("div", { class: "coop-r-next" }, h("h3", null, t("Dein eigener 1v1-Cup", "A 1v1 cup of your own")), h("p", null, t("Melde dich an und spiel auf deinem PC. Ist {name} im selben Cup, könnt ihr aufeinandertreffen.", "Enter one and play it on your own PC. If {name} is in the same cup, you can meet.", { name: x.name })))),
+      h("div", null,
+        s.mine.length > 1 ? [h("h4", null, t("Deine Cups", "Your cups")), s.mine.map((y) => h("div", { class: "coop-r-row" }, h("div", null, h("b", null, y.title), h("small", null, solo.short(y, x))), y === c ? null : ui.kit.button(L("Ansehen", "View"), { small: true, key: "coop/solo/show/" + y.id, onClick: () => ((soloOpen = y.id), redraw()) })))] : null,
+        h("h4", null, t("Offene Cups", "Open cups")),
+        s.open.length ? s.open.map((y) => h("div", { class: "coop-r-row" }, h("div", null, h("b", null, y.title), h("small", null, info(y))), ui.kit.button(L("Anmelden", "Enter"), { small: true, disabled: !there, key: "coop/solo/enter/" + y.id, onClick: () => ((soloOpen = y.id), solo.act(x, "enter", y)) }))) : h("p", { class: "coop-r-note" }, t("Gerade ist kein 1v1-Cup für dich offen. Neue kommen mit den nächsten Tagen.", "No 1v1 cup is open to you right now. New ones come with the next days.")),
+        s.done.length ? [h("h4", null, t("Gespielt", "Played")), s.done.map((y) => h("div", { class: "coop-r-row" }, h("div", null, h("b", null, y.title), h("small", null, [date(y.date), y.money ? `$${fmt(y.money)}` : null].filter(Boolean).join(" · "))), h("b", { class: y.won ? "up" : "" }, y.won ? t("Gewonnen", "Won") : `Top ${y.place}`)))] : null)
+    );
+  }
+
   // ------------------------------------------------------------------ the two of you
 
   const MOMENT = {
@@ -220,13 +317,26 @@ module.exports = function roadUi(ctx) {
 
   // ------------------------------------------------------------------ the dialog
 
+  /** who I am in this career: my club there, my overall, what I earn (issue 100) */
+  function whoLine(x, r) {
+    const me = r.me || {}, pl = (x.path && x.path.player) || {};
+    const ovr = me.ovr || pl.rating;
+    const bits = [
+      (r.team.people.find((p) => p.you) || {}).name || pl.name,
+      r.team.inTeam ? r.team.name : null,
+      ovr ? "OVR " + ovr : null,
+      me.wage ? t("Lohn ${n} pro Woche", "Wage ${n} a week", { n: fmt(me.wage) }) : r.duo.you.cash ? t("Preisgeld ${n}", "Prize money ${n}", { n: fmt(r.duo.you.cash) }) : null,
+    ].filter(Boolean);
+    return bits.length > 1 ? h("b", { class: "coop-r-me" }, bits.join(" · ")) : null;
+  }
+
   function draw(body) {
     const x = mateOf(pair) || firstRoad();
     const r = x && x.road;
     if (!r) return body.append(h("div", { class: "coop-r" }, h("p", { class: "coop-r-note" }, t("Noch keine Karriere: sie erscheint, sobald dein Freund sie öffnet.", "No career yet: it shows up once your friend opens it."))));
     pair = x.id;
     const state = !x.online ? t("{name} ist offline. Stand vom {d}.", "{name} is offline. As of {d}.", { name: x.name, d: date(r.date) }) : x.careerOpen ? t("{name} ist online. Heute ist der {d}, Saison {s}.", "{name} is online. Today is {d}, season {s}.", { name: x.name, d: date(r.date), s: r.season }) : t("{name} ist online, die Karriere ist gerade zu.", "{name} is online, the career is closed right now.", { name: x.name });
-    const el = h("div", { class: "coop-r" }, h("div", { class: "coop-r-top" }, h("span", null, state), ui.kit.pills({ key: "coop/road/view", value: view, items: [{ id: "play", title: L("Spielen", "Play") }, { id: "both", title: L("Ihr zwei", "The two of you") }], onSelect: (id) => ((view = id), redraw()) })), view === "both" ? both(x, r) : play(x, r));
+    const el = h("div", { class: "coop-r" }, h("div", { class: "coop-r-top" }, h("span", null, whoLine(x, r), state), ui.kit.pills({ key: "coop/road/view", value: view, items: [{ id: "play", title: L("Spielen", "Play") }, ...(r.solo ? [{ id: "solo", title: "1v1" }] : []), { id: "both", title: L("Ihr zwei", "The two of you") }], onSelect: (id) => ((view = id), redraw()) })), view === "both" ? both(x, r) : view === "solo" && r.solo ? soloView(x, r) : play(x, r));
     body.append(el);
   }
   /** draws the dialog again; whoever is typing goes on typing */
@@ -312,15 +422,21 @@ module.exports = function roadUi(ctx) {
         invite: [t("{x} lädt euch ein", "{x} invite you two", { x }), t("Sag, was du davon hältst.", "Say what you think of it.")],
         offer: [t("{x} bietet euch einen Vertrag", "{x} offer you a contract", { x }), t("Sag, was du davon hältst.", "Say what you think of it.")],
         signed: [t("Ihr spielt jetzt für {x}", "You play for {x} now", { x }), t("Beide unter Vertrag.", "Both of you under contract.")],
+        solo: [t("Dein 1v1-Cup: du kannst spielen", "Your 1v1 cup: you can play"), x],
+        calls: [t("{x} will jetzt gegen dich spielen", "{x} wants to play you now", { x }), t("Dein 1v1-Cup", "Your 1v1 cup")],
         in: [t("Du bist im Team {x}", "You are in the team {x}", { x }), ""],
         out: [t("Du bist nicht mehr im Team {x}", "You are no longer in the team {x}", { x }), t("Ihr bleibt verbunden.", "You stay linked.")],
       }[m.what];
-      if (NEWS) ui.notify({ kicker: L("Road to Pro", "Road to Pro"), icon: ctx.icon ? ctx.icon("target", 16) : null, title: NEWS[0], text: NEWS[1], action: { label: L("Ansehen", "View"), run: () => open(m.id, { view: "play" }) }, timeout: 15000 });
+      if (NEWS) ui.notify({ kicker: L("Road to Pro", "Road to Pro"), icon: ctx.icon ? ctx.icon("target", 16) : null, title: NEWS[0], text: NEWS[1], action: { label: L("Ansehen", "View"), run: () => open(m.id, { view: m.what === "solo" || m.what === "calls" ? "solo" : "play" }) }, timeout: 15000 });
+    } else if (m.kind === "answer" && m.what === "solo") {
+      const YES = { enter: L("Du bist angemeldet.", "You are entered."), leave: L("Du bist abgemeldet.", "You have withdrawn."), sim: L("Dein Match wurde simuliert.", "Your match was simulated.") };
+      if (!m.yes) ui.toast(soloWhy(m.do, m.why, m.name || "?"), "error");
+      else if (YES[m.do]) ui.toast(ctx.t(YES[m.do]), "ok");
     } else if (m.kind === "answer") {
       const what = { cup: L("Ihr spielt. Rocket League öffnet sich.", "You play. Rocket League opens."), enter: L("Ihr seid angemeldet.", "You are entered."), six: L("Es geht in die 6Mans-Lobby.", "Into the 6Mans lobby."), ranked: L("Die Ranked-Party kommt.", "The Ranked party is coming."), day: L("Es geht in den nächsten Tag.", "On to the next day.") }[m.what];
       ui.toast(m.yes ? `${m.name}: ${ctx.t(what)}` : t("{name}: gerade nicht.", "{name}: not right now.", { name: m.name || "?" }), m.yes ? "ok" : "");
     }
   });
 
-  ctx.coopRoad = { update, card, open, recap, ownText };
+  ctx.coopRoad = { update, card, open, recap, ownText, solo };
 };

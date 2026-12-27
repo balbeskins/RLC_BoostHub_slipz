@@ -63,10 +63,13 @@ module.exports = function activate(ctx) {
     setTimeout(() => count(1200, (k) => (big.textContent = num(r.before + (r.mmr - r.before) * k))), 550);
     const row = (label, value, cls) => h("div", null, h("span", null, t(label)), h("b", { class: cls || "" }, value));
     const e = r.effects || {};
+    const place = (now, was, where) => [`#${num(now)}${where}`, was && was !== now ? h("em", { class: now < was ? "g-up" : "g-down" }, (now < was ? "▲ " : "▼ ") + num(Math.abs(was - now))) : null];
     const rows = [
       r.bonus ? row(L("Serien-Bonus", "Streak bonus"), "+" + num(r.bonus), "g-up") : null,
       r.streak && Math.abs(r.streak) > 1 ? row(r.streak > 0 ? L("Siege in Folge", "Wins in a row") : L("Niederlagen in Folge", "Losses in a row"), String(Math.abs(r.streak)), r.streak > 0 ? "g-up" : "g-down") : null,
-      r.placed && r.pos ? row(L("Weltweit", "Worldwide"), `#${num(r.pos)}${r.posBefore && r.posBefore !== r.pos ? (r.pos < r.posBefore ? "  ▲ " : "  ▼ ") + num(Math.abs(r.posBefore - r.pos)) : ""}`) : null,
+      r.placed && r.regionPos ? row(L("Region", "Region"), place(r.regionPos, r.regionPosBefore, " " + String(r.region || "").toUpperCase())) : null,
+      r.placed && r.pos ? row(L("Weltweit", "Worldwide"), place(r.pos, r.posBefore, "")) : null,
+      r.placed && r.peak ? row(L("Bestwert", "Peak"), R().peakShort(r.peak, r.peakRank)) : null,
       r.won && r.placed && r.reward && r.reward.wins && r.reward.reached == null ? row(L("Saison-Belohnung", "Season reward"), `${r.reward.wins} / ${r.reward.of}`) : null,
       e.followers ? row(L("Neue Follower", "New followers"), "+" + num(e.followers)) : null,
       e.fatigue ? row(e.over ? L("Müdigkeit (zu viel heute)", "Fatigue (too much today)") : L("Müdigkeit", "Fatigue"), "+" + e.fatigue) : null,
@@ -111,13 +114,27 @@ module.exports = function activate(ctx) {
       // the page below first gets its new numbers, then the next search starts on it
       setTimeout(() => R().queue(r.mode, null, r.how === "sim" ? "sim" : "rl"), 60);
     };
+    const cancelResult = async () => {
+      try {
+        const resp = await RLC.invoke("ranked", "cancel-last", { id: r.id });
+        if (resp && resp.ok) {
+          ctx.ui.toast(t(L("Ergebnis verworfen — du kannst das Match neu spielen.", "Result cancelled — you can replay from Ranked.")), "ok");
+          if (R() && typeof R().refresh === "function") await R().refresh().catch(() => null);
+          close();
+        } else {
+          ctx.ui.toast(t(L("Ergebnis konnte nicht verworfen werden.", "Could not cancel result.")), "error");
+        }
+      } catch (e) {
+        ctx.ui.toast((e && e.message) || String(e), "error");
+      }
+    };
     return h(
       "div",
       { class: ["ig-lay r", r.won ? "won" : "lost"] },
       h(
         "div",
         { class: "r-top" },
-        h("span", null, `Ranked • ${ig.rankedName(r.mode)}${r.how === "sim" ? " • " + t(L("Simuliert", "Simulated")) : ""}`),
+        h("span", null, `Ranked • ${ig.rankedName(r.mode)}${r.simRest ? " • " + t(L("Rest simuliert", "Sim the rest")) : r.how === "sim" ? " • " + t(L("Simuliert", "Simulated")) : ""}`),
         h("h1", null, t(r.won ? L("Sieg", "Victory") : L("Niederlage", "Defeat"))),
         h("i", { class: "rk-rs-verdict", hidden: true }),
         r.forfeit ? h("span", { class: "g-tag" }, t(R().bits.forfeitText(r))) : null,
@@ -129,7 +146,13 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "g-bar g-glass" },
-        h("div", { class: "g-say" }, h("button", { class: "g-btn2", "data-focus-key": "result/close", onclick: () => close() }, ...ig.keys("back"), h("span", null, t(L("Zu Ranked", "To Ranked")))), r.how !== "sim" && RLC.matchReport ? ig.btn2("result/report", "chart", L("Match-Bericht", "Match report"), () => RLC.matchReport.open()) : null),
+        h(
+          "div",
+          { class: "g-say" },
+          h("button", { class: "g-btn2", "data-focus-key": "result/close", onclick: () => close() }, ...ig.keys("back"), h("span", null, t(L("Zu Ranked", "To Ranked")))),
+          r.canCancel || r.simRest ? ig.btn2("result/cancel", "x", L("Ergebnis verwerfen", "Cancel result"), cancelResult) : null,
+          r.how !== "sim" && RLC.matchReport ? ig.btn2("result/report", "chart", L("Match-Bericht", "Match report"), () => RLC.matchReport.open()) : null
+        ),
         h("button", { class: "g-cta", "data-focus-key": "result/again", "data-focus-default": "1", onclick: again }, h("b", null, ctx.icon("play", 26), h("span", null, t(L("Nächstes Match", "Next match")))), h("small", null, party ? t(L("mit deiner Party", "with your party")) : ig.rankedName(r.mode)))
       )
     );

@@ -159,7 +159,7 @@ function main() {
   // for an error). Through the folder's shortcut Explorer starts it, with no console; without one, as before.
   fs.writeFileSync(
     path.join(root, `Start ${APP_NAME}.bat`),
-    `@echo off\r\nif exist "%~dp0${APP_NAME}.lnk" (\r\n  explorer.exe "%~dp0${APP_NAME}.lnk"\r\n) else (\r\n  start "" "%~dp0game\\RL Career Hub.exe" --user-data-dir="%~dp0data"\r\n)\r\n`
+    args.dev ? lib.devLauncher(APP_NAME) : `@echo off\r\nif exist "%~dp0${APP_NAME}.lnk" (\r\n  explorer.exe "%~dp0${APP_NAME}.lnk"\r\n) else (\r\n  start "" "%~dp0game\\RL Career Hub.exe" --user-data-dir="%~dp0data"\r\n)\r\n`
   );
   // the same flow as Install.bat (finds the hub by itself, waits for it to close, starts the game), for this folder
   fs.writeFileSync(

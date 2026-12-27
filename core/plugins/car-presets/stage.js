@@ -200,6 +200,7 @@ module.exports = function activate(ctx) {
             "  vec3 paint = mix( cpBare, cpSecond, smoothstep( 0.10, 0.20, zone ) );",
             "  paint = mix( paint, cpFirst, smoothstep( 0.45, 0.65, zone ) );",
             "  if ( cpDecalMode == 1 ) paint = texture2D( cpDecal, vMapUv ).rgb;",
+            "  else if ( cpDecalMode == 3 ) { vec4 ink = texture2D( cpDecal, vMapUv ); paint = mix( cpFirst, ink.rgb, ink.a ); }",
             "  else if ( cpDecalMode == 2 ) paint = mix( paint, texture2D( cpDecal, vCpUv1 ).rgb, smoothstep( 0.10, 0.20, zone ) );",
             "  diffuseColor.rgb *= paint;",
             "#endif",
@@ -371,7 +372,7 @@ module.exports = function activate(ctx) {
         return;
       }
       s.u.cpDecal.value = t;
-      s.u.cpDecalMode.value = decal.kind === "season" ? 2 : 1;
+      s.u.cpDecalMode.value = decal.kind === "season" ? 2 : decal.kind === "own" ? 3 : 1;
     });
   }
 

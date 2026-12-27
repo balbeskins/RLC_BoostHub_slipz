@@ -378,6 +378,32 @@ function uninstallLauncher(app) {
   );
 }
 
+/**
+ * "Start RLC BoostHub.bat" of a developer install: a hub of this folder that is still open is closed first, politely,
+ * so it saves; only one that has not gone after ten seconds is ended. Never another RL Career Hub (the plain one,
+ * another copy), and never what it started: Rocket League can be its child. Without a game copy yet the
+ * installer makes it from the RL Career Hub on this PC. (One line for that call: the installer writes this file anew
+ * while it runs.)
+ * @param {string} app
+ */
+function devLauncher(app) {
+  const close =
+    "$own = { Get-Process 'RL Career Hub' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($env:HUB, 'OrdinalIgnoreCase') } }; " +
+    "if (& $own) { Write-Host 'Closing the hub that is still open ...'; & $own | ForEach-Object { [void]$_.CloseMainWindow() }; " +
+    "for ($i = 0; $i -lt 10 -and (& $own); $i++) { Start-Sleep 1 }; & $own | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }";
+  return (
+    [
+      "@echo off",
+      `rem Starts this ${app} developer build. A hub that is still open is closed first.`,
+      "setlocal",
+      'set "HUB=%~dp0game\\"',
+      `powershell -NoProfile -ExecutionPolicy Bypass -Command "${close}"`,
+      'if not exist "%~dp0game\\RL Career Hub.exe" ("%~dp0installer\\run.cmd" --dev --no-shortcuts --root "%~dp0." & exit /b)',
+      'start "" "%~dp0game\\RL Career Hub.exe" --user-data-dir="%~dp0data"',
+    ].join("\r\n") + "\r\n"
+  );
+}
+
 module.exports = {
   SKIP_DATA,
   skipData,
@@ -389,6 +415,7 @@ module.exports = {
   uninstallRefusal,
   backupFolderName,
   uninstallLauncher,
+  devLauncher,
   DOCS_DIR,
   LOCAL_DIR,
   inOneDrive,

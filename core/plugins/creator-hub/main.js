@@ -367,7 +367,7 @@ module.exports = function activate(ctx) {
     }
     const backgrounds = ["vlog", "question"];
     const override = preset.id === "custom" && backgrounds.includes(video.cat) && backgrounds.includes(o.background);
-    video.cover = V.cover(preset.id, f, override ? o.background : video.cat);
+    video.cover = V.coverWith(V.cover(preset.id, f, override ? o.background : video.cat), { owner: me.name, title: video.title, collab: partner, known: peopleKnown(state) });
     video.owner = me.name;
     yt.videos.unshift(video);
     if (yt.videos.length > VIDEOS_KEPT) yt.videos.length = VIDEOS_KEPT;
@@ -848,7 +848,7 @@ module.exports = function activate(ctx) {
     const stakes = c.match ? c.match.stakes : 0;
     // overtime: people flood in, the most in a final
     if (trigger === "overtime") surge(stream, S.otSurge(stakes, setting("stakesEffect", state)));
-    const lines = S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: c.recent, used: c.used, cast: castOf(state, me, stream), visitors: c.visitors, stakes }, rand);
+    const lines = S.chatFor({ trigger, viewers: stream.viewers, lang: lang(), vars: { name: me.name, ...vars }, recent: c.recent, used: c.used, cast: castOf(state, me, stream), visitors: c.visitors, stakes, emotes: setting("chatEmotes", state) !== false }, rand);
     for (const l of lines) say(stream, l);
     queueWave(state, me, stream, trigger, opts);
     if (!QUIET.has(trigger)) {
@@ -1249,6 +1249,11 @@ module.exports = function activate(ctx) {
     tw.streams.unshift(sum);
     if (tw.streams.length > STREAMS_KEPT) tw.streams.length = STREAMS_KEPT;
     tw.count = (Number(tw.count) || 0) + 1;
+    // for the creator career: a stream with a game in it, one a day (going live and off again is no work)
+    if (sum.games > 0 && tw.playedOn !== state.currentDate) {
+      tw.playedOn = state.currentDate;
+      tw.played = (Number(tw.played) || 0) + 1;
+    }
     tw.unpaid = (Number(tw.unpaid) || 0) + Math.round(sum.hours * sum.avg * 0.02);
     tw.streamedMonth = String(state.currentDate || "").slice(0, 7);
     tw.live = null;
@@ -1585,12 +1590,34 @@ module.exports = function activate(ctx) {
       .map((r, i) => ({ ...r, rank: i + 1 }));
   }
 
+  /**
+   * The crest a cover was kept with, as its file is called now: a name in other letters ("Vitality.PNG") is another
+   * file for the game and showed a broken picture. One that no club has any more stays; the window replaces it.
+   */
+  function crestNow(cov) {
+    if (!cov || typeof cov.logo !== "string" || !cov.logo) return cov;
+    const state = ctx.game.state();
+    const want = cov.logo.toLowerCase();
+    const has = ((state && state.teams) || []).map((x) => x && x.logo).filter((x) => typeof x === "string");
+    const logo = has.includes(cov.logo) ? cov.logo : has.find((x) => x.toLowerCase() === want) || cov.logo;
+    return logo === cov.logo ? cov : { ...cov, logo };
+  }
+  /** everybody a title can name: the career's players and the scene's creators */
+  let knownOf = { key: "", list: /** @type {string[]} */ ([]) };
+  function peopleKnown(state) {
+    const players = (state && state.players) || [];
+    const key = `${players.length}|${state && state.currentDate}`;
+    if (knownOf.key !== key) knownOf = { key, list: players.map((p) => p && p.name).concat(safe("creators", () => (ctx.career.creators ? ctx.career.creators.list() : []).map((c) => c.name), [])).filter(Boolean) };
+    return knownOf.list;
+  }
   function videoOut(v) {
+    const base = v.cover || (v.owner && V.cover(v.preset, { me: { name: v.owner }, nextVideo: v.id }, v.cat));
     return {
       id: v.id,
       preset: v.preset,
-      // Legacy uploads have only the original owner, never infer a party from today's games.
-      cover: v.cover || (v.owner && V.cover(v.preset, { me: { name: v.owner }, nextVideo: v.id }, v.cat)),
+      // Legacy uploads have only the original owner, never infer a party from today's games. Who made it with them is
+      // in the video itself (its partner, its title): covers from before that was used show everybody now
+      cover: safe("cover", () => V.coverWith(crestNow(base), { owner: v.owner || (base && base.names && base.names[0]), title: v.title, collab: v.collab, known: peopleKnown(ctx.game.state()) }), base),
       cat: v.cat,
       title: v.title,
       date: v.date,
@@ -1608,6 +1635,8 @@ module.exports = function activate(ctx) {
   function youtubeOut(state, ch) {
     const yt = ch.youtube;
     const f = facts(state);
+    // the preview shows the partner who said yes, as the video will
+    const withMate = (cov) => V.coverWith(cov, { owner: f.me.name, title: "", collab: collabNow(state) });
     return {
       subs: Number(yt.subs) || 0,
       views: Number(yt.views) || 0,
@@ -1616,8 +1645,8 @@ module.exports = function activate(ctx) {
       unpaid: V.payout(yt.unpaid),
       canUpload: yt.lastUpload !== state.currentDate,
       list: yt.videos.slice(0, 24).map(videoOut),
-      presets: V.presetsFor(f, lang(), tObj).map((p) => ({ ...p, cover: V.cover(p.id, f) })),
-      customCovers: Object.fromEntries(["gameplay", "tutorial", "vlog", "question"].map((cat) => [cat, V.cover("custom", f, cat)])),
+      presets: V.presetsFor(f, lang(), tObj).map((p) => ({ ...p, cover: withMate(V.cover(p.id, f)) })),
+      customCovers: Object.fromEntries(["gameplay", "tutorial", "vlog", "question"].map((cat) => [cat, withMate(V.cover("custom", f, cat))])),
       analytics: analyticsOut(yt),
       collab: collabNow(state) ? { name: collabNow(state).name, kind: collabNow(state).kind } : null,
     };
@@ -1784,6 +1813,38 @@ module.exports = function activate(ctx) {
         "reachOf",
         () => (x && x.kind === "club" ? M.clubReach(x) : x && x.platform ? M.creatorReach(x) : M.playerReach(x)),
         null
+      ),
+    /** the user's channels for the creator career: who they belong to, their size, what was made on them; or null */
+    numbers: (state) =>
+      safe(
+        "numbers",
+        () => {
+          const st = state || ctx.game.state();
+          const me = owner(st);
+          const ch = me && channels(st);
+          if (!ch) return null;
+          return {
+            owner: { kind: me.kind, id: me.id, name: me.name, followers: me.followers, teamId: me.teamId },
+            youtube: { subs: Number(ch.youtube.subs) || 0, videos: Number(ch.youtube.count) || 0 },
+            twitch: { followers: Number(ch.twitch.followers) || 0, streams: Number(ch.twitch.count) || 0, played: Number(ch.twitch.played) || 0 },
+          };
+        },
+        null
+      ),
+    /** people who found the user somewhere else: { youtube, twitch } more (or fewer) followers */
+    add: (state, d) =>
+      safe(
+        "add",
+        () => {
+          const st = state || ctx.game.state();
+          const ch = owner(st) && channels(st);
+          if (!ch || !d) return false;
+          const n = (x) => (Number.isFinite(Number(x)) ? Math.round(Number(x)) : 0);
+          ch.youtube.subs = Math.max(0, (Number(ch.youtube.subs) || 0) + n(d.youtube));
+          ch.twitch.followers = Math.max(0, (Number(ch.twitch.followers) || 0) + n(d.twitch));
+          return true;
+        },
+        false
       ),
     /** the social media manager working for the user ({ name, tier, reach, log }: his last posts, newest first), or
      *  null; the staff pages show his posts */

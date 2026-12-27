@@ -127,8 +127,14 @@ class Input {
       },
       true
     );
+    let lastMouseX = null;
+    let lastMouseY = null;
     window.addEventListener("mousemove", (e) => {
-      if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) {
+      const dx = Math.abs(e.movementX || 0) + (lastMouseX == null ? 0 : Math.abs(e.clientX - lastMouseX));
+      const dy = Math.abs(e.movementY || 0) + (lastMouseY == null ? 0 : Math.abs(e.clientY - lastMouseY));
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      if (dx + dy > 2) {
         this.setMode("keyboard");
         this.setPointer(true);
       }

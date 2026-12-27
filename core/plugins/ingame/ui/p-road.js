@@ -26,7 +26,7 @@ module.exports = function activate(ctx) {
   const pic = (el, px) => h("span", { class: "rd-pic", style: { "--s": (px || 50) + "px" } }, el);
   const face = (who2, me, px) => pic(R().avatarEl(who2, px || 50, !!me), px);
   const member = (n) => R().memberOf(n) || { name: n };
-  const logo = (e, px) => pic(R().tournamentLogoEl(e.logo, px || 50), px);
+  const logo = (e, px) => pic(R().tournamentLogoEl(e.logo, px || 50, e), px);
   const rankImg = (mmr, mode, px) => (mmr ? h("img", { class: "rd-rank", src: R().rankIconUrlForMmr(mmr, mode), alt: "", style: { "--s": (px || 40) + "px" } }) : null);
   const rankOf = (mmr, mode) => (mmr ? R().rankLabelOfMmr(mmr, mode) : T("Ohne Rang", "Unranked"));
   const dash = (s) => String(s || "").replace("-", "–");
@@ -48,7 +48,7 @@ module.exports = function activate(ctx) {
   /** what makes a page with a friend on it draw again */
   const duoSig = (v) => {
     const d = v.scene.duo;
-    return d ? [d.on, (d.mates || []).map((m) => [m.pid, m.inTeam, m.online, m.inParty, m.invited, m.linked, m.game, m.ready, m.series, m.mmr]), (d.asks || []).map((a) => a.key), (d.chat || []).length, ((d.chat || []).slice(-1)[0] || {}).id, d.unread, d.series, d.wins, d.streak, d.ranked, (d.recaps || []).map((x) => [x.id, x.live, x.place]), (d.moments || []).length, d.votes, d.locked, d.names, d.me && d.me.games, d.me && d.me.cash] : 0;
+    return d ? [d.on, (d.mates || []).map((m) => [m.pid, m.inTeam, m.online, m.inParty, m.invited, m.linked, m.game, m.ready, m.series, m.mmr]), (d.asks || []).map((a) => a.key), v.scene.soloCups, (d.chat || []).length, ((d.chat || []).slice(-1)[0] || {}).id, d.unread, d.series, d.wins, d.streak, d.ranked, (d.recaps || []).map((x) => [x.id, x.live, x.place]), (d.moments || []).length, d.votes, d.locked, d.names, d.me && d.me.games, d.me && d.me.cash] : 0;
   };
   /** who of the friends plays this one (roster: the names of the line-up); a press brings them into the party */
   const seats = (page, roster, key) => {
@@ -60,6 +60,13 @@ module.exports = function activate(ctx) {
         ? ig.row({ key: `${key}/${m.pid}`, art: friendFace(m), title: T("{name} in die Party holen", "Bring {name} into the party", { name: m.name }), sub: D().seat(m).text, side: ctx.icon("chevron", 22), run: invite(page, m) })
         : ig.row({ art: friendFace(m), title: D().seat(m).text, side: m.online && !m.inParty ? chip(L("Eingeladen", "Invited"), "warn") : null, cls: "cr-slim" });
     }));
+  };
+  /** a friend on the other side of a 1v1 cup: do they play themselves? A press brings them into the party */
+  const foe = (page, n) => {
+    const f = R().duoFoe(n);
+    if (!f) return null;
+    const can = f.m.online && !f.m.inParty && !f.m.invited;
+    return h("div", { class: "g-cards g-rows" }, can ? ig.row({ key: "road/cup/foe", art: friendFace(f.m), title: T("{name} in die Party holen", "Bring {name} into the party", { name: f.m.name }), sub: f.text, side: ctx.icon("chevron", 22), run: invite(page, f.m) }) : ig.row({ art: friendFace(f.m), title: f.text, cls: "cr-slim" }));
   };
   /** what the friends think of a cup or an offer */
   const votes = (key) => {
@@ -754,6 +761,7 @@ module.exports = function activate(ctx) {
   const table = { id: "", season: 0, region: "", mode: 0 };
 
   const stateOf = (e, m) => {
+    if (m && m.waits) return chip(L("Wartet", "Waiting"));
     if (m) return m.due ? (m.ready || m.live ? chip(L("Heute", "Today"), "hot") : chip(L("Blockiert", "Blocked"), "bad")) : chip(L("Angemeldet", "Entered"), "good");
     const code = e.state && e.state.code;
     if (code === "refused") return chip(L("Nicht angemeldet", "Not entered"), "bad");
@@ -770,6 +778,17 @@ module.exports = function activate(ctx) {
     }
     R().go({ tab: "discord", server: e.official ? "rlcs" : e.name, channel: m ? "brackets" : e.state && e.state.code === "open" ? "registration" : "announcements" });
   };
+  /** the friends who play this 1v1 cup for themselves, and the round all of you are in */
+  const withFriends = (id) => {
+    const list = R().soloLines(id);
+    const round = list.length ? R().soloRound(id) : [];
+    return [
+      list.length ? ig.panel(L("Auch in diesem Cup", "Also in this cup"), h("div", { class: "g-cards g-rows" }, list.map((x, i) => ig.row({ i, cls: "cr-slim", art: face(member(x.name)), title: x.text, sub: x.stage })))) : null,
+      roundPanel(round),
+    ];
+  };
+  /** one round of a draw: who plays whom, the winners marked */
+  const roundPanel = (round) => (round.length ? ig.panel(L("Diese Runde", "This round"), ig.kv(round.map(([a, c, won]) => [won === 0 ? h("b", { class: "g-up" }, a) : a, won === 1 ? h("b", { class: "g-up" }, c) : c]))) : null);
   function cupNodes(e, page, sc) {
     const b = sc.board;
     const m = b.mine.find((x) => x.id === e.id) || null;
@@ -777,8 +796,18 @@ module.exports = function activate(ctx) {
     const top = ig.panel(
       null,
       who(logo(e, 84), e.title, `${e.mode}v${e.mode} · Best of ${(m && m.bestOf) || e.bestOf}${!m && e.bestOfFinals > e.bestOf ? " / " + e.bestOfFinals : ""}`, chip(X(TIER[/** @type {keyof typeof TIER} */ (e.tier)] || e.tier))),
-      ig.kv([[L("Beginn", "Start"), starts(e)], [e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? R().money(e.prize) : T("keins", "none")], [L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")], e.kind ? [L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[/** @type {keyof typeof STAKE} */ (e.kind)]) || "")] : null, e.filter && e.filter !== "Open" ? [L("Offen für", "Open to"), X(e.filter)] : null])
+      ig.kv([[L("Beginn", "Start"), starts(e)], [e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preispool", "Prize pool"), e.prize ? R().money(e.prize) : T("keins", "none")], e.prizeBreakdown ? [L("Ausschüttung", "Payout split"), e.prizeBreakdown] : null, [L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")], e.kind ? [L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[/** @type {keyof typeof STAKE} */ (e.kind)]) || "")] : null, e.filter && e.filter !== "Open" ? [L("Offen für", "Open to"), X(e.filter)] : null])
     );
+    const fieldInfo = b.cupFields && b.cupFields[e.id] ? b.cupFields[e.id] : null;
+    const fieldPanel = fieldInfo && fieldInfo.teams && fieldInfo.teams.length
+      ? ig.panel(
+          T(`Top-Teams (${num(fieldInfo.total)} Teilnehmer)`, `Top Rosters (${num(fieldInfo.total)} entrants)`),
+          ig.kv(fieldInfo.teams.slice(0, 12).map((tm) => {
+            const pTxt = tm.players && tm.players.length ? ` · ${tm.players.map((p) => p.name).join(", ")}` : "";
+            return [`#${tm.seed} ${tm.name}`, `${rankOf(tm.mmr, Number(e.mode) || 3)} · ${num(tm.mmr)}${pTxt}`, tm.isUser ? "good" : ""];
+          }))
+        )
+      : null;
     const chat = e.access && !e.access.allowed && !m ? null : ig.btn2("road/cup/server", "chat", L("Turnier-Discord", "Tournament Discord"), server(e, m, sc));
     if (!m) {
       const code = e.state && e.state.code;
@@ -787,11 +816,13 @@ module.exports = function activate(ctx) {
         top,
         open ? votes("cup:" + e.id) : null,
         open ? (e.auto ? ig.panel(null, note(L("Euer Team wird von selbst angemeldet.", "Your team is entered by itself."))) : go("road/cup/enter", "check", L("Anmelden", "Enter"), run(page, () => R().act("cup", { type: "register", eventId: e.id }, L(`Angemeldet: ${e.title}`, `Entered: ${e.title}`))))) : ig.panel(null, say(code === "refused" ? e.state.why : e.eligibility || e.status || "")),
+        fieldPanel,
         btns(e.mode > 1 && !open && !sc.club ? ig.btn2("road/cup/team", "users", L("Team ansehen", "Open the team"), () => R().go({ tab: "team" })) : null, chat),
+        ...withFriends(e.id),
       ];
     }
     const play = (how) => async () => {
-      if (how === "sim" && !(await R().duoSim(m.roster || []))) return;
+      if (how === "sim" && !(await R().duoSim(m.friend ? [m.opponent] : m.roster || []))) return;
       await R().act("cup", { type: "play", round: m.round, stageIdx: m.stageIdx, eventId: e.id, how });
       await page.load();
       // the last series closes the cup: its report opens
@@ -810,10 +841,15 @@ module.exports = function activate(ctx) {
           ? [
               m.lastDay ? bad(L("Heute ist der letzte Tag. Ohne Spiel giltst du als nicht angetreten.", "Today is the last day. Without a match you count as a no-show.")) : null,
               b.today.energy < 40 ? bad(L(`Du hast nur noch ${b.today.energy} Energie. Unter 40 spielt ihr schwächer.`, `You are down to ${b.today.energy} energy. Below 40 your team plays worse.`)) : null,
-              seats(page, m.roster || [], "road/cup/party"),
+              m.friend ? foe(page, m.opponent) : seats(page, m.roster || [], "road/cup/party"),
               go("road/cup/play", "play", m.resume ? L("Serie fortsetzen", "Resume the series") : L("Spielen", "Play"), play("rl"), { off: !b.live.ok, sub: b.live.ok ? "Rocket League" : b.live.why === "match" ? T("Es läuft schon ein Match", "A match is already running") : T("Rocket League ist gerade nicht erreichbar", "Rocket League cannot be reached right now") }),
               btns(ig.btn2("road/cup/sim", "forward", L("Simulieren", "Simulate"), play("sim"))),
             ]
+          : m.due && m.waits
+            ? [
+                ig.panel(null, h("p", { class: "g-line g-up" }, T("Du bist eine Runde weiter.", "You are through to the next round.")), note(m.why || "")),
+                R().soloBusy(e.id) ? ig.panel(null, note(L("Das Match läuft gerade.", "That match is being played right now."))) : go("road/cup/goon", "forward", R().goOnText, run(page, () => R().goOn(e.id)), { soft: true }),
+              ]
           : m.due
             ? [bad(m.why), btns(ig.btn2("road/cup/team", "users", L("Team ansehen", "Open the team"), () => R().go({ tab: "team" })))]
             : null,
@@ -833,6 +869,8 @@ module.exports = function activate(ctx) {
       m.mySide && m.mySide.players && m.mySide.players.length ? ig.panel(L("Dein Team", "Your team"), people(m.mySide.players, mode)) : null,
       m.oppSide && m.oppSide.players && m.oppSide.players.length ? ig.panel(opp, people(m.oppSide.players, mode)) : null,
       m.rounds.length ? ig.panel(L("Bisher", "So far"), rounds(m.rounds, mode)) : null,
+      fieldPanel,
+      ...withFriends(e.id),
       btns(chat),
     ];
   }
@@ -893,13 +931,36 @@ module.exports = function activate(ctx) {
       }
       const mine = new Map(b.mine.map((x) => [x.id, x]));
       const due = (e) => Number(!!(mine.get(e.id) && mine.get(e.id).due));
-      const rows = sc.events.filter((e) => (mine.has(e.id) || e.start >= v.date) && (!table.mode || e.mode === table.mode)).sort((x, y) => due(y) - due(x) || (x.start < y.start ? -1 : 1));
+      const rows = sc.events.filter((e) => (mine.has(e.id) || e.start >= v.date || (sc.soloCups || {})[e.id]) && (!table.mode || e.mode === table.mode)).sort((x, y) => due(y) - due(x) || (x.start < y.start ? -1 : 1));
       const tools = ig.seg(MODES.map((m) => ({ id: m, title: m ? `${m}v${m}` : T("Alle", "All") })), table.mode, (m) => ((table.mode = m), page.draw()));
       if (!rows.length) return { tools, left: { nodes: ig.empty("trophy", L("Gerade ist kein Cup ausgeschrieben", "No cup is announced right now"), "") } };
       const id = "road/cups" + (want.cup ? "/" + want.cup : "");
       // a link of another page points at one cup: it is the selected one
       const items = want.cup ? [...rows].sort((x, y) => Number(y.id === want.cup) - Number(x.id === want.cup)) : rows;
-      const ld = ig.listDetail({ id, items, key: (e) => String(e.id), row: (e) => ({ art: logo(e), title: e.title, sub: `${starts(e)}  ·  ${e.mode}v${e.mode}  ·  ${X(e.official || e.kind ? "RLCS" : TIER[/** @type {keyof typeof TIER} */ (e.tier)] || e.tier)}`, side: stateOf(e, mine.get(e.id)) }), detail: (e) => cupNodes(e, page, sc), run: () => toRight(["road/cup/play", "road/cup/enter", "road/cup/server"]) });
+      const tierCode = (e) => (e.ewc ? "S" : e.official || e.kind === "major" || e.kind === "worlds" || e.tier === "S" ? (e.tier === "S" ? "S" : "A") : String(e.tier || "G").toUpperCase());
+      const tierBadge = (e) => {
+        const tc = tierCode(e);
+        const label = e.ewc ? "EWC" : e.official || e.kind ? "RLCS" : X(TIER[/** @type {keyof typeof TIER} */ (e.tier)] || e.tier);
+        return h("span", { class: `rd-tier-pill t-${tc.toLowerCase()}` }, label);
+      };
+      const ld = ig.listDetail({
+        id,
+        items,
+        key: (e) => String(e.id),
+        row: (e) => {
+          const tc = tierCode(e);
+          const goldTier = tc === "A" || tc === "S" || !!e.official || !!e.ewc;
+          return {
+            cls: goldTier ? "rd-cup-gold" : `rd-cup-t-${tc.toLowerCase()}`,
+            art: logo(e),
+            title: e.title,
+            sub: `${starts(e)}  ·  ${e.mode}v${e.mode}`,
+            side: h("span", { class: "rd-cup-end" }, tierBadge(e), stateOf(e, mine.get(e.id))),
+          };
+        },
+        detail: (e) => cupNodes(e, page, sc),
+        run: () => toRight(["road/cup/play", "road/cup/enter", "road/cup/server"]),
+      });
       return { tools, left: { nodes: ig.scroll("road/cups", ld.list) }, right: { nodes: ig.scroll("road/cups/r", ld.detail) } };
     },
   });
@@ -945,9 +1006,19 @@ module.exports = function activate(ctx) {
       btns(ig.btn2("road/mate/who", "user", L("Profil", "Profile"), () => R().player(m.name)), club ? null : ig.btn2("road/mate/plans", "chat", L("Nach Plänen fragen", "Ask about plans"), run(page, () => R().act("discord", { type: "askPlans", name: m.name }))), club ? null : ig.btn2("road/mate/out", "close", L("Aus dem Team nehmen", "Remove"), removeMate(page, m))),
     ];
   }
-  function charterNodes(tm, page) {
+  function charterNodes(tm, page, sc) {
     const ch = tm.charter;
+    const stackLogo = sc ? R().teamLogoEl({ name: sc.teamName || sc.name || "Stack", isUser: true, forceLogo: sc.stackLogoEnabled !== false, customPng: sc.stackLogoPng, seed: sc.stackLogoSeed, style: sc.stackLogoStyle, avgMmr: sc.mmr3 || sc.mmr2 || sc.mmr }, 72) : null;
     return [
+      sc ? ig.panel(
+        L("Team-Logo", "Team Logo"),
+        who(stackLogo || ctx.icon("shield", 40), sc.teamName || T("Ohne Namen", "Unnamed stack"), sc.stackLogoPng ? T("Eigenes PNG aktiv", "Custom PNG active") : T("Auto-generiertes Emblem", "Auto-generated emblem")),
+        btns(
+          ig.btn2("road/team/logo-regen", "refresh", L("Neu generieren", "Regenerate logo"), run(page, () => R().act("discord", { type: "stackLogoRegen" }, L("Neues Logo generiert.", "New logo generated.")))),
+          ig.btn2("road/team/logo-png", "plus", L("PNG hochladen", "Upload PNG"), run(page, () => R().uploadStackLogo())),
+          sc.stackLogoPng ? ig.btn2("road/team/logo-clear", "close", L("PNG entfernen", "Reset PNG"), run(page, () => R().act("discord", { type: "stackLogoClear" }))) : null
+        )
+      ) : null,
       ig.panel(ch.deadline ? until(ch.deadline) : null, name(T("Eure Abmachung", "Your agreement")), ig.kv([[L("Preisgeld", "Prize money"), X(ch.label)], [L("Trainings", "Practices"), T(`${ch.done} von ${ch.sessions} diese Woche`, `${ch.done} of ${ch.sessions} this week`)], [L("Kapitän", "Captain"), tm.captain], tm.reserve ? [L("Ersatz", "Reserve"), tm.reserve] : null, [L("RLCS-Status", "RLCS status"), tm.official ? T("offizielles Team", "official team") : T("noch nicht offiziell", "not official yet"), tm.official ? "good" : ""]]), ig.meter(L("Teamchemie", "Team chemistry"), tm.chem / 100, `${tm.chem} / 100`)),
       tm.mates.length === 2 ? offers(page, [...(tm.bringIn ? [tm.bringIn] : []), ...ch.actions], "road/charter") : ig.panel(null, note(L("Eine feste Abmachung trefft ihr, sobald ihr zu dritt seid.", "You settle a fixed agreement once you are three."))),
     ];
@@ -991,7 +1062,7 @@ module.exports = function activate(ctx) {
             : x.free
               ? [ig.panel(null, name(T("Freier Platz", "Open place")), note(L("Schreib aus, welche Rolle euch fehlt, oder schreib jemanden an.", "Say which role you are missing, or write to somebody."))), go("road/find", "search", L("Spieler suchen", "Find players"), () => page.go("market"))]
               : x.charter
-                ? charterNodes(tm, page)
+                ? charterNodes(tm, page, sc)
                 : x.leaving
                   ? ig.panel(null, say(L(`${x.leaving.name} geht am ${day(x.leaving.date)} zu ${x.leaving.to}.`, `${x.leaving.name} leaves for ${x.leaving.to} on ${day(x.leaving.date)}.`)))
                   : [ig.panel(null, say(L(`${x.poach.by} will ${x.poach.name}.`, `${x.poach.by} want ${x.poach.name}.`))), go("road/poach", "chat", L("Antworten", "Answer"), () => R().go({ tab: "discord", server: "dm", dm: x.poach.name })), x.poach.delay ? offers(page, [{ ...x.poach.delay, label: L("Erst die laufenden Cups", "Finish the running cups first") }], "road/poach") : null],
@@ -1314,7 +1385,7 @@ module.exports = function activate(ctx) {
       const x = host();
       return x ? [x.id, { ...x.road, at: 0 }, x.roadChat, x.roadAsked && x.roadAsked.at, x.online, x.careerOpen, x.theirParty, [...voted], safe(() => C().v.invites.map((i) => [i.id, i.kind]), 0)] : 0;
     },
-    parts: () => (host() ? [{ id: "play", title: L("Spielen", "Play") }, { id: "chat", title: L("Chat", "Chat") }, { id: "both", title: L("Ihr zwei", "The two of you") }] : []),
+    parts: () => (host() ? [{ id: "play", title: L("Spielen", "Play") }, ...(host().road.solo ? [{ id: "solo", title: "1v1", badge: host().road.solo.mine.filter((c) => S1().turn(c)).length || 0 }] : []), { id: "chat", title: L("Chat", "Chat") }, { id: "both", title: L("Ihr zwei", "The two of you") }] : []),
     view: (_v, part, page) => {
       const x = host();
       if (!x) return { left: { nodes: ig.empty("target", L("Road to Pro", "Road to Pro"), L("Noch keine Karriere: sie erscheint, sobald dein Freund sie öffnet.", "No career yet: it shows up once your friend opens it.")) } };
@@ -1370,6 +1441,8 @@ module.exports = function activate(ctx) {
         };
       }
 
+      if (part === "solo" && r.solo) return soloPage(x, page);
+
       const n = r.next;
       const running = !!n && (n.score[0] || n.score[1]);
       const canPlay = !!n && !n.live && n.due && n.with;
@@ -1416,7 +1489,7 @@ module.exports = function activate(ctx) {
                     name(n.title),
                     ig.line([X(TIER[/** @type {keyof typeof TIER} */ (n.tier)] || n.tier), `${n.mode}v${n.mode}`, `Best of ${n.bestOf}`, n.stage ? fstage(n.stage) : ""].filter(Boolean).join(" · "), "dim"),
                     ig.big([{ label: r.team.name || x.name, value: running ? String(n.score[0]) : "–" }, { label: n.opp || T("noch offen", "to be decided"), value: running ? String(n.score[1]) : "–" }]),
-                    n.live ? h("p", { class: "g-line g-up" }, T("Die Serie startet oder läuft in Rocket League.", "The series is starting or running in Rocket League.")) : !n.with ? ig.line(n.mode === 1 ? T("Ein Einzelturnier: {name} spielt allein.", "A solo event: {name} plays alone.", { name: x.name }) : T("Für diesen Cup stehst du nicht in der Aufstellung.", "You are not in the line-up of this cup.")) : null
+                    n.live ? h("p", { class: "g-line g-up" }, T("Die Serie startet oder läuft in Rocket League.", "The series is starting or running in Rocket League.")) : !n.with ? ig.line(n.mode === 1 ? (r.solo ? T("Ein 1v1-Cup: {name} spielt für sich. Deine eigenen stehen unter 1v1.", "A 1v1 cup: {name} plays for themselves. Your own are under 1v1.", { name: x.name }) : T("Ein Einzelturnier: {name} spielt allein.", "A solo event: {name} plays alone.", { name: x.name })) : T("Für diesen Cup stehst du nicht in der Aufstellung.", "You are not in the line-up of this cup.")) : null
                   ),
                   canPlay && why ? ig.panel(null, ig.line(why, "dim")) : null,
                 ]
@@ -1448,6 +1521,94 @@ module.exports = function activate(ctx) {
     },
   });
 
+  /**
+   * Who one is in a friend's career, for the top of the screen and the home (PaLeRider, issue 100: there one saw the
+   * club, the overall and the money of one's own career only). From the road when there is one, else from the path the
+   * host's hub sends (coop/career.js); null when nothing is known. @param {any} x a friend of the co-op view
+   */
+  const thereAs = (x) => {
+    const r = x && x.road;
+    const p = x && x.path;
+    if (!r && !p) return null;
+    const pl = (p && p.player) || {};
+    const you = (r && r.team.people.find((/** @type {any} */ y) => y.you)) || {};
+    const me = (r && r.me) || {};
+    // (a wage only with a club; a host's hub of before says it in the path alone)
+    const wage = (r ? (r.me ? r.me.wage : r.team.club ? pl.wage : 0) : pl.wage) || 0;
+    return {
+      id: x.id,
+      host: x.name || (r && r.host) || "?",
+      name: you.name || pl.name || "",
+      ovr: me.ovr || pl.rating || "",
+      club: r ? (r.team.inTeam ? r.team.name : "") : (p.team && p.team.name) || "",
+      date: ig.date((r && r.date) || p.date),
+      money: wage || (r ? r.duo.you.cash : 0),
+      moneyIs: wage ? L("Lohn pro Woche", "Wage per week") : L("Preisgeld", "Prize money"),
+    };
+  };
+  /** the friend's career that is on the screen now: the top right shows who one is there */
+  ig.abroad = () => (ig.state.front === "tab/over.road" ? safe(() => thereAs(host()), null) : null);
+  /** in a friend's party, at home in one's own career: a way to theirs, with who one is there; null without one */
+  const visited = () => safe(() => C().v.mates.find((/** @type {any} */ m) => m.theirParty && m.online && (m.road || m.path) && !(ig.guestOf && ig.guestOf())), null) || null;
+  ig.visiting = () => {
+    const x = visited();
+    const f = x && safe(() => thereAs(x), null);
+    if (!f) return "";
+    return h(
+      "button",
+      { class: "tg-strip g-glass rlc-no-focus", tabindex: "-1", onclick: () => (x.road ? openRoad(x.id) : ig.friends && ig.friends()) },
+      ctx.icon("users", 30),
+      h("span", null, h("b", null, T("Bei {name}", "With {name}", { name: f.host })), " " + [f.club, f.ovr ? "OVR " + f.ovr : ""].filter(Boolean).join(" · "))
+    );
+  };
+  ig.visitingSig = () => {
+    const f = safe(() => thereAs(visited()), null);
+    return f ? [f.id, f.club, f.ovr] : 0;
+  };
+
+  /** the words and steps of your own 1v1 cups on a friend's road (coop/road-ui.js) */
+  const S1 = () => C().solo;
+  function soloPage(x, page) {
+    const s = x.road.solo;
+    const there = x.online && x.careerOpen;
+    const go1 = (doing, c) => async () => (await S1().act(x, doing, c), page.load());
+    const cupLine = (c) => [t(TIER[/** @type {keyof typeof TIER} */ (c.tier)] || c.tier), fday(c.start), `Best of ${c.bestOf}`, c.prize ? "$" + fnum(c.prize) : ""].filter(Boolean).join(" · ");
+    const placeWord = (c) => (c.won ? h("b", { class: "g-up" }, T("Gewonnen", "Won")) : c.place ? `Top ${c.place}` : "");
+    const main = s.mine.find((c) => S1().turn(c)) || null;
+    const facts = (c) => ig.kv([[L("Beginn", "Start"), `${fday(c.start)}, ${fin(x.road.date, c.start)}`], [L("Preisgeld", "Prize money"), c.prize ? "$" + fnum(c.prize) : T("keins", "none")], [L("Spieler", "Players"), String(c.field)], c.filter && c.filter !== "Open" ? [L("Offen für", "Open to"), c.filter] : null, c.also.length ? [L("Auch dabei", "Also in it"), c.also.join(", ")] : null].filter(Boolean));
+    const ld = ig.listDetail({
+      id: "coop/solo",
+      items: [
+        ...(s.mine.length ? [{ k: "h1", head: L("Deine Cups", "Your cups") }, ...s.mine.map((c) => ({ k: "m:" + c.id, mine: c }))] : []),
+        ...(s.open.length ? [{ k: "h2", head: L("Offene Cups", "Open cups") }, ...s.open.map((c) => ({ k: "o:" + c.id, open: c }))] : []),
+        ...(s.done.length ? [{ k: "h3", head: L("Gespielt", "Played") }, ...s.done.map((c, i) => ({ k: "d:" + i, done: c }))] : []),
+      ],
+      key: (i) => i.k,
+      head: (i) => i.head,
+      row: (i) => (i.mine ? { art: ctx.icon("trophy", 32), title: i.mine.title, sub: S1().short(i.mine, x), side: S1().turn(i.mine) ? chip(L("Heute", "Today"), "hot") : null } : i.open ? { art: ctx.icon("trophy", 30), title: i.open.title, sub: cupLine(i.open) } : { art: ctx.icon("medal", 30), title: i.done.title, sub: fday(i.done.date), side: placeWord(i.done) }),
+      detail: (i) => {
+        if (i.done) return ig.panel(null, name(i.done.title), ig.kv([[L("Ergebnis", "Result"), placeWord(i.done)], [L("Preisgeld", "Prize money"), i.done.money ? "$" + fnum(i.done.money) : T("keins", "none")]]));
+        if (i.open) return [ig.panel(null, name(i.open.title), facts(i.open)), go("coop/solo/enter", "check", L("Anmelden", "Enter"), go1("enter", i.open), { off: !there })];
+        const c = i.mine;
+        return [
+          ig.panel(c.stage ? fstage(c.stage) : null, name(c.title), c.due ? ig.big([{ label: T("du", "you"), value: c.score[0] || c.score[1] ? String(c.score[0]) : fnum(s.mmr), sub: c.score[0] || c.score[1] ? null : "MMR" }, { label: c.opp || T("noch offen", "to be decided"), value: c.score[0] || c.score[1] ? String(c.score[1]) : c.oppMmr ? fnum(c.oppMmr) : "–", sub: c.score[0] || c.score[1] || !c.oppMmr ? null : "MMR" }]) : null, ig.line(S1().line(c, x), c.live || c.waits.length ? "" : "dim")),
+          // the match that is up has its button in the bar below
+          ...S1().buttons(c, x).filter((b, k) => k || c !== main).map((b) => (b.do === "sim" || b.do === "leave" ? btns(ig.btn2("coop/solo/" + b.do, b.icon, b.label, go1(b.do, c))) : go("coop/solo/" + b.do, b.icon, b.label, go1(b.do, c), { off: !!b.off, sub: b.off || null }))),
+          c.due ? null : ig.panel(null, facts(c)),
+          c.rounds.length ? ig.panel(L("Bisher", "So far"), h("div", { class: "g-cards g-rows" }, c.rounds.map((y, k) => ig.row({ i: k, cls: "cr-slim", title: y.opp, sub: fstage(y.stage), side: h("b", { class: y.won ? "g-up" : "g-down" }, score(y)) })))) : null,
+          roundPanel(c.round),
+        ];
+      },
+      run: (i) => toRight([...(i.mine && i.mine === main ? ["coop/solo/go"] : []), "coop/solo/play", "coop/solo/ask", "coop/solo/enter", "coop/solo/sim", "coop/solo/leave"]),
+    });
+    const act = main && S1().buttons(main, x)[0];
+    return {
+      left: { nodes: s.mine.length || s.open.length || s.done.length ? ig.scroll("coop/solo", ld.list) : ig.empty("trophy", L("Gerade ist kein 1v1-Cup für dich offen", "No 1v1 cup is open to you right now"), L("Neue Cups kommen mit den nächsten Tagen.", "New cups come with the next days.")) },
+      right: { nodes: ig.scroll("coop/solo/r", ld.detail) },
+      bar: act ? { say: [main.title, h("strong", null, T("gegen {o}", "against {o}", { o: main.opp }))], cta: { key: "coop/solo/go", icon: "play", title: act.label, sub: act.off || null, off: !!act.off, run: go1(act.do, main) } } : null,
+    };
+  }
+
   /** the road of a friend's career, from where friends are in this menu; part: "play" | "chat" | "both" */
   const openRoad = (id, part) => {
     if (id) pair = id;
@@ -1471,7 +1632,7 @@ module.exports = function activate(ctx) {
     }));
   // the hub's own dialog and its recap hand over to these pages (coop/road-ui.js)
   RLC.ingame = Object.assign(RLC.ingame || {}, {
-    coopRoad: (id, o) => openRoad(id, o && o.chat ? "chat" : o && o.view === "both" ? "both" : o && o.view ? "play" : ""),
+    coopRoad: (id, o) => openRoad(id, o && o.chat ? "chat" : o && o.view === "both" ? "both" : o && o.view === "solo" ? "solo" : o && o.view ? "play" : ""),
     coopRecap: (x, name2, id) => {
       if (id) pair = id;
       showRecap({ x, kicker: T("Mit {name}", "With {name}", { name: name2 || "?" }), team: (host() && host().road.team.name) || null, then: (on) => (C().roadOpen(pair, true).catch(() => {}), on && openRoad(pair)) });

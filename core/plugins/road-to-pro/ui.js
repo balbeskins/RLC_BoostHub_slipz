@@ -8,7 +8,10 @@
 module.exports = function roadToPro(ctx) {
   const road = ctx.road;
   const { h, L, t, X, TAB, svgSpan, ICO, isPlayerCareer, computeBadges, roadFixtures, loadView } = road;
-  const refresh = () => ctx.ui.refresh();
+  const refresh = () => {
+    ctx.ui.refresh();
+    if (ctx.events && typeof ctx.events.emit === "function") ctx.events.emit("road:changed");
+  };
   const shown = () => isPlayerCareer() && Boolean(road.scene());
   const waiting = () => (road.scene() ? computeBadges(road.scene()).total : 0);
 
@@ -45,7 +48,7 @@ module.exports = function roadToPro(ctx) {
   page({ id: TAB.home, title: L("Übersicht", "Overview"), order: 1, banner: "career" }, road.renderOverview);
   // the road with a friend (co-op): there as soon as the co-op plugin is
   page({ id: TAB.duo, title: L("Zu zweit", "Together"), order: 1.5, visible: () => shown() && Boolean(road.scene()?.duo), badge: () => (road.scene()?.duo?.asks?.length || 0) + (road.scene()?.duo?.unread || 0), banner: "team" }, road.renderDuo);
-  page({ id: TAB.discord, title: "Discord", order: 2, badge: waiting, banner: "career" }, (el, api) => {
+  page({ id: TAB.discord, title: "Discord", order: 2, ingame: false, badge: waiting, banner: "career" }, (el, api) => {
     const n = waiting();
     api.head({ sub: n ? t(L(n === 1 ? "Eine ungelesene Nachricht." : `${n} ungelesene Nachrichten.`, n === 1 ? "One unread message." : `${n} unread messages.`)) : t(L("Mitspieler finden, Cups ankündigen, mit deinem Team reden.", "Find teammates, follow cups, talk to your team.")) });
     el.append(road.renderDiscord(road.view));

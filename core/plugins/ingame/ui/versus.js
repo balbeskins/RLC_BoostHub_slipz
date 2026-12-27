@@ -58,7 +58,7 @@ module.exports = function activate(ctx) {
     const placed = e.tier != null && e.tier >= 0;
     const streak = e.streak ? h("em", { class: e.streak > 0 ? "g-up" : "g-down" }, e.streak > 0 ? t(L("Siegesserie: +{n}", "Win streak: +{n}"), { n: e.streak }) : t(L("Niederlagen: {n}", "Losses: {n}"), { n: -e.streak })) : null;
     const rec = Array.isArray(e.rec) && e.rec[0] + e.rec[1] ? h("em", null, t(me === "mate" ? L("Zusammen: {a}:{b}", "Together: {a}:{b}") : L("Gegen dich: {a}:{b}", "Vs you: {a}:{b}"), { a: e.rec[0], b: e.rec[1] })) : null;
-    const more = [e.worldPos ? t(L("#{n} weltweit", "#{n} world"), { n: num(e.worldPos) }) : "", e.peak ? t(L("Bestwert: {n}", "Peak: {n}"), { n: num(e.peak) }) : "", e.region ? String(e.region).toUpperCase() : ""].filter(Boolean).join(" • ");
+    const more = [ig.places(e).replace(" · ", " • "), e.peak ? t(L("Bestwert: {n}", "Peak: {n}"), { n: R.peakShort(e.peak, e.peakRank) }) : "", e.region && !e.regionPos ? String(e.region).toUpperCase() : ""].filter(Boolean).join(" • ");
     return {
       name: e.name || "?",
       sub: placed ? R.rankLabel(e.tier, e.div) : t(L("Nicht platziert", "Unranked")),

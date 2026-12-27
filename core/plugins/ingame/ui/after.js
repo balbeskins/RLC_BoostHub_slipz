@@ -158,5 +158,5 @@ module.exports = function activate(ctx) {
     });
   }
 
-  RLC.ingame = Object.assign(RLC.ingame || {}, { duel, interview, report });
+  RLC.ingame = Object.assign(RLC.ingame || {}, { duel, interview, report, keys: ig.keys });
 };

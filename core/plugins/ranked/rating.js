@@ -106,6 +106,21 @@ function rankName(r, lang = "en", withDiv = false) {
   return withDiv && r.div ? `${name} · Div ${ROMAN[r.div]}` : name;
 }
 
+const SHORT = { bronze: "B", silver: "S", gold: "G", platinum: "P", diamond: "D", champion: "C", gc: "GC", ssl: "SSL" };
+/** "GC3 DIV3", "SSL" */
+const rankShort = (r) => (r ? `${SHORT[r.t] || "B"}${r.n || ""}${r.div ? ` DIV${r.div}` : ""}` : "");
+/** the rank of an MMR in one playlist (1v1 has bounds of its own), null without a number */
+const mmrToRank = (mmr, mode) => (mmr == null || mmr === "" || !Number.isFinite(Number(mmr)) ? null : rankOf(mmr, mode));
+/**
+ * A peak as every page writes it: the number is never alone, its rank and division stand beside it.
+ * "1,795 · Grand Champion III · Div III"; compact: "1,795 · GC3 DIV3". Without a number "–".
+ * @param {any} mmr @param {any} mode @param {{ compact?: boolean, lang?: string }} [o]
+ */
+function formatPeakRank(mmr, mode, o = {}) {
+  const r = mmrToRank(mmr, mode);
+  return r ? `${Math.round(Number(mmr)).toLocaleString("en-US")} · ${o.compact ? rankShort(r) : rankName(r, o.lang, true)}` : "–";
+}
+
 // ------------------------------------------------------------------ Elo with uncertainty
 
 /** the expected score of a side with MMR a against b */
@@ -456,6 +471,9 @@ module.exports = {
   scaleOf,
   rankOf,
   rankName,
+  rankShort,
+  mmrToRank,
+  formatPeakRank,
   mmrOfTier,
   expected,
   kOf,

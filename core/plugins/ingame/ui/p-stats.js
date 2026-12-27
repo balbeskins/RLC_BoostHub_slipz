@@ -149,11 +149,11 @@ module.exports = function activate(ctx) {
     return src ? h("img", { class: cls, src, alt: "" }) : ctx.icon("trophy", 60);
   };
   const award = (key, cls) => pic(`awards/${key}.png`, cls);
-  /** the cup of an event or a title */
-  function cup(kind, cls) {
+  /** the logo of an event or a title (its kind: "worlds", "rlc1v1_open"); with a name the event's own */
+  function cup(kind, cls, name) {
     const k = String(kind || "");
-    const which = /worlds|finals/.test(k) ? "worlds" : /major/.test(k) ? "major" : /open|regional/.test(k) ? "regional" : "";
-    return which ? pic(`misc/trophy-${which}.png`, cls) : null;
+    const which = /[12]v[12]/.test(k) ? `RLCS ${(/** @type {RegExpExecArray} */ (/[12]v[12]/.exec(k)))[0]}` : /worlds|finals/.test(k) ? "Worlds" : /major/.test(k) ? "Major" : /lcq/.test(k) ? "LCQ" : /open|regional/.test(k) ? "Open" : "";
+    return which || name ? ctx.ui.eventLogo(name || which, { className: cls }) : null;
   }
   const place = (n) => h("i", { class: ["st-place", n >= 1 && n <= 3 && "p" + n] }, n == null ? "–" : String(n));
   const you = () => h("em", { class: "st-you" }, t(L("Du", "You")));
@@ -399,6 +399,7 @@ module.exports = function activate(ctx) {
   let typing = 0;
   const world = deep(
     ig.own("region-stats.main", {
+      alone: true,
       place: "stats",
       title: L("Weltstatistik", "World stats"),
       sub: () => safe(() => {
@@ -426,6 +427,7 @@ module.exports = function activate(ctx) {
         const ld = ig.listDetail({
           id: "ws/" + stat,
           items,
+          high: 80,
           key: (x) => String(x.id),
           row: ({ r, more }) =>
             more
@@ -523,6 +525,7 @@ module.exports = function activate(ctx) {
 
   const arc = deep(
     ig.own("archives.main", {
+      alone: true,
       place: "cups",
       title: L("Archiv", "Archive"),
       sub: () => safe(() => {
@@ -586,7 +589,7 @@ module.exports = function activate(ctx) {
       key: (e) => e.key,
       head: (e) => e.head,
       row: (e) => ({
-        art: e.champion != null ? crestOf(d, e.champion) : cup(e.kind) || ctx.icon("bracket", 32),
+        art: e.champion != null ? crestOf(d, e.champion) : cup(e.kind, "", e.name || e.label) || ctx.icon("bracket", 32),
         cls: STAGE_CLS[e.stage] === "live" ? "st-live" : "",
         title: AR().evName(e.name),
         sub: [AR().range(e.start, e.end), AR().regionShort(d, e.region)].join(" · "),
@@ -609,7 +612,7 @@ module.exports = function activate(ctx) {
     ].filter(Boolean);
   }
   function eventPanel(d, e) {
-    const art = cup(e.kind) || (e.champion != null ? crestOf(d, e.champion) : ctx.icon("bracket", 90));
+    const art = cup(e.kind, "", e.name || e.label) || (e.champion != null ? crestOf(d, e.champion) : ctx.icon("bracket", 90));
     const top = e.standings.slice(0, 4);
     return [
       ig.panel(
@@ -781,6 +784,7 @@ module.exports = function activate(ctx) {
   const holderRun = (e, page) => (e.pid != null && RS() ? () => page.open({ kind: "player", id: e.pid, name: e.name }) : e.tid != null && AR() ? () => toTeam(page, e.tid) : null);
   const records = deep(
     ig.own("records.main", {
+      alone: true,
       place: "career",
       title: L("Rekorde", "Records"),
       sub: (v) => (v ? t(L("{n} Spiele im Buch", "{n} games in the book"), { n: n0(v.games) }) : ""),
@@ -1030,7 +1034,7 @@ module.exports = function activate(ctx) {
     const add = (o) => rows.push(ig.row({ ...o, i, first: !i, key: "ch/one/" + i++, run: o.run || (() => {}) }));
     rows.push(h("div", { class: "g-hd" }, t(L("Titel", "Titles"))));
     if (!s.titles.length) rows.push(ig.line(L("Noch keiner mit diesem Club.", "None with this club yet."), "dim"));
-    for (const x of s.titles.slice().reverse()) add({ art: cup(x.kind) || ctx.icon("trophy", 30), cls: "st-won", title: t({ en: x.name }), sub: CH().kindName(x.type || x.kind), side: SEASON(x.season) });
+    for (const x of s.titles.slice().reverse()) add({ art: cup(x.kind, "", x.name) || ctx.icon("trophy", 30), cls: "st-won", title: t({ en: x.name }), sub: CH().kindName(x.type || x.kind), side: SEASON(x.season) });
     const best = bestOf(s);
     if (best.length) rows.push(h("div", { class: "g-hd" }, t(L("Beste Resultate", "Best results"))));
     for (const { k, b } of best) add({ art: place(b.place), title: CH().kindName(k), sub: t(L("{n}× gespielt", "played {n}×"), { n: b.played }), side: b.times > 1 ? b.times + "×" : "" });

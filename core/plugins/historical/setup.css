@@ -4,3 +4,7 @@
 /* Kick Off: the season to pick on each side's card */
 #app .pm.ko .ko-card .rlch-ko { width: max-content; max-width: calc(100% - 24px); margin: 2px auto 14px; border: 1px solid rgba(255, 255, 255, 0.09) !important; background: rgba(21, 24, 30, 0.85) !important; }
 #app .pm.ko .ko-card .rlch-ko .pre-select { flex: none; width: auto; min-width: 128px; }
+
+/* the two Asia-Pacific regions of 2021/22: the game has a colour for one only */
+[data-rid="apacn"] { --rc: #b06bff; }
+[data-rid="apacs"] { --rc: #f06bb8; }

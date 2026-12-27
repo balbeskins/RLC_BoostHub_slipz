@@ -21,6 +21,29 @@ module.exports = function activate(ctx) {
   };
   const g = (name) => (ctx.game.has(name) ? ctx.game.get(name) : null);
 
+  // Inject Championship Paddock Atelier fonts (shipped locally in core/assets/ranked/postmatch)
+  if (!document.getElementById("ig-atelier-fonts")) {
+    const fUrl = (name) => safe(() => ctx.ui.asset(`ranked/postmatch/${name}`), "");
+    const rules = [
+      ["BH-Unbounded", "unbounded.ttf", "100 900"],
+      ["BH-Grotesk", "space-grotesk.ttf", "300 700"],
+      ["BH-Manrope", "manrope.ttf", "300 800"],
+      ["BH-Mono", "ibm-plex-mono.ttf", "400 700"],
+    ]
+      .map(([fam, file, wt]) => {
+        const u = fUrl(file);
+        return u ? `@font-face{font-family:"${fam}";src:url("${u}") format("truetype");font-weight:${wt};font-display:swap;}` : "";
+      })
+      .filter(Boolean)
+      .join("\n");
+    if (rules) {
+      const st = document.createElement("style");
+      st.id = "ig-atelier-fonts";
+      st.textContent = rules;
+      document.head.appendChild(st);
+    }
+  }
+
   // ------------------------------------------------------------------ the career
 
   const career = () => {
@@ -37,10 +60,30 @@ module.exports = function activate(ctx) {
   const eventOf = (/** @type {any} */ f) => safe(() => g("eventById")(f.eventId).name, "") || safe(() => g("compOf")(f).name, "") || (f.rlcEvent && f.rlcEvent.name) || "";
   /** @type {any} */
   let known = null;
-  /** who the player is, their club, date, money and next match */
+  /**
+   * A number that changes with everything a page could show: news from the main process, a new state of the career. As
+   * long as it stands, a page that loads itself again every few seconds has nothing new to draw.
+   */
+  let stateWas = null;
+  let states = 0;
+  function world() {
+    const s = safe(() => g("S"), null);
+    if (s !== stateWas) (stateWas = s), states++;
+    return `${states}/${RLC.news || 0}`;
+  }
+  /** who the player is, their club, date, money and next match (memoized per world state for 60fps perf) */
+  let factsWorld = "";
+  /** @type {any} */
+  let factsCache = null;
   function facts() {
     const c = career();
-    if (!c) return null;
+    if (!c) {
+      factsWorld = "";
+      factsCache = null;
+      return null;
+    }
+    const wk = world() + "|" + (c.currentDate || "") + "|" + (c.userPlayerId || "") + "|" + (c.userTeamId || "");
+    if (factsCache && factsWorld === wk) return factsCache;
     // (the hub's loading screens have no top bar to read it from: as it was then)
     const who = c.userPlayerId + "|" + c.userTeamId;
     const id = safe(() => RLC.career.ident(), null) || (known && known.who === who ? known.id : {});
@@ -48,12 +91,16 @@ module.exports = function activate(ctx) {
     const mine = team(c, c.userTeamId);
     // the player's own 1v1 or 2v2 has a side of its own next to the club
     const sides = new Set([c.userTeamId, ...list(c.duels && c.duels.sides).filter((x) => x && x.entry).map((x) => x.id)]);
-    const next = list(c.fixtures)
-      .filter((f) => f && !f.played && (sides.has(f.homeId) || sides.has(f.awayId)) && !(ctx.ig.theirs && ctx.ig.theirs(f, c)))
-      .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+    // (looked for several times a second: the earliest one without sorting a whole season)
+    let next = /** @type {any} */ (null);
+    for (const f of list(c.fixtures)) {
+      if (!f || f.played || (next && !(f.date < next.date)) || !(sides.has(f.homeId) || sides.has(f.awayId))) continue;
+      if (!(ctx.ig.theirs && ctx.ig.theirs(f, c))) next = f;
+    }
     const other = next ? team(c, sides.has(next.homeId) ? next.awayId : next.homeId) : null;
     const days = next ? Math.max(0, Math.round((Date.parse(next.date) - Date.parse(c.currentDate)) / 864e5)) : null;
-    return {
+    factsWorld = wk;
+    factsCache = {
       name: id.name || "",
       ovr: id.ovr || "",
       club: id.club || mine.name || "",
@@ -64,14 +111,22 @@ module.exports = function activate(ctx) {
       date: date(c.currentDate),
       season: c.season || 1,
       money: c.mode === "player" ? c.wallet && c.wallet.balance : mine.budget,
-      next: next ? { date: date(next.date), days, event: eventOf(next), name: other.name || "", tag: other.tag || other.abbrev || other.short || other.name || "", logo: logo(other) } : null,
+      next: next ? { date: date(next.date), iso: next.date, days, event: eventOf(next), name: other.name || "", tag: other.tag || other.abbrev || other.short || other.name || "", logo: logo(other) } : null,
     };
+    return factsCache;
   }
   /** "today", "tomorrow", "in 4 days" */
   const when = (n) => (n == null ? "" : n <= 0 ? t(L("Heute", "Today")) : n === 1 ? t(L("Morgen", "Tomorrow")) : t(L("In {n} Tagen", "In {n} days"), { n }));
 
   /** the emblem of a rank ("gold-2", "supersonic-legend") */
   const rank = (name) => safe(() => ctx.ui.asset(`ranks/rl/${name}.png`), "");
+
+  /** both places of a player on the ranked ladder: "#14 EU · #210 World" ("" without one) @param {any} x { regionPos, region, worldPos | pos } */
+  const places = (x) => {
+    const n = (/** @type {any} */ v) => Math.round(Number(v)).toLocaleString("en-US");
+    const world = x && (x.worldPos != null ? x.worldPos : x.pos);
+    return [x && x.regionPos ? `#${n(x.regionPos)} ${String(x.region || "").toUpperCase()}` : "", world ? t(L("#{n} Welt", "#{n} World"), { n: n(world) }) : ""].filter(Boolean).join(" · ");
+  };
 
   /** one of the game's own actions, as if its button was pressed (it listens for data-action on the whole page) */
   function act(data) {
@@ -149,7 +204,8 @@ module.exports = function activate(ctx) {
     shotNow = key;
     // "": forget where the camera is, the next screen flies again
     if (!name) return;
-    ctx.invoke("shot", { name, ...(extra || {}) }).catch(() => {});
+    const place = ctx.ig.ownPlace(name); // a plugin's own spot in the arena (plugins.js)
+    ctx.invoke("shot", { name, ...(extra || {}), ...(place ? { place } : {}) }).catch(() => {});
   }
   /** "go": the car drives off with its boost and drives in at the next shot; "boost": its boost burns while it stands (the garage) */
   const car = (what) => ctx.invoke("car", { what }).catch(() => {});
@@ -163,7 +219,8 @@ module.exports = function activate(ctx) {
   function menuList(items, o) {
     const opt = o || {};
     const light = h("i", { class: "ig-light", "aria-hidden": "true" });
-    const el = h("div", { class: ["ig-list", opt.cls] }, light);
+    const rowsIn = items.filter((x) => !x.hero).length;
+    const el = h("div", { class: ["ig-list", opt.cls, opt.fit && rowsIn > opt.fit && "crowd", opt.fit && rowsIn > 15 && "many"], style: { "--n": rowsIn } }, light);
     const rows = items.map((it, i) =>
       h(
         "button",
@@ -173,10 +230,12 @@ module.exports = function activate(ctx) {
           "data-focus-key": `ig/${opt.id || "menu"}/${it.id}`,
           "data-focus-default": it.on ? "1" : null,
           onclick: () => it.run(),
-          onmouseenter: () => ctx.input.pointer && pick(i),
+          onpointerenter: () => pick(i),
+          onmouseenter: () => pick(i),
         },
         it.icon ? ctx.icon(it.icon, it.hero ? 34 : 24) : null,
         h("span", { class: "ig-item-t" }, h("b", null, typeof it.title === "string" ? it.title : t(it.title)), it.sub ? h("small", null, h("span", null, typeof it.sub === "string" ? it.sub : t(it.sub))) : null),
+        it.meta && !it.badge ? h("span", { class: "ig-meta" }, typeof it.meta === "string" ? it.meta : t(it.meta)) : null,
         it.tag ? h("em", null, it.tag) : null,
         it.badge ? h("em", { class: "n" }, it.badge === "dot" ? "" : it.badge > 99 ? "99+" : String(it.badge)) : null,
         it.body ? it.body() : null
@@ -184,11 +243,18 @@ module.exports = function activate(ctx) {
     );
     el.append(...rows);
     let at = -1;
+    /** @type {number[]} */ let tops = [];
+    /** @type {number[]} */ let heights = [];
+    function measure() {
+      tops = rows.map((r) => r.offsetTop);
+      heights = rows.map((r) => r.offsetHeight);
+    }
     function place() {
       const r = rows[at];
       if (!r || !r.isConnected) return;
-      light.style.transform = `translateY(${r.offsetTop}px)`;
-      light.style.height = r.offsetHeight + "px";
+      if (!heights.length || !heights[at]) measure();
+      light.style.transform = `translateY(${tops[at] || 0}px)`;
+      light.style.height = (heights[at] || r.offsetHeight) + "px";
     }
     function pick(i) {
       if (i === at) return;
@@ -202,7 +268,10 @@ module.exports = function activate(ctx) {
       if (i >= 0) pick(i);
     });
     // the rows grow while their line opens: the light goes along
-    const ro = new ResizeObserver(place);
+    const ro = new ResizeObserver(() => {
+      measure();
+      place();
+    });
     rows.forEach((r) => ro.observe(r));
     const start = Math.max(0, items.findIndex((x) => x.on));
     requestAnimationFrame(() => {
@@ -221,7 +290,9 @@ module.exports = function activate(ctx) {
   const root = h("div", { id: "ig" });
   document.body.append(root);
   // pages of this plugin inside the core's frame (settings, Ranked) get the same styles as this layer
-  ctx.ig = { h, L, t, $, $$, safe, g, career, firstDay, team, logo, list, date, facts, when, rank, act, press, keys, hint, shot, car, menuList, crest, root, on: new Set() };
+  ctx.ig = { h, L, t, $, $$, safe, g, career, world, firstDay, team, logo, list, date, facts, when, rank, places, act, press, keys, hint, shot, car, menuList, crest, root, on: new Set() };
+  // what plugins build in (plugins.js, the last file of this menu): the first screens are drawn before it is there
+  Object.assign(ctx.ig, { extrasOf: () => [], entriesOf: () => [], entriesSig: () => [], withEntries: (/** @type {string} */ _menu, /** @type {any[]} */ own) => own, decorated: () => {}, decoratedSig: () => [], ownPlace: () => null });
   /** "Season 3"; a career through the recorded RLCS says its season's own name ("2021/22") */
   ctx.ig.seasonName = (/** @type {any} */ n) => (window.RLC && RLC.historical && RLC.historical.label(n)) || t(L("Saison {n}", "Season {n}"), { n });
   Object.defineProperty(ctx.ig, "lite", { get: () => document.documentElement.classList.contains("rlc-lite") });

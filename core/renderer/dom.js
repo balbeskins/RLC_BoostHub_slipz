@@ -51,12 +51,22 @@ function keepFocus(el, draw) {
   const active = root && root.activeElement;
   const holder = active && el.contains(active) ? active.closest("[data-focus-key]") : null;
   const key = holder && holder.getAttribute("data-focus-key");
+  // somebody types: the new field starts with its caret in front, and the next letter would stand before the others
+  const caret = active && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
   draw();
   if (key) {
     const again = [...el.querySelectorAll("[data-focus-key]")].find((x) => x.getAttribute("data-focus-key") === key);
     const focusable = "button, select, input, [tabindex]";
     const target = again && (again.matches(focusable) ? again : again.querySelector(focusable));
     if (target) target.focus();
+    if (target && caret && typeof target.setSelectionRange === "function") {
+      const end = String(target.value || "").length;
+      try {
+        target.setSelectionRange(Math.min(caret[0], end), Math.min(caret[1], end));
+      } catch (e) {
+        // a field without a caret (a number, a colour)
+      }
+    }
   }
 }
 

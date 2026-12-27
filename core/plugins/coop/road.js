@@ -13,6 +13,9 @@
  *   host -> friend   road:answer   { what, id, yes, why }      what the host said to it
  *   friend -> host   road:vote     { key, yes }                for or against (a cup, an offer)
  *   friend -> host   road:hello    {}                          "send me the road as it is now"
+ *   friend -> host   road:solo     { do, id }                  their own 1v1 cups: enter, leave, play, sim. Their own
+ *                                                              click, the host is not asked; road:answer (what: solo)
+ *                                                              says whether it went, and why not
  *
  * Texts are codes and names, never sentences: each side writes them in its own language.
  */
@@ -32,6 +35,8 @@ const day = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v :
 const PROTO = ["__proto__", "constructor", "prototype", "toString", "valueOf", "hasOwnProperty"];
 const VOTE = /^(cup:|deal:(invite|trial|offer):).+/;
 const ASKS = ["cup", "enter", "six", "ranked", "day"];
+/** what a friend does with a 1v1 cup of their own (road-to-pro/solo.js) */
+const SOLO = ["enter", "leave", "play", "sim"];
 const CHAT_MAX = 240;
 const CHAT_KEEP = 60;
 const TIERS = ["G", "D", "C", "B", "A", "S"];
@@ -88,6 +93,34 @@ const person = (v) => {
   return { name: str(x.name, 32), mmr: [0, 1, 2].map((i) => int(arr(x.mmr, 3)[i], 0, 5000, 0)), human: x.human === true, you: x.you === true, host: x.host === true };
 };
 
+/** the friend's own 1v1 cups: the ones they are in, the open ones, the last results. null: an older host, or none for them */
+const soloCup = (v) => {
+  const x = obj(v) || {};
+  return { id: str(x.id, 80), title: str(x.title, 80), tier: pick(x.tier, TIERS, "G"), start: day(x.start), end: day(x.end), prize: int(x.prize, 0, 1e8, 0), bestOf: int(x.bestOf, 1, 9, 3), filter: str(x.filter, 24), field: int(x.field, 2, 128, 16), also: arr(x.also, 6).map((n) => str(n, 32)).filter(Boolean) };
+};
+const pair = (v) => [int(arr(v, 2)[0], 0, 9, 0), int(arr(v, 2)[1], 0, 9, 0)];
+function solo(v) {
+  const b = obj(v);
+  if (!b) return null;
+  return {
+    mmr: int(b.mmr, 0, 5000, 0),
+    mine: arr(b.mine, 6).map((c) => {
+      const x = obj(c) || {};
+      return {
+        ...soloCup(x), stage: str(x.stage, 40), opp: str(x.opp, 40), oppMmr: int(x.oppMmr, 0, 5000, 0), vs: pick(x.vs, ["host", "friend", "scene"], ""), waits: arr(x.waits, 6).map((n) => str(n, 32)).filter(Boolean), score: pair(x.score),
+        live: pick(x.live, ["game", "lobby", "joining", "bots", "kickoff", "playing"], ""), fail: str(x.fail, 40), due: x.due === true, last: x.last === true, fixed: x.fixed === true, said: x.said === true, calls: x.calls === true,
+        rounds: arr(x.rounds, 8).map((r) => ({ stage: str(obj(r)?.stage, 40), opp: str(obj(r)?.opp, 40), won: obj(r)?.won === true, score: pair(obj(r)?.score) })),
+        round: arr(x.round, 16).map((p) => [str(arr(p, 3)[0], 32), str(arr(p, 3)[1], 32), arr(p, 3)[2] === 0 ? 0 : arr(p, 3)[2] === 1 ? 1 : null]),
+      };
+    }).filter((x) => x.id),
+    open: arr(b.open, 8).map(soloCup).filter((x) => x.id),
+    done: arr(b.done, 4).map((c) => {
+      const x = obj(c) || {};
+      return { id: str(x.id, 80), title: str(x.title, 80), tier: pick(x.tier, TIERS, "G"), date: day(x.date), place: int(x.place, 1, 4096, null), won: x.won === true, money: int(x.money, 0, 1e7, 0) };
+    }).filter((x) => x.id),
+  };
+}
+
 /** the road as the friend takes it; null when it is not one */
 function view(body) {
   const b = obj(body);
@@ -103,6 +136,8 @@ function view(body) {
     date: day(b.date),
     season: int(b.season, 0, 999, 0),
     host: str(b.host, 32),
+    // (null from a hub that does not say it yet)
+    me: obj(b.me) ? { ovr: int(b.me.ovr, 0, 99, 0), wage: int(b.me.wage, 0, 1e7, 0) } : null,
     level: int(b.level, 1, 8, 1),
     team: { name: str(t.name, 40), tag: str(t.tag, 5), club: t.club === true, official: t.official === true, inTeam: t.inTeam !== false, chem: int(t.chem, 0, 100, 0), people: arr(t.people, 7).map(person) },
     next: n ? { id: str(n.id, 80), title: str(n.title, 80), tier: pick(n.tier, TIERS, "G"), mode: int(n.mode, 1, 3, 3), stage: str(n.stage, 40), opp: str(n.opp, 40), oppMmr: int(n.oppMmr, 0, 5000, 0), bestOf: int(n.bestOf, 1, 9, 3), score: [int(arr(n.score, 2)[0], 0, 9, 0), int(arr(n.score, 2)[1], 0, 9, 0)], start: day(n.start), due: n.due === true, last: n.last === true, live: n.live === true, with: n.with === true } : null,
@@ -120,6 +155,7 @@ function view(body) {
     },
     moments: arr(b.moments, 12).map(moment).filter(Boolean),
     recaps: arr(b.recaps, 4).map(recap).filter(Boolean),
+    solo: solo(b.solo),
     chat: arr(b.chat, 14).map(chatLine).filter(Boolean),
   };
 }
@@ -136,7 +172,10 @@ function clean(type, body) {
       return chatLine(b);
     case "road:ask":
       return ASKS.includes(b.what) && !PROTO.includes(str(b.id, 80)) ? { what: b.what, id: str(b.id, 80), mode: b.mode == null ? 0 : int(b.mode, 1, 3, 2) } : null;
+    case "road:solo":
+      return SOLO.includes(b.do) && str(b.id, 80) && !PROTO.includes(str(b.id, 80)) ? { do: b.do, id: str(b.id, 80) } : null;
     case "road:answer":
+      if (b.what === "solo") return SOLO.includes(b.do) ? { what: "solo", do: b.do, id: str(b.id, 80), yes: b.yes === true, why: str(b.why, 24) } : null;
       return ASKS.includes(b.what) ? { what: b.what, id: str(b.id, 80), mode: int(b.mode, 0, 3, 0), yes: b.yes === true } : null;
     case "road:vote":
       return VOTE.test(str(b.key, 90)) ? { key: str(b.key, 90), yes: b.yes === true } : null;
@@ -194,6 +233,12 @@ function news(before, after) {
   if (after.team.club && !before.team.club) out.push({ kind: "signed", x: after.team.name });
   if (n && n.due && n.with && !n.live && !(was && was.id === n.id && was.due)) out.push({ kind: "due", x: n.title });
   if (after.deal && after.deal.kind !== "trial" && !(before.deal && before.deal.kind === after.deal.kind && before.deal.id === after.deal.id)) out.push({ kind: after.deal.kind, x: after.deal.club });
+  // their own 1v1 cups: a match can be played now, or somebody they meet wants to begin
+  for (const c of (after.solo && after.solo.mine) || []) {
+    const old = ((before.solo && before.solo.mine) || []).find((x) => x.id === c.id);
+    if (c.due && c.opp && !c.live && !(old && old.due && old.opp === c.opp)) out.push({ kind: "solo", x: c.title });
+    else if (c.calls && !(old && old.calls)) out.push({ kind: "calls", x: c.opp });
+  }
   if (after.team.inTeam !== before.team.inTeam) out.push({ kind: after.team.inTeam ? "in" : "out", x: after.team.name });
   return out;
 }

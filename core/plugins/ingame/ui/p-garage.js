@@ -30,6 +30,11 @@ module.exports = function activate(ctx) {
   const preset = () => presets()[st.edit] || presets()[0];
   const slotOf = (key) => st.cat.slots.find((s) => s.key === key);
   const name = (key, id) => cp().itemName((slotOf(key) || { list: key }).list, id);
+  /** the player's own decals (car-presets/decals-ui.js) */
+  const own = () => cp().own;
+  const wrapNow = (p, side) => (own() ? own().wrapOf(p, side) : "");
+  /** the club's look is worn: its decal, not the player's own */
+  const kitOn = () => !!(st.v && st.v.clubKit && st.v.club);
   const pic = (key, id, cls) => cp().withPic(h("i", { class: ["gr-pic", cls] }), (slotOf(key) || { list: key }).list, id, true);
 
   // ------------------------------------------------------------------ the presets
@@ -91,6 +96,8 @@ module.exports = function activate(ctx) {
     const x = peek || {};
     if (x.preset) p = x.preset;
     if (x.field && x.field !== "accent") side = x.field;
+    // looking at a decal of Rocket League's: without the own one
+    const wrap = x.wrap != null ? x.wrap : x.slot === "decal" ? (x.id === "same" ? wrapNow(p, "blue") : "") : wrapNow(p, side);
     const items = LOOK.sideItems(p, side);
     if (x.slot) {
       const old = items[x.slot];
@@ -107,7 +114,7 @@ module.exports = function activate(ctx) {
       if (x.hex) colors[x.field] = x.hex;
       else delete colors[x.field];
     }
-    return { preset: { name: p.name, items, orange: null, colors }, team: side };
+    return { preset: { name: p.name, items, orange: null, colors, ...(wrap && !kitOn() ? { wrap: { blue: wrap } } : {}) }, team: side };
   }
   function wear(look, wait) {
     clearTimeout(sendTimer);
@@ -172,6 +179,7 @@ module.exports = function activate(ctx) {
     every: 8000,
     async load() {
       if (!st.cat) st.cat = await cp().catalogue();
+      if (own()) await own().load();
       const seq = st.saving;
       const v = await call("state");
       if (seq === st.saving || !st.v) st.v = v;
@@ -180,13 +188,14 @@ module.exports = function activate(ctx) {
       return st.v;
     },
     sig: () => [st.v, st.edit, st.team, st.pros && st.pros.length, st.pro],
-    parts: () => (garage.sub ? [] : [{ id: "car", title: L("Auto", "Car") }, { id: "presets", title: L("Presets", "Presets"), badge: null }, { id: "pros", title: L("Pro-Looks", "Pro looks") }]),
+    parts: () => (garage.sub ? [] : [{ id: "car", title: L("Auto", "Car") }, { id: "presets", title: L("Presets", "Presets"), badge: null }, ...(st.v && st.v.crew && st.v.crew.squad.length ? [{ id: "crew", title: L("Mein Team", "My team") }] : []), { id: "pros", title: L("Pro-Looks", "Pro looks") }]),
     view(v, part, page) {
       onCar();
       if (page.sub === "colors") return colours(page);
       if (page.sub && page.sub.pro) return looks(page);
       if (page.sub) return items(page, page.sub);
       if (part === "presets") return all(page);
+      if (part === "crew" && v.crew) return crew(page, v.crew);
       if (part === "pros") return pros(page);
       return parts(page);
     },
@@ -244,10 +253,12 @@ module.exports = function activate(ctx) {
     const { ORDER, slotLabel, paintHex, presetName } = cp();
     const p = preset();
     const look = cp().LOOK.lookOf(p, { side: st.team, own: st.v.own, clubKit: st.v.clubKit && st.v.club ? st.v.club : null, useBody: st.v.useBody !== false, drivenBody: st.v.drivenBody || 0, name, paints: st.cat.paints });
-    const own = mine();
+    const theirs = mine();
     const tiles = ORDER.filter(slotOf).map((key, i) => {
       const c = current(key);
-      const o = !c.id && own[key] && own[key].id ? own[key] : null;
+      const w = key === "decal" && own() && !kitOn() ? own().get(wrapNow(p, st.team)) : null;
+      if (w) return h("button", { class: "gr-part g-glass", style: { "--i": i }, "data-focus-key": "gr/" + key, onclick: () => open(page, key), onfocus: () => cameraTo(key) }, own().pic(w, "gr-pic gr-own"), h("span", null, h("small", null, slotLabel(key), p.wrap && p.wrap.orange != null ? h("i", { class: "gr-diff" }) : null), h("b", null, h("span", null, w.name))));
+      const o = !c.id && theirs[key] && theirs[key].id ? theirs[key] : null;
       const diff = p.orange && p.orange[key];
       return h(
         "button",
@@ -279,6 +290,97 @@ module.exports = function activate(ctx) {
       },
     };
   }
+  // ------------------------------------------------------------------ decals of your own
+
+  /** the car the decals are for, as the editor wants it */
+  function studioLook() {
+    const l = cp().LOOK.lookOf(preset(), { side: st.team, own: st.v.own, clubKit: st.v.clubKit && st.v.club ? st.v.club : null, useBody: st.v.useBody !== false, drivenBody: st.v.drivenBody || 0, name, paints: st.cat.paints });
+    const body = l.bodyId || 23;
+    return { body, bodyName: name("body", body) || "#" + body, primary: l.primary, secondary: l.secondary };
+  }
+  function wearWrap(page, id) {
+    own().setWrap(preset(), st.team, id);
+    st.v.data.active = st.edit;
+    st.peek = null;
+    save();
+    ig.car("boost");
+    page.draw();
+  }
+  async function ownDecal(page, id) {
+    const wearing = !!id && wrapNow(preset(), st.team) === id;
+    if (id && !wearing) return wearWrap(page, id);
+    const look = studioLook();
+    const r = id ? await own().menu(id, look, wearing) : await own().create(look).then((d) => d && { did: "new", decal: d });
+    if (!r) return page.draw();
+    await own().load();
+    if (r.did === "removed") return page.load();
+    if (r.decal.body === look.body) return wearWrap(page, r.decal.id);
+    ctx.ui.toast(t(L("Gespeichert. Du findest ihn bei {car}.", "Saved. You find it with {car}."), { car: name("body", r.decal.body) }), "success");
+    page.draw();
+  }
+  /** the rows above Rocket League's own decals */
+  function ownRows(page, about) {
+    const q = cp().fold(st.query).trim();
+    const on = wrapNow(preset(), st.team);
+    const mine = own().forBody(studioLook().body).filter((d) => !q || cp().fold(d.name).includes(q));
+    if (q && !mine.length) return [];
+    return [
+      h("h3", { class: "gr-group" }, t(L("Eigene Aufkleber", "Your own decals"))),
+      q ? null : ig.row({ key: "gr/own/new", i: 0, title: L("Neuer Aufkleber", "New decal"), sub: L("Malen, hochladen oder von einer KI machen lassen", "Paint one, upload one or have an AI make it"), cls: "gr-item", art: h("span", { class: "gr-plus" }, "+"), run: () => ownDecal(page, null) }),
+      ...mine.map((d, i) => {
+        const look = () => {
+          peek({ wrap: d.id });
+          about(d);
+        };
+        const r = ig.row({ key: "gr/own/" + d.id, i: i + 1, first: d.id === on, title: d.name, sub: d.id === on ? L("Nochmal drücken: bearbeiten, weitergeben", "Press again: edit, hand on") : null, cls: "gr-item", art: own().pic(d, "gr-pic gr-own"), side: d.id === on ? ctx.icon("check", 26) : null, run: () => ownDecal(page, d.id) });
+        r.addEventListener("focus", look);
+        r.addEventListener("mouseenter", () => ctx.input.pointer && look());
+        return r;
+      }),
+      h("h3", { class: "gr-group" }, "Rocket League"),
+    ].filter(Boolean);
+  }
+
+  // ------------------------------------------------------------------ what the team drives
+
+  function crew(page, c) {
+    const by = (id) => presets().find((p) => p.id === id);
+    const bodyPic = (p) => (p && p.items.body ? pic("body", p.items.body.id) : ctx.icon("car", 30));
+    const list = [{ id: "all", name: t(L("Ganzes Team", "Whole team")), preset: c.all }, ...c.squad];
+    const ld = ig.listDetail({
+      id: "gr/crew",
+      items: list,
+      key: (x) => String(x.id),
+      onPick: (x) => peek(by(x.preset) ? { preset: by(x.preset) } : null),
+      row: (x) => ({ title: x.name, sub: by(x.preset) ? cp().presetName(by(x.preset)) : L("Eigenes Auto", "Their own car"), art: bodyPic(by(x.preset)), side: ctx.icon("chevron", 24) }),
+      run: (x) => pickFor(page, c, x),
+      detail: (x) => {
+        const p = by(x.preset);
+        return ig.panel(x.name, p ? ig.kv(cp().ORDER.filter((k) => slotOf(k) && p.items[k]).slice(0, 9).map((k) => [cp().slotLabel(k), name(k, p.items[k].id) || "#" + p.items[k].id])) : ig.line(x.id === "all" ? L("Jeder fährt sein eigenes Auto", "Everyone drives their own car") : L("Fährt sein eigenes Auto", "Drives their own car"), "dim"), x.id !== "all" && !x.set && c.all ? h("p", { class: "g-line dim" }, t(L("Wie das Team", "Like the team"))) : null);
+      },
+    });
+    return { sub: L("Gib deinen Mitspielern eines deiner Presets", "Give your team mates one of your presets"), left: { nodes: ig.scroll("gr/crew", ld.list) }, right: { nodes: ld.detail } };
+  }
+  async function pickFor(page, c, x) {
+    const all = presets().find((p) => p.id === c.all);
+    const one = x.id !== "all";
+    const now = one ? x.set : c.all;
+    const tag = L("Jetzt", "Now");
+    const pick = await ctx.ui.choice({
+      title: x.name,
+      options: [
+        one && all ? { label: t(L("Wie das Team: {name}", "Like the team: {name}"), { name: cp().presetName(all) }), value: "", tag: now ? null : tag } : null,
+        { label: one ? L("Sein eigenes Auto", "Their own car") : L("Jeder sein eigenes Auto", "Everyone their own car"), value: one && all ? "own" : "", tag: (one && all ? now === "own" : !now) ? tag : null },
+        ...presets().map((p) => ({ label: cp().presetName(p), hint: p.items.body ? name("body", p.items.body.id) : null, value: p.id, tag: now === p.id ? tag : null })),
+      ].filter(Boolean),
+    });
+    if (pick == null) return;
+    await page.do(async () => {
+      const v = await call("crewSet", { player: x.id, preset: pick || null });
+      if (v && v.data) st.v = v;
+    });
+  }
+
   const cta = (key, title, run) => h("button", { class: "g-cta gr-cta", "data-focus-key": key, onclick: run }, h("b", null, h("span", null, text(title))));
   const set = (page, key, value) => page.do(() => call("setting", { key, value }));
   async function use(page) {
@@ -325,24 +427,26 @@ module.exports = function activate(ctx) {
       );
     };
     const word = h("p", { class: "g-line dim" }, paintName(c.paint));
+    const wrapped = key === "decal" && own() ? wrapNow(preset(), st.team) : "";
+    const aboutOwn = (d) => side.replaceChildren(ig.panel(slotLabel(key), h("div", { class: "gr-now" }, own().pic(d, "gr-pic big gr-own"), h("b", null, d.name), h("small", null, name("body", d.body)))));
     const pick = (x, on, i) => {
       const look = () => {
         peek({ slot: key, id: x.id });
         if (!side.querySelector(".rlc-gp-focus")) about(x);
       };
-      const r = ig.row({ key: `gr/${key}/${x.id}`, i, first: on, title: x.name, sub: x.sub, cls: "gr-item", art: x.id > 0 ? pic(key, x.id) : ctx.icon("user", 28), side: on ? ctx.icon("check", 26) : null, run: () => (setItem(key, x.id), (st.peek = null), ig.car("boost"), page.draw()) });
+      const r = ig.row({ key: `gr/${key}/${x.id}`, i, first: on, title: x.name, sub: x.sub, cls: "gr-item", art: x.id > 0 ? pic(key, x.id) : ctx.icon("user", 28), side: on ? ctx.icon("check", 26) : null, run: () => (key === "decal" && offWrap(x.id), setItem(key, x.id), (st.peek = null), ig.car("boost"), page.draw()) });
       r.addEventListener("focus", look);
       r.addEventListener("mouseenter", () => ctx.input.pointer && look());
       return r;
     };
-    const own = mine()[key];
+    const theirs = mine()[key];
     const head = [];
     if (!st.query) {
       if (st.team === "orange") head.push({ id: "same", name: t(L("Wie im blauen Team", "Same as blue team")) });
-      head.push({ id: 0, name: t(L("Dein eigenes", "Your own")), sub: own ? name(key, own.id) : t(L("Was du in Rocket League fährst", "What you drive in Rocket League")) });
+      head.push({ id: 0, name: t(L("Dein eigenes", "Your own")), sub: theirs ? name(key, theirs.id) : t(L("Was du in Rocket League fährst", "What you drive in Rocket League")) });
     }
-    const chosen = (x) => (x.id === "same" ? !c.own : c.own && x.id === c.id);
-    const list = ig.scroll("gr/" + key, h("div", { class: "g-cards g-rows" }, head.map((x, i) => pick(x, chosen(x), i)), rows.slice(0, st.shown).map((x, i) => pick(x, chosen(x), i))));
+    const chosen = (x) => (x.id === "same" ? !c.own && !(key === "decal" && own() && own().differs(preset())) : !wrapped && c.own && x.id === c.id);
+    const list = ig.scroll("gr/" + key, h("div", { class: "g-cards g-rows" }, key === "decal" && own() ? ownRows(page, aboutOwn) : null, head.map((x, i) => pick(x, chosen(x), i)), rows.slice(0, st.shown).map((x, i) => pick(x, chosen(x), i))));
     if (!rows.length) list.append(ig.line(L("Nichts gefunden", "Nothing found"), "dim"));
     list.addEventListener("scroll", () => {
       if (st.shown >= rows.length || list.scrollTop + list.clientHeight < list.scrollHeight - 700) return;
@@ -351,12 +455,22 @@ module.exports = function activate(ctx) {
       list.firstChild.append(...rows.slice(from, st.shown).map((x) => pick(x, chosen(x), 0)));
     });
     const first = [...head, ...rows].find(chosen);
-    if (first) about(first);
+    if (wrapped && own().get(wrapped)) aboutOwn(own().get(wrapped));
+    else if (first) about(first);
     requestAnimationFrame(() => {
       const on = !list.scrollTop && list.querySelector("[data-focus-default]");
       if (on) on.scrollIntoView({ block: "center" });
     });
     return { title: slotLabel(key), sub: t(L("{n} Items", "{n} items"), { n: rows.length }), left: { nodes: [find(page, L("Suchen …", "Search …")), list] }, right: { nodes: side } };
+  }
+  /** one of Rocket League's decals was picked: the own one comes off this team */
+  function offWrap(id) {
+    const p = preset();
+    if (id === "same" && p.wrap) {
+      const blue = wrapNow(p, "blue");
+      delete p.wrap;
+      if (blue) p.wrap = { blue };
+    } else if (wrapNow(p, st.team)) own().setWrap(p, st.team, "");
   }
   let typing = 0;
   const find = (page, hint) =>

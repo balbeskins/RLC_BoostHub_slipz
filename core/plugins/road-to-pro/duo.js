@@ -11,6 +11,7 @@
  *  - This hub's career is the one truth. The friend sees it through friendView() (coop/road.js) and answers with
  *    suggestions (asks), votes and chat; only the user's own click changes the career.
  *  - What the two did together is kept in r.duo: series, games, everybody's numbers, moments, the last recaps.
+ *  - 1v1 cups are everybody's own: the friend enters and plays them by themselves (solo.js).
  *
  * The rules are pure (exported for the tests); makeDuo() wires them to the career and the co-op service.
  */
@@ -159,6 +160,8 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
     return Boolean(f?.online && f.inParty);
   };
   const push = (name, body) => safe("push", () => ctx.ui.push(name, body || {}));
+  /** what solo.js brings along: solo(state, r, p, body), soloView(state, r, pid), versusGame(state, r, ev) */
+  const hooks = {};
 
   // ---- into the team
 
@@ -318,9 +321,11 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
     safe("road game together", () => {
       const state = ctx.game.state(), r = dataOf(state)?.scene;
       if (!r || !ev) return;
+      // the two of you against each other (a 1v1 cup): nothing you did together, but the friend's own recap
+      if ((ev.lines || []).some((l) => l.pid != null && l.team === 1)) return hooks.versusGame?.(state, r, ev);
       const recap = game(r, ev);
       if (recap) {
-        for (const p of mates(state, r)) if (recap.lines.some((l) => l.pid === p.id)) safe("recap", () => svc()?.roadTell(p.id, "road:recap", recapFor(state, recap, p.id)));
+        for (const p of mates(state, r)) if (recap.lines.some((l) => l.pid === p.id)) safe("recap", () => tellRecap(r, p.id, recapFor(state, recap, p.id)));
         push("duoRecap", { id: recap.id });
         safe("save", () => ctx.game.matchRunning() || ctx.game.save());
       }
@@ -385,6 +390,12 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
       if (!r || !p) return;
       const b = m.body || {};
       if (m.type === "road:hello") return sendView(state, r, p.id, true);
+      if (m.type === "road:solo") {
+        // their own 1v1 cups: their own click, nobody is asked (solo.js)
+        const why = hooks.solo ? hooks.solo(state, r, p, b) : "invalid";
+        safe("answer", () => svc()?.roadTell(p.id, "road:answer", { what: "solo", do: b.do, id: b.id, yes: !why, why }));
+        return changed();
+      }
       if (m.type === "road:chat") {
         if (!keep(r, { id: b.id, text: b.text, from: p.name, at: Date.now(), date: r.day, pid: p.id })) return;
         ensure(r).unread = (r.duo.unread || 0) + 1;
@@ -469,6 +480,8 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
       date: state.currentDate,
       season: Number(state.season) || 1,
       host: r.name,
+      // the friend in this career: what their own menu shows of them while they are here
+      me: p ? { ovr: Math.round(Number(p.rating) || 0), wage: club && inTeam ? Math.round(Number(p.wage) || 0) : 0 } : null,
       level: r.standing?.level || 1,
       team: { name: r.club || r.teamName || "", tag: club?.abbrev || r.crest?.tag || "", club: Boolean(r.club), official: Boolean(r.officialTeam), inTeam, chem: Math.round(r.chem ?? 50), people: list.slice(0, 7) },
       next: card ? { id: card.eventId, title: card.title, tier: card.tier, mode: card.mode, stage: card.stage, opp: card.oppName === "TBD" ? "" : card.oppName, oppMmr: Math.round(en.opponent?.mmr || 0), bestOf: card.bestOf, score: [en.resume?.homeWins || 0, en.resume?.awayWins || 0], start: card.start, due: card.today, last: en.event.end === state.currentDate, live: en.fixtureId != null, with: among(state, en.roster).includes(pid) } : null,
@@ -481,13 +494,30 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
       duo: { since: me.since || null, series: d.series, wins: d.wins, losses: d.losses, streak: d.streak, top: d.top, rw: d.rw, rl: d.rl, you: me.stats || num(), host: d.me },
       moments: d.moments.slice(0, 10),
       recaps: d.recaps.slice(0, 3).map((x) => recapFor(state, x, pid)),
+      solo: hooks.soloView ? safe("solo cups", () => hooks.soloView(state, r, pid), null) : null,
       chat: d.chat.slice(-12).map((x) => ({ id: x.id, text: x.text, from: x.from, at: x.at, me: x.pid === pid })),
     };
+  }
+
+  /**
+   * A recap is the friend's money and points: one that went away right after the last goal never got them. What could
+   * not be sent waits here (in the save) until they are back; their hub counts every series once, however often it comes.
+   */
+  function tellRecap(r, pid, x) {
+    if (svc()?.roadTell(pid, "road:recap", x)) return;
+    const d = ensure(r);
+    d.owed = [...(d.owed || []).filter((y) => y.pid !== pid || y.x.id !== x.id), { pid, x }].slice(-40);
+  }
+  function sendOwed(r, pid) {
+    const d = ensure(r);
+    if (!d.owed?.length) return;
+    d.owed = d.owed.filter((y) => y.pid !== pid || !svc()?.roadTell(pid, "road:recap", y.x));
   }
 
   function sendView(state, r, pid, force) {
     const s = svc();
     if (!s || !live(pid)?.online) return false;
+    safe("recaps that waited", () => sendOwed(r, pid));
     const v = safe("friend's view", () => friendView(state, r, pid), null);
     if (!v) return false;
     const sig = JSON.stringify({ ...v, at: 0 });
@@ -541,7 +571,7 @@ function makeDuo({ ctx, log, safe, dataOf, cardOf, faTeam, userOf, setUp, ranked
     };
   }
 
-  return { people, isHuman, mates, live, here, detach, sync, bring, takenOut, locked, among, onSeries, onCup, onRanked, say, tellChat, takeAsk, answer, view, friendView, changed, svc };
+  return { people, isHuman, mates, live, here, detach, sync, bring, takenOut, locked, among, onSeries, onCup, onRanked, say, tellChat, takeAsk, answer, view, friendView, changed, svc, mmrOf, hooks, tellRecap };
 }
 
 module.exports = { makeDuo, ensure, moment, gamesOf, reversed, series, cupOver, game, WINS, STREAKS };

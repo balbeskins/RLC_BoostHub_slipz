@@ -22,6 +22,7 @@
 const logic = require("./logic");
 const R = require("./rewards");
 const S = require("./seasons");
+const D = require("./dates");
 
 const EARN_PREFIX = "earn:";
 
@@ -40,6 +41,19 @@ function catalog() {
   }
   return catalogCache;
 }
+
+let then = { day: "", cat: null, pools: null };
+/** the titles there are in a career: all of them, in RLCS History only those that existed by its date (dates.js) */
+function catalogOf(state) {
+  const day = state && state.historical && String(state.currentDate || "").slice(0, 10);
+  if (!day) return catalog();
+  if (then.day !== day || !then.cat) then = { day, cat: D.catalogOn(catalog(), day), pools: null };
+  return then.cat;
+}
+const poolsOf = (state) => {
+  const cat = catalogOf(state);
+  return cat === catalogCache ? lobbyPools() : then.pools || (then.pools = R.lobbyPools(cat));
+};
 
 module.exports = function activate(ctx) {
   const store = ctx.store.define({
@@ -234,7 +248,7 @@ module.exports = function activate(ctx) {
   /** a pick beyond the game's own titles ("rl:<id>", "my:<n>", "earn:<code>"), as the settings allow */
   const extraFor = (state) => (key, p) => {
     if (typeof key === "string" && key.startsWith(EARN_PREFIX)) return p ? earnedOf(state, p).find((e) => e.key === key) || null : null;
-    return logic.resolveExtra(key, { cat: catalog(), custom: customOf(state), all: on("all"), mine: on("custom") });
+    return logic.resolveExtra(key, { cat: String(key).startsWith(logic.RL_PREFIX) ? catalogOf(state) : catalog(), custom: customOf(state), all: on("all"), mine: on("custom") });
   };
 
   /** the picks of a career, with the picks of an older title mod taken over once */
@@ -416,7 +430,7 @@ module.exports = function activate(ctx) {
       if (!p || p.isUser || id === (state && state.userPlayerId)) continue;
       const who = logic.lineKey(p, game.keyOf);
       if (!who || has(who)) continue;
-      const t = R.lobbyTitle(p.name, tiers[id], lobbyPools(), lang(), metas[id] || null);
+      const t = R.lobbyTitle(p.name, tiers[id], poolsOf(state), lang(), metas[id] || null);
       if (!t || !t.id) continue;
       out.push(`${who}\t${t.id}\t${t.text || ""}`);
       n++;
@@ -442,7 +456,7 @@ module.exports = function activate(ctx) {
       club: team ? team.name : null,
       players,
       settings: { pick: on("pick"), duels: on("duels"), multi: on("multi"), all: on("all"), custom: on("custom"), earned: on("earned"), trackers: on("trackers") },
-      total: cat.titles.length,
+      total: catalogOf(state).titles.length,
       groups: logic.GROUPS,
       colors: cat.colors.map((c, i) => ({ i, c: c.c, g: c.g, de: c.de, en: c.en })),
       custom: customOf(state).map((c) => logic.myEntry(cat, c)),
@@ -454,7 +468,7 @@ module.exports = function activate(ctx) {
   /** every Rocket League title: { q, group, color, offset, limit } -> { total, items } */
   ctx.actions.register("catalog", (q) => {
     if (!on("all")) return { ok: false, error: "off", total: 0, items: [] };
-    return { ok: true, ...logic.searchCatalog(catalog(), q || {}) };
+    return { ok: true, ...logic.searchCatalog(catalogOf(ctx.game.state()), q || {}) };
   });
 
   /** one of your own titles: { n?, text, color } adds or changes one */
@@ -514,7 +528,7 @@ module.exports = function activate(ctx) {
       if (!item || !item.data || !item.data.name) return;
       const state = ctx.game.state();
       if (item.type === "tournament:placings") {
-        for (const x of R.eventPlacingTitles("tournaments", item.data.id, item.data.name, item.data.prestige, item.data.places)) {
+        for (const x of R.eventPlacingTitles("tournaments", item.data.id, item.data.name, item.data.prestige, item.data.places, item.data.titles, item.data.field)) {
           const team = Number(x.team);
           // drafted rosters (the Captains Draft, All-Stars ...): the players of the team, not the club that carried it
           const line = item.data.lineups && item.data.lineups[team];
@@ -527,7 +541,9 @@ module.exports = function activate(ctx) {
             for (const id of item.data.champions) awardTeam(state, Number(id), x.title);
             continue;
           }
-          if (Number.isFinite(team) && team < 90000) awardTeam(state, team, x.title); // a national team has no roster here
+          // the title of everybody who played goes to dozens of teams: only the user's own remember where it is from
+          const title = x.place === 0 && team !== state.userTeamId ? { ...x.title, src: undefined } : x.title;
+          if (Number.isFinite(team) && team < 90000) awardTeam(state, team, title); // a national team has no roster here
         }
         return;
       }
@@ -651,13 +667,11 @@ module.exports = function activate(ctx) {
   });
   ctx.events.on("game:match-finished", ({ state }) => fxFromCareer(state || ctx.game.state()));
 
-  /** uppercase a title while keeping Rocket League's native {RankIcon} tokens intact */
-  const upperKeepTokens = (s) =>
-    String(s || "")
-      .split(/(\{[A-Za-z0-9_]+\})/)
-      .map((part) => (part.startsWith("{") && part.endsWith("}") ? part : part.toUpperCase()))
-      .join("");
-  /** a title line ("key\ttitle id\ttext") as Rocket League shows it: { key, text, color, glow } (hex without #), or null */
+  /**
+   * a title line ("key\ttitle id\ttext") as Rocket League shows it: { key, text, color, glow } (hex without #), or null.
+   * `id`: only with a title that has a rank's emblem in it. Written as text it stood there as "{Legend}"; our plugin
+   * lets Rocket League set such a title by its id, which draws the emblem, and writes `text` when that does not work.
+   */
   function lookOfLine(line) {
     const [key, id, text] = String(line || "").split("\t");
     if (!key) return null;
@@ -666,11 +680,14 @@ module.exports = function activate(ctx) {
     const col = x ? cat.colors[x[2]] || {} : {};
     const raw = (text || (x ? String(x[1]) : "")).trim();
     if (!raw) return null;
-    const shown = raw.replace(/[{}]/g, "");
+    const shown = logic.plainText(raw);
+    if (!shown) return null;
     // a custom title: its own colour (the "my:" entries carry it)
     const st = ctx.game.state();
     const mine = st ? customOf(st).map((c) => logic.myEntry(cat, c)).find((c) => c.display === shown) : null;
-    return { key, text: upperKeepTokens(raw), color: (mine && mine.color) || col.c || "FFFFFF", glow: (mine && mine.glow) || col.g || "" };
+    // (the id of an own title is only the one its colour comes from)
+    const emblem = x && raw === String(x[1]).trim() && logic.hasEmblem(raw) ? { id } : null;
+    return { key, text: shown.toUpperCase(), color: (mine && mine.color) || col.c || "FFFFFF", glow: (mine && mine.glow) || col.g || "", ...emblem };
   }
   /** the user's own title as Rocket League shows it: { text, color, glow } (hex without #), or null */
   function ownTitle() {
@@ -680,7 +697,7 @@ module.exports = function activate(ctx) {
   /** the effect of the title the user shows: an effect title (earned by a challenge) or an own title with one */
   function shownFx(t) {
     if (!t) return null;
-    const plain = String(t.text || "").replace(/[{}]/g, "");
+    const plain = String(t.text || "");
     const { rec } = fxData();
     for (const id of rec.unlocked) {
       const e = FX.byId(id);
@@ -716,7 +733,7 @@ module.exports = function activate(ctx) {
     const mine = looks.find((t) => t.key === "@you") || null;
     const fx = on("fxInGame") ? shownFx(mine) : null;
     const list = on("holdInGame")
-      ? looks.slice(0, 16).map((t) => ({ key: t.key, text: t.text, fx: t.key === "@you" && fx ? fx : "hold", color: "#" + t.color, glow: t.glow ? "#" + t.glow : "" }))
+      ? looks.slice(0, 16).map((t) => ({ key: t.key, text: t.text, fx: t.key === "@you" && fx ? fx : "hold", color: "#" + t.color, glow: t.glow ? "#" + t.glow : "", ...(t.id ? { id: t.id } : null) }))
       : fx
         ? [{ key: "@you", text: mine.text, fx, color: "#" + mine.color, glow: mine.glow ? "#" + mine.glow : "" }]
         : [];
@@ -755,7 +772,7 @@ module.exports = function activate(ctx) {
       seen.add(t.key);
       const fx = fxOn && typeof t.fx === "string" && t.fx ? t.fx : null;
       if (!fx && !hold) continue;
-      out.push({ key: t.key, text: String(t.text), fx: fx || "hold", color: "#" + String(t.color || "FFFFFF").replace(/^#/, ""), glow: t.glow ? "#" + String(t.glow).replace(/^#/, "") : "" });
+      out.push({ key: t.key, text: String(t.text), fx: fx || "hold", color: "#" + String(t.color || "FFFFFF").replace(/^#/, ""), glow: t.glow ? "#" + String(t.glow).replace(/^#/, "") : "", ...(t.id ? { id: String(t.id) } : null) });
       if (out.length >= 16) break;
     }
     try {
@@ -871,7 +888,7 @@ module.exports = function activate(ctx) {
       const t = ownTitle();
       if (!t) return null;
       const fx = on("fxInGame") ? shownFx(t) : null;
-      return { text: t.text, color: t.color, glow: t.glow || "", fx: fx || null };
+      return { text: t.text, color: t.color, glow: t.glow || "", fx: fx || null, ...(t.id ? { id: t.id } : null) };
     },
     /**
      * co-op: the titles of everybody in the match to our plugin, held in place, effects where they have one ("@you"

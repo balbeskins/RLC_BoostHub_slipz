@@ -11,6 +11,10 @@
  * - what cannot be read at all is remembered (`unreadable()`), so somebody can say so instead of a career just missing,
  * - a write that Windows refuses for a moment (a virus scanner, a sync tool) is tried again, and one that really fails
  *   is announced ("game:save-failed"): the game only writes a line into its log.
+ *
+ * And a save costs less (a career of three seasons: 195 ms each time, about a second on a PC with a slow disk, while
+ * the hub stood still): before every save the game read and took apart the whole old one just to know that it is good
+ * (the one we wrote ourselves is), and it wrote a line break and spaces for every value, half of the file.
  */
 
 const fs = require("fs");
@@ -45,7 +49,21 @@ function guardSaves(kernel, get, log) {
     if (kernel.ensureHook(`main:${name}`)) kernel.hooks.around(`main:${name}`, "core", fn, { priority });
   };
 
+  /** the saves as we wrote them last: file -> size and time. One that still looks like that is good @type {Map<string, string>} */
+  const written = new Map();
+  let writing = false;
+  const stampOf = (/** @type {string} */ file) => {
+    try {
+      const s = fs.statSync(file);
+      return `${s.size}/${s.mtimeMs}`;
+    } catch (e) {
+      return "";
+    }
+  };
+
   around("readSaveFile", (/** @type {any} */ next, /** @type {string} */ file, /** @type {any} */ id) => {
+    // (while a save is written the game only asks whether the old one may become the copy)
+    if (writing && written.has(file) && written.get(file) === stampOf(file)) return { name: String(id || ""), savedAt: null, state: {} };
     const save = next(file, id);
     if (!save) return save;
     const why = whyBroken(save.state);
@@ -90,8 +108,23 @@ function guardSaves(kernel, get, log) {
   around(
     "writeSave",
     (/** @type {any} */ next, /** @type {any} */ id, /** @type {any[]} */ ...rest) => {
+      const plain = JSON.stringify;
       try {
-        return again(() => next(id, ...rest));
+        const r = again(() => {
+          writing = true;
+          JSON.stringify = (/** @type {any} */ value, /** @type {any} */ replacer) => plain(value, replacer);
+          try {
+            return next(id, ...rest);
+          } finally {
+            JSON.stringify = plain;
+            writing = false;
+          }
+        });
+        const pathOf = get("saveFilePath");
+        const file = typeof pathOf === "function" ? pathOf(id) : "";
+        const stamp = file ? stampOf(file) : "";
+        if (stamp) written.set(file, stamp);
+        return r;
       } catch (e) {
         const err = /** @type {any} */ (e);
         log.error(`save "${id}" not written: ${(err && err.message) || err}`);

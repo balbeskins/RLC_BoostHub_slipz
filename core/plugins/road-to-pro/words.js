@@ -13,6 +13,8 @@ const ROLE = { Pressure: "Druck", Support: "Unterstützung", Anchor: "Absicherun
 const SLOT = { Morning: "Vormittag", Afternoon: "Nachmittag", Evening: "Abend" };
 const STAGE = {
   "Open Bracket": "Offenes Bracket", "Group Stage": "Gruppenphase", Playoffs: "Playoffs", "Play-In": "Play-in",
+  "Day 1: Open Qualifier": "Tag 1: Offene Qualifikation", "Day 2: Top 64": "Tag 2: Top 64",
+  "Round of 32": "Sechzehntelfinale", "Round of 64": "Runde der letzten 64",
   "Upper Quarterfinals": "Oberes Viertelfinale", "Lower Quarterfinals": "Unteres Viertelfinale", "Lower Round 1": "Untere Runde 1", "Lower Round 2": "Untere Runde 2",
   "Open Qualifiers": "Offene Qualifikation", "Round of 16": "Achtelfinale", "Play-ins": "Play-ins", "Swiss Stage": "Schweizer System", Quarterfinals: "Viertelfinale", Semifinals: "Halbfinale",
   "Grand Final": "Finale", Forfeit: "Nicht angetreten", "1st": "1. Platz", Final: "Finale",
@@ -42,6 +44,11 @@ const LINES = [
   [/^Orgless stacks only$/, "Nur für Teams ohne Organisation"],
   [/^C2–GC2 MMR cap only$/, "Nur von C2 bis GC2"],
   [/^D1–C1 MMR cap only$/, "Nur von D1 bis C1"],
+  [/^(.+) MMR cap only$/, "Nur für MMR-Grenze $1"],
+  [/^Day 1: Open Qualifier · Open Prelim$/, "Tag 1: Offene Qualifikation · Vorrunde"],
+  [/^Day 1: Open Qualifier · Round of (\d+)$/, "Tag 1: Offene Qualifikation · Runde der letzten $1"],
+  [/^Day 1: Open Qualifier · Top (\d+) Qualifier$/, "Tag 1: Offene Qualifikation · Top-$1-Quali"],
+  [/^Day 1: Open Qualifier · Top (\d+)$/, "Tag 1: Offene Qualifikation · Top $1"],
   [/^U(\d+) age limit$/, "Nur unter $1 Jahren"],
   [/^Collegiate players only$/, "Nur für Studierende"],
   [/^(.+) sub-region only$/, "Nur für die Region $1"],

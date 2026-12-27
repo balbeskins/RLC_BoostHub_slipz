@@ -2,7 +2,8 @@
 
 /** The look of the Road to Pro pages (rp-*: the pages, rtp-*: the Discord client and the 6Mans match screen). */
 
-module.exports = (ctx) => ctx.ui.addStyle(`
+module.exports = (ctx) => {
+  const css = `
 .rtp-ico { display: inline-flex; align-items: center; justify-content: center; line-height: 0; vertical-align: middle; }
 .rtp-inline-ico { display: inline-flex; vertical-align: -2px; margin-right: 4px; }
 .clickable { cursor: pointer; }
@@ -24,7 +25,8 @@ module.exports = (ctx) => ctx.ui.addStyle(`
 .rtp-srv-svg { display: inline-flex; color: #dce1ec; }
 .rtp-srv-txt { font-weight: 800; font-size: 13px; color: #f2cf83; }
 .rtp-logo-img { display: block; object-fit: contain; }
-.rtp-logo-svg { display: inline-flex; align-items: center; justify-content: center; }
+.rtp-logo-svg { display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden; }
+.rtp-logo-svg img, .rtp-logo-svg svg { width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 .rtp-badge { position: absolute; right: -4px; bottom: -4px; display: flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #ed4245; color: #fff; font: 800 10.5px/1 inherit; border: 2px solid #111318; pointer-events: none; }
 .rtp-side { background: #171920; border-right: 1px solid rgba(255,255,255,0.06); display: flex; flex-direction: column; min-height: 0; }
 .rtp-srv-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 13px; border-bottom: 1px solid rgba(255,255,255,0.06); font-weight: 800; font-size: 14px; color: #f4f5f8; }
@@ -641,10 +643,13 @@ button.rp-moment:hover, button.rp-log:hover, button.rp-line:hover, button.rp-tr:
 .rtp-msg.pinged:hover { background: rgba(242,207,131,0.14); }
 .rtp-msg.slide { animation: rtp-in .22s ease-out; }
 @keyframes rtp-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.rtp-hover { position: absolute; right: 10px; top: -13px; z-index: 2; display: flex; padding: 2px; border: 1px solid rgba(255,255,255,.12); border-radius: 9px; background: #242936; box-shadow: 0 5px 14px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transform: translateY(3px); transition: opacity .12s ease, transform .12s ease; }
-.rtp-msg:hover .rtp-hover { opacity: 1; pointer-events: auto; transform: none; }
+.rtp-hover { position: absolute; right: 10px; top: -15px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 3px 5px; border: 1px solid rgba(255,255,255,.14); border-radius: 9px; background: #202532; box-shadow: 0 6px 18px rgba(0,0,0,.45); opacity: 0; pointer-events: none; transform: translateY(3px); transition: opacity .12s ease, transform .12s ease; }
+.rtp-msg:hover .rtp-hover, .rtp-msg:focus-within .rtp-hover { opacity: 1; pointer-events: auto; transform: none; }
 .rtp-hover button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 26px; border: 0; border-radius: 7px; background: none; color: #cfd6e4; font-size: 14px; cursor: pointer; }
 .rtp-hover button:hover { background: rgba(255,255,255,.1); }
+.rtp-hover-sep { width: 1px; height: 16px; background: rgba(255,255,255,.14); margin: 0 3px; flex: none; }
+.rtp-hover button.rtp-hover-reply { width: auto; gap: 5px; padding: 0 9px; font: 700 11.5px/1 inherit; color: #f2cf83; background: rgba(242,207,131,.12); border: 1px solid rgba(242,207,131,.32); }
+.rtp-hover button.rtp-hover-reply:hover { background: rgba(242,207,131,.24); color: #fff; border-color: #f2cf83; }
 .rtp-reacts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .rtp-react { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid rgba(255,255,255,.08); border-radius: 9px; background: rgba(255,255,255,.05); color: #c6cedd; font: 600 12px/1.5 inherit; cursor: pointer; transition: transform .1s ease, background .14s ease; }
 .rtp-react:hover { background: rgba(255,255,255,.1); }
@@ -768,4 +773,9 @@ button.rp-moment:hover, button.rp-log:hover, button.rp-line:hover, button.rp-tr:
 .rp-duo-l em { margin-left: 10px; padding: 2px 9px; border-radius: 99px; background: rgba(240,199,104,.14); color: var(--rlc-gold); font-style: normal; font-size: 12px; font-weight: 700; }
 @media (max-width: 1300px), (max-height: 940px) { .rp-page.rp-duo-page { height: auto; min-height: 0; grid-template-rows: auto auto; } .rp-duo-story .rp-scroll { max-height: 236px; } }
 @media (max-width: 1300px) { .rp-duo-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .rp-duo-stage .rp-center { grid-column: 1 / -1; grid-row: 1; } .rp-duo-stage > .rp-card { max-width: none; } }
-`);
+`;
+  ctx.ui.addStyle(css);
+  if (typeof RLC !== "undefined" && RLC.shell && RLC.shell.overlays && typeof RLC.shell.overlays.addStyle === "function") {
+    RLC.shell.overlays.addStyle(css);
+  }
+};

@@ -26,6 +26,15 @@ const { setupUpdatePill } = require("./update-pill");
 const semver = require("../kernel/semver");
 const skin = require("./ingame-skin");
 const { logoCss } = require("./logos");
+const { createIngameApi } = require("./ingame-api");
+const { pluginInstall } = require("./plugin-install");
+const { Shared } = require("../kernel/shared");
+const { eventLogo } = require("./event-logo");
+const { teamLogo } = require("./team-logo");
+const { createEmotes, EMOTE_CSS } = require("./emotes");
+const { windowed } = require("./windowed");
+const { sharedRun } = require("./shared-run");
+const { createMeasure } = require("./measure");
 
 /** the oldest RL Career Hub BoostHub is made for: older ones lack game parts (Y answers, 1v1/2v2 in Rocket League ...) */
 const MIN_GAME = "0.2.0-beta.38";
@@ -60,6 +69,9 @@ function start(boot, globals, plugins) {
   });
   events.on("game:career-loaded", () => past.reset());
 
+  // The whole career comes over for this (4 MB, 200 ms in a long one), and several plugins ask for it after the same
+  // change: those who ask while one is on its way share the next one, which holds what every one of them changed.
+  const refreshOnce = sharedRun();
   // ---- the game window's globals ------------------------------------------------------------
   const game = {
     has: (name) => !!globals[name] && globals[name].get() !== undefined,
@@ -84,11 +96,11 @@ function start(boot, globals, plugins) {
     },
     names: () => Object.keys(globals),
     /** ask the main process for a fresh snapshot and draw the screen again (after a plugin changed the career) */
-    refresh: async () => {
+    refresh: () => refreshOnce(async () => {
       const r = game.get("refresh");
       if (typeof r === "function") await r();
       else game.render();
-    },
+    }),
   };
   /** "hub:homeHtml" -> the game's homeHtml function */
   function ensureHook(id) {
@@ -118,6 +130,9 @@ function start(boot, globals, plugins) {
     shell.addStyle(logos);
     overlays.addStyle(logos);
   }
+  document.head.appendChild(dom.h("style", { id: "rlc-emotes" }, EMOTE_CSS));
+  shell.addStyle(EMOTE_CSS);
+  overlays.addStyle(EMOTE_CSS);
 
   const RLC = {
     __loaded: true,
@@ -143,12 +158,21 @@ function start(boot, globals, plugins) {
     settings,
     state: { restartNeeded: false },
     invoke: (target, action, payload) => bridge.invoke(target, action, payload),
-    ui: uiApi(shell, overlays, game, i18n, boot),
+    ui: uiApi(shell, overlays, game, i18n, boot, settings),
     log,
     plugins: new Map(),
     /** what each plugin's window part added: id → { tabs, cards, sections } (the plugins page shows it) */
     contrib: new Map(),
     shell,
+    /** what plugins build into the menu inside Rocket League (ctx.ingame); that menu takes it from here */
+    ingameApi: createIngameApi({ active: ingame, log }),
+    /** what the window parts of plugins offer each other (ctx.plugins) */
+    shared: new Shared({
+      info: (id) => {
+        const p = RLC.plugins.get(id);
+        return p ? { version: p.info.version, active: true } : null;
+      },
+    }),
   };
   window.RLC = RLC;
   /** @type {Set<(action: string, source: string, event: any) => any>} */
@@ -197,6 +221,9 @@ function start(boot, globals, plugins) {
   };
   /** texts of the game (or a plugin's mails) the German pack lacks: { "English {x}": "Deutsch {x}" } */
   RLC.ui.addGameTexts = (map) => RLC.hubTexts.add(map);
+
+  /** install a plugin from a ZIP, remove one: for both plugins pages */
+  RLC.pluginInstall = pluginInstall(RLC);
 
   // ---- core screens ---------------------------------------------------------------------------
   // not in the bar: the avatar menu (and F10 / Start outside a career) opens it; its tabs show once you are in
@@ -277,11 +304,30 @@ function start(boot, globals, plugins) {
   };
   // a <select> list closed: the box itself is selected again
   shell.onPickerClosed = (sel) => focus.mark(sel, true);
-  const queueEnsure = () => {
+  const isOwnIngameMutation = (records) => {
+    if (!records || !records.length) return false;
+    const igRoot = document.getElementById("ig");
+    const igOver = document.getElementById("ig-over");
+    for (const m of records) {
+      const t = m.target;
+      if (t && ((igRoot && igRoot.contains(t)) || (igOver && igOver.contains(t)) || t === shield)) continue;
+      return false;
+    }
+    return true;
+  };
+  const queueEnsure = (records) => {
+    if (Array.isArray(records) && isOwnIngameMutation(records)) return;
     if (ensureQueued) return;
     ensureQueued = true;
     requestAnimationFrame(() => {
       ensureQueued = false;
+      const office = document.getElementById("office-root");
+      const frontUp = document.documentElement.classList.contains("ig-front");
+      if (frontUp && (!office || !office.childElementCount)) {
+        if (shell.overlay) shell.setOverlay(false, false);
+        if (!input.pointer) focus.ensure();
+        return;
+      }
       const win = gameWindow();
       shell.setOverlay(!!win, !!(win && win.matches(".ow-training")));
       if (!input.pointer) focus.ensure();
@@ -289,7 +335,7 @@ function start(boot, globals, plugins) {
     });
   };
   new MutationObserver(queueEnsure).observe(document.body, { childList: true, subtree: true });
-  shell.onChange(queueEnsure);
+  shell.onChange(() => queueEnsure());
 
   shell.onHint = (action) => handleAction(RLC, shell, focus, action === "sections" ? "next" : action === "tabs" ? "nextTab" : action, "mouse");
   // presses given while a save loads (a double click, Enter once more) must not act on the career's first screen:
@@ -298,7 +344,10 @@ function start(boot, globals, plugins) {
   input.guard = guard;
   const guardWatch = installInputGuard(window, guard, { screenKey: () => screenOf(game.snapshot()), log });
   // right when the game has drawn (before the input that piled up meanwhile is handled), not a frame later
-  new MutationObserver(() => guardWatch.check()).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver((records) => {
+    if (isOwnIngameMutation(records)) return;
+    guardWatch.check();
+  }).observe(document.body, { childList: true, subtree: true });
   /** a plugin is about to change the screen (loads a save): input waits until it shows */
   RLC.ui.holdInput = () => guard.hold(performance.now());
   input.start();
@@ -323,6 +372,7 @@ function start(boot, globals, plugins) {
   // ---- events from the main process -----------------------------------------------------------
   bridge.subscribe((msg) => {
     if (!msg || typeof msg.name !== "string") return;
+    RLC.news = (RLC.news || 0) + 1; // something came from the main process: what a page shows may be old
     events.emit(msg.name, msg.data);
   });
   events.on("settings:changed", () => {
@@ -381,9 +431,10 @@ function start(boot, globals, plugins) {
 }
 
 /** The window API for screens. Plugins get the same through ctx.ui. */
-function uiApi(shell, overlays, game, i18n, boot) {
+function uiApi(shell, overlays, game, i18n, boot, settings) {
   const fmt = createFormat((name) => (game && game.has(name) ? game.get(name) : null));
   const assetBase = (boot && boot.assets) || "";
+  const coreFlag = (key) => (!settings || typeof settings.get !== "function" ? true : settings.get("core", key) !== false);
   const api = {
     /**
      * the URL of one of our pictures in core/assets, e.g. asset("ranks/gold.png"); "" when unknown.
@@ -402,6 +453,50 @@ function uiApi(shell, overlays, game, i18n, boot) {
       // a missing file must not leave a broken-image box behind
       img.addEventListener("error", () => (o.stage && img.parentNode ? img.parentNode : img).remove(), { once: true });
       return o.stage ? dom.h("div", { class: ["rlc-pic-stage", o.stageClass || ""] }, img) : img;
+    },
+    /**
+     * the logo of a tournament as an <img>, never nothing and never a broken picture: the mark of a big competition
+     * (core/assets/tournaments), else an emblem made from the event's name (event-logo.js), always the same one.
+     * ev: a name or { name, kind, tier, preset, mode }; opts: { className }
+     */
+    eventLogo: (ev, opts) => {
+      const autoOn = coreFlag("autoEventLogos");
+      const logo = eventLogo(ev, { auto: autoOn });
+      const isRlcsSlug = !!(logo.slug && (/^rlcs(?:-|$)/.test(logo.slug) || /^club-(open|league|finale)$/.test(logo.slug)));
+      const file = assetBase && logo.slug ? `${assetBase}/tournaments/${isRlcsSlug ? "rlcs-official.png" : logo.slug + ".svg"}` : "";
+      const sz = opts && Number(opts.size) > 0 ? Number(opts.size) : 0;
+      const st = sz ? { width: `${sz}px`, height: `${sz}px`, maxWidth: "100%", maxHeight: "100%", objectFit: "contain" } : { maxWidth: "100%", maxHeight: "100%", objectFit: "contain" };
+      if (!file && !logo.uri) return dom.h("span", { class: ["rlc-evlogo-off", (opts && opts.className) || ""], style: st });
+      const img = dom.h("img", { class: ["rlc-pic rlc-evlogo", (opts && opts.className) || ""], src: file || logo.uri, alt: "", width: sz || null, height: sz || null, style: st, decoding: "async", draggable: "false" });
+      if (file) img.addEventListener("error", () => (img.src = logo.uri), { once: true });
+      return img;
+    },
+    /** unique auto-generated logo for orgless stacks/teams (respects core.autoTeamLogos setting & custom PNG) */
+    teamLogo: (team, opts) => {
+      const autoOn = coreFlag("autoTeamLogos");
+      const res = teamLogo(team, { enabled: autoOn, force: !!(opts && opts.force) });
+      if (!res || !res.uri) return null;
+      const sz = opts && Number(opts.size) > 0 ? Number(opts.size) : 0;
+      const st = sz ? { width: `${sz}px`, height: `${sz}px`, maxWidth: "100%", maxHeight: "100%", objectFit: "contain" } : { maxWidth: "100%", maxHeight: "100%", objectFit: "contain" };
+      return dom.h("img", { class: ["rlc-pic rlc-teamlogo", (opts && opts.className) || ""], src: res.uri, alt: "", width: sz || null, height: sz || null, style: st, decoding: "async", draggable: "false" });
+    },
+    teamLogoSrc: (team, opts) => {
+      const autoOn = coreFlag("autoTeamLogos");
+      const res = teamLogo(team, { enabled: autoOn, force: !!(opts && opts.force) });
+      return res ? res.uri : "";
+    },
+    /** how wide texts are in a font, each asked of the canvas once (measure.js): measure(font).em(text) */
+    measure: createMeasure,
+    /** a long list that only holds the rows in sight (windowed.js) */
+    windowed,
+    /** emotes in a chat line (emotes.js): line(text) -> nodes, picture(name), names(), has(name) */
+    emotes: createEmotes(dom, (boot && boot.emotes) || [], { still: () => document.documentElement.classList.contains("rlc-lite") }),
+    /** the same logo as an address, for markup written as text */
+    eventLogoSrc: (ev) => {
+      const logo = eventLogo(ev, { auto: coreFlag("autoEventLogos") });
+      const isRlcsSlug = !!(logo.slug && (/^rlcs(?:-|$)/.test(logo.slug) || /^club-(open|league|finale)$/.test(logo.slug)));
+      if (assetBase && isRlcsSlug) return `${assetBase}/tournaments/rlcs-official.png`;
+      return logo.uri;
     },
     /** money in the game's own style: "$15K", or with { full: true } "$1,300" */
     money: (n, opts) => fmt.money(n, opts),
@@ -438,6 +533,8 @@ function uiApi(shell, overlays, game, i18n, boot) {
     addSection: (def) => shell.addSection(def),
     addTab: (def) => shell.addTab(def),
     addPage: (def) => shell.addPage(def),
+    /** a block of yours on a page of the core or of another plugin: { id, tab, where: "top"|"bottom", order, visible(), render(el, api) } */
+    extendTab: (def) => shell.extendTab(def),
     setIdentity: (fn) => shell.setIdentity(fn),
     setAvatar: (fn) => {
       shell.avatarUrl = fn;
@@ -789,6 +886,10 @@ function runPlugin(RLC, p, inner) {
         return inner.hooks.before(id, p.id, fn, opts);
       },
     },
+    /** the menu inside Rocket League: pages, parts, entries, places (ingame-api.js) */
+    ingame: RLC.ingameApi.forPlugin(p.id, log),
+    /** the other plugins' window parts: is one running, what does it share, what do I share */
+    plugins: RLC.shared.forPlugin(p.id),
     settings: { get: (key) => RLC.settings.get(p.id, key), set: (key, value) => RLC.settings.set(p.id, key, value) },
     ui: ownedUi(RLC, p.id),
     i18n: {

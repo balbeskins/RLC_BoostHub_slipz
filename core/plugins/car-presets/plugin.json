@@ -5,7 +5,7 @@
     "de": "Auto-Presets",
     "en": "Car presets"
   },
-  "version": "0.4.43",
+  "version": "0.5.0",
   "description": {
     "de": "Bis zu 8 Looks für dein eigenes Auto, mit dem Auto in 3D vor Augen. Eines ist aktiv und fährt in deinen Karriere-Spielen mit, auch in Anstoss, im Freeplay und in Drills.",
     "en": "Up to 8 looks for your own car, with the car in 3D in front of you. One is active and drives in your career matches, in Kick Off, free play and drills too."
@@ -14,10 +14,6 @@
     {
       "de": "Die Garage zeigt das Auto, das du fährst: die Octane in 3D, jede andere Karosserie mit ihrem Bild aus Rocket League; die Teile rechts auswählen",
       "en": "The garage shows the car you drive: the Octane in 3D, any other body with its picture from Rocket League; pick the parts on the right"
-    },
-    {
-      "de": "Darüberfahren zeigt ein Teil sofort am Auto, Bestätigen setzt es",
-      "en": "Moving over a part shows it on the car at once, confirming sets it"
     },
     {
       "de": "Farben, Lackierung, Felgenfarbe und Esport-Aufkleber direkt am Auto",
@@ -36,16 +32,20 @@
       "en": "Take real pros' looks, wear your club's colours at a press"
     },
     {
-      "de": "Übernimmt die Presets aus \"My Car Presets\"",
-      "en": "Takes over the presets from \"My Car Presets\""
-    },
-    {
       "de": "Auch in Anstoss: wähle eines deiner Presets als \"Mein Auto\"",
       "en": "In Kick Off too: pick one of your presets as \"My car\""
     },
     {
       "de": "In Rocket League: dein Look live am echten Auto im Freeplay und ein Editor direkt im Spiel, mit dem Bild jedes Teils (eigenes BakkesMod-Plugin)",
       "en": "In Rocket League: your look live on your real car in freeplay and an editor right in the game, with every part's picture (our own BakkesMod plugin)"
+    },
+    {
+      "de": "Eigene Aufkleber: selbst malen (Formen, Text, Striche) mit dem Auto in 3D daneben, ein Bild hochladen oder die Vorlage samt Text an eine KI geben",
+      "en": "Decals of your own: paint one (shapes, text, strokes) with the car in 3D beside it, upload a picture, or hand the template and its text to an AI"
+    },
+    {
+      "de": "Was dein Team fährt: jedem Mitspieler eines deiner Presets geben, oder eines für das ganze Team",
+      "en": "What your team drives: give every team mate one of your presets, or one for the whole team"
     }
   ],
   "author": "BoostHub",
@@ -56,6 +56,9 @@
   "renderer": [
     "look.js",
     "stage.js",
+    "decal-kit.js",
+    "studio.js",
+    "decals-ui.js",
     "ui.js"
   ],
   "styles": [
@@ -64,7 +67,8 @@
   "provides": [
     "car-locker",
     "bm-plugin",
-    "board-picture"
+    "board-picture",
+    "car-decals"
   ],
   "careers": [
     "player",
@@ -273,6 +277,20 @@
           }
         },
         {
+          "value": "ivory_obsidian",
+          "label": {
+            "de": "Ivory Obsidian (Gold & Dark)",
+            "en": "Ivory Obsidian (Gold & Dark)"
+          }
+        },
+        {
+          "value": "rlcs_lan",
+          "label": {
+            "de": "RLCS LAN 2026 (Broadcast)",
+            "en": "RLCS LAN 2026 (Broadcast)"
+          }
+        },
+        {
           "value": "auto",
           "label": {
             "de": "Automatisch (nach Wettbewerb)",
@@ -314,6 +332,139 @@
             "en": "RL Career's score line"
           }
         }
+      ]
+    },
+    {
+      "key": "scoreboardPerMode",
+      "type": "boolean",
+      "default": true,
+      "section": "car-presets.rl",
+      "label": {
+        "de": "Eigene Anzeigetafel je Modus & Turnier",
+        "en": "Different scoreboards per mode & tournament"
+      },
+      "description": {
+        "de": "Ein: wählt für RLCS, Community-Turniere, 6Mans, Ranked und andere Turniere jeweils die eigene Tafel. Aus: überall gilt nur die Tafel oben.",
+        "en": "On: picks a dedicated scoreboard for RLCS, Community Tournaments, 6Mans, Ranked and other events. Off: uses only the single scoreboard above everywhere."
+      }
+    },
+    {
+      "key": "scoreboardRlcs",
+      "type": "select",
+      "default": "hub",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: RLCS",
+        "en": "Scoreboard: RLCS"
+      },
+      "options": [
+        { "value": "hub", "label": { "de": "RL Career HUD (RLCS-Standard)", "en": "RL Career HUD (RLCS default)" } },
+        { "value": "rlcs_lan", "label": { "de": "RLCS LAN 2026", "en": "RLCS LAN 2026" } },
+        { "value": "ivory", "label": { "de": "Ivory Dark", "en": "Ivory Dark" } },
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian", "en": "Ivory Obsidian" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "game", "label": { "de": "Spiel-Standard", "en": "Game default" } }
+      ]
+    },
+    {
+      "key": "scoreboardCommunity",
+      "type": "select",
+      "default": "ivory_obsidian",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: Community-Turniere",
+        "en": "Scoreboard: Community Tournaments"
+      },
+      "options": [
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian (Standard)", "en": "Ivory Obsidian (Default)" } },
+        { "value": "ivory", "label": { "de": "Ivory Dark", "en": "Ivory Dark" } },
+        { "value": "rlcs_lan", "label": { "de": "RLCS LAN 2026", "en": "RLCS LAN 2026" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "hub", "label": { "de": "RL Career HUD", "en": "RL Career HUD" } },
+        { "value": "game", "label": { "de": "Spiel-Standard", "en": "Game default" } }
+      ]
+    },
+    {
+      "key": "scoreboardSixmans",
+      "type": "select",
+      "default": "ivory",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: 6Mans",
+        "en": "Scoreboard: 6Mans"
+      },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark (Standard)", "en": "Ivory Dark (Default)" } },
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian", "en": "Ivory Obsidian" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "rlcs_lan", "label": { "de": "RLCS LAN 2026", "en": "RLCS LAN 2026" } },
+        { "value": "hub", "label": { "de": "RL Career HUD", "en": "RL Career HUD" } },
+        { "value": "game", "label": { "de": "Spiel-Standard", "en": "Game default" } }
+      ]
+    },
+    {
+      "key": "scoreboardRanked",
+      "type": "select",
+      "default": "game",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: Ranked",
+        "en": "Scoreboard: Ranked"
+      },
+      "options": [
+        { "value": "game", "label": { "de": "Spiel-Standard (Rocket League)", "en": "Game default (Rocket League)" } },
+        { "value": "ivory", "label": { "de": "Ivory Dark (mit Rängen)", "en": "Ivory Dark (with ranks)" } },
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian (mit Rängen)", "en": "Ivory Obsidian (with ranks)" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "hub", "label": { "de": "RL Career HUD", "en": "RL Career HUD" } }
+      ]
+    },
+    {
+      "key": "scoreboardOther",
+      "type": "select",
+      "default": "ivory",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: Andere Turniere (D/C/B-Tier, EWC)",
+        "en": "Scoreboard: Other Tournaments (D/C/B-Tier, EWC)"
+      },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark", "en": "Ivory Dark" } },
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian", "en": "Ivory Obsidian" } },
+        { "value": "rlcs_lan", "label": { "de": "RLCS LAN 2026", "en": "RLCS LAN 2026" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "hub", "label": { "de": "RL Career HUD", "en": "RL Career HUD" } },
+        { "value": "game", "label": { "de": "Spiel-Standard", "en": "Game default" } }
       ]
     },
     {

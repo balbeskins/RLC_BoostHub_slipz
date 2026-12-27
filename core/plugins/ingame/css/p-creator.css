@@ -1,0 +1,6 @@
+/* the creator career and the clips (ui/p-creator.js) */
+.g-stars { color: var(--amber); font-size: 18px; letter-spacing: .08em; }
+.cc-thumb { display: block; width: 96px; height: 54px; border-radius: 8px; background: var(--glass-2) center / cover no-repeat; }
+.cc-clip .g-art { width: 96px; flex: none; }
+.cc-film { padding: 10px; }
+.cc-film video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; }

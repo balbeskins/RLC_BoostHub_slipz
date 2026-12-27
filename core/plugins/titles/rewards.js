@@ -196,8 +196,10 @@ function eventTitle(source, id, name) {
  * semi-finalists too. prestige: the event's weight (tournaments' presets: an Open 0.85, a Major 1.3, Worlds 1.3);
  * the colour follows it: the bigger the event, the brighter the title.
  * places: [championTeam, runnerUp, third, fourth] -> [{ place, title }]
+ * own: the words of a recognized organizer ({ champion, finalist, participant, look }, tournaments' official.js): they
+ * stand in place of ours, in his colour for the champion; "participant" goes to every other team of `field`.
  */
-function eventPlacingTitles(source, id, name, prestige, places) {
+function eventPlacingTitles(source, id, name, prestige, places, own, field) {
   const n = String(name || "")
     .replace(/[\u0000-\u001f\u007f\t|]/g, " ")
     .replace(/\s+/g, " ")
@@ -215,6 +217,23 @@ function eventPlacingTitles(source, id, name, prestige, places) {
     for (const k of [2, 3]) {
       if (list[k] == null) continue;
       out.push({ place: k + 1, team: list[k], title: { code: `ev:${source}:${id}:${k + 1}`, text: `${n} Semifinalist`.slice(0, 40), look: "purple", rank: 20, src: srcOf({ de: "Halbfinale: {name}", en: "Semi-final: {name}" }, { name: n }) } });
+    }
+  }
+  if (own && typeof own === "object") {
+    const words = (x) => (typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f\t|{}]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) : "");
+    const first = out.find((x) => x.place === 1);
+    if (first && words(own.champion)) Object.assign(first.title, { text: words(own.champion), ...(Object.prototype.hasOwnProperty.call(LOOK, own.look) ? { look: own.look } : {}) });
+    if (list[1] != null && words(own.finalist)) {
+      const second = out.find((x) => x.place === 2);
+      if (second) second.title.text = words(own.finalist);
+      else out.push({ place: 2, team: list[1], title: { code: `ev:${source}:${id}:2`, text: words(own.finalist), look: "purple", rank: 25, src: srcOf({ de: "Finale: {name}", en: "Final: {name}" }, { name: n }) } });
+    }
+    if (words(own.participant)) {
+      const has = new Set(out.map((x) => x.team));
+      for (const team of new Set(Array.isArray(field) ? field : [])) {
+        if (team == null || has.has(team)) continue;
+        out.push({ place: 0, team, title: { code: `ev:${source}:${id}:p`, text: words(own.participant), look: "white", rank: 12, src: srcOf({ de: "Dabei: {name}", en: "Played: {name}" }, { name: n }) } });
+      }
     }
   }
   return out;

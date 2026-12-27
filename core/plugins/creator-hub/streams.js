@@ -367,6 +367,75 @@ function speaker(o, trigger, rand, lastName) {
 }
 
 /**
+ * What a chat spams at a moment: 7TV's names, the window shows them as pictures (core/renderer/emotes.js). mine: the
+ * moment is good for the streamer. A goal against them is the chat's favourite, a last-second winner is cinema.
+ */
+const EMOTES = {
+  idle: ["Kappa", "CatJAM", "NODDERS", "Clueless", "peepoClap"],
+  kickoff: ["CatJAM", "NODDERS", "GG"],
+  goalFor: ["PogU", "EZ", "peepoClap", "CatJAM"],
+  goAhead: ["PogU", "EZ", "peepoClap"],
+  equalize: ["PogU", "OO", "NODDERS"],
+  comeback: ["OO", "Cinema", "PogU", "GIGACHAD"],
+  goalAgainst: ["LMAO", "ICANT", "CAUGHT", "xdd", "KEKW"],
+  theyLevel: ["ICANT", "monkaS", "Clueless", "xdd"],
+  bigDeficit: ["OMEGALUL", "LMAO", "Copium", "Aware"],
+  bigLead: ["EZ", "GIGACHAD", "KEKW"],
+  save: ["PogU", "OO", "NODDERS"],
+  lateSave: ["OO", "Cinema", "PogU"],
+  overtime: ["monkaS", "OO", "Aware"],
+  otWinner: ["OO", "Cinema", "PogU", "GIGACHAD"],
+  otLoser: ["Sadge", "Aware", "NOPERS"],
+  lateGoal: ["OO", "Cinema", "PogU"],
+  zeroSecond: ["OO", "Cinema", "PogU"],
+  hatTrick: ["GIGACHAD", "PogU", "EZ"],
+  win: ["GG", "peepoClap", "EZ", "PogU"],
+  shutout: ["EZ", "GIGACHAD", "OMEGALUL"],
+  loss: ["Sadge", "Copium", "GG", "Aware"],
+  seriesWin: ["GG", "Cinema", "peepoClap", "PogU"],
+  seriesLoss: ["Sadge", "Copium", "Aware"],
+  mvp: ["GIGACHAD", "PogU", "EZ"],
+  mvpOther: ["Kappa", "Clueless", "NODDERS"],
+  title: ["Cinema", "PogU", "GG", "peepoClap"],
+  rankUp: ["PogU", "EZ", "peepoClap"],
+  rankDown: ["Sadge", "Copium", "ICANT"],
+  winStreak: ["GIGACHAD", "EZ", "CatJAM"],
+  lossStreak: ["Copium", "Aware", "Sadge"],
+  raid: ["peepoClap", "PogU", "CatJAM"],
+  sub: ["peepoClap", "CatJAM"],
+};
+/** how much of a chat uses them, by the size of the moment */
+const LOUD = new Set(["goalAgainst", "otWinner", "zeroSecond", "lateGoal", "comeback", "bigDeficit", "title", "seriesWin", "hatTrick", "raid"]);
+const HOT = ["Kappa", "Clueless", "Aware"];
+/**
+ * Emotes behind some of the lines, and in a loud moment one or two lines of nothing else. The words stay as they are:
+ * where emotes are not shown (Rocket League's own overlay) their names read like in any chat.
+ */
+function withEmotes(lines, o, rand) {
+  const set = EMOTES[o.trigger];
+  if (!set || o.emotes === false) return lines;
+  const one = (list) => list[Math.floor(rand() * list.length) % list.length];
+  const loud = LOUD.has(o.trigger);
+  for (const l of lines) {
+    if (rand() >= (o.trigger === "idle" ? 0.16 : loud ? 0.5 : 0.34)) continue;
+    // a troll or a hot take is never meant that way
+    const e = l.role === "troll" ? one(HOT) : one(set);
+    const next = l.text + " " + e;
+    if (l.text.includes(e) || (o.used && o.used.has(T.lineKey(next)))) continue; // (another line reads like that already)
+    if (o.used) o.used.add(T.lineKey(next));
+    l.text = next;
+  }
+  if (loud && lines.length >= 3) {
+    const cast = Array.isArray(o.cast) ? o.cast : [];
+    for (let i = 0, n = lines.length >= 6 ? 2 : 1; i < n; i++) {
+      const who = speaker({ ...o, cast }, o.trigger, rand, "");
+      lines.splice(1 + Math.floor(rand() * lines.length), 0, { name: who.name, text: Array(1 + Math.floor(rand() * 3)).fill(set[i % set.length]).join(" "), kind: "emote", badges: who.badges.slice() });
+    }
+  }
+  return lines;
+}
+
+/**
  * The chat lines for one moment.
  * `used` (a Set kept for the whole stream) makes every line new; `cast` are the regulars; `visitors` are the pros
  * and creators in the chat right now ({ name, badges, left }: `left` lines still to come, counted down here).
@@ -387,7 +456,7 @@ function chatFor(o, rand) {
     if (who.role && T.ROLE_CHAT[who.role] && T.ROLE_CHAT[who.role][trig] && rand() < 0.75) text = T.pick(T.ROLE_CHAT[who.role], trig, o.lang, rand, opts);
     if (!text) text = T.pick(T.CHAT, trig, o.lang, rand, opts);
     if (!text) continue;
-    lines.push({ name: who.name, text, kind: trig === "idle" ? "chat" : trig, badges: who.badges.slice() });
+    lines.push({ name: who.name, text, kind: trig === "idle" ? "chat" : trig, badges: who.badges.slice(), role: who.role });
     last = who.name;
   }
   // a pro or creator in the chat says a word now and then
@@ -401,6 +470,8 @@ function chatFor(o, rand) {
       lines.splice(Math.floor(rand() * (lines.length + 1)), 0, { name: vis.name, text, kind: o.trigger === "idle" ? "chat" : o.trigger, badges: vis.badges.slice() });
     }
   }
+  withEmotes(lines, o, rand);
+  for (const l of lines) delete l.role;
   return lines;
 }
 
@@ -517,6 +588,7 @@ module.exports = {
   regulars,
   roleWeight,
   chatFor,
+  EMOTES,
   visitChance,
   visitorsMax,
   stakesOf,

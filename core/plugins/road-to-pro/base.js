@@ -138,10 +138,10 @@ module.exports = function base(ctx) {
   const botAvatarUrl = (name) => coreAsset(Handles.avatarFile(name));
 
   /** the picture of an official account: never one of the people's avatars. `logo`: the cup a bracket bot speaks for */
-  function officialAvatar(kind, size, logo) {
+  function officialAvatar(kind, size, logo, ev = null) {
     const wrap = h("div", { class: ["rtp-av official", kind], style: { width: `${size}px`, height: `${size}px` } });
     const src = kind === "boosthub" ? coreAsset("boosthub.png") : "";
-    if (kind === "bracket" && logo) wrap.append(tournamentLogoEl(logo, Math.round(size * 0.82)));
+    if (kind === "bracket" && (logo || ev)) wrap.append(tournamentLogoEl(logo, Math.round(size * 0.82), ev));
     else if (src) wrap.append(h("img", { src, alt: "", draggable: "false" }));
     else wrap.innerHTML = kind === "rlcs" ? Emblems.logoSvg({ kind: "rlcs" }, size) : Emblems.officialSvg(kind, size);
     return wrap;
@@ -149,7 +149,7 @@ module.exports = function base(ctx) {
 
   function avatarEl(member, size = 34, isUser = false) {
     const official = isUser ? null : Handles.officialOf(member?.name);
-    if (official) return officialAvatar(official, size, member.logo);
+    if (official) return officialAvatar(official, size, member.logo, member.ev || null);
     // a friend from co-op: the picture their own hub sent
     const friend = isUser ? null : (viewCache?.scene?.duo?.mates || []).find((m) => m.name === member?.name);
     const photo = isUser ? resolveUserPhoto() : friend?.face ? { src: friend.face, pos: "50% 50%" } : resolvePhoto(member);
@@ -245,11 +245,97 @@ module.exports = function base(ctx) {
 
   // ------------------------------------------------------------------ Tournament Logos & 6Mans Crest
 
-  function tournamentLogoEl(logo, size = 40) {
+  function tournamentLogoEl(logo, size = 40, ev = null) {
     const px = { width: `${size}px`, height: `${size}px` };
+    // Direct Road to Pro handcrafted real series emblems or RLCS/EWC/FIFAe marks when called without an event object
+    if (!ev && logo && logo.kind && (logo.kind === "rlcs" || logo.kind === "ewc" || logo.kind === "fifae" || Emblems.SERIES.includes(logo.kind))) {
+      if (logo.kind === "rlcs" || logo.kind === "ewc") {
+        if (ctx.ui && typeof ctx.ui.eventLogo === "function") {
+          const img = ctx.ui.eventLogo({ name: logo.kind === "rlcs" ? "RLCS" : "Esports World Cup", kind: logo.kind, tier: logo.kind === "rlcs" ? "A" : "S" }, { size });
+          if (img) return h("span", { class: "rtp-logo-svg", style: px }, img);
+        }
+      }
+      const box = h("span", { class: "rtp-logo-svg", style: px });
+      box.innerHTML = Emblems.logoSvg(logo, size);
+      return box;
+    }
+    if (ctx.ui && typeof ctx.ui.eventLogo === "function") {
+      const spec = ev
+        ? { name: ev.name || ev.title || "", kind: ev.kind || (ev.ewc ? "ewc" : ev.official ? "rlcs" : ""), tier: ev.tier || "", mode: ev.mode }
+        : { name: logo?.name || logo?.long || logo?.tag || "", kind: logo?.kind || "", tier: logo?.tier || "" };
+      const img = ctx.ui.eventLogo(spec, { size });
+      if (img) {
+        return h("span", { class: "rtp-logo-svg", style: px }, img);
+      }
+      return h("span", { class: "rtp-logo-svg", style: px });
+    }
     const box = h("span", { class: "rtp-logo-svg", style: px });
     box.innerHTML = Emblems.logoSvg(logo, size);
     return box;
+  }
+
+  function teamLogoEl(team, size = 36) {
+    if (!team) return null;
+    const px = { width: `${size}px`, height: `${size}px` };
+    // Real club logo if clubId matches a career team
+    if (team.clubId != null) {
+      const c = snap().career;
+      const tm = c?.teams?.find((x) => x && x.id === team.clubId);
+      const logoSrc = gameFn("logoSrc");
+      if (tm?.logo && logoSrc) {
+        const src = logoSrc(tm.logo);
+        if (src) return h("span", { class: "rtp-logo-svg", style: px }, h("img", { src, alt: "", style: { width: "100%", height: "100%", objectFit: "contain" } }));
+      }
+    }
+    if (ctx.ui && typeof ctx.ui.teamLogo === "function") {
+      const el = ctx.ui.teamLogo(team, { size });
+      if (el) return h("span", { class: "rtp-logo-svg", style: px }, el);
+    }
+    return null;
+  }
+
+  function uploadStackLogo(onDone) {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/png,image/webp,image/jpeg";
+      input.style.display = "none";
+      const cleanup = () => { try { input.remove(); } catch {} };
+      input.onchange = () => {
+        const file = input.files && input.files[0];
+        cleanup();
+        if (!file) return resolve(null);
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = async () => {
+            try {
+              const max = 256;
+              const scale = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+              const w = Math.max(1, Math.round(img.width * scale));
+              const h2 = Math.max(1, Math.round(img.height * scale));
+              const cv = document.createElement("canvas");
+              cv.width = w;
+              cv.height = h2;
+              const g2 = cv.getContext("2d");
+              g2.drawImage(img, 0, 0, w, h2);
+              const dataUrl = cv.toDataURL("image/png");
+              const res = await act("discord", { type: "stackLogoUpload", dataUrl }, L("Team-Logo gespeichert.", "Team logo uploaded."));
+              if (typeof onDone === "function") onDone(res);
+              resolve(res);
+            } catch {
+              resolve(null);
+            }
+          };
+          img.onerror = () => resolve(null);
+          img.src = String(reader.result || "");
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      };
+      document.body.appendChild(input);
+      input.click();
+    });
   }
   const sixMansCrestSvg = Emblems.crestSvg;
 
@@ -320,6 +406,8 @@ module.exports = function base(ctx) {
       trackFixtures(viewCache);
       return viewCache;
     })());
+  /** after something changed: a look that was on its way already may not know it yet, so another one follows it */
+  const loadFresh = () => (loading ? loading.then(() => loadView()) : loadView());
 
   // the game's own Career Full-Time screen stays away from the series Road to Pro plays (they have their own ending)
   const roadFixtures = new Set();
@@ -341,6 +429,7 @@ module.exports = function base(ctx) {
     else if (action === "plan" && res.text) ctx.ui.toast(X(res.text));
     await loadView();
     ctx.ui.refresh();
+    if (ctx.events && typeof ctx.events.emit === "function") ctx.events.emit("road:changed");
     return res;
   }
   /** does what an item of the page data offers: { action, payload, label, ask?, done? } */
@@ -408,8 +497,8 @@ module.exports = function base(ctx) {
   };
 
   const road = (ctx.road = {
-    h, L, t, kit, TAB, ICO, svgSpan, snap, gameFn, isPlayerCareer, coreAsset, hashStr, avatarEl, renderRichText, tournamentLogoEl, sixMansCrestSvg, computeBadges,
-    isDe, fmtNum, money, fmtDateShort, fmtDateLong, fmtDay, daysTo, inDays, X, pts, signed, loadView, act, perform, offerButton, go, tierTag, roleClassOf, rankLabelOfMmr, rankIconUrlForMmr,
+    h, L, t, kit, TAB, ICO, svgSpan, snap, gameFn, isPlayerCareer, coreAsset, hashStr, avatarEl, renderRichText, tournamentLogoEl, teamLogoEl, uploadStackLogo, sixMansCrestSvg, computeBadges,
+    isDe, fmtNum, money, fmtDateShort, fmtDateLong, fmtDay, daysTo, inDays, X, pts, signed, loadView, loadFresh, act, perform, offerButton, go, tierTag, roleClassOf, rankLabelOfMmr, rankIconUrlForMmr,
     scene, board, memberOf, card, kv, bar, note, empty, nameBtn, scroller, settle, roadFixtures, clearPhotos: () => photoCache.clear(),
     /** the open part of a page with a switch, by tab */
     pageView: {},

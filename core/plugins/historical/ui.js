@@ -176,11 +176,13 @@ module.exports = function activate(ctx) {
       rosters: [{ value: "real", label: L("Wie damals", "As it was") }, { value: "free", label: L("Frei", "Free") }, { value: "draft", label: L("Fantasy-Draft", "Fantasy draft") }],
       seriesLength: [{ value: "historical", label: L("Wie damals", "As it was") }, ...(info.lengths || []).map((x) => ({ value: x.id, label: x.name }))],
       difficulty: (info.difficulties || []).map((x) => ({ value: x.id, label: x.name })),
+      // the game's own list, with BoostHub's bot in it while its plugin is on; empty in a game without the choice
+      botSystem: (info.bots || []).map((x) => ({ value: x.id, label: x.name, about: x.blurb })),
       eraBots: [{ value: false, label: L("Heutiges Niveau", "Today's level") }, { value: true, label: L("Niveau der Zeit", "Level of the time") }],
       matchLength: [3, 4, 5, 10].map((n) => ({ value: n, label: t(L("{n} Minuten", "{n} minutes"), { n }) })),
     };
   }
-  const defaults = (info) => ({ era: "1", region: "eu", club: "", mode: "player", playerName: "", playerNation: "", playerAge: 17, playerRating: info.rating.default, rosters: "real", seriesLength: "historical", difficulty: "professional", eraBots: false, matchLength: 5 });
+  const defaults = (info) => ({ era: "1", region: "eu", club: "", mode: "player", playerName: "", playerNation: "", playerAge: 17, playerRating: info.rating.default, rosters: "real", seriesLength: "historical", difficulty: "professional", botSystem: "switching", eraBots: false, matchLength: 5 });
   /** what a choice of rosters means, in one line */
   const ROSTERS = {
     real: L("Jede Saison spielen alle dort, wo sie wirklich waren.", "Every season everybody plays where he really was."),
@@ -211,8 +213,11 @@ module.exports = function activate(ctx) {
     function draw() {
       const s = info.seasons.find((x) => x.key === f.era);
       const c = clubs.find((x) => x.key === f.club);
+      const system = opts.botSystem.find((x) => x.value === f.botSystem);
       const top = body.querySelector(".rlch-clubs");
       const at = top ? top.scrollTop : 0;
+      const form = body.querySelector(".rlch-form");
+      const formAt = form ? form.scrollTop : 0;
       body.replaceChildren(
         h("div", { class: "rlch-seasons" }, info.seasons.map((x) => h("button", { class: ["rlch-s", x.key === f.era && "on"], "data-focus-key": "hist/s/" + x.key, onclick: () => ((f.era = x.key), x.regions.includes(f.region) || (f.region = x.regions[0]), load()) }, h("b", null, x.label), h("small", null, x.start.slice(0, 4))))),
         h("p", { class: "rlch-about" }, t(ABOUT[f.era]), " ", h("span", null, `${day(s.start)} – ${day(s.end)}`)),
@@ -234,12 +239,15 @@ module.exports = function activate(ctx) {
             h("p", { class: "rlch-note" }, t(ROSTERS[f.rosters])),
             field(L("Serienlänge", "Series length"), pick("seriesLength", opts.seriesLength)),
             field(L("Schwierigkeit", "Difficulty"), pick("difficulty", opts.difficulty)),
+            opts.botSystem.length ? field(L("Bot-System", "Bot system"), pick("botSystem", opts.botSystem)) : null,
+            system && system.about ? h("p", { class: "rlch-note" }, system.about) : null,
             field(L("Bots", "Bots"), pick("eraBots", opts.eraBots)),
             field(L("Spiellänge", "Match length"), pick("matchLength", opts.matchLength))
           )
         )
       );
       body.querySelector(".rlch-clubs").scrollTop = at;
+      body.querySelector(".rlch-form").scrollTop = formAt;
     }
     const o = ctx.ui.overlay({
       kind: "full",

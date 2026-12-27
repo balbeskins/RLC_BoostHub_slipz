@@ -14,3 +14,5 @@ No text in any picture: labels are set in the menu, in both languages.
 | `lifestyle/` | homes `home-flat/house/villa`, rooms `room-setup/gym/sleep/studio/lounge`, cars `car-compact/coupe/hyper`, watches `watch-steel/gold/haute`, trips `trip-mountains/beach/world`, `donation`, investments `invest-savings/index/startup/estate`, `bets` (.png) | 384², transparent | Wealth pages |
 | `wellbeing/` | `help-rest`, `help-physio`, `help-psych`, `help-holiday`, `burnout` (.png) | 384², transparent | Condition help cards |
 | `misc/` | `empty`, `player-silhouette`, `fan-avatar`, `org-placeholder`, `trophy-regional`, `trophy-major`, `trophy-worlds`, `trophy-worldcup` (.png) | 384², transparent | empty states, missing photos/logos, tournament trophies |
+| `tournaments/` | one mark per big competition (.svg) | 128² | written by `scripts/event-logos.js`; other events get an emblem from their name (`ctx.ui.eventLogo`) |
+| `emotes/7tv/` | chat emotes (.svg) and `emotes.json` | 64² | written by `scripts/emotes.js`; own ones go into `data/emotes/` (`ctx.ui.emotes`) |

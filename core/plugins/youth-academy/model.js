@@ -335,6 +335,48 @@ function migrateV1(d) {
   return out;
 }
 
+/**
+ * What a save kept from the Addon Manager's "Youth Academy" add-on (Billy, MIT; state.hubPlusData["youth-academy"]),
+ * read only: its facility, everybody in it and its open reports. Its levels go up to 10, ours to 8; places are bought
+ * here, so everybody who is in keeps a place. Players it signed are players of the game already: they become
+ * graduates. Its loans stay with the game (who is out on loan there comes back by his own absence).
+ * @param {any} old @param {{ date: string|null, players: any[], teamId: any, nextId: () => number }} o
+ * @returns {{ level: number, extraPlaces: number, prospects: any[], graduates: any[] } | null} null: nothing to take over
+ */
+function fromAddon(old, o) {
+  const a = old && typeof old === "object" ? old.youthAcademy : null;
+  if (!a || typeof a !== "object") return null;
+  const level = clamp(Math.floor(Number(a.tier) || 0), 0, MAX_LEVEL);
+  if (!level) return null;
+  const n = (v, d) => (v != null && Number.isFinite(Number(v)) ? Number(v) : d);
+  const one = (p, status, scout, found) => {
+    if (!p || typeof p !== "object" || !p.name || p.rating == null) return null;
+    const rating = clamp(n(p.ratingExact, n(p.rating, 50)), 40, 98);
+    const potential = clamp(Math.round(n(p.potential, rating + 10)), Math.ceil(rating), 99);
+    const lo = Math.max(Math.floor(rating) + 1, Math.round(n(p.potentialMin, potential - 6)));
+    const out = {
+      id: o.nextId(), name: String(p.name).slice(0, 24), nation: p.nation || null, age: clamp(Math.round(n(p.age, 15)), 15, LEAVE_AGE - 1), rating, potential,
+      estLo: Math.min(lo, 98), estHi: clamp(Math.round(n(p.potentialMax, potential + 6)), Math.min(lo, 98) + 1, 99),
+      ratingLo: Math.round(n(p.ratingMin, rating - 2)), ratingHi: Math.round(n(p.ratingMax, rating + 2)),
+      status, foundOn: found || o.date || null, scoutName: scout || "", focus: "balanced",
+    };
+    if (status === "academy") Object.assign(out, { joinedOn: p.signedDate || o.date || null, startRating: rating, gained: 0, week: 0 });
+    return out;
+  };
+  const list = (x) => (Array.isArray(x) ? x : []);
+  const inside = list(a.academyProspects).map((p) => one(p, "academy", p && p.scoutName, p && p.signedDate)).filter(Boolean);
+  const open = list(a.reports)
+    .flatMap((r) => list(r && r.prospects).filter((p) => p && p.status === "available").map((p) => one(p, "report", r.scoutName, r.date)))
+    .filter(Boolean)
+    .slice(-12);
+  const byId = new Map(list(o.players).map((p) => [p && p.id, p]));
+  const graduates = list(a.youthIds)
+    .map((id) => byId.get(id))
+    .filter((p) => p && !p.retired && p.teamId === o.teamId)
+    .map((p) => ({ playerId: p.id, name: p.name, signedOn: p.signedDate || o.date || null, fromRating: p.ratingExact == null ? Number(p.rating) || 0 : Number(p.ratingExact) }));
+  return { level, extraPlaces: Math.min(PLACE.max, Math.max(0, inside.length - LEVELS[level - 1].places)), prospects: inside.concat(open), graduates };
+}
+
 /** how much the player would play at a club: by the club's third best rating */
 function playtimeAt(rating, hostRatings) {
   const top = hostRatings.slice().sort((a, b) => b - a);
@@ -374,6 +416,6 @@ module.exports = {
   LEAVE_AGE, LOAN_WEEKS, LOAN_GAIN, MIN_AVAILABLE, FOCUS, POTENTIAL, PLAYTIME,
   growthMult, talentShift, intakeCount, rng, hash, makeProspects, potentialCap, potentialMean, rollPotential,
   growWeek, academyChance, expectedAcademyWeek, loanWeek, loanGameChance, expectedLoan, roomFactor,
-  playtimeAt, loanOffers, priceOf, placesOf, placePrice, upkeepOf, intakeDates, searchPlan, migrateV1,
+  playtimeAt, loanOffers, priceOf, placesOf, placePrice, upkeepOf, intakeDates, searchPlan, migrateV1, fromAddon,
   addDaysIso, daysIso, clamp,
 };

@@ -28,6 +28,10 @@ const BOOT_CSS = `
 /* covered until the core UI is ready: the game's old menu never shows */
 html:not(.rlc-ready) { background: #0b0d11 !important; }
 html:not(.rlc-ready) body { visibility: hidden !important; }
+/* The game fades the colours of the club in when a career opens: some twenty registered colours on the root, so for 0.8 s
+   every picture works out the style of the whole page again. On a slow PC the browser crashed in exactly that moment
+   (blink TransitionInterpolation, 2026-12-27: six of nine starts) and the menu stood there dead. The colours are there at once. */
+html.theme-shift { transition: none !important; }
 /* performance mode: no blur, no moving parts */
 html.rlc-lite { background: #0b0d11 !important; }
 html.rlc-lite body::before { display: none !important; }
@@ -160,9 +164,23 @@ class WindowLink {
     const k = this.kernel;
     const styles = k.plugins.active().flatMap((rec) => {
       const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
-      return r.manifest.styles.map((/** @type {string} */ f) => readText(path.join(r.dir, f)));
+      return this.filesOf(r, r.manifest.styles) || [];
     });
     return { css: [BOOT_CSS, ...styles].join("\n"), lite: k.settings.get("core", "lite") === true };
+  }
+
+  /**
+   * The texts of some files of a plugin, null when one cannot be read: its folder was removed (or is just being
+   * replaced) while it still runs. Then this plugin is left out of the window, and everything else goes on.
+   * @param {import("../kernel/plugins").PluginRecord} r @param {string[]} files @returns {string[] | null}
+   */
+  filesOf(r, files) {
+    try {
+      return files.map((f) => readText(path.join(r.dir, f)));
+    } catch (e) {
+      this.log.warn(`plugin "${r.id}": left out of the window until the next start, its files are gone (${/** @type {Error} */ (e).message})`);
+      return null;
+    }
   }
 
   /** Every active plugin's styles for the game's training loading window. */
@@ -171,7 +189,7 @@ class WindowLink {
       .active()
       .flatMap((rec) => {
         const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
-        return (r.manifest.drillStyles || []).map((/** @type {string} */ f) => readText(path.join(r.dir, f)));
+        return this.filesOf(r, r.manifest.drillStyles || []) || [];
       })
       .join("\n");
   }
@@ -181,16 +199,22 @@ class WindowLink {
     const k = this.kernel;
     const plugins = k.plugins
       .active()
+      // installed anew since the start: its main part is still the old one, so the new window code waits for the restart
+      .filter((/** @type {any} */ rec) => !(k.plugins.fresh && k.plugins.fresh.has(rec.id)))
       .map((rec) => {
         const r = /** @type {import("../kernel/plugins").PluginRecord} */ (rec);
+        const code = this.filesOf(r, r.manifest.renderer);
+        const styles = code && this.filesOf(r, r.manifest.styles);
+        if (!code || !styles) return null;
         return {
           id: r.id,
           // base: the plugin folder as a file URL, for its own pictures (window ctx.asset)
           info: { name: r.manifest.name, version: r.manifest.version, careers: r.manifest.careers, base: safeCall(() => require("url").pathToFileURL(r.dir).href, "") },
-          files: r.manifest.renderer.map((/** @type {string} */ f) => ({ name: f, code: readText(path.join(r.dir, f)) })),
-          styles: r.manifest.styles.map((/** @type {string} */ f) => readText(path.join(r.dir, f))),
+          files: r.manifest.renderer.map((/** @type {string} */ f, /** @type {number} */ i) => ({ name: f, code: code[i] })),
+          styles,
         };
       })
+      .filter((p) => p !== null)
       // everything runs as one script: a syntax error in one plugin's window code would stop the whole core UI
       // (the game's own screens would show instead), so such a plugin is left out of the window and logged
       .filter((p) => {
@@ -207,6 +231,7 @@ class WindowLink {
         language: this.language(),
         // our own pictures (core/assets): the game window loads file URLs
         assets: require("url").pathToFileURL(path.join(this.coreDir, "assets")).href,
+        emotes: require("./emotes").listEmotes(this.coreDir, k.dataDir, (m) => this.log.info(m)),
         languages: this.languages ? safeCall(() => this.languages.forWindow(), null) : null,
         settings: k.settings.describe(),
         // logos that are a cut-out of a wider picture (renderer/logos.js)

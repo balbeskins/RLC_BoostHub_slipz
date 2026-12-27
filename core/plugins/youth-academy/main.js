@@ -1,6 +1,7 @@
 "use strict";
 
 const M = require("./model");
+const P = require("./prodigies");
 
 /**
  * Youth academy (manager careers).
@@ -15,6 +16,9 @@ const M = require("./model");
  *   the player stays registered with the club, cannot be picked, and develops every week (playing time)
  *   and with the host club's results, faster than in the academy.
  *
+ * - Young prodigies (prodigies.js): children of 7 to 12 with a ranked MMR and nothing else, too young for the RLCS. New
+ *   names every month, the club pins the ones it follows; at 15 a pinned one comes as a report like a scout's find.
+ *
  * Game parts: league:processDailyEvents (the day), engine:startNextSeason (ageing, loans back),
  * league makePlayer, usedNamesSet, proHandle, nationPool, wageFor, pushInbox, pushLedger, fixtureHomeWon.
  */
@@ -22,7 +26,7 @@ module.exports = function activate(ctx) {
   const log = ctx.log;
   const store = ctx.store.define({
     version: 2,
-    defaults: () => ({ level: 0, extraPlaces: 0, builtOn: null, seed: null, nextId: 1, searches: [], prospects: [], graduates: [], loans: [], history: [], lastWeek: null, seasonStart: null, seasonOf: null }),
+    defaults: () => ({ level: 0, extraPlaces: 0, builtOn: null, seed: null, nextId: 1, searches: [], prospects: [], graduates: [], loans: [], history: [], lastWeek: null, seasonStart: null, seasonOf: null, kids: [], kidsMonth: null }),
     // v2: levels 1-8 and bought places (the old places stay as free extra places)
     migrations: { 2: (d) => M.migrateV1(d) },
   });
@@ -119,12 +123,41 @@ module.exports = function activate(ctx) {
   function data(state) {
     const d = store.get(state);
     if (d.seed == null) d.seed = M.hash(`${state.userTeamId}:${state.startDate || ""}:${state.currentDate || ""}`);
-    for (const k of ["searches", "prospects", "graduates", "loans", "history"]) if (!Array.isArray(d[k])) d[k] = [];
+    for (const k of ["searches", "prospects", "graduates", "loans", "history", "kids"]) if (!Array.isArray(d[k])) d[k] = [];
     d.level = M.clamp(Math.floor(Number(d.level) || 0), 0, M.MAX_LEVEL);
     d.extraPlaces = Math.max(0, Math.floor(Number(d.extraPlaces) || 0));
     return d;
   }
   const nextId = (d) => () => d.nextId++;
+
+  /** once per career: the academy of the Addon Manager's add-on of the same name, when none was built here yet */
+  function takeOver(state) {
+    const old = state && state.hubPlusData && state.hubPlusData["youth-academy"];
+    if (!old || !isManager(state)) return false;
+    const d = data(state);
+    if (d.fromAddon || d.level || d.prospects.length) return false;
+    const got = M.fromAddon(old, { date: state.currentDate || null, players: state.players, teamId: state.userTeamId, nextId: nextId(d) });
+    if (!got) return false;
+    Object.assign(d, got, { builtOn: state.currentDate || null, fromAddon: state.currentDate || true, idle: true });
+    const bill = `$${upkeep(state, d).total.toLocaleString("en-US")}`;
+    mail(
+      state,
+      L("Deine Nachwuchs-Akademie ist wieder da", "Your youth academy is back"),
+      L(
+        `Die Akademie aus dem Add-on gehört jetzt zu BoostHub: Stufe ${d.level}, ${enrolled(d).length} Talente. Sie ruht und kostet nichts, bis du dort etwas tust (Talente suchen, aufnehmen, ausbauen). Ab dann kostet sie ${bill} pro Woche. Du findest sie unter Team → Akademie.`,
+        `The academy of the add-on now belongs to BoostHub: level ${d.level}, ${enrolled(d).length} prospects. It rests and costs nothing until you do something there (search, take in or build). From then on it costs ${bill} a week. You find it under Team → Academy.`
+      )
+    );
+    log.info(`academy of the Youth Academy add-on taken over: level ${got.level}, ${got.prospects.length} prospects, ${got.graduates.length} graduates`);
+    return true;
+  }
+  ctx.events.on("game:career-loaded", ({ state }) => {
+    try {
+      takeOver(state);
+    } catch (e) {
+      log.warn("the old add-on's academy could not be taken over:", e);
+    }
+  });
   const growth = (state) => M.growthMult(ctx.settings.get("growth", state));
   const discount = (state) => {
     const s = staff();
@@ -269,6 +302,7 @@ module.exports = function activate(ctx) {
     const set = new Set();
     for (const p of state.players || []) if (p && p.name) set.add(String(p.name).toLowerCase());
     for (const p of d.prospects) if (p && p.name) set.add(String(p.name).toLowerCase());
+    for (const p of d.kids) if (p && p.name) set.add(String(p.name).toLowerCase());
     return set;
   }
   function nationFor(state, rand) {
@@ -311,6 +345,93 @@ module.exports = function activate(ctx) {
       )
     );
     return found;
+  }
+
+  // ------------------------------------------------------------------ young prodigies
+
+  /** the months from the last one the board had up to today (a long jump: the last twelve are enough) */
+  function monthsDue(from, today) {
+    const now = String(today || "").slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(now)) return [];
+    if (!/^\d{4}-\d{2}$/.test(from || "")) return [now];
+    const out = [];
+    let [y, m] = from.split("-").map(Number);
+    while (out.length < 240) {
+      m++;
+      if (m > 12) (m = 1), y++;
+      const key = `${y}-${String(m).padStart(2, "0")}`;
+      if (key > now) break;
+      out.push(key);
+    }
+    return out.slice(-12);
+  }
+  /** a new month on the ladder: the children play on, new names turn up (the same ones however often it is asked) */
+  function kidsTick(state, d) {
+    if (!d.level || ctx.settings.get("prodigies", state) === false) return;
+    const first = !d.kidsMonth;
+    for (const month of monthsDue(d.kidsMonth, state.currentDate)) {
+      const rand = M.rng(`${d.seed}:kids:${month}`);
+      const taken = takenNames(state, d);
+      const before = new Set(d.kids.map((k) => k.id));
+      d.kids = P.boardMonth(d.kids, rand, {
+        month,
+        talent: ctx.settings.get("talent", state),
+        name: (r) => prospectName(state, r, taken),
+        nation: (r) => nationFor(state, r),
+        nextId: nextId(d),
+        // the first look finds a few more than one month brings
+        count: first ? P.PER_MONTH + 4 : P.PER_MONTH,
+      });
+      d.kidsMonth = month;
+      for (const k of d.kids) {
+        const s = P.shown(k);
+        if (before.has(k.id) || s.level === "low") continue;
+        mail(
+          state,
+          L(`${k.name}, ${k.age} Jahre: ${s.best} MMR`, `${k.name}, aged ${k.age}: ${s.best} MMR`),
+          L(
+            `Ganz Ranked spricht über ${k.name}: ${k.age} Jahre alt und schon bei ${s.best} im ${s.bestMode}. Für die RLCS ist es noch zu früh, das geht ab ${P.AGE.ofAge}. Unter Team → Akademie → Junge Talente kannst du den Namen auf deine Beobachtungsliste setzen.`,
+            `The whole ladder talks about ${k.name}: aged ${k.age} and already at ${s.best} in ${s.bestMode}. Too young for the RLCS, which asks for ${P.AGE.ofAge}. You can put the name on your scouting board under Team → Academy → Young prodigies.`
+          )
+        );
+      }
+    }
+  }
+  /** follow a child on the scouting board, or stop following */
+  function pin(state, p) {
+    const d = data(state);
+    const k = d.kids.find((x) => String(x.id) === String(p.id));
+    if (!k) return fail("Dieser Name ist nicht mehr da.", "This name is gone.");
+    const on = p.on == null ? !k.pinned : !!p.on;
+    if (on && !k.pinned && d.kids.filter((x) => x.pinned).length >= P.PINS) return fail(`Deine Beobachtungsliste ist voll (${P.PINS}).`, `Your scouting board is full (${P.PINS}).`);
+    k.pinned = on;
+    if (on && k.followed == null) k.followed = 0;
+    // taken off: not gone at once, a wrong press can be put right this month
+    if (!on) k.months = Math.min(Number(k.months) || 0, P.STAY_MONTHS - 1);
+    return { ok: true, pinned: on, name: k.name };
+  }
+  /** a year older; who is 15 now and was followed comes as a report */
+  function kidsYear(state, d) {
+    const of = [];
+    for (const k of d.kids) {
+      k.age = (Number(k.age) || P.AGE.from) + 1;
+      if (k.age >= P.AGE.ofAge && k.pinned) of.push(k);
+    }
+    d.kids = d.kids.filter((k) => k.age < P.AGE.ofAge && (k.pinned || k.age <= P.AGE.prodigy));
+    if (!of.length) return;
+    for (const k of of) {
+      const pr = P.toProspect(k, M.rng(`${d.seed}:kid:${k.id}`), d.nextId++);
+      d.prospects.push(Object.assign(pr, { foundOn: state.currentDate, scoutName: say(L("Beobachtungsliste", "Scouting board")), focus: "talent" }));
+    }
+    const names = of.map((k) => k.name).join(", ");
+    mail(
+      state,
+      L(`Jetzt alt genug: ${names}`, `Old enough now: ${names}`),
+      L(
+        `Von deiner Beobachtungsliste: ${names}. Mit ${P.AGE.ofAge} ist die RLCS erlaubt. Der Bericht liegt unter Team → Akademie, dort kannst du das Talent aufnehmen.`,
+        `From your scouting board: ${names}. At ${P.AGE.ofAge} the RLCS is open. The report is under Team → Academy, where you can take the prospect in.`
+      )
+    );
   }
 
   // ------------------------------------------------------------------ prospects
@@ -577,6 +698,7 @@ module.exports = function activate(ctx) {
       d.searches = d.searches.filter((x) => x !== entry);
       finishSearch(state, d, entry);
     }
+    kidsTick(state, d);
     loanDay(state, d, random);
     if (!d.lastWeek) d.lastWeek = state.currentDate;
     for (let n = 0; n < 60 && daysBetween(d.lastWeek, state.currentDate) >= 7; n++) {
@@ -602,7 +724,7 @@ module.exports = function activate(ctx) {
       }
       loan.weeks = (Number(loan.weeks) || 0) + 1;
     }
-    if (!d.level) return;
+    if (!d.level || d.idle) return; // (taken over from the add-on and not touched yet: no training, no bill)
     const coach = staff() && staff().youthCoach(state);
     for (const pr of enrolled(d)) {
       const g = M.growWeek(pr, d.level, coach ? coach.academy : 0, mult, random);
@@ -629,8 +751,10 @@ module.exports = function activate(ctx) {
     d.seasonStart = state.currentDate || null;
     d.seasonOf = state.season == null ? null : state.season;
     d.prospects = d.prospects.filter((p) => p.status === "academy");
+    kidsYear(state, d);
     const leaving = [];
     for (const p of d.prospects) {
+      if (p.status !== "academy") continue; // came of age just now
       p.age = (Number(p.age) || 15) + 1;
       if (p.age >= M.LEAVE_AGE) leaving.push(p);
     }
@@ -680,6 +804,8 @@ module.exports = function activate(ctx) {
     const state = ctx.game.state();
     if (!isManager(state)) return { manager: false };
     const d = data(state);
+    // the month of the board before the first day passes (seeded: asking again brings nobody else)
+    kidsTick(state, d);
     const s = staff();
     const team = teamOf(state);
     const lv = d.level ? M.LEVELS[d.level - 1] : null;
@@ -787,6 +913,9 @@ module.exports = function activate(ctx) {
       loanManager: lm,
       history: d.history,
       leaveAge: M.LEAVE_AGE,
+      /** children of 7 to 12 (and pinned ones up to 14): the followed ones first, then by MMR */
+      kids: ctx.settings.get("prodigies", state) === false ? null : d.kids.map((k) => ({ ...P.shown(k), est: k.pinned ? P.estimateWidth(k) : null })).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.best - a.best),
+      kidsRules: { pins: P.PINS, pinned: d.kids.filter((k) => k.pinned).length, ofAge: P.AGE.ofAge, from: P.AGE.from, to: P.AGE.prodigy, chances: P.chances(ctx.settings.get("talent", state)) },
     };
   }
 
@@ -801,18 +930,28 @@ module.exports = function activate(ctx) {
       return { ok: false, error: String((e && e.message) || e) };
     }
   };
+  /** whoever works with an academy taken over from the add-on runs it from then on */
+  const runs = (fnc) => (state, p) => {
+    const r = fnc(state, p);
+    if (r && r.ok && data(state).idle) {
+      delete data(state).idle;
+      data(state).lastWeek = state.currentDate;
+    }
+    return r;
+  };
   ctx.actions.register("view", () => view());
-  ctx.actions.register("build", guard(build), { saves: true });
-  ctx.actions.register("addPlace", guard(addPlace), { saves: true });
-  ctx.actions.register("search", guard(search), { saves: true });
+  ctx.actions.register("build", guard(runs(build)), { saves: true });
+  ctx.actions.register("addPlace", guard(runs(addPlace)), { saves: true });
+  ctx.actions.register("search", guard(runs(search)), { saves: true });
   ctx.actions.register("cancelSearch", guard(cancelSearch), { saves: true });
-  ctx.actions.register("enroll", guard(enroll), { saves: true });
+  ctx.actions.register("enroll", guard(runs(enroll)), { saves: true });
   ctx.actions.register("release", guard(release), { saves: true });
-  ctx.actions.register("sign", guard(sign), { saves: true });
+  ctx.actions.register("sign", guard(runs(sign)), { saves: true });
   ctx.actions.register("loan", guard(startLoan), { saves: true });
   ctx.actions.register("recall", guard(recall), { saves: true });
+  ctx.actions.register("pin", guard(pin), { saves: true });
 
-  return { build, addPlace, search, cancelSearch, enroll, release, sign, startLoan, recall, offers, tick, newSeason, view, data, intakes };
+  return { build, addPlace, search, cancelSearch, enroll, release, sign, startLoan, recall, offers, tick, newSeason, view, data, intakes, pin };
 };
 
 const SYL = ["ze", "ka", "ri", "vo", "lu", "mi", "ty", "ro", "ne", "sa", "ki", "do", "va", "ly", "jo", "fe"];

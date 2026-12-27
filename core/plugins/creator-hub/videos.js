@@ -747,6 +747,75 @@ function partyFor(id, facts) {
   return selected && selected.group;
 }
 
+/** two names that are the same person ("Jynxzi", "jynxzi ", "JYNXZI") */
+const nameKey = (/** @type {any} */ x) => String(x == null ? "" : x).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+/**
+ * The people a video's title names beside its owner: "(ft. X)", "feat. X & Y", "with X", "(mit X)", "2v2 ... X". Only
+ * what is certain: the marked partner, else names of `known` people (the career's players and creators) after "with",
+ * "mit", "and" or "vs". Never the opponent: a "vs" alone names nobody who is in the video.
+ */
+function namesInTitle(title, owner, known) {
+  const text = String(title || "");
+  const mine = nameKey(owner);
+  const byKey = new Map((known || []).map((/** @type {any} */ n) => [nameKey(n), String(n)]));
+  const out = [];
+  const add = (/** @type {string} */ raw, /** @type {boolean} */ sure) => {
+    const name = raw.replace(/^@/, "").replace(/[\s!?.,…:;)\]]+$/u, "").trim();
+    const key = nameKey(name);
+    if (!key || key === mine || name.length > 24 || out.some((x) => nameKey(x) === key)) return;
+    if (byKey.has(key)) out.push(/** @type {string} */ (byKey.get(key)));
+    else if (sure) out.push(name);
+  };
+  const split = (/** @type {string} */ list) => list.split(/\s*(?:,|&|\+|\bx\b|\band\b|\bund\b)\s*/i).filter(Boolean);
+  for (const m of text.matchAll(/(?:[([]\s*(?:ft|feat|featuring)\.?\s+([^)\]]+)[)\]])|(?:\b(?:ft|feat|featuring)\.?\s+([^()[\]|]+?)(?=$|[()[\]|]|\s[-–—]\s))/gi)) for (const n of split(m[1] || m[2])) add(n, true);
+  // the words after these can be anything ("with no boost", "(mit Handcam)"): only people who exist
+  for (const m of text.matchAll(/\b(?:with|mit|w\/)\s+([^()[\]|]+)/gi)) {
+    for (const part of split(m[1])) {
+      const words = part.trim().split(/\s+/);
+      for (let n = Math.min(3, words.length); n > 0; n--) {
+        const name = words.slice(0, n).join(" ");
+        if (!byKey.has(nameKey(name))) continue;
+        add(name, false);
+        break;
+      }
+    }
+  }
+  return out.slice(0, 2);
+}
+
+const CAR_COVER = [null, "solopreview", "duopreview", "triopreview"];
+/**
+ * Everybody who is in a video, each once, the owner first, three at most: the people of its match or party (the
+ * cover's names as they were kept), its collab partner, and whoever its title names.
+ */
+function peopleOf(o) {
+  const out = [];
+  const add = (/** @type {any} */ name) => {
+    const text = String(name == null ? "" : name).trim();
+    if (text && out.length < 3 && !out.some((x) => nameKey(x) === nameKey(text))) out.push(text);
+  };
+  for (const n of [o.owner, ...(o.names || []), o.collab && o.collab.name, ...namesInTitle(o.title, o.owner, o.known)]) add(n);
+  return out;
+}
+/**
+ * A cover that shows as many cars as there are people in the video, with their names on the plates. Covers without
+ * cars (a tutorial, a vlog, a talk) stay. Rank emblems belong to a name: they stay with it, a newcomer has none.
+ * o: { owner, title, collab, known }. The same for a new upload and for a video from a save.
+ */
+function coverWith(cov, o) {
+  if (!cov || !CAR_COVER.includes(cov.image)) return cov;
+  const before = Array.isArray(cov.names) ? cov.names : [];
+  const names = peopleOf({ ...o, owner: before[0] || o.owner, names: before.slice(1) });
+  if (!names.length || (names.length === before.length && cov.image === CAR_COVER[names.length])) return cov;
+  const out = { ...cov, image: CAR_COVER[names.length], names };
+  if (cov.rankIcons || (cov.rankIcon && names.length === 3)) {
+    out.rankIcons = names.map((n, i) => (cov.rankIcons && cov.rankIcons[before.findIndex((x) => nameKey(x) === nameKey(n))]) || (i === 0 && cov.rankIcon) || null);
+    delete out.rankIcon;
+    if (names.length !== 3) delete out.rankIcons, (out.rankIcon = out.names.length && cov.rankIcons ? cov.rankIcons[0] : cov.rankIcon);
+  }
+  return out;
+}
+
 function cover(id, facts, cat) {
   const index = facts.nextVideo || 1;
   if (id === "tutorial" || (id === "custom" && cat === "tutorial")) return { image: "guidepreview" };
@@ -758,11 +827,17 @@ function cover(id, facts, cat) {
     : { image: "solopreview", names: [facts.me.name] };
   if (id === "ranked" && group?.names.length === 3) result.rankIcons = group.rankIcons || facts.legacyRanks?.(group);
   else if (id === "ranked" && facts.rankIcon) result.rankIcon = facts.rankIcon;
+  // a video about a tournament wears its logo (where no club's crest is)
+  const event = id === "title" ? (momentOf(id, facts) || {}).event : null;
+  if (event) result.event = String(event);
   return result;
 }
 
 module.exports = {
   cover,
+  coverWith,
+  peopleOf,
+  namesInTitle,
   roadMoment,
   roadShown,
   ROAD_KINDS,

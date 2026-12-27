@@ -115,7 +115,9 @@ const PACE = {
  * seriesPoint: "my"|"their"|null }. opts: { lang, pace, memo, rand, t }.
  * feed(ev, now) takes one moment and returns the lines to say (often none):
  *   { type: "kickoff" }                                   the first kickoff (later kickoffs are not called)
- *   { type: "goal", team: "my"|"their", scorer?, assister?, left?, ot? }
+ *   { type: "goal", team: "my"|"their", scorer?, assister?, left?, ot?, score? }  score: [my, their] after it, as the
+ *                                                         scoreboard has it (the match may have been put back since)
+ *   { type: "score", my, their }                          the scoreboard went back: nothing is said, the count follows
  *   { type: "save", team, player?, epic? }                team: whose save it is
  *   { type: "demo", team, attacker?, victim? }            team: the attacker's
  *   { type: "overtime" } · { type: "clock", left } · { type: "end", ot? }
@@ -148,6 +150,18 @@ function createDirector(context, opts = {}) {
     return null;
   };
 
+  /** the scoreboard's count; when it is lower than ours the match was put back, and what came before is not its story */
+  function setScore(my, their) {
+    const a = Math.max(0, my);
+    const b = Math.max(0, their);
+    if (a < st.my || b < st.their) {
+      st.down = { my: 0, their: 0 };
+      st.streak = { team: null, n: 0 };
+    }
+    st.my = a;
+    st.their = b;
+  }
+
   function feed(ev, now = Date.now()) {
     const out = [];
     if (!ev || st.ended) return out;
@@ -167,6 +181,7 @@ function createDirector(context, opts = {}) {
       }
     } else if (type === "goal") {
       const side = ev.team === "their" ? "their" : "my";
+      if (Array.isArray(ev.score)) setScore(num(ev.score[0]) - (side === "my" ? 1 : 0), num(ev.score[1]) - (side === "their" ? 1 : 0));
       const before = { s: st[side], o: st[other(side)] };
       st[side] += 1;
       st.down[other(side)] = Math.max(st.down[other(side)], st[side] - st[other(side)]);
@@ -193,6 +208,8 @@ function createDirector(context, opts = {}) {
         colour(follow, vars, out);
       }
       if (kind === "otWinner") end(out, side);
+    } else if (type === "score") {
+      setScore(num(ev.my), num(ev.their));
     } else if (type === "save") {
       if (quiet || (!ev.epic && rand() >= pace.minor)) return out;
       say(ev.epic ? "epicSave" : "save", varsFor(ev.team === "their" ? "their" : "my", { player: ev.player || null }), out);
@@ -248,6 +265,8 @@ function eventsFromScore(prev, cur) {
   const p = cur.start || !prev ? { my: 0, their: 0, ot: false, ended: false } : prev;
   if (cur.start || !prev) out.push({ type: "kickoff" });
   const wasOt = !!p.ot;
+  // the match was put back (a lobby that started afresh): the count follows without a word
+  if (num(cur.my) < num(p.my) || num(cur.their) < num(p.their)) out.push({ type: "score", my: num(cur.my), their: num(cur.their) });
   if (cur.ot && !wasOt && num(cur.my) === num(cur.their)) out.push({ type: "overtime" });
   for (let i = num(p.my); i < num(cur.my); i++) out.push({ type: "goal", team: "my", ot: !!cur.ot && num(cur.my) !== num(cur.their) });
   for (let i = num(p.their); i < num(cur.their); i++) out.push({ type: "goal", team: "their", ot: !!cur.ot && num(cur.my) !== num(cur.their) });
@@ -267,7 +286,7 @@ function eventOf(raw) {
   const name = (x) => (typeof x === "string" && x.trim() ? x.trim().slice(0, 32) : null);
   const left = raw.left != null && Number.isFinite(Number(raw.left)) ? Math.max(0, Math.min(3600, Number(raw.left))) : null;
   if (kind === "kickoff") return { type: "kickoff" };
-  if (kind === "goal") return { type: "goal", team, scorer: name(raw.player), assister: name(raw.assister), left, ot: !!raw.ot };
+  if (kind === "goal") return { type: "goal", team, scorer: name(raw.player), assister: name(raw.assister), left, ot: !!raw.ot, ...(Array.isArray(raw.score) && raw.score.length === 2 && raw.score.every((n) => Number.isInteger(n) && n >= 0 && n < 100) ? { score: raw.score.slice() } : null) };
   if (kind === "save" || kind === "epic-save") return { type: "save", team, player: name(raw.player), epic: kind === "epic-save" || !!raw.epic };
   if (kind === "demo") return { type: "demo", team, attacker: name(raw.player), victim: name(raw.victim) };
   if (kind === "overtime") return { type: "overtime" };

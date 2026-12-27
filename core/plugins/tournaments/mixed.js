@@ -158,8 +158,16 @@ function buildDraft(state, rule, m, all, ctx, byId) {
     const others = pool.filter((p) => p.id !== mine.id);
     const rank = pool.indexOf(mine);
     const fanRank = others.filter((p) => p.star - p.rating > mine.star - mine.rating).length;
-    // good enough, a crowd favourite (the fans' wild card), or a regional event that always has a place for him
-    if (rank < need || fanRank < n || rule.wild) inIt = mine;
+    const userTeam = (state.teams || []).find((t) => t && t.id === state.userTeamId);
+    const isFa = !!(userTeam && userTeam.rlcFreeAgent);
+    // Realistic pro-event eligibility: a low-OVR Free Agent must earn standing (OVR >= 70 or Top 15/30 Ranked or club) before receiving wildcards into Mixed Duos / Show Events
+    const rtp = state.rlcCore && state.rlcCore.plugins && state.rlcCore.plugins["road-to-pro"];
+    const sc = (rtp && rtp.scene) || null;
+    const effOvr = Math.max(Number(mine.rating) || 0, Number(sc && sc.officialOvr) || 0);
+    const eliteRanked = Boolean((sc && sc.rankedRegionRank > 0 && sc.rankedRegionRank <= 15) || (sc && sc.rankedWorldRank > 0 && sc.rankedWorldRank <= 30));
+    const wildEligible = !isFa || effOvr >= 70 || eliteRanked || (sc && sc.standing && Number(sc.standing.level) >= 5);
+    // good enough, a crowd favourite (the fans' wild card), or a regional event that always has a place for an eligible player
+    if (rank < need || (fanRank < n && wildEligible) || (rule.wild && wildEligible)) inIt = mine;
   }
   if (ctx.userFree === false || !inIt) pool = pool.filter((p) => p.id !== state.userPlayerId);
   if (state.mode !== "player") pool = pool.filter((p) => p.club !== state.userTeamId || (inIt && p.id === inIt.id));

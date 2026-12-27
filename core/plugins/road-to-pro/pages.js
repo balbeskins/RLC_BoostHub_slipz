@@ -144,8 +144,9 @@ module.exports = function pages(ctx) {
     if (id) cup.open = id;
   };
 
-  const LOGO = (e, size) => h("span", { class: "rp-logo" }, tournamentLogoEl(e.logo, size));
+  const LOGO = (e, size) => h("span", { class: "rp-logo" }, tournamentLogoEl(e.logo, size, e));
   const stateWord = (e, mine) => {
+    if (mine?.waits) return [T("Wartet", "Waiting"), ""];
     if (mine) return mine.due ? [mine.ready || mine.live ? T("Heute spielen", "Play today") : T("Blockiert", "Blocked"), mine.ready || mine.live ? "gold" : "bad"] : [T("Angemeldet", "Entered"), "ok"];
     const code = e.state?.code;
     if (code === "refused") return [T("Nicht angemeldet", "Not entered"), "bad"];
@@ -157,7 +158,7 @@ module.exports = function pages(ctx) {
   function cupList(sc, b) {
     const mine = new Map(b.mine.map((x) => [x.id, x]));
     // what is over and was not yours is no longer a choice
-    const rows = sc.events.filter((e) => mine.has(e.id) || e.start >= road.view.date).sort((x, y) => Number(mine.has(y.id) && mine.get(y.id).due) - Number(mine.has(x.id) && mine.get(x.id).due) || (x.start < y.start ? -1 : 1)).filter((e) => !cup.mode || e.mode === cup.mode);
+    const rows = sc.events.filter((e) => mine.has(e.id) || e.start >= road.view.date || sc.soloCups?.[e.id]).sort((x, y) => Number(mine.has(y.id) && mine.get(y.id).due) - Number(mine.has(x.id) && mine.get(x.id).due) || (x.start < y.start ? -1 : 1)).filter((e) => !cup.mode || e.mode === cup.mode);
     if (!rows.some((e) => e.id === cup.open)) cup.open = (rows.find((e) => mine.has(e.id)) || rows.find((e) => e.state?.code === "open" && !e.eligibility) || rows[0])?.id || null;
     return [
       rows,
@@ -197,7 +198,14 @@ module.exports = function pages(ctx) {
           h(
             "div",
             { class: "rp-mcol-h" },
-            side.solo && side.mmr ? h("img", { src: rankIconUrlForMmr(side.mmr, mode), alt: "" }) : null,
+            side.solo && side.mmr
+              ? h("img", { src: rankIconUrlForMmr(side.mmr, mode), alt: "" })
+              : road.teamLogoEl(
+                  cls === "mine"
+                    ? { name: side.name, isUser: true, forceLogo: sc.stackLogoEnabled !== false, customPng: sc.stackLogoPng, seed: sc.stackLogoSeed, style: sc.stackLogoStyle, avgMmr: side.mmr }
+                    : { name: side.name, clubId: side.clubId, avgMmr: side.mmr, regionRank: side.regionRank },
+                  24
+                ),
             h("b", null, side.name),
             side.mmr ? h("small", { class: "num" }, players.length > 1 ? T(`Ø ${fmtNum(side.mmr)} MMR`, `Avg ${fmtNum(side.mmr)} MMR`) : `${fmtNum(side.mmr)} MMR`) : null
           ),
@@ -234,7 +242,7 @@ module.exports = function pages(ctx) {
       else if (m.due && m.ready) {
         // the last series closes the cup: then its report opens, with the way through it and what it brought
         const go = async (how) => {
-          if (how === "sim" && !(await road.duoSim(m.roster))) return;
+          if (how === "sim" && !(await road.duoSim(m.friend ? [m.opponent] : m.roster))) return;
           await act("cup", { type: "play", round: m.round, stageIdx: m.stageIdx, eventId: e.id, how });
           if (!road.board()?.mine.some((x) => x.id === e.id) && road.board()?.runs.some((x) => x.id === e.id)) road.run(e.id);
         };
@@ -243,10 +251,12 @@ module.exports = function pages(ctx) {
           m.clash ? note(L(`Läuft an denselben Tagen wie ${m.clash}. Du kannst beide spielen, jede Serie kostet Energie.`, `Runs on the same days as ${m.clash}. You can play both, every series costs energy.`)) : null,
           b.today.energy < 40 ? say(L(`Du hast nur noch ${b.today.energy} Energie. Unter 40 spielt ihr schwächer.`, `You are down to ${b.today.energy} energy. Below 40 your team plays worse.`), "bad") : null,
           road.duoLine(m.roster, "rp/cup/party"),
+          m.friend && road.duoFoe(m.opponent) ? note(road.duoFoe(m.opponent).text) : null,
           h("div", { class: "rp-acts big" }, h("button", { class: "rp-go", "data-focus-key": "rp/cup/play", "data-focus-default": "", disabled: !b.live.ok, onclick: () => go("rl") }, m.resume ? T("Serie fortsetzen", "Resume the series") : T("In Rocket League spielen", "Play in Rocket League")), kit.button(L("Simulieren", "Simulate"), { key: "rp/cup/sim", onClick: () => go("sim") })),
           b.live.ok ? null : note(b.live.why === "match" ? L("Es läuft schon ein Match.", "A match is already running.") : L("Rocket League ist gerade nicht erreichbar. Simulieren geht.", "Rocket League cannot be reached right now. Simulating works."))
         );
-      } else if (m.due) parts.push(say(m.why, "bad"), h("div", { class: "rp-acts" }, kit.button(L("Team ansehen", "Open the team"), { kind: "gold", key: "rp/cup/team", onClick: () => road.go({ tab: "team" }) })));
+      } else if (m.waits) parts.push(say(L("Du bist eine Runde weiter.", "You are through to the next round."), "ok"), say(m.why || ""), road.soloBusy(e.id) ? note(L("Das Match läuft gerade.", "That match is being played right now.")) : h("div", { class: "rp-acts" }, kit.button(road.goOnText, { key: "rp/cup/goon", onClick: () => road.goOn(e.id) })));
+      else if (m.due) parts.push(say(m.why, "bad"), h("div", { class: "rp-acts" }, kit.button(L("Team ansehen", "Open the team"), { kind: "gold", key: "rp/cup/team", onClick: () => road.go({ tab: "team" }) })));
       else parts.push(say(L(`Beginn ${when(e.start)}.`, `Starts ${when(e.start)}.`)), m.clash ? note(L(`Läuft an denselben Tagen wie ${m.clash}. Du kannst beide spielen, jede Serie kostet Energie.`, `Runs on the same days as ${m.clash}. You can play both, every series costs energy.`)) : null);
       if (!m.live) parts.push(h("div", { class: "rp-acts" },
         m.opponent && !m.prepared ? plan("prep", L("Gegner im Training nachstellen", "Rehearse against them"), { hint: L("Energie −12, drei Tage Vorteil", "Energy −12, three days of advantage"), off: b.today.free < 1 }) : null,
@@ -308,8 +318,43 @@ module.exports = function pages(ctx) {
         h("div", { class: "rp-acts" }, open && !e.auto ? h("button", { class: "rp-go", "data-focus-key": "rp/cup/enter", "data-focus-default": "", onclick: () => act("cup", { type: "register", eventId: e.id }, L(`Angemeldet: ${e.title}`, `Entered: ${e.title}`)) }, T("Anmelden", "Enter")) : null, e.mode > 1 && !open && !sc.club ? kit.button(L("Team ansehen", "Open the team"), { key: "rp/cup/team", onClick: () => road.go({ tab: "team" }) }) : null)
       );
     }
+    // friends who play this 1v1 cup for themselves, and the round all of you are in
+    const with_ = road.soloLines(e.id), round = road.soloRound(e.id);
+    if (with_.length) parts.push(h("div", { class: "rp-list" }, h("h4", null, T("Auch in diesem Cup", "Also in this cup")), with_.map((x) => h("div", { class: "rp-line two" }, h("b", null, x.text), h("span", { class: "dim" }, x.stage)))));
+    if (with_.length && round.length) parts.push(h("div", { class: "rp-list" }, h("h4", null, T("Diese Runde", "This round")), round.map(([a, c, won]) => h("div", { class: "rp-line two" }, h("span", { class: won === 0 ? "up" : "" }, a), h("span", { class: won === 1 ? "up" : "" }, c)))));
+    const fieldInfo = b.cupFields?.[e.id] || null;
     parts.push(
-      h("div", { class: "rp-facts" }, kv(e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? money(e.prize) : T("keins", "none")), kv(L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")), e.kind ? kv(L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[e.kind]) || "")) : null),
+      h("div", { class: "rp-facts" }, kv(e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? money(e.prize) : T("keins", "none")), fieldInfo?.total ? kv(L("Teilnehmerfeld", "Entrants"), T(`${fmtNum(fieldInfo.total)} Teams`, `${fmtNum(fieldInfo.total)} teams`)) : null, kv(L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")), e.kind ? kv(L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[e.kind]) || "")) : null),
+      fieldInfo?.teams?.length
+        ? h(
+            "div",
+            { class: "rp-list" },
+            h("h4", null, T(`Top-Teams im Feld (${fmtNum(fieldInfo.total)} gesamt)`, `Top Rosters / Participants (${fmtNum(fieldInfo.total)} total)`)),
+            fieldInfo.teams.slice(0, 16).map((tm) => {
+              const mode = Number(e.mode) || 3;
+              const rosterNames = (tm.players || []).map((p) => `${p.name} (${fmtNum(p.mmr)})`).join(", ");
+              const tLogo = road.teamLogoEl(
+                tm.isUser
+                  ? { name: tm.name, isUser: true, forceLogo: sc.stackLogoEnabled !== false, customPng: sc.stackLogoPng, seed: sc.stackLogoSeed, style: sc.stackLogoStyle, avgMmr: tm.mmr }
+                  : { name: tm.name, clubId: tm.clubId, avgMmr: tm.mmr, regionRank: tm.regionRank },
+                22
+              );
+              return h(
+                "div",
+                { class: ["rp-line", tm.isUser && "gold"] },
+                h("span", { class: "num dim" }, `#${tm.seed}`),
+                h(
+                  "div",
+                  { style: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 } },
+                  tLogo,
+                  h("div", { style: { minWidth: 0 } }, h("b", null, tm.name), rosterNames ? h("div", { class: "dim", style: { fontSize: "11px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, rosterNames) : null)
+                ),
+                h("span", { class: "num" }, tm.mmr ? `${rankLabelOfMmr(tm.mmr, mode)} · ${fmtNum(tm.mmr)}` : "–"),
+                tm.place ? h("b", { class: tm.place <= 16 ? "gold" : "dim" }, tm.place === 1 ? T("Sieg", "1st") : `Top ${tm.place}`) : tm.alive ? h("span", { class: "up" }, T("Aktiv", "In")) : h("span", { class: "dim" }, tm.org ? "ORG" : "STACK")
+              );
+            })
+          )
+        : null,
       e.access && !e.access.allowed && !m ? null : h("div", { class: "rp-acts" }, kit.button(L("Zum Turnier-Discord", "Go to Tournament Discord"), { icon: road.svgSpan(road.ICO.chat), key: "rp/cup/server", onClick: () => cupServer(e, m, sc) }))
     );
     return h("section", { class: "rp-card grow detail" }, scroller("cup-" + e.id, "", parts));
@@ -490,6 +535,22 @@ module.exports = function pages(ctx) {
       h(
         "div",
         { class: "rp-col" },
+        card(
+          L("Team-Logo", "Team Logo"), sc.stackLogoPng ? T("Eigenes PNG", "Custom PNG") : T("Auto-Logo", "Auto logo"),
+          h(
+            "div",
+            { style: { display: "flex", alignItems: "center", gap: "14px", padding: "6px 0" } },
+            road.teamLogoEl({ name: sc.teamName || sc.name || "Stack", isUser: true, forceLogo: sc.stackLogoEnabled !== false, customPng: sc.stackLogoPng, seed: sc.stackLogoSeed, style: sc.stackLogoStyle, avgMmr: sc.mmr3 || sc.mmr2 || sc.mmr }, 60) || h("span", { class: "dim" }, "–"),
+            h("div", { style: { display: "grid", gap: "4px" } }, h("b", null, sc.teamName || T("Ohne Namen", "Unnamed stack")), h("small", { class: "dim" }, sc.stackLogoPng ? T("Hochgeladenes PNG aktiv", "Custom PNG active") : T("Einzigartiges Vektor-Emblem (4 Stile)", "Unique vector emblem (4 styles)")))
+          ),
+          h(
+            "div",
+            { class: "rp-acts" },
+            kit.button(L("Neu generieren", "Regenerate logo"), { small: true, kind: "gold", key: "rp/team/logo-regen", onClick: () => act("discord", { type: "stackLogoRegen" }, L("Neues Team-Logo generiert.", "New team logo generated.")) }),
+            kit.button(L("PNG hochladen", "Upload PNG"), { small: true, key: "rp/team/logo-png", onClick: () => road.uploadStackLogo() }),
+            sc.stackLogoPng ? kit.button(L("PNG entfernen", "Reset PNG"), { small: true, kind: "danger", key: "rp/team/logo-clear", onClick: () => act("discord", { type: "stackLogoClear" }, L("PNG entfernt.", "Custom PNG cleared.")) }) : null
+          )
+        ),
         card(
           L("Eure Abmachung", "Your agreement"), ch.deadline ? T(`bis ${fmtDay(ch.deadline)}`, `until ${fmtDay(ch.deadline)}`) : null,
           kv(L("Preisgeld", "Prize money"), X(ch.label)),

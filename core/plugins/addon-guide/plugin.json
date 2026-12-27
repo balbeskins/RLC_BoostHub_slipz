@@ -1,0 +1,26 @@
+{
+  "id": "addon-guide",
+  "name": "Addons vom Addon Manager",
+  "title": { "de": "Addons vom Addon Manager", "en": "Add-ons from the Addon Manager" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Zeigt für jedes Addon deiner Karriere aus dem RLC Hub Addon Manager, welches BoostHub-Plugin dasselbe macht und ob seine Daten übernommen sind.",
+    "en": "Shows for every add-on your career had in the RLC Hub Addon Manager which BoostHub plugin does the same, and whether its data came along."
+  },
+  "features": [
+    {
+      "de": "Alle Addons deiner Karriere und deines Addon Managers mit ihrem Gegenstück in BoostHub",
+      "en": "Every add-on of your career and of your Addon Manager with its counterpart in BoostHub"
+    },
+    {
+      "de": "Sagt ehrlich, was es in BoostHub nicht gibt",
+      "en": "Says plainly what BoostHub does not have"
+    }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "defaultEnabled": true
+}

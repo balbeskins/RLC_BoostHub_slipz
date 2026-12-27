@@ -161,8 +161,11 @@ module.exports = function activate(ctx) {
     tickets: [L("Tickets", "Tickets"), L("{seats} Plätze zu {price}, erwartet {fill} % voll.", "{seats} seats at {price}, about {fill}% full.")],
     stream: [L("Stream", "Stream"), L("Ø {viewers} Zuschauer: Werbung und Abos.", "{viewers} average viewers: ads and subs.")],
     merch: [L("Merch", "Merch"), L("Trikots und Fanartikel.", "Jerseys and fan gear.")],
+    grant: [L("Zuschuss", "Grant"), L("Als anerkannter Veranstalter: {share} % des Preisgelds, am ersten Tag.", "As a recognized organizer: {share}% of the prize pool, on the first day.")],
     entry: [L("Startgelder", "Entry fees"), L("{teams} × {fee}.", "{teams} × {fee}.")],
   };
+  /** the colours a title of one's own can have (titles/rewards.js) */
+  const LOOKS = [["gold", L("Gold", "Gold")], ["ice", L("Eisblau", "Ice blue")], ["purple", L("Lila", "Purple")], ["red", L("Rot", "Red")], ["lime", L("Grün", "Green")], ["white", L("Weiss", "White")]];
   const LINE = Object.assign({}, COST, INCOME, {
     deposit: [L("Anzahlung", "Deposit")],
     rest: [L("Restzahlung", "Rest payment")],
@@ -398,6 +401,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: ["tour-card", c.status, c.ai && "ai"] },
+      typeof ctx.ui.eventLogo === "function" ? ctx.ui.eventLogo({ name: c.name, tier: c.circuit && typeof c.circuit === "object" ? c.circuit.tier : "", mode: c.teamSize }, { className: "tour-card-logo" }) : null,
       h(
         "div",
         { class: "tour-card-main" },
@@ -520,7 +524,7 @@ module.exports = function activate(ctx) {
     const cfg = JSON.parse(JSON.stringify(st.presets[key].cfg));
     if (cfg.invite.mode === "regions" && !cfg.invite.regions.length && hostRegion()) cfg.invite.regions = key === "ewc" ? st.regions.map((r) => r.id) : [hostRegion()];
     if (key === "open" && hostRegion()) cfg.invite = { mode: "regions", regions: [hostRegion()], picks: [] };
-    if (!st.hostTeamId) cfg.includeOwn = false;
+    if (st.hostTeamId == null) cfg.includeOwn = false;
     if (cfg.nations) cfg.size = Math.min(cfg.size, largestSize(st.nations.length));
     else cfg.size = Math.min(cfg.size, largestSize(st.clubs.length));
     cfg.startDate = (W.cfg && W.cfg.startDate) || defaultStart();
@@ -537,7 +541,7 @@ module.exports = function activate(ctx) {
     ctx.invoke("random").then((cfg) => {
       if (!cfg) return;
       cfg.startDate = defaultStart();
-      if (!W.setup.hostTeamId) cfg.includeOwn = false;
+      if (W.setup.hostTeamId == null) cfg.includeOwn = false;
       if (cfg.invite.mode === "regions" && !cfg.invite.regions.length && hostRegion()) cfg.invite.regions = [hostRegion()];
       cfg.days = null;
       W.cfg = cfg;
@@ -555,18 +559,24 @@ module.exports = function activate(ctx) {
     const seq = ++W.seq;
     W.timer = setTimeout(() => {
       ctx
-        .invoke("preview", { cfg: W.cfg })
+        // (a grant only counts when the user pays: the sheet of another host is without it)
+        .invoke("preview", { cfg: { ...W.cfg, grant: !!W.cfg.grant && W.host === "self" } })
         .then((pv) => {
           if (seq !== W.seq || !pv) return;
           W.pv = pv;
           // the server completes the config (fallbacks); keep its view of it, but not the user's text
-          const name = W.cfg.name;
-          W.cfg = Object.assign(pv.cfg, { name });
+          const { name, titles, grant } = W.cfg;
+          W.cfg = Object.assign(pv.cfg, { name, titles }, W.host === "self" ? {} : { grant });
         })
         .finally(() => mode === "wizard" && ui.refresh());
     }, 90);
     ui.refresh();
   }
+  const pickHost = (id) => {
+    if (W.host === id) return;
+    W.host = id;
+    changed();
+  };
   const set = (fn, resetDays = true) => {
     fn(W.cfg);
     changed(resetDays);
@@ -624,7 +634,7 @@ module.exports = function activate(ctx) {
       h(
         "span",
         { class: "tour-car-top" },
-        h("span", { class: "tour-car-art" }, (PRESET_TROPHY[k] && ctx.ui.picture(`misc/trophy-${PRESET_TROPHY[k]}.png`, { className: "tour-car-pic" })) || h("span", { class: "tour-car-mark" }, PRESET_ICON[k] || "?")),
+        h("span", { class: "tour-car-art" }, p && k !== "custom" && typeof ctx.ui.eventLogo === "function" ? ctx.ui.eventLogo({ name: p.name }, { className: "tour-car-pic" }) : h("span", { class: "tour-car-mark" }, PRESET_ICON[k] || "?")),
         h("span", { class: "tour-car-id" }, kicker, h("b", { class: "tour-car-name" }, p ? t(p.name) : t(L("Zufällig", "Random")))),
         badge
       ),
@@ -764,7 +774,7 @@ module.exports = function activate(ctx) {
     ctx.invoke("loadTemplate", { id }).then((r) => {
       if (!r || !r.ok) return;
       r.cfg.startDate = defaultStart();
-      if (!W.setup.hostTeamId) r.cfg.includeOwn = false;
+      if (W.setup.hostTeamId == null) r.cfg.includeOwn = false;
       W.cfg = r.cfg;
       W.from = `tpl:${id}`;
       W.step = 1;
@@ -1304,6 +1314,7 @@ module.exports = function activate(ctx) {
       ),
       // what is picked is in the summary at the side (each line a way back to its step); not twice here
       hostSection(),
+      W.host === "organizer" ? null : officialSection(),
       W.host === "organizer" ? organizerSection() : cols(
         section(t(L("Budget", "Budget")), ecoSheet(eco)),
         h(
@@ -1332,6 +1343,52 @@ module.exports = function activate(ctx) {
         )
       )
     );
+  }
+  /** a recognized organizer's grant and titles of his own, or how to become one (official.js) */
+  function officialSection() {
+    const o = W.pv && W.pv.official;
+    if (!o) return null;
+    const c = W.cfg;
+    const title = t(L("Anerkannter Veranstalter", "Recognized organizer"));
+    if (o.status !== "yes") {
+      const line =
+        o.status === "pending"
+          ? t(L("Deine Bewerbung läuft. Die Antwort kommt am {d} per Mail.", "Your application is out. The answer comes by mail on {d}."), { d: o.untilText })
+          : o.status === "no"
+            ? t(L("Diesmal hat es nicht gereicht. Ab {d} geht es wieder.", "It was not enough this time. You can apply again from {d}."), { d: o.untilText })
+            : t(L("Mit einem grossen Namen in der Szene bekommst du Zuschüsse zum Preisgeld und darfst eigene Titel vergeben. Es braucht {need} Follower auf Y, YouTube und Twitch zusammen (du hast {have}) oder Ergebnisse, die man in der RLCS kennt.", "With a big name in the scene you get grants towards the prize pool and may award titles of your own. It takes {need} followers on Y, YouTube and Twitch together (you have {have}) or results the RLCS knows."), { need: ui.number(o.need), have: ui.number(o.reach) });
+      return section(title, h("div", { class: "tour-dim" }, line), o.can ? h("div", { class: "tour-tpl" }, btn(t(L("Bewerben", "Apply")), applyOfficial, { small: true, key: "tour/official", disabled: W.busy })) : null);
+    }
+    const canGrant = W.host === "self" && (o.left > 0 || c.grant);
+    const own = c.titles || {};
+    const field = (key, label, hold) =>
+      h(
+        "label",
+        { class: "tour-own" },
+        h("span", null, label),
+        h("input", { class: "rlc-input", "data-focus-key": `tour/own/${key}`, value: own[key] || "", placeholder: hold, maxlength: 40, oninput: (e) => (W.cfg.titles = Object.assign({ look: "gold" }, W.cfg.titles || {}, { [key]: e.target.value })) })
+      );
+    const name = c.name || W.pv.name;
+    return section(
+      title,
+      toggle("tour/grant", t(L("Zuschuss zum Preisgeld", "Grant towards the prize pool")), !!c.grant && W.host === "self", () => canGrant && ((W.cfg.grant = !W.cfg.grant), changed()), W.host !== "self" ? t(L("Nur wenn du selbst bezahlst.", "Only when you pay yourself.")) : o.left > 0 || c.grant ? t(L("{s} % des Preisgelds, höchstens {m}. Noch {n} Turniere, gültig bis {d}.", "{s}% of the prize pool, {m} at most. {n} tournaments left, valid until {d}."), { s: Math.round(o.share * 100), m: money(o.cap), n: o.left, d: o.untilText }) : t(L("Alle Zuschüsse sind vergeben.", "All grants are used."))),
+      h("div", { class: "tour-owns" }, field("champion", t(L("Titel für den Sieger", "Title for the winner")), `${name} Champion`), field("finalist", t(L("Titel für den Finalisten", "Title for the finalist")), `${name} Finalist`), field("participant", t(L("Titel für alle Teilnehmer", "Title for everybody who plays")), t(L("leer: keiner", "empty: none")))),
+      seg("tour/look", LOOKS.map(([value, label]) => ({ value, label: t(label) })), own.look || "gold", (id) => ((W.cfg.titles = Object.assign({}, W.cfg.titles || {}, { look: id })), ui.refresh()))
+    );
+  }
+  async function applyOfficial() {
+    if (W.busy) return;
+    W.busy = true;
+    try {
+      const r = await ctx.invoke("applyOfficial");
+      if (r && r.ok) {
+        if (W.pv) W.pv.official = r.official;
+        ui.toast(t(L("Beworben: die Antwort kommt am {d}", "Applied: the answer comes on {d}"), { d: r.answerText }));
+      } else ui.toast((r && r.text) || t(L("Das ging nicht.", "That did not work.")), "error");
+    } finally {
+      W.busy = false;
+      ui.refresh();
+    }
   }
   /** an organizer's event: who runs it, what the user pays (nothing) and gets (the prize money) */
   function organizerSection() {
@@ -1375,7 +1432,7 @@ module.exports = function activate(ctx) {
     const canSelf = pv.funds >= pv.eco.deposit;
     const self = h(
       "button",
-      { class: ["tour-host", W.host === "self" && "active"], "data-focus-key": "tour/hst/self", onclick: () => ((W.host = "self"), ui.refresh()) },
+      { class: ["tour-host", W.host === "self" && "active"], "data-focus-key": "tour/hst/self", onclick: () => pickHost("self") },
       h("span", { class: "tour-card-kicker" }, t(L("Du selbst", "Yourself"))),
       h("b", null, t(L("Selbst bezahlen", "Pay yourself"))),
       h("span", { class: "tour-dim" }, t(L("Du trägst Kosten und Risiko, die Einnahmen gehören dir.", "You carry the costs and the risk, the income is yours."))),
@@ -1385,7 +1442,7 @@ module.exports = function activate(ctx) {
     const orgFull = org.used >= org.max;
     const organizer = h(
       "button",
-      { class: ["tour-host", W.host === "organizer" && "active", orgFull && "off"], "data-focus-key": "tour/hst/organizer", onclick: () => ((W.host = "organizer"), ui.refresh()) },
+      { class: ["tour-host", W.host === "organizer" && "active", orgFull && "off"], "data-focus-key": "tour/hst/organizer", onclick: () => pickHost("organizer") },
       h("span", { class: "tour-card-kicker" }, t(L("Veranstalter", "Organizer"))),
       h("b", null, t(L("Ein Veranstalter richtet es aus", "An organizer runs it"))),
       h("span", { class: "tour-dim" }, t(L("Wie ein Event im echten RL: der Veranstalter bezahlt Preisgeld und Kosten, dein Team spielt mit.", "Like an event in real RL: the organizer pays the prize pool and the costs, your team plays."))),
@@ -1394,7 +1451,7 @@ module.exports = function activate(ctx) {
     const cards = (pv.hosts || []).map((o) =>
       h(
         "button",
-        { class: ["tour-host", W.host === o.id && "active", o.blocked && "off"], "data-focus-key": `tour/hst/${o.id}`, onclick: () => ((W.host = o.id), ui.refresh()) },
+        { class: ["tour-host", W.host === o.id && "active", o.blocked && "off"], "data-focus-key": `tour/hst/${o.id}`, onclick: () => pickHost(o.id) },
         h("span", { class: "tour-card-kicker" }, o.kindText + (o.sub ? ` · ${o.sub}` : "")),
         h("b", null, o.name),
         h("span", { class: "tour-dim" }, t(L("Budget bis etwa {m}", "Budget up to about {m}"), { m: money(o.cap) })),
@@ -1683,7 +1740,7 @@ module.exports = function activate(ctx) {
     const side = (id, idx) => {
       const won = s.winner != null && s.winner === id;
       const score = s.score ? s.score[idx] : null;
-      const known = id != null && id > 0;
+      const known = id != null && id >= 0; // (the game counts its clubs from 0; -1 is a bye)
       return h(
         "div",
         { class: ["tour-side-t", won && "win", s.winner != null && !won && "lose", known && mine(id) && "me", !known && "tbd"] },
@@ -1942,7 +1999,7 @@ module.exports = function activate(ctx) {
 
   function nextOwnMatch(d) {
     const own = career() && career().userTeamId;
-    for (const st of d.stages) for (const s of st.slots) if (s.winner == null && (s.a === own || s.b === own) && s.a > 0 && s.b > 0) return s;
+    for (const st of d.stages) for (const s of st.slots) if (s.winner == null && (s.a === own || s.b === own) && s.a != null && s.b != null && s.a >= 0 && s.b >= 0) return s;
     return null;
   }
 
@@ -1996,6 +2053,7 @@ module.exports = function activate(ctx) {
         )
       );
     }
+    if (d.ownPick) out.push(section(t(L("Deine Aufstellung", "Your line-up")), h("div", { class: "tour-row" }, h("b", null, d.ownPick.players.filter((p) => p.in).map((p) => p.name).join(" & ")), d.ownPick.open ? btn(t(L("Aufstellung ändern", "Change the line-up")), () => chooseLineup(d), { key: "tour/lineup" }) : null)));
     if (!c.ai && c.status === "announced" && !d.budget) {
       // an organizer's event: nothing to pay, it can only come off the calendar
       out.push(
@@ -2025,6 +2083,30 @@ module.exports = function activate(ctx) {
     return out;
   }
 
+  /**
+   * The players for the seats that are free (the user's own player always plays), one question each: their ids, or null.
+   * The menu inside Rocket League asks with its own window (p-comp.js).
+   */
+  async function pickLineup(own, ask) {
+    const ids = own.players.filter((p) => p.fixed).map((p) => p.id);
+    while (ids.length < own.size) {
+      const left = own.players.filter((p) => !ids.includes(p.id));
+      const id = await ask({
+        title: ids.length ? t(L("Wer spielt mit {n}?", "Who plays with {n}?"), { n: own.players.filter((p) => ids.includes(p.id)).map((p) => p.name).join(" & ") }) : t(L("Wer spielt?", "Who plays?")),
+        options: left.map((p) => ({ label: p.name, tag: `OVR ${p.rating}`, value: p.id + 1 })),
+      });
+      if (!id) return null;
+      ids.push(id - 1);
+    }
+    return ids;
+  }
+  async function chooseLineup(d) {
+    const ids = await pickLineup(d.ownPick, (o) => ui.choice({ kicker: d.card.name, ...o }));
+    if (!ids) return;
+    const r = await ctx.invoke("lineup", { id: d.id, players: ids }).catch(() => null);
+    ui.toast(r && r.ok ? t(L("Aufstellung gespeichert", "Line-up saved")) : t(L("Das geht jetzt nicht mehr.", "That is no longer possible.")), r && r.ok ? "success" : "error");
+    loadDetail();
+  }
   function answerInvite(yes) {
     ctx.invoke("invite", { id: openId, yes }).then((r) => {
       ui.toast(yes ? t(L("Zugesagt", "Accepted")) : t(L("Abgesagt", "Declined")));
@@ -2318,6 +2400,8 @@ module.exports = function activate(ctx) {
       });
     } else if (n.kind === "waiting") {
       ui.notify({ kicker: t(L("Saisonkalender", "Season calendar")), title: t(n.draft ? L("Dein Draft wartet: {n}", "Your draft is waiting: {n}") : L("Antwort fehlt: {n}", "Answer needed: {n}"), { n: n.name }), text: t(L("Es geht bald los.", "It starts soon.")), action: { label: t(L("Ansehen", "View")), run: () => open(n.tournament, n.draft ? "teams" : undefined) } });
+    } else if (n.kind === "official") {
+      ui.notify({ kicker: t(L("Turniere", "Tournaments")), title: t(n.yes ? L("Du bist jetzt anerkannter Veranstalter", "You are a recognized organizer now") : L("Deine Bewerbung hat diesmal nicht gereicht", "Your application was not enough this time")), text: t(n.yes ? L("Zuschüsse und eigene Titel gibt es beim Planen eines Turniers.", "Grants and titles of your own are part of planning a tournament.") : L("In zwei Monaten geht es wieder.", "You can apply again in two months.")) });
     } else if (n.kind === "invite") ui.notify({ kicker: t(L("Turniere", "Tournaments")), title: t(L("Einladung: {n}", "Invitation: {n}"), { n: n.name }), text: n.host, action: { label: t(L("Ansehen", "View")), run: () => open(n.tournament) } });
   });
 
@@ -2443,6 +2527,8 @@ module.exports = function activate(ctx) {
   });
   // for another menu (the "ingame" plugin draws its own page): the data, the actions and every name
   if (typeof RLC !== "undefined") RLC.tournaments = {
+    /** asks who plays a 1v1 or 2v2 for the own club: (detail.ownPick, ask) -> ids or null */
+    lineup: pickLineup,
     view,
     call: (/** @type {string} */ action, /** @type {any} */ args) => ctx.invoke(action, args),
     /** the tournament a mail or the calendar wants to show (once) */
@@ -2462,7 +2548,7 @@ module.exports = function activate(ctx) {
     stars: prestigeStars,
     circuitKicker,
     stageText,
-    text: { STATUS, PRESET_TROPHY, RLCS_NOTE, FORMAT, FORMAT_HINT, FORMAT_SHORT, STAGE_KEY, STAGE_TYPE, SLOT_STAGE, INVITE, INVITE_HINT, SEEDING, SEEDING_HINT, TEAM_HINT, VENUE, PRODUCTION, DIST, COST, INCOME, LINE, ASK_STATUS, INV_STATUS, WHY, TIER, SP_STATUS },
+    text: { STATUS, PRESET_TROPHY, RLCS_NOTE, FORMAT, FORMAT_HINT, FORMAT_SHORT, STAGE_KEY, STAGE_TYPE, SLOT_STAGE, INVITE, INVITE_HINT, SEEDING, SEEDING_HINT, TEAM_HINT, VENUE, PRODUCTION, DIST, COST, INCOME, LINE, ASK_STATUS, INV_STATUS, WHY, TIER, SP_STATUS, LOOKS },
   };
 
 };
@@ -2542,7 +2628,8 @@ const CSS = `
 /* a tournament: the Ranked card (DESIGN.md §6); a running one gets the gold border of an active card */
 .tour-card { display: flex; justify-content: space-between; gap: 16px; padding: 18px 24px; border-radius: 22px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .tour-card.running { border-color: rgba(240,199,104,.35); }
-.tour-card-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tour-card-logo { flex: none; align-self: center; width: 76px; height: 76px; object-fit: contain; }
+.tour-card-main { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 0; }
 .tour-card-kicker { color: var(--rlc-text-faint); font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .tour-card-name { font-size: 17px; font-weight: 700; }
 .tour-card-chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -2783,6 +2870,8 @@ const CSS = `
 .tour-prize-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .tour-prize-steps .rlc-btn { justify-content: center; }
 .tour-fact.gold b { color: var(--rlc-gold-2); }
+.tour-owns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 10px 0; }
+.tour-own { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--rlc-text-dim); }
 .tour-tpl { display: flex; gap: 10px; align-items: center; }
 .tour-tpl .rlc-input { flex: 1; min-width: 0; }
 .tour-name { width: 100%; }
@@ -2825,7 +2914,8 @@ const CSS = `
 .tour-home { display: flex; flex-direction: column; gap: 8px; }
 
 .tour-crest { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; }
-.tour-crest img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tour-crest img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 0 1px rgba(255,255,255,.85)) drop-shadow(0 0 2px rgba(255,255,255,.25)); }
+:host(.lite) .tour-crest img { filter: drop-shadow(0 0 1px rgba(255,255,255,.85)); }
 .tour-crest.blank { border-radius: 7px; background: rgba(255,255,255,.07); color: var(--rlc-text-faint); font-size: 9px; font-weight: 700; }
 .tour-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tour-match { display: flex; flex-direction: column; gap: 3px; min-width: 0; }

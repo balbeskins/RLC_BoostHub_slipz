@@ -12,10 +12,25 @@
  * each match. Pure functions, so they are tested without the hub (test/car-presets-board.test.js).
  */
 
-const DESIGNS = ["ivory", "auto", "game", "hub", "pro", "minimal", "cyber"];
+const DESIGNS = ["ivory", "ivory_obsidian", "rlcs_lan", "auto", "game", "hub", "pro", "minimal", "cyber"];
 const DEFAULT = "ivory";
 /** the setting's key (plugin.json) */
 const SETTING = "scoreboard";
+const MODE_SETTING = {
+  enabled: "scoreboardPerMode",
+  rlcs: "scoreboardRlcs",
+  community: "scoreboardCommunity",
+  sixmans: "scoreboardSixmans",
+  ranked: "scoreboardRanked",
+  other: "scoreboardOther",
+};
+const MODE_DEFAULTS = {
+  rlcs: "hub",
+  community: "ivory_obsidian",
+  sixmans: "ivory",
+  ranked: "game",
+  other: "ivory",
+};
 
 /** event kinds per design for "automatic" (the hub's events and the plugins' own competitions) */
 const BIG = new Set(["major", "worlds", "championship", "international", "lan", "ewc", "world-cup", "worldcup"]);
@@ -39,11 +54,38 @@ function design(v) {
   return typeof v === "string" && DESIGNS.includes(v) ? v : DEFAULT;
 }
 
+/** classify a fixture/event into its routing mode for per-mode scoreboard selection */
+function matchMode(fx, ev, opts = {}) {
+  if (fx && fx.rlcRanked) return "ranked";
+  if (fx && fx.rlcSixMans) return "sixmans";
+  if (fx && fx.rlcRoadCup) {
+    const rc = fx.rlcRoadCup;
+    if ((rc.official && !rc.ewc) || rc.tier === "A" || rc.tier === "S") return "rlcs";
+    if (rc.tier === "G" || (!rc.official && !rc.ewc && !["D", "C", "B", "A", "S"].includes(String(rc.tier || "")))) return "community";
+    return "other";
+  }
+  const evKind = String((ev && ev.kind) || (opts && opts.kind) || "").toLowerCase();
+  if (["open", "major", "lcq", "worlds"].includes(evKind)) return "rlcs";
+  return "other";
+}
+
+/** resolve which scoreboard setting applies to this match (global vs per-mode routing) */
+function resolveSetting(fx, ev, opts = {}) {
+  if (opts && opts.perMode === true) {
+    const mode = matchMode(fx, ev, opts);
+    const ms = opts.modeSettings || {};
+    const picked = ms[mode] != null ? ms[mode] : MODE_DEFAULTS[mode];
+    return design(picked);
+  }
+  return design(opts && opts.setting);
+}
+
 /** the design to draw: the setting, with "automatic" decided by the kind of competition; "off" for the game's own */
 function choose(setting, eventKind, international) {
   const d = design(setting);
   if (d === "game" || d === "hub") return "off";
-  if (d === "ivory") return "minimal";
+  if (d === "ivory" || d === "ivory_obsidian") return "minimal";
+  if (d === "rlcs_lan") return "pro";
   if (d !== "auto") return d;
   const k = String(eventKind || "").toLowerCase();
   if (BIG.has(k) || international === true) return "pro";
@@ -128,7 +170,7 @@ function teamPart(t) {
 function rankOf(r) {
   if (!r || typeof r !== "object") return null;
   const icon = typeof r.icon === "string" && /^(rl\/)?[a-z]+(-[a-z]+)*(-[1-3])?$/.test(r.icon) ? r.icon : null;
-  return { de: typeof r.de === "string" ? r.de : "", en: typeof r.en === "string" ? r.en : "", icon };
+  return { de: typeof r.de === "string" ? r.de : "", en: typeof r.en === "string" ? r.en : "", icon, place: typeof r.place === "string" ? r.place.slice(0, 12) : "" };
 }
 
 /**
@@ -147,12 +189,18 @@ function profile(state, fixtureId, opts = {}) {
   const ranked = !!(fx && fx.rlcRanked);
   const sixMans = !!(fx && fx.rlcSixMans);
   const roadCup = !!(fx && fx.rlcRoadCup);
-  const out = { design: choose(opts.setting, ranked || sixMans ? "ranked" : roadCup ? "cup" : ev ? ev.kind : opts.kind, ev ? ev.international : undefined) };
-  if (design(opts.setting) === "ivory") out.ivory = true;
+  const resolved = resolveSetting(fx, ev, opts);
+  const out = { design: choose(resolved, ranked || sixMans ? "ranked" : roadCup ? "cup" : ev ? ev.kind : opts.kind, ev ? ev.international : undefined) };
+  if (resolved === "ivory") out.ivory = true;
+  if (resolved === "ivory_obsidian") {
+    out.ivory = true;
+    out.obsidian = true;
+  }
+  if (resolved === "rlcs_lan") out.rlcsLan = true;
   if (Number.isFinite(id)) out.match = id;
   if (out.design === "off") {
     // our board draws nothing: "hubLine" says whether RL Career Hub's own score line stays (only for "hub")
-    out.hubLine = design(opts.setting) === "hub";
+    out.hubLine = resolved === "hub";
     return out;
   }
   if (sixMans) {
@@ -210,8 +258,13 @@ function profile(state, fixtureId, opts = {}) {
       }
     }
     out.event = String(rc.eventTitle || (rc.tier === "G" ? "Community Tournament" : `${rc.tier}-Tier Cup`)).slice(0, 60);
-    out.round = String(rc.stage || "Bracket").slice(0, 60);
     const bestOf = Math.max(1, Math.min(15, Number(fx.bestOf) || 3));
+    const stageTxt = String(rc.stage || "Bracket").trim();
+    out.round = (bestOf > 1 && !/\bBo\d+\b/i.test(stageTxt) ? `${stageTxt} · Bo${bestOf}` : stageTxt).slice(0, 60);
+    if (!rc.mySolo && !out.blue.logo && typeof rc.myCustomPng === "string" && rc.myCustomPng.startsWith("data:image/")) {
+      out.blue.customPng = rc.myCustomPng;
+      out.blue.logo = "stack_custom.png";
+    }
     if (bestOf > 1) {
       const games = Array.isArray(fx.games) ? fx.games.length : 0;
       out.series = { game: Math.min(bestOf, games + 1), bestOf, blue: Number(fx.homeWins) || 0, orange: Number(fx.awayWins) || 0 };
@@ -230,7 +283,8 @@ function profile(state, fixtureId, opts = {}) {
     const me = rankOf(fx.rlcRanked.rank);
     const opp = rankOf(fx.rlcRanked.opp);
     const label = me && (me[lang] || me.en);
-    if (label) out.round = String(label).slice(0, 60);
+    // ... and your place in your region ("CHAMPION I · DIV III · #14 EU")
+    if (label) out.round = [label, me.place].filter(Boolean).join(" · ").slice(0, 60);
     for (const [side, r] of [["blue", me], ["orange", opp]]) {
       if (!r || !r.icon) continue;
       out[side].logo = logoName(`rank_${r.icon.replace(/\//g, "_")}.png`);
@@ -439,7 +493,9 @@ function forFriend(shared, setting) {
   if (mine === "game" || mine === "hub") return null;
   const hostDesign = ["pro", "minimal", "cyber"].includes(src.design) ? src.design : "minimal";
   const out = { design: mine === "auto" ? hostDesign : choose(mine) };
-  if (mine === "ivory") out.ivory = true;
+  if (mine === "ivory" || mine === "ivory_obsidian") out.ivory = true;
+  if (mine === "ivory_obsidian") out.obsidian = true;
+  if (mine === "rlcs_lan") out.rlcsLan = true;
   if (Number.isFinite(Number(src.match))) out.match = Math.trunc(Number(src.match));
   const blue = cleanTeam(src.blue);
   const orange = cleanTeam(src.orange);
@@ -502,4 +558,4 @@ function boardNames(list, how) {
   });
 }
 
-module.exports = { people, boardNames, rankShort, DESIGNS, DEFAULT, SETTING, STAGES, design, choose, color, logoName, teamOf, userSide, profile, teamNames, botNames, shareable, forFriend };
+module.exports = { people, boardNames, rankShort, DESIGNS, DEFAULT, SETTING, MODE_SETTING, MODE_DEFAULTS, STAGES, design, matchMode, resolveSetting, choose, color, logoName, teamOf, userSide, profile, teamNames, botNames, shareable, forFriend };

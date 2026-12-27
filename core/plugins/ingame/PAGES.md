@@ -8,6 +8,9 @@ want here first? That is the left column. What explains the selected thing? That
 with it? That is the button at the bottom. Everything else is one step deeper (`page.open`) or in a part (L1/R1).
 Nothing the hub page can do may be missing, but it may be hidden one press away.
 
+(For a plugin outside this folder the way in is `ctx.ingame`, sdk/docs/ingame.md: ui/plugins.js hands it the same blocks.
+What is said there about `ui.*`, page ids, screens and entries is a promise to other developers.)
+
 ## The look
 
 - 1920 x 1080 always (the window scales itself). Free middle: roughly x 745-1247. Car and platform stand there.
@@ -63,6 +66,8 @@ From ui/page.js: `ig.head sec card tag stats track btn2 bar`. From ui/own.js: `r
 big meter empty seg photo scroll listDetail`. From ui/base.js: `h t L safe facts team logo crest date when rank act
 press shot car career`. Read those three files first, they are short.
 
+- A list that can get long (over 30 rows) gives `ig.listDetail` its row height with the gap (`high: 80`): then only the rows in
+  sight are on the page. `alone: true` in a page's definition: the hub's own page is not drawn unseen behind it.
 - `ig.listDetail({ id, items, key, row, detail, run, card })` returns `{ list, detail }`: list left, panel right that
   follows the selection. This is the normal shape of a page.
 - Every button needs a `data-focus-key` that is unique and stays the same between draws (the blocks take `key`).

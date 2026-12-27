@@ -2,7 +2,7 @@
   "id": "historical",
   "name": "RLCS History",
   "title": { "de": "RLCS-Historie", "en": "RLCS History" },
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": {
     "de": "Eine Karriere durch die echte RLCS: Start in einer von 16 Saisons (2016 bis 2027) mit den Clubs, Spielern, Regionen und Formaten von damals, samt Rival Series, Auf- und Abstieg und offenen Qualifikationen.",
     "en": "A career through the real RLCS: start in one of 16 seasons (2016 to 2027) with the clubs, players, regions and formats of the time, Rival Series, promotion and open qualifiers included."
@@ -21,7 +21,7 @@
   "core": ">=0.1.0",
   "game": ">=0.2.0-beta.38",
   "main": "main.js",
-  "renderer": ["view.js", "ui.js", "kickoff-ui.js"],
+  "renderer": ["view.js", "map.js", "ui.js", "kickoff-ui.js"],
   "styles": ["setup.css"],
   "provides": ["historical-career"],
   "defaultEnabled": true,

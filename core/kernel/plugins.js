@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { validateManifest } = require("./manifest");
 const semver = require("./semver");
+const { restorePlugins } = require("./plugin-files");
 
 /**
  * Finds plugins, checks them, decides which may run, and starts them in the right order.
@@ -24,7 +25,7 @@ const semver = require("./semver");
  *   id: string, dir: string, source: string, manifest: any,
  *   status: "pending"|"active"|"disabled"|"error",
  *   problems: string[], warnings: string[],
- *   enabled: boolean, instance: any
+ *   enabled: boolean, instance: any, removed?: boolean
  * }} PluginRecord
  */
 
@@ -54,12 +55,16 @@ class PluginManager {
     this.order = [];
     /** set when the player changed something that needs a restart */
     this.restartNeeded = false;
+    /** installed since this start: they are in the folder and run from the next start on @type {Set<string>} */
+    this.fresh = new Set();
   }
 
   /** Read every plugin folder. Folders starting with "_" or "." are skipped. */
   discover() {
     this.records.clear();
     for (const { path: root, source } of this.dirs) {
+      // an install that was cut off left the plugin put aside: back before anything is read
+      if (source !== "builtin") for (const id of restorePlugins(root)) if (this.log) this.log.warn(`plugin "${id}": its last install was cut off, the version before is back`);
       let entries = [];
       try {
         entries = fs.readdirSync(root, { withFileTypes: true });
@@ -333,6 +338,40 @@ class PluginManager {
     return { alsoOn, alsoOff };
   }
 
+  /** a plugin was put into the folder (or replaced): it runs from the next start on @param {string} id */
+  installed(id) {
+    const data = this.state.load();
+    data.enabled = data.enabled || {};
+    data.enabled[id] = true;
+    this.state.save();
+    const rec = this.records.get(id);
+    if (rec) {
+      rec.enabled = true;
+      rec.removed = false;
+    }
+    this.fresh.add(id);
+    this.restartNeeded = true;
+  }
+
+  /**
+   * A plugin's folder was taken away: it still runs until the next start.
+   * @param {string} id
+   * @returns {string[]} the plugins that cannot run without it
+   */
+  removed(id) {
+    const rec = this.records.get(id);
+    if (!rec) return [];
+    const data = this.state.load();
+    data.enabled = data.enabled || {};
+    delete data.enabled[id]; // the same plugin put there again starts like a new one
+    this.state.save();
+    rec.enabled = false;
+    rec.removed = true;
+    this.fresh.delete(id);
+    this.restartNeeded = true;
+    return [...this.records.values()].filter((r) => r.enabled && r.manifest && id in (r.manifest.dependsOn || {})).map((r) => r.id);
+  }
+
   /** @param {string} id */
   get(id) {
     return this.records.get(id) || null;
@@ -356,6 +395,7 @@ class PluginManager {
       source: r.source,
       status: r.status,
       enabled: r.enabled,
+      removed: !!r.removed,
       problems: r.problems,
       warnings: r.warnings,
       provides: r.manifest?.provides || [],

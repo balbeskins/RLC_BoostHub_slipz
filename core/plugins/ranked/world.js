@@ -292,6 +292,16 @@ function randomSkill(ceiling, age, prime) {
   const after = Math.max(0, age - prime - 2);
   return ceiling - 55 * Math.pow(before, 1.25) - 40 * Math.pow(after, 1.35);
 }
+/**
+ * What a club gets when it signs an unknown player off the ladder (mafe, issue 114): being strong in ranked at 20 to 23
+ * is no career, whoever could play for a pro team was found at 16 to 18. cap: his rating at most; more: how much
+ * better he can still get at most; chance: how likely a club looks at him at all.
+ * @param {number} age
+ */
+function ladderSigning(age) {
+  const late = Math.max(0, Math.floor(age) - 18);
+  return { cap: Math.max(72, 86 - Math.round(late * 2.5)), more: late === 0 ? 94 : Math.max(1, 12 - late * 3), chance: late === 0 ? 1 : Math.max(0.1, 0.7 - late * 0.15) };
+}
 const soloOf = (teamSkill) => 1150 + (teamSkill - 1450) * (12 / 18);
 
 /** compact skill/MMR -> this world's MMR, and back (rating.stretch: the top like the real game, 2v2 and 3v3) */
@@ -923,21 +933,46 @@ function writeHall(world, season, extra) {
 function ladder(world, mode, opts = {}) {
   const out = [];
   const only = opts.all ? null : world.only;
+  // opts.best: only the first ones are looked at; whoever stands below the last of them is left out (ties stay in)
+  const from = opts.best && !opts.all ? mmrs(world, mode)[opts.best - 1] : undefined;
+  const least = from == null ? -Infinity : from;
   for (const [id, row] of Object.entries(world.pros)) {
     if (only && !only.has(Number(id))) continue;
     const m = modeOf(row, 0, mode);
-    if (!m) continue;
+    if (!m || m.mmr < least) continue;
     out.push({ key: "p" + id, kind: "p", id: Number(id), mmr: m.mmr, peak: m.peak, trend: m.mmr - m.prev, u: m.u, games: m.games });
   }
   for (const row of world.rnd) {
     if (only && !isReal(world, row[0])) continue;
     const m = modeOf(row, RND_HEAD, mode);
-    if (!m) continue;
+    if (!m || m.mmr < least) continue;
     out.push({ key: "r" + row[0], kind: "r", id: row[0], mmr: m.mmr, peak: m.peak, trend: m.mmr - m.prev, u: m.u, games: m.games, region: REGIONS[row[2]] || "eu", tag: row[1] });
   }
   for (const e of opts.extra || []) if (e) out.push(e);
   out.sort((a, b) => b.mmr - a.mmr || (a.kind === "u" ? -1 : b.kind === "u" ? 1 : 0) || String(a.key).localeCompare(String(b.key)));
   return out;
+}
+
+/**
+ * Only the MMRs of ladder(), highest first: what a position is counted from. It runs with every refresh of the window,
+ * for every playlist, so nothing is built for it that is thrown away again.
+ * @param {any} world @param {number} mode @param {(e: { kind: string, id: number, region?: string }) => boolean} [keep] who counts (a region)
+ * @returns {number[]}
+ */
+function mmrs(world, mode, keep) {
+  const out = [];
+  const only = world.only;
+  for (const id in world.pros) {
+    if (only && !only.has(Number(id))) continue;
+    const m = modeOf(world.pros[id], 0, mode);
+    if (m && (!keep || keep({ kind: "p", id: Number(id) }))) out.push(m.mmr);
+  }
+  for (const row of world.rnd) {
+    if (only && !isReal(world, row[0])) continue;
+    const m = modeOf(row, RND_HEAD, mode);
+    if (m && (!keep || keep({ kind: "r", id: row[0], region: REGIONS[row[2]] || "eu" }))) out.push(m.mmr);
+  }
+  return out.sort((a, b) => b - a);
 }
 
 /** is this player ("p12" / "r1000004") in ranked? Everybody is, except without free agents (world.only, see ladder) */
@@ -1782,6 +1817,7 @@ module.exports = {
   setMode,
   randomOf,
   ageOf,
+  ladderSigning,
   emptyWorld,
   pack,
   unpack,
@@ -1807,6 +1843,7 @@ module.exports = {
   rewardWin,
   writeHall,
   ladder,
+  mmrs,
   isIn,
   findRandom,
   isReal,

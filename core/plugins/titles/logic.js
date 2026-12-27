@@ -164,8 +164,23 @@ function indexCatalog(data) {
   return { colors, titles, byId };
 }
 
-/** what a title says, as shown in the menu ("S1 {Legend} Tournament Winner": the braces are the game's words) */
-const plainText = (text) => String(text || "").replace(/[{}]/g, "");
+/** the rank emblems Rocket League's own titles have in their text ("S1 {Legend} Tournament Winner"), as words */
+const RANK_WORDS = { bronze: "Bronze", silver: "Silver", gold: "Gold", platinum: "Platinum", diamond: "Diamond", champion: "Champion", champ: "Champion", grandchampion: "Grand Champion", legend: "Supersonic Legend", supersoniclegend: "Supersonic Legend" };
+const TOKEN = /\{([A-Za-z0-9_ ]*)\}/g;
+/** has a title a rank's emblem in its text? Only Rocket League itself can draw it, and only from the title's id */
+const hasEmblem = (text) => [...String(text || "").matchAll(TOKEN)].some((m) => RANK_WORDS[m[1].toLowerCase()] !== undefined);
+/**
+ * What a title says in plain words: a rank's emblem becomes the rank's name ("S1 Supersonic Legend Tournament Winner"),
+ * a tracker's number and anything unknown goes. Never a brace, whatever comes in: this is what every text of ours
+ * shows (the hub, the banners, the rows of Rocket League's scoreboard).
+ */
+const plainText = (text) =>
+  String(text || "")
+    .replace(TOKEN, (_, word) => RANK_WORDS[word.toLowerCase()] || "")
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/[\s:]+$/, "")
+    .trim();
 
 /** one catalog entry as the window sees it */
 function rlEntry(cat, x) {
@@ -437,6 +452,7 @@ module.exports = {
   MAX_TEXT,
   indexCatalog,
   plainText,
+  hasEmblem,
   searchCatalog,
   cleanCustomText,
   myEntry,

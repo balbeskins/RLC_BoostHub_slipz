@@ -19,7 +19,7 @@ module.exports = function activate(ctx) {
     return [...[...c.tabs.values()].map((x) => [sec(x.section), rt(x.title || x.id)]), ...[...c.cards.values()].map((x) => [rt("plugins.whereHome"), rt(x.title || x.id)])];
   };
   const own = (p) => p.source === "builtin";
-  const state = (p) => (p.status === "error" ? ["plugins.error", "g-down"] : p.status === "active" && !p.enabled ? ["plugins.stopping", "g-warn"] : p.status === "active" ? ["plugins.on", "g-up"] : p.enabled ? ["plugins.pending", "g-warn"] : ["plugins.off", ""]);
+  const state = (p) => (p.removed ? ["plugins.removedChip", "g-warn"] : p.status === "error" ? ["plugins.error", "g-down"] : p.status === "active" && !p.enabled ? ["plugins.stopping", "g-warn"] : p.status === "active" ? ["plugins.on", "g-up"] : p.enabled ? ["plugins.pending", "g-warn"] : ["plugins.off", ""]);
   const knob = (on) => h("i", { class: ["s-switch", on && "on"] });
   /** @param {any} page @param {any} p */
   const toggle = (page, p) =>
@@ -42,13 +42,13 @@ module.exports = function activate(ctx) {
     sub: (v) => (v ? rt("plugins.count", { on: v.filter((p) => p.enabled).length, all: v.length }) : ""),
     when: () => true,
     load: async () => ((await RLC.invoke("core", "plugins.list")) || []).map((p) => (p.title && typeof p.title === "object" ? { ...p, name: String(rt(p.title) || p.name) } : p)),
-    sig: (v) => v.map((p) => [p.id, p.enabled, p.status]),
+    sig: (v) => v.map((p) => [p.id, p.enabled, p.status, p.removed]),
     view(v, _part, page) {
       const ld = ig.listDetail({
         id: "plugins",
         items: v,
         key: (p) => p.id,
-        row: (p) => ({ title: p.name, sub: [own(p) ? null : rt("plugins.community"), p.features.length ? rt("plugins.nFeatures", { n: p.features.length }) : null].filter(Boolean).join(" · "), side: knob(p.enabled), cls: !p.enabled && "s-off", run: () => toggle(page, p) }),
+        row: (p) => ({ title: p.name, sub: [own(p) ? null : rt("plugins.community"), p.features.length ? rt("plugins.nFeatures", { n: p.features.length }) : null].filter(Boolean).join(" · "), side: p.removed ? rt("plugins.removedChip") : knob(p.enabled), cls: !p.enabled && "s-off", run: () => (p.removed ? null : toggle(page, p)) }),
         detail: (p) => {
           const [word, cls] = state(p);
           const use = p.use || { hooks: [], effects: [] };
@@ -71,12 +71,13 @@ module.exports = function activate(ctx) {
               p.warnings.map((x) => ig.line(x, "g-warn")),
               h("div", { class: "g-scroll", "data-scroll": "plugin/" + p.id }, p.features.length ? h("ul", { class: "y-feats" }, p.features.map((f) => h("li", null, rt(f)))) : null, ig.kv([...brings(p.id), ...facts]))
             ),
+            own(p) || p.removed ? null : h("div", { class: "g-btns mv" }, ig.btn2("sys/remove/" + p.id, "trash", rt("plugins.remove"), async () => (await RLC.pluginInstall.remove(p)) && page.load())),
           ];
         },
       });
       return {
         left: { nodes: ig.scroll("plugins", ld.list) },
-        right: { nodes: [ld.detail, h("div", { class: "g-btns mv" }, ig.btn2("sys/folder", "plug", L("Plugin-Ordner öffnen", "Open the plugin folder"), () => RLC.invoke("core", "openFolder", { which: "plugins" })))] },
+        right: { nodes: [ld.detail, h("div", { class: "g-btns mv" }, ig.btn2("sys/install", "save", rt("plugins.install"), async () => (await RLC.pluginInstall.install()) && page.load()), ig.btn2("sys/folder", "plug", L("Plugin-Ordner", "Plugin folder"), () => RLC.invoke("core", "openFolder", { which: "plugins" })))] },
         bar: restart(),
       };
     },
@@ -119,6 +120,39 @@ module.exports = function activate(ctx) {
         left: { nodes: [ig.panel("BoostHub", ig.kv([[rt("system.core"), "v" + o.version], [rt("system.game"), "RL Career Hub " + o.gameVersion], [rt("system.career"), o.career ? rt("career." + o.career.type) : rt("system.noCareer")]]), ig.line(rt("system.about"), "dim"), ig.line(rt("system.feedback", { url: "github.com/imikwy/RLC_BoostHub/issues" }), "dim"))] },
         right: { nodes: ig.panel(rt("system.parts"), ig.kv(((o.game && o.game.probes) || []).map((p) => [p.what || p.id, rt(p.ok ? "system.found" : "system.missing"), p.ok ? "good" : "bad"]))) },
       };
+    },
+  });
+
+  // ------------------------------------------------------------------ add-ons of the Addon Manager and what BoostHub has for them
+
+  ig.own("addon-guide.main", {
+    place: "settings",
+    mid: 0.1,
+    title: L("Addon Manager", "Addon Manager"),
+    when: () => !!RLC.addonGuide && RLC.addonGuide.has(),
+    load: () => RLC.addonGuide.load(),
+    every: 60000,
+    sub: (v) => (v ? t(L("{yes} von {all} macht BoostHub selbst", "BoostHub does {yes} of {all} itself"), { yes: v.rows.filter((r) => r.has === "yes").length, all: v.rows.length }) : ""),
+    view(v) {
+      const G = RLC.addonGuide;
+      const tone = { yes: "g-up", part: "g-warn", no: "", unknown: "" };
+      const ld = ig.listDetail({
+        id: "addons",
+        items: v.rows,
+        key: (r) => r.id,
+        row: (r) => ({ title: r.name, sub: [r.author, r.career ? t(L("in dieser Karriere", "in this career")) : null].filter(Boolean).join(" · "), side: h("strong", { class: tone[r.has] }, t(G.WORD[r.has])) }),
+        detail: (r) =>
+          h(
+            "div",
+            { class: "g-panel g-glass mv" },
+            h("div", { class: "y-top" }, h("h2", null, r.name), h("strong", { class: tone[r.has] }, t(G.WORD[r.has]))),
+            ig.line([r.version ? "v" + r.version : null, r.author, r.license].filter(Boolean).join(" · "), "dim"),
+            ig.line(G.advice(r)),
+            r.data === "yes" ? ig.line(L("Die Daten aus deiner Karriere sind übernommen.", "Its data in your career came along."), "g-up") : null,
+            r.note ? ig.line(r.note, "dim") : null
+          ),
+      });
+      return { left: { nodes: ig.scroll("addons", ld.list) }, right: { nodes: ld.detail } };
     },
   });
 

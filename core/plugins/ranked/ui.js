@@ -42,6 +42,11 @@ module.exports = function activate(ctx) {
   const ROMAN = ["I", "II", "III", "IV"];
   /** a peak with its rank: "1,550 · Grand Champion I · Div II" (slipz: the peak as a rank too) */
   const peakText = (mmr, pr) => (mmr == null ? "–" : pr ? `${fmt(mmr)} · ${rankLabel(pr.tier, pr.div)}` : fmt(mmr));
+  /** the short form for tight places: "GC3 DIV3", "SSL" (rating.js rankShort) */
+  const SHORT = { bronze: "B", silver: "S", gold: "G", platinum: "P", diamond: "D", champion: "C", gc: "GC", ssl: "SSL" };
+  const rankShort = (tier, div) => (tier == null || tier < 0 ? "" : FAMILY[tier] === "ssl" ? SHORT.ssl : `${SHORT[FAMILY[tier]]}${(tier % 3) + 1}${div ? ` DIV${div}` : ""}`);
+  /** a peak in a tight place: "1,795 · GC3 DIV3" */
+  const peakShort = (mmr, pr) => (mmr == null ? "–" : pr ? `${fmt(mmr)} · ${rankShort(pr.tier, pr.div)}` : fmt(mmr));
   const rankLabel = (tier, div, withDiv = true) => {
     if (tier == null || tier < 0) return t(L("Nicht platziert", "Unranked"));
     const fam = FAMILY[tier];
@@ -2506,7 +2511,33 @@ module.exports = function activate(ctx) {
       ),
       h("div", { class: "rk-rs-grid" }, rankBlock, mmrBlock),
       stats,
-      h("div", { class: "rk-ms-actions" }, h("button", { class: "rlc-btn gold", "data-focus-key": "ranked/result/close", onclick: () => close() }, ctx.icon ? ctx.icon("play", 16) : null, t(L("Weiter", "Continue"))))
+      h(
+        "div",
+        { class: "rk-ms-actions" },
+        r.canCancel || r.simRest
+          ? h(
+              "button",
+              {
+                class: "rlc-btn",
+                "data-focus-key": "ranked/result/cancel",
+                onclick: async () => {
+                  try {
+                    const resp = await ctx.invoke("cancel-last", { id: r.id });
+                    if (resp && resp.ok) {
+                      ctx.ui.toast(t(L("Ergebnis verworfen — du kannst das Match neu spielen.", "Result cancelled — you can replay from Ranked.")), "ok");
+                      await refresh();
+                      close();
+                    }
+                  } catch (e) {
+                    ctx.ui.toast((e && e.message) || String(e), "error");
+                  }
+                },
+              },
+              t(L("Ergebnis verwerfen", "Cancel result"))
+            )
+          : null,
+        h("button", { class: "rlc-btn gold", "data-focus-key": "ranked/result/close", onclick: () => close() }, ctx.icon ? ctx.icon("play", 16) : null, t(L("Weiter", "Continue")))
+      )
     );
 
     // the count, the bar and the emblem change
@@ -2544,13 +2575,21 @@ module.exports = function activate(ctx) {
 
   let boardsHost = null;
   let boardsView = null;
-  const q = { mode: 2, region: null, filter: "all" };
+  const q = { mode: 2, region: null, filter: "all", search: "" };
+  let toMe = false; // "Jump to my rank" was pressed: the next picture scrolls there
+  let asked = 0;
   function loadBoards() {
     if (!boardsHost) return;
-    ctx.invoke("leaderboard", { ...q, limit: 100 }).then(
+    const n = ++asked;
+    ctx.invoke("leaderboard", { ...q, limit: 200 }).then(
       (v) => {
+        if (n !== asked) return; // a newer question is out (somebody types)
         boardsView = v;
         drawBoards();
+        if (!toMe) return;
+        toMe = false;
+        const row = boardsHost && boardsHost.querySelector(".rk-row.me");
+        if (row) (row.scrollIntoView({ block: "center" }), row.focus({ preventScroll: true }));
       },
       (e) => {
         boardsView = { error: e && e.message };
@@ -2567,6 +2606,30 @@ module.exports = function activate(ctx) {
   }
   const setQ = (k, v) => {
     q[k] = v;
+    loadBoards();
+  };
+  let typing = 0;
+  /** the search over the whole ladder, not only over the rows that show */
+  const searchBox = () =>
+    h("input", {
+      class: "rk-find",
+      type: "search",
+      maxlength: 40,
+      value: q.search,
+      placeholder: t(L("Spieler oder Verein", "Player or club")),
+      "aria-label": t(L("Suchen", "Search")),
+      "data-focus-key": "ranked/lb/search",
+      oninput: (e) => {
+        q.search = e.target.value;
+        clearTimeout(typing);
+        typing = setTimeout(loadBoards, 160);
+      },
+    });
+  const jump = () => {
+    // in the region that is chosen when it is the user's, else in the whole world
+    const home = boardsView && boardsView.me && boardsView.me.region;
+    Object.assign(q, { search: "", filter: "all", region: q.region && q.region !== home ? null : q.region });
+    toMe = true;
     loadBoards();
   };
   // real players: the pasted text per mode (kept while the page redraws) and whether the panel is open
@@ -2683,7 +2746,7 @@ module.exports = function activate(ctx) {
           Object.keys(REGION).map((r) => h("button", { class: ["rk-switch-b", q.region === r ? "on" : ""], "data-focus-key": `ranked/lb/r/${r}`, onclick: () => setQ("region", r) }, REGION[r]))
         )
       ),
-      lbFilter(v)
+      h("div", { class: "rk-lb-tools" }, searchBox(), v && v.me && v.me.mmr != null ? h("button", { class: "rk-ghost", "data-focus-key": "ranked/lb/me", onclick: jump }, ctx.icon ? ctx.icon("target", 16) : null, t(L("Zu meinem Rang", "Jump to my rank"))) : null, lbFilter(v))
     );
   }
   function boardsPage(v) {
@@ -2705,10 +2768,10 @@ module.exports = function activate(ctx) {
             "div",
             { class: "rk-lb-me" },
             h("span", { class: "rk-lb-me-e" }, emblem(me.pos ? me.tier : -1, 64)),
-            h("div", { class: "rk-lb-me-p" }, h("small", null, t(L("Deine Position", "Your position"))), h("b", null, me.pos ? pos(me.pos) : "–")),
+            h("div", { class: "rk-lb-me-p" }, h("small", null, t(L("Deine Position", "Your position"))), h("b", null, me.regionPos ? `${pos(me.regionPos)} ${REGION[me.region] || ""}` : me.pos ? pos(me.pos) : "–"), me.worldPos ? h("small", null, `${pos(me.worldPos)} ${t(L("weltweit", "worldwide"))}`) : null),
             h("span", { class: "rk-lb-me-sep" }),
             me.pos
-              ? h("div", { class: "rk-lb-me-r" }, h("b", null, rankLabel(me.tier, me.div)), h("span", null, `${nf(me.mmr)} MMR`))
+              ? h("div", { class: "rk-lb-me-r" }, h("b", null, rankLabel(me.tier, me.div)), h("span", null, `${nf(me.mmr)} MMR${me.peak != null ? ` · ${t(L("Bestwert {n}", "Peak {n}"), { n: peakText(me.peak, me.peakRank) })}` : ""}`))
               : h("div", { class: "rk-lb-me-r" }, h("b", null, t(L("Noch nicht platziert", "Not placed yet"))), h("span", null, me.placement ? t(L("Nach den Platzierungsspielen ({a}/{b}) erscheinst du hier.", "You appear here after your placements ({a}/{b})."), { a: me.placement.played, b: me.placement.of }) : "")),
             h("span", { class: "rk-lb-streak", "aria-hidden": "true" })
           )
@@ -2716,7 +2779,8 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "rk-lb-table" },
-        h("div", { class: "rk-row head" }, h("span", null, "#"), h("span", null, t(L("Rang", "Rank"))), h("span", null, "MMR"), h("span", null, t(L("Spieler", "Player"))), h("span", null, t(L("Org", "Org"))), h("span", null, t(L("Region", "Region"))), h("span", null, t(L("Trend", "Trend")))),
+        h("div", { class: "rk-row head" }, h("span", null, "#"), h("span", null, t(L("Rang", "Rank"))), h("span", null, "MMR"), h("span", null, t(L("Spieler", "Player"))), h("span", null, t(L("Org", "Org"))), h("span", null, t(L("Region", "Region"))), h("span", null, t(L("Welt", "World"))), h("span", null, t(L("Bestwert", "Peak"))), h("span", null, t(L("Trend", "Trend")))),
+        v.rows.length ? null : h("p", { class: "rk-note" }, t(L("Niemand gefunden", "Nobody found"))),
         h("div", { class: "rk-lb-rows" }, v.rows.map((r) => boardRow(r)), tail.length ? [h("div", { class: "rk-gap" }, "···"), tail.map((r) => boardRow(r))] : null)
       )
     );
@@ -2742,7 +2806,7 @@ module.exports = function activate(ctx) {
       "button",
       { class: ["rk-row", r.kind === "u" ? "me" : "", r.kind === "p" && r.known ? "known" : ""], "data-focus-key": `ranked/lb/${r.key}`, onclick: () => openProfile(r.key) },
       placeMark(r.pos),
-      h("span", { class: "rk-row-e" }, emblem(r.tier, 30)),
+      h("span", { class: "rk-row-e", title: rankLabel(r.tier, r.div) }, emblem(r.tier, 30), h("small", null, rankShort(r.tier, r.div))),
       h("span", { class: "rk-mmr" }, nf(r.mmr)),
       h(
         "span",
@@ -2754,7 +2818,9 @@ module.exports = function activate(ctx) {
         r.friend ? h("small", { class: "rk-real-tag" }, t(L("Freund", "Friend"))) : null
       ),
       h("span", { class: ["rk-org", r.fa ? "rk-fa" : ""] }, r.org || (r.fa ? t(L("Free Agent", "Free agent")) : "")),
-      h("span", { class: "rk-reg" }, REGION[r.region] || ""),
+      h("span", { class: "rk-reg" }, r.regionPos ? `${pos(r.regionPos)} ${REGION[r.region] || ""}` : REGION[r.region] || ""),
+      h("span", { class: "rk-wpos" }, r.worldPos ? pos(r.worldPos) : "–"),
+      h("span", { class: "rk-peak" }, peakShort(r.peak, r.peakRank)),
       h("span", { class: ["rk-trend", r.trend > 0 ? "up" : r.trend < 0 ? "down" : ""] }, r.trend ? [h("i", null, r.trend > 0 ? "▲" : "▼"), ` ${Math.abs(r.trend)}`] : "–")
     );
   }
@@ -2812,7 +2878,7 @@ module.exports = function activate(ctx) {
                   x
                     ? [
                         h("div", null, rankLabel(x.tier, x.div)),
-                        h("div", { class: "rk-faint" }, `${fmt(x.mmr)} MMR · ${pos(x.pos)}`),
+                        h("div", { class: "rk-faint" }, `${fmt(x.mmr)} MMR · ${pos(x.pos)}${x.regionPos ? ` · ${pos(x.regionPos)} ${REGION[p.region] || ""}` : ""}`),
                         h("div", { class: "rk-faint" }, t((x.games || 0) === 1 ? L("Bestwert {n} · {g} Spiel", "Peak {n} · {g} game") : L("Bestwert {n} · {g} Spiele", "Peak {n} · {g} games"), { n: peakText(x.peak, x.peakRank), g: x.games || 0 })),
                         x.trend ? h("div", { class: x.trend > 0 ? "up" : "down" }, `${x.trend > 0 ? "▲" : "▼"} ${Math.abs(x.trend)} ${t(L("diese Woche", "this week"))}`) : null,
                       ]
@@ -3230,14 +3296,15 @@ module.exports = function activate(ctx) {
     },
     // the leaderboards and a player's profile
     boards: {
-      load: (/** @type {any} */ x) => ctx.invoke("leaderboard", Object.assign({ limit: 100 }, x)),
+      load: (/** @type {any} */ x) => ctx.invoke("leaderboard", Object.assign({ limit: 200 }, x)),
       profile: (/** @type {string} */ key) => call("profile", { key }),
       actions: profileActions,
       real: (/** @type {number} */ mode, /** @type {string} */ text) => call("realList", { mode, text }),
       filters: LB_FILTERS,
       shows: lbShows,
-      REGION, crewBadge, peakText, dayOf,
+      REGION, crewBadge, peakText, peakShort, rankShort, dayOf,
     },
+    peakText, peakShort, rankShort,
   };
 };
 
@@ -3378,7 +3445,14 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-lb-streak::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 70% 25% at 70% 55%, rgba(240,170,60,.22), transparent 70%); }
 .rk-lb-table { display: grid; padding: 8px 22px 10px; border-radius: 20px; background: linear-gradient(180deg, rgba(22,25,33,.86), rgba(14,16,22,.86)); border: 1px solid rgba(255,255,255,.07); }
 .rk-lb-rows { display: grid; max-height: calc(100vh - 620px); min-height: 180px; overflow-y: auto; }
-.rk-lb .rk-row { grid-template-columns: 70px 90px 90px minmax(0, 1fr) 140px 110px 90px; gap: 10px; padding: 7px 8px; border-top: 1px solid rgba(255,255,255,.05); font-size: 16px; }
+.rk-lb-tools { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.rk-lb-tools .rk-dd { margin-left: 0; }
+.rk-find { width: 210px; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(12,14,20,.72); color: var(--rlc-text); font: inherit; font-size: 14.5px; }
+.rk-find:focus-visible { outline: 0; border-color: var(--rlc-gold, #e5b453); }
+.rk-lb .rk-lb-rows .rk-row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
+.rk-lb .rk-row-e small { display: block; margin-top: 3px; font-size: 10.5px; line-height: 1; color: var(--rlc-text-faint); }
+.rk-lb .rk-peak, .rk-lb .rk-wpos { font-size: 14px; color: var(--rlc-text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rk-lb .rk-row { grid-template-columns: 70px 90px 90px minmax(0, 1fr) 130px 100px 80px 150px 90px; gap: 10px; padding: 7px 8px; border-top: 1px solid rgba(255,255,255,.05); font-size: 16px; }
 .rk-lb .rk-row.head { padding: 12px 8px; font-size: 13px; letter-spacing: .08em; border-top: 0; border-bottom: 1px solid rgba(255,255,255,.07); }
 .rk-lb .rk-row > span:nth-child(-n+3), .rk-lb .rk-row > span:nth-child(n+6) { text-align: center; justify-self: center; }
 .rk-lb .rk-row > span:nth-child(5) { justify-self: center; }
@@ -3400,7 +3474,7 @@ button.rk-av.ask { border: 2px dashed rgba(240,199,104,.8); color: var(--rlc-gol
 .rk-place.p2 { background: linear-gradient(180deg, #d6dbe2, #8e98a5); color: #1c2026; }
 .rk-place.p3 { background: linear-gradient(180deg, #d9a273, #9a6238); color: #2a1709; }
 .rk-crown { line-height: 0; }
-@media (max-width: 1300px) { .rk-lb .rk-row { grid-template-columns: 56px 60px 80px minmax(0, 1fr) 110px 70px 70px; } .rk-dd { margin-left: 0; } }
+@media (max-width: 1300px) { .rk-lb .rk-row { grid-template-columns: 48px 58px 64px minmax(0, 1fr) 84px 76px 60px 132px 58px; gap: 6px; font-size: 14.5px; } .rk-dd { margin-left: 0; } }
 /* the history panel */
 .rk-hy { display: grid; gap: 16px; min-width: 0; }
 .rk-hy-day { color: var(--rlc-text-dim); font-size: 13.5px; }

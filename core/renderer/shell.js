@@ -57,6 +57,10 @@ class Shell {
     this.mode = "keyboard";
     this.onHint = null;
     this.contextHints = new Map();
+    /** blocks of plugins on pages they do not own (extendTab) @type {Map<string, any>} */
+    this.extensions = new Map();
+    /** @type {Function[]} */
+    this.extCleanups = [];
     /** things that want "back" first (a game dropdown, a start screen): fn(source) returns true when it handled it */
     this.backHandlers = new Set();
     /** the side panel: its tabs, the tab on screen, what that tab cleans up and takes "back" with */
@@ -110,7 +114,9 @@ class Shell {
     this.tabsBar = h("div", { class: "rlc-tabs" });
     this.tabsRow = h("div", { class: "rlc-tabs-row" }, this.tabPrev, this.tabsBar, this.tabNext);
     this.chromeEl = h("div", { class: "rlc-chrome hidden" }, this.header, this.tabsRow);
-    this.pageEl = h("main", { class: "rlc-host hidden" });
+    this.pageEl = h("main", { class: "rlc-host hidden", onscroll: () => (this.pageScrolled = true) });
+    /** did anything move in the page since it was drawn? (showPage) */
+    this.pageScrolled = false;
     this.dropdown = h("div", { class: "rlc-dropdown hidden" });
     // quick navigation (hold L2): every tab of the career in one list
     this.quickList = h("div", { class: "rlc-quick-list" });
@@ -186,6 +192,40 @@ class Shell {
       if (this.page === def.id) this.closePage();
       this.update();
     };
+  }
+
+  /**
+   * A block on a page somebody else draws, above or below what is there: { id, tab, where: "top"|"bottom", order,
+   * visible(), render(el, api) }. It has a place of its own beside the page, so the page can draw itself again without
+   * wiping it. Pages that fill the whole window (full) and screens of the game have no such place.
+   */
+  extendTab(def) {
+    need(def, "id");
+    need(def, "tab");
+    if (typeof def.render !== "function") throw new Error('"render" is required');
+    this.extensions.set(def.id, { order: 100, where: "bottom", ...def });
+    const again = () => this.page === def.tab && this.refresh();
+    again();
+    return () => {
+      if (this.extensions.delete(def.id)) again();
+    };
+  }
+
+  /** the blocks of other plugins on this page @param {any} tab @param {"top"|"bottom"} where @returns {HTMLElement[]} */
+  extensionsOf(tab, where) {
+    const list = [...this.extensions.values()].filter((x) => x.tab === tab.id && (x.where === "top" ? "top" : "bottom") === where && (!x.visible || safe(() => x.visible(), false, this.log))).sort(byOrder);
+    return list.map((x) => {
+      const el = h("div", { class: "rlc-page-ext", "data-ext": x.id });
+      try {
+        // (the head is the page's own)
+        const out = x.render(el, { ...this.pageApi(tab.id), head: undefined });
+        if (typeof out === "function") this.extCleanups.push(out);
+      } catch (e) {
+        this.log.error(`"${x.id}" on page "${tab.id}" failed:`, e);
+        el.replaceChildren();
+      }
+      return el;
+    }).filter((el) => el.childNodes.length);
   }
 
   /** older name: a page is a tab with render() */
@@ -614,6 +654,12 @@ class Shell {
   select(tabId) {
     const tab = this.tabs.get(tabId);
     if (!tab) return;
+    // a tab that only opens something over what is there (`action: true`, the browser): the page behind it stays
+    if (tab.action === true) {
+      this.closeMenu();
+      safe(() => tab.activate(), null, this.log);
+      return this.update();
+    }
     // where the player was: a screen the game closes by itself (the training) can lead back there
     const was = safe(() => this.activeTab(), null);
     if (was && was.id !== tabId) this.cameFrom = was.id;
@@ -636,7 +682,7 @@ class Shell {
     const tabs = this.tabsOf(id);
     if (!tabs.length) return;
     const last = this.lastTabOf.get(id);
-    this.select(tabs.some((t) => t.id === last) ? last : tabs[0].id);
+    this.select(tabs.some((t) => t.id === last) ? last : (tabs.find((t) => t.action !== true) || tabs[0]).id);
   }
 
   /** L1/R1 */
@@ -653,7 +699,7 @@ class Shell {
   cycleTab(step) {
     const cur = this.activeTab();
     if (!cur) return;
-    const list = this.tabsOf(cur.section);
+    const list = this.tabsOf(cur.section).filter((t) => t.action !== true);
     if (list.length < 2) return;
     const i = list.findIndex((t) => t.id === cur.id);
     this.select(list[(i + step + list.length) % list.length].id);
@@ -714,6 +760,11 @@ class Shell {
         );
         this.pageEl.firstChild.append(body);
       }
+      if (!tab.full && tab.render && !(this.standIn && this.standIn(id))) {
+        const wrap = body.parentNode;
+        for (const el of this.extensionsOf(tab, "top")) wrap.insertBefore(el, body);
+        wrap.append(...this.extensionsOf(tab, "bottom"));
+      }
       // another page stands in for this one (the menu inside Rocket League): the hub's own is not drawn under it
       if (this.standIn && this.standIn(id)) return;
       try {
@@ -726,7 +777,10 @@ class Shell {
     };
     if (same && keepScroll) keepFocus(this.pageEl, draw);
     else draw();
-    this.pageEl.scrollTop = scroll;
+    // (only when there is something to move: it has the browser lay the whole new page out at once, and the next
+    // change right after it once more)
+    if (scroll || this.pageScrolled !== false) this.pageEl.scrollTop = scroll;
+    this.pageScrolled = scroll > 0;
     this.emitChange();
   }
 
@@ -746,6 +800,7 @@ class Shell {
   }
 
   runCleanup() {
+    for (const fn of this.extCleanups.splice(0)) safe(() => fn(), null);
     if (this.cleanup) {
       safe(() => this.cleanup(), null);
       this.cleanup = null;

@@ -302,7 +302,13 @@ module.exports = function activate(ctx) {
           info: (f.bestOf || 1) > 1 && wins[0] + wins[1] > 0 ? [t(L("Serie: ", "Series: ")), h("strong", null, `${wins[0]} – ${wins[1]}`)] : live ? "" : info,
           mine: names(us).map(person(us, t(away ? L("Gast", "Away") : L("Heim", "Home")))),
           theirs: names(them).map(person(them, t(away ? L("Heim", "Home") : L("Gast", "Away")))),
-          act: [bar, waits.length && !live ? h("button", { class: "v-link", "data-focus-key": "match/without", onclick: () => RLC.invoke("coop", "playWithout").catch(() => null) }, t(L("Ohne {name} spielen", "Play without {name}"), { name: waits.join(", ") })) : null, h("button", { class: "v-link", "data-focus-key": "match/stuck", onclick: () => stuck() }, t(L("Hängt das Match?", "Match stuck?")))],
+          act: [
+            bar,
+            live && !f.spectating && RLC.simRest ? h("button", { class: "v-link", "data-focus-key": "match/simrest", onclick: () => RLC.simRest.openSim() }, t(L("Rest simulieren", "Sim the rest"))) : null,
+            live && !f.spectating && RLC.simRest ? h("button", { class: "v-link", "data-focus-key": "match/setresult", onclick: () => RLC.simRest.openSet() }, t(L("Ergebnis setzen", "Set result"))) : null,
+            waits.length && !live ? h("button", { class: "v-link", "data-focus-key": "match/without", onclick: () => RLC.invoke("coop", "playWithout").catch(() => null) }, t(L("Ohne {name} spielen", "Play without {name}"), { name: waits.join(", ") })) : null,
+            h("button", { class: "v-link", "data-focus-key": "match/stuck", onclick: () => stuck() }, t(L("Hängt das Match?", "Match stuck?"))),
+          ],
         })
       );
     },

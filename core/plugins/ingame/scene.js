@@ -53,9 +53,27 @@ const VIEW = SHOTS.menu;
 
 /** @param {any} s @param {string} arena */
 const lit = (s, arena) => ({ ...s, tint: Math.round(s.tint * (DARK.has(arena) ? 0.6 : 1) * 100) / 100 });
+/** the spot and the camera's side in the plugin's numbers @param {any} p */
+const spotOf = ({ at, to, turn, ...s }) => ({ x: at[0], y: at[1], yaw: Math.round((Math.atan2(to[0] - at[0], at[1] - to[1]) * 1800) / Math.PI) / 10 + (turn || 0), ...s });
+/** what a place may say, and how far (PLACES above says what each means) */
+const LIMITS = { turn: [-180, 180], elevation: [1, 45], fov: [40, 100], zoom: [0.55, 1.9], far: [0.5, 2], carX: [-0.8, 0.8], carY: [-0.8, 0.8], front: [-180, 180], tint: [0, 0.9], ms: [0, 4000], sway: [0, 3], orbit: [-20, 20], ball: [0, 1], ballX: [-600, 600], ballB: [-600, 1400] };
+/**
+ * A place another plugin brought (ctx.ingame.addPlace), held inside the arena and what the camera can do; what it
+ * leaves out is as on "page".
+ * @param {any} p
+ */
+function ownPlace(p) {
+  if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+  const point = (/** @type {any} */ v, /** @type {number[]} */ def, /** @type {number} */ x, /** @type {number} */ y) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? [Math.max(-x, Math.min(x, v[0])), Math.max(-y, Math.min(y, v[1]))] : def);
+  /** @type {any} */
+  const out = { ...PLACES.page, at: point(p.at, PLACES.page.at, 3400, 4400), to: point(p.to, PLACES.page.to, 4096, 5400) };
+  for (const [k, [lo, hi]] of Object.entries(LIMITS)) if (Number.isFinite(p[k])) out[k] = Math.max(lo, Math.min(hi, p[k]));
+  for (const k of ["ink", "glow"]) if (/^#[0-9a-f]{6}$/i.test(String(p[k] || ""))) out[k] = String(p[k]);
+  return spotOf(out);
+}
 /** a shot for the plugin, null for a name nobody knows @param {any} p @param {string} arena */
 function shotOf(p, arena) {
-  const s = p && Object.hasOwn(SHOTS, String(p.name)) ? SHOTS[p.name] : null;
+  const s = p && Object.hasOwn(SHOTS, String(p.name)) ? SHOTS[p.name] : ownPlace(p && p.place);
   if (!s) return null;
   const glow = /^#[0-9a-f]{6}$/i.test(String(p.glow || "")) ? String(p.glow) : s.glow;
   // mid: a panel stands on both sides, the car keeps to the gap between them (a little smaller)
@@ -98,4 +116,4 @@ function next(s) {
   return "";
 }
 
-module.exports = { VIEW, SHOTS, ARENAS, shotOf, arenaAfter, sceneOf, next, MENU_MS, LOAD_MS };
+module.exports = { VIEW, SHOTS, ARENAS, shotOf, ownPlace, arenaAfter, sceneOf, next, MENU_MS, LOAD_MS };

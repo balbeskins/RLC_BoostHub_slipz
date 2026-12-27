@@ -89,15 +89,18 @@ test("Road 3 • six Opens, two Majors, LCQ, Worlds, solo and duo Opens, EWC: al
   assert.equal(events.filter((x) => x === "worlds").length, 3);
   assert(Cup.qualified(r, { tier: "S", kind: "major", mode: 3, season: 2, split: 1 }));
 });
-test("Road 3 • the open bracket forgives one loss, the Swiss stage two", () => {
+test("Road 3 • Day 2 Top 64 forgives one loss, the Swiss stage two", () => {
   const e = { id: "cup", tier: "A", region: "EU", kind: "open", index: 1, split: 1, season: 1, mode: 3, stages: Cup.stagesOf({ kind: "open", mode: 3 }), bestOf: 5, bestOfFinals: 7 };
-  const r = { world: {}, name: "Test" };
+  const r = { world: {}, name: "Test", mmr3: 2200, mmr: 2200 };
   const t = Cup.start(r, e, []);
-  assert.equal(Cup.where(t, e).label, "Open Bracket");
-  assert.equal(Cup.next(t, e, false).stageIdx, 0);
-  assert.equal(Cup.next(t, e, true).stageIdx, 0);
-  assert.equal(Cup.next(t, e, true).stageIdx, 1);
+  assert.ok(Cup.where(t, e).label.startsWith("Day 1: Open Qualifier"));
+  // Win through Day 1 into Day 2 Top 64
+  while (Cup.where(t, e)?.stageIdx === 0) Cup.next(t, e, true);
+  assert.equal(Cup.where(t, e).label, "Day 2: Top 64");
   assert.equal(Cup.next(t, e, false).stageIdx, 1);
+  assert.equal(Cup.next(t, e, true).stageIdx, 1);
+  assert.equal(Cup.next(t, e, true).stageIdx, 2);
+  assert.equal(Cup.next(t, e, false).stageIdx, 2);
   assert.equal(Cup.next(t, e, false).label, "Swiss Stage");
   assert.equal(Cup.next(t, e, false), null);
   assert.notEqual(Cup.finish(r, e, t).champion, "Test");
