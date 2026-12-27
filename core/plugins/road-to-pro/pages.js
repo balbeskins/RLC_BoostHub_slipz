@@ -144,7 +144,7 @@ module.exports = function pages(ctx) {
     if (id) cup.open = id;
   };
 
-  const LOGO = (e, size) => h("span", { class: "rp-logo" }, tournamentLogoEl(e.logo, size));
+  const LOGO = (e, size) => h("span", { class: "rp-logo" }, tournamentLogoEl(e.logo, size, e));
   const stateWord = (e, mine) => {
     if (mine?.waits) return [T("Wartet", "Waiting"), ""];
     if (mine) return mine.due ? [mine.ready || mine.live ? T("Heute spielen", "Play today") : T("Blockiert", "Blocked"), mine.ready || mine.live ? "gold" : "bad"] : [T("Angemeldet", "Entered"), "ok"];
@@ -198,7 +198,14 @@ module.exports = function pages(ctx) {
           h(
             "div",
             { class: "rp-mcol-h" },
-            side.solo && side.mmr ? h("img", { src: rankIconUrlForMmr(side.mmr, mode), alt: "" }) : null,
+            side.solo && side.mmr
+              ? h("img", { src: rankIconUrlForMmr(side.mmr, mode), alt: "" })
+              : road.teamLogoEl(
+                  cls === "mine"
+                    ? { name: side.name, isUser: true, forceLogo: sc.stackLogoEnabled !== false, customPng: sc.stackLogoPng, seed: sc.stackLogoSeed, style: sc.stackLogoStyle, avgMmr: side.mmr }
+                    : { name: side.name, clubId: side.clubId, avgMmr: side.mmr, regionRank: side.regionRank },
+                  24
+                ),
             h("b", null, side.name),
             side.mmr ? h("small", { class: "num" }, players.length > 1 ? T(`Ø ${fmtNum(side.mmr)} MMR`, `Avg ${fmtNum(side.mmr)} MMR`) : `${fmtNum(side.mmr)} MMR`) : null
           ),
@@ -315,8 +322,39 @@ module.exports = function pages(ctx) {
     const with_ = road.soloLines(e.id), round = road.soloRound(e.id);
     if (with_.length) parts.push(h("div", { class: "rp-list" }, h("h4", null, T("Auch in diesem Cup", "Also in this cup")), with_.map((x) => h("div", { class: "rp-line two" }, h("b", null, x.text), h("span", { class: "dim" }, x.stage)))));
     if (with_.length && round.length) parts.push(h("div", { class: "rp-list" }, h("h4", null, T("Diese Runde", "This round")), round.map(([a, c, won]) => h("div", { class: "rp-line two" }, h("span", { class: won === 0 ? "up" : "" }, a), h("span", { class: won === 1 ? "up" : "" }, c)))));
+    const fieldInfo = b.cupFields?.[e.id] || null;
     parts.push(
-      h("div", { class: "rp-facts" }, kv(e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? money(e.prize) : T("keins", "none")), kv(L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")), e.kind ? kv(L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[e.kind]) || "")) : null),
+      h("div", { class: "rp-facts" }, kv(e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? money(e.prize) : T("keins", "none")), fieldInfo?.total ? kv(L("Teilnehmerfeld", "Entrants"), T(`${fmtNum(fieldInfo.total)} Teams`, `${fmtNum(fieldInfo.total)} teams`)) : null, kv(L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")), e.kind ? kv(L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[e.kind]) || "")) : null),
+      fieldInfo?.teams?.length
+        ? h(
+            "div",
+            { class: "rp-list" },
+            h("h4", null, T(`Top-Teams im Feld (${fmtNum(fieldInfo.total)} gesamt)`, `Top Rosters / Participants (${fmtNum(fieldInfo.total)} total)`)),
+            fieldInfo.teams.slice(0, 16).map((tm) => {
+              const mode = Number(e.mode) || 3;
+              const rosterNames = (tm.players || []).map((p) => `${p.name} (${fmtNum(p.mmr)})`).join(", ");
+              const tLogo = road.teamLogoEl(
+                tm.isUser
+                  ? { name: tm.name, isUser: true, forceLogo: sc.stackLogoEnabled !== false, customPng: sc.stackLogoPng, seed: sc.stackLogoSeed, style: sc.stackLogoStyle, avgMmr: tm.mmr }
+                  : { name: tm.name, clubId: tm.clubId, avgMmr: tm.mmr, regionRank: tm.regionRank },
+                22
+              );
+              return h(
+                "div",
+                { class: ["rp-line", tm.isUser && "gold"] },
+                h("span", { class: "num dim" }, `#${tm.seed}`),
+                h(
+                  "div",
+                  { style: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 } },
+                  tLogo,
+                  h("div", { style: { minWidth: 0 } }, h("b", null, tm.name), rosterNames ? h("div", { class: "dim", style: { fontSize: "11px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, rosterNames) : null)
+                ),
+                h("span", { class: "num" }, tm.mmr ? `${rankLabelOfMmr(tm.mmr, mode)} · ${fmtNum(tm.mmr)}` : "–"),
+                tm.place ? h("b", { class: tm.place <= 16 ? "gold" : "dim" }, tm.place === 1 ? T("Sieg", "1st") : `Top ${tm.place}`) : tm.alive ? h("span", { class: "up" }, T("Aktiv", "In")) : h("span", { class: "dim" }, tm.org ? "ORG" : "STACK")
+              );
+            })
+          )
+        : null,
       e.access && !e.access.allowed && !m ? null : h("div", { class: "rp-acts" }, kit.button(L("Zum Turnier-Discord", "Go to Tournament Discord"), { icon: road.svgSpan(road.ICO.chat), key: "rp/cup/server", onClick: () => cupServer(e, m, sc) }))
     );
     return h("section", { class: "rp-card grow detail" }, scroller("cup-" + e.id, "", parts));
@@ -497,6 +535,22 @@ module.exports = function pages(ctx) {
       h(
         "div",
         { class: "rp-col" },
+        card(
+          L("Team-Logo", "Team Logo"), sc.stackLogoPng ? T("Eigenes PNG", "Custom PNG") : T("Auto-Logo", "Auto logo"),
+          h(
+            "div",
+            { style: { display: "flex", alignItems: "center", gap: "14px", padding: "6px 0" } },
+            road.teamLogoEl({ name: sc.teamName || sc.name || "Stack", isUser: true, forceLogo: sc.stackLogoEnabled !== false, customPng: sc.stackLogoPng, seed: sc.stackLogoSeed, style: sc.stackLogoStyle, avgMmr: sc.mmr3 || sc.mmr2 || sc.mmr }, 60) || h("span", { class: "dim" }, "–"),
+            h("div", { style: { display: "grid", gap: "4px" } }, h("b", null, sc.teamName || T("Ohne Namen", "Unnamed stack")), h("small", { class: "dim" }, sc.stackLogoPng ? T("Hochgeladenes PNG aktiv", "Custom PNG active") : T("Einzigartiges Vektor-Emblem (4 Stile)", "Unique vector emblem (4 styles)")))
+          ),
+          h(
+            "div",
+            { class: "rp-acts" },
+            kit.button(L("Neu generieren", "Regenerate logo"), { small: true, kind: "gold", key: "rp/team/logo-regen", onClick: () => act("discord", { type: "stackLogoRegen" }, L("Neues Team-Logo generiert.", "New team logo generated.")) }),
+            kit.button(L("PNG hochladen", "Upload PNG"), { small: true, key: "rp/team/logo-png", onClick: () => road.uploadStackLogo() }),
+            sc.stackLogoPng ? kit.button(L("PNG entfernen", "Reset PNG"), { small: true, kind: "danger", key: "rp/team/logo-clear", onClick: () => act("discord", { type: "stackLogoClear" }, L("PNG entfernt.", "Custom PNG cleared.")) }) : null
+          )
+        ),
         card(
           L("Eure Abmachung", "Your agreement"), ch.deadline ? T(`bis ${fmtDay(ch.deadline)}`, `until ${fmtDay(ch.deadline)}`) : null,
           kv(L("Preisgeld", "Prize money"), X(ch.label)),

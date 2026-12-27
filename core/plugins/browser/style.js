@@ -39,8 +39,9 @@ module.exports = `
 .bb-fav.y { background: #0b0b0c; border: 1px solid rgba(255, 255, 255, .35); } .bb-fav.y::before { content: "Y"; }
 .bb-fav.youtube { width: 25px; height: 18px; border-radius: 5px; background: #ff0033; } .bb-fav.youtube::before { content: ""; border-left: 8px solid #fff; border-top: 5px solid transparent; border-bottom: 5px solid transparent; margin-left: 2px; }
 .bb-fav.twitch { background: #9146ff; border-radius: 5px 5px 5px 1px; } .bb-fav.twitch::before { content: ""; width: 8px; height: 7px; border-left: 2.6px solid #fff; border-right: 2.6px solid #fff; }
-.bb-fav.boostcord { background: #5865f2; border-radius: 8px; } .bb-fav.boostcord::before { content: ""; width: 14px; height: 9px; border-radius: 5px; background: radial-gradient(circle at 4px 5px, #5865f2 1.5px, transparent 1.9px), radial-gradient(circle at 10px 5px, #5865f2 1.5px, transparent 1.9px), #fff; }
-.bb-fav.big { width: 74px; height: 74px; border-radius: 24px; } .bb-fav.big.boostcord::before { zoom: 3.2; }
+.bb-fav.discord, .bb-fav.boostcord { background: #5865f2; border-radius: 8px; } .bb-fav.discord::before, .bb-fav.boostcord::before { content: ""; width: 14px; height: 9px; border-radius: 5px; background: radial-gradient(circle at 4px 5px, #5865f2 1.5px, transparent 1.9px), radial-gradient(circle at 10px 5px, #5865f2 1.5px, transparent 1.9px), #fff; }
+.bb-fav.chats { background: #10b981; border-radius: 8px; } .bb-fav.chats::before { content: ""; width: 12px; height: 9px; border-radius: 4px 4px 4px 1px; background: #fff; }
+.bb-fav.big { width: 74px; height: 74px; border-radius: 24px; } .bb-fav.big.boostcord::before, .bb-fav.big.discord::before, .bb-fav.big.chats::before { zoom: 3.2; }
 
 .bb-views { position: relative; min-height: 0; }
 .bb-view { position: absolute; inset: 0; overflow: auto; visibility: hidden; content-visibility: hidden; contain: layout paint style; scrollbar-width: thin; }
@@ -61,8 +62,10 @@ module.exports = `
 .bb-view .shb-vid { content-visibility: auto; contain-intrinsic-size: auto 260px; }
 .bb-view.twitch .shb-chat { height: max(420px, calc(100vh - 330px)); }
 
-/* Boostcord */
-.bb-view.boostcord { overflow: hidden; }
+/* Discord (Road to Pro) & Chats (Inbox & Chats) */
+.bb-view.discord { overflow: hidden; background: #1e1f22; }
+.bb-view.discord .rtp-discord { height: 100% !important; max-height: none !important; min-height: 0 !important; border-radius: 0 !important; border: 0 !important; box-shadow: none !important; }
+.bb-view.chats, .bb-view.boostcord { overflow: hidden; }
 .bc { display: grid; grid-template-columns: 244px 340px minmax(0, 1fr); height: 100%; background: #313338; color: #dbdee1; }
 .bc.wide { grid-template-columns: 244px 0 minmax(0, 1fr); }
 .bc-rail { display: flex; flex-direction: column; gap: 3px; padding: 14px 10px; background: #1e1f22; overflow: auto; }

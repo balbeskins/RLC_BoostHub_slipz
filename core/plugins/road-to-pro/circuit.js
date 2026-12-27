@@ -45,7 +45,7 @@ const pointsFor = (e, place) => upTo(pointTable(e), place);
 
 /** the team's prize by place in dollars (rules, attachment D). 1v1, 2v2 and EWC: estimates, the rules do not name them */
 const PRIZE = {
-  big: [[1, 21000], [2, 12000], [4, 8100], [6, 4800], [8, 3600], [12, 2400], [16, 1800], [32, 1050], [64, 450]],
+  big: [[1, 21000], [2, 12000], [4, 8100], [6, 4800], [8, 3600], [12, 2400], [16, 1800], [32, 1050], [64, 450], [128, 300]],
   mid: [[1, 12000], [2, 8100], [4, 6000], [6, 4200], [8, 3300], [12, 2100], [16, 1200], [32, 450], [64, 300]],
   small: [[1, 6600], [2, 3600], [4, 2400], [6, 1650], [8, 1200], [12, 1050], [16, 600], [32, 300]],
   major: [[1, 102000], [2, 51000], [4, 36000], [6, 22500], [8, 15000], [12, 9000], [16, 4500]],
@@ -54,12 +54,84 @@ const PRIZE = {
   duelWorlds: [[1, 20000], [2, 10000], [4, 5000]],
   ewc: [[1, 300000], [2, 150000], [4, 80000], [6, 50000], [8, 40000], [12, 20000], [16, 12500]],
 };
+
+/** RLCS 2026 regional prize-cutoff for the RLCS Challenger title (below Top 16, within regional prize money) */
+const RLCS_CHALLENGER_CUTOFF = { EU: 128, NA: 128, SAM: 64, OCE: 64, MENA: 64, APAC: 32, SSA: 32 };
+function challengerCutoff(region) {
+  return RLCS_CHALLENGER_CUTOFF[String(region || "EU").toUpperCase()] || 64;
+}
+/**
+ * Exact RLCS 2026 Open title reward by placement & region:
+ *  - 1st: RLCS Regional Champion (also counts as Contender)
+ *  - 2nd–16th (any region): RLCS Contender (upgrades Challenger)
+ *  - 17th–cutoff (NA/EU: 128, SAM/OCE/MENA: 64, APAC/SSA: 32): RLCS Challenger
+ */
+function rlcsTitleForPlace(region, place, year = "2026") {
+  const p = Number(place);
+  if (!Number.isFinite(p) || p < 1) return null;
+  if (p === 1) return { kind: "champion", title: `RLCS ${year} Regional Champion`, upgrades: ["contender", "challenger"] };
+  if (p <= 16) return { kind: "contender", title: `RLCS ${year} Contender`, upgrades: ["challenger"] };
+  if (p <= challengerCutoff(region)) return { kind: "challenger", title: `RLCS ${year} Challenger`, upgrades: [] };
+  return null;
+}
+
+/** Shared tournament rank-cap parser (supports Open, Max-Cap, Min-Cap, and range caps) */
+function parseFilterCaps(filter, mode = 3) {
+  const f = String(filter || "Open").trim();
+  const solo = Number(mode) === 1;
+  if (f === "D1–C1") return { lo: solo ? 810 : 835, hi: solo ? 1049 : 1194, kind: "range", label: f };
+  if (f === "C2–GC2") return { lo: solo ? 1050 : 1195, hi: solo ? 1289 : 1714, kind: "range", label: f };
+  if (f === "≤ GC1" || f === "Max GC1") return { lo: 0, hi: solo ? 1230 : 1574, kind: "max", label: f };
+  if (f === "≤ C3" || f === "Max C3") return { lo: 0, hi: solo ? 1150 : 1434, kind: "max", label: f };
+  if (f === "≥ GC2" || f === "Min GC2") return { lo: solo ? 1235 : 1575, hi: 9999, kind: "min", label: f };
+  if (f === "≥ GC1" || f === "Min GC1") return { lo: solo ? 1175 : 1435, hi: 9999, kind: "min", label: f };
+  return { lo: 0, hi: 9999, kind: "open", label: f };
+}
 function prizeTable(e, region = e.region) {
-  if (e.mode !== 3) return e.kind === "worlds" ? PRIZE.duelWorlds : PRIZE.duel;
-  if (e.kind === "open") return PRIZE[["EU", "NA"].includes(region) ? "big" : ["APAC", "SSA"].includes(region) ? "small" : "mid"];
-  return { major: PRIZE.major, worlds: PRIZE.worlds, ewc: PRIZE.ewc }[e.kind] || null; // qualifier, LCQ: the place is the prize
+  if (!e) return null;
+  if (e.kind) {
+    if (e.mode !== 3) return e.kind === "worlds" ? PRIZE.duelWorlds : PRIZE.duel;
+    if (e.kind === "open") return PRIZE[["EU", "NA"].includes(region) ? "big" : ["APAC", "SSA"].includes(region) ? "small" : "mid"];
+    return { major: PRIZE.major, worlds: PRIZE.worlds, ewc: PRIZE.ewc }[e.kind] || null; // qualifier, LCQ: the place is the prize
+  }
+  const pool = Math.max(0, Math.round(Number(e.prize) || 0));
+  if (!pool) return null;
+  const tier = String(e.tier || "G").toUpperCase();
+  if (tier === "G") {
+    // Small community cups (<= $75) are winner-takes-all; larger community cups split 70% / 30%
+    if (pool <= 75) return [[1, pool]];
+    const first = Math.round(pool * 0.7);
+    return [[1, first], [2, Math.max(1, pool - first)]];
+  }
+  if (tier === "D") {
+    // D-Tier: 50% / 25% / 12.5% each for 3rd–4th (sums to 100% of total prize pool)
+    const first = Math.round(pool * 0.5);
+    const second = Math.round(pool * 0.25);
+    const semi = Math.max(1, Math.floor((pool - first - second) / 2));
+    return [[1, first], [2, second], [4, semi]];
+  }
+  // C-Tier / B-Tier: 40% / 22% / 11% each (3rd–4th) / 4% each (5th–8th) — sums to 100% of prize pool
+  const first = Math.round(pool * 0.4);
+  const second = Math.round(pool * 0.22);
+  const semi = Math.round(pool * 0.11);
+  const qf = Math.max(1, Math.floor((pool - first - second - semi * 2) / 4));
+  return [[1, first], [2, second], [4, semi], [8, qf]];
 }
 const prizeFor = (e, place) => upTo(prizeTable(e), place);
+/** Human-readable prize breakdown summary (e.g. "1st $50 · 2nd $25 · 3rd–4th $12" or "Winner takes all ($40)") */
+function prizeSummary(e) {
+  const tbl = prizeTable(e);
+  if (!tbl || !tbl.length) return "";
+  if (tbl.length === 1) return `1st $${tbl[0][1].toLocaleString("en-US")} (Winner takes all)`;
+  const parts = [];
+  let prev = 0;
+  for (const [to, amt] of tbl.slice(0, 4)) {
+    const lbl = to === 1 ? "1st" : to === 2 ? "2nd" : prev + 1 === to ? `${to}th` : `${prev + 1}–${to}`;
+    parts.push(`${lbl} $${amt.toLocaleString("en-US")}`);
+    prev = to;
+  }
+  return parts.join(" · ");
+}
 
 // ------------------------------------------------------------------ the season's dates
 
@@ -170,6 +242,7 @@ function stagesOf(e) {
   if (e.kind === "worlds" && e.mode !== 3) return ["Semifinals", "Grand Final"];
   if (e.kind === "worlds") return ["Play-In", "Group Stage", ...PLAYOFFS];
   if (e.kind === "major" || e.kind === "ewc") return ["Group Stage", ...PLAYOFFS];
+  if (e.kind === "open" && e.mode === 3) return ["Day 1: Open Qualifier", "Day 2: Top 64", "Swiss Stage", "Group Stage", ...PLAYOFFS];
   return ["Open Bracket", "Swiss Stage", "Group Stage", ...PLAYOFFS];
 }
 function phasesOf(e, byes = []) {
@@ -178,6 +251,19 @@ function phasesOf(e, byes = []) {
   if (e.kind === "worlds" && e.mode !== 3) return [{ type: "ko" }];
   if (e.kind === "worlds") return [{ type: "rec", name: "Play-In", win: 2, loss: 2, groups: 1, place: [18, 20] }, { ...groups(3), byes }, playoffs];
   if (e.kind === "major" || e.kind === "ewc") return [groups(e.split === 1 ? 2 : 3), playoffs];
+  if (e.kind === "open" && e.mode === 3) {
+    // 600-team authentic 4-stage RLCS Open:
+    // Day 1 Open Qualifier (600 -> Top 64, or 592 -> Top 48 when 8 split leaders hold Swiss byes)
+    // Day 2 Top 64 (64 -> Top 32 Play-In, or 48 -> 24 + 8 byes = 32)
+    // Swiss Stage (32 -> Top 16 Main Event) -> Group Stage (16 -> Top 8) -> Playoffs (8 -> Champion)
+    return [
+      { type: "ko", name: "Day 1: Open Qualifier", to: byes.length === 8 ? 48 : 64 },
+      { type: "rec", name: "Day 2: Top 64", win: 2, loss: 2, groups: 1, place: [48, 64] },
+      { type: "rec", name: "Swiss Stage", win: 3, loss: 3, groups: 2, place: [24, 32], byes },
+      { type: "rec", name: "Group Stage", win: 2, loss: 2, groups: 2, place: [12, 16] },
+      playoffs,
+    ];
+  }
   return [
     { type: "rec", name: "Open Bracket", win: 2, loss: 2, groups: 1, place: [64, 64] },
     { type: "rec", name: "Swiss Stage", win: 3, loss: 3, groups: 2, place: [32, 32], byes },
@@ -299,15 +385,17 @@ function playerCard(m, mode) {
 function field(r, e, region, size, first = [], members = null) {
   const mode = Number(e.mode) || 3;
   const regLow = String(region || "EU").toLowerCase();
+  const caps = parseFilterCaps(e.filter, mode);
+  const hasCap = caps.kind !== "open";
+  const capLo = caps.lo;
+  const capHi = caps.hi;
   const isD1C1 = e.filter === "D1–C1";
-  const isCap = e.filter === "C2–GC2";
-  const capLo = isD1C1 ? (mode === 1 ? 810 : 835) : isCap ? (mode === 1 ? 1050 : 1195) : 0;
-  const capHi = isD1C1 ? (mode === 1 ? 1049 : 1194) : isCap ? (mode === 1 ? 1289 : 1714) : 9999;
+  const isCap = caps.kind === "range";
   const rand = seeded(e.id + region);
 
   // 1v1 tournaments draw individual players on the 1v1 MMR scale (never 3v3 clubs at 1450+ MMR!)
   if (mode === 1) {
-    const target = isD1C1 ? 930 : ({ G: 1150, D: 1250, C: 1350, B: 1460, A: 1640, S: 1740 }[e.tier] || 1150);
+    const target = isD1C1 ? 930 : caps.kind === "max" ? Math.round(capHi - 140) : caps.kind === "min" ? Math.round(capLo + 130) : ({ G: 1180, D: 1280, C: 1380, B: 1480, A: 1640, S: 1740 }[e.tier] || 1180);
     const pool = [], seen = new Set([String(r.name || "").toLowerCase()]);
     const addSolo = (p) => {
       if (!p || !p.name) return;
@@ -319,18 +407,14 @@ function field(r, e, region, size, first = [], members = null) {
     const regMembers = Array.isArray(members)
       ? members.filter((m) => m && m.name && String(m.region || "").toLowerCase() === regLow && (Number(m.mmr1) || 0) > 0)
       : [];
-    // Respect D1-C1 / C2-GC2 caps and keep Community 1v1 free of top SSL pros
     let cand = regMembers;
-    if (isD1C1 || isCap) {
+    if (hasCap) {
       const capped = cand.filter((m) => m.mmr1 >= capLo && m.mmr1 <= capHi);
-      if (capped.length >= size) cand = capped;
-    } else if (e.tier === "G") {
-      const grass = cand.filter((m) => !m.pro && m.mmr1 >= 1020 && m.mmr1 <= 1320);
-      if (grass.length >= size) cand = grass;
+      if (capped.length >= Math.min(size, 8)) cand = capped;
     }
     for (const m of cand) {
       const raw1 = Math.round(Number(m.mmr1) || target);
-      const mmr1 = isD1C1 || isCap ? Math.max(capLo, Math.min(capHi, raw1)) : raw1;
+      const mmr1 = hasCap ? Math.max(capLo, Math.min(capHi, raw1)) : raw1;
       const peak1 = Math.round(Number(m.peak1) || Math.max(mmr1, mmr1 + 45));
       const isClubPro = Boolean(m.club && m.clubId != null && e.tier !== "G");
       addSolo({
@@ -349,7 +433,7 @@ function field(r, e, region, size, first = [], members = null) {
         if (t.region !== regLow) continue;
         for (const p of t.players || []) {
           const raw = soloFromTeamMmr(p.mmr || t.mmr || 1450);
-          const mmr1 = isD1C1 || isCap ? Math.max(capLo + 5, Math.min(capHi - 5, raw)) : e.tier === "G" ? Math.min(1300, raw) : raw;
+          const mmr1 = hasCap ? Math.max(capLo + 5, Math.min(capHi - 5, raw)) : raw;
           const peak1 = mmr1 + 45;
           addSolo({
             key: `${region}:ep:${p.name}`,
@@ -364,10 +448,11 @@ function field(r, e, region, size, first = [], members = null) {
         }
       }
     }
+    const spreadLo = hasCap ? Math.max(760, capLo) : e.tier === "G" ? 880 : 1020;
+    const spreadHi = hasCap ? Math.min(1820, capHi) : e.tier === "G" ? 1580 : 1780;
     for (let i = 0; pool.length < size; i++) {
-      const raw = Math.round((isRlcs(e) ? 1320 : target) + (rand() - 0.5) * 140);
-      const mmr1 = isD1C1 || isCap ? Math.max(capLo + 5, Math.min(capHi - 5, raw)) : raw;
-      const nm = `${regLow}_duel_${i + 1}`;
+      const mmr1 = Math.round(spreadLo + rand() * Math.max(120, spreadHi - spreadLo));
+      const nm = `${regLow}_1s_${i + 1}`;
       addSolo({
         key: `${region}:solo:${i}`,
         name: nm,
@@ -380,8 +465,10 @@ function field(r, e, region, size, first = [], members = null) {
       });
     }
     const rank = isRlcs(e)
-      ? (t) => (first.includes(t.key) ? -1e6 + first.indexOf(t.key) : -(t.mmr + rand() * 110))
-      : (t) => Math.abs(target - t.mmr) + rand() * 120 + ((isD1C1 || isCap) && (t.mmr < capLo || t.mmr > capHi) ? 900 : 0);
+      ? (t) => (first.includes(t.key) ? -1e6 + first.indexOf(t.key) : -(t.mmr + rand() * 140))
+      : caps.kind === "open"
+        ? (t) => rand() * 520 + Math.abs(target - t.mmr) * 0.35
+        : (t) => (t.mmr < capLo || t.mmr > capHi ? 2000 : 0) + rand() * 420 + Math.abs(target - t.mmr) * 0.25;
     return pool.map((t) => [rank(t), t]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
   }
 
@@ -454,14 +541,83 @@ function field(r, e, region, size, first = [], members = null) {
         : null;
       add({ key: region + ":ext:" + t.name, name: t.signedOrg || t.name, tag: t.tag || null, mmr: t.mmr || 1600, org: !t.orgless, ...(extRoster ? { roster: extRoster } : {}) });
     }
-  const target = isD1C1 ? 1020 : { G: 1450, D: 1640, C: 1820, B: 1960, A: 2250, S: 2300 }[e.tier];
-  for (let i = 0; pool.length < size; i++) add({ name: region + " Reserve " + i, key: region + ":reserve:" + i, mmr: isRlcs(e) ? 1500 : target });
-  // a community cup draws teams of its level; an Open is won by whoever is strong: the best of the region get this far
-  const rank = isRlcs(e)
-    ? (t) => (first.includes(t.key) ? -1e6 + first.indexOf(t.key) : -(t.mmr + rand() * 160))
-    : (t) => Math.abs(target - t.mmr) + rand() * 220 + ((isD1C1 || isCap) && (t.mmr < capLo || t.mmr > capHi) ? 900 : 0);
-  const chosen = pool.map((t) => [rank(t), t]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
-  if (isD1C1 || isCap) {
+  const target = isD1C1 ? 1020 : caps.kind === "max" ? Math.round(capHi - 190) : caps.kind === "min" ? Math.round(capLo + 200) : ({ G: 1520, D: 1680, C: 1840, B: 1980, A: 2150, S: 2300 }[e.tier] || 1560);
+  // Guarantee full brackets (up to 600+ teams for RLCS Open) with realistic named bot stacks spanning Diamond -> SSL
+  const openAdj = ["Apex", "Nova", "Drift", "Pulse", "Boost", "Aerial", "Flick", "Turbo", "Vortex", "Kinetic", "Zenith", "Strafe", "Cobalt", "Solar", "Phantom", "Horizon", "Titan", "Orbit", "Prism", "Tempest", "Viper", "Aether", "Riptide", "Monarch", "Ignite", "Vector", "Frost", "Nitro", "Echo", "Sovereign"];
+  const openNoun = ["Esports", "Gaming", "Collective", "Squad", "Stack", "United", "Club", "Crew", "RL", "Prime", "Syndicate", "Roster", "GG", "Five", "Mix", "Academy", "Rising", "Zero", "Dynasty", "Nation"];
+  const pyramidMmr = (i) => {
+    const u = rand();
+    if (u < 0.38) return Math.round(1030 + rand() * 300); // Diamond 2 -> Champ 2
+    if (u < 0.72) return Math.round(1330 + rand() * 230); // Champ 2 -> GC1
+    if (u < 0.93) return Math.round(1560 + rand() * 210); // GC2 -> GC3
+    return Math.round(1770 + rand() * 125); // High GC3 -> Bubble SSL
+  };
+  for (let i = 0; pool.length < size; i++) {
+    const baseName = `${openAdj[i % openAdj.length]} ${openNoun[Math.floor(i / openAdj.length) % openNoun.length]}${i >= openAdj.length * openNoun.length ? " " + (Math.floor(i / (openAdj.length * openNoun.length)) + 1) : ""}`;
+    let mmr = isRlcs(e) || caps.kind === "open" ? pyramidMmr(i) : Math.round(Math.max(980, capLo || 1050) + rand() * Math.max(180, Math.min(2120, capHi) - Math.max(980, capLo || 1050)));
+    if (hasCap) mmr = Math.max(capLo, Math.min(capHi, mmr));
+    add({ name: baseName, key: `${region}:open:${i}`, mmr, org: false });
+  }
+  // Authentic wide MMR distribution:
+  // - RLCS Open (600 teams): takes the full ecosystem from top pro clubs all the way down to Diamond open stacks!
+  // - Non-RLCS Open / D-Tier / Max-Cap / Min-Cap: wide stratified spread across eligible ranks (no more +-15 MMR clones!)
+  let chosen;
+  if (isRlcs(e) && size >= 500) {
+    // Include all seeded/top teams + wide regional pyramid down to Diamond so Day 1 feels like a true 600-team Open
+    const sorted = pool.slice().sort((a, b) => {
+      const fa = first.includes(a.key) ? -1e6 + first.indexOf(a.key) : 0;
+      const fb = first.includes(b.key) ? -1e6 + first.indexOf(b.key) : 0;
+      if (fa !== fb) return fa - fb;
+      return (b.mmr || 0) - (a.mmr || 0);
+    });
+    chosen = sorted.slice(0, size);
+  } else if (isRlcs(e)) {
+    const rank = (t) => (first.includes(t.key) ? -1e6 + first.indexOf(t.key) : -(t.mmr + rand() * 160));
+    chosen = pool.map((t) => [rank(t), t]).sort((a, b) => a[0] - b[0]).slice(0, size).map((x) => x[1]);
+  } else {
+    const eligible = hasCap ? pool.filter((t) => t.mmr >= capLo && t.mmr <= capHi) : pool;
+    const src = eligible.length >= size ? eligible : pool;
+    // Stratified wide-spread sampling: ensures high-MMR favorites (1700-1950+), mid contenders (1450-1700), and underdogs (1150-1450)
+    const byMmr = src.slice().sort((a, b) => (b.mmr || 0) - (a.mmr || 0));
+    const bands = 4;
+    const picked = [];
+    const usedKey = new Set();
+    const quotas = caps.kind === "min" || e.tier === "B" || e.tier === "C"
+      ? [0.40, 0.30, 0.20, 0.10]
+      : e.tier === "D" || caps.kind === "open"
+        ? [0.22, 0.30, 0.28, 0.20]
+        : [0.25, 0.28, 0.27, 0.20];
+    for (let b = 0; b < bands; b++) {
+      const startIdx = Math.floor((b * byMmr.length) / bands);
+      const endIdx = Math.max(startIdx + 1, Math.floor(((b + 1) * byMmr.length) / bands));
+      const slice = byMmr.slice(startIdx, endIdx);
+      for (let i = slice.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [slice[i], slice[j]] = [slice[j], slice[i]];
+      }
+      const need = Math.max(1, Math.round(size * quotas[b]));
+      for (const t of slice) {
+        if (picked.length >= size || usedKey.has(t.key)) continue;
+        if (picked.length >= Math.min(size, picked.length + need)) break;
+        usedKey.add(t.key);
+        picked.push(t);
+        if (picked.length % need === 0) break;
+      }
+    }
+    for (const t of byMmr) {
+      if (picked.length >= size) break;
+      if (!usedKey.has(t.key)) {
+        usedKey.add(t.key);
+        picked.push(t);
+      }
+    }
+    chosen = picked.slice(0, size);
+  }
+  // Assign regional rank metadata for auto-logo eligibility (Top 64 / Top 128)
+  chosen.slice().sort((a, b) => (b.mmr || 0) - (a.mmr || 0)).forEach((t, idx) => {
+    t.regionRank = idx + 1;
+  });
+  if (hasCap) {
     for (const t of chosen) {
       t.mmr = Math.max(capLo, Math.min(capHi, Math.round(t.mmr || target)));
       if (Array.isArray(t.roster)) {
@@ -505,7 +661,7 @@ function seatGuests(teams, guests) {
 }
 
 /** the draw of an event. roster: the user's team mates (null: the user is not in it); guests: the friends in it */
-function start(r, e, roster, region = e.region, members = null, guests = []) {
+function start(r, e, roster, region = e.region, members = null, guests = [], opts = {}) {
   if (e.kind === "lcq") {
     const regs = lcqRegions(r, e.season);
     if (!regs.includes(region)) region = regs[0];
@@ -525,7 +681,10 @@ function start(r, e, roster, region = e.region, members = null, guests = []) {
     phases = phasesOf(e, e.kind === "worlds" && e.mode === 3 ? teams.slice(0, 12).map((x) => x.key) : []);
     byes = phases[1]?.byes || [];
   } else if (isRlcs(e)) {
-    const top = byesOf(r, e, region).map((x) => x.key), size = top.length === 8 ? 56 : 64;
+    const top = byesOf(r, e, region).map((x) => x.key);
+    // Authentic 600-team RLCS 3v3 Open ecosystem for the active region; background regions simulate top 64/56 contenders fast
+    const fullOpen = e.kind === "open" && e.mode === 3 && !opts.compact;
+    const size = fullOpen ? 600 : (top.length === 8 ? 56 : 64);
     const mine = me && region === (e.kind === "lcq" ? region : r.region || region);
     const out = e.kind === "lcq" ? new Set(seeds(r, { ...e, kind: "worlds" }).map((x) => x.key)) : new Set();
     teams = field(r, e, region, size + out.size, top.filter((k) => k !== "user"), members).filter((x) => !out.has(x.key)).slice(0, size - Number(Boolean(mine)));
@@ -533,7 +692,14 @@ function start(r, e, roster, region = e.region, members = null, guests = []) {
     byes = top.length === 8 ? top.filter((k) => teams.some((x) => x.key === k)) : [];
     // a seeded team that is not there any more: the next strongest takes its place, so the numbers stay even
     if (top.length === 8) for (const x of teams) if (byes.length < 8 && !byes.includes(x.key) && x.key !== "user") byes.push(x.key);
-    phases = phasesOf(e, byes);
+    phases = fullOpen
+      ? phasesOf(e, byes)
+      : [
+          { type: "rec", name: "Open Bracket", win: 2, loss: 2, groups: 1, place: [64, 64] },
+          { type: "rec", name: "Swiss Stage", win: 3, loss: 3, groups: 2, place: [32, 32], byes },
+          { type: "rec", name: "Group Stage", win: 2, loss: 2, groups: 2, place: [12, 16] },
+          { type: "hybrid", name: "Playoffs" },
+        ];
   } else if (e.stages[0] === "Open Qualifiers" && e.stages.length >= 4) {
     // Oversubscribed tournament: more entrants than main-bracket slots!
     // Top MMR teams earn direct byes into the main bracket (Round of 16 / Playoffs); lower MMR teams play Open Qualifiers for the remaining slots.
@@ -610,7 +776,7 @@ function finish(r, e, t) {
   };
   complete(t);
   const elsewhere = e.kind === "lcq" ? lcqRegions(r, e.season) : isRlcs(e) && e.tier === "A" ? regions : [];
-  for (const reg of elsewhere) if (reg !== t.region) complete(start(r, e, null, reg));
+  for (const reg of elsewhere) if (reg !== t.region) complete(start(r, e, null, reg, null, [], { compact: true }));
   if (isRlcs(e)) {
     const byKey = new Map(points.map((p) => [p.key, p]));
     if (e.kind === "open" && e.mode === 3)
@@ -803,8 +969,82 @@ function convert(r, season) {
   }
 }
 
+/**
+ * Preview top rosters / participants for a cup (even before registration or draw creation).
+ * Returns `{ total, teams }` sorted by Avg MMR descending, with seed & players.
+ */
+function previewField(r, e, members = null, limit = 32) {
+  if (!r || !e) return { total: 0, teams: [] };
+  const region = String(e.region || r.region || "EU").toUpperCase();
+  const en = r.entries?.[e.id];
+  const drawTeams = en?.draw?.teams;
+  let source = null;
+  let total = 0;
+  if (Array.isArray(drawTeams) && drawTeams.length) {
+    source = drawTeams;
+    total = drawTeams.length;
+  } else if (e.tier === "S") {
+    const list = seeds(r, e, true);
+    const sz = fieldSize(e);
+    source = list.slice(0, sz);
+    total = Math.max(source.length, sz);
+  } else if (isRlcs(e)) {
+    const isBigOpen = e.kind === "open" && e.mode === 3;
+    const sampleSz = isBigOpen ? Math.max(limit, 64) : 64;
+    source = field(r, e, region, sampleSz, [], members);
+    total = isBigOpen ? 600 : 64;
+  } else if (e.stages?.[0] === "Open Qualifiers" && (e.stages?.length || 0) >= 4) {
+    const mainSize = 2 ** (e.stages.length - 1);
+    total = mainSize + Math.floor(mainSize / 2);
+    source = field(r, e, region, total, [], members);
+  } else {
+    total = 2 ** Math.max(2, (e.stages?.length || 4));
+    source = field(r, e, region, total, [], members);
+  }
+  const outSet = new Map((en?.draw?.out || []).map((x) => [x.key, x.place]));
+  const aliveSet = new Set(en?.draw?.alive || []);
+  const sorted = source
+    .slice()
+    .sort((a, b) => (b.mmr || 0) - (a.mmr || 0) || String(a.name || "").localeCompare(String(b.name || "")));
+  const teams = sorted.slice(0, limit).map((t, idx) => ({
+    seed: idx + 1,
+    key: t.key,
+    name: t.name,
+    mmr: Math.round(Number(t.mmr) || 0),
+    org: Boolean(t.org),
+    clubId: t.clubId ?? null,
+    regionRank: t.regionRank || idx + 1,
+    isUser: t.key === "user",
+    alive: en?.draw ? aliveSet.has(t.key) || (en.draw.through || []).includes(t.key) : null,
+    place: outSet.get(t.key) || (en?.draw?.winner === t.key ? 1 : null),
+    players: Array.isArray(t.roster) ? t.roster.map((p) => ({ name: p.name, mmr: Math.round(Number(p.mmr) || t.mmr || 0) })) : [],
+  }));
+  // Always ensure the player's own team appears in the returned list if they are entered
+  if (en?.draw && !teams.some((x) => x.isUser)) {
+    const uIdx = sorted.findIndex((x) => x.key === "user");
+    if (uIdx >= 0) {
+      const u = sorted[uIdx];
+      teams.push({
+        seed: uIdx + 1,
+        key: u.key,
+        name: u.name,
+        mmr: Math.round(Number(u.mmr) || 0),
+        org: Boolean(u.org),
+        clubId: u.clubId ?? null,
+        regionRank: uIdx + 1,
+        isUser: true,
+        alive: aliveSet.has("user") || (en.draw.through || []).includes("user"),
+        place: outSet.get("user") || (en.draw.winner === "user" ? 1 : null),
+        players: Array.isArray(u.roster) ? u.roster.map((p) => ({ name: p.name, mmr: Math.round(Number(p.mmr) || u.mmr || 0) })) : [],
+      });
+    }
+  }
+  return { total, teams };
+}
+
 module.exports = {
-  scheduled, catchUp, official, standings, seeds, qualified, start, next, report, partial, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, lcqRegions, convert, stagesOf, isRlcs,
+  scheduled, catchUp, official, standings, seeds, qualified, start, next, report, partial, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, prizeSummary, lcqRegions, convert, stagesOf, isRlcs,
+  RLCS_CHALLENGER_CUTOFF, challengerCutoff, rlcsTitleForPlace, parseFilterCaps, previewField, field,
   adopt: Bracket.adopt, lastLife: Bracket.lastLife, possible: Bracket.possible, opponent: Bracket.opponent, over: Bracket.over, teamOf: Bracket.teamOf, alive: Bracket.alive, open: Bracket.open, placeOf: Bracket.placeOf, roundNow: Bracket.roundNow, isHuman: Bracket.isHuman,
   onward: (t, e) => Bracket.settle(t, seedOf(t, e)),
 };

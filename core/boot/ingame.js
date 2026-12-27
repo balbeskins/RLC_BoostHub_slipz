@@ -32,7 +32,7 @@ const FPS = 60;
 const FPS_SLOW = 30;
 
 /** Windows' key numbers -> Electron's key names (what the hub listens to, and the text fields) */
-const KEYS = { 8: "Backspace", 9: "Tab", 13: "Enter", 27: "Escape", 32: "Space", 33: "PageUp", 34: "PageDown", 35: "End", 36: "Home", 37: "Left", 38: "Up", 39: "Right", 40: "Down", 46: "Delete" };
+const KEYS = { 8: "Backspace", 9: "Tab", 13: "Enter", 18: "Alt", 27: "Escape", 32: "Space", 33: "PageUp", 34: "PageDown", 35: "End", 36: "Home", 37: "Left", 38: "Up", 39: "Right", 40: "Down", 46: "Delete", 164: "Alt", 165: "Alt" };
 /** @param {number} vk */
 function keyName(vk) {
   if (KEYS[/** @type {keyof typeof KEYS} */ (vk)]) return KEYS[/** @type {keyof typeof KEYS} */ (vk)];
@@ -651,6 +651,7 @@ class Ingame {
     else if (e.t === "shown") {
       const was = this.shown;
       this.shown = e.on !== false;
+      if (!this.shown) this.altDown = false;
       this.pace();
       if (was !== this.shown) this.seen();
       if (this.shown && !was && this.waiting && !this.busy) {
@@ -667,8 +668,9 @@ class Ingame {
       }
     } else if (e.t === "wheel") wc.sendInputEvent({ type: "mouseWheel", deltaX: 0, deltaY: e.d * 120, canScroll: true, ...at });
     else if (e.t === "key") {
+      if (e.k === 18 || e.k === 164 || e.k === 165) this.altDown = !!e.down;
       const keyCode = keyName(e.k);
-      const modifiers = [e.shift && "shift", e.ctrl && "control"].filter(Boolean);
+      const modifiers = [e.shift && "shift", e.ctrl && "control", (e.alt || this.altDown) && "alt"].filter(Boolean);
       if (keyCode) wc.sendInputEvent({ type: e.down ? "keyDown" : "keyUp", keyCode, modifiers });
     } else if (e.t === "char") wc.sendInputEvent({ type: "char", keyCode: String.fromCodePoint(e.c) });
     else if (e.t === "free") this.on.free && this.on.free(); // the player came back from free play (the search goes on)

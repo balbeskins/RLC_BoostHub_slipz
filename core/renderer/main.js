@@ -30,6 +30,7 @@ const { createIngameApi } = require("./ingame-api");
 const { pluginInstall } = require("./plugin-install");
 const { Shared } = require("../kernel/shared");
 const { eventLogo } = require("./event-logo");
+const { teamLogo } = require("./team-logo");
 const { createEmotes, EMOTE_CSS } = require("./emotes");
 const { windowed } = require("./windowed");
 const { sharedRun } = require("./shared-run");
@@ -157,7 +158,7 @@ function start(boot, globals, plugins) {
     settings,
     state: { restartNeeded: false },
     invoke: (target, action, payload) => bridge.invoke(target, action, payload),
-    ui: uiApi(shell, overlays, game, i18n, boot),
+    ui: uiApi(shell, overlays, game, i18n, boot, settings),
     log,
     plugins: new Map(),
     /** what each plugin's window part added: id → { tabs, cards, sections } (the plugins page shows it) */
@@ -303,11 +304,30 @@ function start(boot, globals, plugins) {
   };
   // a <select> list closed: the box itself is selected again
   shell.onPickerClosed = (sel) => focus.mark(sel, true);
-  const queueEnsure = () => {
+  const isOwnIngameMutation = (records) => {
+    if (!records || !records.length) return false;
+    const igRoot = document.getElementById("ig");
+    const igOver = document.getElementById("ig-over");
+    for (const m of records) {
+      const t = m.target;
+      if (t && ((igRoot && igRoot.contains(t)) || (igOver && igOver.contains(t)) || t === shield)) continue;
+      return false;
+    }
+    return true;
+  };
+  const queueEnsure = (records) => {
+    if (Array.isArray(records) && isOwnIngameMutation(records)) return;
     if (ensureQueued) return;
     ensureQueued = true;
     requestAnimationFrame(() => {
       ensureQueued = false;
+      const office = document.getElementById("office-root");
+      const frontUp = document.documentElement.classList.contains("ig-front");
+      if (frontUp && (!office || !office.childElementCount)) {
+        if (shell.overlay) shell.setOverlay(false, false);
+        if (!input.pointer) focus.ensure();
+        return;
+      }
       const win = gameWindow();
       shell.setOverlay(!!win, !!(win && win.matches(".ow-training")));
       if (!input.pointer) focus.ensure();
@@ -315,7 +335,7 @@ function start(boot, globals, plugins) {
     });
   };
   new MutationObserver(queueEnsure).observe(document.body, { childList: true, subtree: true });
-  shell.onChange(queueEnsure);
+  shell.onChange(() => queueEnsure());
 
   shell.onHint = (action) => handleAction(RLC, shell, focus, action === "sections" ? "next" : action === "tabs" ? "nextTab" : action, "mouse");
   // presses given while a save loads (a double click, Enter once more) must not act on the career's first screen:
@@ -324,7 +344,10 @@ function start(boot, globals, plugins) {
   input.guard = guard;
   const guardWatch = installInputGuard(window, guard, { screenKey: () => screenOf(game.snapshot()), log });
   // right when the game has drawn (before the input that piled up meanwhile is handled), not a frame later
-  new MutationObserver(() => guardWatch.check()).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver((records) => {
+    if (isOwnIngameMutation(records)) return;
+    guardWatch.check();
+  }).observe(document.body, { childList: true, subtree: true });
   /** a plugin is about to change the screen (loads a save): input waits until it shows */
   RLC.ui.holdInput = () => guard.hold(performance.now());
   input.start();
@@ -408,9 +431,10 @@ function start(boot, globals, plugins) {
 }
 
 /** The window API for screens. Plugins get the same through ctx.ui. */
-function uiApi(shell, overlays, game, i18n, boot) {
+function uiApi(shell, overlays, game, i18n, boot, settings) {
   const fmt = createFormat((name) => (game && game.has(name) ? game.get(name) : null));
   const assetBase = (boot && boot.assets) || "";
+  const coreFlag = (key) => (!settings || typeof settings.get !== "function" ? true : settings.get("core", key) !== false);
   const api = {
     /**
      * the URL of one of our pictures in core/assets, e.g. asset("ranks/gold.png"); "" when unknown.
@@ -436,11 +460,30 @@ function uiApi(shell, overlays, game, i18n, boot) {
      * ev: a name or { name, kind, tier, preset, mode }; opts: { className }
      */
     eventLogo: (ev, opts) => {
-      const logo = eventLogo(ev);
-      const file = assetBase && logo.slug ? `${assetBase}/tournaments/${logo.slug}.svg` : "";
-      const img = dom.h("img", { class: ["rlc-pic rlc-evlogo", (opts && opts.className) || ""], src: file || logo.uri, alt: "", decoding: "async", draggable: "false" });
+      const autoOn = coreFlag("autoEventLogos");
+      const logo = eventLogo(ev, { auto: autoOn });
+      const isRlcsSlug = !!(logo.slug && (/^rlcs(?:-|$)/.test(logo.slug) || /^club-(open|league|finale)$/.test(logo.slug)));
+      const file = assetBase && logo.slug ? `${assetBase}/tournaments/${isRlcsSlug ? "rlcs-official.png" : logo.slug + ".svg"}` : "";
+      const sz = opts && Number(opts.size) > 0 ? Number(opts.size) : 0;
+      const st = sz ? { width: `${sz}px`, height: `${sz}px`, maxWidth: "100%", maxHeight: "100%", objectFit: "contain" } : { maxWidth: "100%", maxHeight: "100%", objectFit: "contain" };
+      if (!file && !logo.uri) return dom.h("span", { class: ["rlc-evlogo-off", (opts && opts.className) || ""], style: st });
+      const img = dom.h("img", { class: ["rlc-pic rlc-evlogo", (opts && opts.className) || ""], src: file || logo.uri, alt: "", width: sz || null, height: sz || null, style: st, decoding: "async", draggable: "false" });
       if (file) img.addEventListener("error", () => (img.src = logo.uri), { once: true });
       return img;
+    },
+    /** unique auto-generated logo for orgless stacks/teams (respects core.autoTeamLogos setting & custom PNG) */
+    teamLogo: (team, opts) => {
+      const autoOn = coreFlag("autoTeamLogos");
+      const res = teamLogo(team, { enabled: autoOn, force: !!(opts && opts.force) });
+      if (!res || !res.uri) return null;
+      const sz = opts && Number(opts.size) > 0 ? Number(opts.size) : 0;
+      const st = sz ? { width: `${sz}px`, height: `${sz}px`, maxWidth: "100%", maxHeight: "100%", objectFit: "contain" } : { maxWidth: "100%", maxHeight: "100%", objectFit: "contain" };
+      return dom.h("img", { class: ["rlc-pic rlc-teamlogo", (opts && opts.className) || ""], src: res.uri, alt: "", width: sz || null, height: sz || null, style: st, decoding: "async", draggable: "false" });
+    },
+    teamLogoSrc: (team, opts) => {
+      const autoOn = coreFlag("autoTeamLogos");
+      const res = teamLogo(team, { enabled: autoOn, force: !!(opts && opts.force) });
+      return res ? res.uri : "";
     },
     /** how wide texts are in a font, each asked of the canvas once (measure.js): measure(font).em(text) */
     measure: createMeasure,
@@ -449,7 +492,12 @@ function uiApi(shell, overlays, game, i18n, boot) {
     /** emotes in a chat line (emotes.js): line(text) -> nodes, picture(name), names(), has(name) */
     emotes: createEmotes(dom, (boot && boot.emotes) || [], { still: () => document.documentElement.classList.contains("rlc-lite") }),
     /** the same logo as an address, for markup written as text */
-    eventLogoSrc: (ev) => eventLogo(ev).uri,
+    eventLogoSrc: (ev) => {
+      const logo = eventLogo(ev, { auto: coreFlag("autoEventLogos") });
+      const isRlcsSlug = !!(logo.slug && (/^rlcs(?:-|$)/.test(logo.slug) || /^club-(open|league|finale)$/.test(logo.slug)));
+      if (assetBase && isRlcsSlug) return `${assetBase}/tournaments/rlcs-official.png`;
+      return logo.uri;
+    },
     /** money in the game's own style: "$15K", or with { full: true } "$1,300" */
     money: (n, opts) => fmt.money(n, opts),
     /** a count in the game's style: "1,437" */

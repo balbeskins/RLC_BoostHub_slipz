@@ -277,6 +277,20 @@
           }
         },
         {
+          "value": "ivory_obsidian",
+          "label": {
+            "de": "Ivory Obsidian (Gold & Dark)",
+            "en": "Ivory Obsidian (Gold & Dark)"
+          }
+        },
+        {
+          "value": "rlcs_lan",
+          "label": {
+            "de": "RLCS LAN 2026 (Broadcast)",
+            "en": "RLCS LAN 2026 (Broadcast)"
+          }
+        },
+        {
           "value": "auto",
           "label": {
             "de": "Automatisch (nach Wettbewerb)",
@@ -318,6 +332,139 @@
             "en": "RL Career's score line"
           }
         }
+      ]
+    },
+    {
+      "key": "scoreboardPerMode",
+      "type": "boolean",
+      "default": true,
+      "section": "car-presets.rl",
+      "label": {
+        "de": "Eigene Anzeigetafel je Modus & Turnier",
+        "en": "Different scoreboards per mode & tournament"
+      },
+      "description": {
+        "de": "Ein: wählt für RLCS, Community-Turniere, 6Mans, Ranked und andere Turniere jeweils die eigene Tafel. Aus: überall gilt nur die Tafel oben.",
+        "en": "On: picks a dedicated scoreboard for RLCS, Community Tournaments, 6Mans, Ranked and other events. Off: uses only the single scoreboard above everywhere."
+      }
+    },
+    {
+      "key": "scoreboardRlcs",
+      "type": "select",
+      "default": "hub",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: RLCS",
+        "en": "Scoreboard: RLCS"
+      },
+      "options": [
+        { "value": "hub", "label": { "de": "RL Career HUD (RLCS-Standard)", "en": "RL Career HUD (RLCS default)" } },
+        { "value": "rlcs_lan", "label": { "de": "RLCS LAN 2026", "en": "RLCS LAN 2026" } },
+        { "value": "ivory", "label": { "de": "Ivory Dark", "en": "Ivory Dark" } },
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian", "en": "Ivory Obsidian" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "game", "label": { "de": "Spiel-Standard", "en": "Game default" } }
+      ]
+    },
+    {
+      "key": "scoreboardCommunity",
+      "type": "select",
+      "default": "ivory_obsidian",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: Community-Turniere",
+        "en": "Scoreboard: Community Tournaments"
+      },
+      "options": [
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian (Standard)", "en": "Ivory Obsidian (Default)" } },
+        { "value": "ivory", "label": { "de": "Ivory Dark", "en": "Ivory Dark" } },
+        { "value": "rlcs_lan", "label": { "de": "RLCS LAN 2026", "en": "RLCS LAN 2026" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "hub", "label": { "de": "RL Career HUD", "en": "RL Career HUD" } },
+        { "value": "game", "label": { "de": "Spiel-Standard", "en": "Game default" } }
+      ]
+    },
+    {
+      "key": "scoreboardSixmans",
+      "type": "select",
+      "default": "ivory",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: 6Mans",
+        "en": "Scoreboard: 6Mans"
+      },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark (Standard)", "en": "Ivory Dark (Default)" } },
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian", "en": "Ivory Obsidian" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "rlcs_lan", "label": { "de": "RLCS LAN 2026", "en": "RLCS LAN 2026" } },
+        { "value": "hub", "label": { "de": "RL Career HUD", "en": "RL Career HUD" } },
+        { "value": "game", "label": { "de": "Spiel-Standard", "en": "Game default" } }
+      ]
+    },
+    {
+      "key": "scoreboardRanked",
+      "type": "select",
+      "default": "game",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: Ranked",
+        "en": "Scoreboard: Ranked"
+      },
+      "options": [
+        { "value": "game", "label": { "de": "Spiel-Standard (Rocket League)", "en": "Game default (Rocket League)" } },
+        { "value": "ivory", "label": { "de": "Ivory Dark (mit Rängen)", "en": "Ivory Dark (with ranks)" } },
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian (mit Rängen)", "en": "Ivory Obsidian (with ranks)" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "hub", "label": { "de": "RL Career HUD", "en": "RL Career HUD" } }
+      ]
+    },
+    {
+      "key": "scoreboardOther",
+      "type": "select",
+      "default": "ivory",
+      "section": "car-presets.rl",
+      "showIf": {
+        "key": "scoreboardPerMode",
+        "is": true
+      },
+      "label": {
+        "de": "Anzeigetafel: Andere Turniere (D/C/B-Tier, EWC)",
+        "en": "Scoreboard: Other Tournaments (D/C/B-Tier, EWC)"
+      },
+      "options": [
+        { "value": "ivory", "label": { "de": "Ivory Dark", "en": "Ivory Dark" } },
+        { "value": "ivory_obsidian", "label": { "de": "Ivory Obsidian", "en": "Ivory Obsidian" } },
+        { "value": "rlcs_lan", "label": { "de": "RLCS LAN 2026", "en": "RLCS LAN 2026" } },
+        { "value": "pro", "label": { "de": "Esports Pro", "en": "Esports Pro" } },
+        { "value": "cyber", "label": { "de": "Cyber Tournament", "en": "Cyber Tournament" } },
+        { "value": "minimal", "label": { "de": "Minimal Broadcast", "en": "Minimal Broadcast" } },
+        { "value": "hub", "label": { "de": "RL Career HUD", "en": "RL Career HUD" } },
+        { "value": "game", "label": { "de": "Spiel-Standard", "en": "Game default" } }
       ]
     },
     {

@@ -10,7 +10,8 @@ const TABS = [
   { id: "y", name: "Y", host: "y.boost", hosts: ["y.boost", "y.com", "y", "x.com", "twitter.com"] },
   { id: "youtube", name: "YouTube", host: "yt.boost", hosts: ["yt.boost", "youtube.com", "youtube", "yt", "youtu.be"] },
   { id: "twitch", name: "Twitch", host: "twitch.tv", hosts: ["twitch.tv", "twitch", "tw"] },
-  { id: "boostcord", name: "Boostcord", host: "boostcord.app", hosts: ["boostcord.app", "boostcord", "discord.com", "discord"] },
+  { id: "discord", name: "Discord", host: "discord.gg", hosts: ["discord.gg", "discord.com", "discord", "boostcord.app", "boostcord"] },
+  { id: "chats", name: "Chats", host: "chats.boost", hosts: ["chats.boost", "chats", "inbox"] },
 ];
 const tabOf = (/** @type {string} */ id) => TABS.find((t) => t.id === id) || TABS[0];
 const slug = (/** @type {any} */ x) =>
@@ -35,6 +36,7 @@ function urlOf(at, me = {}) {
     return `${t.host}/@${handle}`;
   }
   if (t.id === "twitch") return page === "stream" ? `${t.host}/live` : page === "golive" ? `${t.host}/golive` : page === "ranking" ? `${t.host}/directory` : `${t.host}/${handle}`;
+  if (t.id === "discord") return page ? `${t.host}/${page}` : `${t.host}/road-to-pro`;
   return page === "dm" ? `${t.host}/channels/${p.group || "all"}/${slug(p.name) || p.key}` : `${t.host}/channels${page && page !== "all" ? "/" + page : ""}`;
 }
 

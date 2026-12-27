@@ -537,8 +537,23 @@ function dailyBotTick(six,pool,date) {
       const id=[date,rank,i].join("/");
       recordSeries(six,{blue,orange,rank,id,bestOf:six.bestOf||5},a>b,a,b,date);
       six.todaySeries.push(six.results[0]);
-      if(rank==="S" && (a>b?chance:1-chance)<0.35)
-        news="Rank S upset · "+(a>b?blue:orange).map(p=>p.name).join(" / ")+" won "+Math.max(a,b)+"-"+Math.min(a,b);
+      if (rank === "S" && (a > b ? chance : 1 - chance) < 0.35) {
+        const winners = a > b ? blue : orange;
+        const losers = a > b ? orange : blue;
+        const wAvg = Math.round(avg(winners));
+        const lAvg = Math.round(avg(losers));
+        const gap = Math.max(15, lAvg - wAvg);
+        const wNames = winners.map((p) => p.name).join(" / ");
+        const lNames = losers.map((p) => (p.clubTag ? `${p.name} (${p.clubTag})` : p.name)).join(" / ");
+        const hi = Math.max(a, b), lo = Math.min(a, b);
+        const desc = lo === 0
+          ? `pulled off a clean ${hi}–0 sweep`
+          : hi - lo === 1
+            ? `edged out a tense Game ${hi + lo} thriller (${hi}–${lo})`
+            : `took down the favorites ${hi}–${lo}`;
+        const mvp = winners.slice().sort((x, y) => (y.mmr || 0) - (x.mmr || 0))[0]?.name || winners[0]?.name;
+        news = `🚨 **Rank S Upset** — **${wNames}** (${wAvg.toLocaleString("en-US")} avg MMR) ${desc} against heavy favorites **${lNames}** (${lAvg.toLocaleString("en-US")} avg MMR, +${gap} MMR advantage). ${mvp} led the lobby as the underdogs shook up the monthly Rank S leaderboard.`;
+      }
     }
   }
   six.lastBotDay=date;

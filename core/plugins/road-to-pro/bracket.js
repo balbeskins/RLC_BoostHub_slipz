@@ -63,7 +63,31 @@ function enter(t, seeds) {
 function draw(t) {
   const p = now(t), s = t.seeds;
   t.pairs = [];
-  if (p.type === "ko") t.pairs = p.drawn || t.step ? chunk(t.alive) : byStrength(t.alive);
+  if (p.type === "ko") {
+    const base = p.to || 1;
+    let target = base;
+    while (target * 2 <= t.alive.length) target *= 2;
+    if (t.alive.length > target) {
+      // Preliminary play-in round: lowest 2*(N - target) seeds play for the remaining spots; top seeds get a prelim bye
+      const playCount = 2 * (t.alive.length - target);
+      const prelim = t.alive.slice(t.alive.length - playCount);
+      t.pairs = byStrength(prelim);
+    } else {
+      t.pairs = p.drawn || t.step ? chunk(t.alive) : byStrength(t.alive);
+      // In massive Open Day 1 Round 1 (256+ teams), avoid matching a non-top-160 human user directly vs Top-32 pro org in R1
+      if (!t.step && !p.drawn && t.alive.length >= 256) {
+        const ui = t.pairs.findIndex((x) => x.includes("user"));
+        if (ui >= 0 && ui < 32) {
+          const mid = Math.min(t.pairs.length - 1, Math.max(64, Math.floor(t.pairs.length * 0.45)));
+          const pairA = t.pairs[ui], pairB = t.pairs[mid];
+          const uPos = pairA[0] === "user" ? 0 : 1;
+          const tmp = pairA[uPos];
+          pairA[uPos] = pairB[1];
+          pairB[1] = tmp;
+        }
+      }
+    }
+  }
   if (p.type === "rec") {
     const buckets = {};
     for (const k of t.alive) (buckets[t.group[k] + ":" + (t.rec[k] || [0, 0]).join("-")] ||= []).push(k);
@@ -118,8 +142,14 @@ function advance(t, seed, userWin = null) {
   const left = t.alive.length;
 
   if (p.type === "ko") {
-    for (const [a, b, w] of done) leave(w === a ? b : a, left);
-    t.alive = done.map((x) => x[2]);
+    const played = new Set();
+    for (const [a, b, w] of done) {
+      played.add(a);
+      played.add(b);
+      leave(w === a ? b : a, left);
+    }
+    const byed = t.alive.filter((k) => !played.has(k));
+    t.alive = [...byed, ...done.map((x) => x[2])];
     if (t.alive.length <= (p.to || 1)) return next(t, t.alive);
   }
   if (p.type === "rec") {
@@ -245,8 +275,27 @@ function stage(t, key = "user") {
   const p = now(t);
   if (!p) return null;
   if (p.type === "ko") {
-    const label = { 2: "Grand Final", 4: "Semifinals", 8: "Quarterfinals", 16: "Play-ins" }[t.alive.length] || "Open Qualifiers";
-    return { stage: label, label, left: t.alive.length };
+    const n = t.alive.length;
+    if (p.name) {
+      const base = p.to || 1;
+      let target = base;
+      while (target * 2 <= n) target *= 2;
+      const sub = n > target ? "Open Prelim"
+        : n >= 512 ? "Round of 512"
+        : n >= 384 ? "Round of 384"
+        : n >= 256 ? "Round of 256"
+        : n >= 192 ? "Round of 192"
+        : n >= 128 ? "Top 128 Qualifier"
+        : n >= 96 ? "Top 96 Qualifier"
+        : `Top ${n}`;
+      return { stage: p.name, label: `${p.name} · ${sub}`, left: 0 };
+    }
+    const label = { 2: "Grand Final", 4: "Semifinals", 8: "Quarterfinals", 16: "Round of 16", 32: "Round of 32", 64: "Round of 64" }[n] || "Open Qualifiers";
+    return { stage: label, label, left: n };
+  }
+  if (p.type === "rec") {
+    const rec = t.rec?.[key];
+    return { stage: p.name, label: p.name, rec: rec ? [rec[0], rec[1]] : [0, 0] };
   }
   if (p.type !== "hybrid") return { stage: p.name, label: p.name };
   const h = t.hy;

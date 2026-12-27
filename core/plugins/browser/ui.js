@@ -76,9 +76,34 @@ module.exports = function activate(ctx) {
     },
     youtube: () => channel("youtube", { page: "" }, (at) => (at.page ? [at.page, at.params] : ["channel", { id: "youtube" }])),
     twitch: () => channel("twitch", { page: hub() && hub().live && hub().live() ? "stream" : "" }, (at) => (at.page ? [at.page, at.params] : ["channel", { id: "twitch" }])),
-    boostcord: () => {
+    discord: () => {
+      const el = h("div", { class: "bb-view discord" });
+      const drawDiscord = () => {
+        const road = typeof RLC !== "undefined" ? RLC.road : null;
+        if (!road || typeof road.renderDiscord !== "function") {
+          el.replaceChildren(none("chat", L("Discord ist in Road to Pro verfügbar", "Discord is available in Road to Pro")));
+          return;
+        }
+        if (!road.scene()) {
+          el.replaceChildren(none("chat", L("Discord wird geladen …", "Loading Discord…")));
+          if (typeof road.loadView === "function") road.loadView().then(() => { if (win && win.tab === "discord") drawDiscord(); });
+          return;
+        }
+        const node = safe(() => road.renderDiscord(road.view), null);
+        if (node) el.replaceChildren(node);
+        else el.replaceChildren(none("chat", L("Discord ist in dieser Karriere nicht aktiv", "Discord is not active in this career")));
+      };
+      return {
+        el,
+        first: { page: "" },
+        show: () => drawDiscord(),
+        tick: () => drawDiscord(),
+        unread: () => Number(safe(() => (RLC.road && RLC.road.scene && RLC.road.scene() && RLC.road.computeBadges ? RLC.road.computeBadges(RLC.road.scene()).total : 0), 0)) || 0,
+      };
+    },
+    chats: () => {
       const bc = B.createBoostcord(ctx, { onGo: (page, params) => go({ page, params }) });
-      return { el: h("div", { class: "bb-view boostcord" }, bc.root), first: { page: "" }, show: (at) => bc.show(at.page, at.params), unread: () => (RLC.social ? RLC.social.unread() + RLC.social.open() : 0), find: bc.find, bc, tick: () => bc.load() };
+      return { el: h("div", { class: "bb-view chats boostcord" }, bc.root), first: { page: "" }, show: (at) => bc.show(at.page, at.params), unread: () => (RLC.social ? RLC.social.unread() + RLC.social.open() : 0), find: bc.find, bc, tick: () => bc.load() };
     },
   };
   function channel(id, first, pageOf) {
@@ -176,7 +201,7 @@ module.exports = function activate(ctx) {
     }
     if (!typed) url.value = A.urlOf({ tab: win.tab, page, params: at.params }, me());
   }
-  const count = (id) => Number(safe(() => (tabs.get(id) ? tabs.get(id).unread() : id === "boostcord" ? (RLC.social ? RLC.social.unread() + RLC.social.open() : 0) : hub() ? hub().newsCount(id) : 0), 0)) || 0;
+  const count = (id) => Number(safe(() => (tabs.get(id) ? tabs.get(id).unread() : id === "chats" ? (RLC.social ? RLC.social.unread() + RLC.social.open() : 0) : id === "discord" ? (RLC.road && RLC.road.scene && RLC.road.scene() && RLC.road.computeBadges ? RLC.road.computeBadges(RLC.road.scene()).total : 0) : hub() ? hub().newsCount(id) : 0), 0)) || 0;
   const total = () => A.TABS.reduce((n, x) => n + count(x.id), 0);
 
   // ------------------------------------------------------------------ going somewhere
@@ -283,6 +308,7 @@ module.exports = function activate(ctx) {
   }, true);
 
   function open(id) {
+    if (id === "boostcord") id = "chats";
     if (!win && gameWindow()) return ctx.ui.toast(L("Schliesse zuerst das offene Fenster", "Close the open window first"), "info");
     if (!inCareer()) return ctx.ui.toast(L("Öffne zuerst eine Karriere", "Open a career first"), "info");
     const to = id || last;
@@ -302,7 +328,7 @@ module.exports = function activate(ctx) {
   /** what is new meanwhile; Y closed by its own way out ends the browser too */
   function pulse() {
     if (!win) return;
-    if (win.tab === "boostcord") tabNow("boostcord").tick();
+    if (win.tab === "chats") tabNow("chats").tick();
     drawBars();
   }
   function closeY() {
@@ -372,15 +398,16 @@ module.exports = function activate(ctx) {
   );
   let alt = false;
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Alt") alt = true;
-    else if (e.code === "KeyB" && (e.altKey || alt) && !e.ctrlKey && !e.repeat && ctx.settings.get("shortcut") !== false && inCareer() && !nested()) {
+    if (e.key === "Alt" || e.key === "AltGraph") alt = true;
+    else if ((e.code === "KeyB" || /^[bBиИ]$/.test(e.key || "")) && (e.altKey || alt) && !e.ctrlKey && !e.repeat && ctx.settings.get("shortcut") !== false && inCareer() && !nested()) {
       e.preventDefault();
       e.stopImmediatePropagation();
       toggle();
     }
   }, true);
-  window.addEventListener("keyup", (e) => e.key === "Alt" && (alt = false), true);
+  window.addEventListener("keyup", (e) => (e.key === "Alt" || e.key === "AltGraph") && (alt = false), true);
   window.addEventListener("blur", () => (alt = false));
+  ctx.events.on("road:changed", () => { if (win && win.tab === "discord") tabNow("discord").tick(); });
 
   // another career: nothing of the last one stays in the tabs
   ctx.events.on("game:career-loaded", () => {
@@ -393,16 +420,25 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ the ways in
 
   ctx.ui.addTab({
-    id: "browser.open", section: "career", order: 45, title: L("Browser", "Browser"), subtitle: L("Y, YouTube, Twitch und Boostcord", "Y, YouTube, Twitch and Boostcord"),
-    // (the news of Y, YouTube and Twitch are counted by the Social Hub beside it already)
-    action: true, badge: () => count("boostcord"), isActive: () => false, remember: false, visible: () => inCareer(), activate: () => open(),
+    id: "browser.open", section: "career", order: 45, ingame: false, title: L("Browser", "Browser"), subtitle: L("Y, YouTube, Twitch, Discord und Chats", "Y, YouTube, Twitch, Discord and Chats"),
+    action: true, badge: () => count("discord") + count("chats"), isActive: () => false, remember: false, visible: () => inCareer(), activate: () => open(),
   });
   ctx.ui.addHeaderItem({
     id: "browser.open", order: 60,
     render: () => {
       if (!inCareer()) return null;
       const n = total();
-      return h("button", { class: ingame ? "ig-ib rlc-no-focus" : "bb-head", tabindex: "-1", title: "Browser (Alt+B)", "aria-label": "Browser", onclick: () => open() }, ctx.icon("globe", ingame ? 22 : 18), n ? h("em", null, n > 99 ? "99+" : String(n)) : null);
+      if (ingame) {
+        return h(
+          "button",
+          { class: "ig-ib ig-ib-browser rlc-no-focus", tabindex: "-1", title: "Browser (Alt+B)", "aria-label": "Browser", onclick: () => open() },
+          ctx.icon("globe", 18),
+          h("span", { class: "ig-ib-lbl" }, "Browser"),
+          h("kbd", { class: "ig-kbd" }, "Alt+B"),
+          n ? h("em", null, n > 99 ? "99+" : String(n)) : null
+        );
+      }
+      return h("button", { class: "bb-head", tabindex: "-1", title: "Browser (Alt+B)", "aria-label": "Browser", onclick: () => open() }, ctx.icon("globe", 18), n ? h("em", null, n > 99 ? "99+" : String(n)) : null);
     },
   });
   RLC.browser = { open, close, toggle, isOpen: () => !!win, unread: total };

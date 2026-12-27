@@ -167,6 +167,10 @@ module.exports = function activate(ctx) {
       } catch (e) {
         ctx.log.warn("could not leave the match in Rocket League (the next game loads over it):", e);
       }
+      // Mark fixture so post-match screens (e.g. Ranked) know whether this came from Sim the rest
+      fixture.rlcSimRest = !entered;
+      fixture.rlcEnteredResult = !!entered;
+
       // 3. the game's own result path
       let taken = false;
       handOver = file;
@@ -197,6 +201,62 @@ module.exports = function activate(ctx) {
     }
   }
 
+  /** Compute team form, chemistry, tilt, and energy context for `Sim the rest` */
+  function contextFactors(/** @type {any} */ state, /** @type {any} */ fixture) {
+    const out = { ourChem: 50, theirChem: 50, ourForm: 0, theirForm: 0, ourTilt: 0, theirTilt: 0, ourEnergy: 70, theirEnergy: 70 };
+    try {
+      const playerById = league("playerById");
+      const userSideId = league("userSideId");
+      const sideLineup = league("sideLineup");
+      const lineupFor = league("lineupFor");
+      const teamById = league("teamById");
+      const side = typeof userSideId === "function" ? userSideId(state, fixture) : fixture.homeId;
+      const home = side == null || side === fixture.homeId;
+      const ourIds = typeof sideLineup === "function" ? sideLineup(state, fixture) || [] : [];
+      const oppTeam = typeof teamById === "function" ? teamById(state, home ? fixture.awayId : fixture.homeId) : null;
+      const ourTeam = typeof teamById === "function" ? teamById(state, home ? fixture.homeId : fixture.awayId) : null;
+      const theirIds = typeof lineupFor === "function" && oppTeam ? lineupFor(state, oppTeam, fixture) || [] : [];
+      const getPl = (id) => (typeof playerById === "function" ? playerById(state, id) : (state.players || []).find((x) => x && x.id === id));
+      const avgOf = (ids, fn, fb) => {
+        const vals = ids.map(getPl).filter(Boolean).map(fn).filter((v) => Number.isFinite(v));
+        return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : fb;
+      };
+      // Club players' form (-10..+10 scaled to -50..+50), fatigue/mind -> tilt/energy
+      const ourRawForm = avgOf(ourIds, (p) => Number(p.form), 0);
+      const theirRawForm = avgOf(theirIds, (p) => Number(p.form), 0);
+      out.ourForm = Math.max(-50, Math.min(50, ourRawForm * 6));
+      out.theirForm = Math.max(-50, Math.min(50, theirRawForm * 6));
+      const ourFatigue = avgOf(ourIds, (p) => Number(p.fatigue), 20);
+      const theirFatigue = avgOf(theirIds, (p) => Number(p.fatigue), 20);
+      out.ourEnergy = Math.max(10, Math.min(100, 100 - ourFatigue));
+      out.theirEnergy = Math.max(10, Math.min(100, 100 - theirFatigue));
+      const ourMind = avgOf(ourIds, (p) => Number(p.mind), 60);
+      const theirMind = avgOf(theirIds, (p) => Number(p.mind), 60);
+      out.ourTilt = Math.max(0, Math.min(100, Math.round(Math.max(0, 55 - ourMind) * 1.6)));
+      out.theirTilt = Math.max(0, Math.min(100, Math.round(Math.max(0, 55 - theirMind) * 1.6)));
+      if (ourTeam && Number.isFinite(Number(ourTeam.chemistry))) out.ourChem = Number(ourTeam.chemistry);
+      if (oppTeam && Number.isFinite(Number(oppTeam.chemistry))) out.theirChem = Number(oppTeam.chemistry);
+      // Road to Pro stack chemistry, energy, and tilt
+      const road = state?.rlcCore?.plugins?.["road-to-pro"]?.data;
+      if (road) {
+        if (Number.isFinite(Number(road.chem))) out.ourChem = Number(road.chem);
+        if (road.life) {
+          if (Number.isFinite(Number(road.life.energy))) out.ourEnergy = Number(road.life.energy);
+          if (Number.isFinite(Number(road.life.tilt))) out.ourTilt = Number(road.life.tilt);
+        }
+      }
+      // Ranked party synergy & user form
+      const rkData = state?.rlcCore?.plugins?.ranked?.data;
+      if (fixture.rlcRanked && rkData && rkData.pending) {
+        if (Array.isArray(rkData.pending.party) && rkData.pending.party.length) out.ourChem = Math.max(out.ourChem, 68);
+        if (Number.isFinite(Number(rkData.pending.myForm))) out.ourForm = Math.max(-50, Math.min(50, out.ourForm + Number(rkData.pending.myForm) * 5));
+      }
+    } catch {
+      /* neutral defaults */
+    }
+    return out;
+  }
+
   /** the rest of a match that stands at `live`, played with the game's model @param {any} state @param {any} fixture @param {any} live */
   function playOn(state, fixture, live) {
     const poisson = league("poisson");
@@ -204,10 +264,106 @@ module.exports = function activate(ctx) {
     const gameRand = main("rand");
     const rand = typeof gameRand === "function" ? gameRand : Math.random;
     const rk = fixture.rlcRanked && ctx.services.has("ranked") ? ctx.services.get("ranked") : null;
-    const rates = logic.ratesBy(ratesFor(state, fixture), rk && typeof rk.chanceNow === "function" ? rk.chanceNow(state, fixture) : null);
+    const baseRates = logic.ratesBy(ratesFor(state, fixture), rk && typeof rk.chanceNow === "function" ? rk.chanceNow(state, fixture) : null);
+    const rates = logic.adjustRatesByFactors(baseRates, contextFactors(state, fixture));
     const result = logic.playRest(live, rates, poisson, rand);
-    return { result, players: logic.scoreboardAfter(live.players, live.myTeam, { ours: result.teamGoals - live.us, theirs: result.oppGoals - live.them }, rand, rates.assistRate) };
+    const mmrMap = mmrMapFor(state, fixture);
+    return {
+      result,
+      players: logic.scoreboardAfter(
+        live.players,
+        live.myTeam,
+        { ours: result.teamGoals - live.us, theirs: result.oppGoals - live.them },
+        rand,
+        rates.assistRate,
+        { realistic: true, secondsLeft: live.secondsLeft, overtime: live.overtime, mmrMap }
+      ),
+    };
   }
+
+  /** Build a name -> MMR lookup map for the live fixture (Ranked, Road to Pro, 6Mans, or career ratings) */
+  function mmrMapFor(state, fixture) {
+    const map = {};
+    const put = (name, mmr) => {
+      const m = Math.round(Number(mmr));
+      if (name && Number.isFinite(m) && m > 100) {
+        map[name] = m;
+        map[String(name).toLowerCase()] = m;
+      }
+    };
+    const rtp = fixture?.rlcRoadCup;
+    if (rtp) {
+      for (const p of [...(rtp.blue || []), ...(rtp.orange || [])]) put(p?.name, p?.mmr);
+      for (const g of rtp.ghosts || []) put(g?.name, g?.mmr);
+    }
+    const sm = fixture?.rlcSixMans;
+    if (sm) {
+      for (const p of [...(sm.blue || []), ...(sm.orange || [])]) put(p?.name, p?.mmr);
+      for (const g of sm.ghosts || []) put(g?.name, g?.mmr);
+    }
+    const rk = fixture?.rlcRanked;
+    if (rk) {
+      for (const p of [...(rk.blue || []), ...(rk.orange || []), ...(rk.players || [])]) put(p?.name, p?.mmr);
+    }
+    // Career players fallback: map OVR (50..99) to RL MMR scale (1150..2300)
+    const ratingToMmr = (r) => Math.round(1050 + Math.max(0, (Number(r) || 65) - 45) * 26);
+    for (const p of state?.players || []) {
+      if (p && p.name && map[p.name] == null) put(p.name, p.mmr || ratingToMmr(p.rating));
+    }
+    return map;
+  }
+
+  /** Build fallback scoreboard players from fixture lineups if Rocket League memory reader is unavailable */
+  function fallbackPlayers(state, fixture, mmrMap) {
+    const playerById = league("playerById");
+    const userSideId = league("userSideId");
+    const sideLineup = league("sideLineup");
+    const lineupFor = league("lineupFor");
+    const teamById = league("teamById");
+    const side = typeof userSideId === "function" ? userSideId(state, fixture) : fixture.homeId;
+    const home = side == null || side === fixture.homeId;
+    const myIds = typeof sideLineup === "function" ? sideLineup(state, fixture) || [] : [];
+    const oppTeam = typeof teamById === "function" ? teamById(state, home ? fixture.awayId : fixture.homeId) : null;
+    const oppIds = typeof lineupFor === "function" && oppTeam ? lineupFor(state, oppTeam, fixture) || [] : [];
+    const makeRow = (pid, team) => {
+      const pl = typeof playerById === "function" ? playerById(state, pid) : (state.players || []).find((x) => x && x.id === pid);
+      const name = pl?.name || `Player ${pid}`;
+      const isUser = pid === state.userPlayerId || !!pl?.isUser;
+      return { name, team, bot: !isUser, me: isUser, mmr: mmrMap[name] || 1500, goals: 0, assists: 0, saves: 0, shots: 0, score: 0, demos: 0 };
+    };
+    const rows = [
+      ...myIds.map((id) => makeRow(id, 0)),
+      ...oppIds.map((id) => makeRow(id, 1)),
+    ];
+    if (!rows.some((r) => r.me)) {
+      const mePl = (state.players || []).find((x) => x && x.id === state.userPlayerId);
+      rows.unshift({ name: mePl?.name || "You", team: 0, bot: false, me: true, mmr: mmrMap[mePl?.name] || 1500, goals: 0, assists: 0, saves: 0, shots: 0, score: 0, demos: 0 });
+    }
+    return rows;
+  }
+
+  ctx.actions.register("read-set", async () => {
+    if (!enabled()) throw fail("off");
+    const { state, fixture } = liveFixture();
+    const mmrMap = mmrMapFor(state, fixture);
+    let players = null;
+    let score = [0, 0];
+    let overtime = false;
+    let myTeam = 0;
+    try {
+      const live = logic.readingFrom(await readLive());
+      myTeam = live.myTeam;
+      score = myTeam === 0 ? [live.us, live.them] : [live.them, live.us];
+      overtime = live.overtime;
+      players = live.players.map((p) => ({ ...p, mmr: mmrMap[p.name] || mmrMap[String(p.name).toLowerCase()] || 1500 }));
+    } catch {
+      players = fallbackPlayers(state, fixture, mmrMap);
+      myTeam = players.find((p) => p.me)?.team ?? 0;
+    }
+    return { score, overtime, myTeam, players, mmrMap };
+  }, DURING_MATCH);
+
+  ctx.actions.register("set-result", (payload) => submit(async () => logic.enteredResult({ ...(payload || {}), strict: true, syncScoreFromGoals: true }), true), DURING_MATCH);
 
   ctx.actions.register("finish", () => submit(async (state, fixture) => {
     ratesFor(state, fixture); // before anything is read: this version of the game has the model

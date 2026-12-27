@@ -34,7 +34,7 @@ function createBoostcord(ctx, o) {
   let rows = [];
   let at = { page: "all", params: /** @type {any} */ ({}) };
   let asked = 0;
-  const rail = h("nav", { class: "bc-rail", "aria-label": "Boostcord" });
+  const rail = h("nav", { class: "bc-rail", "aria-label": "Chats" });
   const list = h("div", { class: "bc-list" });
   // (the conversation's own scroller is found by this class: social/ui.js keeps the latest message in view)
   const talk = h("div", { class: "bc-talk rlc-side-body" });
@@ -51,7 +51,7 @@ function createBoostcord(ctx, o) {
     drawn.rail = sig;
     ctx.dom.keepFocus(rail, () =>
       rail.replaceChildren(
-        h("div", { class: "bc-brand" }, h("span", { class: "bb-fav boostcord", "aria-hidden": "true" }), h("b", null, "Boostcord")),
+        h("div", { class: "bc-brand" }, h("span", { class: "bb-fav chats", "aria-hidden": "true" }), h("b", null, "Chats")),
         ...GROUPS.filter((g) => ["all", "invites"].includes(g.id) || rows.some((r) => r.group === g.id)).map((g) =>
           h("button", { class: ["bc-g", (at.page === "dm" ? at.params.group : at.page) === g.id && "on"], "data-focus-key": "bc/g/" + g.id, onclick: () => o.onGo(g.id === "all" ? "" : g.id) }, ctx.icon(g.icon, 20), h("span", null, t(g.title)), badge(unread(g.id)))
         )
@@ -106,7 +106,7 @@ function createBoostcord(ctx, o) {
     if (!s) return talk.replaceChildren(h("p", { class: "bc-none" }, t(L("Die Nachrichten sind ausgeschaltet (Plugins: Freunde & Nachrichten).", "Messages are switched off (Plugins: Friends & messages)."))));
     if (at.page === "invites") return s.invites(talk, api);
     const row = at.page === "dm" ? rows.find((r) => r.key === at.params.key) : null;
-    if (!row) return talk.replaceChildren(h("div", { class: "bc-hello" }, h("span", { class: "bb-fav boostcord big", "aria-hidden": "true" }), h("b", null, t(L("Wähl ein Gespräch", "Pick a conversation"))), h("p", null, t(L("Coach, Agent, Staff, Mitspieler, Rivalen und Creator schreiben dir alle hier.", "Coach, agent, staff, team-mates, rivals and creators all write to you here.")))));
+    if (!row) return talk.replaceChildren(h("div", { class: "bc-hello" }, h("span", { class: "bb-fav chats big", "aria-hidden": "true" }), h("b", null, t(L("Wähl ein Gespräch", "Pick a conversation"))), h("p", null, t(L("Coach, Agent, Staff, Mitspieler, Rivalen und Creator schreiben dir alle hier.", "Coach, agent, staff, team-mates, rivals and creators all write to you here.")))));
     s.draw(talk, row, api, again === true);
   }
   async function load() {

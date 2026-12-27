@@ -82,12 +82,22 @@ function note(r, text, ref = null) {
   l.notes.unshift({ date: r.day, text, ref });
   l.notes.splice(60);
 }
-function credit(r, id, amount, reason) {
+function credit(r, id, amount, reason, walletPay) {
   const l = init(r);
-  if (l.ledger.some((x) => x.id === id)) return;
-  r.cash = (r.cash || 0) + amount;
-  l.ledger.unshift({ id, date: r.day, amount, reason });
-  l.ledger.splice(100);
+  const ledger = Array.isArray(l.ledger) ? l.ledger : (l.ledger = []);
+  const amt = Math.round(Number(amount) || 0);
+  if (!amt || ledger.some((x) => x.id === id)) return false;
+  r.cash = (Number(r.cash) || 0) + amt;
+  ledger.unshift({ id, date: r.day, amount: amt, reason });
+  ledger.splice(100);
+  if (typeof walletPay === "function") {
+    try {
+      if (walletPay(amt, reason) !== false) r.walletSyncedCash = (Number(r.walletSyncedCash) || 0) + amt;
+    } catch {
+      /* ignore wallet sync failure in headless tests */
+    }
+  }
+  return true;
 }
 function training(r, players, won, weight = 1) {
   const l = init(r);
@@ -137,7 +147,7 @@ function played(r, kind, won, players = [], ref) {
   if (tired && !l.tired) note(r, "Fatigue or tilt is affecting simulated form. A break is available.", ref);
   l.tired = tired;
 }
-function finish(r, en, champion, placement) {
+function finish(r, en, champion, placement, walletPay) {
   const e = en.event,
     l = init(r);
   const id = e.id;
@@ -167,13 +177,13 @@ function finish(r, en, champion, placement) {
       ? e.tier !== "G" && placement <= 32
       : e.kind === "open" && placement <= ({ mid: 32, high: 16, top: 8 }[org.level] || 8))
   ) {
-    credit(r, "bonus:" + org.id + ":" + org.date, Number(org.bonus) || 0, org.name + " · " + org.goal);
+    credit(r, "bonus:" + org.id + ":" + org.date, Number(org.bonus) || 0, org.name + " · " + org.goal, walletPay);
     org.paid = id;
     note(r, org.name + " paid the performance bonus", id);
   }
   if (l.sponsor && !l.sponsor.paid && l.sponsor.until >= r.day && e.mode === 3) {
     l.sponsor.paid = id;
-    credit(r, "partner:" + id, 200, "Independent partner appearance");
+    credit(r, "partner:" + id, 200, "Independent partner appearance", walletPay);
   }
 }
 function day(r, state, members, events) {

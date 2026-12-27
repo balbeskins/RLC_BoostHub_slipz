@@ -627,13 +627,18 @@ function build(r, state, d, events, live = {}, members = []) {
   const tables = [season, season - 1].filter((s) => s > 0).flatMap((s) => Circuit.tables(r, s));
   const now = tables.filter((t) => t.season === season);
   const mine = entries(r, state, members);
+  const cupFields = {};
+  for (const ev of (events || []).slice(0, 24)) {
+    if (!ev || !ev.id) continue;
+    cupFields[ev.id] = Circuit.previewField(r, ev, members, 28);
+  }
   const path = Circuit.path(r, season).map((x) => ({ title: x.title, kind: x.kind, mode: x.mode, split: x.split, index: x.index, own: x.own, tier: x.tier, start: x.start, days: daysBetween(r.day, x.start), done: x.done ? { winner: x.done.winner, me: x.done.points.find((p) => p.key === "user")?.place || null, points: x.done.points.find((p) => p.key === "user")?.points || 0 } : null }));
   // the race on: the Major of this split, after both Majors the World Championship
   const major = now.find((t) => t.kind === "major" && !(t.final && r.day > (r.rlcs?.events || Circuit.plan(r).events).find((x) => x.kind === "major" && x.split === t.split)?.end)) || now.find((t) => t.kind === "worlds" && t.mode === 3);
   return {
     day: r.day, season, live: { ok: Boolean(live.ok), why: live.why || null },
     tryout: tryout(r), cooldowns: r.stackAskCooldowns || {},
-    next: next(r, state, d, events, mine, now), today: day(r, mine), mine, team: team(r, state, events), market: market(r), club: club(r, state), offers: offers(r, state, d), deals: deals(r),
+    next: next(r, state, d, events, mine, now), today: day(r, mine), mine, cupFields, team: team(r, state, events), market: market(r), club: club(r, state), offers: offers(r, state, d), deals: deals(r),
     sixSeries: (r.six?.results || []).filter((x) => x.players && !x.players.some((p) => p.isUser)).slice(0, 40).map((x) => ({ id: x.id, date: x.date, rank: x.rank, score: x.score, players: x.players.map((p) => ({ name: p.name, side: p.side, mmr: p.mmr })) })),
     rivals: rivals(r), portfolio: portfolio(r), chronicle: chronicle(r, d), runs: runs(r), tables, path, points: Circuit.POINTS,
     race: major ? { id: major.id, kind: major.kind, split: major.split || null, points: major.me?.points || 0, place: major.me?.regionPlace || null, how: major.me?.how || null, line: major.line, gap: major.gap, left: major.left, final: major.final, sources: major.sources, parts: major.me?.parts || [] } : null,

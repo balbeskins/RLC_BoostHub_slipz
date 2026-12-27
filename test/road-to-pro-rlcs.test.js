@@ -48,16 +48,19 @@ test("RLCS • points, places and prize money are the ones of the rules", () => 
   assert.equal(C.prizeFor({ kind: "worlds", mode: 3 }, 1), 300000);
 });
 
-test("RLCS • an Open: 64 teams, bracket with two lives, Swiss 32, groups 16, playoffs 8", () => {
+test("RLCS • an Open: 600 teams, Day 1 qualifier -> Day 2 Top 64 -> Swiss 32 -> groups 16 -> playoffs 8", () => {
   const r = scene(), e = event(r, "open", 1);
-  assert.deepEqual(e.stages, ["Open Bracket", "Swiss Stage", "Group Stage", "Playoffs", "Semifinals", "Grand Final"]);
+  assert.deepEqual(e.stages, ["Day 1: Open Qualifier", "Day 2: Top 64", "Swiss Stage", "Group Stage", "Playoffs", "Semifinals", "Grand Final"]);
   const all = play(r, e, () => true);
   assert.equal(all.points.place, 1);
-  assert.deepEqual(all.seen.map((x) => x.label), ["Open Bracket", "Open Bracket", "Swiss Stage", "Swiss Stage", "Swiss Stage", "Group Stage", "Group Stage", "Upper Quarterfinals", "Semifinals", "Grand Final"]);
-  assert.deepEqual(all.seen.map((x) => x.bestOf), [5, 5, 5, 5, 5, 5, 5, 7, 7, 7]);
-  const places = {};
-  for (const x of [...all.draw.out, { place: 1 }]) places[x.place] = (places[x.place] || 0) + 1;
-  assert.deepEqual(places, { 1: 1, 2: 1, 4: 2, 6: 2, 8: 2, 12: 4, 16: 4, 32: 16, 64: 32 });
+  assert.equal(all.draw.teams.length, 600);
+  const labels = all.seen.map((x) => x.label);
+  assert.ok(labels[0].startsWith("Day 1: Open Qualifier"), `starts in Day 1 (got ${labels[0]})`);
+  assert.ok(labels.includes("Day 2: Top 64"), "passes through Day 2 Top 64");
+  assert.ok(labels.includes("Swiss Stage"), "passes through Swiss Stage");
+  assert.ok(labels.includes("Group Stage"), "passes through Group Stage");
+  assert.equal(labels.at(-1), "Grand Final");
+  assert.equal(all.seen.at(-1).bestOf, 7);
   for (const reg of REGIONS) assert.equal(rows(r, e, reg).length, 16, reg);
   assert.equal(C.finish(r, e, all.draw), undefined, "counted once");
 });
@@ -95,11 +98,11 @@ test("RLCS • the best eight of the split start Opens 2 and 3 in the Swiss stag
   play(r, event(r, "open", 1), () => true);
   const second = play(r, event(r, "open", 2), () => true);
   assert.equal(second.seen[0].label, "Swiss Stage", "seeded: no open bracket");
-  assert.equal(second.draw.teams.length, 56);
+  assert.equal(second.draw.teams.length, 600);
   assert.equal(second.points.place, 1);
   play(r, event(r, "open", 3), (n) => n > 99);
   play(r, event(r, "major", 1), () => true);
-  assert.equal(play(r, event(r, "open", 4), () => true).seen[0].label, "Open Bracket", "a new split");
+  assert.ok(play(r, event(r, "open", 4), () => true).seen[0].label.startsWith("Day 1: Open Qualifier"), "a new split");
 });
 
 test("RLCS • a Major: 16 teams from the region's places, four groups, the top two or three go on", () => {

@@ -166,6 +166,18 @@ module.exports = function activate(ctx) {
     }
   }, { duringMatch: true });
   ctx.actions.register("window", () => host.on.window && host.on.window());
+  ctx.actions.register("openDiscord", async () => {
+    try {
+      const electron = require("electron");
+      if (electron && electron.shell && typeof electron.shell.openExternal === "function") {
+        await electron.shell.openExternal("https://discord.gg/XFDXQyVcUx");
+        return { ok: true };
+      }
+    } catch (e) {
+      ctx.log.warn("openDiscord failed:", /** @type {Error} */ (e).message);
+    }
+    return { ok: false };
+  }, { duringMatch: true });
   // "Quit game": Rocket League first, then the hub, also when Rocket League cannot be closed
   ctx.actions.register("quit", async () => {
     ctx.log.info("quit: Rocket League and the hub");
@@ -359,7 +371,8 @@ module.exports = function activate(ctx) {
       return host.electron.app.quit();
     }
     cover(s, now);
-    if (typeof host.setSlow === "function") host.setSlow(!!s.alive && s.still === true);
+    const liteMode = Boolean(ctx.kernel && ctx.kernel.settings && typeof ctx.kernel.settings.get === "function" && ctx.kernel.settings.get("core", "lite") === true);
+    if (typeof host.setSlow === "function") host.setSlow(!!s.alive && (s.still === true || liteMode));
     noteSlow(s);
     if (typeof host.tell === "function") host.tell(!s.alive && now - quietSince > (closed ? CLOSED_MS : STUCK_MS));
     if (!link || typeof link.status !== "function") return;

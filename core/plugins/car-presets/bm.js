@@ -716,34 +716,97 @@ module.exports = function bakkes(ctx, api) {
     botsSent = sig;
     sendForMatch(f, "bot-names", p, p.match);
   }
+  let lastRlPid = null;
+  let lastMatchId = null;
+
+  function boardSettingOpts() {
+    const perMode = ctx.settings.get(board.MODE_SETTING.enabled) === true;
+    return {
+      setting: ctx.settings.get(board.SETTING),
+      perMode,
+      modeSettings: perMode
+        ? {
+            rlcs: ctx.settings.get(board.MODE_SETTING.rlcs) || board.MODE_DEFAULTS.rlcs,
+            community: ctx.settings.get(board.MODE_SETTING.community) || board.MODE_DEFAULTS.community,
+            sixmans: ctx.settings.get(board.MODE_SETTING.sixmans) || board.MODE_DEFAULTS.sixmans,
+            ranked: ctx.settings.get(board.MODE_SETTING.ranked) || board.MODE_DEFAULTS.ranked,
+            other: ctx.settings.get(board.MODE_SETTING.other) || board.MODE_DEFAULTS.other,
+          }
+        : null,
+    };
+  }
+
+  function resetMatchCaches() {
+    boardSent = "";
+    menuSent = "";
+    botsSent = "";
+    if (typeof namesSent !== "undefined") namesSent = "";
+    if (typeof boardNamesSent !== "undefined") boardNamesSent = "";
+  }
+
+  function exportCustomPng(f, dataUrl, fileName) {
+    try {
+      const m = /^data:image\/(?:png|webp|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || "").trim());
+      if (!m) return false;
+      const buf = Buffer.from(m[1], "base64");
+      if (!buf.length || buf.length > 512 * 1024) return false;
+      const bdir = boardDir(f);
+      fs.mkdirSync(bdir, { recursive: true });
+      fs.writeFileSync(path.join(bdir, fileName), buf);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function sendForMatch(f, cmd, payload, match) {
+    const numMatch = Number(match);
+    // Same-day mode switch safety: purge stale commands from any previous match so Ranked/Cup/6Mans never bleed into each other
+    if (Number.isFinite(numMatch) && lastMatchId !== null && lastMatchId !== numMatch) {
+      for (const [k, s] of forMatch) {
+        if (s.match !== numMatch) forMatch.delete(k);
+      }
+    }
+    if (Number.isFinite(numMatch)) lastMatchId = numMatch;
     const st = link.readStatus(f);
+    if (st.alive && st.pid != null) lastRlPid = st.pid;
     link.send(f, cmd, payload);
-    forMatch.set(cmd, { payload, match: Number(match), pid: st.alive && st.pid != null ? st.pid : null, at: Date.now() });
+    forMatch.set(cmd, { payload, match: numMatch, pid: st.alive && st.pid != null ? st.pid : null, at: Date.now() });
   }
   function resendForMatch() {
-    if (!forMatch.size) return;
     const f = files();
     if (!f || !enabled()) return;
     const state = ctx.game.state();
     const pending = state && state.pendingMatch != null ? Number(state.pendingMatch) : null;
+    const st = link.readStatus(f);
+    // Detect Rocket League exit & restart: wipe dedupe caches and rebuild active match board fresh,
+    // while still letting the forMatch loop below re-send match-look, title-fx, crew-look, etc.!
+    if (st.alive && st.pid != null && lastRlPid != null && st.pid !== lastRlPid) {
+      lastRlPid = st.pid;
+      resetMatchCaches();
+      if (pending != null) {
+        try {
+          sendBoard(state, pending);
+          log.info(`scoreboard: rebuilt & re-sent after Rocket League restart for match ${pending}`);
+        } catch (e) {
+          log.warn("scoreboard restart rebuild:", e);
+        }
+      }
+    } else if (st.alive && st.pid != null) {
+      lastRlPid = st.pid;
+    }
+    if (!forMatch.size) return;
     const now = Date.now();
     for (const [cmd, s] of forMatch) {
       if (pending !== s.match || now - s.at > FOR_MATCH_MS) forMatch.delete(cmd);
     }
-    if (!forMatch.size) return;
-    const st = link.readStatus(f);
-    if (!st.alive || st.pid == null) return;
+    if (!forMatch.size || !st.alive || st.pid == null) return;
     for (const [cmd, s] of forMatch) {
       if (s.pid === st.pid) continue;
-      // sent while Rocket League was closed: the plugin read the waiting file when it started
-      if (s.pid == null) {
-        s.pid = st.pid;
-        continue;
-      }
+      // If sent while RL was closed, still re-send once RL comes alive so nothing is ever lost between restarts
       s.pid = st.pid;
       link.send(f, cmd, s.payload);
-      log.info(`${cmd}: sent again, Rocket League was restarted for match ${s.match}`);
+      log.info(`${cmd}: sent again, Rocket League is live for match ${s.match}`);
     }
   }
 
@@ -940,19 +1003,38 @@ module.exports = function bakkes(ctx, api) {
     } catch (e) {
       shared = null;
     }
-    const p = board.profile(st, fixtureId, { setting: ctx.settings.get(board.SETTING), lang: lang(), userSideId: leagueFn("userSideId") });
-    for (const side of ["blue","orange"]) if (clans?.[side].name && p?.[side]) {
-      p[side].name = clans[side].name;
-      p[side].tag = clans[side].tag;
+    const bOpts = boardSettingOpts();
+    const p = board.profile(st, fixtureId, { ...bOpts, lang: lang(), userSideId: leagueFn("userSideId") });
+    // Prevent tournament stack names from leaking into Ranked unless an explicit Ranked clan tag applies
+    const curFx = st && Array.isArray(st.fixtures) && Number.isFinite(Number(fixtureId)) ? st.fixtures.find((x) => x && x.id === Number(fixtureId)) : null;
+    if (!curFx?.rlcSixMans && !curFx?.rlcRoadCup) {
+      for (const side of ["blue", "orange"]) if (clans?.[side].name && p?.[side]) {
+        p[side].name = clans[side].name;
+        p[side].tag = clans[side].tag;
+      }
     }
     if (p && p.ivory) ivoryFont(f);
-    // the match start and the first game's locker both send: the same profile goes once
-    const sig = JSON.stringify(p);
+    // Attach player's custom uploaded stack PNG when playing a Road to Pro cup as a stack
+    if (curFx?.rlcRoadCup && !curFx.rlcRoadCup.mySolo && p?.blue && !p.blue.logo) {
+      const roadPng = curFx.rlcRoadCup.myCustomPng || st?.rlcCore?.plugins?.["road-to-pro"]?.stackLogoPng || null;
+      if (roadPng && exportCustomPng(f, roadPng, "stack_custom.png")) {
+        p.blue.logo = "stack_custom.png";
+      }
+    }
+    // the match start and the first game's locker both send: include live RL PID in dedupe signature so RL restarts always re-send!
+    const liveStatus = link.readStatus(f);
+    const sig = `${liveStatus.alive ? liveStatus.pid || "up" : "down"}:${JSON.stringify(p)}`;
     if (sig === boardSent) return;
     boardSent = sig;
     const teams = st && Array.isArray(st.teams) ? st.teams : [];
     for (const side of ["blue", "orange"]) {
       const t = p[side];
+      if (t && t.customPng) {
+        const pngData = t.customPng;
+        delete t.customPng;
+        if (!t.logo || !exportCustomPng(f, pngData, t.logo)) delete t.logo;
+        continue;
+      }
       if (t && t.rankIcon) {
         // a ranked match: the rank emblem as the crest (from the core's pictures)
         const icon = t.rankIcon;
@@ -961,6 +1043,7 @@ module.exports = function bakkes(ctx, api) {
         continue;
       }
       if (!t || !t.logo) continue;
+      if (t.logo === "stack_custom.png") continue;
       const own = teams.find((x) => x && board.logoName(x.logo) === t.logo);
       if (!own || !exportLogo(f, own.logo, t.logo)) delete t.logo;
     }
@@ -1016,7 +1099,7 @@ module.exports = function bakkes(ctx, api) {
       shared = null;
     }
     sendBoardNames(f, m.people, null);
-    const p = named(board.profile(st, fx.id, { setting: ctx.settings.get(board.SETTING), lang: lang() }));
+    const p = named(board.profile(st, fx.id, { ...boardSettingOpts(), lang: lang() }));
     if (p.ivory) ivoryFont(f);
     for (const side of ["blue", "orange"]) {
       const t = p[side];
@@ -1530,6 +1613,11 @@ module.exports = function bakkes(ctx, api) {
     ctx.settings.onChange((e) => {
       const key = e && e.key;
       if (key === "inGame") ensureInstalled();
+      if (key === board.SETTING || Object.values(board.MODE_SETTING).includes(key)) {
+        boardSent = "";
+        const stNow = ctx.game.state();
+        if (stNow && stNow.pendingMatch != null) sendBoard(stNow, stNow.pendingMatch);
+      }
       if (key === "matchBinds" || Object.values(matchBinds.SETTING).includes(key)) sendMatchBinds();
       if (key === notices.SETTING || key === "queuePosition") sendNotices();
       if (/^key[A-Z]/.test(String(key || ""))) sendKeys();

@@ -26,7 +26,384 @@ module.exports = function activate(ctx) {
     return { d, s, over: !!safe(() => career().seasonOver(), false), choices: (ig.notMine && ig.notMine() ? null : d && d.choices) || [], busy: !!(s.next || s.running) };
   }
 
-  const brand = (f) => h("div", { class: "g-brand" }, crest(f.crest, f.club), h("div", null, h("b", null, f.name), h("span", null, f.club)));
+  const brand = (f) =>
+    h(
+      "div",
+      { class: "g-brand ig-id-line" },
+      crest(f.crest, f.club),
+      h(
+        "div",
+        { class: "ig-id-meta" },
+        h("b", null, f.name),
+        h("span", null, [f.club || t(L("Ohne Verein", "Free Agent")), f.ovr ? `OVR ${f.ovr}` : ""].filter(Boolean).join(" · "))
+      )
+    );
+
+  // Lazy-cached Ranked snapshot for the right-hand Paddock Brief telemetry box
+  let rkCache = null;
+  let rkKey = "";
+  let rkBusy = false;
+  function warmRanked(f) {
+    const rk = typeof RLC !== "undefined" ? RLC.ranked : null;
+    if (!rk || typeof rk.view !== "function" || rkBusy) return;
+    const k = `${f.name}|${f.date}`;
+    if (rkKey === k && rkCache) return;
+    rkBusy = true;
+    rkKey = k;
+    Promise.resolve(safe(() => rk.view(), null))
+      .then((v) => {
+        if (v) {
+          rkCache = v;
+          if (ig.state && ig.state.front === "home/root") ig.sync();
+        }
+      })
+      .finally(() => (rkBusy = false));
+  }
+
+  function bestRanked(f) {
+    const modes = rkCache && rkCache.modes ? rkCache.modes : null;
+    if (modes) {
+      let pick = null;
+      for (const m of [2, 3, 1]) {
+        const x = modes[m];
+        if (!x || x.mmr == null) continue;
+        const done = !!(x.placement && x.placement.done);
+        if (!pick || (done && !pick.done) || (done === pick.done && Number(x.mmr) > Number(pick.mmr))) {
+          pick = {
+            mode: m,
+            done,
+            placement: x.placement || null,
+            mmr: Math.round(Number(x.mmr)),
+            tier: x.tier,
+            div: x.div,
+            nextMmr: x.next,
+            rank: x.rankName || x.rank || (done && RLC.ranked && typeof RLC.ranked.rankLabel === "function" ? safe(() => RLC.ranked.rankLabel(x.tier, x.div), "") : ""),
+            regionPos: x.regionPos || x.estRegionPos || null,
+            worldPos: x.worldPos != null ? x.worldPos : (x.pos != null ? x.pos : x.estPos || null),
+            region: x.region || rkCache.region || "",
+            form: Array.isArray(x.form) ? x.form.slice(-5) : [],
+          };
+        }
+      }
+      if (pick) return pick;
+    }
+    const rsc = typeof RLC !== "undefined" && RLC.road && typeof RLC.road.scene === "function" ? safe(() => RLC.road.scene(), null) : null;
+    if (rsc && (rsc.mmr2 || rsc.mmr3 || rsc.mmr)) {
+      const m = rsc.mmr2 ? 2 : rsc.mmr3 ? 3 : 1;
+      const mmr = Math.round(Number(rsc["mmr" + m] || rsc.mmr || 0));
+      const label = RLC.road.rankLabelOfMmr ? safe(() => RLC.road.rankLabelOfMmr(mmr, m), "") : (rsc.rankInfo && rsc.rankInfo.full) || "";
+      return { mode: m, done: true, placement: null, mmr, rank: label, regionPos: rsc.rankedRegionRank || rsc.regionPos || null, worldPos: rsc.rankedWorldRank || rsc.worldPos || null, region: rsc.region || "", form: [] };
+    }
+    return null;
+  }
+
+  function menuMeta(g, f, d) {
+    const rb = typeof RLC !== "undefined" && RLC.road && typeof RLC.road.board === "function" ? safe(() => RLC.road.board(), null) : null;
+    if (g.id === "play") return d.over ? t(L("SAISON", "SEASON")) : f.next ? t(L("MATCH", "MATCH")) : t(L("SPIELEN", "MATCH"));
+    if (g.id === "road-to-pro") {
+      const sp = rb && rb.chronicle && rb.chronicle.now && rb.chronicle.now.split;
+      return sp ? `SPLIT ${sp}` : "PRO";
+    }
+    if (g.id === "career") return f.club ? f.tag : t(L("KARRIERE", "CAREER"));
+    if (g.id === "team") return f.tag || "FA";
+    if (g.id === "garage") return t(L("DESIGN", "DECALS"));
+    if (g.id === "competitions") return f.next && f.next.event ? String(f.next.event).slice(0, 12).toUpperCase() : "OPEN 1";
+    if (g.id === "wealth") return typeof f.money === "number" ? ctx.ui.money(f.money) : t(L("GELD", "WEALTH"));
+    if (g.id === "stats") {
+      const rk = bestRanked(f);
+      return rk && rk.worldPos ? `#${rk.worldPos} WORLD` : t(L("DATEN", "STATS"));
+    }
+    return "";
+  }
+
+  /** Build a compact 7-day calendar strip under Hero CTAs with crisp '!' markers on days with events */
+  function calendarStrip(c, f, rb, d) {
+    if (!c || !c.currentDate) return null;
+    const baseMs = Date.parse(c.currentDate + "T12:00:00Z");
+    if (!Number.isFinite(baseMs)) return null;
+    const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+    const eventMap = new Map();
+    const mark = (iso, label) => {
+      if (!iso || typeof iso !== "string") return;
+      const k = iso.slice(0, 10);
+      const arr = eventMap.get(k) || [];
+      if (label && !arr.includes(label)) arr.push(label);
+      eventMap.set(k, arr);
+    };
+    // 1. Career fixtures (player's club/duel side)
+    const sides = new Set([c.userTeamId, ...ig.list(c.duels && c.duels.sides).filter((x) => x && x.entry).map((x) => x.id)]);
+    for (const fx of ig.list(c.fixtures)) {
+      if (!fx || fx.played || !fx.date) continue;
+      if (sides.has(fx.homeId) || sides.has(fx.awayId)) mark(fx.date, t(L("Matchtag", "Matchday")));
+    }
+    // 2. Road to Pro entered cups & decision deadlines (tryout, offers, sessions)
+    const road = typeof RLC !== "undefined" ? RLC.road : null;
+    const X = (v) => (road && typeof road.X === "function" ? safe(() => road.X(v), String(v || "")) : String(v || ""));
+    if (rb && Array.isArray(rb.mine)) {
+      for (const cup of rb.mine) if (cup && cup.start) mark(cup.start, cup.title || t(L("Turnier", "Cup")));
+    }
+    if (rb && Array.isArray(rb.next)) {
+      for (const item of rb.next) if (item && item.when) mark(item.when, X(item.title));
+    }
+    // 3. Hosted / Circuit tournaments where user is entered
+    const snap = ctx.game && typeof ctx.game.snapshot === "function" ? safe(() => ctx.game.snapshot(), null) : null;
+    const tourList = snap && snap.rlcCore && snap.rlcCore.plugins && snap.rlcCore.plugins.tournaments && snap.rlcCore.plugins.tournaments.list;
+    if (Array.isArray(tourList)) {
+      for (const tr of tourList) {
+        if (!tr || (tr.status !== "announced" && tr.status !== "running")) continue;
+        if (tr.userIn || tr.userInvite === "accepted" || tr.own || (tr.mixed && tr.mixed.me)) mark(tr.startDate, tr.name);
+      }
+    }
+    const cells = [];
+    for (let i = 0; i < 7; i++) {
+      const dt = new Date(baseMs + i * 864e5);
+      const iso = dt.toISOString().slice(0, 10);
+      const evs = eventMap.get(iso) || [];
+      const hasEv = evs.length > 0;
+      cells.push(
+        h(
+          "div",
+          {
+            class: ["bos-cal-day", i === 0 && "today", hasEv && "has-ev"],
+            title: hasEv ? evs.join(" · ") : iso,
+          },
+          h("small", null, DOW[dt.getUTCDay()]),
+          h("b", null, String(dt.getUTCDate())),
+          hasEv ? h("i", { class: "bos-cal-bang", "aria-label": evs.join(", ") }, "!") : null
+        )
+      );
+    }
+    return h("div", { class: ["bos-cal-strip", d && d.busy && "run"] }, ...cells);
+  }
+
+  /** Broadcast OS Bento — Lower 4-Tile Interactive Launcher Deck (also exports paddockCol compat) */
+  function paddockCol(f, d) {
+    const road = typeof RLC !== "undefined" ? RLC.road : null;
+    const rb = road && typeof road.board === "function" ? safe(() => road.board(), null) : null;
+    const rsc = road && typeof road.scene === "function" ? safe(() => road.scene(), null) : null;
+    const X = (v) => (road && typeof road.X === "function" ? safe(() => road.X(v), String(v || "")) : String(v || ""));
+    const nextItem = rb && Array.isArray(rb.next) && rb.next[0] ? rb.next[0] : null;
+    const rk = bestRanked(f);
+    const ctxInfo = ig.topContext ? ig.topContext() : { stageTag: `SEASON ${f.season || 1}`, rightTag: "", best: null };
+    const bestEv = ctxInfo && ctxInfo.best ? ctxInfo.best : null;
+
+    // Tile 1: Ranked & Competitive Ladder (Real placements pips OR Region/World Rank + Latest 5 W/L results)
+    const rankModeLabel = rk
+      ? `${rk.mode}v${rk.mode} ${rk.rank || (rk.done ? t(L("Ranked", "Ranked")) : t(L("Platzierung", "Unranked")))}`
+      : f.ovr
+        ? t(L("Gesamtwertung", "Overall Rating"))
+        : t(L("Saison-Stand", "Season Standing"));
+    const rankBigValue = rk ? rk.mmr.toLocaleString("en-US") : f.ovr ? `OVR ${f.ovr}` : `S${f.season || 1}`;
+    const placesStr = rk ? ig.places(rk) : "";
+    const rankSubLine = rk
+      ? (placesStr ? (rk.done ? placesStr : `${placesStr} (${t(L("geschätzt", "est."))})`) : `${rk.mode}v${rk.mode} MMR`)
+      : f.club || t(L("Ohne Verein", "Free Agent"));
+    const rankEmblem = rk && typeof RLC !== "undefined" && RLC.ranked && typeof RLC.ranked.emblem === "function" && rk.tier != null
+      ? safe(() => RLC.ranked.emblem(rk.done ? rk.tier : -1, 52), null)
+      : rk && road && typeof road.rankIconUrlForMmr === "function"
+        ? h("img", { class: "bos-rk-img", src: road.rankIconUrlForMmr(rk.mmr, rk.mode), alt: "" })
+        : ctx.icon("medal", 40);
+    const openRanked = () => (RLC.shell.tabs.has("ranked.play") ? ig.openPage("ranked.play") : toPlay());
+    const formList = rk && Array.isArray(rk.form) ? rk.form.slice(-5) : [];
+    const formWin = (x) => x === true || x === 1 || x === "W" || x === "w" || (x && x.won === true);
+    const pl = rk && !rk.done && rk.placement ? rk.placement : null;
+    const plOf = pl ? Math.max(1, Number(pl.of) || 10) : 0;
+    const plPlayed = pl ? Math.max(0, Number(pl.played) || 0) : 0;
+
+    const tileRanked = h(
+      "div",
+      { class: "bos-tile featured mv", style: { "--i": 0 } },
+      h(
+        "div",
+        { class: "bos-t-head" },
+        h("span", null, t(L("RANKED-RANGLISTE", "RANKED LADDER"))),
+        h("span", { class: "gold" }, rk ? `${rk.mode}V${rk.mode} ${pl ? `${plPlayed}/${plOf}` : t(L("PEAK", "PEAK"))}` : `S${f.season || 1}`)
+      ),
+      h(
+        "div",
+        { class: "bos-t-main" },
+        h(
+          "div",
+          { class: "bos-t-info" },
+          h("div", { class: "bos-t-big tabular" }, rankBigValue),
+          h("div", { class: "bos-t-sub" }, rankModeLabel),
+          h("div", { class: "bos-t-mono" }, rankSubLine)
+        ),
+        h("div", { class: "bos-t-art" }, rankEmblem)
+      ),
+      pl
+        ? h(
+            "div",
+            { class: "bos-place-row" },
+            h("div", { class: "bos-place-pips" }, Array.from({ length: plOf }, (_, idx) => {
+              const histItem = idx < plPlayed && formList.length ? formList[Math.max(0, formList.length - plPlayed + idx)] : null;
+              return h("i", { class: [idx < plPlayed && "on", histItem != null && (formWin(histItem) ? "w" : "l")] });
+            })),
+            h("span", { class: "bos-place-lbl" }, `${plPlayed}/${plOf}`)
+          )
+        : null,
+      h(
+        "div",
+        { class: "bos-t-foot" },
+        formList.length
+          ? h(
+              "div",
+              { class: "bos-wl-wrap" },
+              h("span", { class: "bos-wl-lbl" }, t(L("LETZTE", "LATEST"))),
+              h("div", { class: "bos-wl-pips" }, formList.map((x) => h("em", { class: formWin(x) ? "w" : "l" }, formWin(x) ? "W" : "L")))
+            )
+          : h("span", null, t(L("Noch keine Spiele", "No recent games"))),
+        h("button", { class: "bos-mini-btn", "data-focus-key": "ig/root/bento-ranked", onclick: openRanked }, t(L("Spielen →", "Queue →")))
+      )
+    );
+
+    // Tile 2: Road to Pro / Paddock Decision
+    const briefTitle = nextItem
+      ? X(nextItem.title)
+      : f.next
+        ? `vs ${f.next.name}`
+        : d.over
+          ? t(L("Saison beendet", "Season complete"))
+          : t(L("Bereit für den Aufstieg", "Ready for the climb"));
+    const briefCopy = nextItem && nextItem.text
+      ? X(nextItem.text)
+      : f.next
+        ? [f.next.event, d.choices.length ? t(L("Heute ist Matchtag", "Today is match day")) : `${ig.when(f.next.days)} · ${f.next.date}`].filter(Boolean).join(" · ")
+        : t(L("Spiele 6Mans, baue dein Team auf und qualifiziere dich für die RLCS.", "Grind 6Mans, build your stack and push into RLCS Opens."));
+    const rlcsPts = rb && rb.race ? rb.race.points || 0 : null;
+    const sixRank = rsc && rsc.six && rsc.six.rank ? `6Mans Rank ${rsc.six.rank}` : null;
+    const actionLabel = nextItem && nextItem.button
+      ? X(nextItem.button)
+      : road
+        ? t(L("Öffnen →", "Open →"))
+        : t(L("Saison →", "Season →"));
+    const runDecision = () => {
+      if (nextItem && road) {
+        if (nextItem.act) road.act(nextItem.act.action, nextItem.act.payload);
+        else if (nextItem.go) road.go(nextItem.go);
+        return;
+      }
+      if (RLC.shell.tabs.has("road-to-pro.page")) return ig.openPage("road-to-pro.page");
+      ig.openPage("hub.season");
+    };
+
+    const tileRoad = h(
+      "div",
+      { class: ["bos-tile mv", nextItem && nextItem.level >= 2 && "urgent"], style: { "--i": 1 } },
+      h(
+        "div",
+        { class: "bos-t-head" },
+        h("span", null, road ? "ROAD TO PRO" : t(L("KARRIERE", "CAREER"))),
+        h("span", { class: nextItem && nextItem.level >= 2 ? "gold" : "" }, nextItem && nextItem.level >= 2 ? t(L("AKTION OFFEN", "ACTION DUE")) : sixRank || `SPLIT ${(ctxInfo && ctxInfo.splitNo) || 1}`)
+      ),
+      h(
+        "div",
+        { class: "bos-t-main stack" },
+        h("h3", { class: "bos-t-h" }, briefTitle),
+        h("p", { class: "bos-t-copy" }, briefCopy)
+      ),
+      h(
+        "div",
+        { class: "bos-t-foot" },
+        h("span", null, rlcsPts != null ? `${rlcsPts.toLocaleString("en-US")} RLCS PTS` : f.date),
+        h("button", { class: ["bos-mini-btn", nextItem && nextItem.level >= 2 && "solid"], "data-focus-key": "ig/root/bento-road", onclick: runDecision }, actionLabel)
+      )
+    );
+
+    // Tile 3: Next Registered / Auto-Registered Tournament with REAL Logo & Payout Split
+    const openCup = () => {
+      if (bestEv && (bestEv.source === "road" || bestEv.source === "road-auto") && road && typeof road.go === "function") {
+        road.go({ tab: "cups", event: bestEv.id });
+        return;
+      }
+      if (bestEv && bestEv.source === "tournaments" && RLC.shell.tabs.has("tournaments.main")) return ig.openPage("tournaments.main");
+      if (RLC.shell.tabs.has("road-to-pro.cups")) return ig.openPage("road-to-pro.cups");
+      ig.openPage("hub.season");
+    };
+    const evObj = bestEv && bestEv.ev ? bestEv.ev : { name: "RLCS Open", kind: "open", tier: "A" };
+    const evLogoEl = ctx.ui && typeof ctx.ui.eventLogo === "function" ? safe(() => ctx.ui.eventLogo(evObj, { size: 50 }), null) : ctx.icon("trophy", 40);
+    const evPrizeLine = bestEv && bestEv.ev && bestEv.ev.prizeBreakdown
+      ? bestEv.ev.prizeBreakdown
+      : bestEv && bestEv.ev && bestEv.ev.prize
+        ? `${t(L("Preispool", "Prize pool"))}: ${ctx.ui.money(bestEv.ev.prize, { full: true })}`
+        : bestEv
+          ? (bestEv.live ? t(L("Heute live im Bracket", "Live in bracket today")) : `${t(L("Startet in", "Starts in"))} ${bestEv.days}d`)
+          : t(L("Melde dich bei Community Cups, D-Tier oder RLCS Opens an.", "Enter Community Cups, D-Tier events or RLCS Opens."));
+
+    const tileEvent = h(
+      "div",
+      { class: "bos-tile mv", style: { "--i": 2 } },
+      h(
+        "div",
+        { class: "bos-t-head" },
+        h("span", null, bestEv ? t(L("GEMELDETES EVENT", "REGISTERED EVENT")) : t(L("WETTBEWERBE", "COMPETITIONS"))),
+        h("span", { class: bestEv ? (bestEv.live ? "gold" : "green") : "" }, bestEv ? (bestEv.live ? t(L("HEUTE", "MATCHDAY")) : t(L("GEMELDET", "ENTERED"))) : t(L("OFFEN", "OPEN")))
+      ),
+      h(
+        "div",
+        { class: "bos-t-main" },
+        h(
+          "div",
+          { class: "bos-t-info" },
+          h("h3", { class: "bos-t-h" }, bestEv ? bestEv.title : t(L("Kein Turnier gemeldet", "No event registered"))),
+          h("p", { class: "bos-t-copy" }, evPrizeLine)
+        ),
+        h("div", { class: "bos-t-art ev-badge" }, evLogoEl)
+      ),
+      h(
+        "div",
+        { class: "bos-t-foot" },
+        h("span", null, bestEv ? (bestEv.live ? t(L("Spieltag heute", "Matchday today")) : bestEv.days < 999 ? t(L("In {n} Tagen", "In {n} days"), { n: bestEv.days }) : f.date) : t(L("Cups & RLCS Kalender", "Cups & RLCS calendar"))),
+        h("button", { class: "bos-mini-btn", "data-focus-key": "ig/root/bento-cup", onclick: openCup }, bestEv ? t(L("Turnier →", "Bracket →")) : t(L("Anmelden →", "Browse →")))
+      )
+    );
+
+    // Tile 4: Broadcast Comms (Browser Alt+B) + Daily Stamina & Synced Wallet
+    const slotsFree = rb && rb.today ? rb.today.free : null;
+    const browserUnread = typeof RLC !== "undefined" && RLC.browser && typeof RLC.browser.unread === "function" ? safe(() => RLC.browser.unread(), 0) : 0;
+    const mailUnread = RLC.shell.tabs.has("hub.inbox") ? safe(() => RLC.shell.tabBadge(RLC.shell.tabs.get("hub.inbox")), 0) : 0;
+    const totalUnread = (Number(browserUnread) || 0) + (typeof mailUnread === "number" ? mailUnread : 0);
+    const openBrowser = () => (RLC.browser && typeof RLC.browser.open === "function" ? RLC.browser.open() : ig.openPage("hub.inbox"));
+
+    const tileComms = h(
+      "div",
+      { class: "bos-tile mv", style: { "--i": 3 } },
+      h(
+        "div",
+        { class: "bos-t-head" },
+        h("span", null, t(L("SOCIAL & COMMS", "SOCIAL & COMMS"))),
+        h("span", { class: "bos-kbd" }, "ALT+B")
+      ),
+      h(
+        "div",
+        { class: "bos-t-main stack" },
+        h("h3", { class: "bos-t-h" }, t(L("Discord, Y & Chats", "Discord, Y & Chats"))),
+        h("p", { class: "bos-t-copy" }, totalUnread > 0 ? t(L("{n} ungelesene Nachrichten im Browser", "{n} unread messages in Browser"), { n: totalUnread }) : t(L("Discord-Server, Y-Feed, Twitch, YouTube & DMs.", "Discord servers, Y feed, Twitch, YouTube & DMs.")))
+      ),
+      slotsFree != null
+        ? h(
+            "div",
+            { class: "bos-slots-row" },
+            h("span", null, t(L("HEUTE FREI", "DAILY SLOTS"))),
+            h("div", { class: "bos-slot-pips" }, [0, 1, 2].map((idx) => h("i", { class: idx < slotsFree ? "on" : "" }))),
+            h("b", null, `${slotsFree}/3`)
+          )
+        : h(
+            "div",
+            { class: "bos-slots-row" },
+            h("span", null, t(L("VERMÖGEN", "WEALTH"))),
+            h("b", { class: "gold" }, typeof f.money === "number" ? ctx.ui.money(f.money, { full: true }) : "$0")
+          ),
+      h(
+        "div",
+        { class: "bos-t-foot" },
+        h("span", null, "BoostHub Browser"),
+        h("button", { class: "bos-mini-btn", "data-focus-key": "ig/root/bento-browser", onclick: openBrowser }, t(L("Öffnen →", "Open →")))
+      )
+    );
+
+    return h("div", { class: "bos-bento" }, tileRanked, tileRoad, tileEvent, tileComms);
+  }
   /** the week in five small days; it runs while the calendar moves */
   function week(d) {
     const days = (d.d && d.d.advance && d.d.advance.days) || [];
@@ -57,44 +434,147 @@ module.exports = function activate(ctx) {
   }
 
   ig.screens.set("home/root", {
-    // the scene stays as it is while the light goes down the list, whatever is selected
+    // Championship Broadcast OS Bento layout (open upper arena + hero CTA + 4-tile bento dock)
+    cls: "bos-home",
     shot: "home",
-    sig: () => JSON.stringify([ig.facts(), ig.groups().map((g) => [g.id, ig.badgeOf(g.tabs)]), ig.entriesSig("root"), day().choices.length, day().busy, day().over, ig.companySig && ig.companySig(), ig.visitingSig && ig.visitingSig(), ig.clubBadge && ig.clubBadge(), ig.clubOn && ig.clubOn()]),
+    sig: () => {
+      const f = ig.facts();
+      const d = day();
+      const rb = typeof RLC !== "undefined" && RLC.road && typeof RLC.road.board === "function" ? safe(() => RLC.road.board(), null) : null;
+      const ctxInfo = ig.topContext ? ig.topContext() : null;
+      const browserUnread = typeof RLC !== "undefined" && RLC.browser && typeof RLC.browser.unread === "function" ? safe(() => RLC.browser.unread(), 0) : 0;
+      return JSON.stringify([
+        f ? [f.name, f.club, f.ovr, f.date, f.money, f.next && f.next.date, f.next && f.next.name] : null,
+        ig.groups().map((g) => [g.id, ig.badgeOf(g.tabs)]),
+        ig.entriesSig("root"),
+        d.choices.length,
+        d.busy,
+        d.over,
+        ig.companySig && ig.companySig(),
+        ig.visitingSig && ig.visitingSig(),
+        ig.clubBadge && ig.clubBadge(),
+        ig.clubOn && ig.clubOn(),
+        rb && rb.next && rb.next[0] && rb.next[0].id,
+        rb && rb.today && rb.today.free,
+        ctxInfo && ctxInfo.rightTag,
+        browserUnread,
+        typeof RLC !== "undefined" && RLC.settings && RLC.settings.get("core", "lite") === true,
+        rkCache && rkCache.modes && Object.values(rkCache.modes).map((m) => m && [m.mmr, m.placement && m.placement.played, m.form && m.form.length]),
+      ]);
+    },
     draw(el) {
       const f = ig.facts();
       if (!f) return;
+      warmRanked(f);
       const d = day();
-      const own = ig.groups().map((g) => ({
-        id: g.id,
-        title: g.id === "play" ? L("Spielen", "Play") : g.title,
-        icon: g.id === "play" ? "play" : null,
-        hero: g.id === "play",
-        sub: g.id === "play" ? (d.over ? L("Saison beendet", "Season complete") : f.next ? "vs " + f.next.name : L("Match, Ranked, Training", "Match, ranked, training")) : null,
-        tag: g.tag ? f.tag : "",
-        badge: g.id === "play" ? 0 : ig.badgeOf(g.tabs),
-        on: g.id === (ig.lastGroup || "play"),
-        run: () => {
-          ig.lastGroup = g.id;
-          if (g.id !== "play" && g.tabs.length === 1 && !ig.listed(g)) return ig.openPage(g.tabs[0].id);
-          if (g.id === "play") toPlay();
-          else go(g.id);
+      const road = typeof RLC !== "undefined" ? RLC.road : null;
+      const rb = road && typeof road.board === "function" ? safe(() => road.board(), null) : null;
+      const nextItem = rb && Array.isArray(rb.next) && rb.next[0] ? rb.next[0] : null;
+      const ctxInfo = ig.topContext ? ig.topContext() : { stageTag: `SEASON ${f.season || 1}`, rightTag: "", best: null };
+      const bestEv = ctxInfo && ctxInfo.best ? ctxInfo.best : null;
+      const freeSlots = rb && rb.today ? rb.today.free : null;
+
+      // Dynamic Broadcast OS Hero headline & copy
+      const heroTitle = d.over
+        ? t(L("SAISON BEENDET", "SEASON COMPLETE"))
+        : d.choices.length
+          ? (f.next ? `VS ${f.next.name}` : t(L("MATCHTAG IST LIVE", "MATCHDAY IS LIVE")))
+          : nextItem && nextItem.level >= 2
+            ? t(L("ENTSCHEIDUNG OFFEN", "ACTION ON THE GRID"))
+            : t(L("BEREIT FÜR DIE ARENA", "READY FOR THE GRID"));
+
+      const heroSub = d.choices.length && f.next
+        ? [f.next.event, f.date, t(L("Heute ist Matchtag", "Matchday live now"))].filter(Boolean).join(" · ")
+        : [
+            f.date,
+            freeSlots != null ? t(L("{n} von 3 Zeiten frei", "{n} of 3 daily slots open"), { n: freeSlots }) : null,
+            bestEv ? bestEv.title : t(L("Kämpfe um Titel, steige im Ranking auf und erreiche die RLCS.", "Climb the ranked ladder, enter cups and push toward RLCS.")),
+          ].filter(Boolean).join(" · ");
+
+      const mainCtaLabel = d.over
+        ? t(L("Neue Saison", "Next Season"))
+        : d.choices.length
+          ? t(L("Match spielen", "Play Match"))
+          : d.s.running
+            ? t(L("Anhalten", "Stop"))
+            : t(L("Tag vor", "Advance Day"));
+      const mainCtaRun = () => {
+        if (d.over || d.choices.length) return quick();
+        career().advance();
+      };
+
+      const openCupsPage = () => {
+        if (RLC.shell.tabs.has("road-to-pro.cups")) return ig.openPage("road-to-pro.cups");
+        ig.openPage("hub.season");
+      };
+
+      const heroPillLogo = bestEv && bestEv.ev && ctx.ui && typeof ctx.ui.eventLogo === "function"
+        ? safe(() => ctx.ui.eventLogo(bestEv.ev, { size: 18 }), null)
+        : null;
+
+      const liteOn = !!(typeof RLC !== "undefined" && RLC.settings && RLC.settings.get("core", "lite") === true);
+      const perfToggle = h(
+        "button",
+        {
+          class: ["bos-perf-pill rlc-no-focus", liteOn && "on"],
+          tabindex: "-1",
+          title: t(L("Animationen reduzieren für maximale Leistung", "Reduce animations for smoother performance")),
+          onclick: () => {
+            if (typeof RLC !== "undefined" && RLC.settings && typeof RLC.settings.set === "function") {
+              RLC.settings.set("core", "lite", !liteOn);
+              document.documentElement.classList.toggle("rlc-lite", !liteOn);
+              ig.sync();
+            }
+          },
         },
-      }));
-      // the club as a place, right after the matches
-      if (ig.clubOn && ig.clubOn()) own.splice(1, 0, { id: "club", title: L("Vereinsheim", "Clubhouse"), icon: null, hero: false, sub: null, tag: "", badge: ig.clubBadge(), on: ig.lastGroup === "club", run: () => ((ig.lastGroup = "club"), ig.club()) });
-      const items = ig.withEntries("root", own, (x) => ({ id: x.id, title: x.title, icon: null, hero: false, sub: x.sub, tag: "", badge: x.badge, on: ig.lastGroup === x.id, run: () => ((ig.lastGroup = x.id), x.run()) }));
+        h("span", null, t(L("Performance-Modus", "Performance Mode"))),
+        h("i", { class: ["bos-perf-sw", liteOn && "on"] })
+      );
+
+      const hero = h(
+        "section",
+        { class: "bos-hero mv", style: { "--i": 0 } },
+        h(
+          "div",
+          { class: "bos-hero-pill" },
+          h("span", { class: "bos-pill-stage" }, ctxInfo.stageTag),
+          h("i", { class: "bos-pill-sep", "aria-hidden": "true" }),
+          heroPillLogo ? h("span", { class: "bos-pill-logo" }, heroPillLogo) : null,
+          h("span", { class: "bos-pill-next" }, ctxInfo.rightTag)
+        ),
+        h("h1", { class: "bos-hero-title" }, heroTitle),
+        h("p", { class: "bos-hero-sub" }, heroSub),
+        h(
+          "div",
+          { class: "bos-hero-cta" },
+          h(
+            "button",
+            { class: "bos-btn-primary", "data-focus-key": "ig/root/hero-main", "data-focus-default": "1", onclick: mainCtaRun },
+            ctx.icon(d.choices.length ? "play" : d.over ? "trophy" : d.s.running ? "pause" : "calendar", 19),
+            h("span", null, mainCtaLabel)
+          ),
+          h(
+            "button",
+            { class: "bos-btn-ghost", "data-focus-key": "ig/root/hero-play", onclick: toPlay },
+            ctx.icon("medal", 17),
+            h("span", null, t(L("Spielmodi", "Play Modes")))
+          ),
+          h(
+            "button",
+            { class: "bos-btn-ghost", "data-focus-key": "ig/root/hero-cups", onclick: openCupsPage },
+            ctx.icon("trophy", 17),
+            h("span", null, t(L("Cups & RLCS", "Cups & RLCS")))
+          )
+        ),
+        calendarStrip(ig.career(), f, rb, d)
+      );
+
+      const partyBox = (ig.company && ig.company()) || (ig.visiting && ig.visiting()) || null;
       el.append(
-        brand(f),
-        h("div", { class: "g-hello", style: { "--i": 1 } }, h("i", null, t(ig.firstDay() ? L("Willkommen,", "Welcome,") : L("Willkommen zurück,", "Welcome back,"))), h("b", null, f.name), h("span", null, t(L("Kämpfe um Titel, klettere im Ranking", "Fight for titles, climb the rankings")))),
-        menuList(items, {
-          id: "root",
-          fit: 10,
-          onPick: (it) => (ig.lastGroup = it.id),
-        }),
-        nextCard(f, d) || "",
-        (ig.company && ig.company()) || (ig.visiting && ig.visiting()) || "",
-        h("button", { class: "g-quick rlc-no-focus", style: { "--i": 9 }, tabindex: "-1", onclick: quick }, ...ig.keys("aux"), t(L("Schnelles Match", "Quick match"))),
-        RLC.browser ? h("button", { class: "g-quick g-browse rlc-no-focus", style: { "--i": 10 }, tabindex: "-1", onclick: () => RLC.browser.open() }, ctx.icon("globe", 26), h("span", null, t(L("Browser", "Browser"))), h("small", null, "Alt+B"), RLC.browser.unread() ? h("em", null, RLC.browser.unread() > 99 ? "99+" : String(RLC.browser.unread())) : null) : ""
+        hero,
+        perfToggle,
+        partyBox ? h("div", { class: "bos-party-slot" }, partyBox) : null,
+        paddockCol(f, d)
       );
     },
     back: () => ig.system(),
@@ -202,12 +682,22 @@ module.exports = function activate(ctx) {
         const g = group();
         if (!g) return;
         const last = RLC.shell.lastTabOf;
+        const items = ig.withEntries(
+          id,
+          g.tabs.map((tab, idx) => ({
+            id: tab.id,
+            title: ig.nameOf(tab),
+            sub: ig.subOf(tab),
+            meta: String(idx + 1).padStart(2, "0"),
+            badge: ig.tabBadge(tab),
+            on: last.get(tab.section) === tab.id,
+            run: () => ig.openPage(tab.id),
+          })),
+          (x) => ({ id: x.id, title: x.title, sub: x.sub, badge: x.badge, run: x.run })
+        );
         el.append(
           ig.levelHead(g.title, () => up("root")),
-          menuList(
-            ig.withEntries(id, g.tabs.map((tab) => ({ id: tab.id, title: ig.nameOf(tab), sub: ig.subOf(tab), badge: ig.tabBadge(tab), on: last.get(tab.section) === tab.id, run: () => ig.openPage(tab.id) })), (x) => ({ id: x.id, title: x.title, sub: x.sub, badge: x.badge, run: x.run })),
-            { id, fit: 10, cls: g.tabs.length > 9 ? "dense" : "" }
-          )
+          menuList(items, { id, fit: 10, cls: g.tabs.length > 9 ? "dense" : "" })
         );
       },
       back: () => up("root"),

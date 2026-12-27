@@ -114,13 +114,27 @@ module.exports = function activate(ctx) {
       // the page below first gets its new numbers, then the next search starts on it
       setTimeout(() => R().queue(r.mode, null, r.how === "sim" ? "sim" : "rl"), 60);
     };
+    const cancelResult = async () => {
+      try {
+        const resp = await RLC.invoke("ranked", "cancel-last", { id: r.id });
+        if (resp && resp.ok) {
+          ctx.ui.toast(t(L("Ergebnis verworfen — du kannst das Match neu spielen.", "Result cancelled — you can replay from Ranked.")), "ok");
+          if (R() && typeof R().refresh === "function") await R().refresh().catch(() => null);
+          close();
+        } else {
+          ctx.ui.toast(t(L("Ergebnis konnte nicht verworfen werden.", "Could not cancel result.")), "error");
+        }
+      } catch (e) {
+        ctx.ui.toast((e && e.message) || String(e), "error");
+      }
+    };
     return h(
       "div",
       { class: ["ig-lay r", r.won ? "won" : "lost"] },
       h(
         "div",
         { class: "r-top" },
-        h("span", null, `Ranked • ${ig.rankedName(r.mode)}${r.how === "sim" ? " • " + t(L("Simuliert", "Simulated")) : ""}`),
+        h("span", null, `Ranked • ${ig.rankedName(r.mode)}${r.simRest ? " • " + t(L("Rest simuliert", "Sim the rest")) : r.how === "sim" ? " • " + t(L("Simuliert", "Simulated")) : ""}`),
         h("h1", null, t(r.won ? L("Sieg", "Victory") : L("Niederlage", "Defeat"))),
         h("i", { class: "rk-rs-verdict", hidden: true }),
         r.forfeit ? h("span", { class: "g-tag" }, t(R().bits.forfeitText(r))) : null,
@@ -132,7 +146,13 @@ module.exports = function activate(ctx) {
       h(
         "div",
         { class: "g-bar g-glass" },
-        h("div", { class: "g-say" }, h("button", { class: "g-btn2", "data-focus-key": "result/close", onclick: () => close() }, ...ig.keys("back"), h("span", null, t(L("Zu Ranked", "To Ranked")))), r.how !== "sim" && RLC.matchReport ? ig.btn2("result/report", "chart", L("Match-Bericht", "Match report"), () => RLC.matchReport.open()) : null),
+        h(
+          "div",
+          { class: "g-say" },
+          h("button", { class: "g-btn2", "data-focus-key": "result/close", onclick: () => close() }, ...ig.keys("back"), h("span", null, t(L("Zu Ranked", "To Ranked")))),
+          r.canCancel || r.simRest ? ig.btn2("result/cancel", "x", L("Ergebnis verwerfen", "Cancel result"), cancelResult) : null,
+          r.how !== "sim" && RLC.matchReport ? ig.btn2("result/report", "chart", L("Match-Bericht", "Match report"), () => RLC.matchReport.open()) : null
+        ),
         h("button", { class: "g-cta", "data-focus-key": "result/again", "data-focus-default": "1", onclick: again }, h("b", null, ctx.icon("play", 26), h("span", null, t(L("Nächstes Match", "Next match")))), h("small", null, party ? t(L("mit deiner Party", "with your party")) : ig.rankedName(r.mode)))
       )
     );

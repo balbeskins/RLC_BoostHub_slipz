@@ -1545,6 +1545,24 @@ module.exports = function activate(ctx) {
     const region = regionOf(state, u);
     const regionBefore = userPosition(state, d, w, mode, region);
     const air = airFor(state, posBefore);
+    // Snapshot pre-match state when finished via "Sim the rest" so the player can cancel & replay the match
+    if (res.simRest) {
+      const worldSnap = [];
+      for (const e of [...p.mates, ...p.opps]) {
+        if (e.kind !== "p" && e.kind !== "r") continue;
+        const s = W.statsOf(w, e.key, mode);
+        if (s) worldSnap.push({ kind: e.kind, id: e.id, stats: { mmr: s.mmr, u: s.u, peak: s.peak, prev: s.prev, games: s.games } });
+      }
+      d.lastUndo = {
+        id: p.id,
+        mode,
+        me: JSON.parse(JSON.stringify(m)),
+        worldRows: worldSnap,
+        userCond: u ? { fatigue: u.fatigue, mind: u.mind } : null,
+      };
+    } else {
+      d.lastUndo = null;
+    }
     const out = W.applyUserGame(m, mode, { won: res.won, teamMmr, oppMmr, placements: placements(state), air, streak: streakLevel(state), rewardWins: rewardWins(state) });
     // the world players of the match move too (their own uncertainty)
     const moveWorld = (list, mates) => {
@@ -1682,6 +1700,8 @@ module.exports = function activate(ctx) {
       party,
       today: m.today.games,
       limit: grindLimit(state),
+      simRest: !!res.simRest,
+      canCancel: !!res.simRest,
     };
     // Use the rating that actually searched for this game, before the result.
     const lobbyTier = R.rankOf(p.partyMmr ?? p.userMmr, mode).i;
@@ -3421,7 +3441,8 @@ module.exports = function activate(ctx) {
         : { team: "orange", names: p.opps.map((e) => e.name), votes: p.opps.length, elapsed: ffOnly.elapsed, score: ffOnly.score }
       : forfeitOf(fx, p, won);
     const chat = safe("quick chat", () => require("./quick-chat").read(fx.rlcRanked.timeline), 0);
-    const r = resolve(state, d, { chat, events: readTimeline(fx.rlcRanked.timeline), mvpId: fx.mvpId, won, score, ot: !ffOnly && !!g.overtime, how: "rl", line: line ? { goals: line.goals | 0, assists: line.assists | 0, saves: line.saves | 0, shots: line.shots | 0, mvp: fx.mvpId === state.userPlayerId } : null, lines, forfeit });
+    const simRest = !!(fx.rlcSimRest || (g && g.simulated));
+    const r = resolve(state, d, { chat, events: readTimeline(fx.rlcRanked.timeline), mvpId: fx.mvpId, won, score, ot: !ffOnly && !!g.overtime, how: "rl", simRest, line: line ? { goals: line.goals | 0, assists: line.assists | 0, saves: line.saves | 0, shots: line.shots | 0, mvp: fx.mvpId === state.userPlayerId } : null, lines, forfeit });
     clearForfeit(d, "match over");
     ffReports.delete(fx.id);
     ffDone = { fid: fx.id, logId: r.id, won: !!r.won, forfeit: !!forfeit };
@@ -4323,6 +4344,8 @@ module.exports = function activate(ctx) {
     const r = R.rankOf(m.mmr, mode);
     const pos = pl.done ? userPosition(state, d, w, mode, null) : null;
     const region = regionOf(state, userOf(state));
+    const estPos = pos || userPosition(state, d, w, mode, null);
+    const estRegionPos = pl.done ? userPosition(state, d, w, mode, region) : userPosition(state, d, w, mode, region);
     return {
       mode,
       mmr: m.mmr,
@@ -4338,7 +4361,9 @@ module.exports = function activate(ctx) {
       bonus: W.nextStreakBonus(d.me, mode, placements(state), streakLevel(state)),
       placement: pl,
       pos,
-      regionPos: pl.done ? userPosition(state, d, w, mode, region) : null,
+      regionPos: pl.done ? estRegionPos : null,
+      estPos,
+      estRegionPos,
       region,
       form: W.form(m.hist),
       u: Math.round((m.u || 0) * 100),
@@ -4894,6 +4919,30 @@ module.exports = function activate(ctx) {
    * own way (window.hub.cancelPlay) and calls this again; our fixture goes, the match can be started again or
    * simulated as a last resort. Never an MMR change.
    */
+  ctx.actions.register("cancel-last", (q) => {
+    const state = current();
+    const d = data(state);
+    const undo = d.lastUndo;
+    if (!undo || (q && q.id != null && String(undo.id) !== String(q.id))) return X.ERR("nothing-to-cancel");
+    d.me = undo.me;
+    const w = world(state, d);
+    for (const rowSnap of undo.worldRows || []) {
+      const row = rowSnap.kind === "p" ? w.pros[rowSnap.id] : W.findRandom(w, rowSnap.id);
+      if (row) W.setMode(row, rowSnap.kind === "p" ? 0 : W.RND_HEAD, undo.mode, rowSnap.stats);
+    }
+    commit(d, w);
+    const u = userOf(state);
+    if (u && undo.userCond) {
+      if (undo.userCond.fatigue != null) u.fatigue = undo.userCond.fatigue;
+      if (undo.userCond.mind != null) u.mind = undo.userCond.mind;
+    }
+    d.last = null;
+    d.lastUndo = null;
+    d.pending = null;
+    ctx.log.info(`ranked: cancelled simulated-rest result ${undo.id} (${R.MODE_KEYS[undo.mode]})`);
+    return saved({ ok: true, mode: undo.mode });
+  });
+
   ctx.actions.register(
     "cancel",
     (q) => {

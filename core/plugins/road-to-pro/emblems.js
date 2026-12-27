@@ -108,7 +108,7 @@ function specOf(name, tier) {
 function logoSvg(spec, size = 40) {
   const s = spec || { kind: "l3", primary: "#e5b453", accent: "#fff1c2", tag: "RL" };
   const id = `rl${hash([s.kind, s.primary, s.tag, size].join()).toString(36)}`;
-  const open = (box) => `<svg viewBox="0 0 ${box} ${box}" width="${size}" height="${size}" aria-hidden="true">`;
+  const open = (box) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${box} ${box}" width="${size}" height="${size}" aria-hidden="true">`;
   if (SERIES[s.kind]) return `${open(48)}${SERIES[s.kind][1](id)}</svg>`;
   // our own sign for the RLCS, not the league's logo
   if (s.kind === "rlcs") return `${open(64)}<defs>${grad(id, "#5b8cff", "#1e4fc4", "#0b1c4d")}</defs><path fill="#f2cf83" d="M32 2l26 9v20c0 16-10 25-26 31C16 56 6 47 6 31V11z"/><path fill="url(#${id})" d="M32 6l22 7.500V31c0 13.500-8 21.500-22 27-14-5.500-22-13.500-22-27V13.500z"/><path fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2" d="M18 20a18 18 0 0 1 28 0"/><circle cx="32" cy="18" r="5" fill="#fff"/><path fill="#0b1c4d" d="M4 29h56v14H4z"/><path fill="#f2cf83" d="M4 29h56v1.800H4zM4 41.200h56V43H4z"/>${word("RLCS", 32, 40, 12.5, { ls: ".6" })}</svg>`;
@@ -159,7 +159,7 @@ function crestSvg(rank, size = 152) {
 
 /** the sign of an official account without a picture of its own */
 function officialSvg(kind, size = 34) {
-  const g = `off${kind}${size}`, box = (a, b, inner) => `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true"><defs>${grad(g, a, b, "#0c0f17")}</defs><circle cx="24" cy="24" r="24" fill="#12151e"/>${inner}</svg>`;
+  const g = `off${kind}${size}`, box = (a, b, inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true"><defs>${grad(g, a, b, "#0c0f17")}</defs><circle cx="24" cy="24" r="24" fill="#12151e"/>${inner}</svg>`;
   if (kind === "sixmans") return box("#ffe3a0", "#d9a943", `<path fill="url(#${g})" d="M24 6l15 8.500v19L24 42 9 33.500v-19z"/><path fill="#12151e" d="M24 11l11 6v14l-11 6-11-6V17z"/>${word("6M", 24, 29.5, 13, { fill: "#ffe3a0", ls: "-.5" })}`);
   if (kind === "bracket") return box("#a9d0ff", "#4a86e8", `<path fill="none" stroke="url(#${g})" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M10 13h8v10h8M10 35h8V25M26 23h5M10 23.500h0"/><path fill="#ffe3a0" d="M32 16h9v5c0 4-2 6-4.500 7-2.500-1-4.500-3-4.500-7zM35 29h3v3h2v2h-7v-2h2z"/>`);
   if (kind === "ewc") return logoSvg({ kind: "ewc" }, size);
@@ -169,3 +169,4 @@ function officialSvg(kind, size = 34) {
 
 module.exports = { specOf, logoSvg, crestSvg, officialSvg, LAYOUTS: LAYOUTS.length, SERIES: Object.keys(SERIES) };
 if (typeof ctx === "object" && ctx) ctx.roadEmblems = module.exports;
+if (typeof RLC !== "undefined" && RLC) RLC.roadEmblems = module.exports;

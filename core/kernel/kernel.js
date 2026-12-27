@@ -41,6 +41,28 @@ const CORE_SETTINGS = [
     },
   },
   {
+    key: "autoEventLogos",
+    type: "boolean",
+    default: true,
+    section: "general",
+    label: { de: "Turnier-Logos automatisch erzeugen", en: "Auto-generate tournament logos" },
+    description: {
+      de: "Erzeugt für Turniere ohne eigenes echtes Logo automatisch ein Emblem in vier Stilen. Aus: nur echte Turnier-Logos werden angezeigt.",
+      en: "Automatically generates a vector emblem in four styles for tournaments without a real logo. Off: only real tournament logos are shown.",
+    },
+  },
+  {
+    key: "autoTeamLogos",
+    type: "boolean",
+    default: true,
+    section: "general",
+    label: { de: "Team- & Stack-Logos automatisch erzeugen", en: "Auto-generate team & stack logos" },
+    description: {
+      de: "Erzeugt eindeutige Embleme für starke Stacks (GC2+ / Top-64 / SSL) ohne Organisation. Aus: nur echte Vereinswappen und eigene PNG-Logos.",
+      en: "Generates unique emblems for serious orgless stacks (GC2+ / Top-64 / SSL). Off: only real org crests and custom uploaded PNG logos are shown.",
+    },
+  },
+  {
     key: "launcherButton",
     type: "boolean",
     default: true,

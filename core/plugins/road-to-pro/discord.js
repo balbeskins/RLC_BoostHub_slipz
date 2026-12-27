@@ -1212,7 +1212,7 @@ function handleAction(r, q, members = [], events = []) {
     if (rt && rt.from && rt.from !== r.name && !Handles.officialOf(rt.from)) {
       const rand = seeded(`rep:${r.day}:${rt.from}:${r.feed.length}`);
       if (rand() < 0.88) {
-        const follow = Dialogue.getReplyFollowup(q.tone || "agree", r.name, rand);
+        const follow = Dialogue.getReplyFollowup(q.tone || "agree", r.name, rand, rt.text);
         post(r, ch, follow, rt.from, { replyTo: { from: r.name, text: text.slice(0, 110) } });
         if (ch === "group:stack" || ch.startsWith("@")) {
           const dChem = q.tone === "spicy" ? (rand() < 0.5 ? -1 : 2) : 2;
@@ -1464,6 +1464,33 @@ function handleAction(r, q, members = [], events = []) {
       post(r, "news", `${oldName || "Grassroots stack"} officially rebranded to ${clean} ahead of D-Tier & RLCS Open runs.`, "BoostHub News");
     }
     return { ok: true, teamName: r.teamName, crest: r.crest };
+  }
+
+  if (q.type === "stackLogoRegen") {
+    r.stackLogoSeed = (Number(r.stackLogoSeed) || 0) + 1;
+    if (q.style != null) r.stackLogoStyle = String(q.style || "") || null;
+    r.stackLogoPng = null;
+    r.stackLogoEnabled = true;
+    return { ok: true, stackLogoSeed: r.stackLogoSeed, stackLogoStyle: r.stackLogoStyle || null };
+  }
+
+  if (q.type === "stackLogoUpload") {
+    const raw = String(q.dataUrl || "").trim();
+    if (!/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(raw)) {
+      return { ok: false, why: "format", message: "Please select a valid PNG image." };
+    }
+    if (raw.length > 524288) {
+      return { ok: false, why: "size", message: "Logo file is too large (max ~380 KB)." };
+    }
+    r.stackLogoPng = raw;
+    r.stackLogoEnabled = true;
+    return { ok: true, hasCustomPng: true };
+  }
+
+  if (q.type === "stackLogoClear") {
+    r.stackLogoPng = null;
+    if (q.disable != null) r.stackLogoEnabled = !q.disable;
+    return { ok: true };
   }
 
   if (q.type === "resolveOutgrow") {

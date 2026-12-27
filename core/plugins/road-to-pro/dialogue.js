@@ -1998,6 +1998,161 @@ const CONGRATS_REPLY_TONES = {
   },
 };
 
+const CONTEXT_REPLY_TONES = {
+  ypost: {
+    match: /posted about u on y|on y\?\?|callout|tweet|subtweet|ratio|drama on y/i,
+    tones: [
+      {
+        id: "yp_ask",
+        tone: "yp_ask",
+        label: "Ask · What happened?",
+        phrases: [
+          "wait no?? what did they even post about me on Y?",
+          "nah haven't checked Y today, what did they say?",
+          "huh?? link me or tell me what they said lmao",
+          "wait fr? checking Y right now, what's going on?",
+        ],
+        followups: [
+          (u) => `@${u} check the Y tab in Browser rn, they tagged u talking about your last games`,
+          (u) => `@${u} basically trying to start noise for impressions lol, go look on Y`,
+          (u) => `@${u} yeah they posted a whole thread mentioning u, people in the replies are split`,
+        ],
+      },
+      {
+        id: "yp_chill",
+        tone: "yp_chill",
+        label: "Unbothered · Chill",
+        phrases: [
+          "yeah saw it, honestly not giving it energy — just focused on the grind",
+          "lol let them farm impressions, results in cups speak louder anyway",
+          "doesn't bother me at all tbh, we'll settle it on the pitch",
+          "all good, Y drama never won anybody a bracket",
+        ],
+        followups: [
+          (u) => `@${u} honestly respect that mindset, way better than getting baited on Y`,
+          (u) => `@${u} smart move tbh, just farm them next time u meet in a cup`,
+          (u) => `@${u} true that, let the scoreboard do the talking`,
+        ],
+      },
+      {
+        id: "yp_spicy",
+        tone: "yp_spicy",
+        label: "Fire Back · Spicy",
+        phrases: [
+          "lmao bold words from somebody who wouldn't last 2 games in a Bo5 vs us",
+          "saw it — crazy talk for someone ducking scrims all week",
+          "oh I saw it alright, next bracket we run into them it's a 3-0 sweep",
+          "rent free tbh, tell them to queue up instead of typing on Y",
+        ],
+        followups: [
+          (u) => `@${u} LMAO ok now I actually need to see u guys match up in the next cup`,
+          (u) => `@${u} bro is not backing down at all, love the confidence`,
+          (u) => `@${u} screenshot saved for when u beat them 3-0 next weekend`,
+        ],
+      },
+      {
+        id: "yp_funny",
+        tone: "yp_funny",
+        label: "Laugh It Off",
+        phrases: [
+          "free promo on Y?? i'll take the followers honestly lmao",
+          "bro wrote a whole essay about me on Y, I must be living rent free",
+          "hahaha wait till they see my reply on Y later",
+          "honestly flattered they're watching my games that closely",
+        ],
+        followups: [
+          (u) => `@${u} haha fair point, your profile clicks probably doubled already`,
+          (u) => `@${u} lol actually goated way to handle it`,
+          (u) => `@${u} ngl that's the funniest reaction u could've had`,
+        ],
+      },
+    ],
+  },
+  queue: {
+    match: /\bq\b|queue|run 2s|run 3s|scrim|play some|hop on|down to play|lobby/i,
+    tones: [
+      {
+        id: "q_yes",
+        tone: "q_yes",
+        label: "Down · Let's Run",
+        phrases: [
+          "yeah I'm down, give me a sec to warm up in freeplay then let's run",
+          "100% down, invite me whenever you're ready",
+          "let's run it, feeling locked in today",
+          "bet, queuing up right now",
+        ],
+        followups: [
+          (u) => `@${u} nice, hopping into lobby now — let's get some wins`,
+          (u) => `@${u} bet, see u on the pitch in a min`,
+        ],
+      },
+      {
+        id: "q_later",
+        tone: "q_later",
+        label: "Later · Busy",
+        phrases: [
+          "can't right this second, maybe after my cup / later today?",
+          "taking a quick breather rn, I'll ping u when I'm back on",
+          "gotta save energy for bracket matches today, down tomorrow tho",
+        ],
+        followups: [
+          (u) => `@${u} all good bro, hmu whenever you're free`,
+          (u) => `@${u} nw gl in your matches today, catch u tomorrow`,
+        ],
+      },
+    ],
+  },
+  grind: {
+    match: /div iv|div 4|give up|stuck|tilted|derank|loss streak|mmr|peaked|rank up/i,
+    tones: [
+      {
+        id: "gr_encourage",
+        tone: "gr_encourage",
+        label: "Support · Encourage",
+        phrases: [
+          "you're literally 1-2 wins away bro, don't stop now",
+          "happens to everyone on the rank-up game, take a short break and you'll hit it",
+          "keep queueing smart, your gameplay is already at the next rank",
+        ],
+        followups: [
+          (u) => `@${u} appreciate it man, gonna reset mental and try again tonight`,
+          (u) => `@${u} needed to hear that ngl, one more session and I'm breaking through`,
+        ],
+      },
+      {
+        id: "gr_banter",
+        tone: "gr_banter",
+        label: "Banter · Relatable",
+        phrases: [
+          "classic Rocket League rank-up curse, the game knows when you're 1 win away",
+          "div IV gatekeepers are undefeated lmao, you got it next session",
+          "same thing happened to me twice last week, pure pain",
+        ],
+        followups: [
+          (u) => `@${u} swear the matchmaking puts prime zen on the other team for every promo game`,
+          (u) => `@${u} haha glad it's not just me suffering through div IV`,
+        ],
+      },
+    ],
+  },
+};
+
+function detectReplyTopic(incomingText) {
+  const s = String(incomingText || "");
+  for (const [key, cfg] of Object.entries(CONTEXT_REPLY_TONES)) {
+    if (cfg.match.test(s)) return key;
+  }
+  return null;
+}
+
+function getContextReplyTones() {
+  const out = {};
+  for (const [k, cfg] of Object.entries(CONTEXT_REPLY_TONES)) {
+    out[k] = cfg.tones.map((t) => ({ id: t.id, tone: t.tone, label: t.label, phrases: [...t.phrases] }));
+  }
+  return out;
+}
+
 function getReplyTones() {
   return Object.values(REPLY_TONES).map((t) => ({
     id: t.id,
@@ -2016,8 +2171,21 @@ function getCongratsReplyTones() {
   }));
 }
 
-function getReplyFollowup(toneKey, userName, randFn) {
+function getReplyFollowup(toneKey, userName, randFn, incomingText) {
   const key = String(toneKey || "agree").toLowerCase();
+  for (const cfg of Object.values(CONTEXT_REPLY_TONES)) {
+    const hit = cfg.tones.find((x) => x.id === key || x.tone === key);
+    if (hit && hit.followups.length) {
+      return hit.followups[Math.floor(randFn() * hit.followups.length) % hit.followups.length](userName);
+    }
+  }
+  const detected = incomingText ? detectReplyTopic(incomingText) : null;
+  if (detected && CONTEXT_REPLY_TONES[detected]) {
+    const first = CONTEXT_REPLY_TONES[detected].tones[0];
+    if (first && first.followups.length) {
+      return first.followups[Math.floor(randFn() * first.followups.length) % first.followups.length](userName);
+    }
+  }
   const congratsMap = Object.values(CONGRATS_REPLY_TONES).find((x) => x.id === key || x.tone === key);
   const t = congratsMap || REPLY_TONES[key] || REPLY_TONES.agree;
   const fn = t.followups[Math.floor(randFn() * t.followups.length) % t.followups.length];
@@ -2125,5 +2293,7 @@ module.exports = {
   getRemoveFriendReaction,
   getReplyTones,
   getCongratsReplyTones,
+  getContextReplyTones,
+  detectReplyTopic,
   getReplyFollowup,
 };

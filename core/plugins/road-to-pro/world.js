@@ -234,14 +234,30 @@ function applyLengths(r) {
   }
 }
 
+const _calCache = new WeakMap();
 function generateCalendar(r, date) {
   const region = String(r.region || "EU").toUpperCase();
+  const ck = [
+    region,
+    r.since || "",
+    date || "",
+    r.club || "",
+    r.proGraduated ? 1 : 0,
+    r.lengths?.cup || 0,
+    r.rlcs?.season || 0,
+    r.rlcs?.events?.length || 0,
+    Object.keys(r.completed || {}).length,
+    Object.keys(r.entries || {}).join(","),
+    Object.keys(r.series || {}).map((k) => k + ":" + (r.series[k]?.tier || "") + ":" + (r.series[k]?.inactive ? 1 : 0)).join(","),
+  ].join("|");
+  const hit = _calCache.get(r);
+  if (hit && hit.ck === ck) return hit.events;
   const curWeek = Math.max(0, Math.floor(daysBetween(r.since, date) / 7));
   const events = [];
   const seenIds = new Set();
 
   const subRegions = SUB_REGIONS[region] || [region];
-  const gFilters = ["Open", "D1–C1", "C2–GC2", "Orgless", "U18", "U19", "U20", "U21", "Collegiate", ...subRegions];
+  const gFilters = ["Open", "≤ GC1", "≤ C3", "≥ GC1", "≥ GC2", "D1–C1", "C2–GC2", "Orgless", "U18", "U19", "U20", "U21", "Collegiate", ...subRegions];
 
   const g1v1Pool = [
     { name: "Solo Fastcup 1v1", style: "shortSeasonHash", mode: 1, prize: 40, multiStage: false },
@@ -349,7 +365,8 @@ function generateCalendar(r, date) {
         const rotateD = /Redirect/i.test(dSeries.name) && rot < 3;
         const dMode = rotateD ? rot + 1 : dSeries.mode;
         const dName = rotateD ? dSeries.name.replace(/\dv\d/, `${dMode}v${dMode}`) : dSeries.name;
-        pushEvent({ ...dSeries, name: dName, mode: dMode, filter: w % 4 === 0 ? "Orgless" : "Open" }, 5, 1 + Math.floor(w / 2), 12);
+        const dFilter = w % 6 === 0 ? "Orgless" : w % 6 === 2 ? "≥ GC1" : "Open";
+        pushEvent({ ...dSeries, name: dName, mode: dMode, filter: dFilter }, 5, 1 + Math.floor(w / 2), 12);
       }
     }
 
@@ -382,8 +399,9 @@ function generateCalendar(r, date) {
   }
   events.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
   // a signed pro does not get the invitations of the open circuit any more; what he is entered in stays
-  if (r.proGraduated && r.club) return events.filter((e) => !["G", "D"].includes(e.tier) || r.entries?.[e.id]);
-  return events;
+  const out = r.proGraduated && r.club ? events.filter((e) => !["G", "D"].includes(e.tier) || r.entries?.[e.id]) : events;
+  _calCache.set(r, { ck, events: out });
+  return out;
 }
 
 function checkEligibility(r, e) {
@@ -402,17 +420,11 @@ function checkEligibility(r, e) {
 
   const f = e.filter || "Open";
   if (f === "Orgless" && (hasTeam || r.orgSigned)) return "Orgless stacks only";
-  if (f === "D1–C1") {
+  const caps = Circuit.parseFilterCaps(f, e.mode || 3);
+  if (caps.kind !== "open") {
     const mode = Number(e.mode) || 3;
     const m = mode === 1 ? (r.mmr1 || 0) : mode === 2 ? (r.mmr2 || r.mmr || 0) : (r.mmr3 || r.mmr || 0);
-    const [lo, hi] = mode === 1 ? [810, 1049] : [835, 1194];
-    if (m < lo || m > hi) return "D1–C1 MMR cap only";
-  }
-  if (f === "C2–GC2") {
-    const mode = Number(e.mode) || 3;
-    const m = mode === 1 ? (r.mmr1 || 0) : mode === 2 ? (r.mmr2 || r.mmr || 0) : (r.mmr3 || r.mmr || 0);
-    const [lo, hi] = mode === 1 ? [1050, 1289] : [1195, 1714];
-    if (m < lo || m > hi) return "C2–GC2 MMR cap only";
+    if (m < caps.lo || m > caps.hi) return `${f} MMR cap only`;
   }
   if (/^U\d+$/.test(f) && (r.age || 15) >= Number(f.slice(1))) return `${f} age limit`;
   if (f === "Collegiate" && !r.student) return "Collegiate players only";
@@ -514,7 +526,12 @@ function seedRegion(teams, players, region) {
       names.push(realClubs[i].name);
     } else {
       const n = freeName(used, JOKE_LEFT, JOKE_RIGHT, `joke:${region}:${i}`);
-      const mmr = Math.round(1150 + rand() * 540);
+      const u = rand();
+      const mmr = u < 0.35
+        ? Math.round(1030 + rand() * 270) // Diamond 2 -> Champ 2
+        : u < 0.72
+          ? Math.round(1300 + rand() * 200) // Champ 2 -> GC1
+          : Math.round(1500 + rand() * 190); // GC1 -> GC2 (~1690; extendedTeams & Cinderellas sit in GC3/SSL above)
       slots.push([mmr, 0, 0, 0, Math.floor(rand() * 35)]);
       names.push(n);
     }

@@ -31,9 +31,12 @@ const TIERS = {
 };
 /** events of one region or an own tournament take a colour of their own (by name), so a list of them is not one colour */
 const HUES = [
-  ["#0b2430", "#23808f", "#8fe9dd", "#dcfffa"], ["#33150a", "#c25a1e", "#ffc48f", "#ffeedd"], ["#0d2b17", "#2f8f4e", "#a4efb8", "#e3ffe9"],
-  ["#360d14", "#b8323f", "#ffa8ae", "#ffe4e6"], ["#1f1240", "#6a4fd0", "#c2b4ff", "#ebe6ff"], ["#2e2408", "#a08322", "#f0dc8a", "#fff8dc"],
-  ["#0a2540", "#2a6fc0", "#9ccbff", "#e3f0ff"], ["#2d0d33", "#9a3aa8", "#f0a8fb", "#fde6ff"],
+  ["#0b2430", "#1e8896", "#8fe9dd", "#dcfffa"], ["#33150a", "#d25b1c", "#ffc48f", "#ffeedd"],
+  ["#0d2b17", "#279950", "#9bf0b4", "#e3ffe9"], ["#360d14", "#c92f42", "#ffa8ae", "#ffe4e6"],
+  ["#1d1042", "#6e47dc", "#c2b4ff", "#ebe6ff"], ["#2e2307", "#b89020", "#f5de86", "#fff8dc"],
+  ["#0a2244", "#246ed4", "#9ccbff", "#e3f0ff"], ["#2e0d36", "#a836b8", "#f0a8fb", "#fde6ff"],
+  ["#0d2828", "#169c81", "#7ff2da", "#dffef7"], ["#381728", "#cc3478", "#ff9ec9", "#ffe6f1"],
+  ["#1b260b", "#659c24", "#c4f086", "#f0ffdb"], ["#221a12", "#b07438", "#f0c99a", "#fff1e0"],
 ];
 
 /**
@@ -49,8 +52,8 @@ const KNOWN = [
   { slug: "club-finale", re: /club final|club championship/i, tier: "major", shape: "shield", tag: "RLCS", line: "FINALE", deco: "wings" },
   { slug: "rlcs-kickoff", re: /kick.?off/i, tier: "intl", shape: "shield", tag: "RLCS", line: "KICK-OFF", deco: "wings" },
   { slug: "rlcs-lcq", re: /\blcq\b|last chance/i, tier: "special", shape: "shield", tag: "RLCS", line: "LAST CHANCE" },
-  { slug: "rlcs-1v1", re: /rlcs.*1v1|1v1.*(world|final|regional|open)/i, tier: "special", shape: "round", tag: "1V1", line: "RLCS", deco: "wings" },
-  { slug: "rlcs-2v2", re: /rlcs.*2v2|2v2.*(world|final|regional|open)/i, tier: "intl", shape: "round", tag: "2V2", line: "RLCS", deco: "wings" },
+  { slug: "rlcs-1v1", re: /rlcs.*1v1|1v1.*rlcs|^1v1\s+(world|final|regional|open)/i, tier: "special", shape: "round", tag: "1V1", line: "RLCS", deco: "wings" },
+  { slug: "rlcs-2v2", re: /rlcs.*2v2|2v2.*rlcs|^2v2\s+(world|final|regional|open)/i, tier: "intl", shape: "round", tag: "2V2", line: "RLCS", deco: "wings" },
   { slug: "nations", re: /world cup|nations cup|weltmeisterschaft der nationen/i, tier: "world", shape: "round", tag: "WC", line: "NATIONS", deco: "laurel" },
   { slug: "rlcs-worlds", re: /world championship|\bworlds\b|weltmeisterschaft/i, tier: "world", shape: "shield", tag: "RLCS", line: "WORLDS", deco: "laurel" },
   { slug: "rlcs-major", re: /\bmajor\b/i, tier: "major", shape: "shield", tag: "RLCS", line: "MAJOR", deco: "wings" },
@@ -58,20 +61,31 @@ const KNOWN = [
   { slug: "rlcs", re: /\brlcs\b/i, tier: "major", shape: "shield", tag: "RLCS", line: "SERIES", deco: "wings" },
 ];
 /** kinds the game and the plugins use for the same events, when the name says nothing */
-const KINDS = { worlds: "rlcs-worlds", major: "rlcs-major", lcq: "rlcs-lcq", open: "rlcs-open", worldcup: "nations", ewc: "ewc", kickoff: "rlcs-kickoff", regional: "rlcs-open", finale: "club-finale" };
+const KINDS = { rlcs: "rlcs", worlds: "rlcs-worlds", major: "rlcs-major", lcq: "rlcs-lcq", open: "rlcs-open", worldcup: "nations", ewc: "ewc", kickoff: "rlcs-kickoff", regional: "rlcs-open", finale: "club-finale", crl: "crl" };
 const SLUGS = new Map(KNOWN.map((k) => [k.slug, k]));
 
 const text = (/** @type {any} */ x) => (x && typeof x === "object" ? x.en || x.de || "" : String(x == null ? "" : x)).trim();
 /** a name without what changes from year to year: the same series keeps its emblem */
-const series = (/** @type {string} */ name) => name.replace(/\b(19|20)\d\d\b|#?\s*\d+$|\bseason \d+|\bs\d+\b/gi, "").replace(/\s+/g, " ").trim().toLowerCase();
+const series = (/** @type {string} */ name) => name.replace(/\b(19|20)\d\d\b|#?\s*\d+$|\bseason \d+|\bs\d+\b|\bstage \d+\b/gi, "").replace(/\s+/g, " ").trim().toLowerCase();
 
 /** the mark of a big competition, null when the event is none @param {Ev} ev */
 function known(ev) {
   const name = text(ev.name);
-  const byName = KNOWN.find((k) => k.re.test(name));
-  if (byName) return byName;
-  // a kind counts only for the league's own events: a cup of a plugin says "open" too and is no RLCS event
   const kind = String(ev.kind || "").toLowerCase();
+  const tier = String(ev.tier || "").toLowerCase();
+  // Explicit official kind always resolves to its real mark (e.g. Discord RLCS rail icon, EWC, Major, Worlds)
+  if (kind === "rlcs" || kind === "ewc" || kind === "crl" || kind === "worldcup" || kind === "worlds" || kind === "major" || kind === "lcq" || kind === "kickoff" || kind === "finale") {
+    const byName = name ? KNOWN.find((k) => k.re.test(name)) : null;
+    return byName || SLUGS.get(KINDS[/** @type {keyof typeof KINDS} */ (kind)]) || null;
+  }
+  const byName = name ? KNOWN.find((k) => k.re.test(name)) : null;
+  if (byName) {
+    // Non-RLCS community / minor tier cups must NEVER inherit an RLCS logo unless explicitly named RLCS
+    const minorTier = tier === "g" || tier === "d" || tier === "c" || tier === "b" || tier === "community";
+    if (minorTier && byName.slug.startsWith("rlcs") && !/\brlcs\b/i.test(name)) return null;
+    return byName;
+  }
+  // a kind counts only for the league's own events: a cup of a plugin says "open" too and is no RLCS event
   return !name && KINDS[/** @type {keyof typeof KINDS} */ (kind)] ? SLUGS.get(KINDS[/** @type {keyof typeof KINDS} */ (kind)]) || null : null;
 }
 
@@ -152,7 +166,7 @@ function draw(o) {
   const line = o.line.slice(0, 11);
   const lw = Math.max(46, Math.min(112, 20 + line.length * 8.4));
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256" role="img"><title>${esc(o.tag + (line ? " " + line : ""))}</title>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img"><title>${esc(o.tag + (line ? " " + line : ""))}</title>` +
     `<defs><linearGradient id="${id}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[1]}"/><stop offset="1" stop-color="${c[0]}"/></linearGradient>` +
     `<linearGradient id="${id}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[3]}"/><stop offset=".5" stop-color="${c[2]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient>` +
     `<clipPath id="${id}c"><path d="${d}"/></clipPath></defs>` +
@@ -179,45 +193,155 @@ function brandSvg(slug) {
   return draw({ tag: k.tag, line: k.line, shape: k.shape, colors: TIERS[k.tier], field: k.deco === "rays" ? "beams" : FIELDS[seed % 3 === 0 ? 0 : 4], deco: k.deco || "", stars: k.tier === "world" ? 3 : k.tier === "major" ? 2 : 0, seed });
 }
 
+/**
+ * 4 approved procedural styles for events without a real logo:
+ *  0: heraldic (layered crest/shield + ribbon), 1: geometric (kinetic ESL/FACEIT mark),
+ *  2: broadcast (slanted championship plate), 3: seal (architectural double-ring seal).
+ */
+function drawGeometricEvent(o) {
+  const c = o.colors;
+  const v = o.seed % 4;
+  let mark = "";
+  if (v === 0) mark = `<polygon points="64,16 110,58 92,58 64,32 36,58 18,58" fill="${c[3]}"/><polygon points="64,44 110,86 92,86 64,60 36,86 18,86" fill="${c[2]}"/><polygon points="64,74 86,96 64,114 42,96" fill="${c[1]}"/>`;
+  else if (v === 1) mark = `<polygon points="64,12 114,64 64,116 14,64" fill="none" stroke="${c[2]}" stroke-width="7"/><polygon points="64,30 96,64 64,98 32,64" fill="${c[1]}"/><polygon points="64,30 96,64 64,64" fill="${c[3]}" opacity=".9"/><circle cx="64" cy="64" r="10" fill="${c[0]}"/>`;
+  else if (v === 2) mark = `<polygon points="64,12 108,38 108,90 64,116 20,90 20,38" fill="${c[0]}" stroke="${c[1]}" stroke-width="7"/><path d="M38 48 L64 33 L90 48 L90 80 L64 95 L38 80 Z" fill="none" stroke="${c[3]}" stroke-width="4.5" stroke-dasharray="34 14"/><polygon points="64,44 82,74 46,74" fill="${c[2]}"/>`;
+  else mark = `<polygon points="28,100 56,22 74,22 46,100" fill="${c[3]}"/><polygon points="56,100 84,22 102,22 74,100" fill="${c[2]}"/><polygon points="18,72 110,56 105,72 23,88" fill="${c[1]}" opacity=".92"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img"><title>${esc(o.tag)}</title><rect x="6" y="6" width="116" height="116" rx="28" fill="${c[0]}" stroke="${c[1]}" stroke-width="3" stroke-opacity=".55"/>${mark}</svg>`;
+}
+
+function drawBroadcastPlate(o) {
+  const c = o.colors;
+  const id = "bp" + o.seed.toString(36);
+  const st = o.stars >= 2 ? "★★★" : o.stars === 1 ? "★★" : "★";
+  const sz = o.tag.length > 2 ? 32 : 40;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img"><title>${esc(o.tag)}</title><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c[1]}"/><stop offset="100%" stop-color="${c[0]}"/></linearGradient></defs><polygon points="22,20 120,20 106,108 8,108" fill="url(#${id})" stroke="${c[2]}" stroke-width="4.5"/><polygon points="22,20 40,20 26,108 8,108" fill="${c[3]}" opacity=".9"/><line x1="36" y1="34" x2="112" y2="34" stroke="${c[2]}" stroke-width="2" opacity=".5"/><text x="72" y="78" text-anchor="middle" fill="#fff" font-family="Bahnschrift,'Segoe UI',sans-serif" font-style="italic" font-weight="900" font-size="${sz}">${esc(o.tag)}</text><text x="68" y="98" text-anchor="middle" fill="${c[3]}" font-family="Bahnschrift,'Segoe UI',sans-serif" font-weight="800" font-size="12" letter-spacing="2.5">${st}</text></svg>`;
+}
+
+function drawArchitecturalSeal(o) {
+  const c = o.colors;
+  const id = "as" + o.seed.toString(36);
+  const oct = (o.seed & 1) === 0;
+  const sz = o.tag.length > 2 ? 30 : 36;
+  const frame = oct
+    ? `<polygon points="40,10 88,10 118,40 118,88 88,118 40,118 10,88 10,40" fill="url(#${id}g)" stroke="${c[3]}" stroke-width="4"/><polygon points="44,19 84,19 109,44 109,84 84,109 44,109 19,84 19,44" fill="none" stroke="${c[2]}" stroke-width="2.5" opacity=".75"/>`
+    : `<circle cx="64" cy="64" r="55" fill="url(#${id}g)" stroke="${c[3]}" stroke-width="4"/><circle cx="64" cy="64" r="45" fill="none" stroke="${c[2]}" stroke-width="2.5" stroke-dasharray="8 5"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img"><title>${esc(o.tag)}</title><defs><linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c[1]}"/><stop offset="100%" stop-color="${c[0]}"/></linearGradient></defs>${frame}<line x1="34" y1="46" x2="94" y2="46" stroke="${c[2]}" stroke-width="1.5" opacity=".5"/><line x1="34" y1="82" x2="94" y2="82" stroke="${c[2]}" stroke-width="1.5" opacity=".5"/><text x="64" y="74" text-anchor="middle" fill="${c[3]}" font-family="Consolas,Bahnschrift,monospace" font-weight="900" font-size="${sz}" letter-spacing="2">${esc(o.tag)}</text><text x="64" y="37" text-anchor="middle" fill="${c[2]}" font-family="Bahnschrift,'Segoe UI',sans-serif" font-weight="700" font-size="10" letter-spacing="2">${esc((o.line || "CUP").slice(0, 9))}</text><text x="64" y="98" text-anchor="middle" fill="${c[2]}" font-family="Bahnschrift,'Segoe UI',sans-serif" font-weight="700" font-size="9.5" letter-spacing="1.6">2026</text></svg>`;
+}
+
+/** Two-tone split gradient crest with contrasting secondary accent color */
+function drawTwoToneSplit(o) {
+  const c = o.colors;
+  const alt = HUES[(o.seed + 5) % HUES.length];
+  const id = "tt" + o.seed.toString(36);
+  const sz = o.tag.length > 2 ? 32 : 40;
+  const ribbon = (o.line || "SERIES").slice(0, 9);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img"><title>${esc(o.tag)}</title>` +
+    `<defs><linearGradient id="${id}a" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c[2]}"/><stop offset="100%" stop-color="${c[0]}"/></linearGradient>` +
+    `<linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${alt[2]}"/><stop offset="100%" stop-color="${alt[1]}"/></linearGradient>` +
+    `<clipPath id="${id}cp"><path d="M64 8 L112 24 V66 C112 94 89 112 64 122 C39 112 16 94 16 66 V24 Z"/></clipPath></defs>` +
+    `<g clip-path="url(#${id}cp)"><rect x="0" y="0" width="128" height="128" fill="url(#${id}a)"/><polygon points="128,0 128,128 24,128 84,0" fill="url(#${id}b)" opacity=".92"/><polygon points="78,0 92,0 32,128 18,128" fill="#ffffff" opacity=".16"/></g>` +
+    `<path d="M64 8 L112 24 V66 C112 94 89 112 64 122 C39 112 16 94 16 66 V24 Z" fill="none" stroke="${c[3]}" stroke-width="5" stroke-linejoin="round"/>` +
+    `<text x="64" y="72" text-anchor="middle" fill="#070a10" stroke="#070a10" stroke-width="5" font-family="Bahnschrift,'Segoe UI',sans-serif" font-weight="900" font-size="${sz}">${esc(o.tag)}</text>` +
+    `<text x="64" y="72" text-anchor="middle" fill="#ffffff" font-family="Bahnschrift,'Segoe UI',sans-serif" font-weight="900" font-size="${sz}">${esc(o.tag)}</text>` +
+    `<rect x="28" y="84" width="72" height="18" rx="4" fill="#0a0e16" fill-opacity=".86" stroke="${c[3]}" stroke-width="1.5"/>` +
+    `<text x="64" y="96.5" text-anchor="middle" fill="${c[3]}" font-family="Bahnschrift,'Segoe UI',sans-serif" font-weight="800" font-size="10.5" letter-spacing="1.6">${esc(ribbon)}</text></svg>`
+  );
+}
+
+/** Dual-gradient cyber-sport diamond prism with bold kinetic slash */
+function drawGradientPrism(o) {
+  const c = o.colors;
+  const alt = HUES[(o.seed + 3) % HUES.length];
+  const id = "gp" + o.seed.toString(36);
+  const sz = o.tag.length > 2 ? 31 : 38;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img"><title>${esc(o.tag)}</title>` +
+    `<defs><linearGradient id="${id}bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c[1]}"/><stop offset="52%" stop-color="${c[0]}"/><stop offset="100%" stop-color="${alt[1]}"/></linearGradient>` +
+    `<linearGradient id="${id}bd" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="${c[3]}"/><stop offset="100%" stop-color="${alt[3]}"/></linearGradient></defs>` +
+    `<polygon points="64,7 118,36 118,92 64,121 10,92 10,36" fill="url(#${id}bg)" stroke="url(#${id}bd)" stroke-width="5" stroke-linejoin="round"/>` +
+    `<polygon points="10,74 118,46 118,62 10,90" fill="${alt[2]}" opacity=".22"/>` +
+    `<polygon points="64,20 104,42 104,86 64,108 24,86 24,42" fill="none" stroke="#ffffff" stroke-opacity=".16" stroke-width="2"/>` +
+    `<text x="64" y="75" text-anchor="middle" fill="#060910" stroke="#060910" stroke-width="4.5" font-family="Bahnschrift,'Segoe UI',sans-serif" font-weight="900" font-size="${sz}">${esc(o.tag)}</text>` +
+    `<text x="64" y="75" text-anchor="middle" fill="url(#${id}bd)" font-family="Bahnschrift,'Segoe UI',sans-serif" font-weight="900" font-size="${sz}">${esc(o.tag)}</text>` +
+    `<text x="64" y="99" text-anchor="middle" fill="${c[3]}" font-family="Bahnschrift,'Segoe UI',sans-serif" font-weight="700" font-size="10" letter-spacing="2">${esc((o.line || "CUP").slice(0, 8))}</text></svg>`
+  );
+}
+
 const cache = new Map();
+/** optional Road to Pro real series emblems (lazy-loaded once so Season & Tournaments share the full logo bank) */
+let rtpEmblems = null;
+function tryRoadEmblems() {
+  if (typeof window !== "undefined" && window.RLC && window.RLC.roadEmblems) return window.RLC.roadEmblems;
+  if (rtpEmblems !== null) return rtpEmblems;
+  try {
+    rtpEmblems = require("../plugins/road-to-pro/emblems");
+  } catch {
+    rtpEmblems = false;
+  }
+  return rtpEmblems;
+}
+
 /**
  * The logo of an event: { slug, svg, uri }. slug: a file in core/assets/tournaments ("" for a made emblem); svg and
  * uri: the drawing, which also stands in when the file does not load.
  * @param {Ev | string} ev
+ * @param {{ auto?: boolean }} [opts]
  */
-function eventLogo(ev) {
+function eventLogo(ev, opts = {}) {
+  const auto = opts.auto !== false;
   const e = typeof ev === "string" ? { name: ev } : ev || {};
   const k = known(e);
   const name = text(e.name) || String(e.preset || e.kind || e.id || "RL");
   const base = series(name) || name.toLowerCase();
   const tier = k ? "" : tierOf(e);
   const mode = Number(e.mode);
-  const key = k ? k.slug : `${base}|${tier}|${mode || ""}`;
+  const key = k ? k.slug : `${base}|${tier}|${mode || ""}|${auto ? 1 : 0}`;
   let hit = cache.get(key);
   if (hit) return hit;
-  let svg;
-  if (k) svg = brandSvg(k.slug);
-  else {
-    const seed = hash(key);
-    const own = tier === "region" || tier === "custom" || tier === "night";
-    const cup = /\b(cup|open|league|series|masters|invitational|showdown|clash|draft|rumble|finals?|classic|championship|weekend|arena)\b/i.exec(base);
-    const duel = mode === 1 || mode === 2 ? `${mode}v${mode}` : (/\b[12]v[12]\b/i.exec(name) || [""])[0];
-    const word = cup ? cup[1] : "";
-    // the letters come from what the ribbon does not say already: "WIN" over "CUP", not "WC"
-    const rest = base.replace(/\b([123]v[123])\b/g, "").replace(duel ? "" : word, "").trim();
-    svg = draw({
-      tag: monogram(rest || base || name),
-      line: (duel || (/** @type {any} */ ({ invitational: "INVITE", championship: "CHAMPIONS" })[word] || word)).toUpperCase(),
-      shape: SHAPE_IDS[seed % SHAPE_IDS.length],
-      colors: own ? HUES[(seed >>> 5) % HUES.length] : /** @type {any} */ (TIERS)[tier],
-      field: FIELDS[(seed >>> 9) % FIELDS.length],
-      deco: tier === "intl" ? ((seed >>> 13) % 2 ? "wings" : "laurel") : tier === "special" ? "wings" : "",
-      stars: tier === "intl" ? 1 : 0,
-      seed,
-    });
+  let svg = "";
+  if (k) {
+    svg = brandSvg(k.slug);
+  } else {
+    // Check if Road to Pro has a dedicated real series emblem for this tournament name
+    const emb = tryRoadEmblems();
+    const spec = emb && typeof emb.specOf === "function" ? emb.specOf(name, String(e.tier || "D").toUpperCase()) : null;
+    if (spec && spec.kind && !/^l\d+$/.test(spec.kind) && spec.kind !== "rlcs" && spec.kind !== "ewc" && spec.kind !== "fifae") {
+      svg = emb.logoSvg(spec, 128);
+    } else if (!auto) {
+      hit = { slug: "", svg: "", uri: "" };
+      cache.set(key, hit);
+      return hit;
+    } else {
+      const seed = hash(key);
+      const seed2 = hash("style:" + key);
+      const seed3 = hash("color:" + key);
+      const cup = /\b(cup|open|league|series|masters|invitational|showdown|clash|draft|rumble|finals?|classic|championship|weekend|arena)\b/i.exec(base);
+      const duel = mode === 1 || mode === 2 ? `${mode}v${mode}` : (/\b[12]v[12]\b/i.exec(name) || [""])[0];
+      const word = cup ? cup[1] : "";
+      const rest = base.replace(/\b([123]v[123])\b/g, "").replace(duel ? "" : word, "").trim();
+      const specObj = {
+        tag: monogram(rest || base || name),
+        line: (duel || (/** @type {any} */ ({ invitational: "INVITE", championship: "CHAMPIONS" })[word] || word)).toUpperCase(),
+        shape: SHAPE_IDS[seed % SHAPE_IDS.length],
+        colors: HUES[seed3 % HUES.length],
+        field: FIELDS[(seed >>> 9) % FIELDS.length],
+        deco: tier === "intl" ? ((seed >>> 13) % 2 ? "wings" : "laurel") : tier === "special" ? "wings" : "",
+        stars: tier === "intl" ? 1 : tier === "major" ? 2 : 0,
+        seed,
+      };
+      const styleChoice = seed2 % 6;
+      svg =
+        styleChoice === 0 ? drawTwoToneSplit(specObj)
+        : styleChoice === 1 ? drawGradientPrism(specObj)
+        : styleChoice === 2 ? drawBroadcastPlate(specObj)
+        : styleChoice === 3 ? draw(specObj)
+        : styleChoice === 4 ? drawGeometricEvent(specObj)
+        : drawArchitecturalSeal(specObj);
+    }
   }
-  hit = { slug: k ? k.slug : "", svg, uri: "data:image/svg+xml," + encodeURIComponent(svg) };
-  if (cache.size > 300) cache.clear();
+  hit = { slug: k ? k.slug : "", svg, uri: svg ? "data:image/svg+xml," + encodeURIComponent(svg) : "" };
+  if (cache.size > 400) cache.clear();
   cache.set(key, hit);
   return hit;
 }

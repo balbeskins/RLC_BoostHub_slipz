@@ -2511,7 +2511,33 @@ module.exports = function activate(ctx) {
       ),
       h("div", { class: "rk-rs-grid" }, rankBlock, mmrBlock),
       stats,
-      h("div", { class: "rk-ms-actions" }, h("button", { class: "rlc-btn gold", "data-focus-key": "ranked/result/close", onclick: () => close() }, ctx.icon ? ctx.icon("play", 16) : null, t(L("Weiter", "Continue"))))
+      h(
+        "div",
+        { class: "rk-ms-actions" },
+        r.canCancel || r.simRest
+          ? h(
+              "button",
+              {
+                class: "rlc-btn",
+                "data-focus-key": "ranked/result/cancel",
+                onclick: async () => {
+                  try {
+                    const resp = await ctx.invoke("cancel-last", { id: r.id });
+                    if (resp && resp.ok) {
+                      ctx.ui.toast(t(L("Ergebnis verworfen — du kannst das Match neu spielen.", "Result cancelled — you can replay from Ranked.")), "ok");
+                      await refresh();
+                      close();
+                    }
+                  } catch (e) {
+                    ctx.ui.toast((e && e.message) || String(e), "error");
+                  }
+                },
+              },
+              t(L("Ergebnis verwerfen", "Cancel result"))
+            )
+          : null,
+        h("button", { class: "rlc-btn gold", "data-focus-key": "ranked/result/close", onclick: () => close() }, ctx.icon ? ctx.icon("play", 16) : null, t(L("Weiter", "Continue")))
+      )
     );
 
     // the count, the bar and the emblem change

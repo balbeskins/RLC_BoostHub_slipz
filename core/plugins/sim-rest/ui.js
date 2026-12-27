@@ -9,6 +9,17 @@
 
 const T = {
   open: { de: "Rest simulieren", en: "Sim the rest" },
+  setOpen: { de: "Ergebnis setzen", en: "Set result" },
+  setTitle: { de: "Spielergebnis festlegen", en: "Set match result" },
+  setRealistic: { de: "Realistisch füllen", en: "Make realistic" },
+  setRandom: { de: "Match zufällig", en: "Randomize match" },
+  setApply: { de: "Ergebnis übernehmen", en: "Apply result" },
+  setDrawWarn: { de: "Kein Unentschieden möglich — ein Team muss führen.", en: "A draw isn't allowed — one team must lead." },
+  setInvalidOt: { de: "Verlängerung (OT) ist nur bei 1 Tor Unterschied möglich.", en: "Overtime (OT) is only valid with a 1-goal difference." },
+  setScoreMismatch: { de: "Team-Tore stimmen nicht mit den Spieler-Toren überein.", en: "Team score does not match the sum of player goals." },
+  setAssistsWarn: { de: "Vorlagen dürfen nicht höher sein als die Team-Tore ohne eigene Tore.", en: "Assists cannot exceed team goals (excluding own goals)." },
+  setDone: { de: "Spiel {n} gesetzt: {a}–{b}", en: "Game {n} set: {a}–{b}" },
+  setDoneOt: { de: "Spiel {n} gesetzt: {a}–{b} n. V.", en: "Game {n} set: {a}–{b} (OT)" },
   title: { de: "Rest dieses Spiels simulieren", en: "Sim the rest of this game" },
   reading: { de: "Stand wird aus Rocket League gelesen …", en: "Reading the score from Rocket League…" },
   left: { de: "noch {t}", en: "{t} left" },
@@ -56,6 +67,13 @@ const ERRORS = {
   },
   rejected: { de: "Das Spiel hat das Ergebnis nicht angenommen.", en: "The game did not take the result." },
   busy: { de: "Das Spiel wird schon simuliert.", en: "The game is already being simulated." },
+  "invalid-ot": { de: "Verlängerung (OT) ist nur bei genau 1 Tor Unterschied möglich.", en: "Overtime (OT) is only valid with a 1-goal margin." },
+  "draw": { de: "Kein Unentschieden möglich — ein Team muss führen.", en: "A draw isn't allowed — one team must lead." },
+  "goals-exceed-score": { de: "Spieler-Tore überschreiten den Team-Score.", en: "Player goals exceed the team score." },
+  "score-goals-mismatch": { de: "Team-Score und Summe der Spieler-Tore passen nicht zusammen.", en: "Team score does not match the sum of player goals." },
+  "assists-invalid": { de: "Ein Spieler kann seine eigenen Tore nicht vorlegen.", en: "A player cannot assist their own goals." },
+  "assists-exceed-goals": { de: "Zu viele Vorlagen für die erzielten Team-Tore.", en: "Team assists exceed team goals." },
+  "shots-below-goals": { de: "Schüsse können nicht kleiner als Tore sein.", en: "Shots cannot be lower than goals." },
   off: { de: "«Rest simulieren» ist ausgeschaltet.", en: "\"Sim the rest\" is turned off." },
 };
 
@@ -130,26 +148,122 @@ function lastLineHtml(t, last) {
   return `<div class="simrest-last">${esc(text)}${last.ot ? ` ${esc(t({ de: "n. V.", en: "(OT)" }))}` : ""}</div>`;
 }
 
-/** put our button first into the game's row of match buttons */
+/** put our buttons into the game's row of match buttons */
 function withButton(t, html) {
-  const button = `<button class="btn simrest-btn" data-action="simrest-open" data-focus-key="simrest.open">${esc(t(T.open))}</button>`;
+  const simBtn = `<button class="btn simrest-btn" data-action="simrest-open" data-focus-key="simrest.open">${esc(t(T.open))}</button>`;
+  const setBtn = `<button class="btn ghost simrest-set-open" data-action="simrest-set-open" data-focus-key="simrest.setopen">${esc(t(T.setOpen))}</button>`;
   const at = html.indexOf('<div class="ml-actions">');
   if (at < 0) return html;
   const cut = at + '<div class="ml-actions">'.length;
-  return html.slice(0, cut) + button + html.slice(cut);
+  const withSim = html.slice(0, cut) + simBtn + html.slice(cut);
+  const closeAt = withSim.indexOf("</div>", cut);
+  if (closeAt < 0) return withSim + setBtn;
+  return withSim.slice(0, closeAt) + setBtn + withSim.slice(closeAt);
+}
+
+/** Set Result interactive editor (zero double-click, synced goals->score, MMR-aware Make Realistic & Randomize) */
+function setPanelHtml(t, v) {
+  const d = v.draft;
+  if (v.reading) {
+    return `<div class="simrest-panel simrest-set"><div class="simrest-title">${esc(t(T.setTitle))}</div><div class="simrest-reading"><span class="pulse"></span>${esc(t(T.reading))}</div><div class="ml-actions"><button class="btn ghost" data-action="simrest-close" data-focus-key="simrest.close">${esc(t(T.back))}</button></div></div>`;
+  }
+  if (!d) return "";
+  const myTeam = d.myTeam === 1 ? 1 : 0;
+  const oppTeam = 1 - myTeam;
+  const us = d.score[myTeam] || 0;
+  const them = d.score[oppTeam] || 0;
+  const isDraw = us === them;
+  const canOt = Math.abs(us - them) === 1;
+  const invalidOt = !!d.overtime && !canOt;
+  const sumGoals = (tm) => d.players.filter((p) => p.team === tm).reduce((n, p) => n + (Number(p.goals) || 0), 0);
+  const scoreMismatch = sumGoals(0) !== (d.score[0] || 0) || sumGoals(1) !== (d.score[1] || 0);
+  const badAssists = d.players.some((p) => (Number(p.assists) || 0) > Math.max(0, (d.score[p.team] || 0) - (Number(p.goals) || 0)));
+  const warnMsg = isDraw ? t(T.setDrawWarn) : invalidOt ? t(T.setInvalidOt) : scoreMismatch ? t(T.setScoreMismatch) : badAssists ? t(T.setAssistsWarn) : "";
+  const invalid = isDraw || invalidOt || scoreMismatch || badAssists;
+  const renderTeam = (teamIdx, label, mineCls) => {
+    const rows = d.players.map((p, idx) => ({ p, idx })).filter((x) => x.p.team === teamIdx);
+    const statCell = (idx, field, val) => `<div class="sr-step"><button type="button" class="sr-pm" data-action="simrest-stat" data-idx="${idx}" data-field="${field}" data-delta="-1"${val <= 0 || v.busy ? " disabled" : ""}>−</button><span class="sr-v">${val}</span><button type="button" class="sr-pm" data-action="simrest-stat" data-idx="${idx}" data-field="${field}" data-delta="1"${v.busy ? " disabled" : ""}>+</button></div>`;
+    return `<div class="sr-side ${mineCls}">
+      <div class="sr-side-h"><b>${esc(label)}</b><span class="sr-team-g">${d.score[teamIdx] || 0}</span></div>
+      <div class="sr-tbl">
+        <div class="sr-tr sr-th"><span>Player</span><span>G</span><span>A</span><span>SV</span><span>SH</span><span>PTS</span></div>
+        ${rows.map(({ p, idx }) => `<div class="sr-tr${p.me ? " me" : ""}">
+          <span class="sr-nm" title="${esc(p.name)}">${esc(p.name)}${p.mmr ? `<small>${Math.round(p.mmr)}</small>` : ""}</span>
+          ${statCell(idx, "goals", p.goals || 0)}
+          ${statCell(idx, "assists", p.assists || 0)}
+          ${statCell(idx, "saves", p.saves || 0)}
+          ${statCell(idx, "shots", p.shots || 0)}
+          <span class="sr-pts">${p.score || 0}</span>
+        </div>`).join("")}
+      </div>
+    </div>`;
+  };
+  return `<div class="simrest-panel simrest-set">
+    <div class="simrest-title">${esc(t(T.setTitle))}</div>
+    <div class="simrest-now">
+      <span class="simrest-team mine">${esc(v.names.mine)}</span>
+      <b class="simrest-score">${us}<span class="simrest-dash">–</span>${them}</b>
+      <span class="simrest-team">${esc(v.names.opp)}</span>
+    </div>
+    <div class="sr-tools">
+      <button type="button" class="btn simrest-btn" data-action="simrest-realistic" data-focus-key="simrest.realistic"${v.busy ? " disabled" : ""}>${esc(t(T.setRealistic))}</button>
+      <button type="button" class="btn ghost" data-action="simrest-random" data-focus-key="simrest.random"${v.busy ? " disabled" : ""}>${esc(t(T.setRandom))}</button>
+      <button type="button" class="btn ghost${d.overtime ? " on" : ""}" data-action="simrest-ot" data-focus-key="simrest.ot"${!canOt || v.busy ? " disabled" : ""}>OT${d.overtime ? " ✓" : ""}</button>
+    </div>
+    ${renderTeam(myTeam, v.names.mine, "mine")}
+    ${renderTeam(oppTeam, v.names.opp, "opp")}
+    ${v.error ? `<div class="simrest-err">${esc(v.error)}</div>` : warnMsg ? `<div class="simrest-note">${esc(warnMsg)}</div>` : ""}
+    <div class="ml-actions">
+      <button type="button" class="btn simrest-btn" data-action="simrest-set-apply" data-focus-key="simrest.apply"${invalid || v.busy ? " disabled" : ""}>${esc(v.busy ? t(T.going) : t(T.setApply))}</button>
+      <button type="button" class="btn ghost" data-action="simrest-close" data-focus-key="simrest.close"${v.busy ? " disabled" : ""}>${esc(t(T.back))}</button>
+    </div>
+  </div>`;
 }
 
 module.exports = function activate(ctx) {
+  const logic = ctx.simRestLogic || (typeof require === "function" ? require("./logic") : null);
   const t = ctx.t;
-  const ui = { open: false, reading: false, live: null, error: null, busy: false, key: null };
+  const ui = { open: false, mode: "sim", reading: false, live: null, draft: null, error: null, busy: false, key: null };
   /** @type {any} */
   let last = null;
   let lastAsked = null;
+  let lastStatClick = { key: "", at: 0 };
+  let lastActionClick = { action: "", at: 0 };
+  let igModalEl = null;
 
   const on = () => ctx.settings.get("enabled") !== false;
   const S = () => ctx.game.snapshot();
-  const reset = () => Object.assign(ui, { open: false, reading: false, live: null, error: null });
-  const draw = () => ctx.game.render();
+  const removeIgModal = () => {
+    if (igModalEl && igModalEl.parentNode) igModalEl.parentNode.removeChild(igModalEl);
+    igModalEl = null;
+  };
+  const reset = () => {
+    Object.assign(ui, { open: false, mode: "sim", reading: false, live: null, draft: null, error: null });
+    removeIgModal();
+  };
+  const renderIgModal = () => {
+    if (typeof document === "undefined" || !document.body) return;
+    if (!ui.open || !ui.igOverlay) {
+      removeIgModal();
+      return;
+    }
+    const f = liveFixture(S());
+    const nm = f ? names(f) : { mine: t(T.you), opp: t(T.opp) };
+    const html = ui.mode === "set"
+      ? setPanelHtml(t, { reading: ui.reading, error: ui.error, draft: ui.draft, busy: ui.busy, names: nm })
+      : panelHtml(t, { reading: ui.reading, error: ui.error, live: ui.live, busy: ui.busy, names: nm });
+    if (!igModalEl) {
+      igModalEl = document.createElement("div");
+      igModalEl.id = "simrest-ig-modal";
+      igModalEl.className = "simrest-ig-backdrop";
+      document.body.appendChild(igModalEl);
+    }
+    igModalEl.innerHTML = `<div class="simrest-ig-card">${html}</div>`;
+  };
+  const draw = () => {
+    renderIgModal();
+    ctx.game.render();
+  };
   const toast = (msg, kind) => {
     const show = ctx.game.get("showToast");
     if (typeof show === "function") show(msg, kind === "error" ? "error" : "ok");
@@ -205,7 +319,10 @@ module.exports = function activate(ctx) {
         ui.key = gameKey(f);
         if (!ui.busy) reset();
       }
-      if (ui.open) return lastHtml + panelHtml(t, { reading: ui.reading, error: ui.error, live: ui.live, busy: ui.busy, names: names(f) });
+      if (ui.open) {
+        if (ui.mode === "set") return lastHtml + setPanelHtml(t, { reading: ui.reading, error: ui.error, draft: ui.draft, busy: ui.busy, names: names(f) });
+        return lastHtml + panelHtml(t, { reading: ui.reading, error: ui.error, live: ui.live, busy: ui.busy, names: names(f) });
+      }
       return lastHtml + withButton(t, html);
     } catch (e) {
       ctx.log.error("match screen:", e);
@@ -213,9 +330,9 @@ module.exports = function activate(ctx) {
     }
   });
 
-  async function peek() {
+  async function peek(igOverlay = false) {
     if (ui.reading || ui.busy) return;
-    Object.assign(ui, { open: true, reading: true, error: null, live: null });
+    Object.assign(ui, { open: true, mode: "sim", igOverlay: !!igOverlay, reading: true, error: null, live: null, draft: null });
     draw();
     focusSoon("simrest.close");
     try {
@@ -227,6 +344,61 @@ module.exports = function activate(ctx) {
     if (!ui.open) return; // closed while reading
     draw();
     focusSoon(ui.live ? "simrest.go" : "simrest.retry");
+  }
+
+  async function openSet(igOverlay = false) {
+    if (ui.reading || ui.busy) return;
+    Object.assign(ui, { open: true, mode: "set", igOverlay: !!igOverlay, reading: true, error: null, live: null, draft: null });
+    draw();
+    focusSoon("simrest.close");
+    try {
+      ui.draft = await ctx.invoke("read-set");
+    } catch (e) {
+      ui.error = errorText(t, e);
+    }
+    ui.reading = false;
+    if (!ui.open) return;
+    draw();
+    focusSoon("simrest.realistic");
+  }
+
+  if (typeof window !== "undefined") {
+    window.RLC = window.RLC || {};
+    window.RLC.simRest = {
+      openSim: () => peek(true),
+      openSet: () => openSet(true),
+      close: () => { reset(); draw(); },
+      isOpen: () => !!ui.open,
+    };
+  }
+
+  async function applySet() {
+    if (ui.busy || !ui.draft) return;
+    ui.busy = true;
+    ui.error = null;
+    draw();
+    try {
+      const r = await ctx.invoke("set-result", {
+        score: ui.draft.score,
+        overtime: !!ui.draft.overtime,
+        players: ui.draft.players,
+      });
+      if (r && r.snapshot) {
+        try {
+          ctx.game.set("S", r.snapshot);
+        } catch (e) {
+          /* refreshed by game */
+        }
+      }
+      last = r;
+      toast(t(r.overtime ? T.setDoneOt : T.setDone, { n: r.gameNo, a: r.final[0], b: r.final[1] }));
+      reset();
+    } catch (e) {
+      ui.error = errorText(t, e);
+      toast(ui.error, "error");
+    }
+    ui.busy = false;
+    draw();
   }
 
   async function go() {
@@ -261,11 +433,40 @@ module.exports = function activate(ctx) {
       if (!el) return;
       ev.preventDefault();
       ev.stopPropagation();
-      if (ui.busy || el.disabled) return;
+      if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
       const a = el.dataset.action;
-      if (a === "simrest-open") peek();
+      if (a === "simrest-stat") {
+        const now = Date.now();
+        const ck = `${el.dataset.idx}:${el.dataset.field}:${el.dataset.delta}`;
+        if (lastStatClick.key === ck && now - lastStatClick.at < 160) return;
+        lastStatClick = { key: ck, at: now };
+      }
+      if (ui.busy || el.disabled) return;
+      if (a === "simrest-open") peek(ui.igOverlay);
+      else if (a === "simrest-set-open") openSet(ui.igOverlay);
       else if (a === "simrest-go") go();
-      else if (a === "simrest-close") {
+      else if (a === "simrest-set-apply") applySet();
+      else if (a === "simrest-stat" && ui.draft) {
+        const idx = Number(el.dataset.idx);
+        const field = el.dataset.field;
+        const delta = Number(el.dataset.delta);
+        if (Number.isInteger(idx) && ["goals", "assists", "saves", "shots"].includes(field) && (delta === 1 || delta === -1)) {
+          ui.draft = logic.adjustPlayerStat(ui.draft, idx, field, delta);
+          ui.error = null;
+          draw();
+        }
+      } else if (a === "simrest-realistic" && ui.draft) {
+        ui.draft = logic.makeRealisticStats(ui.draft, ui.draft.mmrMap || {});
+        ui.error = null;
+        draw();
+      } else if (a === "simrest-random" && ui.draft) {
+        ui.draft = logic.randomizeMatch(ui.draft, ui.draft.mmrMap || {});
+        ui.error = null;
+        draw();
+      } else if (a === "simrest-ot" && ui.draft) {
+        ui.draft = { ...ui.draft, overtime: !ui.draft.overtime };
+        draw();
+      } else if (a === "simrest-close") {
         reset();
         draw();
         focusSoon("simrest.open");
@@ -285,6 +486,7 @@ module.exports = function activate(ctx) {
 };
 
 module.exports.panelHtml = panelHtml;
+module.exports.setPanelHtml = setPanelHtml;
 module.exports.lastLineHtml = lastLineHtml;
 module.exports.withButton = withButton;
 module.exports.liveFixture = liveFixture;

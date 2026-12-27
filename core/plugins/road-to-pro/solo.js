@@ -482,7 +482,7 @@ function makeSolo({ ctx, log, safe, dataOf, duo, members, botOf, refresh, allowe
     const last = run.rounds[run.rounds.length - 1] || null;
     const place = Circuit.placeOf(cup.draw, keyOf(pid)) || 2 ** (e.stages.length - (last?.idx || 0));
     const deep = champion || (last?.idx || 0) >= Math.max(1, e.stages.length - 2);
-    const money = Math.round(champion ? e.prize : deep ? e.prize * 0.2 : 0); // as the user's own (main.js resolveCupRound)
+    const money = Math.round(Circuit.prizeFor(e, place) || 0); // matches main.js resolveCupRound prize pool split
     run.ended = r.day;
     if (run.recap) Object.assign(run.recap, { champion, place, deep, money });
     const known = r.duo?.people?.[pid];

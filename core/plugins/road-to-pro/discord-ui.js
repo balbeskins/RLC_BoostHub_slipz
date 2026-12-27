@@ -19,6 +19,10 @@ module.exports = function discordPage(ctx) {
   const road = ctx.road;
   const { h, L, t, X, ICO, svgSpan, coreAsset, avatarEl, renderRichText, tournamentLogoEl, computeBadges, fmtNum, fmtDateShort, fmtDateLong, act, tierTag, roleClassOf, rankLabelOfMmr, rankIconUrlForMmr } = road;
   const T = (de, en) => t(L(de, en));
+  const refreshDiscord = () => {
+    ctx.ui.refresh();
+    if (ctx.events && typeof ctx.events.emit === "function") ctx.events.emit("road:changed");
+  };
 
   // where the reader is: kept while other pages are open
   let activeServer = "hub";
@@ -91,7 +95,7 @@ module.exports = function discordPage(ctx) {
       if (chKey && ((badges.channels[chKey] || 0) > 0 || hasSoft)) {
         act("discord", { type: "markRead", key: chKey });
       } else {
-        ctx.ui.refresh();
+        refreshDiscord();
       }
     };
 
@@ -116,7 +120,7 @@ module.exports = function discordPage(ctx) {
       dmFreeTalkOpen = false;
       confirmRemoveFriend = null;
       streamScrollTop = -1;
-      ctx.ui.refresh();
+      refreshDiscord();
     };
 
     const openGroupChat = async () => {
@@ -128,7 +132,7 @@ module.exports = function discordPage(ctx) {
       if ((badges.channels["group:stack"] || 0) > 0) {
         await act("discord", { type: "markRead", key: "group:stack" });
       } else {
-        ctx.ui.refresh();
+        refreshDiscord();
       }
     };
 
@@ -160,7 +164,7 @@ module.exports = function discordPage(ctx) {
     const handleRemoveFriend = async (name) => {
       if (confirmRemoveFriend !== name) {
         confirmRemoveFriend = name;
-        ctx.ui.refresh();
+        refreshDiscord();
         return;
       }
       confirmRemoveFriend = null;
@@ -168,7 +172,7 @@ module.exports = function discordPage(ctx) {
       if (r && r.ok !== false) {
         activeServer = "dm";
         activeDm = name;
-        ctx.ui.refresh();
+        refreshDiscord();
       }
     };
 
@@ -179,7 +183,7 @@ module.exports = function discordPage(ctx) {
     const cat = (id, title, ...channels) => {
       const shut = Boolean(shutCats[id]);
       return [
-        h("button", { class: ["rtp-cat btn", shut && "shut"], "aria-expanded": String(!shut), "data-focus-key": "rtp/cat/" + id, onclick: () => ((shutCats[id] = !shut), ctx.ui.refresh()) }, h("i", null, "▾"), title),
+        h("button", { class: ["rtp-cat btn", shut && "shut"], "aria-expanded": String(!shut), "data-focus-key": "rtp/cat/" + id, onclick: () => ((shutCats[id] = !shut), refreshDiscord()) }, h("i", null, "▾"), title),
         shut ? channels.filter((c) => c && (c.classList.contains("on") || c.classList.contains("unread"))) : channels,
       ];
     };
@@ -228,7 +232,7 @@ module.exports = function discordPage(ctx) {
           title: `RLCS Official · ${vanityOf("rlcs")}`,
           onclick: () => openChannel("rlcs", (bracketPings.rlcs?.count || 0) > 0 ? "brackets" : "announcements"),
         },
-        tournamentLogoEl({ kind: "rlcs" }, 38),
+        tournamentLogoEl({ kind: "rlcs", name: "RLCS" }, 34),
         badges.rlcs > 0 ? h("span", { class: "rtp-badge" }, (bracketPings.rlcs?.count || 0) > 0 ? `@${bracketPings.rlcs.count}` : String(badges.rlcs)) : null
       ),
       joined.length ? h("div", { class: "rtp-rail-sep" }) : null,
@@ -244,7 +248,7 @@ module.exports = function discordPage(ctx) {
             title: `${srvName} · ${vanityOf(srvName)}`,
             onclick: () => openChannel(srvName, ping > 0 ? "brackets" : "announcements"),
           },
-          h("span", { class: "rtp-srv-ic" }, tournamentLogoEl(ev?.logo || ctx.roadEmblems.specOf(srvName, "G"), 36)),
+          h("span", { class: "rtp-srv-ic" }, tournamentLogoEl(ev?.logo || ctx.roadEmblems.specOf(srvName, "G"), 34, ev || { name: srvName, tier: "G" })),
           srvB > 0 ? h("span", { class: "rtp-badge" }, ping > 0 ? `@${ping}` : String(srvB)) : null
         );
       })
@@ -420,7 +424,7 @@ module.exports = function discordPage(ctx) {
               "button",
               {
                 class: ["rtp-fr-tab", friendsTab === id && "on"],
-                onclick: () => ((friendsTab = id), ctx.ui.refresh()),
+                onclick: () => ((friendsTab = id), refreshDiscord()),
               },
               lbl
             )
@@ -432,7 +436,7 @@ module.exports = function discordPage(ctx) {
     const topic = activeServer === "dm" ? null : TOPIC[activeChannel];
     main.append(
       h("div", { class: "rtp-chat-h" }, h("b", null, mainHeaderTitle), topic ? h("span", { class: "rtp-topic", title: t(topic) }, t(topic)) : null, headRight,
-        activeServer !== "dm" ? h("button", { class: ["rtp-dk", showMembers && "on"], title: T("Mitglieder zeigen", "Show members"), "aria-pressed": String(showMembers), "data-focus-key": "rtp/members", onclick: () => ((showMembers = !showMembers), ctx.ui.refresh()) }, svgSpan(ICO.users)) : null)
+        activeServer !== "dm" ? h("button", { class: ["rtp-dk", showMembers && "on"], title: T("Mitglieder zeigen", "Show members"), "aria-pressed": String(showMembers), "data-focus-key": "rtp/members", onclick: () => ((showMembers = !showMembers), refreshDiscord()) }, svgSpan(ICO.users)) : null)
     );
 
     const stream = h("div", {
@@ -461,7 +465,7 @@ module.exports = function discordPage(ctx) {
       return h(
         "div",
         { class: "rtp-msg" },
-        avatarEl(ev.ewc ? { name: "EWC Official" } : ev.official ? { name: "RLCS Admin" } : { name: "Bracket Bot", logo: ev.logo }, 34),
+        avatarEl(ev.ewc ? { name: "EWC Official" } : ev.official ? { name: "RLCS Admin" } : { name: "Bracket Bot", logo: ev.logo, ev }, 34),
         h(
           "div",
           { class: "rtp-msg-b" },
@@ -495,7 +499,7 @@ module.exports = function discordPage(ctx) {
                 h(
                   "div",
                   { class: "rtp-inv-body" },
-                  h("div", { class: "rtp-inv-logo" }, tournamentLogoEl(ev.logo, 42)),
+                  h("div", { class: "rtp-inv-logo" }, tournamentLogoEl(ev.logo, 42, ev)),
                   h(
                     "div",
                     { class: "rtp-inv-info" },
@@ -579,7 +583,8 @@ module.exports = function discordPage(ctx) {
         const canReplyToMsg = !isMe && !isBot && !m.system;
         const slide = drawn.size > 0 && !drawn.has(m.id) && !calm();
         const base = isMe ? {} : official || m.channel === "news" ? { "🔥": 2 + (road.hashStr(m.id + "f") % 24), "👀": road.hashStr(m.id + "e") % 11 } : m.channel?.endsWith("general") && road.hashStr(m.id) % 6 === 0 ? { [EMOJI[road.hashStr(m.id + "x") % 3]]: 1 + (road.hashStr(m.id + "n") % 6) } : {};
-        const av = avatarEl(author || { name: m.from, logo: m.eventId ? events.find((e) => e.id === m.eventId)?.logo : null }, 34, isMe);
+        const msgEv = m.eventId ? events.find((e) => e.id === m.eventId) : null;
+        const av = avatarEl(author || { name: m.from, logo: msgEv?.logo || null, ev: msgEv }, 34, isMe);
         if (clickable) {
           av.classList.add("clickable");
           av.onclick = (e) => (e.stopPropagation(), openMemberPopout(author));
@@ -594,6 +599,33 @@ module.exports = function discordPage(ctx) {
             av,
             h("div", { class: "rtp-hover" },
               EMOJI.map((e) => h("button", { title: T("Reagieren", "React"), tabindex: "-1", onclick: () => act("discord", { type: "react", id: m.id, emoji: e }) }, e)),
+              canReplyToMsg
+                ? [
+                    h("span", { class: "rtp-hover-sep", "aria-hidden": "true" }),
+                    h(
+                      "button",
+                      {
+                        class: "rtp-hover-reply",
+                        title: T(`@${m.from} antworten`, `Reply to @${m.from}`),
+                        tabindex: "-1",
+                        onclick: (e) => {
+                          e.stopPropagation();
+                          const txtStr = String(m.text || "");
+                          const isCongrats = Boolean(
+                            m.congrats ||
+                            /\b(congrats|deserved win|ran the whole|took .* clean|won .* gg|clean series in the final|world champ|major champ|regional champ|lan champ|trophy|ggs @|wp @)\b/i.test(txtStr)
+                          );
+                          replyTarget = { channel: currentChannelKey, from: m.from, text: txtStr.slice(0, 120), congrats: isCongrats };
+                          if (isCongrats && !String(activeReplyTone || "").startsWith("congrats_")) activeReplyTone = "congrats_respect";
+                          else if (!isCongrats && String(activeReplyTone || "").startsWith("congrats_")) activeReplyTone = "agree";
+                          refreshDiscord();
+                        },
+                      },
+                      svgSpan(ICO.reply),
+                      h("span", null, T("Antworten", "Reply"))
+                    ),
+                  ]
+                : null,
               clickable ? h("button", { title: T("Spieler ansehen", "View the profile"), tabindex: "-1", onclick: (e) => (e.stopPropagation(), openMemberPopout(author)) }, svgSpan(ICO.users)) : null),
             h(
               "div",
@@ -624,30 +656,7 @@ module.exports = function discordPage(ctx) {
                 m.stance && Number.isFinite(Number(m.chemDelta))
                   ? h("span", { class: ["rtp-chem-pill", m.chemDelta >= 0 ? "pos" : "neg"] }, `${road.signed(m.chemDelta)} ${T("Chemie", "chemistry")}`)
                   : null,
-                h("span", { class: "rtp-msg-dt" }, fmtDateShort(dt)),
-                canReplyToMsg
-                  ? h(
-                      "button",
-                      {
-                        class: "rtp-msg-reply",
-                        title: T(`@${m.from} antworten`, `Reply to @${m.from}`),
-                        onclick: (e) => {
-                          e.stopPropagation();
-                          const txtStr = String(m.text || "");
-                          const isCongrats = Boolean(
-                            m.congrats ||
-                            /\b(congrats|deserved win|ran the whole|took .* clean|won .* gg|clean series in the final|world champ|major champ|regional champ|lan champ|trophy|ggs @|wp @)\b/i.test(txtStr)
-                          );
-                          replyTarget = { channel: currentChannelKey, from: m.from, text: txtStr.slice(0, 120), congrats: isCongrats };
-                          if (isCongrats && !String(activeReplyTone || "").startsWith("congrats_")) activeReplyTone = "congrats_respect";
-                          else if (!isCongrats && String(activeReplyTone || "").startsWith("congrats_")) activeReplyTone = "agree";
-                          ctx.ui.refresh();
-                        },
-                      },
-                      svgSpan(ICO.reply),
-                      T(" Antworten", " Reply")
-                    )
-                  : null
+                h("span", { class: "rtp-msg-dt" }, fmtDateShort(dt))
               ),
               h("div", { class: "rtp-msg-txt" }, renderRichText(m.text, sc.name, openMemberPopout)),
               reactions(m.id, m.mine, base),
@@ -1029,11 +1038,22 @@ module.exports = function discordPage(ctx) {
       const dlg = sc.dialogueCatalog || {};
       const activeReply = replyTarget && replyTarget.channel === currentChannelKey ? replyTarget : null;
 
-      // Hover Reply-to-Message Banner + 5 Tones (uses Victory Congrats reply bank when replying to a win congratulations ping!)
+      // Hover Reply-to-Message Banner + Contextual Tones (matches Y posts, queue pings, rank vents, win congrats, or general)
       if (activeReply) {
-        const repTones = activeReply.congrats && Array.isArray(dlg.congratsReplyTones) && dlg.congratsReplyTones.length
-          ? dlg.congratsReplyTones
-          : (Array.isArray(dlg.replyTones) ? dlg.replyTones : []);
+        const ctxBank = dlg.contextReplyTones || {};
+        const txt = String(activeReply.text || "");
+        const topic = /posted about u on y|on y\?\?|callout|tweet|subtweet|ratio|drama on y/i.test(txt)
+          ? "ypost"
+          : /\bq\b|queue|run 2s|run 3s|scrim|play some|hop on|down to play|lobby/i.test(txt)
+            ? "queue"
+            : /div iv|div 4|give up|stuck|tilted|derank|loss streak|mmr|peaked|rank up/i.test(txt)
+              ? "grind"
+              : null;
+        const repTones = topic && Array.isArray(ctxBank[topic]) && ctxBank[topic].length
+          ? ctxBank[topic]
+          : activeReply.congrats && Array.isArray(dlg.congratsReplyTones) && dlg.congratsReplyTones.length
+            ? dlg.congratsReplyTones
+            : (Array.isArray(dlg.replyTones) ? dlg.replyTones : []);
         bar.append(
           h(
             "div",
@@ -1045,7 +1065,7 @@ module.exports = function discordPage(ctx) {
               h("span", null, T("Antwort an ", "Reply to ")),
               h("b", { class: "gold" }, `@${activeReply.from}`),
               h("span", { class: "rtp-reply-snip" }, `“${activeReply.text}”`),
-              h("button", { class: "rtp-reply-x", title: T("Nicht antworten", "Cancel the reply"), onclick: () => ((replyTarget = null), ctx.ui.refresh()) }, svgSpan(ICO.close))
+              h("button", { class: "rtp-reply-x", title: T("Nicht antworten", "Cancel the reply"), onclick: () => ((replyTarget = null), refreshDiscord()) }, svgSpan(ICO.close))
             ),
             h(
               "div",
@@ -1278,7 +1298,7 @@ module.exports = function discordPage(ctx) {
                   class: ["rtp-tpl rtp-ft-toggle", dmFreeTalkOpen && "on"],
                                     onclick: () => {
                     dmFreeTalkOpen = !dmFreeTalkOpen;
-                    ctx.ui.refresh();
+                    refreshDiscord();
                   },
                 },
                 svgSpan(ICO.chat),
@@ -1356,7 +1376,7 @@ module.exports = function discordPage(ctx) {
       });
       const waitFor = (channel, from) => {
         const mine = (typing = { channel, from, count: 2, until: Date.now() + (calm() ? 0 : 1300) });
-        setTimeout(() => { if (typing === mine) (typing = null), ctx.ui.refresh(); }, calm() ? 0 : 1320);
+        setTimeout(() => { if (typing === mine) (typing = null), refreshDiscord(); }, calm() ? 0 : 1320);
       };
       const sendMsg = async () => {
         const txt = String(composeByKey[ck] || "").trim();
@@ -1383,7 +1403,7 @@ module.exports = function discordPage(ctx) {
               typing = null;
               composeByKey[ck] = txt;
               composeByKey[ck + "::meta"] = meta;
-              ctx.ui.refresh();
+              refreshDiscord();
             }
           }
         } else if (activeServer === "hub" && activeChannel === "lft") {
@@ -1581,7 +1601,7 @@ module.exports = function discordPage(ctx) {
             Array.from({ length: Math.max(0, 2 - (sc.stack?.length || 0)) }, () => h("span", { class: "rtp-sc-chip open" }, T("frei", "open")))
           )
         ),
-        // In-place search input: updates mScroll directly without calling ctx.ui.refresh() -> ZERO focus loss!
+        // In-place search input: updates mScroll directly without calling refreshDiscord() -> ZERO focus loss!
         h("input", {
           class: "rtp-m-search",
           value: memberQuery,
@@ -1617,7 +1637,7 @@ module.exports = function discordPage(ctx) {
       h(
         "div",
         { class: "rtp-reg-l" },
-        h("div", { class: "rtp-reg-logo" }, tournamentLogoEl(ev.logo, 36)),
+        h("div", { class: "rtp-reg-logo" }, tournamentLogoEl(ev.logo, 36, ev)),
         h("div", null, h("div", { class: "rtp-reg-t" }, tierTag(ev.tier), " ", h("b", null, ev.title)), h("small", null, [fmtDateShort(ev.start), `${ev.mode}v${ev.mode}`, `Best of ${ev.bestOf}`, road.money(ev.prize), ev.filter && ev.filter !== "Open" ? ev.filter : null].filter(Boolean).join(" · ")))
       ),
       h(
@@ -1705,8 +1725,13 @@ module.exports = function discordPage(ctx) {
       if (key && road.scene()?.unreadCh?.[key]) act("discord", { type: "markRead", key });
     } else if (server) activeChannel = channel || (server === "hub" ? "g-tier-cups" : "announcements");
     streamScrollTop = -1;
+    if (typeof RLC !== "undefined" && RLC.browser && typeof RLC.browser.open === "function") {
+      RLC.browser.open("discord");
+      if (ctx.events && typeof ctx.events.emit === "function") ctx.events.emit("road:changed");
+      return;
+    }
     ctx.ui.select(road.TAB.discord);
-    ctx.ui.refresh();
+    refreshDiscord();
   }
 
   /** opens the thread with somebody and puts a message for the team into the box. It is sent by you, or not at all */

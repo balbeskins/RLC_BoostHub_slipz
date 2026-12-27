@@ -263,8 +263,9 @@ module.exports = function activate(ctx) {
     const x = live(e);
     const mine = myPlace(x);
     const until = gap(C().currentDate, x.startDate);
+    const isTopTier = !!(e.tier === "rlcs" || e.tier === "rlcs-top" || e.tier === "A" || e.tier === "S" || ["open", "major", "worlds", "lcq", "ewc", "kickoff", "finale"].includes(String(e.kind || "").toLowerCase()) || /\b(rlcs|ewc|esports world cup|major|world championship)\b/i.test(String(e.name || "")));
     return {
-      cls: x.stage === "done" ? "c-ev past" : "c-ev",
+      cls: [x.stage === "done" ? "c-ev past" : "c-ev", isTopTier && "c-ev-gold"].filter(Boolean).join(" "),
       art: seasonCup(e),
       title: e.name,
       sub: days(x.startDate, x.endDate),
@@ -1575,7 +1576,7 @@ module.exports = function activate(ctx) {
       ig.panel(
         null,
         h("div", { class: "c-evhead" }, h("div", null, h("b", null, p.name || "?", p.crew ? h("small", { style: { color: p.crew.color } }, p.crew.tag) : null), h("small", null, facts))),
-        h("div", { class: "c-modes" }, [1, 2, 3].map((m) => { const x = p.modes && p.modes[m]; return h("div", { class: m === lb.mode ? "on" : "" }, h("em", null, MODE[m]), R().emblem(x ? x.tier : -1, 78), h("b", null, x ? nf(x.mmr) : "–"), h("small", null, x ? R().rankLabel(x.tier, x.div) : t(L("Spielt nicht", "Not played"))), x && x.pos ? h("small", null, x.regionPos ? `#${nf(x.regionPos)} ${B().REGION[p.region] || ""} · #${nf(x.pos)}` : "#" + nf(x.pos)) : null, x && x.peak ? h("small", null, t(L("Bestwert {n}", "Peak {n}"), { n: B().peakShort(x.peak, x.peakRank) })) : null); })),
+        h("div", { class: "c-modes" }, [1, 2, 3].map((m) => { const x = p.modes && p.modes[m]; return h("div", { class: m === lb.mode ? "on" : "" }, h("em", null, MODE[m]), R().emblem(x ? x.tier : -1, 78), h("b", null, x ? nf(x.mmr) : "–"), h("small", null, x ? R().rankLabel(x.tier, x.div) : t(L("Spielt nicht", "Not played"))), x && x.pos ? h("small", null, x.regionPos ? `#${nf(x.regionPos)} ${B().REGION[p.region] || ""} · #${nf(x.pos)} ${t(L("Welt", "World"))}` : `#${nf(x.pos)} ${t(L("Welt", "World"))}`) : null, x && x.peak ? h("small", null, t(L("Bestwert {n}", "Peak {n}"), { n: B().peakShort(x.peak, x.peakRank) })) : null); })),
         rows.length ? h("div", { style: { marginTop: "10px" } }, ig.kv(rows)) : null
       ),
       buttons.length ? btns(buttons.map((b, i) => ig.btn2("comp/lb/a" + i, null, b.textContent.trim(), () => b.click()))) : null,

@@ -401,7 +401,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: ["tour-card", c.status, c.ai && "ai"] },
-      ctx.ui.eventLogo({ name: c.name, tier: c.circuit && typeof c.circuit === "object" ? c.circuit.tier : "", mode: c.teamSize }, { className: "tour-card-logo" }),
+      typeof ctx.ui.eventLogo === "function" ? ctx.ui.eventLogo({ name: c.name, tier: c.circuit && typeof c.circuit === "object" ? c.circuit.tier : "", mode: c.teamSize }, { className: "tour-card-logo" }) : null,
       h(
         "div",
         { class: "tour-card-main" },
@@ -634,7 +634,7 @@ module.exports = function activate(ctx) {
       h(
         "span",
         { class: "tour-car-top" },
-        h("span", { class: "tour-car-art" }, p && k !== "custom" ? ctx.ui.eventLogo({ name: p.name }, { className: "tour-car-pic" }) : h("span", { class: "tour-car-mark" }, PRESET_ICON[k] || "?")),
+        h("span", { class: "tour-car-art" }, p && k !== "custom" && typeof ctx.ui.eventLogo === "function" ? ctx.ui.eventLogo({ name: p.name }, { className: "tour-car-pic" }) : h("span", { class: "tour-car-mark" }, PRESET_ICON[k] || "?")),
         h("span", { class: "tour-car-id" }, kicker, h("b", { class: "tour-car-name" }, p ? t(p.name) : t(L("Zufällig", "Random")))),
         badge
       ),

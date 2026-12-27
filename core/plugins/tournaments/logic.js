@@ -364,12 +364,38 @@ function levelOf(state, ids) {
   return ps.length ? ps.reduce((a, p) => a + ratingOf(p), 0) / ps.length : 0;
 }
 
+/**
+ * Realistic pro-circuit eligibility check for Free Agent players in player careers:
+ * prevents a 50-OVR unranked/GC1 Free Agent from getting invited to Midweek Series,
+ * Mixed Duos, Champions Invitational, etc. alongside Tier-1 RLCS pros until they earn
+ * real standing (OVR >= 70, Ranked Top 30 World / Top 15 Region, or Road to Pro Lv. 5+).
+ */
+function isProEligibleFreeAgent(state) {
+  if (!state || state.mode !== "player") return true;
+  const userTeam = (state.teams || []).find((t) => t && t.id === state.userTeamId);
+  if (!userTeam || !userTeam.rlcFreeAgent) return true; // signed to a real club
+  const u = (state.players || []).find((p) => p && (p.id === state.userPlayerId || p.isUser));
+  const rtp = state.rlcCore && state.rlcCore.plugins && state.rlcCore.plugins["road-to-pro"];
+  const scene = (rtp && rtp.scene) || null;
+  const effOvr = Math.max(
+    Number(u && (u.ratingExact || u.rating)) || 0,
+    Number(scene && scene.officialOvr) || 0
+  );
+  if (effOvr >= 70) return true;
+  if (scene && scene.standing && Number(scene.standing.level) >= 5) return true;
+  const regRank = Number(scene && scene.rankedRegionRank) || 0;
+  const worldRank = Number(scene && scene.rankedWorldRank) || 0;
+  if ((regRank > 0 && regRank <= 15) || (worldRank > 0 && worldRank <= 30)) return true;
+  return false;
+}
+
 /** clubs that can take part: no national or duel sides, a region, enough players */
 const candidates = (state, teamSize) => withPlayers(state, () => clubsFor(state, teamSize));
 function clubsFor(state, teamSize) {
   const pts = (id) => (state.ranking && Number(state.ranking[id])) || 0;
+  const faAllowed = isProEligibleFreeAgent(state);
   const list = (state.teams || [])
-    .filter((t) => t && !t.national && !t.duelSide && t.region && active(state, t.playerIds).length >= Math.max(teamSize, 1))
+    .filter((t) => t && !t.national && !t.duelSide && !(t.rlcFreeAgent && !faAllowed) && t.region && active(state, t.playerIds).length >= Math.max(teamSize, 1))
     .map((t) => {
       const lineup = lineupOf(state, t, teamSize, t.id === state.userTeamId && state.userPlayerId != null && state.mode === "player" ? [state.userPlayerId] : null);
       return { id: t.id, name: t.name, abbrev: t.abbrev || "", region: t.region, followers: Math.max(0, Number(t.followers) || 0), points: pts(t.id), level: Math.round(levelOf(state, lineupOf(state, t, 3)) * 10) / 10, lineupLevel: Math.round(levelOf(state, lineup) * 10) / 10, own: t.id === state.userTeamId };
@@ -2698,7 +2724,7 @@ function maybeAiEvent(state, data, ctx, env) {
   cfg.name = `${hostC.name} ${["Cup", "Clash", "Showdown", "Invitational"][Math.floor(rand() * 4)]}`;
   const inv = inviteList(cfg, pool.filter((c) => c.id !== hostC.id), null, rand);
   const userC = ctx.cands.find((c) => c.own);
-  const userInvited = !!userC && userC.region === region && (userC.rank <= size * 2 || rand() < 0.4);
+  const userInvited = !!userC && userC.region === region && (userC.rank <= size * 2 || (userC.level >= 70 && rand() < 0.35));
   const list = inv.list.slice(0, userInvited ? size - 1 : size);
   const t = {
     id,
@@ -3043,4 +3069,5 @@ module.exports = {
   detail,
   calendar,
   accepted,
+  isProEligibleFreeAgent,
 };
