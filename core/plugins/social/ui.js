@@ -71,11 +71,13 @@ module.exports = function activate(ctx) {
     loading = request;
     return loading;
   }
+  /** is the place these chats are drawn in still on the screen? The side panel, or whoever shows them (Boostcord) */
+  const onScreen = (api) => (api && typeof api.live === "function" ? api.live() : ui.sideOpen);
   /** draw with what is there, fetch, then draw again (once) */
   function withData(api, draw) {
     const fresh = cache && Date.now() - cacheAt < 1500;
     draw(cache);
-    if (!fresh) load().then((v) => v && ui.sideOpen && api.refresh());
+    if (!fresh) load().then((v) => v && onScreen(api) && api.refresh());
   }
   async function refreshGame() {
     try {
@@ -1511,7 +1513,7 @@ module.exports = function activate(ctx) {
       TG().talk(key).then((r) => {
         if (lines.key !== key || !r || !r.ok) return;
         lines.list = r.messages;
-        if (view.messages.talk === key && ui.sideOpen) api.refresh();
+        if (view.messages.talk === key && onScreen(api)) api.refresh();
       });
     }
     const at = /** @type {any} */ (el.getRootNode()).activeElement; // the panel is in a tree of its own
@@ -1700,6 +1702,55 @@ module.exports = function activate(ctx) {
     badge: unreadMails,
     render: drawInbox,
   });
+
+  // ------------------------------------------------------------------ the same chats somewhere else (the browser's Boostcord)
+
+  /** which group of Boostcord somebody of the lists belongs to */
+  const DESK = { party: "friends", friends: "friends", team: "team", rivals: "rivals", known: "friends" };
+  async function deskRows() {
+    const v = await ctx.invoke("view");
+    const out = [];
+    for (const r of staffRows()) {
+      const open = r.own ? { staff: r.key.slice(4) } : { game: { kind: r.game, id: r.game === "creator" ? Number(r.key.slice(8)) || r.key.slice(8) : r.key } };
+      out.push({ key: r.key, group: r.own ? "staff" : r.game === "creator" ? "creators" : "club", name: r.name, role: r.role, unread: r.unread, last: r.last, date: r.date, face: () => staffFace(r.name), open });
+    }
+    for (const x of talks()) out.push({ key: "talk/" + x.key, group: "friends", name: x.name || (x.key.startsWith("club:") && TG() ? TG().v.team.name : x.key), role: "", unread: x.unread || 0, last: lastText(x), date: null, face: () => staffFace(x.name || "?"), open: { talk: x.key } });
+    const groupOf = new Map();
+    const people = (v && v.people) || {};
+    for (const g of ["team", "rivals", "party", "friends", "known"]) for (const p of people[g] || []) if (p && !groupOf.has(Number(p.id))) groupOf.set(Number(p.id), [p.team ? "team" : DESK[g], p]); // (a team-mate who is a friend too stays with the team)
+    const had = new Set();
+    for (const th of (v && v.threads) || []) {
+      had.add(Number(th.pid));
+      const [g, p] = groupOf.get(Number(th.pid)) || ["friends", null];
+      out.push({ key: "p/" + th.pid, group: g, name: th.name, role: th.org || "", sub: p ? p.status || "" : "", unread: th.unread, last: th.preview && th.preview.text ? (th.preview.by === "me" ? t("Du: ", "You: ") : "") + th.preview.text : null, date: th.last || null, face: () => face(th.name, th.pid, 40), open: { pid: Number(th.pid) } });
+    }
+    for (const [pid, [g, p]] of groupOf) if (!had.has(pid) && !realOf(pid)) out.push({ key: "p/" + pid, group: g, name: p.name, role: p.org || "", sub: p.status || "", unread: 0, last: null, date: null, face: () => face(p.name, pid, 40), open: { pid } });
+    return out;
+  }
+  if (typeof RLC !== "undefined") RLC.social = {
+    on,
+    rows: deskRows,
+    unread: () => (Number(snap().unread) || 0) + staffUnread() + talkUnread(),
+    open: () => Number(snap().open) || 0,
+    /** again: something new came in it, it is read once more */
+    draw: (el, row, api, again) => {
+      const o = row.open;
+      const now = view.messages;
+      const same = o.pid != null ? now.pid === o.pid : o.staff ? now.staff === o.staff : o.talk ? now.talk === o.talk : !!(now.game && now.game.kind === o.game.kind && now.game.id === o.game.id);
+      // it was open and left by itself: there is nobody to read any more. Opened again it would be asked for without end
+      if (!same && api.opened === row.key && now.pid == null && !now.staff && !now.talk && !now.game) return api.gone();
+      if (!same) show(o);
+      if (!same || again) {
+        if (o.pid != null) chats.again("thread", o.pid);
+        else if (o.staff) chats.again("staffChat", o.staff);
+      }
+      api.opened = row.key;
+      drawMessages(el, api);
+    },
+    /** the row of the conversation that is open now, null without one */
+    at: () => (view.messages.pid != null ? "p/" + view.messages.pid : view.messages.talk ? "talk/" + view.messages.talk : null),
+    invites: (el, api) => drawInvites(el, api),
+  };
 
   // ------------------------------------------------------------------ from outside
 

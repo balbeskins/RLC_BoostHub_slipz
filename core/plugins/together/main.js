@@ -24,6 +24,7 @@ const D = require("./delta");
 const C = require("./club");
 const P = require("./plans");
 const M = require("./matches");
+const Prizes = require("./prizes");
 const ART = require("./art");
 const TALK = require("./talk");
 const path = require("path");
@@ -80,6 +81,49 @@ module.exports = function activate(ctx) {
     if (!box.book || !box.book.bonds) box.book = C.book();
     return box.book;
   };
+
+  // ------------------------------------------------------------------ prize money (prizes.js)
+
+  /** the host writes down what a friend is owed for an event; id: the same for the same prize, whoever asks first */
+  function owe(/** @type {any} */ s, /** @type {number} */ pid, /** @type {{ id: string, name: any, amount: number, place?: number, ev?: any }} */ x) {
+    const name = typeof x.name === "string" ? x.name : ctx.t(x.name || "");
+    if (!Prizes.owe(bookOf(s), { ...x, name, id: `s${s.season}|${x.id}`, pid, date: s.currentDate })) return;
+    log.info(`prize money: ${nameOf(pid)} gets ${x.amount} for ${name}${x.place ? ` (place ${x.place})` : ""}`);
+  }
+  /** the friends in this career who are at a club, for the host */
+  const friendsAt = (/** @type {any} */ s, /** @type {number} */ team) => (host ? [...host.people.values()].filter((p) => Number((W.byId(s.players, p.pid) || {}).teamId) === Number(team)).map((p) => Number(p.pid)) : []);
+  const mainState = (/** @type {any} */ s) => s && s === state();
+  if (ctx.hooks.has("league:payPrizeShare"))
+    ctx.hooks.around("league:payPrizeShare", (/** @type {any} */ next, /** @type {any} */ s, /** @type {any} */ ev, /** @type {any} */ team, /** @type {any} */ place, /** @type {any} */ prize, /** @type {any[]} */ ...rest) => {
+      // on a friend's hub the host's word pays (mySide), not the same event lived through here
+      if (member) return 0;
+      const r = next(s, ev, team, place, prize, ...rest);
+      safe("the friends' prize money", () => {
+        if (!host || !team || !mainState(s)) return;
+        const share = typeof league.prizeShareOf === "function" ? Number(league.prizeShareOf(team, prize)) || 0 : 0;
+        for (const pid of friendsAt(s, team.id)) owe(s, pid, { id: `event|${(ev && ev.id) ?? ""}|${(ev && ev.name) || ""}`, name: ev && ev.name, place, amount: share, ev: ev && ev.id });
+      });
+      return r;
+    });
+  if (ctx.hooks.has("league:payDuelPrize"))
+    ctx.hooks.around("league:payDuelPrize", (/** @type {any} */ next, /** @type {any} */ s, /** @type {any} */ ev, /** @type {any} */ side, /** @type {any[]} */ ...rest) => {
+      const had = member && s && s.wallet ? s.wallet.balance : null;
+      const r = next(s, ev, side, ...rest);
+      if (had != null) s.wallet.balance = had;
+      safe("the friends' prize money (1v1, 2v2)", () => {
+        const ids = (side && side.playerIds) || [];
+        const share = ids.length ? Math.round((Number(side.prize) || 0) / ids.length) : 0;
+        if (!host || !share || !mainState(s)) return;
+        for (const p of host.people.values()) {
+          if (!ids.map(Number).includes(Number(p.pid))) continue;
+          owe(s, p.pid, { id: `duel|${(ev && ev.id) ?? ""}|${(ev && ev.name) || ""}`, name: ev && ev.name, place: side.place, amount: share });
+          // the game gave it to their club, as for every player who is not "the user"
+          const club = W.byId(s.teams, (W.byId(s.players, p.pid) || {}).teamId);
+          if (club) club.budget = (Number(club.budget) || 0) - share;
+        }
+      });
+      return r;
+    });
 
   // ------------------------------------------------------------------ lines
 
@@ -147,7 +191,7 @@ module.exports = function activate(ctx) {
       if (visit && id === visit.id && type.startsWith("s:")) return void visit.member.got(type, body);
       // somebody knocks and cannot come in (no career of ours open, or not the one they live in): say so at once,
       // they would wait for a world that never comes
-      if (!host || !mineHere(id)) return void (type === "w:hello" && active() && tell(id, "w:no", { why: host ? "other" : "closed" }));
+      if (!host || !mineHere(id)) return void (type === "w:hello" && active() && tell(id, "w:no", { why: host ? "other" : shutHere() }));
       if (type === "c:do") return void doing(host.people.get(id), body);
       if (type === "w:art") return void sendArt(id, body);
       // somebody new: a word at once and over the relays, before the whole world is on its way
@@ -178,6 +222,14 @@ module.exports = function activate(ctx) {
     if (!host) return false;
     if (!host.people.has(id)) people();
     return host.people.has(id);
+  };
+
+  /** nobody can live in what is open here: why */
+  const shutHere = () => {
+    const s = state();
+    if (member) return "guest";
+    if (!s || s.kickoff || !Array.isArray(s.players)) return "closed";
+    return !isPlayer(s) ? "manager" : onRoad(s) ? "road" : "closed";
   };
 
   // ------------------------------------------------------------------ the host's side
@@ -535,7 +587,8 @@ module.exports = function activate(ctx) {
     const v = /** @type {any} */ (visit);
     visit = null;
     push();
-    v.resolve({ ok: false, error: body && body.why === "other" ? "other" : "offline" });
+    const why = String((body && body.why) || "");
+    v.resolve({ ok: false, error: ["other", "manager", "road", "guest"].includes(why) ? why : "offline" });
   }
 
   function arrived(/** @type {string} */ id, /** @type {string} */ kind, /** @type {Buffer} */ data, /** @type {any} */ meta) {
@@ -581,7 +634,7 @@ module.exports = function activate(ctx) {
     s.rlcCore = s.rlcCore || { v: 1, settings: {}, plugins: {} };
     s.rlcCore.plugins = s.rlcCore.plugins || {};
     const club = W.byId(world.teams, me.teamId) || {};
-    s.rlcCore.plugins.together = { v: 1, data: { role: "member", link: v.id, host: peer.name || "", keep: { rev: Number(meta.rev) || 0, sign: String(meta.sign || ""), pid }, book: world.book || null, fresh: true } };
+    s.rlcCore.plugins.together = { v: 1, data: { role: "member", link: v.id, host: peer.name || "", keep: { rev: Number(meta.rev) || 0, sign: String(meta.sign || ""), pid }, book: world.book || null, prizes: Prizes.before(world.book, pid), fresh: true } };
     const make = ctx.game.get("main", "makeSaveId");
     const write = ctx.game.get("main", "writeSave");
     if (typeof write !== "function") return v.resolve({ ok: false, error: "save" });
@@ -874,11 +927,29 @@ module.exports = function activate(ctx) {
   /** what I see of my club's plans: the host's word, else what my book says */
   const myPlans = () => (host ? plansOf(Number(state().userPlayerId)) : (member && member.shared && member.shared.plans) || safe("my club's plans", () => plansOf(Number(state().userPlayerId)), null));
 
+  /** the prize money the host's book says is mine, into my wallet, each once @param {any} s @param {any} me */
+  function myPrizes(s, me) {
+    const box = store.get(s);
+    const first = !Array.isArray(box.prizes);
+    const due = Prizes.collect(bookOf(s), me.id, box);
+    for (const x of due) {
+      const line = ctx.t(L("Preisgeld: {name}", "Prize money: {name}"), { name: x.name });
+      ctx.career.money(x.amount, line, s);
+      const c = safe("my contract", () => (typeof league.careerContract === "function" ? league.careerContract(s) : null), null);
+      if (c && c.earned) c.earned.prize = (Number(c.earned.prize) || 0) + x.amount;
+      safe("a mail about prize money", () => ctx.career.mail({ title: line, body: ctx.t(x.place ? L("Platz {p}: Dein Anteil am Preisgeld ist auf deinem Konto ({m}).", "Place {p}: your share of the prize money is in your account ({m}).") : L("Dein Anteil am Preisgeld ist auf deinem Konto ({m}).", "Your share of the prize money is in your account ({m})."), { p: x.place || "", m: typeof league.fmtMoney === "function" ? league.fmtMoney(x.amount) : "$" + x.amount }) }, s));
+      log.info(`prize money: ${x.amount} for ${x.name}`);
+    }
+    if (due.length) ctx.game.save(), push();
+    else if (first) ctx.game.save();
+  }
+
   /** my own part of it, on my own hub, once: the prize of a goal, my share of a camp and what it gave me */
   function mySide() {
     const s = state();
     if (!isPlayer(s) || s.pendingMatch != null || !store.has(s)) return;
     const me = W.byId(s.players, s.userPlayerId);
+    if (me && member) myPrizes(s, me);
     const v = myPlans();
     if (!me || !v) return;
     const box = store.get(s);
@@ -1496,13 +1567,26 @@ module.exports = function activate(ctx) {
     return { id: m.fixture.id, lead: m.lead, leadName: who[0].name, mine: m.mine, theirs: m.theirs, cup: !M.ofClubs(m.fixture), who, starts: line.map(Number), bench: !line.map(Number).includes(Number(s.userPlayerId)) };
   }
 
+  /**
+   * Why a friend's career cannot be entered now, "" when it can: "closed" (none open), what their hub says (coop
+   * shutFor), "name" (we have none yet, so they cannot make our player), "soon" (our player is being made)
+   * @param {any} p
+   */
+  function shutOf(p) {
+    if (!p.open) return "closed";
+    if (p.why) return p.why;
+    if (p.life === false) return "other"; // an older hub says only that
+    if (p.you !== false) return "";
+    const c = coop();
+    return c && c.me && !c.me().name ? "name" : "soon";
+  }
   /** the careers of friends that can be joined (the main menu shows them) */
   function careers() {
     const c = coop();
     if (!c || !active()) return [];
     // open: their hub shows the career we have a player in; mine: a life of ours in it, to go on with (they need not be here)
     // old: linked, but their hub cannot do this (its own window, an older version): shown, so nobody waits for them
-    return c.peers().filter((/** @type {any} */ p) => !p.mine && !p.met && !(p.road && !lifeIn(p.id))).map((/** @type {any} */ p) => ({ old: !p.together && !lifeIn(p.id), id: p.id, who: p.who || "", name: p.name, online: p.online, open: p.open && p.you !== false && p.life !== false, career: p.career, home: p.home, face: p.face, mine: lifeIn(p.id) }));
+    return c.peers().filter((/** @type {any} */ p) => !p.mine && !p.met && !(p.road && !lifeIn(p.id))).map((/** @type {any} */ p) => ({ old: !p.together && !lifeIn(p.id), id: p.id, who: p.who || "", name: p.name, online: p.online, open: !shutOf(p), why: shutOf(p), career: p.career, home: p.home, face: p.face, mine: lifeIn(p.id) }));
   }
   /** @returns {{ save: string, club: string, date: string } | null} our save in a friend's career, when it is still there */
   function lifeIn(/** @type {string} */ link) {
@@ -1605,8 +1689,8 @@ module.exports = function activate(ctx) {
     if (!p) return { ok: false, error: "gone" };
     const had = lifeIn(id);
     if (had) return { ok: true, save: had.save, club: had.club, date: had.date };
-    if (!p.online || !p.open || p.you === false) return { ok: false, error: "offline" };
-    if (p.life === false) return { ok: false, error: "other" };
+    const why = p.online ? shutOf(p) : "closed";
+    if (why) return { ok: false, error: why === "closed" ? "offline" : why };
     return new Promise((resolve) => {
       const m = newMember(id, () => null);
       const me = (visit = { id, member: m, resolve, at: Date.now() });
@@ -1637,6 +1721,16 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("together", {
+    /**
+     * A plugin's prize for one player (tournaments, awards): true when it is taken care of here, the plugin then pays
+     * nobody. The host writes a friend's down; on a friend's hub every prize comes from the host's word.
+     */
+    prize: (/** @type {any} */ s, /** @type {number} */ pid, /** @type {any} */ x) => {
+      if (member) return true;
+      if (!host || !mainState(s) || !host.people || ![...host.people.values()].some((p) => Number(p.pid) === Number(pid))) return false;
+      owe(s, Number(pid), x);
+      return true;
+    },
     active,
     /** "host", "member" or null */
     role: () => (member ? "member" : host ? "host" : null),

@@ -39,10 +39,11 @@ module.exports = function activate(ctx) {
   function dress(setup) {
     const names = (window.RLC && RLC.historical && RLC.historical.text.REGION) || {};
     const shapes = new Map(setup.regions.map((r) => [r.id, r.shape]));
+    const halves = (ctx.historicalMap && ctx.historicalMap.divide({ width: 1000, height: 733, paths: { apac: shapes.get("apac") } })) || {};
     for (const r of setup.regions) {
       if (!r.rlcSeason) continue;
       r.name = names[r.rlcRegion] ? t(names[r.rlcRegion]) : r.name;
-      r.shape = shapes.get(r.rlcRegion) || (/^apac/.test(r.rlcRegion) ? shapes.get("apac") : null) || null;
+      r.shape = shapes.get(r.rlcRegion) || halves[r.rlcRegion] || (/^apac/.test(r.rlcRegion) ? shapes.get("apac") : null) || null;
       for (const c of r.clubs) c.regionName = `${r.name} · ${r.rlcLabel}`;
     }
   }

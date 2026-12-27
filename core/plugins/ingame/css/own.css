@@ -7,7 +7,7 @@
 .g-left .g-scroll, .g-right .g-scroll { max-height: 674px; } .g-over .g-scroll { max-height: 556px !important; } .g-full .g-scroll { height: 100%; max-height: none; } .g-scroll::-webkit-scrollbar { width: 8px; } .g-scroll::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(150, 180, 210, .35); } .g-scroll > * + * { margin-top: 14px; }
 .g-panel + .g-panel { margin-top: 16px; } .g-panel > .g-k { margin-bottom: 12px; } .g-detail { display: grid; gap: 14px; }
 
-.g-rows { gap: 8px; }
+.g-rows { gap: 8px; } .g-win { display: block; contain: layout style; } .g-win > .g-row { height: 72px; } .g-win > .g-row:not(.on, :hover, .rlc-gp-focus) { contain: layout paint style; }
 .g-row { position: relative; width: 100%; min-height: 72px; display: flex !important; align-items: center; gap: 16px; padding: 8px 20px 8px 14px !important; border-radius: 9px; background: var(--glass); border: 1.5px solid var(--edge) !important; box-shadow: 0 5px 16px rgba(0, 0, 0, .24); overflow: hidden; transition: transform .2s var(--out), border-color .15s, box-shadow .15s; }
 .g-panel .g-row, .g-box .g-row { background: var(--glass-2); border-color: var(--edge-2) !important; box-shadow: none; }
 .g-row .g-art { flex: none; width: 52px; height: 52px; display: grid; place-items: center; color: #b9c8d8; } .g-row .g-art :is(img, .ig-crest) { width: 50px; height: 50px; object-fit: contain; } .g-row .g-art .ig-photo { width: 52px; height: 52px; border-radius: 7px; } .g-row .g-art svg { width: 32px; height: 32px; }
@@ -30,3 +30,6 @@
 :is(.g-left, .g-right).g-fit { max-height: 690px; padding: 8px 14px; margin: -8px -14px; overflow: hidden auto; pointer-events: auto; } :is(.g-left, .g-right).g-fit.g-over { max-height: 572px; } :is(.g-left, .g-right).g-fit::-webkit-scrollbar { width: 8px; } :is(.g-left, .g-right).g-fit::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(150, 180, 210, .35); }
 /* buttons, or a card, right under a card: never glued to it */
 :is(.g-left, .g-right) > :is(.g-panel, .g-cards) + :is(.g-btns, .c-btns, .g-panel) { margin-top: 14px; }
+/* what a plugin adds to a page that is there (plugins.js): below the page's own, as far from it as its panels are from each other */
+.g-ext { flex: none; display: grid; gap: 14px; } * + .g-ext, .g-ext + .g-btns { margin-top: 14px; }
+[data-screen="tab/core.plugins"] .g-detail .g-btn2 { background: var(--glass) !important; }

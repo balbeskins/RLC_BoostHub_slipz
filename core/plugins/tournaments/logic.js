@@ -20,6 +20,7 @@
 
 const E = require("../ewc/engine");
 const MIX = require("./mixed");
+const OFF = require("./official");
 const { addDays, daysBetween, cmpDate } = E.dates;
 const LIB = E.bracketLib(null);
 
@@ -254,6 +255,9 @@ function normalize(input) {
     if (c.custom.reduce((a, b) => a + b, 0) !== 100) errors.push("customSum");
   } else delete c.customKey;
   c.entryFee = Math.max(0, Math.round(Number(c.entryFee) || 0));
+  // a recognized organizer's grant and own titles (official.js; preview() takes them out again for anybody else)
+  c.grant = c.grant === true;
+  c.titles = OFF.titlesOf(c.titles);
   // a season circuit event (circuit.js) may spread a stage over weeks: the Club League plays one match day a week
   c.circuit = !!c.circuit;
   c.days = Array.isArray(c.days) ? c.days.map((d) => clamp(Math.round(Number(d) || 1), 1, c.circuit ? 70 : 10)) : null;
@@ -329,7 +333,20 @@ const userRegionOf = (state) => {
   const t = (state.teams || []).find((x) => x && x.id === state.userTeamId);
   return t ? t.region || null : null;
 };
-const playerOf = (state, id) => (state.players || []).find((p) => p && p.id === id) || null;
+/** a player by id. While a list of clubs is made (candidates) the players are looked up once, not for every place of
+ *  every roster again */
+let known = /** @type {Map<any, any> | null} */ (null);
+const playerOf = (state, id) => (known ? known.get(id) || null : (state.players || []).find((p) => p && p.id === id) || null);
+function withPlayers(state, run) {
+  if (known) return run();
+  known = new Map();
+  for (const p of state.players || []) if (p && !known.has(p.id)) known.set(p.id, p);
+  try {
+    return run();
+  } finally {
+    known = null;
+  }
+}
 const active = (state, ids) => (ids || []).map((id) => playerOf(state, id)).filter((p) => p && !p.retired);
 const ratingOf = (p) => (Number(p.rating) || 0) + (Number(p.form) || 0);
 
@@ -348,7 +365,8 @@ function levelOf(state, ids) {
 }
 
 /** clubs that can take part: no national or duel sides, a region, enough players */
-function candidates(state, teamSize) {
+const candidates = (state, teamSize) => withPlayers(state, () => clubsFor(state, teamSize));
+function clubsFor(state, teamSize) {
   const pts = (id) => (state.ranking && Number(state.ranking[id])) || 0;
   const list = (state.teams || [])
     .filter((t) => t && !t.national && !t.duelSide && t.region && active(state, t.playerIds).length >= Math.max(teamSize, 1))
@@ -573,6 +591,7 @@ function economics(cfg, ctx) {
   const rights = prod.rights * D * scale * prestige * clamp(Math.sqrt(realPool / 100000), 0.5, 4) * clamp(viewers / INCOME_K.rightsViewers, 0.3, 1.5) * cred;
   if (rights > 0) line("rights", rights, 0.8, 1.2, { days: D });
   line("merch", (attendance * 4 + viewers * D * 0.03 + hostF * 0.005) * scale, 0.6, 1.3);
+  if (ctx.grant > 0) inc.push({ key: "grant", exp: ctx.grant, low: ctx.grant, high: ctx.grant, vars: { share: Math.round((ctx.grant / Math.max(1, P)) * 100) } });
   if (cfg.entryFee) inc.push({ key: "entry", exp: cfg.entryFee * N, low: cfg.entryFee * N, high: cfg.entryFee * N, vars: { fee: cfg.entryFee, teams: N } });
   // sponsors underwrite the budget that tickets, media and merch leave open (they count on part of that money),
   // the more the bigger the host's name is for an event of this size, and more for a prestigious event
@@ -628,7 +647,7 @@ function actualIncome(eco, outcome, rand) {
   const home = outcome.ownFinal ? 1 : 0;
   const out = [];
   for (const l of eco.income) {
-    if (l.key === "sponsors" || l.key === "entry") continue;
+    if (l.key === "sponsors" || l.key === "entry" || l.key === "grant") continue; // paid at the start
     let f = 0.9 + 0.2 * r();
     if (l.key === "tickets") f *= (0.9 + 0.2 * fin) * (1 + 0.12 * home);
     if (l.key === "stream" || l.key === "rights") f *= (0.85 + 0.3 * fin) * (1 + 0.08 * home);
@@ -1345,6 +1364,11 @@ function hostOffers(hosts, cfg, hctx) {
 
 const TEXT = {
   check: {
+    "official-member": L("In einer gemeinsamen Karriere bewirbt sich, wem sie gehört.", "In a career together, the one it belongs to applies."),
+    "official-pending": L("Deine Bewerbung läuft schon, die Antwort kommt am {until}.", "Your application is out already, the answer comes on {until}."),
+    "official-valid": L("Du bist schon anerkannter Veranstalter, bis {until}.", "You are a recognized organizer already, until {until}."),
+    "official-cooldown": L("Nach dem Nein geht es wieder ab {until}.", "After the no you can apply again from {until}."),
+    "official-name": L("Dafür ist dein Name noch nicht gross genug: {need} Follower auf allen Kanälen zusammen, oder Ergebnisse, die man in der RLCS kennt.", "Your name is not big enough yet: {need} followers on all channels together, or results the RLCS knows."),
     customSum: L("Die Anteile des Preisgelds müssen zusammen 100 % ergeben.", "The prize shares must add up to 100%."),
     swissSmall: L("Swiss braucht mindestens 8 Teams: K.-o. stattdessen.", "Swiss needs at least 8 teams: knockout instead."),
     openSmall: L("Eine Open-Qualifikation braucht mindestens 32 Teams: Swiss stattdessen.", "An Open qualifier needs at least 32 teams: Swiss instead."),
@@ -1527,6 +1551,22 @@ function newData() {
   return { seq: 0, list: [], archive: [], aiLast: null, notes: [], noteSeq: 0, asks: [], askSeq: 0 };
 }
 
+/** the answer to the user's application as a recognized organizer, on its day (official.js) */
+function officialDay(state, data, env) {
+  const got = OFF.answer(data, state.currentDate);
+  if (!got) return;
+  const fx = env.fx;
+  const o = data.official;
+  const host = (fx.host && fx.host.name) || "";
+  if (got === "yes") {
+    const vars = { until: fx.date(o.until), n: o.left, share: Math.round(o.share * 100), cap: fx.money(Math.round(OFF.RULES.cap * (env.scale || 1))), host };
+    fx.mail(fx.say(OFF.TEXT.yesTitle), fx.say(OFF.TEXT.yesBody, vars));
+    if (host) fx.news({ headline: fx.say(OFF.TEXT.newsHead, vars), body: fx.say(OFF.TEXT.newsBody, vars), teamId: (fx.host && fx.host.teamId) != null ? fx.host.teamId : undefined });
+    fx.remember({ type: "tournament:recognized", text: `${host || "the user"} is a recognized organizer`, teams: [], data: { until: o.until, by: o.by || null } });
+  } else fx.mail(fx.say(OFF.TEXT.noTitle), fx.say(OFF.TEXT.noBody, { again: fx.date(addDays(o.answerOn, OFF.RULES.cooldown)) }));
+  fx.note({ kind: "official", yes: got === "yes" });
+}
+
 /** who pays a tournament's bills: the user (env.fx), or the host that took it over (its money, never the user's) */
 function payerOf(t, fx) {
   if (!t || !t.funder) return { canPay: (a) => fx.canPay(a), pay: (a, note) => fx.pay(a, note) };
@@ -1587,14 +1627,19 @@ function preview(cfgIn, ctx) {
     }
   }
   if ((ctx.ownTours || []).length >= 2) errors.push("many");
+  // the grant and the own titles are for a recognized organizer; an event somebody else pays gets no grant
+  const known = OFF.valid(ctx.official, ctx.today);
+  if (!known) cfg.titles = null;
+  const grant = cfg.grant && known && !ctx.funder ? OFF.grantFor(cfg.prize, ctx.official, ctx.today, ctx.scale) : 0;
+  cfg.grant = grant > 0;
   const byIdC = new Map(cands.map((c) => [c.id, c]));
   const field = inv.list.map((id) => byIdC.get(id)).filter(Boolean);
-  const eco = economics(cfg, { field, hostRegion: ctx.hostRegion, hostFollowers: ctx.hostFollowers, scale: ctx.scale, easy: ctx.easy, days: sch.days, lead: start ? daysBetween(ctx.today, start) : null });
+  const eco = economics(cfg, { field, hostRegion: ctx.hostRegion, hostFollowers: ctx.hostFollowers, scale: ctx.scale, easy: ctx.easy, days: sch.days, lead: start ? daysBetween(ctx.today, start) : null, grant });
   if (cfg.prize < eco.minPrize) {
     errors.push("prizeLow");
     vars.min = eco.minPrize;
   }
-  return { cfg, errors: [...new Set(errors)], warnings, vars, stages: sch.stages, days: sch.days, startDate: start, endDate: end, invites: inv, field, eco, clash, prizes: prizeTable(cfg.prize, bandsOf(cfg, cfg.size), cfg.size), bands: formatBands(cfg, cfg.size), lead: start ? daysBetween(ctx.today, start) : null };
+  return { cfg, errors: [...new Set(errors)], warnings, vars, stages: sch.stages, days: sch.days, startDate: start, endDate: end, invites: inv, field, eco, clash, prizes: prizeTable(cfg.prize, bandsOf(cfg, cfg.size), cfg.size), bands: formatBands(cfg, cfg.size), lead: start ? daysBetween(ctx.today, start) : null, grant };
 }
 
 /** the default name: "<org> Invitational", "<org> 1v1 Cup" ... */
@@ -1648,6 +1693,10 @@ function announce(state, data, cfgIn, ctx, env) {
     log: [],
   };
   if (funder) t.funder = Object.assign({}, funder);
+  if (pv.grant > 0) {
+    t.grant = { amount: pv.grant, asked: data.official.asked };
+    data.official.left = Math.max(0, (Number(data.official.left) || 0) - 1);
+  }
   // the sponsors' last day to answer: three days before the start
   for (const s of t.sponsors) if (cmpDate(s.arriveOn, addDays(t.startDate, -3)) > 0) s.arriveOn = addDays(t.startDate, -3);
   t.budget.lines.push({ date: today, key: "deposit", amount: -eco.deposit });
@@ -1713,6 +1762,9 @@ function cancel(state, data, id, reason, env) {
   }
   t.status = "cancelled";
   t.cancelled = { date: state.currentDate, reason, refund };
+  // the grant is only paid at the start: it can go to another tournament of the same year
+  const o = data.official;
+  if (t.grant && o && o.status === "yes" && o.asked === t.grant.asked) o.left = Math.min(OFF.RULES.grants, (Number(o.left) || 0) + 1);
   const vars = { name: t.name, refund: fx.money(refund), have: accepted(t).length, need: fx.money(t.cancelNeed || 0) };
   if (organized(t)) fx.mail(fx.say(TEXT.cancelTitle, vars), fx.say(TEXT.organizer.cancelBody, vars));
   else if (!t.ai) {
@@ -1756,6 +1808,7 @@ function daily(state, data, env) {
   const fx = env.fx;
   const today = state.currentDate;
   if (typeof env.hostEnv === "function") answerAsks(state, data, env);
+  officialDay(state, data, env);
   for (const t of data.list.slice()) {
     if (t.status !== "announced") continue;
     if (t.mixed) mixedReseat(state, t, env);
@@ -1848,11 +1901,18 @@ function sponsorsDue(t) {
   return Math.round(signed * (ratio < 0.75 ? Math.max(0.5, ratio) : 1));
 }
 
-/** what is paid at the start: sponsors and entry fees in, the rest of the costs out (negative = the user pays) */
+/** the grant of a recognized organizer: in full for a full field, less with fewer teams than announced */
+function grantDue(t) {
+  if (!t.grant || !(t.grant.amount > 0)) return 0;
+  const ratio = accepted(t).length / Math.max(1, t.cfg.size);
+  return Math.round(t.grant.amount * (ratio < 0.75 ? Math.max(0.5, ratio) : 1));
+}
+
+/** what is paid at the start: sponsors, the grant and entry fees in, the rest of the costs out (negative = the user pays) */
 function startPayment(t) {
   const sponsors = sponsorsDue(t);
   const entry = t.cfg.entryFee ? t.cfg.entryFee * accepted(t).length : 0;
-  return sponsors + entry - (t.budget.forecast.rest || 0);
+  return sponsors + grantDue(t) + entry - (t.budget.forecast.rest || 0);
 }
 
 /**
@@ -1876,21 +1936,24 @@ function start(state, data, t, env) {
   }
   if (!t.ai) {
     const pay = startPayment(t);
+    const grant = grantDue(t);
     const money = payerOf(t, fx);
     if (pay < 0 && !money.canPay(-pay)) {
       t.cancelNeed = -pay;
       cancel(state, data, t.id, "money", env);
       return false;
     }
-    if (pay) money.pay(pay, `${t.name}: ${pay < 0 ? "rest payment" : "sponsors and entry fees"}`);
+    if (pay) money.pay(pay, `${t.name}: ${pay < 0 ? "rest payment" : grant ? "sponsors, grant and entry fees" : "sponsors and entry fees"}`);
     const sponsors = sponsorsDue(t);
     const entry = t.cfg.entryFee ? t.cfg.entryFee * field0.length : 0;
     t.budget.lines.push({ date: state.currentDate, key: "rest", amount: -(t.budget.forecast.rest || 0) });
     if (sponsors) t.budget.lines.push({ date: state.currentDate, key: "sponsors", amount: sponsors });
+    if (grant) t.budget.lines.push({ date: state.currentDate, key: "grant", amount: grant });
     if (entry) t.budget.lines.push({ date: state.currentDate, key: "entry", amount: entry });
     t.budget.paid += t.budget.forecast.rest || 0;
-    t.budget.received += sponsors + entry;
+    t.budget.received += sponsors + grant + entry;
     t.budget.sponsors = sponsors;
+    t.budget.grant = grant;
     t.budget.entry = entry;
   }
   for (const s of t.sponsors) if (s.status === "offered" || s.status === "future") s.status = "expired";
@@ -2132,7 +2195,7 @@ function finish(state, data, t, env) {
   // champion, the finalist and, at a big event, the semi-finalists a title of the event
   if (champ != null) {
     const places = ev.placings.slice(0, 4).map((p) => (p ? p.teamId : null));
-    fx.remember({ type: "tournament:placings", text: `${t.name}: won by ${info.name(champ)}${runner != null ? `, ${info.name(runner)} second` : ""}`, teams: places.filter((x) => x != null), data: { id: t.id, name: t.name, preset: t.cfg.preset || "custom", prestige: (t.circuit && t.circuit.prestige) || (PRESETS[t.cfg.preset] || PRESETS.custom).prestige, size: n, lan: !!t.cfg.lan, places, circuit: t.circuit ? t.circuit.series : null } });
+    fx.remember({ type: "tournament:placings", text: `${t.name}: won by ${info.name(champ)}${runner != null ? `, ${info.name(runner)} second` : ""}`, teams: places.filter((x) => x != null), data: { id: t.id, name: t.name, preset: t.cfg.preset || "custom", prestige: (t.circuit && t.circuit.prestige) || (PRESETS[t.cfg.preset] || PRESETS.custom).prestige, size: n, lan: !!t.cfg.lan, places, circuit: t.circuit ? t.circuit.series : null, ...(t.cfg.titles && !t.ai && !organized(t) ? { titles: t.cfg.titles, field: ev.field.slice() } : {}) } });
   }
   if (organized(t)) {
     if (mineP) fx.mail(fx.say(TEXT.aiDoneTitle, vars), fx.say(TEXT.organizer.doneBody, Object.assign({}, vars, { place: fx.ordinal(mineP.place), prize: mineP.prize ? ` (${fx.money(mineP.prize)})` : "" })));
@@ -2175,7 +2238,7 @@ function finish(state, data, t, env) {
   t.budget.received += late;
   t.budget.actual = act;
   const cost = eco.cost;
-  const income = (t.budget.sponsors || 0) + (t.budget.entry || 0) + late;
+  const income = (t.budget.sponsors || 0) + (t.budget.grant || 0) + (t.budget.entry || 0) + late;
   const net = income - cost;
   t.budget.net = net;
   t.budget.ownPrize = mineP ? mineP.prize : 0;
@@ -2839,7 +2902,7 @@ function detail(state, data, id, env) {
     names,
     invites: t.invites.map((r) => ({ teamId: r.teamId, why: r.why, status: r.status, answerOn: r.answerOn, answered: r.answered || null, chance: r.chance != null ? r.chance : null, userInvite: !!r.userInvite })),
     sponsors: t.sponsors.map((s) => ({ id: s.id, name: s.name, tier: s.tier, amount: s.amount, status: s.status, until: s.until || null, arriveOn: s.arriveOn })),
-    budget: t.ai || organized(t) ? null : { forecast: t.budget.forecast, lines: t.budget.lines, paid: t.budget.paid, received: t.budget.received, actual: t.budget.actual || null, net: t.budget.net != null ? t.budget.net : null, sponsors: t.budget.sponsors || 0, entry: t.budget.entry || 0, ownPrize: t.budget.ownPrize || 0, refundNow: t.status === "announced" ? refundOf(t, daysBetween(state.currentDate, t.startDate)) : 0, startPayment: t.status === "announced" ? startPayment(t) : null },
+    budget: t.ai || organized(t) ? null : { forecast: t.budget.forecast, lines: t.budget.lines, paid: t.budget.paid, received: t.budget.received, actual: t.budget.actual || null, net: t.budget.net != null ? t.budget.net : null, sponsors: t.budget.sponsors || 0, entry: t.budget.entry || 0, grant: t.budget.grant || (t.grant && t.status === "announced" ? t.grant.amount : 0), ownPrize: t.budget.ownPrize || 0, refundNow: t.status === "announced" ? refundOf(t, daysBetween(state.currentDate, t.startDate)) : 0, startPayment: t.status === "announced" ? startPayment(t) : null },
     prizes: prizeTable(t.cfg.prize, bandsOf(t.cfg, ev ? ev.field.length : t.cfg.size), ev ? ev.field.length : t.cfg.size),
     placings: ev && ev.stage === "done" ? (t.result ? t.result.placings : []) : [],
     stages,
@@ -2963,6 +3026,7 @@ module.exports = {
   daily,
   startPayment,
   sponsorsDue,
+  grantDue,
   INCOME_K,
   EASY,
   start,

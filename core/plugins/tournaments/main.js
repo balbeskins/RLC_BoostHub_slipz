@@ -3,7 +3,9 @@
 const T = require("./logic");
 const C = require("./circuit");
 const MIX = require("./mixed");
+const OFF = require("./official");
 const SEASON = require("./season");
+const LINE = require("./lineup");
 const { addDays } = require("../ewc/engine").dates;
 
 /**
@@ -320,9 +322,13 @@ module.exports = function activate(ctx) {
         const team = teamOf(state, teamId);
         if (!team || !amount) return;
         team.budget = (Number(team.budget) || 0) + amount;
-        if (teamId === state.userTeamId) {
+        if (teamId !== state.userTeamId) {
+          // a friend of a career together can be at another club: the game pays "the user" alone, the plugin together
+          // listens to this call for everybody else (a no-op without it)
+          if (!isManager(state)) safe("prize share", () => fn("payPrizeShare") && fn("payPrizeShare")(state, { id: `tour|${t.id}`, name: t.name }, team, place, amount), null);
+        } else {
           if (isManager(state)) safe("ledger", () => fn("ledgerMine") && fn("ledgerMine")(state, team, "prize", amount, t.name), null);
-          else safe("prize share", () => fn("payPrizeShare") && fn("payPrizeShare")(state, { name: t.name }, team, place, amount), null);
+          else safe("prize share", () => fn("payPrizeShare") && fn("payPrizeShare")(state, { id: `tour|${t.id}`, name: t.name }, team, place, amount), null); // (two of a season can have one name)
         }
         if (aiHost != null) {
           const h = teamOf(state, aiHost);
@@ -358,7 +364,9 @@ module.exports = function activate(ctx) {
   function mixedPrize(state, mx, amount, t) {
     const share = Math.floor((amount || 0) / Math.max(1, mx.players.length));
     if (!share) return;
+    const tg = ctx.services.has("together") ? ctx.services.get("together") : null;
     for (const pid of mx.players) {
+      if (tg && typeof tg.prize === "function" && tg.prize(state, pid, { id: `mixed|${t.id}`, name: t.name, amount: share })) continue;
       if (state.mode === "player" && pid === state.userPlayerId) {
         ctx.career.money(share, t.name, state);
         continue;
@@ -884,6 +892,16 @@ module.exports = function activate(ctx) {
     });
   }
 
+  // the RLCS 2v2: whoever his club did not enter plays with somebody of another club of the region
+  if (ctx.hooks.has("league:duelCandidates")) {
+    ctx.hooks.after("league:duelCandidates", (duos, args) => {
+      const [state, mode, region, taken] = args;
+      if (Number(mode) !== 2 || !Array.isArray(duos) || !duos.length || !on(state) || ctx.settings.get("mixedDuos", state) === false) return duos;
+      const eff = G("effRating");
+      return safe("2v2 pairs", () => LINE.withMixed(state, duos, region, taken instanceof Set ? taken : new Set(), typeof eff === "function" ? eff : (x) => (Number(x.rating) || 0) + (Number(x.form) || 0)), null) || duos;
+    });
+  } else ctx.log.warn("RLCS 2v2: the game's list of duos was not found, only duos of one club play");
+
   // The game's morale after a series counts everybody of the club who did not play as benched (mafe: after three 2v2
   // matches the third player was unhappy and the board wrote that he only watched). In a 1v1, a 2v2 or with drafted
   // rosters there is no place for him: only the players who were entered feel the result, nobody's bench run grows.
@@ -970,8 +988,29 @@ module.exports = function activate(ctx) {
       career: h.career,
       ownTours: own,
       rand: ctx.career.rand(`tour:plan:${state.currentDate}`),
+      official: isMember() ? null : data.official || null,
     };
   }
+
+  /** the user's name in the scene: all his channels together, and what his results say (official.js) */
+  function nameOf(state) {
+    const hub = ctx.services.has("creator-hub") ? ctx.services.get("creator-hub") : null;
+    const r = hub && typeof hub.reach === "function" ? safe("reach", () => hub.reach(state), null) : null;
+    const who = whoOf(state);
+    const all = r ? (Number(r.y) || 0) + (Number(r.youtube) || 0) + (Number(r.twitch) || 0) : 0;
+    // without the creator hub: the followers the game knows
+    return OFF.standing({ reach: r ? all : Number(who.rep.followers) || 0, results: T.reputation(who.rep).results });
+  }
+  /** in a career together the tournaments are the host's: a member's own application would be gone with the next day */
+  const isMember = () => {
+    const tg = ctx.services.has("together") ? ctx.services.get("together") : null;
+    return !!tg && typeof tg.role === "function" && safe("role", () => tg.role(), null) === "member";
+  };
+  const officialView = (state, data) => {
+    if (isMember()) return null;
+    const v = OFF.viewOf(data.official, state.currentDate, nameOf(state), moneyScale(state));
+    return Object.assign(v, { untilText: v.until ? date(v.until) : "" });
+  };
 
   function checkText(key, vars) {
     return say(T.TEXT.check[key] || { de: key, en: key }, vars);
@@ -1051,8 +1090,22 @@ module.exports = function activate(ctx) {
       asksOpen: (data.asks || []).filter((a) => a.status === "pending" || a.status === "counter").length,
       asksMax: T.HOST_K.maxOpen,
       organized: { used: T.organizedIn(data, state.season), max: T.ORGANIZED_PER_SEASON },
+      official: safe("official", () => officialView(state, data), null),
+      grant: pv.grant || 0,
     };
   });
+
+  /** the user applies as a recognized organizer: grants and titles of his own */
+  ctx.actions.register("applyOfficial", () => {
+    const state = need();
+    if (!state) return ERR("off");
+    if (isMember()) return ERR("official-member", { text: checkText("official-member", {}) });
+    const data = store.get(state);
+    const r = OFF.apply(data, state.currentDate, nameOf(state), T.hostTrack(data, state.currentDate).last, ctx.career.rand(`tour:official:${state.currentDate}`));
+    if (!r.ok) return ERR(r.error, { text: checkText(r.error, { until: r.until ? date(r.until) : "", need: OFF.RULES.reach.toLocaleString("en-US") }) });
+    ctx.log.info(`applied as a recognized organizer (answer on ${r.answerOn})`);
+    return { ok: true, answerOn: r.answerOn, answerText: date(r.answerOn), official: officialView(state, data) };
+  }, { saves: true });
 
   /** the hosts for the wizard: a rough chance each (a band), what a counter-offer would be, the reasons as text */
   function hostOffersFor(state, data, pv, pctx) {
@@ -1164,6 +1217,22 @@ module.exports = function activate(ctx) {
   });
 
   /** the user's pick in a draft he is a captain in */
+  /** the tournament's page, with who plays for the own club in it */
+  const detailOf = (state, data, id) => {
+    const d = T.detail(state, data, id, env(state, data));
+    const t0 = d && data.list.find((x) => x.id === id);
+    const team = t0 && teamOf(state, state.userTeamId);
+    if (team) d.ownPick = safe("own line-up", () => LINE.pickView(state, t0, ownLineup(state, t0, team)), null);
+    return d;
+  };
+  /** the user's line-up for a 1v1 or 2v2: { id, players } */
+  ctx.actions.register("lineup", (p) => {
+    const state = need();
+    if (!state || !p) return ERR("off");
+    const data = store.get(state);
+    const why = LINE.setPick(state, data.list.find((x) => x.id === p.id), p.players);
+    return why ? ERR(why, { text: say({ de: "Das geht jetzt nicht mehr.", en: "That is no longer possible." }) }) : { ok: true, detail: detailOf(state, data, p.id) };
+  }, { saves: true });
   ctx.actions.register("draftPick", (p) => {
     const state = need();
     if (!state || !p) return ERR("off");
@@ -1180,8 +1249,7 @@ module.exports = function activate(ctx) {
   ctx.actions.register("detail", (p) => {
     const state = need();
     if (!state || !p) return null;
-    const data = store.get(state);
-    return T.detail(state, data, p.id, env(state, data));
+    return detailOf(state, store.get(state), p.id);
   });
 
   // templates: across all careers (the plugin's own JSON file)

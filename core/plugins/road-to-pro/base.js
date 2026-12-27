@@ -320,6 +320,8 @@ module.exports = function base(ctx) {
       trackFixtures(viewCache);
       return viewCache;
     })());
+  /** after something changed: a look that was on its way already may not know it yet, so another one follows it */
+  const loadFresh = () => (loading ? loading.then(() => loadView()) : loadView());
 
   // the game's own Career Full-Time screen stays away from the series Road to Pro plays (they have their own ending)
   const roadFixtures = new Set();
@@ -409,7 +411,7 @@ module.exports = function base(ctx) {
 
   const road = (ctx.road = {
     h, L, t, kit, TAB, ICO, svgSpan, snap, gameFn, isPlayerCareer, coreAsset, hashStr, avatarEl, renderRichText, tournamentLogoEl, sixMansCrestSvg, computeBadges,
-    isDe, fmtNum, money, fmtDateShort, fmtDateLong, fmtDay, daysTo, inDays, X, pts, signed, loadView, act, perform, offerButton, go, tierTag, roleClassOf, rankLabelOfMmr, rankIconUrlForMmr,
+    isDe, fmtNum, money, fmtDateShort, fmtDateLong, fmtDay, daysTo, inDays, X, pts, signed, loadView, loadFresh, act, perform, offerButton, go, tierTag, roleClassOf, rankLabelOfMmr, rankIconUrlForMmr,
     scene, board, memberOf, card, kv, bar, note, empty, nameBtn, scroller, settle, roadFixtures, clearPhotos: () => photoCache.clear(),
     /** the open part of a page with a switch, by tab */
     pageView: {},

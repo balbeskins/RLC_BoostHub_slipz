@@ -404,6 +404,14 @@ class Brain:
             note(msg)
 
     # ---- bot -> server
+    def as_wanted(self):
+        """Nothing of ours is in the bot's controls right now (no hold, no shaping, no rule at work): its message
+        goes on without being read, up to 120 times a second for each bot. The count for the log is kept."""
+        if self.broken or len(self.own) != 1 or self.hold > 0.0 or self.human.on or self.overrides:
+            return False
+        self.rate.inputs()
+        return True
+
     def controls(self, index, wanted):
         """The controls car `index` gets when its bot asks for `wanted` (a ControllerState), or None for
         the bot's own."""
@@ -499,7 +507,8 @@ class Link:
                         note(f"{self.brain.load.name}: loaded, told the plugin")
                 if kind == "input" and self.gate is not None:
                     self.gate.answered()
-                if kind in ("input", None) and not self.brain.broken and self.brain.own:
+                if kind in ("input", None) and not self.brain.broken and self.brain.own and not (
+                        kind == "input" and self.brain.as_wanted()):
                     try:
                         msg = self.flat.InterfacePacket.unpack(body).message
                         if isinstance(msg, self.flat.PlayerInput):
@@ -587,13 +596,16 @@ def serve(spec, flat, listener, server, brain, child_env=None):
     port = listener.getsockname()[1]
     env = dict(child_env if child_env is not None else os.environ,
                RLBOT_SERVER_IP="127.0.0.1", RLBOT_SERVER_PORT=str(port))
-    child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=env, shell=True)
+    soft = L.soft_flags(spec)
+    child = subprocess.Popen(spec["cmd"], cwd=spec.get("cwd") or None, env=env, shell=True, creationflags=soft)
     links = []
     level, label = brain.level, str((spec.get("perf") or {}).get("label") or "bot")
     stop = threading.Event()
     if level is not None:
         tree = L.Tree(child.pid)
         threading.Thread(target=L.watch, args=(tree, note, label, stop), daemon=True).start()
+    if soft:
+        threading.Thread(target=L.soft_end, args=(L.Tree(child.pid), brain.load, stop), daemon=True).start()
     try:
         while True:
             if child.poll() is not None and all(l.closed for l in links):

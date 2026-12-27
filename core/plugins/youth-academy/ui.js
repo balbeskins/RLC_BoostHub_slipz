@@ -380,12 +380,14 @@ module.exports = function activate(ctx) {
   // ------------------------------------------------------------------ prospects: list and detail in one card
 
   function prospects(v) {
+    if (filter === "kids" && !v.kids) filter = "academy"; // switched off in the settings
     const groups = {
+      kids: v.kids || [],
       academy: v.prospects.filter((p) => p.status === "academy"),
       report: v.prospects.filter((p) => p.status === "report"),
       graduates: v.graduates.filter((g) => g.here).reverse(),
     };
-    const keyOf = (x) => (x.playerId != null ? "g" + x.playerId : "p" + x.id);
+    const keyOf = (x) => (x.playerId != null ? "g" + x.playerId : (x.mmr ? "k" : "p") + x.id);
     const listEl = h("div", { class: "ya-list", onscroll: () => (scrollMem[filter] = listEl.scrollTop) });
     const detail = h("div", { class: "ya-detail" });
     const items = [];
@@ -431,7 +433,8 @@ module.exports = function activate(ctx) {
         ["academy", t("Akademie", "Academy")],
         ["report", t("Berichte", "Reports")],
         ["graduates", t("Absolventen", "Graduates")],
-      ].map(([id, label]) => ({ id, title: `${label} · ${groups[id].length}` })),
+        v.kids ? ["kids", t("Junge Talente", "Prodigies")] : null,
+      ].filter(Boolean).map(([id, label]) => ({ id, title: `${label} · ${groups[id].length}` })),
       onSelect: (id) => {
         filter = id;
         for (const b of tabs.children) {
@@ -449,15 +452,18 @@ module.exports = function activate(ctx) {
 
   function emptyText() {
     if (filter === "report") return t("Keine offenen Berichte. Starte rechts eine Talentsuche.", "No open reports. Start a talent search on the right.");
+    if (filter === "kids") return t("Diesen Monat fällt niemand auf.", "Nobody stands out this month.");
     if (filter === "graduates") return t("Noch keine Absolventen im Kader.", "No graduates in the squad yet.");
     return t("Die Akademie ist leer. Nimm Talente aus den Berichten auf.", "The academy is empty. Take prospects from the reports.");
   }
   function itemLine(x) {
+    if (x.mmr) return t("{age} Jahre · {mmr} im {mode}", "Age {age} · {mmr} in {mode}", { age: x.age, mmr: x.best, mode: x.bestMode });
     if (x.playerId != null) return x.loan ? t("Verliehen an {club}", "On loan at {club}", { club: x.loan.hostName }) : t("{age} Jahre · Rating {r}", "Age {age} · rating {r}", { age: x.age, r: fmtRating(x.rating) });
     if (x.status === "report") return t("{age} Jahre · Rating {a}–{b}", "Age {age} · rating {a}–{b}", { age: x.age, a: x.ratingLo, b: x.ratingHi });
     return t("{age} Jahre · Rating {r}", "Age {age} · rating {r}", { age: x.age, r: fmtRating(x.rating) });
   }
   function itemChip(x) {
+    if (x.mmr) return x.pinned ? h("span", { class: "rlc-chip gold" }, t("Beobachtet", "Followed")) : x.level !== "low" ? h("span", { class: "rlc-chip" }, x.level === "top" ? t("Top 100", "Top 100") : "1900+") : null;
     if (x.playerId != null) return x.loan ? h("span", { class: "rlc-chip warn" }, t("Leihe", "Loan")) : h("span", { class: "rlc-chip" }, t("Profi", "Pro"));
     return h("span", { class: "ya-est num" }, `${x.estLo}–${x.estHi}`);
   }
@@ -467,6 +473,10 @@ module.exports = function activate(ctx) {
 
   function detailOf(v, groups, key) {
     if (!key) return [];
+    if (key[0] === "k") {
+      const k = groups.kids.find((x) => "k" + x.id === key);
+      return k ? kidDetail(v, k, groups.kids) : [];
+    }
     if (key[0] === "g") {
       const g = groups.graduates.find((x) => "g" + x.playerId === key);
       return g ? graduateDetail(v, g) : [];
@@ -531,6 +541,45 @@ module.exports = function activate(ctx) {
     }
     out.push(act);
     return out;
+  }
+
+  /** a child of the ladder: what is known, how it went on, and the pin */
+  function kidDetail(v, k, list) {
+    const r = v.kidsRules;
+    const rows = [
+      [t("Alter", "Age"), k.yearsLeft === 1 ? t("{n} Jahre · RLCS in einem Jahr", "{n} · RLCS in one year", { n: k.age }) : t("{n} Jahre · RLCS in {y} Jahren", "{n} · RLCS in {y} years", { n: k.age, y: k.yearsLeft })],
+      k.nation ? [t("Nation", "Nation"), String(k.nation)] : null,
+      ...Object.entries(k.mmr).map(([mode, mmr]) => [mode, t("{n} MMR", "{n} MMR", { n: mmr })]),
+      [t("Bestwert", "Peak"), String(k.peak)],
+      k.pinned ? [t("Beobachtet seit", "Followed for"), !k.followed ? t("diesem Monat", "this month") : k.followed === 1 ? t("einem Monat", "1 month") : t("{n} Monaten", "{n} months", { n: k.followed })] : null,
+    ].filter(Boolean);
+    const full = !k.pinned && r.pinned >= r.pins;
+    return [
+      detailHead(k.name, k.prodigy ? t("Junges Talent", "Young prodigy") : t("Bald alt genug", "Soon old enough")),
+      kit.kv(rows),
+      k.log.length > 1 ? curve(k.log) : null,
+      h(
+        "div",
+        { class: "ya-act" },
+        kit.button(k.pinned ? t("Nicht mehr beobachten", "Stop following") : full ? t("Liste voll", "Board full") : t("Beobachten", "Follow"), {
+          kind: k.pinned ? "ghost" : full ? "" : "gold",
+          key: "ya/pin/" + k.id,
+          disabled: busy || full,
+          onClick: () => run("pin", { id: k.id, on: !k.pinned }, (res) => (res.pinned ? t("{name} steht auf deiner Beobachtungsliste", "{name} is on your scouting board", { name: k.name }) : t("{name} steht nicht mehr auf der Liste", "{name} is off the board", { name: k.name })), () => (want = ["ya/pin/" + k.id, "ya/item/k" + k.id])),
+        })
+      ),
+      h("p", { class: "ya-hint" }, t("{a} von {b} auf der Liste. Zu jung für die RLCS und alle Events mit Altersgrenze. Wer mit {age} noch auf der Liste steht, kommt als Bericht in die Akademie. Je länger du jemanden beobachtest, desto genauer ist die Schätzung.", "{a} of {b} on the board. Too young for the RLCS and every event with an age limit. Whoever is still on the board at {age} comes to the academy as a report. The longer you follow somebody, the better the estimate.", { a: r.pinned, b: r.pins, age: r.ofAge })),
+    ].filter(Boolean);
+  }
+  /** the MMR month by month as a small line */
+  function curve(log) {
+    const W = 320, H = 64;
+    const lo = Math.min(...log), hi = Math.max(...log);
+    const pts = log.map((v, i) => `${((i / (log.length - 1)) * W).toFixed(1)},${(H - 6 - ((v - lo) / Math.max(1, hi - lo)) * (H - 12)).toFixed(1)}`).join(" ");
+    const box = h("div", { class: "ya-curve", role: "img", "aria-label": t("MMR der letzten {n} Monate: von {a} auf {b}", "MMR of the last {n} months: from {a} to {b}", { n: log.length, a: log[0], b: log[log.length - 1] }) });
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
+    box.append(h("span", null, String(log[0])), h("span", null, String(log[log.length - 1])));
+    return box;
   }
 
   function graduateDetail(v, g) {
@@ -674,6 +723,10 @@ const CSS = `
 .ya-item-text b { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ya-item-text span { font-size: 12.5px; color: var(--rlc-text-dim); }
 .ya-est { flex: none; color: var(--rlc-gold); font-size: 14px; font-weight: 700; }
+.ya-curve { display: grid; grid-template-columns: 1fr 1fr; margin-top: 14px; color: var(--rlc-text-faint); font-size: 12.5px; font-family: var(--rlc-font-num); }
+.ya-curve svg { grid-column: 1 / -1; width: 100%; height: 64px; }
+.ya-curve polyline { fill: none; stroke: var(--rlc-gold); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.ya-curve span:last-child { text-align: right; color: var(--rlc-text-dim); }
 .ya-d-head { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 8px; }
 .ya-d-head b { font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 .ya-d-head span { color: var(--rlc-text-dim); font-size: 13.5px; }

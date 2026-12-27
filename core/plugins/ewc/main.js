@@ -88,11 +88,13 @@ module.exports = function activate(ctx) {
       say,
       mail: (title, body) => call("pushInbox", { type: "board", title, body }),
       news: (n) => call("pushNews", seedOf(`ewc:${state.currentDate}:${n.teamId}`), { category: "result", teamId: n.teamId, headline: n.headline, body: n.body }),
-      pay(teamId, amount, eventName) {
+      pay(teamId, amount, eventName, place) {
         const t = team(teamId);
         if (!t || !amount) return;
         t.budget = (Number(t.budget) || 0) + amount;
         if (t.id === state.userTeamId) call("ledgerMine", t, "prize", amount, eventName);
+        // a player's own share, like in every RLCS event (it stayed with the club, the career's biggest prize)
+        if (state.mode === "player") call("payPrizeShare", { name: eventName }, t, place, amount);
       },
       fame(teamId, share) {
         const t = team(teamId);

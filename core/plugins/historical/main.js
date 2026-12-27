@@ -15,6 +15,7 @@
  *   pictures.js, arenas.js, cars.js   crests and faces, the arenas and cars of the time
  *   logos.js     the user's own club logos, from a folder
  *   kickoff.js   clubs of past seasons in Kick Off
+ *   map.js       the world map for seasons with two Asia-Pacific regions
  */
 
 const records = require("./records");
@@ -25,6 +26,7 @@ const cars = require("./cars");
 const logos = require("./logos");
 const kickoff = require("./kickoff");
 const { typeOf } = require("./view");
+const { mapFor } = require("./map");
 const rosters = require("./rosters");
 const path = require("node:path");
 
@@ -73,7 +75,7 @@ module.exports = function activate(ctx) {
   ctx.actions.register("seasons", () => {
     const rating = league("START_RATING") || { min: 40, max: 90, default: 60 };
     const list = (name) => (Array.isArray(league(name)) ? league(name).map((x) => ({ id: x.id, name: x.name, blurb: x.blurb || "" })) : []);
-    return { seasons: starter.seasons(), rating: { min: rating.min, max: rating.max, default: rating.default }, lengths: list("SERIES_LENGTHS"), difficulties: list("DIFFICULTIES") };
+    return { seasons: starter.seasons(), rating: { min: rating.min, max: rating.max, default: rating.default }, lengths: list("SERIES_LENGTHS"), difficulties: list("DIFFICULTIES"), bots: list("BOT_SYSTEMS") };
   });
   ctx.actions.register("seasonNames", () => records.read().eras.map((e) => ({ key: e.key, label: e.label })));
   ctx.actions.register("clubs", (q) => {
@@ -139,6 +141,8 @@ module.exports = function activate(ctx) {
         if (!hooks.isH(c)) return;
         const { inactive, fixtures, last, moved, ...rest } = c.historical;
         c.historical = rest;
+        // the world map, also for a season that had two Asia-Pacific regions
+        snap.worldMap = mapFor(snap.worldMap, snap.regions || c.regions);
       },
       { anyCareer: true, priority: -500 }
     );
@@ -263,6 +267,7 @@ function clean(q) {
     playerAge: num(q && q.playerAge, 15, 30, null),
     seriesLength: s(q && q.seriesLength, 20) || "historical",
     difficulty: s(q && q.difficulty, 20) || "professional",
+    botSystem: s(q && q.botSystem, 20) || "switching",
     eraBots: !!(q && q.eraBots),
     rosters: ["free", "draft"].includes(q && q.rosters) ? q.rosters : "real",
     draftSeed: num(q && q.draftSeed, 1, 999999, 1),

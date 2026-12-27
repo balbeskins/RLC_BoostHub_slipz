@@ -2,7 +2,7 @@
 
 const R = require("./rating");
 /** the rank of a peak MMR for the views ({ tier, div }), null without one (slipz: "peak X MMR, GC1 Div 2") */
-const peakRank = (mmr, mode) => (mmr == null || !Number.isFinite(Number(mmr)) ? null : ((r) => ({ tier: r.i, div: r.div }))(R.rankOf(mmr, mode)));
+const peakRank = (mmr, mode) => ((r) => (r ? { tier: r.i, div: r.div } : null))(R.mmrToRank(mmr, mode));
 const W = require("./world");
 const RP = require("./real");
 const X = require("./texts");
@@ -392,7 +392,23 @@ module.exports = function activate(ctx) {
     const h = new Date().getHours();
     return h >= 2 && h <= 6 ? 0.18 : 0.3;
   }
+  /**
+   * The MMRs of a ladder for a run of questions: other plugins ask the place of everybody the user knows, one after the
+   * other, and each time all of its three thousand players were collected and sorted (a day took 0.2 s for it in the
+   * third season, a second on a slow PC). Kept until the world changes (commit) and never longer than this one round.
+   */
+  let placeLists = /** @type {any} */ (null);
+  function placeList(w, mode) {
+    if (!placeLists || placeLists.w !== w || placeLists.only !== w.only) {
+      const mine = (placeLists = { w, only: w.only, by: new Map() });
+      const end = setImmediate(() => placeLists === mine && (placeLists = null));
+      if (end && end.unref) end.unref();
+    }
+    if (!placeLists.by.has(mode)) placeLists.by.set(mode, W.mmrs(w, mode));
+    return placeLists.by.get(mode);
+  }
   const commit = (d, w) => {
+    placeLists = null;
     d.world = W.pack(w);
   };
 
@@ -450,17 +466,42 @@ module.exports = function activate(ctx) {
   /** sorted MMRs of a ladder (optionally one region), the user left out */
   function sortedMmrs(state, w, mode, region) {
     const regionOfKey = region ? regionMap(state, w) : null;
-    return W.ladder(w, mode)
-      .filter((e) => !region || regionOfKey(e) === region)
-      .map((e) => e.mmr);
+    return W.mmrs(w, mode, region ? (e) => regionOfKey(e) === region : undefined);
   }
   function regionMap(state, w) {
     const cache = new Map();
+    /** @type {Map<any, any> | null} */
+    let people = null; // (a career can have thousands of players, and this is asked for each of them)
+    const who = (id) => (people = people || new Map((state.players || []).filter(Boolean).map((p) => [p.id, p]))).get(id) || null;
     return (e) => {
       if (e.kind === "r") return e.region || "eu";
       if (e.kind === "u") return regionOf(state, userOf(state));
-      if (!cache.has(e.id)) cache.set(e.id, regionOf(state, playerOf(state, e.id)));
+      if (!cache.has(e.id)) cache.set(e.id, regionOf(state, who(e.id)));
       return cache.get(e.id);
+    };
+  }
+  /**
+   * Everybody's place in the world and in their region, by the rule of the user's own place (R.position: the ladder is
+   * thinner than the real one, from `dense` on a place is an estimate). For a row of a list, a profile and a friend
+   * alike, so the same player never has two places. Every region's list is made once.
+   * @returns {(e: { key?: string, mmr: number }, region?: string | null) => number}
+   */
+  function placer(state, w, mode) {
+    const reg = regionMap(state, w);
+    const all = W.ladder(w, mode).map((e) => ({ ...e, mode }));
+    const lists = new Map();
+    const listOf = (r) => {
+      if (!lists.has(r)) {
+        const list = r ? all.filter((e) => reg(e) === r) : all;
+        lists.set(r, { mmrs: list.map((e) => e.mmr), at: new Map(list.map((e, i) => [e.key, i + 1])) });
+      }
+      return lists.get(r);
+    };
+    return (e, region) => {
+      const { mmrs, at } = listOf(region || null);
+      const pos = R.position(e.mmr, mmrs, mode, { dense: W.denseOf(w), top: w.top, share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
+      // (two with the same MMR stand one behind the other)
+      return Math.max(pos, (e.key && at.get(e.key)) || 1);
     };
   }
   /** the user's position in a mode (global or in a region), null when not placed */
@@ -468,6 +509,15 @@ module.exports = function activate(ctx) {
     const e = userLadderEntry(state, d, mode);
     if (!e) return null;
     return R.position(e.mmr, sortedMmrs(state, w, mode, region), mode, { dense: W.denseOf(w), top: w.top, share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
+  }
+
+  /** the user's place in their region as the match shows it ("#14 EU"), "" while they have none */
+  function placeText(state, mode) {
+    const u = userOf(state);
+    const region = u ? regionOf(state, u) : null;
+    const d = data(state);
+    const n = region && R.placement(W.userMode(d.me, mode).placed, placements(state)).done ? userPosition(state, d, world(state, d), mode, region) : null;
+    return n ? `#${n.toLocaleString("en-US")} ${region.toUpperCase()}` : "";
   }
 
   // ------------------------------------------------------------------ notes for the window
@@ -860,7 +910,7 @@ module.exports = function activate(ctx) {
     if (!fxOn(state)) return;
     const k = effects(state) === "light" ? 0.5 : 1;
     for (const mode of R.MODES) {
-      const top = W.ladder(w, mode).slice(0, 10);
+      const top = W.ladder(w, mode, { best: 10 }).slice(0, 10);
       for (const e of top) {
         if (e.kind !== "p") continue;
         const p = playerOf(state, e.id);
@@ -877,7 +927,7 @@ module.exports = function activate(ctx) {
       d.no1 = {};
     }
     for (const mode of R.MODES) {
-      const top = W.ladder(w, mode, { extra: isPlayer(state) ? [userLadderEntry(state, d, mode)] : [] })[0];
+      const top = W.ladder(w, mode, { best: 1, extra: isPlayer(state) ? [userLadderEntry(state, d, mode)] : [] })[0];
       if (!top) continue;
       const before = d.no1[mode];
       d.no1[mode] = top.key;
@@ -939,14 +989,14 @@ module.exports = function activate(ctx) {
     return list[Math.floor(rand() * list.length) % list.length];
   }
 
-  /** a random becomes a real player of the career (the game's makePlayer), not yet in a club */
-  function makeRealPlayer(state, w, row, rand) {
+  /** a random becomes a real player of the career (the game's makePlayer), not yet in a club. late: W.ladderSigning */
+  function makeRealPlayer(state, w, row, rand, late) {
     const make = league("makePlayer");
     if (!make) return null;
     const r = W.randomOf(row);
     const age = Math.max(16, Math.floor(W.ageOf(r.born, state.currentDate)));
     const skill = W.randomSkill(r.ceiling, W.ageOf(r.born, state.currentDate), r.prime);
-    const rating = Math.round(R.clamp(R.ratingOfSkill(skill, 2), 50, 86));
+    const rating = Math.round(R.clamp(R.ratingOfSkill(skill, 2), 50, late ? late.cap : 86));
     const id = state.players.reduce((max, x) => Math.max(max, Number(x && x.id) || 0), 0) + 1;
     const usedFn = league("usedNamesSet");
     const used = usedFn ? safe("usedNamesSet", () => usedFn(state), new Set()) : new Set(state.players.map((x) => x && x.name));
@@ -963,6 +1013,7 @@ module.exports = function activate(ctx) {
     if (!p || typeof p !== "object") return null;
     p.home = r.region;
     p.potential = Math.max(Number(p.potential) || rating, Math.round(R.clamp(R.ratingOfSkill(r.ceiling, 2), rating, 94)));
+    if (late) p.potential = Math.min(p.potential, rating + late.more);
     p.rankedFrom = r.id;
     state.players.push(p);
     W.promoteRandom(w, r.id, id);
@@ -1008,7 +1059,9 @@ module.exports = function activate(ctx) {
             if (p && !p.retired && !p.isUser && p.teamId === -1) cands.push({ e, pos: i + 1, mode, p });
           } else if (e.kind === "r") {
             const row = W.findRandom(w, e.id);
-            if (row && W.ageOf(row[3], state.currentDate) <= 25) cands.push({ e, pos: i + 1, mode, row });
+            const age = row ? W.ageOf(row[3], state.currentDate) : 99;
+            // (mostly the young ones: ladderSigning)
+            if (age <= 25 && rand() < W.ladderSigning(age).chance) cands.push({ e, pos: i + 1, mode, row });
           }
         });
     }
@@ -1016,10 +1069,11 @@ module.exports = function activate(ctx) {
     cands.sort((a, b) => a.pos - b.pos);
     const c = cands[Math.floor(Math.pow(rand(), 2) * Math.min(cands.length, 40))];
     const region = c.p ? regionOf(state, c.p) : W.REGIONS[c.row[2]] || "eu";
-    const rating = c.p ? Number(c.p.rating) || 60 : Math.round(R.clamp(R.ratingOfSkill(W.randomSkill(c.row[5], W.ageOf(c.row[3], state.currentDate), c.row[4] / 10), 2), 50, 86));
+    const late = c.p ? null : W.ladderSigning(W.ageOf(c.row[3], state.currentDate));
+    const rating = late ? Math.round(R.clamp(R.ratingOfSkill(W.randomSkill(c.row[5], W.ageOf(c.row[3], state.currentDate), c.row[4] / 10), 2), 50, late.cap)) : Number(c.p.rating) || 60;
     const club = clubFor(state, region, rating, rand);
     if (!club) return;
-    const p = c.p || makeRealPlayer(state, w, c.row, rand);
+    const p = c.p || makeRealPlayer(state, w, c.row, rand, late);
     if (!p) return;
     if (!sign(state, p, club, rand, "ai")) return;
     d.orgs.last = state.currentDate;
@@ -1488,6 +1542,8 @@ module.exports = function activate(ctx) {
     const teamMmr = queuedTogether ? W.sideMmr(mm.mmr, teamW) : teamW;
     const oppMmr = R.avg(p.opps.map((e) => e.mmr));
     const posBefore = userPosition(state, d, w, mode, null);
+    const region = regionOf(state, u);
+    const regionBefore = userPosition(state, d, w, mode, region);
     const air = airFor(state, posBefore);
     const out = W.applyUserGame(m, mode, { won: res.won, teamMmr, oppMmr, placements: placements(state), air, streak: streakLevel(state), rewardWins: rewardWins(state) });
     // the world players of the match move too (their own uncertainty)
@@ -1611,6 +1667,11 @@ module.exports = function activate(ctx) {
       forfeit: res.forfeit || null,
       pos: posAfter,
       posBefore,
+      region,
+      regionPos: placed ? userPosition(state, d, w, mode, region) : null,
+      regionPosBefore: placedNow ? null : regionBefore,
+      peak: placed ? m.peak : null,
+      peakRank: placed ? peakRank(m.peak, mode) : null,
       streak: mm.streak,
       // the next win's streak bonus (shown on the result: "keep it going")
       nextBonus: W.nextStreakBonus(m, mode, placements(state), streakLevel(state)),
@@ -2916,7 +2977,7 @@ module.exports = function activate(ctx) {
       exportAsset(path.join(assets,"ranks",icon+".png"),logo);
       const tier = rank ? rank.i : -1;
       const code = tier < 0 ? "Unranked" : tier === 21 ? "SSL" :
-        ["B","S","G","P","D","C","GC"][Math.floor(tier/3)] + (tier%3+1) + " DIV" + rank.div;
+        R.rankShort(rank);
       return {team, me, name:p.name, mmr:Math.round(p.mmr), code, logo};
     };
     const people = [row({name:r.playerName || userOf(state)?.name, mmr:r.mmr},0,true),
@@ -2932,7 +2993,7 @@ module.exports = function activate(ctx) {
   }
   function myRankPart(state, d, p) {
     const pl = R.placement(W.userMode(d.me, p.mode).placed, placements(state));
-    if (pl.done && p.userMmr != null) return rankPart(R.rankOf(p.userMmr, p.mode));
+    if (pl.done && p.userMmr != null) return { ...rankPart(R.rankOf(p.userMmr, p.mode)), place: safe("place", () => placeText(state, p.mode), "") };
     const at = `${pl.played + 1}/${pl.of}`;
     return { i: -1, div: 0, de: `Platzierung ${at}`, en: `Placement ${at}`, icon: rankIcon(null) };
   }
@@ -2950,7 +3011,7 @@ module.exports = function activate(ctx) {
     const r = pl.done && m.mmr != null ? R.rankOf(m.mmr, mode) : null;
     const clans = clanMatch(state,p);
     return { mode, mine: clans?.blue.name ? [clans.blue.name] : clans?.blue.names || mine,
-      theirs: clans?.orange.name ? [clans.orange.name] : clans?.orange.names || theirs, rank: r ? R.rankName(r, "en", true) : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
+      theirs: clans?.orange.name ? [clans.orange.name] : clans?.orange.names || theirs, rank: r ? [R.rankName(r, "en", true), safe("place", () => placeText(state, mode), "")].filter(Boolean).join(" · ") : null, placement: pl.done ? null : `${pl.played + 1}/${pl.of}` };
   }
 
   /** an opponent club for the fixture: the club of a pro in the other line-up, else one of the region */
@@ -4009,20 +4070,20 @@ module.exports = function activate(ctx) {
         /* the interface's size is not known yet: the normal one */
       }
       const o = {
-        base: "data:image/png;base64," + fs.readFileSync(card.BG_FILE).toString("base64"),
         looks: specs.map((s) => s.look),
         specs: specs.map((s) => ({ name: s.name, title: s.title })),
-        zoom: card.zoomFor(bug),
+        zoom: makeProfiles.zoomOf(card.zoomFor(bug), rlHeight()),
         layout: card.LAYOUT,
       };
       page = new BrowserWindow({ width: 400, height: 100, show: false, frame: false, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true } });
       await page.loadURL("about:blank");
       const out = await page.webContents.executeJavaScript(`(async () => {
-        const o = ${JSON.stringify(o)}, all = ${card.drawAll.toString()}, backs = await (${makeProfiles.drawBacks.toString()})({ base: o.base, looks: o.looks, W: o.layout.W, H: o.layout.H });
+        const o = ${JSON.stringify(o)}, all = ${card.drawAll.toString()}, backs = await (${makeProfiles.drawBacks.toString()})({ looks: o.looks, W: o.layout.W, H: o.layout.H, zoom: o.zoom });
         const out = [];
         for (let i = 0; i < o.specs.length; i++) out.push((await all({ bg: backs[i], specs: [o.specs[i]], zoom: o.zoom, layout: o.layout }))[0]);
         return out;
       })()`);
+      ctx.log.info(`ranked: ${out.length} player banner(s) at ${o.zoom}x (Rocket League ${rlHeight() || "?"} high, the score line's file ${bug || "none"})`);
       return out.map((x) => {
         const m = /^data:image\/png;base64,(.+)$/.exec(String(x || ""));
         return m ? Buffer.from(m[1], "base64") : null;
@@ -4034,6 +4095,12 @@ module.exports = function activate(ctx) {
       if (page && !page.isDestroyed()) page.destroy();
     }
   }
+  /** how high Rocket League's picture is, as our plugin says; 0: not known */
+  const rlHeight = () => {
+    const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
+    const st = bm && typeof bm.status === "function" ? safe("bm status", () => bm.status(), null) : null;
+    return st && st.screen ? Number(st.screen.h) || 0 : 0;
+  };
   safe("profiles", () => profiles.restore(), null); // the hub ended during a match
   ctx.events.on("game:match-starting", ({ state, args }) =>
     safe("profiles", () => {
@@ -4062,7 +4129,7 @@ module.exports = function activate(ctx) {
       };
       // (a friend's player keeps what they have)
       const people = [...p.mates.map((e, k) => [e, "blue", k + 1]), ...p.opps.map((e, k) => [e, "orange", k])].filter(([e]) => !e.coop).map(([e, side, k]) => one(e, side, k));
-      anew = profiles.seen(pid, people.map((x) => ({ name: x.name, kind: x.own ? "face" : "profile" })));
+      anew = profiles.seen(pid, people.map((x) => ({ name: x.name, kind: x.own ? "face" : `profile@${makeProfiles.zoomOf(1, rlHeight())}` })));
       wearing = profiles.wear(people).then(
         (n) => void (n && ctx.log.info(`ranked: ${n} profile picture(s) and the player banners for this match`)),
         (e) => ctx.log.warn("ranked: profile pictures:", e)
@@ -4343,7 +4410,7 @@ module.exports = function activate(ctx) {
     };
   }
 
-  function rowOf(state, w, e, pos, regionOf2) {
+  function rowOf(state, w, e, pos, regionOf2, at) {
     const info = entryInfo(state, w, e) || {};
     const r = R.rankOf(e.mmr, Number(e.mode) || 2);
     let fa = false;
@@ -4360,9 +4427,14 @@ module.exports = function activate(ctx) {
       orgName: e.kind === "u" ? ((teamOf(state, state.userTeamId) || {}).name || null) : info.orgName || null,
       fa: e.kind === "u" ? !teamOf(state, state.userTeamId) : fa,
       region: regionOf2(e),
+      // both places, whatever list this is: in their region and in the world
+      regionPos: at ? at.region : null,
+      worldPos: at ? at.world : null,
       mmr: e.mmr,
       tier: r.i,
       div: r.div,
+      peak: e.peak == null ? null : Math.max(e.peak, e.mmr),
+      peakRank: e.peak == null ? null : peakRank(Math.max(e.peak, e.mmr), Number(e.mode) || 2),
       trend: e.trend || 0,
       rating: p ? Number(p.rating) || null : null,
       known: e.kind === "p" ? (p && (p.followers || 0) >= 15000) || false : false,
@@ -4377,24 +4449,27 @@ module.exports = function activate(ctx) {
    * career of their own (the host, seen from a friend's hub: ale's report) is not in this world at all: their row has
    * the MMR of their own career. It takes nobody's place, so every other position stays as the rest of ranked has it.
    */
-  function friendRows(state, w, list, mode, region, reg) {
+  function friendRows(state, w, list, mode, region, reg, place) {
     const sorted = list.map((e) => e.mmr);
     const posOf = (mmr, own) => {
       const all = own ? sorted.filter((x, i) => i !== sorted.indexOf(mmr)) : sorted;
       return R.position(mmr, all, mode, { dense: W.denseOf(w), top: w.top, share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
     };
-    const here = list.filter((e) => e.kind === "p" && CO().isCoopId(state, e.id)).map((e) => rowOf(state, w, e, posOf(e.mmr, true), reg));
+    const placesOf = (e, r) => ({ world: place(e), region: r ? place(e, r) : null });
+    const here = list.filter((e) => e.kind === "p" && CO().isCoopId(state, e.id)).map((e) => rowOf(state, w, e, posOf(e.mmr, true), reg, placesOf(e, reg(e))));
     const away = CO()
       .linked()
       .filter((f) => f.modes[mode] && (!region || f.region === region))
       .map((f) => {
         const r = R.rankOf(f.modes[mode].mmr, mode);
-        return { pos: posOf(f.modes[mode].mmr), key: "f" + f.id, kind: "f", id: f.id, name: f.name, org: f.org || null, orgName: null, fa: !f.org, region: f.region, mmr: f.modes[mode].mmr, tier: r.i, div: r.div, trend: 0, rating: null, known: false, crew: null, real: false, friend: true };
+        const at = placesOf({ mmr: f.modes[mode].mmr }, f.region);
+        const top = f.modes[mode].peak || f.modes[mode].mmr;
+        return { pos: posOf(f.modes[mode].mmr), regionPos: at.region, worldPos: at.world, peak: top, peakRank: peakRank(top, mode), key: "f" + f.id, kind: "f", id: f.id, name: f.name, org: f.org || null, orgName: null, fa: !f.org, region: f.region, mmr: f.modes[mode].mmr, tier: r.i, div: r.div, trend: 0, rating: null, known: false, crew: null, real: false, friend: true };
       });
     return [...here, ...away].sort((a, b) => b.mmr - a.mmr);
   }
 
-  /** a leaderboard: { mode, region, filter: all|fa|pros|unknown|friends, limit } */
+  /** a leaderboard: { mode, region, filter: all|fa|pros|unknown|friends, limit, search: a part of a name or an org } */
   function leaderboard(state, q) {
     const d = data(state);
     const w = world(state, d);
@@ -4410,6 +4485,9 @@ module.exports = function activate(ctx) {
     let list = W.ladder(w, mode, { extra: userE ? [userE] : [] }).map((e) => ({ ...e, mode }));
     // the real players of the user's list stay visible even with the unknown ones hidden
     if (!showRandoms) list = list.filter((e) => e.kind !== "r" || W.isReal(w, e.id));
+    // where everybody stands, in the world and in their region, whatever the list hides
+    const place = placer(state, w, mode);
+    const placesOf = (e) => ({ world: place(e), region: place(e, reg(e)) });
     if (region) list = list.filter((e) => reg(e) === region);
     // positions on the full (region) ladder; the filters only hide rows
     const ranked = list.map((e, i) => ({ e, pos: i + 1 }));
@@ -4417,27 +4495,42 @@ module.exports = function activate(ctx) {
     if (filter === "fa") rows = ranked.filter(({ e }) => e.kind === "r" || (e.kind === "p" && (playerOf(state, e.id) || {}).teamId === -1));
     else if (filter === "pros") rows = ranked.filter(({ e }) => e.kind === "p" || e.kind === "u");
     else if (filter === "unknown") rows = ranked.filter(({ e }) => e.kind === "r");
-    let out = rows.slice(0, limit).map(({ e, pos }) => rowOf(state, w, e, pos, reg));
+    const search = String((q && q.search) || "").trim().toLowerCase().slice(0, 40);
+    if (search) {
+      const has = (x) => String(x || "").toLowerCase().includes(search);
+      rows = rows.filter(({ e }) => {
+        if (e.kind === "r") return has(e.tag);
+        const p = e.kind === "u" ? userOf(state) : playerOf(state, e.id);
+        const t = p ? teamOf(state, p.teamId) : null;
+        return has(p && p.name) || has(t && t.name) || has(t && t.abbrev);
+      });
+    }
+    let out = rows.slice(0, limit).map(({ e, pos }) => rowOf(state, w, e, pos, reg, placesOf(e)));
     let mine = null;
     if (userE) {
       const sorted = list.filter((e) => e.kind !== "u").map((e) => e.mmr);
       const pos = R.position(userE.mmr, sorted, mode, { dense: W.denseOf(w), top: w.top, share: region ? W.REGION_SHARE[region] || 0.1 : 1 });
       const r = R.rankOf(userE.mmr, mode);
-      mine = { pos, mmr: userE.mmr, tier: r.i, div: r.div, inList: out.some((x) => x.kind === "u") };
+      const mineReg = reg(userE);
+      // their places by the same rule as on the Ranked page (the ladder is thinner than the real one)
+      const at = { world: userPosition(state, d, w, mode, null), region: userPosition(state, d, w, mode, mineReg) };
+      const m = d.me.modes[mode] || {};
+      mine = { pos, mmr: userE.mmr, tier: r.i, div: r.div, region: mineReg, worldPos: at.world, regionPos: at.region, peak: m.peak == null ? null : m.peak, peakRank: peakRank(m.peak, mode), inList: out.some((x) => x.kind === "u") };
+      for (const x of out) if (x.kind === "u") Object.assign(x, { worldPos: at.world, regionPos: at.region, peak: mine.peak, peakRank: mine.peakRank, w: m.w || 0, l: m.l || 0 });
       if (!mine.inList) {
         // the players around the user, when he is inside the world
         const i = list.findIndex((e) => e.kind === "u");
-        if (i >= 0 && i < list.length) mine.around = list.slice(Math.max(0, i - 2), i + 3).map((e) => rowOf(state, w, e, e.kind === "u" ? pos : null, reg));
+        if (i >= 0 && i < list.length) mine.around = list.slice(Math.max(0, i - 2), i + 3).map((e) => rowOf(state, w, e, e.kind === "u" ? pos : null, reg, e.kind === "u" ? at : placesOf(e)));
       }
     } else if (isPlayer(state)) {
       const m = d.me.modes[mode];
       mine = { pos: null, placement: R.placement(m ? m.placed : 0, placements(state)) };
     }
     // the co-op friends: always there, those below the list's end under it (friends); "friends" shows only them and you
-    const pals = safe("friend rows", () => friendRows(state, w, list, mode, region, reg), []);
+    const pals = safe("friend rows", () => friendRows(state, w, list, mode, region, reg, place), []);
     let friends = [];
     if (filter === "friends") {
-      const self = list.some((e) => e.kind === "u") ? [rowOf(state, w, { ...userE, mode }, mine.pos, reg)] : [];
+      const self = list.some((e) => e.kind === "u") ? [rowOf(state, w, { ...userE, mode }, mine.pos, reg, { world: mine.worldPos, region: mine.regionPos })] : [];
       out = [...pals, ...self].sort((a, b) => b.mmr - a.mmr);
       if (mine) mine = { ...mine, inList: true, around: undefined };
     } else if (filter !== "unknown" && filter !== "fa") {
@@ -4449,7 +4542,7 @@ module.exports = function activate(ctx) {
     }
     const realOf = d.real && Array.isArray(d.real[mode]) ? d.real[mode] : [];
     const real = { count: realOf.length, on: setting("realPlayers", state) !== false, at: (d.real && d.real.at) || null };
-    return { mode, region, filter, rows: out, me: mine, friends, hasFriends: pals.length > 0, total: list.length, showRandoms, freeAgents, real, career: isPlayer(state) ? "player" : "manager", season: state.season };
+    return { mode, region, filter, search, rows: out, me: mine, friends, hasFriends: pals.length > 0, total: list.length, showRandoms, freeAgents, real, career: isPlayer(state) ? "player" : "manager", season: state.season };
   }
 
   /** a profile: a pro ("p<id>"), an unknown player ("r<id>") or the user ("u") */
@@ -4466,7 +4559,7 @@ module.exports = function activate(ctx) {
       Object.assign(out, { name: clanName(state,u), org: (teamOf(state, u.teamId) || {}).name || null, region: regionOf(state, u), rating: Number(u.rating) || null, followers: u.followers || 0, age: u.age });
       for (const mode of R.MODES) {
         const s = modeSummary(state, d, w, mode);
-        out.modes[mode] = s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, peak: s.peak, peakRank: s.peakRank, games: s.w + s.l, trend: 0, pos: s.pos, placement: s.placement };
+        out.modes[mode] = s.mmr == null ? null : { mmr: s.mmr, tier: s.tier, div: s.div, peak: s.peak, peakRank: s.peakRank, games: s.w + s.l, trend: 0, pos: s.pos, regionPos: s.regionPos, placement: s.placement };
       }
       out.seasons = d.me.seasons.slice(0, 8);
       return out;
@@ -4541,16 +4634,17 @@ module.exports = function activate(ctx) {
         trial: d.trials.find((x) => x.rid === r.id) || null,
       });
     } else return X.ERR("player");
+    out.region = out.region || reg({ kind, id: out.id });
     for (const mode of R.MODES) {
       const s = W.statsOf(w, key, mode);
       if (!s) {
         out.modes[mode] = null;
         continue;
       }
-      const sorted = W.ladder(w, mode).map((e) => e.mmr);
+      const place = placer(state, w, mode);
       const inIt = W.isIn(w, key); // no place for one who is out of ranked (no free agents)
       const r = R.rankOf(s.mmr, mode);
-      out.modes[mode] = { mmr: s.mmr, tier: r.i, div: r.div, peak: s.peak, peakRank: peakRank(s.peak, mode), games: s.games, trend: s.mmr - s.prev, pos: !inIt ? null : R.position(s.mmr, sorted.filter((x, i) => i !== sorted.indexOf(s.mmr)), mode, { dense: W.denseOf(w), top: w.top }) };
+      out.modes[mode] = { mmr: s.mmr, tier: r.i, div: r.div, peak: s.peak, peakRank: peakRank(s.peak, mode), games: s.games, trend: s.mmr - s.prev, regionPos: inIt && out.region ? place({ key, mmr: s.mmr }, out.region) : null, pos: inIt ? place({ key, mmr: s.mmr }) : null };
     }
     for (const [season, modes] of Object.entries(w.hall || {}).sort((a, b) => Number(b[0]) - Number(a[0]))) {
       const row = { s: Number(season), m: {} };
@@ -4561,7 +4655,6 @@ module.exports = function activate(ctx) {
       }
       out.hall.push(row);
     }
-    out.region = out.region || reg({ kind, id: out.id });
     return out;
   }
 
@@ -5068,6 +5161,18 @@ module.exports = function activate(ctx) {
   });
 
   ctx.services.provide("ranked", {
+    /** the user's chance (0..1) in the ranked match of this fixture, by everybody's MMR; null when it is another one */
+    chanceNow: (state, fx) =>
+      safe(
+        "chance now",
+        () => {
+          const p = data(state).pending;
+          if (!p || !fx || p.fixtureId !== fx.id) return null;
+          const v = pendingView(state, data(state));
+          return v && Number.isFinite(v.chance) ? v.chance / 100 : null;
+        },
+        null
+      ),
     /** does what the player plays in a friend's world count in this save as well? (setting; the Road to Pro asks too) */
     friendGames: (stateArg) => setting("friendGames", stateArg || ctx.game.state()) !== false,
     /** Real pro & semi-pro peers at matching 2v2 MMR for Road to Pro Evaluated Rating anchoring */
@@ -5657,7 +5762,7 @@ module.exports = function activate(ctx) {
             tier: r.i,
             div: r.div,
             rank: { de: R.rankName(r, "de"), en: R.rankName(r, "en") },
-            pos: !W.isIn(w, "p" + Number(pid)) ? null : R.position(s.mmr, W.ladder(w, m).map((e) => e.mmr).filter((x) => x !== s.mmr), m, { dense: W.denseOf(w), top: w.top }),
+            pos: !W.isIn(w, "p" + Number(pid)) ? null : R.position(s.mmr, placeList(w, m).filter((x) => x !== s.mmr), m, { dense: W.denseOf(w), top: w.top }),
           };
         },
         null

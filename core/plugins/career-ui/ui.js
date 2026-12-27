@@ -2068,6 +2068,7 @@ module.exports = function activate(ctx) {
       if (d.rlcEvent) events.push(Object.assign({}, d.rlcEvent, { id: d.id, kind: "duel", owner: d.rlcEvent.owner || "plugin", tier: d.rlcEvent.tier || (d.rlcEvent.owner === "tournaments" ? "own" : "intl") }));
       else events.push({ id: d.id, kind: "duel", name: d.name, startDate: d.startDate, endDate: d.endDate || d.startDate, stage: d.stage });
     }
+    if (typeof ctx.ui.eventLogoSrc === "function") for (const e of events) e.logo = ctx.ui.eventLogoSrc({ name: e.kind === "duel" && !e.owner && !/rlcs/i.test(e.name || "") ? `RLCS ${e.name}` : e.name, kind: e.kind, tier: e.tier });
     const tour = S.rlcCore && S.rlcCore.plugins && S.rlcCore.plugins.tournaments;
     const free = tour && tour.circuit && Array.isArray(tour.circuit.free) ? tour.circuit.free : [];
     // the user's matches: the opponent's crest (the game's own crest markup)

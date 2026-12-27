@@ -105,6 +105,38 @@ module.exports = function duoUi(ctx) {
     return kit.confirm({ title: T("Ohne zu spielen weiter?", "Go on without playing?"), text: T(`${names(list)} ist da und könnte diese Serie mit dir spielen. Simuliert zählt sie genauso.`, `${names(list)} is here and could play this series with you. Simulated, it counts just the same.`), yes: T("Simulieren", "Simulate") });
   };
 
+  // ------------------------------------------------------------------ 1v1 cups: friends in them on their own (solo.js)
+
+  const soloOf = (id) => road.scene()?.soloCups?.[id] || null;
+  /** the friends who are in a 1v1 cup by themselves, each with how far they are; [] for none */
+  road.soloLines = (id) =>
+    (soloOf(id)?.people || []).map((p) => {
+      const began = road.daysTo(road.scene().events.find((e) => e.id === id)?.start) <= 0;
+      const text = p.out ? T(`${p.name} ist ausgeschieden`, `${p.name} is out`)
+        : !began ? T(`${p.name} ist auch angemeldet`, `${p.name} is entered too`)
+        : p.live ? T(`${p.name} spielt gerade`, `${p.name} is playing right now`)
+        : p.opp ? T(`${p.name} spielt gegen ${p.opp}`, `${p.name} plays against ${p.opp}`)
+        : T(`${p.name} ist weiter`, `${p.name} is through`);
+      return { name: p.name, text, stage: p.stage ? X(p.stage) : "", out: p.out };
+    });
+  /** the round that is on: [name, name, who won: 0, 1 or null] */
+  road.soloRound = (id) => soloOf(id)?.round || [];
+  /** the draw waits for a friend: a match that runs cannot be passed over */
+  road.soloBusy = (id) => Boolean(soloOf(id)?.busy);
+  road.goOnText = L("Simulieren und weiter", "Simulate and go on");
+  /** goes on without waiting: the friend's match is simulated */
+  road.goOn = async (id) => {
+    const wait = (soloOf(id)?.waits || []).join(T(" und ", " and "));
+    if (!(await kit.confirm({ title: T(`Nicht auf ${wait} warten?`, `Not wait for ${wait}?`), text: T(`Das Match von ${wait} wird simuliert. Das lässt sich nicht zurücknehmen.`, `The match of ${wait} is simulated. This cannot be undone.`), yes: T("Simulieren", "Simulate") }))) return null;
+    return act("cup", { type: "goOn", eventId: id });
+  };
+  /** the friend you meet in the draw: do they play themselves? */
+  road.duoFoe = (name) => {
+    const m = road.friendOf(name);
+    if (!m) return null;
+    return { m, ready: m.online && m.inParty, text: m.online && m.inParty ? T(`${m.name} spielt selbst gegen dich.`, `${m.name} plays against you in person.`) : m.online ? T(`${m.name} ist online, aber nicht in deiner Party.`, `${m.name} is online, but not in your party.`) : T(`${m.name} ist offline. Die KI spielt den Platz.`, `${m.name} is offline. The AI plays the seat.`) };
+  };
+
   // ------------------------------------------------------------------ what the friend suggests
 
   const ASK = {
@@ -317,7 +349,7 @@ module.exports = function duoUi(ctx) {
     const now = ctx.ui.activeTab?.();
     return (now?.id || now) === road.TAB.duo;
   };
-  const reload = () => road.loadView().then(refresh);
+  const reload = () => road.loadFresh().then(refresh);
   const tell = (title, text, action, kind) => ctx.ui.notify?.({ kicker: L("Road to Pro", "Road to Pro"), icon: ctx.icon("users", 16), title, text, action, kind, timeout: 15000 });
   ctx.on("duo", reload);
   ctx.on("duoAsk", (a) => {
@@ -329,6 +361,15 @@ module.exports = function duoUi(ctx) {
     reload();
   });
   ctx.on("duoVote", reload);
+  /** a friend in a 1v1 cup of their own: entered, out, won; and your own next match, when the draw waited for them */
+  ctx.on("duoSolo", (m) => {
+    const open = m && { label: L("Cup ansehen", "Open the cup"), run: () => road.go({ tab: "cups", event: m.id, view: "cups" }) };
+    if (m?.kind === "enter") tell(T(`${m.name} hat sich angemeldet`, `${m.name} has entered`), m.title, open);
+    if (m?.kind === "won") tell(T(`${m.name} hat ${m.title} gewonnen`, `${m.name} won ${m.title}`), "", null);
+    if (m?.kind === "out") tell(T(`${m.name} ist ausgeschieden`, `${m.name} is out`), `${m.title} · Top ${m.place}`, null);
+    if (m?.kind === "turn") tell(T(`Dein nächster Gegner: ${m.opp}`, `Your next opponent: ${m.opp}`), m.title, open);
+    reload();
+  });
   ctx.on("duoRecap", (m) =>
     road.loadView().then(() => {
       refresh();

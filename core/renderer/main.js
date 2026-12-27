@@ -26,6 +26,14 @@ const { setupUpdatePill } = require("./update-pill");
 const semver = require("../kernel/semver");
 const skin = require("./ingame-skin");
 const { logoCss } = require("./logos");
+const { createIngameApi } = require("./ingame-api");
+const { pluginInstall } = require("./plugin-install");
+const { Shared } = require("../kernel/shared");
+const { eventLogo } = require("./event-logo");
+const { createEmotes, EMOTE_CSS } = require("./emotes");
+const { windowed } = require("./windowed");
+const { sharedRun } = require("./shared-run");
+const { createMeasure } = require("./measure");
 
 /** the oldest RL Career Hub BoostHub is made for: older ones lack game parts (Y answers, 1v1/2v2 in Rocket League ...) */
 const MIN_GAME = "0.2.0-beta.38";
@@ -60,6 +68,9 @@ function start(boot, globals, plugins) {
   });
   events.on("game:career-loaded", () => past.reset());
 
+  // The whole career comes over for this (4 MB, 200 ms in a long one), and several plugins ask for it after the same
+  // change: those who ask while one is on its way share the next one, which holds what every one of them changed.
+  const refreshOnce = sharedRun();
   // ---- the game window's globals ------------------------------------------------------------
   const game = {
     has: (name) => !!globals[name] && globals[name].get() !== undefined,
@@ -84,11 +95,11 @@ function start(boot, globals, plugins) {
     },
     names: () => Object.keys(globals),
     /** ask the main process for a fresh snapshot and draw the screen again (after a plugin changed the career) */
-    refresh: async () => {
+    refresh: () => refreshOnce(async () => {
       const r = game.get("refresh");
       if (typeof r === "function") await r();
       else game.render();
-    },
+    }),
   };
   /** "hub:homeHtml" -> the game's homeHtml function */
   function ensureHook(id) {
@@ -118,6 +129,9 @@ function start(boot, globals, plugins) {
     shell.addStyle(logos);
     overlays.addStyle(logos);
   }
+  document.head.appendChild(dom.h("style", { id: "rlc-emotes" }, EMOTE_CSS));
+  shell.addStyle(EMOTE_CSS);
+  overlays.addStyle(EMOTE_CSS);
 
   const RLC = {
     __loaded: true,
@@ -149,6 +163,15 @@ function start(boot, globals, plugins) {
     /** what each plugin's window part added: id → { tabs, cards, sections } (the plugins page shows it) */
     contrib: new Map(),
     shell,
+    /** what plugins build into the menu inside Rocket League (ctx.ingame); that menu takes it from here */
+    ingameApi: createIngameApi({ active: ingame, log }),
+    /** what the window parts of plugins offer each other (ctx.plugins) */
+    shared: new Shared({
+      info: (id) => {
+        const p = RLC.plugins.get(id);
+        return p ? { version: p.info.version, active: true } : null;
+      },
+    }),
   };
   window.RLC = RLC;
   /** @type {Set<(action: string, source: string, event: any) => any>} */
@@ -197,6 +220,9 @@ function start(boot, globals, plugins) {
   };
   /** texts of the game (or a plugin's mails) the German pack lacks: { "English {x}": "Deutsch {x}" } */
   RLC.ui.addGameTexts = (map) => RLC.hubTexts.add(map);
+
+  /** install a plugin from a ZIP, remove one: for both plugins pages */
+  RLC.pluginInstall = pluginInstall(RLC);
 
   // ---- core screens ---------------------------------------------------------------------------
   // not in the bar: the avatar menu (and F10 / Start outside a career) opens it; its tabs show once you are in
@@ -323,6 +349,7 @@ function start(boot, globals, plugins) {
   // ---- events from the main process -----------------------------------------------------------
   bridge.subscribe((msg) => {
     if (!msg || typeof msg.name !== "string") return;
+    RLC.news = (RLC.news || 0) + 1; // something came from the main process: what a page shows may be old
     events.emit(msg.name, msg.data);
   });
   events.on("settings:changed", () => {
@@ -403,6 +430,26 @@ function uiApi(shell, overlays, game, i18n, boot) {
       img.addEventListener("error", () => (o.stage && img.parentNode ? img.parentNode : img).remove(), { once: true });
       return o.stage ? dom.h("div", { class: ["rlc-pic-stage", o.stageClass || ""] }, img) : img;
     },
+    /**
+     * the logo of a tournament as an <img>, never nothing and never a broken picture: the mark of a big competition
+     * (core/assets/tournaments), else an emblem made from the event's name (event-logo.js), always the same one.
+     * ev: a name or { name, kind, tier, preset, mode }; opts: { className }
+     */
+    eventLogo: (ev, opts) => {
+      const logo = eventLogo(ev);
+      const file = assetBase && logo.slug ? `${assetBase}/tournaments/${logo.slug}.svg` : "";
+      const img = dom.h("img", { class: ["rlc-pic rlc-evlogo", (opts && opts.className) || ""], src: file || logo.uri, alt: "", decoding: "async", draggable: "false" });
+      if (file) img.addEventListener("error", () => (img.src = logo.uri), { once: true });
+      return img;
+    },
+    /** how wide texts are in a font, each asked of the canvas once (measure.js): measure(font).em(text) */
+    measure: createMeasure,
+    /** a long list that only holds the rows in sight (windowed.js) */
+    windowed,
+    /** emotes in a chat line (emotes.js): line(text) -> nodes, picture(name), names(), has(name) */
+    emotes: createEmotes(dom, (boot && boot.emotes) || [], { still: () => document.documentElement.classList.contains("rlc-lite") }),
+    /** the same logo as an address, for markup written as text */
+    eventLogoSrc: (ev) => eventLogo(ev).uri,
     /** money in the game's own style: "$15K", or with { full: true } "$1,300" */
     money: (n, opts) => fmt.money(n, opts),
     /** a count in the game's style: "1,437" */
@@ -438,6 +485,8 @@ function uiApi(shell, overlays, game, i18n, boot) {
     addSection: (def) => shell.addSection(def),
     addTab: (def) => shell.addTab(def),
     addPage: (def) => shell.addPage(def),
+    /** a block of yours on a page of the core or of another plugin: { id, tab, where: "top"|"bottom", order, visible(), render(el, api) } */
+    extendTab: (def) => shell.extendTab(def),
     setIdentity: (fn) => shell.setIdentity(fn),
     setAvatar: (fn) => {
       shell.avatarUrl = fn;
@@ -789,6 +838,10 @@ function runPlugin(RLC, p, inner) {
         return inner.hooks.before(id, p.id, fn, opts);
       },
     },
+    /** the menu inside Rocket League: pages, parts, entries, places (ingame-api.js) */
+    ingame: RLC.ingameApi.forPlugin(p.id, log),
+    /** the other plugins' window parts: is one running, what does it share, what do I share */
+    plugins: RLC.shared.forPlugin(p.id),
     settings: { get: (key) => RLC.settings.get(p.id, key), set: (key, value) => RLC.settings.set(p.id, key, value) },
     ui: ownedUi(RLC, p.id),
     i18n: {

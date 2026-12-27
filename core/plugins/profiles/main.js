@@ -77,6 +77,15 @@ module.exports = function activate(ctx) {
     return what === "team" ? H.team(state, data, Number(id), opts) : H.player(state, data, Number(id), opts);
   }
 
+  /** every move of a season, for the page "Moves" */
+  ctx.actions.register("moves", (q) => {
+    const state = ctx.game.state();
+    const data = tick(state);
+    if (!data) return null;
+    const past = ctx.services.has("historical-career") ? ctx.services.get("historical-career") : null;
+    const x = q || {};
+    return H.moves(state, data, { season: Number(x.season) || undefined, kind: String(x.kind || ""), region: x.region ? String(x.region) : "", mine: x.mine === true, query: String(x.query || "").slice(0, 60), limit: x.limit }, { label: past && past.label ? (n) => past.label(state, n) : undefined });
+  });
   ctx.actions.register("player", (q) => ask("player", q && q.id));
   ctx.actions.register("team", (q) => ask("team", q && q.id));
 };

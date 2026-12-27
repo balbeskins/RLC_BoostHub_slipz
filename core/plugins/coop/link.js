@@ -311,6 +311,10 @@ class Link extends EventEmitter {
       return;
     }
     if (!m || Math.abs(this.time() - Number(m.at)) > FRESH_MS) return;
+    // our own greeting: two PCs in two homes often have the same address there (192.168.1.5), and what is sent to the
+    // friend's then comes back to us. Nobody but us has our role in a pairing: the hub linked to itself, and nothing
+    // it said ever reached the friend
+    if (type === T.HELLO && m.role === p.role) return;
     // a sealed packet proves the sender: its address is the peer's (the key only it and we have)
     p.via = p.via || new Map();
     p.via.set(key, this.now());

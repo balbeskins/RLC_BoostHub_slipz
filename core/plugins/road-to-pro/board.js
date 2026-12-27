@@ -132,7 +132,8 @@ function entries(r, state, members = []) {
       const mKey = "mmr" + mode, pKey = "peak" + mode;
       const due = Boolean(en.resume) || (e.start <= today && e.end >= today);
       const ready = due && Career.ready(state, r, { ...en, roster: en.roster });
-      const vs = r.life.rivals["team:" + en.opponent?.name];
+      const friend = en.opponent?.human ?? null; // a friend from co-op, met in the draw of a 1v1 cup
+      const vs = friend != null ? r.duo?.vs?.[friend] : r.life.rivals["team:" + en.opponent?.name];
       const other = list.find((x) => x !== en && x.event.start <= e.end && e.start <= x.event.end);
       const started = en.rounds.length > 0 || en.fixtureId != null || Boolean(en.resume);
       const possible = en.draw ? Circuit.possible(en.draw).map((x) => x.name) : [];
@@ -169,7 +170,7 @@ function entries(r, state, members = []) {
         why: due && !ready && en.fixtureId == null ? blockedBy(r, state, en) : null,
         clash: other ? other.event.title : null,
         prepared: Boolean(en.opponent && r.life.prepared?.name === en.opponent.name && r.life.prepared.until >= today),
-        possible, film: Boolean(vs), canAmend: !started && today < e.start, canWithdraw: !started,
+        possible, film: Boolean(vs) && friend == null, friend: friend != null, waits: en.waits || null, canAmend: !started && today < e.start, canWithdraw: !started,
       };
     })
     .sort((a, b) => Number(b.due) - Number(a.due) || (a.start < b.start ? -1 : 1));
@@ -177,6 +178,7 @@ function entries(r, state, members = []) {
 
 /** why an entered cup cannot be played today, and what helps */
 function blockedBy(r, state, en) {
+  if (en.waits) return T(`Der Turnierbaum wartet auf ${en.waits.join(" und ")}.`, `The draw waits for ${en.waits.join(" and ")}.`);
   const names = r.club ? null : r.stack;
   if (en.event.mode > 1 && !Career.lineup(state, r, en.event)) {
     const away = (names || [])
@@ -209,6 +211,11 @@ function next(r, state, d, events, mine, tables) {
           ? T(`${c.title}. Heute ist der letzte Tag: Ohne Spiel zählt der Cup als nicht angetreten.`, `${c.title}. Today is the last day: without a match the cup counts as a no-show.`)
           : T(`${c.title}. Der Cup läuft bis ${c.end}.`, `${c.title}. The cup runs until ${c.end}.`),
         button: T("Zum Spiel", "Go to the match"), go: goCup(c.id),
+      });
+    else if (c.due && c.waits)
+      add({
+        id: "waits:" + c.id, kind: "cup", level: 2, when: c.end, title: T(`${c.title}: du bist weiter`, `${c.title}: you are through`),
+        text: c.why, button: T("Cup ansehen", "Open the cup"), go: goCup(c.id),
       });
     else if (c.due)
       add({

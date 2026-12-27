@@ -60,7 +60,7 @@ module.exports = function activate(ctx) {
       title: bigName(m),
       plain: true,
       lines: placed(x)
-        ? [R().rankLabel(x.tier, x.div), t(L("Bestwert: {p}", "Peak: {p}"), { p: x.peakRank ? R().rankLabel(x.peakRank.tier, x.peakRank.div) : n0(x.peak) }), h("span", null, `MMR: ${n0(x.mmr)}`, streak)]
+        ? [R().rankLabel(x.tier, x.div), t(L("Bestwert: {p}", "Peak: {p}"), { p: R().peakShort(x.peak, x.peakRank) }), h("span", null, `MMR: ${n0(x.mmr)}`, x.regionPos ? ` · #${n0(x.regionPos)} ${String(x.region || "").toUpperCase()}` : null, streak)]
         : [t(L("Nicht platziert", "Unranked")), left === 1 ? t(L("Noch 1 Platzierungsspiel", "1 placement match left")) : t(L("Noch {n} Platzierungsspiele", "{n} placement matches left"), { n: left }), x.mmr != null ? `${x.w} – ${x.l}` : null],
       side: on ? [ig.tag(L("Gewählt", "Selected")), live || (!blocked(v, m) && !v.pending) ? h("small", null, t(live ? L("Suche läuft", "Matchmaking active") : L("Bereit zur Suche", "Ready to queue"))) : null] : t(L("Wählen", "Select")),
       run: () => {
@@ -84,9 +84,10 @@ module.exports = function activate(ctx) {
     const items = [
       { icon: "calendar", label: L("Matches", "Matches"), value: n0(games) },
       { icon: "trophy", label: L("Siege", "Wins"), value: games ? `${x.w} (${Math.round((100 * x.w) / games)}%)` : "0" },
-      mine.length ? { icon: "target", label: L("Tore", "Goals"), value: n0(sum("goals")) } : { icon: "chart", label: L("Serie", "Streak"), value: x.streak ? String(x.streak) : "0" },
-      mine.length ? { icon: "users", label: L("Vorlagen", "Assists"), value: n0(sum("assists")) } : { icon: "globe", label: L("Weltweit", "Worldwide"), value: x.pos ? "#" + n0(x.pos) : "–" },
-      { art: R().emblem(top ? top.tier : -1, 38), label: L("Bestwert", "Peak rank"), value: top ? R().rankLabel(top.tier, top.div) : "–" },
+      // both places always stand here, however many matches there are
+      { icon: "medal", label: L("Region", "Region"), value: x.regionPos ? `#${n0(x.regionPos)} ${String(x.region || "").toUpperCase()}` : "–" },
+      { icon: "globe", label: L("Weltweit", "Worldwide"), value: x.pos ? "#" + n0(x.pos) : "–" },
+      { art: R().emblem(top ? top.tier : -1, 38), label: L("Bestwert", "Peak rank"), value: top ? R().rankShort(top.tier, top.div) : "–" },
     ];
     const lo = ok ? R().bounds(m)[x.tier] : 0;
     const hi = ok ? R().bounds(m)[x.tier + 1] : 0;
@@ -95,7 +96,7 @@ module.exports = function activate(ctx) {
     return h(
       "div",
       { class: "g-panel g-glass mv", style: { "--i": 1 } },
-      h("span", { class: "g-k" }, t(L("Deine Saison · {m}", "Season stats · {m}"), { m: nameOf(m) })),
+      h("span", { class: "g-k g-kk" }, t(L("Deine Saison · {m}", "Season stats · {m}"), { m: nameOf(m) }), mine.length ? h("small", null, t(L("{g} Tore · {a} Vorlagen", "{g} goals · {a} assists"), { g: n0(sum("goals")), a: n0(sum("assists")) })) : null),
       ig.stats(items),
       ok
         ? h("div", { class: "g-prog" }, R().emblem(x.tier, 42), h("div", null, h("span", { class: "g-k" }, t(L("Fortschritt", "Rank progress"))), ig.track(hi ? (x.mmr - lo) / (hi - lo) : 1), h("span", { class: "g-ends" }, h("span", null, `${n0(x.mmr)} MMR`), hi ? h("span", null, `${R().rankLabel(x.tier + 1, 0, false)} · ${n0(hi)}`) : null)), hi ? R().emblem(x.tier + 1, 42) : h("i"))
@@ -198,7 +199,7 @@ module.exports = function activate(ctx) {
     bare: true,
     when: () => !!R(),
     sig: () => {
-      if (Date.now() - asked > 5000) load();
+      if (!ctx.ig.away && Date.now() - asked > 5000) load();
       return JSON.stringify([view && [view.modes, view.party, view.rl, view.ranked && view.ranked.left, view.started, (view.log || []).length, view.pending && view.pending.id, view.simsLeft, view.road, view.coopFriend, view.invites, view.scrims, view.warn], mode]);
     },
     draw(el) {

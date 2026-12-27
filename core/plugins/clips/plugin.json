@@ -1,0 +1,80 @@
+{
+  "id": "clips",
+  "name": "Clips & Montagen",
+  "title": { "de": "Clips & Montagen", "en": "Clips & montages" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Nimmt auf Wunsch deine Matches in Rocket League im Hintergrund auf, behält Tore, Paraden und Zerstörungen als kurze Clips und schneidet daraus Montagen als Videodatei. Alles bleibt auf deinem PC.",
+    "en": "Records your matches in Rocket League in the background if you want, keeps goals, saves and demolitions as short clips and cuts them into montages as a video file. Everything stays on your PC."
+  },
+  "features": [
+    { "de": "Aufnahme im Hintergrund, an oder aus: nur das Fenster von Rocket League, nur in Matches des Hubs", "en": "Recording in the background, on or off: only Rocket League's window, only in the hub's matches" },
+    { "de": "Tore, Paraden und Zerstörungen werden von selbst zu Clips", "en": "Goals, saves and demolitions become clips by themselves" },
+    { "de": "Montagen mit Titel, Zeitlupe, Kinoformat und deiner eigenen Musik", "en": "Montages with a title, slow motion, a cinema picture and music of your own" },
+    { "de": "Als Videodatei bis 4K und 60 Bilder pro Sekunde", "en": "As a video file up to 4K and 60 frames a second" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "provides": ["clips"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "record",
+      "type": "boolean",
+      "default": false,
+      "label": { "de": "Matches im Hintergrund aufnehmen", "en": "Record matches in the background" },
+      "description": {
+        "de": "Aus deinen Toren, Paraden und Zerstörungen werden kurze Clips. Kostet auf langsamen PCs Bilder pro Sekunde. Rocket League muss im Fenster oder randlos laufen.",
+        "en": "Your goals, saves and demolitions become short clips. Costs frames on slow PCs. Rocket League has to run in a window or borderless."
+      }
+    },
+    {
+      "key": "which",
+      "type": "select",
+      "default": "mine",
+      "label": { "de": "Welche Szenen", "en": "Which scenes" },
+      "description": { "de": "Welche Szenen zu Clips werden.", "en": "Which scenes become clips." },
+      "options": [
+        { "value": "mine", "label": { "de": "Nur meine", "en": "Only mine" } },
+        { "value": "team", "label": { "de": "Mein Team", "en": "My team" } },
+        { "value": "all", "label": { "de": "Alle Tore, auch Gegentore", "en": "Every goal, theirs too" } }
+      ]
+    },
+    {
+      "key": "quality",
+      "type": "select",
+      "default": "auto",
+      "label": { "de": "Qualität der Aufnahme", "en": "Recording quality" },
+      "description": { "de": "Automatisch richtet sich nach deinem PC.", "en": "Automatic goes by your PC." },
+      "options": [
+        { "value": "auto", "label": { "de": "Automatisch", "en": "Automatic" } },
+        { "value": "low", "label": { "de": "720p, 30 Bilder", "en": "720p, 30 fps" } },
+        { "value": "mid", "label": { "de": "1080p, 30 Bilder", "en": "1080p, 30 fps" } },
+        { "value": "high", "label": { "de": "1080p, 60 Bilder", "en": "1080p, 60 fps" } }
+      ]
+    },
+    {
+      "key": "sound",
+      "type": "boolean",
+      "default": false,
+      "label": { "de": "Mit Ton aufnehmen", "en": "Record with sound" },
+      "description": {
+        "de": "Nimmt den ganzen Ton des PCs auf, auch Stimmen aus Discord. Sag deinen Freunden Bescheid, bevor du das einschaltest.",
+        "en": "Records all the sound of the PC, voices from Discord too. Tell your friends before you switch this on."
+      }
+    },
+    {
+      "key": "maxGB",
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "label": { "de": "Platz für Clips (GB)", "en": "Space for clips (GB)" },
+      "description": { "de": "Ist der Platz voll, gehen die ältesten Clips. Markierte bleiben.", "en": "When it is full, the oldest clips go. Marked ones stay." }
+    }
+  ]
+}

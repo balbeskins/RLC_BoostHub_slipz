@@ -2,7 +2,7 @@
   "id": "youth-academy",
   "name": "Nachwuchs-Akademie",
   "title": { "de": "Nachwuchs-Akademie", "en": "Youth academy" },
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": {
     "de": "Eine Nachwuchs-Akademie bauen, Talente finden lassen, Woche für Woche entwickeln, unter Vertrag nehmen und ausleihen.",
     "en": "Build a youth academy, let your scouts find prospects, develop them week by week, sign them and loan graduates out through the staff's loan manager."
@@ -15,6 +15,10 @@
     {
       "de": "Scouts finden Talente an festen Sichtungstagen der Saison",
       "en": "Scouts find prospects on fixed intake days of the season"
+    },
+    {
+      "de": "Junge Talente von 7 bis 12 Jahren in Ranked beobachten, bis sie alt genug für die RLCS sind",
+      "en": "Follow young prodigies of 7 to 12 on the ranked ladder until they are old enough for the RLCS"
     },
     {
       "de": "Talente Woche für Woche entwickeln und unter Vertrag nehmen",
@@ -119,6 +123,21 @@
           }
         }
       ]
+    },
+    {
+      "key": "prodigies",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "section": "academy.section.difficulty",
+      "label": {
+        "de": "Junge Talente (7 bis 12 Jahre)",
+        "en": "Young prodigies (aged 7 to 12)"
+      },
+      "description": {
+        "de": "Jeden Monat fallen Kinder in Ranked auf. Du setzt sie auf deine Beobachtungsliste, bis sie mit 15 alt genug für die RLCS sind.",
+        "en": "Every month children stand out on the ranked ladder. You put them on your scouting board until they are old enough for the RLCS at 15."
+      }
     },
     {
       "key": "intakes",

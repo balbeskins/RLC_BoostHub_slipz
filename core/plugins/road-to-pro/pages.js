@@ -146,6 +146,7 @@ module.exports = function pages(ctx) {
 
   const LOGO = (e, size) => h("span", { class: "rp-logo" }, tournamentLogoEl(e.logo, size));
   const stateWord = (e, mine) => {
+    if (mine?.waits) return [T("Wartet", "Waiting"), ""];
     if (mine) return mine.due ? [mine.ready || mine.live ? T("Heute spielen", "Play today") : T("Blockiert", "Blocked"), mine.ready || mine.live ? "gold" : "bad"] : [T("Angemeldet", "Entered"), "ok"];
     const code = e.state?.code;
     if (code === "refused") return [T("Nicht angemeldet", "Not entered"), "bad"];
@@ -157,7 +158,7 @@ module.exports = function pages(ctx) {
   function cupList(sc, b) {
     const mine = new Map(b.mine.map((x) => [x.id, x]));
     // what is over and was not yours is no longer a choice
-    const rows = sc.events.filter((e) => mine.has(e.id) || e.start >= road.view.date).sort((x, y) => Number(mine.has(y.id) && mine.get(y.id).due) - Number(mine.has(x.id) && mine.get(x.id).due) || (x.start < y.start ? -1 : 1)).filter((e) => !cup.mode || e.mode === cup.mode);
+    const rows = sc.events.filter((e) => mine.has(e.id) || e.start >= road.view.date || sc.soloCups?.[e.id]).sort((x, y) => Number(mine.has(y.id) && mine.get(y.id).due) - Number(mine.has(x.id) && mine.get(x.id).due) || (x.start < y.start ? -1 : 1)).filter((e) => !cup.mode || e.mode === cup.mode);
     if (!rows.some((e) => e.id === cup.open)) cup.open = (rows.find((e) => mine.has(e.id)) || rows.find((e) => e.state?.code === "open" && !e.eligibility) || rows[0])?.id || null;
     return [
       rows,
@@ -234,7 +235,7 @@ module.exports = function pages(ctx) {
       else if (m.due && m.ready) {
         // the last series closes the cup: then its report opens, with the way through it and what it brought
         const go = async (how) => {
-          if (how === "sim" && !(await road.duoSim(m.roster))) return;
+          if (how === "sim" && !(await road.duoSim(m.friend ? [m.opponent] : m.roster))) return;
           await act("cup", { type: "play", round: m.round, stageIdx: m.stageIdx, eventId: e.id, how });
           if (!road.board()?.mine.some((x) => x.id === e.id) && road.board()?.runs.some((x) => x.id === e.id)) road.run(e.id);
         };
@@ -243,10 +244,12 @@ module.exports = function pages(ctx) {
           m.clash ? note(L(`Läuft an denselben Tagen wie ${m.clash}. Du kannst beide spielen, jede Serie kostet Energie.`, `Runs on the same days as ${m.clash}. You can play both, every series costs energy.`)) : null,
           b.today.energy < 40 ? say(L(`Du hast nur noch ${b.today.energy} Energie. Unter 40 spielt ihr schwächer.`, `You are down to ${b.today.energy} energy. Below 40 your team plays worse.`), "bad") : null,
           road.duoLine(m.roster, "rp/cup/party"),
+          m.friend && road.duoFoe(m.opponent) ? note(road.duoFoe(m.opponent).text) : null,
           h("div", { class: "rp-acts big" }, h("button", { class: "rp-go", "data-focus-key": "rp/cup/play", "data-focus-default": "", disabled: !b.live.ok, onclick: () => go("rl") }, m.resume ? T("Serie fortsetzen", "Resume the series") : T("In Rocket League spielen", "Play in Rocket League")), kit.button(L("Simulieren", "Simulate"), { key: "rp/cup/sim", onClick: () => go("sim") })),
           b.live.ok ? null : note(b.live.why === "match" ? L("Es läuft schon ein Match.", "A match is already running.") : L("Rocket League ist gerade nicht erreichbar. Simulieren geht.", "Rocket League cannot be reached right now. Simulating works."))
         );
-      } else if (m.due) parts.push(say(m.why, "bad"), h("div", { class: "rp-acts" }, kit.button(L("Team ansehen", "Open the team"), { kind: "gold", key: "rp/cup/team", onClick: () => road.go({ tab: "team" }) })));
+      } else if (m.waits) parts.push(say(L("Du bist eine Runde weiter.", "You are through to the next round."), "ok"), say(m.why || ""), road.soloBusy(e.id) ? note(L("Das Match läuft gerade.", "That match is being played right now.")) : h("div", { class: "rp-acts" }, kit.button(road.goOnText, { key: "rp/cup/goon", onClick: () => road.goOn(e.id) })));
+      else if (m.due) parts.push(say(m.why, "bad"), h("div", { class: "rp-acts" }, kit.button(L("Team ansehen", "Open the team"), { kind: "gold", key: "rp/cup/team", onClick: () => road.go({ tab: "team" }) })));
       else parts.push(say(L(`Beginn ${when(e.start)}.`, `Starts ${when(e.start)}.`)), m.clash ? note(L(`Läuft an denselben Tagen wie ${m.clash}. Du kannst beide spielen, jede Serie kostet Energie.`, `Runs on the same days as ${m.clash}. You can play both, every series costs energy.`)) : null);
       if (!m.live) parts.push(h("div", { class: "rp-acts" },
         m.opponent && !m.prepared ? plan("prep", L("Gegner im Training nachstellen", "Rehearse against them"), { hint: L("Energie −12, drei Tage Vorteil", "Energy −12, three days of advantage"), off: b.today.free < 1 }) : null,
@@ -308,6 +311,10 @@ module.exports = function pages(ctx) {
         h("div", { class: "rp-acts" }, open && !e.auto ? h("button", { class: "rp-go", "data-focus-key": "rp/cup/enter", "data-focus-default": "", onclick: () => act("cup", { type: "register", eventId: e.id }, L(`Angemeldet: ${e.title}`, `Entered: ${e.title}`)) }, T("Anmelden", "Enter")) : null, e.mode > 1 && !open && !sc.club ? kit.button(L("Team ansehen", "Open the team"), { key: "rp/cup/team", onClick: () => road.go({ tab: "team" }) }) : null)
       );
     }
+    // friends who play this 1v1 cup for themselves, and the round all of you are in
+    const with_ = road.soloLines(e.id), round = road.soloRound(e.id);
+    if (with_.length) parts.push(h("div", { class: "rp-list" }, h("h4", null, T("Auch in diesem Cup", "Also in this cup")), with_.map((x) => h("div", { class: "rp-line two" }, h("b", null, x.text), h("span", { class: "dim" }, x.stage)))));
+    if (with_.length && round.length) parts.push(h("div", { class: "rp-list" }, h("h4", null, T("Diese Runde", "This round")), round.map(([a, c, won]) => h("div", { class: "rp-line two" }, h("span", { class: won === 0 ? "up" : "" }, a), h("span", { class: won === 1 ? "up" : "" }, c)))));
     parts.push(
       h("div", { class: "rp-facts" }, kv(e.kind ? L("Preisgeld für den Sieg", "Prize for the winner") : L("Preisgeld", "Prize money"), e.prize ? money(e.prize) : T("keins", "none")), kv(L("Weg", "Stages"), (e.stages || []).map(X).join(" · ")), e.kind ? kv(L("Es geht um", "At stake"), X((e.kind === "open" && e.mode !== 3 ? STAKE.duel : STAKE[e.kind]) || "")) : null),
       e.access && !e.access.allowed && !m ? null : h("div", { class: "rp-acts" }, kit.button(L("Zum Turnier-Discord", "Go to Tournament Discord"), { icon: road.svgSpan(road.ICO.chat), key: "rp/cup/server", onClick: () => cupServer(e, m, sc) }))

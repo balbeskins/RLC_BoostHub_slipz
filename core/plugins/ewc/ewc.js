@@ -369,7 +369,7 @@ function finish(state, data, ev, env) {
   const scale = env.moneyScale || 1;
   const order = E.placings(ev);
   ev.placings = order.map((x) => ({ teamId: x.teamId, place: x.place, prize: env.prizes === false ? 0 : Math.round(E.prizeFor(table, x.place) * scale) }));
-  for (const p of ev.placings) if (p.prize) fx.pay(p.teamId, p.prize, ev.name);
+  for (const p of ev.placings) if (p.prize) fx.pay(p.teamId, p.prize, ev.name, p.place);
   const final = ev.slots.find((s) => s.id === `${ev.playoffPrefix}-final`);
   ev.championId = final ? final.winner : null;
   ev.runnerUpId = final ? (final.winner === final.teamA ? final.teamB : final.teamA) : null;

@@ -56,7 +56,7 @@ function labelOf(e, span) {
 /**
  * input: {
  *   year, month (0-11), today (ISO),
- *   events: [{ id, name, short?, tier?, kind?, startDate, endDate, matchDays?, mine?, stage? }],
+ *   events: [{ id, name, short?, tier?, kind?, startDate, endDate, matchDays?, mine?, stage?, logo? }],  logo: an address
  *   free: [{ startDate, endDate }],
  *   matches: { [iso]: { opp: [{ name, html }], played } }   the user's fixtures
  *   windows: { [iso]: title }                                 transfer window days
@@ -136,7 +136,7 @@ function monthModel(input) {
       for (let i = s.a; i <= s.b; i++) lanes[lane][i] = true;
       const span = s.b - s.a + 1;
       tiers.add(s.tier);
-      bars.push({ id: s.e.id, tier: s.tier, col: s.a + 1, span, lane: lane + 1, label: s.tier === "free" ? "" : labelOf(s.e, span), title: s.e.name || "", contL: s.contL, contR: s.contR, mine: !!s.e.mine, stage: s.e.stage || null });
+      bars.push({ id: s.e.id, tier: s.tier, col: s.a + 1, span, lane: lane + 1, label: s.tier === "free" ? "" : labelOf(s.e, span), title: s.e.name || "", logo: s.tier === "free" ? "" : s.e.logo || "", contL: s.contL, contR: s.contR, mine: !!s.e.mine, stage: s.e.stage || null });
     }
     weeks.push({ days, bars, more });
   }
@@ -162,6 +162,8 @@ function nextEvent(input) {
   return best;
 }
 
+/** the event's logo in front of its name (a bar without its name shows none) */
+const logoHtml = (b, label) => (b.logo && label ? `<img class="rlc-cal-logo" src="${esc(b.logo)}" alt="">` : "");
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /**
@@ -186,7 +188,7 @@ function html(model, txt) {
         // one day is narrow: no cut-off name on the last day of an event the week above has named, no number behind it
         const label = b.tier === "free" ? (b.span >= 3 ? txt.free : "") : b.span > 1 ? b.label : b.contL && wi > 0 ? "" : b.label.replace(/ #\d+$/, "");
         const title = b.tier === "free" ? txt.freeTitle || txt.free : b.title;
-        return `<div class="${cls}" style="grid-column:${b.col} / span ${b.span};grid-row:${b.lane + 1}" title="${esc(title)}"><span>${esc(label)}</span></div>`;
+        return `<div class="${cls}" style="grid-column:${b.col} / span ${b.span};grid-row:${b.lane + 1}" title="${esc(title)}">${logoHtml(b, label)}<span>${esc(label)}</span></div>`;
       })
       .join("");
     grid += `<div class="rlc-cal-week">${cells}${bars}</div>`;
@@ -240,7 +242,7 @@ function bigHtml(model, txt, cell) {
         const title = b.tier === "free" ? txt.freeTitle || txt.free : b.title;
         const day = w.days[b.col - 1] ? w.days[b.col - 1].iso : "";
         const act = gameId != null ? ` data-action="cal-event" data-eid="${esc(gameId)}" data-day="${esc(day)}" role="button" tabindex="0"` : "";
-        return `<div class="${cls}" style="grid-column:${b.col} / span ${b.span};grid-row:${b.lane + 1}" title="${esc(title)}"${act}><span>${esc(label)}</span></div>`;
+        return `<div class="${cls}" style="grid-column:${b.col} / span ${b.span};grid-row:${b.lane + 1}" title="${esc(title)}"${act}>${logoHtml(b, label)}<span>${esc(label)}</span></div>`;
       })
       .join("");
     grid += `<div class="rlc-calbig-week">${cells}${bars}</div>`;

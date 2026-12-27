@@ -1,0 +1,42 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "title": { "de": "Browser", "en": "Browser" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Y, YouTube, Twitch und Boostcord in einem Fenster mit vier Tabs, über dem Menü in Rocket League und im Hub. Alt+B öffnet es, L1/R1 wechselt den Tab.",
+    "en": "Y, YouTube, Twitch and Boostcord in one window with four tabs, over the menu inside Rocket League and in the hub. Alt+B opens it, L1/R1 switches the tab."
+  },
+  "features": [
+    { "de": "Vier Tabs, die offen bleiben, wie du sie verlassen hast", "en": "Four tabs that stay as you left them" },
+    { "de": "Boostcord: Coach, Agent, Staff, Mitspieler, Rivalen und Creator in einem Chat", "en": "Boostcord: coach, agent, staff, team-mates, rivals and creators in one chat" },
+    { "de": "Adresszeile, Zurück und Vor, mit Controller, Tastatur und Maus", "en": "Address bar, back and forward, with controller, keyboard and mouse" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "game": ">=0.2.0-beta.38",
+  "main": "main.js",
+  "renderer": ["style.js", "address.js", "boostcord.js", "ui.js"],
+  "styles": ["browser.css"],
+  "careers": ["player", "manager"],
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "shortcut",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Alt+B öffnet den Browser", "en": "Alt+B opens the browser" }
+    },
+    {
+      "key": "blur",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Menü dahinter weichzeichnen", "en": "Blur the menu behind it" },
+      "description": {
+        "de": "Aus: nur abgedunkelt. Auf langsamen PCs ruhiger; mit «Weniger Bewegung» ist es immer aus.",
+        "en": "Off: only darkened. Calmer on slow PCs; with \"Less motion\" it is always off."
+      }
+    }
+  ]
+}

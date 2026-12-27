@@ -491,13 +491,27 @@ function byesOf(r, e, region) {
   return standings(r, { season: e.season, kind: "major", mode: 3, split: e.split }).filter((x) => x.region === region && x.points > 0).slice(0, 8);
 }
 
-function start(r, e, roster, region = e.region, members = null) {
+/**
+ * The friends who entered a cup of their own (solo.js) take their places in its field: each one goes in for the player
+ * whose MMR is closest, so the field stays as strong as it was. A made-up player with their name makes room first.
+ */
+function seatGuests(teams, guests) {
+  for (const g of guests) {
+    const low = String(g.name).toLowerCase();
+    let at = teams.findIndex((x) => x.human == null && x.key !== "user" && String(x.name).toLowerCase() === low);
+    if (at < 0) teams.forEach((x, i) => x.human == null && x.key !== "user" && (at < 0 || Math.abs((x.mmr || 0) - g.mmr) < Math.abs((teams[at].mmr || 0) - g.mmr)) && (at = i));
+    if (at >= 0) teams[at] = { ...g, region: teams[at].region };
+  }
+}
+
+/** the draw of an event. roster: the user's team mates (null: the user is not in it); guests: the friends in it */
+function start(r, e, roster, region = e.region, members = null, guests = []) {
   if (e.kind === "lcq") {
     const regs = lcqRegions(r, e.season);
     if (!regs.includes(region)) region = regs[0];
   }
   const hasMyTeam = Boolean(r.club || (Array.isArray(r.stack) && r.stack.length > 0 && r.teamName && r.teamName.toLowerCase() !== "free agent"));
-  const meName = hasMyTeam ? (r.club || r.teamName) : r.name;
+  const meName = hasMyTeam && (e.mode !== 1 || isRlcs(e)) ? (r.club || r.teamName) : r.name; // a 1v1 cup is played by a person
   const me = roster ? { key: "user", name: meName, solo: !hasMyTeam, region: r.region || region, mmr: r["mmr" + e.mode] || (e.mode === 1 ? 1150 : r.mmr), core: roster.map((p) => p.id) } : null;
   let teams, phases, byes = [];
   if (e.tier === "S") {
@@ -528,6 +542,7 @@ function start(r, e, roster, region = e.region, members = null) {
     const qualSize = mainSize; // qualSize lower seeds play 1 round (win 1 / loss 1) -> mainSize/2 advance to join byeCount = mainSize!
     const totalSize = byeCount + qualSize;
     teams = field(r, e, region, totalSize - Number(Boolean(me)), [], members);
+    seatGuests(teams, guests);
     if (me) teams.push(me);
     teams.sort((a, b) => (b.mmr || 0) - (a.mmr || 0) || String(a.key).localeCompare(String(b.key)));
     byes = teams.slice(0, byeCount).map((x) => x.key);
@@ -543,6 +558,7 @@ function start(r, e, roster, region = e.region, members = null) {
       const j = Math.floor(rand() * (i + 1));
       [teams[i], teams[j]] = [teams[j], teams[i]];
     }
+    seatGuests(teams, guests);
     if (me) teams.unshift(me);
     phases = [{ type: "ko", drawn: true }];
   }
@@ -550,30 +566,39 @@ function start(r, e, roster, region = e.region, members = null) {
   const order = teams.filter((x) => !byes.includes(x.key));
   if ((isRlcs(e) && e.tier !== "S") || byes.length) order.sort(strength);
   const t = Bracket.create({ teams, phases, region, seeds: order.map((x) => x.key), extra: { fieldQuality: teams.filter((x) => x.org).length / teams.length, ...(byes.length && !isRlcs(e) ? { oversubscribed: true, byeCount: byes.length, totalEntrants: teams.length } : {}) } });
-  if (me && Bracket.inIt(t, "user")) wait(t, e);
+  Bracket.settle(t, seedOf(t, e)); // the other matches go on until somebody of you is up
   return t;
 }
 
 const seedOf = (t, e) => e.id + t.region;
-/** the other matches go on until yours is up */
-function wait(t, e) {
-  while (!Bracket.over(t) && Bracket.inIt(t, "user") && !Bracket.opponent(t)) Bracket.advance(t, seedOf(t, e));
-}
-/** where the user stands: { stageIdx, label, opponent, bestOf }, null when the run is over */
-function where(t, e) {
-  if (!t || Bracket.over(t) || !Bracket.inIt(t, "user")) return null;
-  const s = Bracket.stage(t);
+/**
+ * Where the user (or a friend, by key) stands: { stageIdx, label, opponent, bestOf, waits }, null when the run is over.
+ * waits: the names of the people whose matches the round still needs; the next opponent is not known before that.
+ */
+function where(t, e, key = "user") {
+  if (!t || Bracket.over(t) || !Bracket.alive(t).includes(key)) return null;
+  const s = Bracket.stage(t, key);
   let idx = e.stages.indexOf(s.stage);
   // single elimination: counted from the end, whatever the stages of this cup are called
   if (s.left) idx = e.stages.length - Math.log2(s.left);
   idx = Math.max(0, idx);
   const finals = PLAYOFFS.includes(s.stage) && e.bestOfFinals;
-  return { stageIdx: idx, label: s.left ? e.stages[idx] : s.label, opponent: Bracket.opponent(t), bestOf: finals ? e.bestOfFinals : e.bestOf || 3 };
+  const out = { stageIdx: idx, label: s.left ? e.stages[idx] : s.label, opponent: Bracket.opponent(t, key), bestOf: finals ? e.bestOfFinals : e.bestOf || 3, waits: null };
+  // through to the next round, which cannot be drawn yet
+  if (t.pend?.[key] || !out.opponent) Object.assign(out, { stageIdx: Math.min(e.stages.length - 1, idx + 1), opponent: null, waits: Bracket.open(t).map((k) => Bracket.teamOf(t, k).name) }), (out.label = e.stages[out.stageIdx]);
+  return out;
 }
-function next(t, e, win) {
-  Bracket.advance(t, seedOf(t, e), win);
-  wait(t, e);
-  return where(t, e);
+/** somebody has played: into the draw, and the rounds go on as far as they can */
+function report(t, e, key, win) {
+  Bracket.report(t, key, win);
+  Bracket.settle(t, seedOf(t, e));
+  return where(t, e, key);
+}
+const next = (t, e, win) => report(t, e, "user", win);
+/** the user's own result while the cup goes on for a friend: the place is final, the winner is not known yet */
+function partial(e, t) {
+  const place = Bracket.placeOf(t, "user"), me = Bracket.teamOf(t, "user");
+  return { champion: null, fieldQuality: t.fieldQuality, points: { name: me.name, key: "user", core: me.core, mmr: me.mmr, region: me.region, place, points: pointsFor(e, place) }, log: [], names: {} };
 }
 
 function finish(r, e, t) {
@@ -779,6 +804,7 @@ function convert(r, season) {
 }
 
 module.exports = {
-  scheduled, catchUp, official, standings, seeds, qualified, start, next, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, lcqRegions, convert, stagesOf, isRlcs,
-  adopt: Bracket.adopt, lastLife: Bracket.lastLife, possible: Bracket.possible, opponent: Bracket.opponent, over: Bracket.over,
+  scheduled, catchUp, official, standings, seeds, qualified, start, next, report, partial, finish, path, table, tables, POINTS, SLOTS, sync, settle, appeared, plan, splitAt, where, record, pointsFor, prizeFor, prizeTable, lcqRegions, convert, stagesOf, isRlcs,
+  adopt: Bracket.adopt, lastLife: Bracket.lastLife, possible: Bracket.possible, opponent: Bracket.opponent, over: Bracket.over, teamOf: Bracket.teamOf, alive: Bracket.alive, open: Bracket.open, placeOf: Bracket.placeOf, roundNow: Bracket.roundNow, isHuman: Bracket.isHuman,
+  onward: (t, e) => Bracket.settle(t, seedOf(t, e)),
 };

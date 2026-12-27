@@ -1,0 +1,42 @@
+{
+  "id": "creator-career",
+  "name": "Creator-Karriere",
+  "title": { "de": "Creator-Karriere", "en": "Creator career" },
+  "version": "0.1.0",
+  "description": {
+    "de": "Aus deinen Matches werden Clips: poste sie auf TikTok, YouTube Shorts und Y, mach Montagen, erreiche Wochenziele und Meilensteine und nimm Werbedeals an.",
+    "en": "Your matches become clips: post them on TikTok, YouTube Shorts and Y, make montages, reach weekly goals and milestones and take brand deals."
+  },
+  "features": [
+    { "de": "Szenen aus deinen Matches als Clips posten: Aufrufe, Likes und Kommentare nach deiner Reichweite und deinem Namen in der RLCS", "en": "Post scenes of your matches as clips: views, likes and comments by your reach and your name in the RLCS" },
+    { "de": "TikTok als dritter Kanal neben YouTube und Twitch", "en": "TikTok as a third channel beside YouTube and Twitch" },
+    { "de": "Wochenziele, Meilensteine wie Twitch-Partner und Play Buttons", "en": "Weekly goals, milestones like Twitch Partner and the play buttons" },
+    { "de": "Werbedeals mit Frist: liefern und kassieren, oder der Deal platzt", "en": "Brand deals with a deadline: deliver and get paid, or the deal is off" },
+    { "de": "Zu viel Content in einer Woche kostet Trainingserfolg (abschaltbar)", "en": "Too much content in one week costs training gains (can be switched off)" }
+  ],
+  "author": "BoostHub",
+  "license": "BoostHub License",
+  "core": ">=0.1.0",
+  "main": "main.js",
+  "renderer": ["ui.js"],
+  "dependsOn": { "creator-hub": ">=0.1.0" },
+  "defaultEnabled": true,
+  "settings": [
+    {
+      "key": "deals",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "label": { "de": "Werbedeals", "en": "Brand deals" },
+      "description": { "de": "Marken fragen dich ab 5'000 Followern auf allen Kanälen an.", "en": "Brands ask you from 5,000 followers on all channels on." }
+    },
+    {
+      "key": "load",
+      "type": "boolean",
+      "default": true,
+      "scope": "save",
+      "label": { "de": "Viel Content kostet Training", "en": "A lot of content costs training" },
+      "description": { "de": "Ab etwa sechs Streams oder Videos in sieben Tagen bringt dein Training bis zu 20 % weniger.", "en": "From about six streams or videos in seven days on, your training brings up to 20% less." }
+    }
+  ]
+}

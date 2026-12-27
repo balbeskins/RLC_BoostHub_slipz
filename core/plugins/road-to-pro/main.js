@@ -32,6 +32,7 @@ const Emblems = require("./emblems");
 const Dialogue = require("./dialogue");
 const ExtendedPool = require("./extended-pool");
 const duoModule = require("./duo");
+const { makeSolo, link: linkSolo } = require("./solo");
 const { makeDuo, gamesOf } = duoModule;
 const Growth = require("./growth");
 
@@ -144,6 +145,21 @@ module.exports = function activate(ctx) {
       loseCore(state, r);
       syncBadge(state, r);
     },
+  });
+  // the friends' own 1v1 cups, in one draw with the user's (solo.js)
+  const solo = makeSolo({
+    ctx, log, safe, duo,
+    dataOf: (state) => (isPlayerCareer(state) ? data(state) : null),
+    members: (state, r) => withoutFriends(r, buildAllMembers(state, r)),
+    botOf: (state, opp) => soloBot(state, opp),
+    refresh: () => (ctx.ui.push("duo", {}), duo.changed()),
+    // in a career together (plugin "together") a friend with a contract has a road of their own
+    allowed: (state) => onRoad(state) || !(ctx.services.has("together") && safe("together", () => ctx.services.get("together").active(), false)),
+  });
+  Object.assign(duo.hooks, {
+    solo: (state, r, p, b) => solo.said(state, r, p, b),
+    soloView: (state, r, pid) => solo.friendView(state, r, pid),
+    versusGame: (state, r, ev) => (solo.versusGame(state, r, ev), duo.changed()),
   });
   /** an action of the window; the friends of the road see what it changed */
   const action = (name, run, opts) =>
@@ -1330,6 +1346,7 @@ module.exports = function activate(ctx) {
 
   /** one day of the scene: standing, world, ranked friends, plans, 6Mans, Discord, automatic entries */
   function sceneDay(state, r, today) {
+      safe("friends' cups", () => solo.beforeDay(state, r, today));
       Career.expire(r,today,state);
       r.day = today;
       syncRankedSnapshot(state, r);
@@ -1358,6 +1375,7 @@ module.exports = function activate(ctx) {
       Board.closeSplit(r,data(state),today);
       if(stackBefore!==r.stack.join("|")) syncStackToFaTeam(state,r,members);
       duo.sync(state,r);
+      safe("friends' cups", () => solo.afterDay(state, r, today));
       loseCore(state,r);
       // somebody of the community who became a player of the save keeps his rank and his row
       for (const m of local) if (m.playerId != null && r.six.ranks?.["n:" + m.name.toLowerCase()]) SixMans.linkPlayer(r.six, m.name, m.playerId);
@@ -1550,8 +1568,10 @@ module.exports = function activate(ctx) {
       }
       return ERR("team", agree.message);
     }
+    // a friend has begun this 1v1 cup already: its field stands
+    if (solo.has(r, e.id) && solo.started(r, e.id)) return ERR("closed", "This cup has already started.");
     const members = buildAllMembers(state, r);
-    const draw=Circuit.start(r,e,roster,e.region,withoutFriends(r,members));
+    const draw=Circuit.start(r,e,roster,e.region,withoutFriends(r,members),solo.guests(state,r,e.id));
     if(!draw) return ERR("field");
     r.entries[e.id] = {
       event: e, roster, draw, strict:!!r.life?.charter?.strict,
@@ -1560,6 +1580,7 @@ module.exports = function activate(ctx) {
       status: "scheduled",
       fixtureId: null,
     };
+    solo.attach(r, e.id);
     if (r.autoRefused) delete r.autoRefused[e.id];
     if (!e.official) Discord.joinCupServer(r, e, r.servers?.includes(e.name) ? [] : members);
     return { ok: true, entry: r.entries[e.id] };
@@ -1568,19 +1589,26 @@ module.exports = function activate(ctx) {
   function resolveCupRound(state, r, eventId, { won, myGoals = 3, oppGoals = 1 }) {
     const en = r.entries[eventId];
     if (!en || en.status === "done") return { ok: false, why: "invalid" };
-    const e = en.event;
+    const e = en.event, fixtureId = en.fixtureId;
     if(!en.resume && (state.currentDate<e.start || state.currentDate>e.end)) return ERR("date");
+    if(en.waits) return ERR("waits");
+    linkSolo(r);
     const stageName = en.label || e.stages[en.stageIdx] || "Final";
     const opp = en.opponent || World.pickOpponent(r, e, en.stageIdx);
 
     Life.played(r,e.kind?"RLCS":"Cup",won,en.roster||[],eventId);
     seriesGrowth(state, r, { kind: "cup", tier: e.tier, won, title: e.title, games: liveYou });
-    const rival=(r.life.rivals["team:"+opp.name] ||= {w:0,l:0});
-    rival[won?"w":"l"]++;
-    rival.last=r.day;
-    rival.score=myGoals+"–"+oppGoals;
-    (rival.meetings ||= []).unshift({id:eventId+"/"+en.rounds.length,title:e.title,date:r.day,score:rival.score,stage:stageName});
-    rival.meetings.splice(8);
+    // a friend is no rival of the scene, who would talk about it: what you two did is kept by itself (solo.js)
+    const friend = opp.human != null;
+    if (friend) solo.versus(state, r, eventId, opp, [myGoals, oppGoals], fixtureId);
+    else {
+      const rival=(r.life.rivals["team:"+opp.name] ||= {w:0,l:0});
+      rival[won?"w":"l"]++;
+      rival.last=r.day;
+      rival.score=myGoals+"–"+oppGoals;
+      (rival.meetings ||= []).unshift({id:eventId+"/"+en.rounds.length,title:e.title,date:r.day,score:rival.score,stage:stageName});
+      rival.meetings.splice(8);
+    }
     if(r.life.appearances && r.club) r.life.appearances.count++;
     r.cupGames=(r.cupGames||0)+1;
     r.cupDay={day:state.currentDate,n:(r.cupDay?.day===state.currentDate?r.cupDay.n:0)+1};
@@ -1633,7 +1661,7 @@ module.exports = function activate(ctx) {
     }
 
     // 1v1 G-Tier Opponent Post-Match DM Discovery (#8 — rare & realistic in Realistic Grind!)
-    if (won && e.tier === "G" && e.mode === 1 && opp && opp.name) {
+    if (won && e.tier === "G" && e.mode === 1 && opp && opp.name && !friend) {
       Discord.onSoloCupWin(r, opp.name, opp.mmr, r.pacing?.mode !== "fast");
     }
 
@@ -1667,9 +1695,12 @@ module.exports = function activate(ctx) {
       // a series that was cut off is finished after the cup's last day: so is the rest of the run
       if (state.currentDate > e.end) en.resume = { homeWins: 0, awayWins: 0, games: [] };
       syncBadge(state,r);
+      solo.after(state, r, eventId);
       return {ok:true,won,finished:false,nextStage:en.label||e.stages[en.stageIdx],opponent:en.opponent};
     }
-    const result=Circuit.finish(r,e,en.draw);
+    // a friend is still in it: the cup goes on without you, its winner comes later (solo.js close)
+    const going=solo.others(r,eventId).length>0;
+    const result=going?Circuit.partial(e,en.draw):Circuit.finish(r,e,en.draw);
     en.status = "done";
     const tierIdx = World.TIERS.indexOf(e.tier);
     const champion = Boolean(won && isFinal);
@@ -1826,7 +1857,7 @@ module.exports = function activate(ctx) {
     // The podium is the draw's own. An RLCS event in 3v3 is decided by the career (Circuit.settle): only a final
     // you played in is final here, everybody else's result comes with the career's
     const out = en.draw?.out || [];
-    const decided = champion || place === 2 || !(e.mode === 3 && ["open", "major", "lcq", "worlds"].includes(e.kind));
+    const decided = !going && (champion || place === 2 || !(e.mode === 3 && ["open", "major", "lcq", "worlds"].includes(e.kind)));
     const nameAt = (key, x) => (key === "user" ? meLabel : x?.name);
     const podium = (n) => out.filter((x) => x.place === n).map((x) => nameAt(x.key, x)).filter(Boolean);
     const pay = (n) => Math.round((e.kind ? Circuit.prizeFor(e, n) : n === 1 ? e.prize : e.prize * 0.2) || 0);
@@ -2097,6 +2128,7 @@ module.exports = function activate(ctx) {
       }
     }
     delete r.entries[eventId];
+    solo.after(state, r, eventId);
     proCheck(state, r);
     syncBadge(state, r);
     return { ok: true, won: champion, finished: true, prizeShare, placement: champion ? "1st" : stageName };
@@ -2259,6 +2291,21 @@ module.exports = function activate(ctx) {
       syntheticPlayers.set(id, makeGhostBody(g));
     }
     return id;
+  }
+
+  /** the opponent of a friend's own 1v1, as their game builds the car (coop runOwnMatch): the strength of a cup here */
+  function soloBot(state, opp) {
+    const info = { ...(opp.roster?.[0] || {}), name: opp.name };
+    const name = String(info.name || "Opponent").slice(0, 20), mmr = Math.round(Number(info.mmr || opp.mmr) || 1150);
+    const want = calibratedBotRating(mmr, 1, state);
+    const same = (p) => p && !p.retired && !p.isUser && !p.rlcCoop && p.name.toLowerCase() === name.toLowerCase();
+    const known = (state.players || []).find((p) => info.playerId != null && p?.id === info.playerId && same(p)) || (state.players || []).find(same);
+    const body = known || makeGhostBody({ id: 1850000 + (Math.abs(L.seeded(`rbot:${name}:solo`)() * 800000) | 0), name, rating: Math.max(40, Math.min(99, Math.round(want))) });
+    const club = clubs(state).find((x) => x.team.id !== state.userTeamId)?.team;
+    return {
+      team: 1, seat: 0, points: Math.round((want - effRating(body)) * 10) / 10, isHome: false, player: body,
+      club: club ? { id: club.id, name: club.name, abbrev: club.abbrev, region: club.region, logo: club.logo, colors: club.colors, colorHex: club.colorHex } : null,
+    };
   }
 
   // ---- Export Bot Scoreboard Avatars to BakkesMod photos/<key>.png (#7!) ----
@@ -2660,6 +2707,7 @@ module.exports = function activate(ctx) {
         if (Array.isArray(r.stack) && r.stack.length) {
           syncStackToFaTeam(state, r, members);
         }
+        solo.sync(state, r);
         syncBadge(state, r);
       }
       // Rescue stuck saves: a Road match that is open in the save but was not started since this hub opened was cut off.
@@ -3021,7 +3069,7 @@ module.exports = function activate(ctx) {
       awayLineup.push(
         makeTempBot(
           state,
-          { name: pName, mmr: pMmr, peakMmr: rp?.peakMmr || pMmr + 65, portraitFile: rp?.portraitFile || null },
+          { name: pName, playerId: en.opponent.human ?? null, mmr: pMmr, peakMmr: rp?.peakMmr || pMmr + 65, portraitFile: rp?.portraitFile || null },
           size,
           oppClub.id,
           ghosts,
@@ -3694,13 +3742,15 @@ module.exports = function activate(ctx) {
 
       const activeSixFx = roadFixtures(state).find((f) => f.rlcSixMans && !f.played) || null;
       // the page reads the world, the rules' own records and the season through the board: they stay here
-      const { world, life, circuit, series, permits, trios, ...page } = r;
+      const { world, life, circuit, series, permits, trios, solo: soloCups, ...page } = r;
       const { table, results, ranks, ...six } = r.six || {};
       sceneView = {
         ...page,
         six: r.six ? six : null,
         board: Board.build(r, state, d, events, st, members),
         duo: safe("duo view", () => duo.view(state, r), null),
+        // the 1v1 cups friends have entered by themselves: { [id]: who is in it, how far, whom the draw waits for }
+        soloCups: safe("friends' cups", () => Object.fromEntries(Object.keys(soloCups?.cups || {}).map((id) => [id, solo.cupView(r, id)])), {}),
         rankedRanks,
         teamRanks: teamRanks(r, members),
         pro: { done: r.proGraduated || null, active: Pro.active(r), goals: r.club && !r.proGraduated ? Pro.goals(r, teamRanks(r, members), me2(state)) : null },
@@ -4170,6 +4220,7 @@ module.exports = function activate(ctx) {
     if(result.ok) {
       syncStackToFaTeam(state,r,buildAllMembers(state,r));
       loseCore(state,r);
+      solo.sync(state,r);
       if(["challenge","confirmNews","correctNews"].includes(q.type)) Discord.post(r,"news",result.text,r.name);
       syncBadge(state,r);
       ctx.game.save();
@@ -4191,6 +4242,13 @@ module.exports = function activate(ctx) {
         safe("save", () => ctx.game.save());
       }
       return res;
+    }
+    // the draw waits for a friend's match: go on without it (it is simulated)
+    if (q.type === "goOn") {
+      solo.sync(state, r);
+      const res = solo.goOn(state, r, q.eventId);
+      if (res.ok) safe("save", () => ctx.game.save());
+      return res.ok ? res : ERR(res.why, res.why === "running" ? "That match is being played right now." : undefined);
     }
     if (q.type === "play") {
       if(q.round!==r.entries[q.eventId]?.rounds.length || q.stageIdx!==r.entries[q.eventId]?.stageIdx) return ERR("stale");
@@ -4332,5 +4390,5 @@ module.exports = function activate(ctx) {
     menuReport: (state, fx) => safe("menuReport", () => buildSixMansMenuReport(state || ctx.game.state(), fx), null),
   });
 
-  return { startNew, onRoad, daily, sign, cleanStartClubLeak, registerForEvent, simulateCupRound, resolveCupRound, syncStackToFaTeam, tickStackMates, duo };
+  return { startNew, onRoad, daily, sign, cleanStartClubLeak, registerForEvent, simulateCupRound, resolveCupRound, syncStackToFaTeam, tickStackMates, duo, solo };
 };

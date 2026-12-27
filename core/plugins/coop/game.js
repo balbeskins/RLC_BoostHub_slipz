@@ -149,6 +149,7 @@ function makeGame({ ctx, log, bm }) {
     if (!r.python || !r.rlbotDir || !r.server) return Promise.resolve({ ok: false, why: "rlbot" });
     const dir = path.join(os.tmpdir(), "boosthub-coop");
     fs.mkdirSync(dir, { recursive: true });
+    loadSoftly(cars);
     const file = path.join(dir, `bots-${tag}.json`);
     // map: the lobby's (the script prefers the one RLBot reports it found the game on)
     fs.writeFileSync(file, JSON.stringify({ rlbotDir: r.rlbotDir, serverPath: r.server.replace(/\\/g, "/"), cars, map: map || "Stadium_P" }, null, 1), "utf8");
@@ -195,6 +196,27 @@ function makeGame({ ctx, log, bm }) {
     });
   }
 
+  /**
+   * The bots load behind the game (relay/light.py "softLoad"): in a lobby with friends everybody drives already while
+   * they load, and several of them at once took the CPU from the game that serves the match (issue 103). Only bots with
+   * our relay in front; the file is written anew for every match, so no other one gets it.
+   */
+  function loadSoftly(cars) {
+    let n = 0;
+    for (const c of cars) {
+      try {
+        const file = String(c.botToml).replace(/\.bot\.toml$/i, ".bots.json");
+        const spec = JSON.parse(fs.readFileSync(file, "utf8"));
+        if (!fs.readFileSync(c.botToml, "utf8").includes("#bots_relay")) continue;
+        fs.writeFileSync(file, JSON.stringify({ ...spec, softLoad: true }), "utf8");
+        n++;
+      } catch (e) {
+        /* no relay in front of this one: it loads as always */
+      }
+    }
+    return n;
+  }
+
   /** how many of these bots tell the plugin when they have loaded: the ones with our relay in front that was told where */
   function reports(cars) {
     return cars.filter((c) => {
@@ -207,7 +229,7 @@ function makeGame({ ctx, log, bm }) {
     }).length;
   }
 
-  return { prepare, spawnBots, reports, pluginStatus, running, resources };
+  return { prepare, spawnBots, reports, loadSoftly, pluginStatus, running, resources };
 }
 
 module.exports = { makeGame, testRun };

@@ -44,5 +44,14 @@ module.exports = function activate(ctx) {
     return { ok: !!shell, dir, toast: { de: `Musikordner: ${dir}`, en: `Music folder: ${dir}` } };
   }, { duringMatch: true });
 
+  // the player's songs for other plugins (a montage's music): { id, title, file } with the whole path
+  if (ctx.services && typeof ctx.services.provide === "function")
+    ctx.services.provide("menu-music", {
+      files: () => {
+        const dir = folder();
+        return F.list(dir).map((x) => ({ id: x.file, title: x.title, file: path.join(dir, x.file) }));
+      },
+    });
+
   return {};
 };

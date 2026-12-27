@@ -128,7 +128,7 @@ function teamPart(t) {
 function rankOf(r) {
   if (!r || typeof r !== "object") return null;
   const icon = typeof r.icon === "string" && /^(rl\/)?[a-z]+(-[a-z]+)*(-[1-3])?$/.test(r.icon) ? r.icon : null;
-  return { de: typeof r.de === "string" ? r.de : "", en: typeof r.en === "string" ? r.en : "", icon };
+  return { de: typeof r.de === "string" ? r.de : "", en: typeof r.en === "string" ? r.en : "", icon, place: typeof r.place === "string" ? r.place.slice(0, 12) : "" };
 }
 
 /**
@@ -230,7 +230,8 @@ function profile(state, fixtureId, opts = {}) {
     const me = rankOf(fx.rlcRanked.rank);
     const opp = rankOf(fx.rlcRanked.opp);
     const label = me && (me[lang] || me.en);
-    if (label) out.round = String(label).slice(0, 60);
+    // ... and your place in your region ("CHAMPION I · DIV III · #14 EU")
+    if (label) out.round = [label, me.place].filter(Boolean).join(" · ").slice(0, 60);
     for (const [side, r] of [["blue", me], ["orange", opp]]) {
       if (!r || !r.icon) continue;
       out[side].logo = logoName(`rank_${r.icon.replace(/\//g, "_")}.png`);

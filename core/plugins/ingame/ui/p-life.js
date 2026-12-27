@@ -480,7 +480,7 @@ module.exports = function activate(ctx) {
 
   // ---- Twitch
 
-  const chatLine = (l) => (l.name ? h("p", null, h("b", { style: { color: Y().nameColor(l.name) } }, l.name), "  ", l.text) : h("p", { class: "sys" }, l.text));
+  const chatLine = (l) => (l.name ? h("p", null, h("b", { style: { color: Y().nameColor(l.name) } }, l.name), "  ", ctx.ui.emotes.line(l.text)) : h("p", { class: "sys" }, l.text));
   /** new lines and viewers, straight into the page: drawing it again would move the focus */
   async function tick(page) {
     if (!stream || stream.ended || stream.busy) return;

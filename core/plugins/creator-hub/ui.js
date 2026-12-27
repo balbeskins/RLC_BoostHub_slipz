@@ -359,28 +359,26 @@ module.exports = function activate(ctx) {
   const dollars = (n) => "$" + compact(n);
   const meFace = (v, cls) => face(v.me.kind === "club" ? { kind: "club", name: v.me.name, logo: v.me.logo } : { kind: "player", id: v.me.id, name: v.me.name, handle: v.me.handle }, cls);
 
-  let nickMetrics;
   const headlineFont = ctx.ui.asset?.("fonts/Montserrat-ExtraBold.ttf");
   const headlineStyle = '800 100px "Socials Montserrat", Arial, sans-serif';
-  let titleMetrics;
+  // (measured once per text, a bounded list: a channel draws the same twenty covers again with every change)
+  const titleWidth = ctx.ui.measure(headlineStyle);
+  const nickWidth = ctx.ui.measure("800 100px Arial, sans-serif");
   function fitHeadline(label, title) {
     const text = (title || "").trim().replace(/\s+/g, " ").toUpperCase();
     label.textContent = text;
     if (!text) return;
-    if (!titleMetrics) {
-      titleMetrics = label.ownerDocument.createElement("canvas").getContext("2d");
-      titleMetrics.font = headlineStyle;
-    }
     const fonts = label.ownerDocument.fonts;
     if (headlineFont && fonts && !fonts.check(headlineStyle)) {
       fonts.load(headlineStyle).then(() => {
+        titleWidth.clear(); // what was measured before was a stand-in for the font
         if (label.isConnected && fonts.check(headlineStyle)) fitHeadline(label, label.textContent);
       }, () => {}); // Keep the measured Arial fallback if the font is unavailable.
     }
     // Measure in em so one layout scales from channel cards to the upload dialog.
     const height = label.classList.contains("with-logo") ? 12 : 18;
-    const words = text.split(" ").map((word) => titleMetrics.measureText(word).width / 100);
-    const space = titleMetrics.measureText(" ").width / 100;
+    const words = text.split(" ").map((word) => titleWidth.em(word));
+    const space = titleWidth.em(" ");
     for (let size = 12; size >= 1; size -= 0.25) {
       let lines = 1;
       let used = 0;
@@ -403,18 +401,20 @@ module.exports = function activate(ctx) {
   function artwork(cover, title) {
     const art = h("div", { class: "shb-art" }, ctx.ui.picture("socials/" + cover.image + ".jpg"));
     const names = cover.names || [];
+    // the club's crest, else the tournament's logo; a crest whose file is gone gives way to the logo, never a broken picture
+    const cup = cover.event ? ctx.ui.eventLogo(cover.event, { className: "shb-emblem" }) : null;
     const logoSrc = cover.logo && ctx.game.get("logoSrc");
-    if (typeof logoSrc === "function") {
-      const src = logoSrc(cover.logo);
-      if (src) art.append(h("img", { class: "shb-emblem", src, alt: "" }));
-    }
+    const src = typeof logoSrc === "function" ? logoSrc(cover.logo) : "";
+    const crest = src ? h("img", { class: "shb-emblem", alt: "", onerror: () => (cup ? crest.replaceWith(cup) : (crest.remove(), headline.classList.remove("with-logo"))) }) : cup;
+    if (crest) art.append(crest);
     if (cover.rankIcon) {
       const badge = ctx.ui.picture("ranks/rl/" + cover.rankIcon + ".png", { className: "shb-lobby-badge rank-" + names.length });
       if (badge) art.append(names.length === 2 ? h("div", { class: "shb-duo-layer" }, badge) : badge);
     }
-    const headline = h("div", { class: "shb-headline" + (cover.logo || cover.rankIcons || (cover.rankIcon && names.length === 3) ? " with-logo" : "") });
+    const headline = h("div", { class: "shb-headline" + (crest || cover.rankIcons || (cover.rankIcon && names.length === 3) ? " with-logo" : "") });
     fitHeadline(headline, title);
     art.append(headline);
+    if (src) crest.src = src;
     // Plate centres measured on the supplied 16:9 templates.
     const plates = [null, [57.2, 38, 50], [50, 25, 31.8, 68.2], [51.5, 23, 20.5, 50, 79.5]];
     names.forEach((nickname, i) => {
@@ -431,11 +431,7 @@ module.exports = function activate(ctx) {
       label.style.left = centres[i] + "%";
       label.style.top = top + "%";
       label.style.maxWidth = width + "%";
-      if (!nickMetrics) {
-        nickMetrics = label.ownerDocument.createElement("canvas").getContext("2d");
-        nickMetrics.font = "800 100px Arial, sans-serif";
-      }
-      const em = nickMetrics.measureText(name).width / 100;
+      const em = nickWidth.em(name);
       label.style.fontSize = Math.min(names.length === 1 ? 5 : 3.8, (width - 1) / em) + "cqw";
       art.append(label);
     });
@@ -1185,7 +1181,7 @@ module.exports = function activate(ctx) {
       ...badges.map((b) => h("i", { class: ["shb-badge", `b-${b}`], title: BADGE[b].title() }, BADGE[b].mark)),
       h("b", { style: { color: nameColor(l.name) } }, l.name),
       ": ",
-      h("span", null, l.text)
+      h("span", null, ctx.ui.emotes.line(l.text))
     );
   }
 
@@ -1557,23 +1553,54 @@ module.exports = function activate(ctx) {
     ensureFocus();
   }
 
-  const nav = kit.subpages({
+  const PAGES = {
+    ranking: { title: L("Alle Kanäle", "All channels"), render: (body, params, n, api) => void bigRanking(body, params, api) },
+    channel: { title: (p) => (p && p.id === "twitch" ? "Twitch" : "YouTube"), render: (body, params, n, api) => bigChannel(body, params, api) },
+    upload: { title: L("Video hochladen", "Upload video"), render: (body, params, n, api) => bigUpload(body, api) },
+    collab: { title: L("Collab", "Collab"), render: (body, params, n, api) => void bigCollab(body, api) },
+    pr: { title: L("Social-Media-Manager", "Social media manager"), render: (body) => bigPr(body) },
+    golive: { title: L("Stream starten", "Start stream"), render: (body) => bigGoLive(body) },
+    stream: { title: L("Dein Stream", "Your stream"), render: (body) => bigStream(body) },
+    video: { title: L("Video", "Video"), render: (body, params) => void bigVideo(body, params) },
+  };
+  const hubNav = kit.subpages({
     tab: TAB,
     home: (el, n, api) => {
       pageApi = api;
       home(el);
     },
-    pages: {
-      ranking: { title: L("Alle Kanäle", "All channels"), render: (body, params, n, api) => void bigRanking(body, params, api) },
-      channel: { title: (p) => (p && p.id === "twitch" ? "Twitch" : "YouTube"), render: (body, params, n, api) => bigChannel(body, params, api) },
-      upload: { title: L("Video hochladen", "Upload video"), render: (body, params, n, api) => bigUpload(body, api) },
-      collab: { title: L("Collab", "Collab"), render: (body, params, n, api) => void bigCollab(body, api) },
-      pr: { title: L("Social-Media-Manager", "Social media manager"), render: (body) => bigPr(body) },
-      golive: { title: L("Stream starten", "Start stream"), render: (body) => bigGoLive(body) },
-      stream: { title: L("Dein Stream", "Your stream"), render: (body) => bigStream(body) },
-      video: { title: L("Video", "Video"), render: (body, params) => void bigVideo(body, params) },
-    },
+    pages: PAGES,
   });
+  /** who the buttons of a page lead on with: the tab of the hub, or a place that shows the pages itself (mount) */
+  let nav = hubNav;
+
+  /**
+   * The channel pages somewhere else (the browser's YouTube and Twitch tabs). onGo hears every page a button asks for
+   * ({ page, params } or "back"); show() draws one. Only one place can be used at a time: use() says which.
+   */
+  function mount(el, onGo) {
+    let stop = null;
+    const clean = () => {
+      if (typeof stop === "function") stop();
+      stop = null;
+    };
+    const mine = { tab: TAB, depth: 1, current: () => null, open: (page, params) => onGo(page, params || {}), back: () => (onGo("back"), true), home: () => onGo("") };
+    return {
+      use: () => (nav = mine),
+      async show(page, params) {
+        clean();
+        nav = mine;
+        const v = await load();
+        if (v) setCache(v);
+        const body = h("div", { class: "rlc-subpage shb-mounted" });
+        el.replaceChildren(body);
+        if (!cache || !PAGES[page]) return void body.append(kit.empty({ size: "inline", text: L("Gerade nicht verfügbar.", "Not available right now.") }));
+        stop = PAGES[page].render(body, params || {}, mine, null);
+        return PAGES[page].title;
+      },
+      leave: () => (clean(), nav === mine && (nav = hubNav)),
+    };
+  }
 
   // other plugins open a page here (the staff: the social media manager's posts): { page: "pr" }
   ctx.events.on("creator-hub:open", (e) => {
@@ -1660,7 +1687,7 @@ module.exports = function activate(ctx) {
     render(el, api) {
       host = el;
       const before = JSON.stringify(cache);
-      const off = nav.render(el, api);
+      const off = hubNav.render(el, api);
       hints();
       if (!nav.depth) {
         load().then((v) => {
@@ -1911,6 +1938,6 @@ module.exports = function activate(ctx) {
     },
     invoke: (/** @type {string} */ name, /** @type {any} */ data) => ctx.invoke(name, data),
     spot: { POSITIONS: SPOT.POSITIONS, MAX: SPOT.MAX, NAME: SPOT_NAME, now: spotNow, move: moveSpot, screen: spotScreen },
-    openY, reloadGame, toStaff, staffOff, thumb, face, meFace, newsCount, markSeen, compact, dollars, ago, clock, percent, nameColor, KIND_NAME, CHANCE, TIER_NAMES, shown: inCareer,
+    mount, live: liveNow, openY, reloadGame, toStaff, staffOff, thumb, face, meFace, newsCount, markSeen, compact, dollars, ago, clock, percent, nameColor, KIND_NAME, CHANCE, TIER_NAMES, shown: inCareer,
   };
 };

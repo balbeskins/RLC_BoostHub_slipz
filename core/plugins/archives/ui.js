@@ -184,11 +184,12 @@ module.exports = function activate(ctx) {
     if (ev.of && typeof RLC !== "undefined" && RLC.historical) return RLC.historical.typeName({ key: ev.of, kind: ev.kind });
     return { open: "Open", major: "Major", lcq: "LCQ", worlds: "Worlds" }[ev.kind] || String(ev.kind || "").toUpperCase();
   }
-  /** the trophy of the event's kind (core/assets/misc/trophy-*.png), or null */
+  /** the event's logo (core/renderer/event-logo.js) */
   function trophyOf(ev) {
-    const k = String((ev && ev.kind) || "");
-    const which = /worlds|finals/.test(k) ? "worlds" : k === "major" ? "major" : k === "open" ? "regional" : null;
-    return which ? ctx.ui.picture(`misc/trophy-${which}.png`, { className: "arc-champ-pic" }) : null;
+    if (!ev) return null;
+    const mode = Number(ev.mode || ev.teamSize) || 3;
+    const own = ev.type === "tour" || ev.name;
+    return ctx.ui.eventLogo({ name: mode !== 3 && ev.type !== "tour" ? `RLCS ${mode}v${mode}` : own ? t(ev.name || ev.label || "") : "", kind: ev.kind, mode: ev.type === "tour" ? mode : 0 }, { className: "arc-champ-pic" });
   }
   function regionShort(d, id) {
     if (id == null) return t(L("International", "International"));

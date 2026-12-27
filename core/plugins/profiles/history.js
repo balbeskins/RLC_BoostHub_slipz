@@ -178,8 +178,9 @@ const clubName = (state, data, id, season) => {
   if (id == null || id < 0) return null;
   const t = teamOf(state, id);
   if (t) return t.name;
+  if (data.names[id]) return data.names[id]; // (the seasons are a lot of work, and this is asked for every line)
   const h = past(state, data).filter((x) => season == null || x.season === season).map((x) => list(x.teams).find((y) => y && y.id === id)).find(Boolean);
-  return data.names[id] || (h && h.name) || null;
+  return (h && h.name) || null;
 };
 const abbrev = (state, id) => (teamOf(state, id) || {}).abbrev || null;
 
@@ -290,7 +291,12 @@ function player(state, data, id, opts) {
     titles: count(honours),
   };
 }
-const side = (state, data, m) => ({ date: m.date, season: m.season, from: m.from, fromName: clubName(state, data, m.from), to: m.to, toName: clubName(state, data, m.to), fee: m.fee });
+/**
+ * In RLCS History nobody retires for good: whoever is in no line-up of a split is put away until he plays again
+ * (historical/squads.js). So he left without a club, and that is what it says.
+ */
+const seenAt = (state, id) => (id === RETIRED && state.historical ? FREE : id);
+const side = (state, data, m) => ({ date: m.date, season: m.season, from: seenAt(state, m.from), fromName: clubName(state, data, m.from), to: seenAt(state, m.to), toName: clubName(state, data, m.to), fee: m.fee });
 
 /**
  * A club's profile.
@@ -325,4 +331,60 @@ function team(state, data, id, opts) {
   return { id, since: data.since, late: !!(data.since && state.startDate && data.since > state.startDate), titles: count(results), seasons: rows.reverse(), results: results.sort(newest), moves };
 }
 
-module.exports = { defaults, isCareer, clubNow, sync, keepPast, transfer, record, movesOf, clubOn, player, team, FREE, RETIRED, MAX_MOVES };
+// ------------------------------------------------------------------ every move of a season
+
+const KINDS = {
+  all: () => true,
+  clubs: (m) => m[3] >= 0 && m[4] >= 0,
+  signed: (m) => m[3] < 0 && m[4] >= 0,
+  left: (m) => m[4] < 0,
+};
+/**
+ * Who went where, the newest first.
+ * @param {any} state @param {any} data
+ * @param {{ season?: number, kind?: string, region?: string, mine?: boolean, query?: string, limit?: number }} [q]
+ *   kind: "clubs" from club to club, "signed" without a club before, "left" without one now; mine: only the user's club
+ * @param {{ label?: (n: number) => string | null }} [opts]
+ */
+function moves(state, data, q = {}, opts = {}) {
+  const names = new Map();
+  for (const h of past(state, data)) for (const p of list(h.players)) if (p && p.name) names.set(p.id, p.name);
+  for (const p of list(state.players)) if (p && p.name) names.set(p.id, p.name);
+  const here = new Set(list(state.players).map((p) => p && p.id));
+  const teams = new Map(list(state.teams).map((t) => [t && t.id, t]));
+  const seasons = [...new Set([state.season, ...data.moves.map((m) => m[1])])].sort((a, b) => b - a);
+  const season = seasons.includes(q.season) ? q.season : state.season;
+  const is = Object.hasOwn(KINDS, q.kind || "") ? KINDS[q.kind] : KINDS.all;
+  const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const words = fold(q.query).split(/\s+/).filter(Boolean);
+  const me = state.userTeamId;
+  const rows = [];
+  let spent = 0;
+  data.moves.forEach((m, i) => {
+    const [date, n, pid, from, to, fee] = m;
+    if (n !== season || !is(m) || (from < 0 && to < 0) || !names.has(pid)) return;
+    if (q.mine && from !== me && to !== me) return;
+    const region = (teams.get(to) || teams.get(from) || {}).region || null;
+    if (q.region && ![(teams.get(to) || {}).region, (teams.get(from) || {}).region].includes(q.region)) return;
+    const row = { ...side(state, data, { date, season: n, from, to, fee }), pid, name: names.get(pid), here: here.has(pid), region, mine: from === me || to === me, user: pid === state.userPlayerId, i };
+    if (words.length) {
+      const text = fold([row.name, row.fromName, row.toName].join(" "));
+      if (!words.every((w) => text.includes(w))) return;
+    }
+    if (to >= 0) spent += num(fee);
+    rows.push(row);
+  });
+  rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.i - a.i));
+  const limit = Math.max(1, Math.min(500, Math.round(num(q.limit)) || 100));
+  return {
+    season,
+    seasons: seasons.map((n) => ({ season: n, seasonLabel: named(n, opts) })),
+    since: data.since,
+    late: !!(data.since && state.startDate && data.since > state.startDate),
+    total: rows.length,
+    spent,
+    rows: rows.slice(0, limit).map(({ i, ...r }) => r),
+  };
+}
+
+module.exports = { moves, defaults, isCareer, clubNow, sync, keepPast, transfer, record, movesOf, clubOn, player, team, FREE, RETIRED, MAX_MOVES };

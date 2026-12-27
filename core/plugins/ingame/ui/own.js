@@ -53,26 +53,40 @@ module.exports = function activate(ctx) {
   const meter = (label, p, value, warm) => h("div", { class: "g-meter" }, h("span", null, h("span", null, text(label)), h("b", null, value == null ? Math.round(p * 100) + " %" : text(value))), ig.track(p, warm));
   const empty = (icon, title, sub) => h("div", { class: "g-empty g-glass mv" }, ctx.icon(icon || "info", 54), h("b", null, text(title)), sub ? h("span", null, text(sub)) : null);
   /**
+   * All columns that changed are measured together once per picture: first everything is written, then everything
+   * read, then written again. One after the other, each of them had the browser lay out the whole page anew.
+   */
+  /** @type {Set<any>} */
+  const changed = new Set();
+  const measure = (box) => {
+    changed.add(box);
+    if (changed.size > 1) return;
+    requestAnimationFrame(() => {
+      const list = [...changed].filter((x) => x.isConnected);
+      changed.clear();
+      const was = list.map((x) => (x.classList.contains("g-fit") ? x.scrollTop : 0));
+      for (const x of list) if (x.classList.contains("g-fit")) (x.classList.remove("g-fit"), (x.style.width = ""));
+      const size = list.map((x) => (x.querySelector(".g-scroll") || x.scrollHeight <= (x.classList.contains("g-over") ? 580 : 700) ? 0 : x.offsetWidth));
+      list.forEach((x, i) => {
+        if (!size[i]) return;
+        x.style.width = size[i] + 28 + "px"; // as wide as before, and the room at its sides (own.css)
+        x.classList.add("g-fit");
+        if (was[i]) x.scrollTop = was[i];
+      });
+    });
+  };
+  /**
    * A column scrolls when it is higher than its place (a player one knows well has twice the lines of a
    * stranger: the buttons below them lay under the bar and out of the picture). What it shows changes with the
    * selection, so it is looked at with every change.
    */
   const fits = (box) => {
     if (box.querySelector(".g-scroll")) return;
-    const look = () => {
-      const top = box.scrollTop;
-      box.classList.remove("g-fit");
-      box.style.width = "";
-      const room = box.classList.contains("g-over") ? 580 : 700;
-      if (box.querySelector(".g-scroll") || box.scrollHeight <= room) return;
-      box.style.width = box.offsetWidth + 28 + "px"; // as wide as before, and the room at its sides (own.css)
-      box.classList.add("g-fit");
-      box.scrollTop = top;
-    };
-    requestAnimationFrame(look);
+    const look = () => measure(box);
+    look();
     if (typeof MutationObserver === "function") new MutationObserver(() => {
-      if (!box.contains(ctx.focus.current)) box.scrollTop = 0; // somebody else is selected: from the top
-      requestAnimationFrame(look);
+      if (box.classList.contains("g-fit") && !box.contains(ctx.focus.current)) box.scrollTop = 0; // somebody else is selected: from the top
+      look();
     }).observe(box, { childList: true, subtree: true });
   };
   const seg = (list, on, pick) => h("div", { class: "ig-seg rlc-no-focus" }, list.map((x) => h("button", { class: x.id === on ? "on" : "", tabindex: "-1", onclick: () => pick(x.id) }, text(x.title), x.badge ? h("em", null, String(x.badge)) : null)));
@@ -90,11 +104,17 @@ module.exports = function activate(ctx) {
     return v.est ? `${v.est.ratingLo}–${v.est.ratingHi}` : "?";
   };
   /** a column that scrolls by itself; id keeps its place when the page is drawn again */
-  const scroll = (id, ...nodes) => h("div", { class: "g-scroll", "data-scroll": id }, nodes);
+  const scroll = (id, ...nodes) => {
+    const el = h("div", { class: "g-scroll", "data-scroll": id }, nodes);
+    // (a long list draws only the rows in sight: it follows this column; frame.js asks again once its place is back)
+    for (const n of nodes) if (n && n.__window) (n.__window.bind(el), (el.__window = n.__window));
+    return el;
+  };
 
   /**
    * A list on the left, and on the right what is selected: the panel follows the selection.
-   * @param {{ id: string, items: any[], key: (x: any) => string, head?: (x: any) => any, row: (x: any, i: number) => any, detail: (x: any) => any, card?: boolean, run?: (x: any) => void, onPick?: (x: any) => void }} o
+   * high: the height of a row with its gap; a long list then only holds the rows in sight (renderer/windowed.js).
+   * @param {{ id: string, items: any[], key: (x: any) => string, head?: (x: any) => any, row: (x: any, i: number) => any, detail: (x: any) => any, card?: boolean, high?: number, run?: (x: any) => void, onPick?: (x: any) => void }} o
    * @returns {{ list: HTMLElement, detail: HTMLElement, at: () => any }}
    */
   const picked = new Map();
@@ -102,7 +122,10 @@ module.exports = function activate(ctx) {
   ig.pick = (id, key) => picked.set(id, String(key));
   const listDetail = (o) => {
     const box = h("div", { class: "g-detail" });
-    const nodes = [];
+    /** @type {Map<number, any>} */
+    let nodes = new Map();
+    /** @type {any} */
+    let win = null;
     const real = (x) => !(o.head && o.head(x));
     let at = Math.max(0, o.items.findIndex((x) => o.key(x) === picked.get(o.id)));
     if (o.items[at] && !real(o.items[at])) at = Math.max(0, o.items.findIndex(real));
@@ -112,21 +135,35 @@ module.exports = function activate(ctx) {
       if (!x) return;
       picked.set(o.id, o.key(x));
       nodes.forEach((n, k) => n.classList.toggle("on", k === i));
+      if (win) win.sync(); // its neighbours are there before the next press
       box.replaceChildren(...[o.detail(x)].flat(3).filter((n) => n != null && n !== false));
       if (o.onPick) o.onPick(x);
     };
-    o.items.forEach((x, i) => {
+    const make = (i) => {
+      const x = o.items[i];
       // a line between the rows, not something to select
       const line = o.head && o.head(x);
-      if (line) return void nodes.push(h("div", { class: "g-hd" }, text(line)));
+      if (line) return h("div", { class: "g-hd" }, text(line));
       const opt = { key: `${o.id}/${o.key(x)}`, i, first: i === at, run: () => (at === i || !ctx.input.pointer ? o.run && o.run(x) : show(i)), ...o.row(x, i) };
       const n = o.card ? ig.card(opt) : row(opt);
       n.addEventListener("focus", () => show(i));
       n.addEventListener("mouseenter", () => ctx.input.pointer && show(i));
-      nodes.push(n);
-    });
+      if (win) n.classList.toggle("on", i === at);
+      return n;
+    };
+    const cls = ["g-cards", o.card ? "g-tight" : "g-rows"];
+    let list;
+    if (o.high && ctx.ui.windowed && o.items.length > 30) {
+      win = ctx.ui.windowed({ heights: o.items.map((x) => (real(x) ? o.high : 50)), make, keep: () => [at - 1, at, at + 1], className: cls.join(" ") + " g-win" });
+      nodes = win.nodes;
+      list = win.el;
+      list.__window = win;
+    } else {
+      o.items.forEach((x, i) => nodes.set(i, make(i)));
+      list = h("div", { class: cls }, [...nodes.values()]);
+    }
     if (o.items.some(real)) show(at);
-    return { list: h("div", { class: ["g-cards", o.card ? "g-tight" : "g-rows"] }, nodes), detail: box, at: () => o.items[at] };
+    return { list, detail: box, at: () => o.items[at] };
   };
 
   Object.assign(ig, { row, tile, grid, table, kv, panel, inset, line, big, meter, empty, seg, photo, scroll, listDetail });
@@ -161,11 +198,17 @@ module.exports = function activate(ctx) {
       /** @type {any} */ sub: null,
       at: 0,
       busy: false,
+      /** load() was asked for while one ran: what it asks may have changed since (a search, a filter) */
+      again: false,
       /** L1/R1 pressed while it still loads: done when its parts are known */
       early: 0,
-      /** ask for fresh data, then draw */
-      async load() {
-        if (page.busy) return;
+      /** what stood on the page after the last drawing (seen()), and when that was */
+      drawn: "",
+      drawnAt: 0,
+      seen: () => safe(() => JSON.stringify([ig.world(), page.part, !!page.err, page.v], (_, x) => (typeof x === "function" ? undefined : x)), "") || String(Date.now()),
+      /** ask for fresh data, then draw. itself: the page does it every few seconds: with nothing new it stays as it stands */
+      async load(itself = false) {
+        if (page.busy) return void (page.again = true);
         page.busy = true;
         page.at = Date.now();
         try {
@@ -176,11 +219,21 @@ module.exports = function activate(ctx) {
           ctx.log.warn(id + ":", e);
         }
         page.busy = false;
+        const turned = !!page.early;
         if (page.early) turn(page.early, true);
         page.early = 0;
-        page.draw();
+        // (every half minute it is drawn anyway: "in 3 minutes" goes on)
+        if (!itself || turned || page.again || Date.now() - page.drawnAt > 30000 || page.seen() !== page.drawn) page.draw();
+        if (page.again) {
+          page.again = false;
+          return page.load();
+        }
       },
-      draw: () => ig.state.front === "tab/" + id && ig.redraw(),
+      draw: () => {
+        page.drawn = page.seen();
+        page.drawnAt = Date.now();
+        return ig.state.front === "tab/" + id && ig.redraw();
+      },
       open(x) {
         page.sub = x;
         ctx.focus.unmark();
@@ -204,7 +257,32 @@ module.exports = function activate(ctx) {
         return page.load();
       },
     };
-    const parts = () => (page.v == null ? [] : val(def.parts, page.v) || []);
+    const extras = () => ig.extrasOf(id);
+    /** the page's own parts, then the ones plugins add to it (plugins.js) */
+    const parts = () => {
+      if (page.v == null) return [];
+      const own = val(def.parts, page.v) || [];
+      const more = extras().flatMap((/** @type {any} */ x) => x.parts(page.v));
+      return more.length ? [...(own.length ? own : [{ id: "", title: L("Übersicht", "Overview") }]), ...more] : own;
+    };
+    /** the part of a plugin that is on screen, or null: the page's own functions know nothing of it */
+    const theirs = () => (page.part.includes("/") && parts().find((x) => x.id === page.part && x.view)) || null;
+    /** a plugin's panels and buttons, below what the page shows @param {any} out */
+    const withExtras = (out) => {
+      for (const x of extras()) {
+        const a = [page.v, page.part, page];
+        const left = out.left ? x.left(...a) : [];
+        const right = out.right || (!out.full && !out.wide) ? x.right(...a) : [];
+        const buttons = x.buttons(...a);
+        if (left.length) out = { ...out, left: { ...out.left, nodes: [out.left.nodes, h("div", { class: "g-ext" }, left)] } };
+        if (right.length) out = { ...out, right: { ...(out.right || {}), nodes: [(out.right || {}).nodes, h("div", { class: "g-ext" }, right)] } };
+        if (!buttons.length) continue;
+        const at = out.right ? "right" : "left";
+        if (out.bar) out = { ...out, bar: { ...out.bar, more: [...(out.bar.more || []), ...buttons] } };
+        else if (out[at]) out = { ...out, [at]: { ...out[at], nodes: [out[at].nodes, h("div", { class: "g-btns mv" }, buttons)] } };
+      }
+      return out;
+    };
     /** inside the page (a training area): the bar lists its neighbours, so L1/R1 lead on from here too */
     const mates = () => {
       const m = page.v != null && page.sub && def.mates ? safe(() => def.mates(page), null) : null;
@@ -244,14 +322,14 @@ module.exports = function activate(ctx) {
     };
     ig.screens.set("tab/" + id, {
       page,
-      shot: () => ig.placeOf(id) || val(def.place, page.v, page.part) || "page",
+      shot: () => ig.placeOf(id) || (theirs() ? theirs().place : val(def.place, page.v, page.part)) || "page",
       mid: () => (ig.placeOf(id) ? ig.midOf(ig.placeOf(id)) : def.mid === true ? 0.05 : def.mid),
       // the hub's page is not drawn under this one; keep: this page needs something of it
       alone: !!def.alone,
       when: def.when || (() => def.over || !!ig.career()),
       sig: () => {
-        if (!page.busy && (page.v == null ? Date.now() - page.at > 1500 : Date.now() - page.at > (def.every || 6000))) page.load();
-        return JSON.stringify([page.part, page.v == null, def.sig ? safe(() => def.sig(page.v, page.part), 0) : page.v], (_, x) => (typeof x === "function" ? undefined : x));
+        if (!ig.away && !page.busy && (page.v == null ? Date.now() - page.at > 1500 : Date.now() - page.at > (def.every || 6000))) page.load(true);
+        return JSON.stringify([page.part, page.v == null, def.sig ? safe(() => def.sig(page.v, page.part), 0) : page.v, extras().map((/** @type {any} */ x) => (page.v == null ? 0 : [x.sig(page.v, page.part), x.parts(page.v).map((/** @type {any} */ p) => [p.id, t(p.title), p.badge])]))], (_, x) => (typeof x === "function" ? undefined : x));
       },
       draw(el) {
         const part = partNow();
@@ -261,12 +339,15 @@ module.exports = function activate(ctx) {
         // a page that turns to another of its parts while it is drawn (an invitation opens Career on its offers) is drawn
         // by then: this round is over, or it would paint "could not be loaded" over it
         const round = (page.round = (page.round || 0) + 1);
-        const made = page.v == null ? null : safe(() => def.view(page.v, part, page), null);
+        const their = theirs();
+        const drawn = page.v == null ? null : safe(() => (their ? their.view(page.v, page) : def.view(page.v, part, page)), null);
+        // (a page inside the page is about one thing, a plugin's part is all its own)
+        const made = drawn && !their && !page.sub ? withExtras(drawn) : drawn;
         if (page.round !== round) return;
         const out = page.v == null ? null : made || logged();
         el.classList.toggle("g-two", !!(out && out.right));
         el.classList.toggle("g-parts", list.length > 1 || !!near);
-        el.append(ig.head((out && out.title) || title, (out && out.sub) || (page.v == null && typeof def.sub === "function" ? "" : val(def.sub, page.v, part)) || "", leave, page.sub || def.over ? L("Zurück", "Back") : null));
+        el.append(ig.head((out && out.title) || title, (out && out.sub) || (page.v == null && typeof def.sub === "function" ? "" : their ? their.sub : val(def.sub, page.v, part)) || "", leave, page.sub || def.over ? L("Zurück", "Back") : null));
         if (list.length > 1) el.append(h("div", { class: "ig-bar" }, ...ig.keys("pages").slice(0, 1), seg(list, part, page.go), ...ig.keys("pages").slice(1), (out && out.tools) || null));
         else if (near) el.append(h("div", { class: "ig-bar" }, ...ig.keys("pages").slice(0, 1), seg(near.list, near.at, near.go), ...ig.keys("pages").slice(1), (out && out.tools) || null));
         if (!out) {
@@ -289,7 +370,7 @@ module.exports = function activate(ctx) {
         }
       },
       action(a) {
-        if (def.action && def.action(a, page)) return true;
+        if (theirs() ? theirs().action && theirs().action(a, page) : def.action && def.action(a, page)) return true;
         if (a !== "pagePrev" && a !== "pageNext") return false;
         const n = a === "pageNext" ? 1 : -1;
         if (page.v == null && !page.err && def.parts) return (page.early += n), true;
@@ -302,7 +383,7 @@ module.exports = function activate(ctx) {
         return turn(n);
       },
       back: leave,
-      hints: () => [["confirm", L("Auswählen", "Select")], ...(parts().length > 1 || mates() ? [["pages", L("Bereich", "Section")]] : []), ...((page.v != null && def.hints && def.hints(page.v, page.part)) || []), ["back", page.sub || def.over || (ig.cameFrom && ig.cameFrom()) ? L("Zurück", "Back") : L("Menü", "Menu")]],
+      hints: () => [["confirm", L("Auswählen", "Select")], ...(parts().length > 1 || mates() ? [["pages", L("Bereich", "Section")]] : []), ...((page.v != null && !theirs() && def.hints && def.hints(page.v, page.part)) || []), ["back", page.sub || def.over || (ig.cameFrom && ig.cameFrom()) ? L("Zurück", "Back") : L("Menü", "Menu")]],
     });
     const logged = () => (ctx.log.warn(id + ": nothing drawn"), null);
     return page;

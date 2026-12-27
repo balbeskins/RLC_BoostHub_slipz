@@ -75,10 +75,14 @@ function watchCrashes({ app, logger: log, dataDir, version }) {
   process.on("exit", () => closeSession(file, process.pid));
 
   const reloads = /** @type {number[]} */ ([]);
+  let quitting = false;
+  app.on("before-quit", () => (quitting = true));
   app.on("render-process-gone", (/** @type {any} */ _e, /** @type {any} */ wc, /** @type {any} */ d) => {
     try {
       const { reason, exitCode } = d || {};
-      if (reason === "clean-exit") return;
+      // "clean" is the end of every window when the hub closes. While it runs, the page's process has no reason to go:
+      // the menu then stood there dead, and the log said nothing (2026-12-27)
+      if (reason === "clean-exit" && (quitting || !wc || wc.isDestroyed())) return;
       const url = wc && !wc.isDestroyed() ? String(wc.getURL()).replace(/\\/g, "/") : "";
       log.error(`a window ended by itself: ${reason} (${exitCode}), page ${url.split(/[?#]/)[0].split("/").pop() || "?"}`);
       if (!MAIN_PAGE.test(url)) return;

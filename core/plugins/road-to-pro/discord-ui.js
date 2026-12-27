@@ -1677,7 +1677,7 @@ module.exports = function discordPage(ctx) {
                 oppPlayers.map((p) => {
                   const mem = road.memberOf(p.name) || { name: p.name, playerId: p.playerId, portraitFile: p.portraitFile };
                   const ri = ctx.roadRanks.rankInfo(p.mmr, ev.mode);
-                  const tip = p.peakMmr ? `${ri.full} · ${fmtNum(p.mmr)} MMR · Peak ${fmtNum(p.peakMmr)}` : `${ri.full} · ${fmtNum(p.mmr)} MMR`;
+                  const tip = p.peakMmr ? `${ri.full} · ${fmtNum(p.mmr)} MMR · Peak ${fmtNum(p.peakMmr)} (${ctx.roadRanks.rankInfo(p.peakMmr, ev.mode).full})` : `${ri.full} · ${fmtNum(p.mmr)} MMR`;
                   return h(
                     "div",
                     { class: "rtp-brk-p", title: tip },

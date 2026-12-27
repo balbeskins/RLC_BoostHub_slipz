@@ -41,8 +41,15 @@ function registerPluginsPage(RLC) {
         if (!p) return;
         current = id;
         el.querySelectorAll(".rlc-pl-row").forEach((r) => r.classList.toggle("sel", r.dataset.plugin === id));
-        detailEl.replaceChildren(pluginDetail(RLC, p, toggle));
+        detailEl.replaceChildren(pluginDetail(RLC, p, toggle, remove));
         detailEl.scrollTop = 0;
+      };
+
+      const remove = async (p) => {
+        if (await RLC.pluginInstall.remove(p)) load();
+      };
+      const install = async () => {
+        if (await RLC.pluginInstall.install()) load();
       };
 
       const toggle = async (p) => {
@@ -72,7 +79,9 @@ function registerPluginsPage(RLC) {
             RLC.icon ? RLC.icon("plug", 18) : null,
             t("plugins.openFolder")
           );
-          if (api && typeof api.head === "function") api.head(list.length ? { sub: t("plugins.count", { on, all: list.length }), action: folder } : { action: folder });
+          const add = h("button", { class: "rlc-btn secondary big", "data-focus-key": "install-plugin", onclick: install }, RLC.icon ? RLC.icon("save", 18) : null, t("plugins.install"));
+          const actions = RLC.pluginInstall ? [add, folder] : [folder];
+          if (api && typeof api.head === "function") api.head(list.length ? { sub: t("plugins.count", { on, all: list.length }), action: actions } : { action: actions });
           if (RLC.state.restartNeeded) el.append(restartBanner(RLC));
           if (!list.length) {
             el.append(RLC.ui.kit && RLC.ui.kit.empty ? RLC.ui.kit.empty({ size: "inline", text: t("plugins.empty") }) : h("div", { class: "rlc-empty inline" }, t("plugins.empty")));
@@ -82,7 +91,7 @@ function registerPluginsPage(RLC) {
           for (const p of list) rows.append(pluginRow(RLC, p, toggle, show));
           detailEl = h("div", { class: "rlc-pl-detail" });
           // (el.append would write a null as the text "null")
-          if (!(api && typeof api.head === "function")) el.append(h("div", { class: "rlc-pl-head" }, h("span", { class: "meta" }, t("plugins.count", { on, all: list.length })), folder));
+          if (!(api && typeof api.head === "function")) el.append(h("div", { class: "rlc-pl-head" }, h("span", { class: "meta" }, t("plugins.count", { on, all: list.length })), ...actions));
           el.append(h("div", { class: "rlc-pl-wrap" }, rows, detailEl));
           const keep = current;
           current = null;
@@ -127,7 +136,8 @@ function registerPluginsPage(RLC) {
 
 function statusChip(RLC, p) {
   const { h, t } = { h: RLC.dom.h, t: RLC.t };
-  return p.status === "active" && !p.enabled ? h("span", { class: "rlc-chip warn" }, t("plugins.stopping"))
+  return p.removed ? h("span", { class: "rlc-chip warn" }, t("plugins.removedChip"))
+    : p.status === "active" && !p.enabled ? h("span", { class: "rlc-chip warn" }, t("plugins.stopping"))
     : p.status === "active" ? h("span", { class: "rlc-chip ok" }, t("plugins.on"))
     : p.status === "error" ? h("span", { class: "rlc-chip bad" }, t("plugins.error"))
     : p.enabled ? h("span", { class: "rlc-chip warn" }, t("plugins.pending"))
@@ -167,7 +177,7 @@ function pluginRow(RLC, p, toggle, show) {
       // a plugin from the plugins folder says so first, with its author: it was not made or checked by BoostHub
       h("span", null, (community(p) ? [t("plugins.community"), p.author || null, ...sub] : sub).filter(Boolean).join(" · ") || t("plugins.builtin"))
     ),
-    switchFor(RLC, p, toggle, `plugin/${p.id}`)
+    p.removed ? null : switchFor(RLC, p, toggle, `plugin/${p.id}`)
   );
   return row;
 }
@@ -188,7 +198,7 @@ function contrib(RLC, id) {
 }
 
 /** the right side: everything one plugin brings */
-function pluginDetail(RLC, p, toggle) {
+function pluginDetail(RLC, p, toggle, remove) {
   const { h, t } = { h: RLC.dom.h, t: RLC.t };
   const block = (title, ...body) => h("section", { class: "rlc-pl-block" }, h("h4", null, t(title)), ...body);
   const out = [];
@@ -268,7 +278,8 @@ function pluginDetail(RLC, p, toggle) {
       "div",
       { class: "rlc-pl-actions" },
       h("span", { class: "meta" }, p.enabled ? t("plugins.offHint") : t("plugins.onHint")),
-      switchFor(RLC, p, toggle, `plugin-detail/${p.id}`)
+      community(p) && remove && RLC.pluginInstall && !p.removed ? h("button", { class: "rlc-btn secondary", "data-focus-key": `plugin-remove/${p.id}`, onclick: () => remove(p) }, t("plugins.remove")) : null,
+      p.removed ? null : switchFor(RLC, p, toggle, `plugin-detail/${p.id}`)
     )
   );
   return h("div", { class: "rlc-pl-inner" }, ...out);

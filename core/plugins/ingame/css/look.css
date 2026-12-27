@@ -64,6 +64,7 @@ html.rlc-ingame.ig-front #app, html.rlc-ingame.ig-front #rlc-core-root { opacity
 .g-card:not(.on):hover { border-color: rgba(190, 214, 236, .62); transform: translateX(6px); }
 .g-up { color: var(--green) !important; } .g-down { color: #ff8b8b !important; }
 
+.g-kk { display: flex !important; justify-content: space-between; } .g-kk small { font-size: 17px; text-transform: none; color: #d3dce7; }
 .g-panel { padding: 17px 20px 20px; } .g-k { display: block; font-size: 20px; text-transform: uppercase; color: var(--dim); letter-spacing: .01em; }
 .g-stats { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 15px 0 20px; }
 .g-stats > div { display: grid; justify-items: center; text-align: center; } .g-stats > div:last-child { border-left: 1.5px solid var(--edge-2); }

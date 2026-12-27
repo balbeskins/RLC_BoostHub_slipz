@@ -9,6 +9,7 @@
  * The picture itself and the input: core/boot/ingame.js and bakkesmod/src/ingame_game.cpp.
  */
 
+const os = require("os");
 const { next, sceneOf, shotOf, arenaAfter, ARENAS } = require("./scene");
 const FILES = require("./files");
 
@@ -61,11 +62,32 @@ function fileWindows(ctx) {
   return files;
 }
 
+/** how long a PC counts as slow after it was seen to be */
+const SLOW_DAYS = 14;
+
 /** @param {any} ctx */
 module.exports = function activate(ctx) {
   const host = /** @type {any} */ (globalThis).__rlcIngameHost;
   /** the arena, and whether it may stand still as a picture @param {string} map */
-  const sceneNow = (map) => ({ ...sceneOf(map), still: String(ctx.settings.get("still")) });
+  const sceneNow = (map) => ({ ...sceneOf(map), still: String(ctx.settings.get("still")), slow: knownSlow() });
+  /**
+   * A PC whose arena ran badly is remembered for two weeks (a new graphics card is looked at again then), else every
+   * start began with twenty seconds of it. One with very few threads or little memory needs no test.
+   */
+  function knownSlow(pc = { threads: os.cpus().length, memGB: os.totalmem() / 1024 ** 3 }) {
+    try {
+      const at = Date.parse(ctx.data.get().slowAt || "");
+      return (Date.now() - at >= 0 && Date.now() - at < SLOW_DAYS * 864e5) || pc.threads <= 4 || pc.memGB < 9;
+    } catch (e) {
+      return false;
+    }
+  }
+  /** the plugin found it out by itself just now */
+  function noteSlow(/** @type {any} */ s) {
+    if (!s.alive || s.still !== true || String(ctx.settings.get("still")) !== "auto" || knownSlow()) return;
+    ctx.data.get().slowAt = new Date().toISOString();
+    ctx.data.save();
+  }
   // what the choice of the menu needs to know: which one is on, and whether the other one can work on this PC
   const needs = () => {
     const link = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
@@ -338,6 +360,7 @@ module.exports = function activate(ctx) {
     }
     cover(s, now);
     if (typeof host.setSlow === "function") host.setSlow(!!s.alive && s.still === true);
+    noteSlow(s);
     if (typeof host.tell === "function") host.tell(!s.alive && now - quietSince > (closed ? CLOSED_MS : STUCK_MS));
     if (!link || typeof link.status !== "function") return;
     // a match of ours is on: the plugin keeps the menu's "match found" up until the game stands (ingameCurtain)
@@ -396,6 +419,28 @@ module.exports = function activate(ctx) {
     app.relaunch();
     app.quit();
   };
+  // the page crashed and cannot be loaded again in this hub (boot/ingame.js guard): the career is saved and the hub starts
+  // anew; Rocket League stays open. A match that runs is counted first, the hub does that without its page
+  host.on.dead = () => {
+    const go = () => {
+      const st = ctx.game.state();
+      if (st && st.pendingMatch != null) return void later();
+      try {
+        if (st) ctx.game.save();
+      } catch (e) {
+        ctx.log.warn("the career could not be saved:", e);
+      }
+      ctx.log.warn("the menu's page crashed: the hub starts once more");
+      const { app } = host.electron;
+      app.relaunch();
+      app.exit(0); // (quit would ask the page that is no more)
+    };
+    const later = () => {
+      const t = setTimeout(go, 3000);
+      if (t && t.unref) t.unref();
+    };
+    go();
+  };
   let slowSaid = "";
   const offArena = ctx.settings.onChange((/** @type {any} */ e) => {
     if (e && e.key === "still" && bm()) bm().send("ingame", { still: String(ctx.settings.get("still")) });
@@ -417,7 +462,7 @@ module.exports = function activate(ctx) {
     clearInterval(timer);
     clearTimeout(opening);
     if (typeof offArena === "function") offArena();
-    host.on.show = host.on.open = host.on.window = host.on.free = host.on.restart = host.on.again = host.on.skip = null;
+    host.on.show = host.on.open = host.on.window = host.on.free = host.on.restart = host.on.again = host.on.dead = host.on.skip = null;
     clearInterval(saying);
     clearTimeout(covering);
     if (coverSince) uncover();

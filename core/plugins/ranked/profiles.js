@@ -59,24 +59,37 @@ function bannerOf(name) {
   return { style: STYLES[(v >>> 3) % STYLES.length], colors: COLORS[(v >>> 9) % COLORS.length], seed: v };
 }
 
+/** the banner in a goal's replay is this wide on the screen (RL Career Hub draws it so), as a part of the height */
+const DRAWN = 0.3535;
 /**
- * Runs in a hidden page: a background for each look, cut to the shape of the standard one (`base`, a data address).
- * @param {{ base: string, looks: any[], W: number, H: number }} o
+ * How much bigger than its layout (378 x 76) a banner is drawn. RL Career Hub reads that from a file its own score line
+ * writes: with our scoreboard the file is missing or an old one, with another size of the score line it is wrong, and
+ * small pictures were stretched over the screen. So: at least twice the layout (a smaller picture on the screen stays
+ * sharp, a stretched one never is), as much as the real screen needs, and what the file says when that is more.
+ * @param {number} asked from the file (1: nothing known) @param {any} height of Rocket League's picture, when the plugin says it
+ */
+function zoomOf(asked, height) {
+  const h = Number(height);
+  const need = h >= 480 && h <= 8640 ? (h * DRAWN) / 378 : 0;
+  return Math.round(Math.max(2, Math.min(4, Math.max(need, Math.min(3, Number(asked) || 1)))) * 100) / 100;
+}
+
+/**
+ * Runs in a hidden page: a background for each look (null: the standard one), in the shape of Rocket League's own
+ * banner. All of it is drawn, at the size it is needed: the picture of the standard one has 378 x 76 points.
+ * @param {{ looks: any[], W: number, H: number, zoom: number }} o
  */
 /* c8 ignore start */
-async function drawBacks({ base, looks, W, H }) {
-  const shape = new Image();
-  shape.src = base;
-  await shape.decode();
-  return looks.map((look) => {
-    if (!look) return base;
+async function drawBacks({ looks, W, H, zoom }) {
+  return looks.map((asked) => {
+    const look = asked || { style: "standard", colors: ["#1f3f52", "#3f86b2", "#2b5d7c"], seed: 1 };
     let v = look.seed || 1;
     const rnd = () => ((v = (Math.imul(v, 1103515245) + 12345) >>> 0) >>> 8) / 16777216;
     const c = document.createElement("canvas");
-    c.width = W * 2;
-    c.height = H * 2;
+    c.width = Math.round(W * zoom);
+    c.height = Math.round(H * zoom);
     const g = c.getContext("2d");
-    g.scale(2, 2);
+    g.scale(c.width / W, c.height / H);
     const [a, b, s] = look.colors;
     const fill = g.createLinearGradient(0, 0, W, H);
     fill.addColorStop(0, a);
@@ -89,7 +102,34 @@ async function drawBacks({ base, looks, W, H }) {
       points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.closePath();
     };
-    if (look.style === "stripes") {
+    if (look.style === "standard") {
+      // loops of a track on blue
+      g.globalAlpha = 0.9;
+      g.beginPath();
+      g.moveTo(W * 0.73, 0);
+      g.lineTo(W * 0.9, 0);
+      g.bezierCurveTo(W * 0.96, H * 0.08, W, H * 0.12, W, H * 0.22);
+      g.lineTo(W, H * 0.62);
+      g.bezierCurveTo(W * 0.97, H * 0.9, W * 0.93, H * 0.8, W * 0.87, H * 0.66);
+      g.bezierCurveTo(W * 0.8, H * 0.56, W * 0.73, H * 0.52, W * 0.73, H * 0.4);
+      g.closePath();
+      g.fill();
+      g.beginPath();
+      g.moveTo(W * 0.74, H * 0.7);
+      g.bezierCurveTo(W * 0.8, H * 0.7, W * 0.84, H * 0.88, W * 0.87, H);
+      g.lineTo(W * 0.765, H);
+      g.closePath();
+      g.fill();
+      g.globalAlpha = 1;
+      g.strokeStyle = b;
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(W * 0.77, 2, 16, 0, 7);
+      g.stroke();
+      g.beginPath();
+      g.arc(W * 0.88, H * 0.5, 11, 0, 7);
+      g.stroke();
+    } else if (look.style === "stripes") {
       for (let x = W * 0.35; x < W + H; x += 16 + rnd() * 14) {
         const w = 3 + rnd() * 9;
         g.globalAlpha = 0.12 + rnd() * 0.4;
@@ -174,8 +214,11 @@ async function drawBacks({ base, looks, W, H }) {
     calm.addColorStop(1, "rgba(6,8,16,0)");
     g.fillStyle = calm;
     g.fillRect(0, 0, W, H);
+    // the shape of Rocket League's banner: a small tab on its left edge
     g.globalCompositeOperation = "destination-in";
-    g.drawImage(shape, 0, 0, W, H);
+    g.fillStyle = "#000";
+    path([[4, 0], [W, 0], [W, H], [4, H], [4, 65.5], [0.8, 62.5], [0.8, 13.5], [4, 10.5]]);
+    g.fill();
     return c.toDataURL("image/png");
   });
 }
@@ -313,4 +356,4 @@ function titleOf(t) {
   return { text: String(t.text).toUpperCase(), color, glow };
 }
 
-Object.assign(module.exports, { keyOf, bannerOf, titleOf, drawBacks, STYLES, COLORS });
+Object.assign(module.exports, { keyOf, bannerOf, titleOf, zoomOf, drawBacks, STYLES, COLORS });

@@ -63,10 +63,13 @@ module.exports = function activate(ctx) {
     setTimeout(() => count(1200, (k) => (big.textContent = num(r.before + (r.mmr - r.before) * k))), 550);
     const row = (label, value, cls) => h("div", null, h("span", null, t(label)), h("b", { class: cls || "" }, value));
     const e = r.effects || {};
+    const place = (now, was, where) => [`#${num(now)}${where}`, was && was !== now ? h("em", { class: now < was ? "g-up" : "g-down" }, (now < was ? "▲ " : "▼ ") + num(Math.abs(was - now))) : null];
     const rows = [
       r.bonus ? row(L("Serien-Bonus", "Streak bonus"), "+" + num(r.bonus), "g-up") : null,
       r.streak && Math.abs(r.streak) > 1 ? row(r.streak > 0 ? L("Siege in Folge", "Wins in a row") : L("Niederlagen in Folge", "Losses in a row"), String(Math.abs(r.streak)), r.streak > 0 ? "g-up" : "g-down") : null,
-      r.placed && r.pos ? row(L("Weltweit", "Worldwide"), `#${num(r.pos)}${r.posBefore && r.posBefore !== r.pos ? (r.pos < r.posBefore ? "  ▲ " : "  ▼ ") + num(Math.abs(r.posBefore - r.pos)) : ""}`) : null,
+      r.placed && r.regionPos ? row(L("Region", "Region"), place(r.regionPos, r.regionPosBefore, " " + String(r.region || "").toUpperCase())) : null,
+      r.placed && r.pos ? row(L("Weltweit", "Worldwide"), place(r.pos, r.posBefore, "")) : null,
+      r.placed && r.peak ? row(L("Bestwert", "Peak"), R().peakShort(r.peak, r.peakRank)) : null,
       r.won && r.placed && r.reward && r.reward.wins && r.reward.reached == null ? row(L("Saison-Belohnung", "Season reward"), `${r.reward.wins} / ${r.reward.of}`) : null,
       e.followers ? row(L("Neue Follower", "New followers"), "+" + num(e.followers)) : null,
       e.fatigue ? row(e.over ? L("Müdigkeit (zu viel heute)", "Fatigue (too much today)") : L("Müdigkeit", "Fatigue"), "+" + e.fatigue) : null,

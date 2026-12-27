@@ -31,6 +31,7 @@ const SELF = ["wage", "contractSeasons", "asking", "wantsOut", "refusing", "sign
 /** BoostHub's own data in a save that is about the world, not about one person */
 const WORLD_PLUGINS = ["records", "awards", "tournaments", "nations", "ewc", "profiles"];
 
+const Prizes = require("./prizes");
 const copy = (/** @type {any} */ v) => (v === undefined ? undefined : structuredClone(v));
 const byId = (/** @type {any[]} */ list, /** @type {any} */ id) => (Array.isArray(list) ? list.find((x) => x && Number(x.id) === Number(id)) : null) || null;
 
@@ -49,6 +50,8 @@ function worldOf(state) {
   // what the people of this world went through together (club.js), kept by this plugin in the same place
   if (own.together && own.together.data && own.together.data.book) w.book = own.together.data.book;
   w.boost = plugins;
+  // the host's own share of the prize money (the game keeps it with the event): not everybody's (prizes.js)
+  if ((w.events || []).some((/** @type {any} */ e) => e && "myShare" in e)) w.events = w.events.map((/** @type {any} */ e) => (e && "myShare" in e ? (({ myShare, ...rest }) => rest)(e) : e));
   w.fixtures = (w.fixtures || []).map((/** @type {any} */ f) => {
     if (!f || (!("userPlayed" in f) && !(f.games || []).some((/** @type {any} */ g) => g && g.you))) return f;
     const { userPlayed, ...rest } = f;
@@ -113,6 +116,7 @@ function settle(state, world, pid, o = {}) {
     const p = (state.rlcCore.plugins = state.rlcCore.plugins || {});
     p.together = p.together || { v: 1, data: {} };
     p.together.data = { ...(p.together.data || {}), book: copy(world.book) };
+    Prizes.shares(state, world.book, pid);
   }
   if (world.boost && Object.keys(world.boost).length) {
     state.rlcCore = state.rlcCore || {};
@@ -223,12 +227,38 @@ function live(state, world, o) {
       if (o.log) o.log("a new season of the career together", e);
     }
   }
+  const mvpWas = new Map((state.events || []).filter(Boolean).map((/** @type {any} */ e) => [e.id, e.mvpId]));
   settle(state, world, pid);
-  const all = { ...engine, ...(o.league || {}) };
+  // looked up by name, never copied: in the hub both are proxies, and a spread proxy is an empty object (nothing of
+  // what a match does to a member's life ever ran there)
+  const all = /** @type {any} */ (new Proxy({}, { get: (_t, k) => (typeof k === "string" ? (o.league && o.league[k]) || engine[k] : undefined) }));
+  const mvp = all.awardEventMvp;
   const matches = (state.fixtures || [])
     .filter((/** @type {any} */ f) => f && f.played && !known.has(f.id) && (f.homeId === club || f.awayId === club))
     .sort((/** @type {any} */ a, /** @type {any} */ b) => String(a.date).localeCompare(String(b.date)) || a.id - b.id);
   const told = matches.map((/** @type {any} */ f) => ({ fixture: f, ...seriesOf(f, /** @type {number} */ (club)), you: afterSeries(state, f, { pid, league: all, rand, log: o.log }) }));
+  // MVP of an event that ended on the host's hub: the bonus is in the member's own contract, so the game works it out
+  // here. The award and the news of it came with the world already: those are put back
+  if (typeof mvp === "function")
+    for (const e of state.events || []) {
+      if (!e || Number(e.mvpId) !== Number(pid) || !mvpWas.has(e.id) || mvpWas.get(e.id) != null) continue;
+      const p = byId(state.players, pid);
+      const was = { news: state.news, headlines: state.headlines, awards: p && p.awards, nextId: state.nextId };
+      try {
+        state.news = copy(was.news), (state.headlines = copy(was.headlines));
+        if (p) p.awards = copy(was.awards);
+        const again = { ...e };
+        delete again.mvpId;
+        mvp(state, again);
+      } catch (x) {
+        if (o.log) o.log(`the MVP bonus of ${e.name}`, x);
+      }
+      if (was.news === undefined) delete state.news;
+      else state.news = was.news;
+      if (was.headlines === undefined) delete state.headlines;
+      else state.headlines = was.headlines;
+      if (p) was.awards === undefined ? delete p.awards : (p.awards = was.awards);
+    }
   let days = 0;
   /** @type {any} */ let own = null;
   if (to > from) {

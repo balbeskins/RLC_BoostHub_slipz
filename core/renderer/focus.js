@@ -277,7 +277,7 @@ class FocusNav {
     if (!el) return;
     if (this.current && this.current !== el) this.current.classList.remove("rlc-gp-focus", "gp-focus");
     this.current = el;
-    this.signature = sigOf(el, this.candidatesQuiet());
+    this.signature = this.signatureOf(el);
     // remember the last thing outside the game's windows, to come back to it when the window closes
     const modal = this.modalNow();
     if (!inShadow(el) && (!modal || !modal.contains(el))) this.outside = this.signature;
@@ -287,6 +287,28 @@ class FocusNav {
       if (!el.matches("button, a[href], input, select, textarea, [tabindex]")) el.setAttribute("tabindex", "-1");
       el.focus({ preventScroll: true });
       if (!still && !pinned(el)) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+
+  /**
+   * sigOf() without measuring everything on screen: this runs with every step of the selection, and in a long list
+   * that alone took longer than a picture may. Only what reads the same as `el` counts, and mostly that is `el` alone.
+   */
+  signatureOf(el) {
+    try {
+      const base = sig(el);
+      if (el instanceof SVGElement) return sigOf(el, this.candidates());
+      const key = el.getAttribute("data-focus-key");
+      let n = 0;
+      for (const area of this.areas()) {
+        for (const x of area.querySelectorAll(key ? `[data-focus-key="${CSS.escape(key)}"]` : el.tagName)) {
+          if (x === el) return base + "#" + n;
+          if (sig(x) === base && x.matches(SEL) && !x.classList.contains("rlc-bumper") && !x.closest(".rlc-no-focus, #office-root .ow-close") && visible(x) && !isPane(x)) n++;
+        }
+      }
+      return base + "#" + n;
+    } catch (e) {
+      return sigOf(el, this.candidatesQuiet());
     }
   }
 

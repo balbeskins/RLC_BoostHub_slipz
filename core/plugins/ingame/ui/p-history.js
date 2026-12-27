@@ -97,6 +97,7 @@ module.exports = function activate(ctx) {
       { id: "rosters", type: "pick", label: L("Kader", "Rosters"), value: f.rosters, options: o.rosters, set: set("rosters"), about: H().text.ROSTERS[f.rosters] },
       { id: "len", type: "pick", label: L("Serienlänge", "Series length"), value: f.seriesLength, options: o.seriesLength, set: set("seriesLength"), about: L("«Wie damals»: jede Runde so lang wie in der echten Saison.", "\"As it was\": every round as long as in the real season.") },
       { id: "diff", type: "pick", label: L("Schwierigkeit", "Difficulty"), value: f.difficulty, options: o.difficulty, set: set("difficulty") },
+      o.botSystem.length ? { id: "system", type: "pick", label: L("Bot-System", "Bot system"), value: f.botSystem, options: o.botSystem, set: set("botSystem"), about: (o.botSystem.find((/** @type {any} */ x) => x.value === f.botSystem) || {}).about } : null,
       { id: "bots", type: "pick", label: L("Bots", "Bots"), value: f.eraBots, options: o.eraBots, set: set("eraBots"), about: L("«Niveau der Zeit»: in den frühen Saisons spielen die Bots schwächer und werden von Saison zu Saison besser.", "\"Level of the time\": the bots play weaker in the early seasons and get better from season to season.") },
       { id: "min", type: "pick", label: L("Spiellänge", "Match length"), value: f.matchLength, options: o.matchLength, set: set("matchLength") },
     ]);

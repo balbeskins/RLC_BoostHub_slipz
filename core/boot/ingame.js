@@ -173,6 +173,16 @@ a:first-of-type{background:#c6453a}a:hover{filter:brightness(1.12)}a:focus-visib
 <body><h1>${T.h}</h1><p>${T.s}</p><a href="boosthub:${act}">${T.a}</a><a href="boosthub:window">${T.b}</a><small>${T.c}</small>`;
 }
 
+/** is there no process with this number any more? @param {number} pid */
+function gone(pid) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (e) {
+    return /** @type {any} */ (e).code === "ESRCH";
+  }
+}
+
 class Ingame {
   /** @param {{ electron: any, scope: (code: string, value?: any) => any, logger: any, dataDir?: string, version?: string, language?: () => string }} o */
   constructor(o) {
@@ -423,6 +433,7 @@ class Ingame {
     wc.on("dom-ready", () => {
       wc.executeJavaScript(PAGE).catch(() => {});
       if (this.slow) this.calm();
+      if (!this.shown) this.seen();
       this.zoom();
       // an off-screen page never has the keyboard by itself: it is told it does (text fields, the controller)
       try {
@@ -433,6 +444,7 @@ class Ingame {
       }
       wc.focus();
     });
+    this.guard(wc);
     wc.on("paint", (/** @type {any} */ e, /** @type {any} */ dirty, /** @type {any} */ image) => {
       this.stats.paints++;
       if (e && e.texture) return this.share(e.texture);
@@ -440,6 +452,24 @@ class Ingame {
       this.last = image;
       this.push(dirty);
     });
+  }
+
+  /**
+   * Electron does not notice when the process of an off-screen page ends ("render-process-gone" never comes, the page
+   * counts as alive), and no way to load it again works: the menu stood in the game dead for good (2026-12-27). Looked
+   * at every three seconds; when it is gone the plugin starts the hub once more (plugins/ingame/main.js). @param {any} wc
+   */
+  guard(wc) {
+    if (typeof wc.getOSProcessId !== "function") return;
+    const timer = setInterval(() => {
+      if (wc.isDestroyed()) return clearInterval(timer);
+      const pid = wc.getOSProcessId();
+      if (!pid || !gone(pid)) return;
+      clearInterval(timer);
+      this.log.warn("ingame: the page's process is gone: a crash of the browser the hub is made of");
+      this.call("dead");
+    }, 3000);
+    if (timer.unref) timer.unref();
   }
 
   /** the camera or the car: straight to the plugin, between two pictures @param {any} o */
@@ -465,6 +495,12 @@ class Ingame {
   calm() {
     if (!this.win || this.win.isDestroyed() || !this.win.webContents.executeJavaScript) return;
     this.win.webContents.executeJavaScript(`document.documentElement.classList.toggle("ig-slow", ${this.slow})`).catch(() => {});
+  }
+
+  /** the page learns whether it is on the screen: behind a match it rests (plugins/ingame/ui/frame.js) */
+  seen() {
+    if (!this.win || this.win.isDestroyed() || !this.win.webContents.executeJavaScript) return;
+    this.win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent("rlc-shown", { detail: ${this.shown} }))`).catch(() => {});
   }
 
   /** as many pictures as somebody sees */
@@ -562,7 +598,8 @@ class Ingame {
   /** what changed goes to the plugin; while the last part is still on its way the next ones are joined @param {any} rect */
   push(rect) {
     if (!this.view || !this.last) return;
-    if (this.busy) {
+    // nobody sees the page (a match runs): what changed is remembered and goes over once it shows again
+    if (this.busy || !this.shown) {
       this.stats.joined++;
       this.waiting = union(this.waiting, rect);
       return;
@@ -612,8 +649,15 @@ class Ingame {
       if (next) this.share(next);
     } else if (e.t === "share") this.shareAnswer(e);
     else if (e.t === "shown") {
+      const was = this.shown;
       this.shown = e.on !== false;
       this.pace();
+      if (was !== this.shown) this.seen();
+      if (this.shown && !was && this.waiting && !this.busy) {
+        const rect = this.waiting;
+        this.waiting = null;
+        this.push(rect);
+      }
       if (this.mode === "unknown") this.probe();
     } else if (e.t === "size") {
       const to = process.env.BOOSTHUB_INGAME_SIZE ? null : pageSize(e.w, e.h);

@@ -574,6 +574,10 @@ function withSteps(rating, steps, scale) {
 
 // ------------------------------------------------------------------ light bots
 
+/** one thread for the maths of a bot (relay/light.py THREAD_ENV is the same) */
+const THREAD_ENV = { OMP_NUM_THREADS: "1", MKL_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1", NUMEXPR_NUM_THREADS: "1", KMP_BLOCKTIME: "0", OMP_WAIT_POLICY: "PASSIVE" };
+/** does this PC need it? (fewer than 16 processor threads, or 16 GB of memory and less) */
+const fewThreads = (pc) => (Number(pc.threads) || 0) < 16 || (Number(pc.memGB) || 0) < 17;
 /** the levels of the "Light bots" setting, lightest last (relay/light.py has what each does) */
 const LIGHT_LEVELS = ["off", "light", "lightest"];
 /** "auto": a PC at or below these gets that level (logical processors, GB of memory) */
@@ -582,7 +586,7 @@ const LIGHT_AUTO = { lightest: { threads: 4, memGB: 9 }, light: { threads: 8, me
 /**
  * The level the bots run at: the setting itself, or for "auto" by the PC: few processors or little memory make the
  * bots lighter, and the menu's performance mode makes them at least "light" (someone who turned that on has a PC
- * that struggles).
+ * that struggles). So does a match that ran badly (tiredBy): what a PC can do is not written on its processor.
  */
 function lightLevel(setting, pc = {}) {
   if (LIGHT_LEVELS.includes(setting)) return setting;
@@ -590,9 +594,13 @@ function lightLevel(setting, pc = {}) {
   const gb = Number(pc.memGB) || 0;
   const below = (t) => (threads > 0 && threads <= t.threads) || (gb > 0 && gb < t.memGB);
   if (below(LIGHT_AUTO.lightest)) return "lightest";
-  if (below(LIGHT_AUTO.light) || pc.menuLite === true) return "light";
+  if (below(LIGHT_AUTO.light) || pc.menuLite === true || pc.tired === true) return "light";
   return "off";
 }
+
+/** did this match with bots (the game's own count, car-presets "bm:frames") run so badly that they should be lighter?
+ *  From four cars on, over a minute, and either slow or with a stutter in every second */
+const tiredBy = (f) => !!f && f.cars >= 4 && f.seconds >= 60 && f.fps > 0 && (f.fps < 65 || f.low < 40);
 
 /** a rival: both views at or below RIVAL_AT */
 function isRival(userToOther, otherToUser) {
@@ -600,6 +608,9 @@ function isRival(userToOther, otherToUser) {
 }
 
 module.exports = {
+  THREAD_ENV,
+  fewThreads,
+  tiredBy,
   RELAY,
   RIPPLE,
   NEXTO,

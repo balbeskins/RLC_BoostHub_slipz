@@ -68,7 +68,8 @@ module.exports = function activate(ctx) {
     if (!ctx.career.isPlayer(state)) return false;
     const team = teamOf(state, state.userTeamId);
     const user = playerOf(state, state.userPlayerId);
-    return !!team && !team.national && !!user && user.teamId === team.id;
+    // (Road to Pro without a club: the team there is only a place to stand in, no org that could sign anybody)
+    return !!team && !team.national && !team.rlcFreeAgent && !!user && user.teamId === team.id;
   }
 
   /** the squad as the coach sees it today (his pick includes our active changes) */
@@ -200,7 +201,7 @@ module.exports = function activate(ctx) {
     const residency = fn("residencyBlock");
     const out = [];
     for (const p of state.players || []) {
-      if (!p || p.retired || p.isUser || p.teamId === f.team.id || p.nation) continue;
+      if (!p || p.retired || p.isUser || p.rlcCoop != null || p.teamId === f.team.id || p.nation) continue;
       const club = p.teamId >= 0 ? teamOf(state, p.teamId) : null;
       if (club && club.national) continue;
       const r = rating(p);
@@ -319,6 +320,8 @@ module.exports = function activate(ctx) {
     const id = Number(kind === "sign" ? q.in : q.out);
     const p = playerOf(state, id);
     if (!p || p.retired || p.isUser) return { ok: false, error: "no such player" };
+    // a friend of the shared career decides about his own club
+    if (kind === "sign" && p.rlcCoop != null) return { ok: false, error: t({ de: "Ihn spielt ein Freund. Er entscheidet selbst über seinen Club.", en: "A friend plays him. He decides about his club himself." }) };
     if (kind === "sign" && p.teamId === f.team.id) return { ok: false, error: t({ de: "Er spielt schon bei euch.", en: "He already plays for you." }) };
     if (kind === "release" && p.teamId !== f.team.id) return { ok: false, error: t({ de: "Er spielt nicht bei euch.", en: "He does not play for you." }) };
     const club = p.teamId >= 0 ? teamOf(state, p.teamId) : null;

@@ -93,7 +93,7 @@ module.exports = function activate(ctx) {
         m: mate.morale,
         tr: Math.round(v.trust),
       });
-    } else if (p.teamId !== v.teamId && !p.isUser) {
+    } else if (p.teamId !== v.teamId && !p.isUser && !p.retired && p.rlcCoop == null) {
       btn("sign", L("Der Org vorschlagen", "Suggest him to the org"));
       line = t(L("Die Org entscheidet nach Budget, Rating und wie gut ihr euch versteht.", "The org decides by budget, rating and how well you get on."));
     } else return "";

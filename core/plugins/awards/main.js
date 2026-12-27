@@ -203,6 +203,16 @@ module.exports = function activate(ctx) {
   };
 
   function payPrizes(state, won) {
+    // a career together: the host writes down the friends' awards, a friend's hub is paid by the host's word
+    const tg = state.mode === "player" && ctx.services && ctx.services.has("together") ? ctx.services.get("together") : null;
+    if (tg && typeof tg.prize === "function") {
+      let away = false;
+      for (const a of won) {
+        const of = a.c === "squad" ? (state.players || []).filter((p) => p && p.teamId === a.t).map((p) => p.id) : a.p != null ? [a.p] : [];
+        for (const pid of of) if (tg.prize(state, pid, { id: `award|${a.c}|${a.s}`, name: `RLC Awards ${a.y || a.s}`, amount: prizeOf(state, a) })) away = away || pid === state.userPlayerId;
+      }
+      if (away) return { list: mineOf(state, won).map((a) => ({ ...a, amount: 0 })), cash: 0 };
+    }
     const list = mineOf(state, won).map((a) => ({ ...a, amount: prizeOf(state, a) }));
     let cash = 0;
     for (const a of list) cash += a.amount;

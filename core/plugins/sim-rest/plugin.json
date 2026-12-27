@@ -2,7 +2,7 @@
   "id": "sim-rest",
   "name": "Rest simulieren",
   "title": { "de": "Rest simulieren", "en": "Simulate the rest" },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "de": "Keine Lust, ein Karriere-Spiel fertig zu spielen? Spielstand und Uhr werden aus Rocket League gelesen, das Match-Modell des Spiels spielt den Rest.",
     "en": "Don't want to play a career game to the end? The score and the clock are read from Rocket League and the game's own match model plays out the rest."

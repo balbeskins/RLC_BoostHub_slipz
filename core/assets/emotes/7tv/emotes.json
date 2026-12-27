@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "emotes": {
+    "LMAO": {
+      "file": "LMAO.svg"
+    },
+    "Kappa": {
+      "file": "Kappa.svg"
+    },
+    "OO": {
+      "file": "OO.svg",
+      "aliases": [
+        "O_O",
+        "oO",
+        "Oo"
+      ]
+    },
+    "KEKW": {
+      "file": "KEKW.svg"
+    },
+    "OMEGALUL": {
+      "file": "OMEGALUL.svg"
+    },
+    "LUL": {
+      "file": "LUL.svg"
+    },
+    "PogU": {
+      "file": "PogU.svg"
+    },
+    "Sadge": {
+      "file": "Sadge.svg"
+    },
+    "CatJAM": {
+      "file": "CatJAM.svg"
+    },
+    "CAUGHT": {
+      "file": "CAUGHT.svg"
+    },
+    "ICANT": {
+      "file": "ICANT.svg"
+    },
+    "Clueless": {
+      "file": "Clueless.svg"
+    },
+    "Aware": {
+      "file": "Aware.svg"
+    },
+    "Cinema": {
+      "file": "Cinema.svg"
+    },
+    "xdd": {
+      "file": "xdd.svg"
+    },
+    "peepoClap": {
+      "file": "peepoClap.svg"
+    },
+    "NODDERS": {
+      "file": "NODDERS.svg"
+    },
+    "NOPERS": {
+      "file": "NOPERS.svg"
+    },
+    "GIGACHAD": {
+      "file": "GIGACHAD.svg"
+    },
+    "MODS": {
+      "file": "MODS.svg"
+    },
+    "EZ": {
+      "file": "EZ.svg"
+    },
+    "monkaS": {
+      "file": "monkaS.svg"
+    },
+    "Copium": {
+      "file": "Copium.svg"
+    },
+    "GG": {
+      "file": "GG.svg"
+    }
+  }
+}

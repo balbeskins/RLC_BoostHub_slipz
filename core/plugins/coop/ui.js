@@ -304,6 +304,8 @@ module.exports = function activate(ctx) {
           )
         );
       }
+      if (v.manager)
+        box.append(h("span", { class: "sx-tip" }, t("Managerkarriere: Mit dem Code spielen Freunde in deinen Matches mit, wenn du sie in die Party holst. Hineingehen und dort ein eigenes Leben führen geht nur in einer Spielerkarriere.", "Manager career: with the code friends play in your matches once you bring them into the party. Going in and living a life of their own there works only in a player career.")));
       // the party: who plays the career's matches with you now (anyone you are paired with, whoever made the code)
       const mates = v.mates || [];
       const inParty = mates.filter((x) => x.inParty);
@@ -1090,6 +1092,10 @@ module.exports = function activate(ctx) {
       roadChat: (pair, text) => ctx.invoke("roadChat", { pair, text }),
       /** what a series on their road brought in the career open here ("" for nothing) */
       ownText: (own) => (ctx.coopRoad ? ctx.coopRoad.ownText(own) : ""),
+      /** our own 1v1 cups on a friend's road: the words and the steps (road-ui.js) */
+      get solo() {
+        return ctx.coopRoad && ctx.coopRoad.solo;
+      },
       /** the answer to a host's invite into their party */
       answer: (id, yes) => ctx.invoke("answer", { id, yes: !!yes }),
     };

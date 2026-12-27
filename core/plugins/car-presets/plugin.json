@@ -5,7 +5,7 @@
     "de": "Auto-Presets",
     "en": "Car presets"
   },
-  "version": "0.4.43",
+  "version": "0.5.0",
   "description": {
     "de": "Bis zu 8 Looks für dein eigenes Auto, mit dem Auto in 3D vor Augen. Eines ist aktiv und fährt in deinen Karriere-Spielen mit, auch in Anstoss, im Freeplay und in Drills.",
     "en": "Up to 8 looks for your own car, with the car in 3D in front of you. One is active and drives in your career matches, in Kick Off, free play and drills too."
@@ -14,10 +14,6 @@
     {
       "de": "Die Garage zeigt das Auto, das du fährst: die Octane in 3D, jede andere Karosserie mit ihrem Bild aus Rocket League; die Teile rechts auswählen",
       "en": "The garage shows the car you drive: the Octane in 3D, any other body with its picture from Rocket League; pick the parts on the right"
-    },
-    {
-      "de": "Darüberfahren zeigt ein Teil sofort am Auto, Bestätigen setzt es",
-      "en": "Moving over a part shows it on the car at once, confirming sets it"
     },
     {
       "de": "Farben, Lackierung, Felgenfarbe und Esport-Aufkleber direkt am Auto",
@@ -36,16 +32,20 @@
       "en": "Take real pros' looks, wear your club's colours at a press"
     },
     {
-      "de": "Übernimmt die Presets aus \"My Car Presets\"",
-      "en": "Takes over the presets from \"My Car Presets\""
-    },
-    {
       "de": "Auch in Anstoss: wähle eines deiner Presets als \"Mein Auto\"",
       "en": "In Kick Off too: pick one of your presets as \"My car\""
     },
     {
       "de": "In Rocket League: dein Look live am echten Auto im Freeplay und ein Editor direkt im Spiel, mit dem Bild jedes Teils (eigenes BakkesMod-Plugin)",
       "en": "In Rocket League: your look live on your real car in freeplay and an editor right in the game, with every part's picture (our own BakkesMod plugin)"
+    },
+    {
+      "de": "Eigene Aufkleber: selbst malen (Formen, Text, Striche) mit dem Auto in 3D daneben, ein Bild hochladen oder die Vorlage samt Text an eine KI geben",
+      "en": "Decals of your own: paint one (shapes, text, strokes) with the car in 3D beside it, upload a picture, or hand the template and its text to an AI"
+    },
+    {
+      "de": "Was dein Team fährt: jedem Mitspieler eines deiner Presets geben, oder eines für das ganze Team",
+      "en": "What your team drives: give every team mate one of your presets, or one for the whole team"
     }
   ],
   "author": "BoostHub",
@@ -56,6 +56,9 @@
   "renderer": [
     "look.js",
     "stage.js",
+    "decal-kit.js",
+    "studio.js",
+    "decals-ui.js",
     "ui.js"
   ],
   "styles": [
@@ -64,7 +67,8 @@
   "provides": [
     "car-locker",
     "bm-plugin",
-    "board-picture"
+    "board-picture",
+    "car-decals"
   ],
   "careers": [
     "player",

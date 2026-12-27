@@ -690,6 +690,7 @@ function decide(r, state, events, q) {
       break;
     case "film":
     case "prep": {
+      if (!entry?.opponent) return fail("The next opponent is not known yet.");
       const name = entry.opponent.name,
         prior = l.rivals["team:" + name];
       if (q.type === "film" && !prior) return fail("No head-to-head film yet. Try a private scrim.");

@@ -2,7 +2,7 @@
   "id": "creator-hub",
   "name": "Social Hub",
   "title": { "de": "Social Hub", "en": "Social Hub" },
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": {
     "de": "Alle Kanäle an einem Ort: Y, YouTube und Twitch mit eigenen Zahlen, deine Profilkarte und eine Rangliste der Spieler, Clubs und Creator mit der grössten Reichweite. Auf YouTube lädst du Videos zu dem hoch, was in deiner Karriere passiert. Ersetzt die Socials-Seite des Spiels.",
     "en": "All channels in one place: Y, YouTube and Twitch with their own numbers, your profile card and a ranking of the players, clubs and creators with the biggest reach. On YouTube you upload videos about what happens in your career. Replaces the game's Socials page."
@@ -183,6 +183,16 @@
         { "value": "normal", "label": { "de": "Normal", "en": "Normal" } },
         { "value": "often", "label": { "de": "Oft", "en": "Often" } }
       ]
+    },
+    {
+      "key": "chatEmotes",
+      "type": "boolean",
+      "default": true,
+      "label": { "de": "Emotes im Chat", "en": "Emotes in the chat" },
+      "description": {
+        "de": "Der Chat schreibt Emotes wie KEKW, PogU oder Sadge, im Hub und im Menü in Rocket League als Bild. Eigene Bilder legst du in den Datenordner unter «emotes» (KEKW.webp).",
+        "en": "The chat writes emotes like KEKW, PogU or Sadge, shown as pictures in the hub and in the menu inside Rocket League. Put pictures of your own into the data folder under \"emotes\" (KEKW.webp)."
+      }
     },
     {
       "key": "chatWaves",

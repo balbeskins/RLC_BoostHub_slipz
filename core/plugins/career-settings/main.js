@@ -199,8 +199,12 @@ module.exports = function activate(ctx) {
     const o = r.orange;
     log.info(`forfeits for fixture ${fx.id}, game ${(fx.games || []).length + 1}: ${o ? `${o.names.join("/")} from ${o.tolerance} goals down` : "the bots never give up"}${r.cmd.you ? ", you may give up (pause menu)" : ""}`);
   }
-  ctx.events.on("game:match-finished", () => {
+  ctx.events.on("game:match-finished", (e) => {
     if (ffOpen == null) return;
+    // the game says this as soon as the match is started, too: cleared then, nobody could give up in the first game of
+    // a series (issue 84). While it runs the profile stays; our plugin drops it when the match ends or is left
+    const s = (e && e.state) || ctx.game.state();
+    if (s && s.pendingMatch != null) return;
     const bm = ctx.services.has("bm-plugin") ? ctx.services.get("bm-plugin") : null;
     if (bm && typeof bm.send === "function") bm.send("forfeit-profile", { match: ffOpen, mode: null, teams: {} });
     ffOpen = null;
@@ -326,6 +330,8 @@ module.exports = function activate(ctx) {
     /** before a game together (co-op): it goes around the locker, which tells the length for every game else. Returns
      *  the seconds of a match under 5 minutes (0: the game's own length): co-op sets the clock itself at its kickoff */
     beforeGame: (fixtureId) => lengthFor(ctx.game.state(), fixtureId),
+    /** how many minutes a match of this kind has (a fixture, or just its mark): for a match on a friend's PC */
+    minutes: (fx) => minutesFor(fx, (k) => ctx.settings.get(k, ctx.game.state())),
     configureNew: (state, o) => {
       if (!state || !o) return false;
       if (typeof o.firstSplitLock === "boolean") ctx.settings.set("firstSplitLock", o.firstSplitLock, state);

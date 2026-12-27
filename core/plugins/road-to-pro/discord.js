@@ -890,7 +890,7 @@ function dailySocialTick(r, members = [], events = []) {
 
   // 3. Persistent @user ping in tournament #brackets when a registered match is live today
   for (const en of Object.values(r.entries || {})) {
-    if (!en || en.status === "done" || !en.event || en.event.start > r.day) continue;
+    if (!en || en.status === "done" || !en.event || en.event.start > r.day || en.waits) continue;
     const srv = en.event.official && en.event.tier === "A" ? "rlcs" : en.event.name;
     const ch = srv === "rlcs" ? "rlcs:brackets" : `t:${srv}:brackets`;
     const pingKey = `${en.event.id}:${en.rounds?.length || 0}`;

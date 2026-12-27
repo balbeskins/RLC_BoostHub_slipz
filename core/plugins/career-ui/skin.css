@@ -4010,6 +4010,13 @@ html.cu-on #app .obj-status.good { color: #f2cf83 !important; }
   line-height: 12px;
   pointer-events: none;
 }
+:is(.rlc-cal-bar, .rlc-calbig-bar) .rlc-cal-logo {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  margin: 0 .35em 0 0;
+  object-fit: contain;
+}
 #app .rlc-cal-bar span {
   overflow: hidden;
   white-space: nowrap;

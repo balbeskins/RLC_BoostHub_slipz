@@ -14,6 +14,9 @@
  *
  * draw: { v: 2, region, teams, phases, phase, alive, rec, group, through, seeds, hy, pairs, out, log, round }
  * Teams are named by their key; `teams` holds them once. A finished place is the "Top N" the team reached.
+ *
+ * People in it: the user ("user") and friends from co-op who entered on their own (rows with `human`, solo.js). A round
+ * is played in one go, so it waits until every one of them has played: `pend` holds the results that are in already.
  */
 
 const { seeded } = require("./logic");
@@ -91,16 +94,19 @@ function create({ teams, phases, region, seeds, extra = {} }) {
   return t;
 }
 
-/** plays the current round. userWin: how the user's match ended (null: simulated like the others) */
+/** plays the current round. userWin: how the user's match ended (null: simulated like the others); t.pend: how the
+ *  matches of the people in it ended (report) */
 function advance(t, seed, userWin = null) {
   const p = now(t);
   if (!p) return;
   const rand = seeded(seed + ":" + t.round++);
+  const set = { ...(t.pend || {}), ...(userWin != null ? { user: userWin } : {}) };
+  delete t.pend;
   const done = [];
   for (const [ka, kb] of t.pairs) {
     const a = teamOf(t, ka), b = teamOf(t, kb);
     const roll = rand() < 1 / (1 + 10 ** (((b.mmr || 1500) - (a.mmr || 1500)) / 360));
-    const win = userWin != null && ka === "user" ? userWin : userWin != null && kb === "user" ? !userWin : roll;
+    const win = set[ka] != null ? set[ka] : set[kb] != null ? !set[kb] : roll;
     done.push([ka, kb, win ? ka : kb]);
   }
   t.log.push(done);
@@ -186,6 +192,35 @@ function opponent(t, key = "user") {
   return pair ? teamOf(t, pair[0] === key ? pair[1] : pair[0]) : null;
 }
 
+// ---- the people in it
+
+const isHuman = (x) => Boolean(x && (x.key === "user" || x.human != null));
+/** the people who are still in it: not out, and not beaten in the round that is on */
+const alive = (t) => t.teams.filter((x) => isHuman(x) && inIt(t, x.key) && t.pend?.[x.key] !== false).map((x) => x.key);
+/** the people whose match of this round is still to be played */
+const open = (t) => (over(t) ? [] : alive(t).filter((k) => t.pend?.[k] == null && t.pairs.some((x) => x.includes(k))));
+/** one of them has played: into the round. Against another person it is the result of both */
+function report(t, key, win) {
+  const opp = opponent(t, key);
+  (t.pend ||= {})[key] = Boolean(win);
+  if (isHuman(opp)) t.pend[opp.key] = !win;
+}
+/** the rounds go on for as long as nobody has to play first */
+function settle(t, seed) {
+  while (!over(t) && !open(t).length && (t.pend || alive(t).length)) advance(t, seed);
+}
+/** how far a team came: the "Top N" it reached. Also when it has lost and the round still waits for somebody else */
+function placeOf(t, key) {
+  if (t.winner === key) return 1;
+  const gone = t.out.find((x) => x.key === key);
+  if (gone) return gone.place;
+  const p = now(t);
+  if (t.pend?.[key] !== false || !p) return null;
+  return p.type === "ko" ? t.alive.length : p.type === "rec" ? ((t.rec[key]?.[0] || 0) ? p.place[0] : p.place[1]) : null;
+}
+/** the round that is on, as pairs of names: [a, b, who won: 0, 1 or null] */
+const roundNow = (t) => t.pairs.map(([a, b]) => [teamOf(t, a)?.name || "", teamOf(t, b)?.name || "", t.pend?.[a] != null ? Number(!t.pend[a]) : t.pend?.[b] != null ? Number(t.pend[b]) : null]);
+
 /** is this team out when it loses its current match? */
 function lastLife(t, key) {
   const p = now(t);
@@ -245,4 +280,4 @@ function adopt(old, isCircuit) {
   return t;
 }
 
-module.exports = { create, advance, over, opponent, lastLife, possible, stage, adopt, teamOf, inIt };
+module.exports = { create, advance, over, opponent, lastLife, possible, stage, adopt, teamOf, inIt, isHuman, alive, open, report, settle, placeOf, roundNow };

@@ -35,6 +35,7 @@ const T = {
 
 const ERRORS = {
   "not-live": { de: "Gerade läuft kein Karrierespiel.", en: "No career game is being played." },
+  coop: { de: "Das geht nicht in einem Match mit Freunden.", en: "Not in a match with friends." },
   "not-started": { de: "Das Spiel hat in Rocket League noch nicht begonnen.", en: "The game has not started in Rocket League yet." },
   spectating: { de: "Ein Spiel, dem du zuschaust, kann nicht simuliert werden.", en: "A game you watch can't be simulated." },
   "read-failed": {

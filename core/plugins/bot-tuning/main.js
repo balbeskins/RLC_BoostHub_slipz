@@ -3,6 +3,12 @@
 // so accented player names like "Zamué" never crash match launch with UnicodeEncodeError.
 if (!process.env.PYTHONUTF8) process.env.PYTHONUTF8 = "1";
 if (!process.env.PYTHONIOENCODING) process.env.PYTHONIOENCODING = "utf-8:replace";
+// One thread for the maths in every bot, whoever made it and with every setting (RLBotServer and the bots inherit it):
+// with one per core five bots keep over a hundred threads and reserve about 600 MB more memory each, which Rocket League
+// needs on such a PC. Their decisions stay the same. A fast PC stays as it was: r1nnit's Light Bots 1.2.0 found that some
+// bots may answer slightly later there with one thread.
+if (require("./tuning").fewThreads({ threads: require("os").cpus().length, memGB: require("os").totalmem() / 1024 ** 3 }))
+  for (const [k, v] of Object.entries(require("./tuning").THREAD_ENV)) if (!process.env[k]) process.env[k] = v;
 
 /**
  * Bots (main process).
@@ -230,8 +236,24 @@ module.exports = function activate(ctx) {
     } catch (e) {
       // unknown: only the setting and the menu's mode count
     }
-    return T.lightLevel(setting, { threads, memGB, menuLite });
+    return T.lightLevel(setting, { threads, memGB, menuLite, tired: tiredNow() });
   }
+  /** a match with bots ran badly on this PC in the last weeks (a new PC or graphics card gets its chance again) */
+  const TIRED_DAYS = 30;
+  function tiredNow() {
+    try {
+      const age = Date.now() - Date.parse(ctx.data.load().tiredAt || "");
+      return age >= 0 && age < TIRED_DAYS * 864e5;
+    } catch (e) {
+      return false;
+    }
+  }
+  ctx.events.on("bm:frames", (/** @type {any} */ f) => {
+    if (ctx.settings.get("lightBots") !== "auto" || ctx.settings.get("originalBots") === true || !T.tiredBy(f) || lightNow("auto") !== "off") return;
+    ctx.data.load().tiredAt = new Date().toISOString();
+    ctx.data.save();
+    log.info(`light bots: the match ran badly (${f.fps} fps, the slowest 1% at ${f.low}): from the next one on they are light (automatic)`);
+  });
 
   // ---------------------------------------------------------------- the game's parts
 
@@ -743,6 +765,9 @@ module.exports = function activate(ctx) {
       // an arena with other boost pads than the usual: the learned bots get the field they know (relay/pads.py)
       pads: p.ownPads ? "own" : "usual",
       log: logFile(),
+      // while it loads (some seconds of a whole core for each of them) it lets Rocket League, which loads its map at the
+      // same time, go first; it has its normal priority back before it plays (relay/light.py)
+      softLoad: true,
       perf: { level: cfg.light, label: `${p.name}${p.slot ? ` (${p.slot})` : ""}` },
     };
     fs.writeFileSync(specPath, JSON.stringify(spec, null, 1), "utf8");

@@ -97,15 +97,27 @@ function keyedTitle(x) {
   return rest ? `${key}\t${rest}` : null;
 }
 
+/** a title's text as our plugin may write it (the titles plugin's rule; without that plugin only the braces go) */
+function plainTitle(text) {
+  try {
+    return require("../titles/logic").plainText(text);
+  } catch (e) {
+    return String(text).replace(/\{[^{}]*\}/g, "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+  }
+}
+
 /** a title as Rocket League shows it, for our plugin's rows: { key?, text, color, glow, fx } (hex without #), or null */
 function titleLook(v, withKey) {
   const x = obj(v);
   if (!x) return null;
   const hex = (c) => (/^#?[0-9A-Fa-f]{6}$/.test(String(c || "")) ? String(c).replace(/^#/, "").toUpperCase() : "");
-  const text = String(x.text == null ? "" : x.text).replace(/[\t\r\n\u0000-\u001f]/g, " ").trim().slice(0, 60);
+  // (an older hub still sends "{Legend}" for a rank's emblem: never a brace in Rocket League)
+  const text = plainTitle(String(x.text == null ? "" : x.text).replace(/[\t\r\n\u0000-\u001f]/g, " ")).slice(0, 60);
   const key = withKey ? String(x.key == null ? "" : x.key).trim() : "";
   if (!text || (withKey && !/^[@\p{L}\p{N}_ .-]{1,40}$/u.test(key))) return null;
   const out = { text, color: hex(x.color) || "FFFFFF", glow: hex(x.glow), fx: /^[a-z0-9_-]{1,32}$/.test(String(x.fx || "")) ? String(x.fx) : null };
+  // a title with a rank's emblem goes by its id (titles/main.js lookOfLine)
+  if (/^[A-Za-z0-9_]{1,80}$/.test(String(x.id || ""))) out.id = String(x.id);
   return withKey ? { key, ...out } : out;
 }
 
@@ -331,7 +343,8 @@ function clean(type, body) {
         if (!hex(d.link, 12) || !hex(d.key, 64)) return null;
         duel = { role: "join", link: d.link, key: d.key, team: d.team === 1 ? 1 : 0, server: int(d.server, 0, 1e9, 0), addrs: addrs(d.addrs) };
       }
-      return { match: str(b.match, 24), mode: int(b.mode, 1, 3, 2), seconds: int(b.seconds, 60, 1200, 300), diff: obj(b.diff) || {}, bots, view: b.view ? viewOf(b.view) : null, duel };
+      // kind "cup": a match of the friend's own 1v1 cup on the host's road (road-to-pro/solo.js), no ranked match
+      return { match: str(b.match, 24), mode: int(b.mode, 1, 3, 2), seconds: int(b.seconds, 60, 1200, 300), diff: obj(b.diff) || {}, bots, view: b.view ? viewOf(b.view) : null, duel, ...(b.kind === "cup" ? { kind: "cup", label: str(b.label, 80) } : {}) };
     }
     case "q:run": {
       // the friend's own match, from their PC: how far it is, why it was not played, or its result

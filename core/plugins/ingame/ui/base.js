@@ -37,6 +37,17 @@ module.exports = function activate(ctx) {
   const eventOf = (/** @type {any} */ f) => safe(() => g("eventById")(f.eventId).name, "") || safe(() => g("compOf")(f).name, "") || (f.rlcEvent && f.rlcEvent.name) || "";
   /** @type {any} */
   let known = null;
+  /**
+   * A number that changes with everything a page could show: news from the main process, a new state of the career. As
+   * long as it stands, a page that loads itself again every few seconds has nothing new to draw.
+   */
+  let stateWas = null;
+  let states = 0;
+  function world() {
+    const s = safe(() => g("S"), null);
+    if (s !== stateWas) (stateWas = s), states++;
+    return `${states}/${RLC.news || 0}`;
+  }
   /** who the player is, their club, date, money and next match */
   function facts() {
     const c = career();
@@ -48,9 +59,12 @@ module.exports = function activate(ctx) {
     const mine = team(c, c.userTeamId);
     // the player's own 1v1 or 2v2 has a side of its own next to the club
     const sides = new Set([c.userTeamId, ...list(c.duels && c.duels.sides).filter((x) => x && x.entry).map((x) => x.id)]);
-    const next = list(c.fixtures)
-      .filter((f) => f && !f.played && (sides.has(f.homeId) || sides.has(f.awayId)) && !(ctx.ig.theirs && ctx.ig.theirs(f, c)))
-      .sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+    // (looked for several times a second: the earliest one without sorting a whole season)
+    let next = /** @type {any} */ (null);
+    for (const f of list(c.fixtures)) {
+      if (!f || f.played || (next && !(f.date < next.date)) || !(sides.has(f.homeId) || sides.has(f.awayId))) continue;
+      if (!(ctx.ig.theirs && ctx.ig.theirs(f, c))) next = f;
+    }
     const other = next ? team(c, sides.has(next.homeId) ? next.awayId : next.homeId) : null;
     const days = next ? Math.max(0, Math.round((Date.parse(next.date) - Date.parse(c.currentDate)) / 864e5)) : null;
     return {
@@ -72,6 +86,13 @@ module.exports = function activate(ctx) {
 
   /** the emblem of a rank ("gold-2", "supersonic-legend") */
   const rank = (name) => safe(() => ctx.ui.asset(`ranks/rl/${name}.png`), "");
+
+  /** both places of a player on the ranked ladder: "#14 EU · #210 world" ("" without one) @param {any} x { regionPos, region, worldPos | pos } */
+  const places = (x) => {
+    const n = (/** @type {any} */ v) => Math.round(Number(v)).toLocaleString("en-US");
+    const world = x && (x.worldPos != null ? x.worldPos : x.pos);
+    return [x && x.regionPos ? `#${n(x.regionPos)} ${String(x.region || "").toUpperCase()}` : "", world ? t(L("#{n} weltweit", "#{n} world"), { n: n(world) }) : ""].filter(Boolean).join(" · ");
+  };
 
   /** one of the game's own actions, as if its button was pressed (it listens for data-action on the whole page) */
   function act(data) {
@@ -149,7 +170,8 @@ module.exports = function activate(ctx) {
     shotNow = key;
     // "": forget where the camera is, the next screen flies again
     if (!name) return;
-    ctx.invoke("shot", { name, ...(extra || {}) }).catch(() => {});
+    const place = ctx.ig.ownPlace(name); // a plugin's own spot in the arena (plugins.js)
+    ctx.invoke("shot", { name, ...(extra || {}), ...(place ? { place } : {}) }).catch(() => {});
   }
   /** "go": the car drives off with its boost and drives in at the next shot; "boost": its boost burns while it stands (the garage) */
   const car = (what) => ctx.invoke("car", { what }).catch(() => {});
@@ -163,7 +185,8 @@ module.exports = function activate(ctx) {
   function menuList(items, o) {
     const opt = o || {};
     const light = h("i", { class: "ig-light", "aria-hidden": "true" });
-    const el = h("div", { class: ["ig-list", opt.cls] }, light);
+    const rowsIn = items.filter((x) => !x.hero).length;
+    const el = h("div", { class: ["ig-list", opt.cls, opt.fit && rowsIn > opt.fit && "crowd", opt.fit && rowsIn > 15 && "many"], style: { "--n": rowsIn } }, light);
     const rows = items.map((it, i) =>
       h(
         "button",
@@ -221,7 +244,9 @@ module.exports = function activate(ctx) {
   const root = h("div", { id: "ig" });
   document.body.append(root);
   // pages of this plugin inside the core's frame (settings, Ranked) get the same styles as this layer
-  ctx.ig = { h, L, t, $, $$, safe, g, career, firstDay, team, logo, list, date, facts, when, rank, act, press, keys, hint, shot, car, menuList, crest, root, on: new Set() };
+  ctx.ig = { h, L, t, $, $$, safe, g, career, world, firstDay, team, logo, list, date, facts, when, rank, places, act, press, keys, hint, shot, car, menuList, crest, root, on: new Set() };
+  // what plugins build in (plugins.js, the last file of this menu): the first screens are drawn before it is there
+  Object.assign(ctx.ig, { extrasOf: () => [], entriesOf: () => [], entriesSig: () => [], withEntries: (/** @type {string} */ _menu, /** @type {any[]} */ own) => own, decorated: () => {}, decoratedSig: () => [], ownPlace: () => null });
   /** "Season 3"; a career through the recorded RLCS says its season's own name ("2021/22") */
   ctx.ig.seasonName = (/** @type {any} */ n) => (window.RLC && RLC.historical && RLC.historical.label(n)) || t(L("Saison {n}", "Season {n}"), { n });
   Object.defineProperty(ctx.ig, "lite", { get: () => document.documentElement.classList.contains("rlc-lite") });

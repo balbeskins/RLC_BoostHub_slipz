@@ -288,6 +288,7 @@ button { cursor: pointer; }
 .rlc-host::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
 /* pages use the whole width, like the career home and the game's own screens */
 .rlc-page { max-width: none; }
+.rlc-page-ext + .rlc-page, .rlc-page + .rlc-page-ext, .rlc-page-ext + .rlc-page-ext { margin-top: 22px; }
 .rlc-host.full .rlc-page { max-width: none; min-height: 100%; display: flex; flex-direction: column; }
 .rlc-host.full .rlc-page > * { flex: 1 0 auto; }
 .rlc-page-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; margin: clamp(2px, 1vh, 12px) 0 clamp(16px, 2.6vh, 28px); }

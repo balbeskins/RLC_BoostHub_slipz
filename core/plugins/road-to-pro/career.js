@@ -211,7 +211,7 @@ function lineup(state, r, e) {
 }
 
 function ready(state, r, en) {
-  if (!en || en.status === "done" || en.fixtureId != null || closed(r, en.event)) return false;
+  if (!en || en.status === "done" || en.fixtureId != null || en.waits || closed(r, en.event)) return false;
   const e = en.event;
   if (!en.resume && (state.currentDate < e.start || state.currentDate > e.end)) return false;
   const list = lineup(state, r, e);

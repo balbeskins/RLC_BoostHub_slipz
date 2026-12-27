@@ -27,7 +27,8 @@
  *             series, standings, the next game, all the game's own. Every friend gets their line, the series and their
  *             new path (career:you).
  *   road      a Road to Pro series (a cup, 6Mans, a trial: road-to-pro's own fixtures) goes the same way. Its line-ups
- *             stand in the fixture (the friend is in them when road-to-pro put them there), nobody is swapped in
+ *             stand in the fixture (the friend is in them when road-to-pro put them there), nobody is swapped in. In a
+ *             1v1 cup a friend can be the opponent: then they play orange
  *   failure   the start given up or the match gone without a result: the game's own "interrupted" path
  *             (pauseUnfinishedMatch: nothing recorded, play the match again)
  *
@@ -282,8 +283,13 @@ function makeCareerPlay(api) {
     const e = engine();
     if (!e) return [];
     if (isRoad(fx)) {
-      const lineup = ((fx.lineups || {})[fx.homeId] || []).map(Number);
-      return clubFriends(s).filter((f) => lineup.includes(Number(f.pid))).map((f) => ({ ...f, team: 0 }));
+      const lineup = (id) => ((fx.lineups || {})[id] || []).map(Number);
+      const mine = clubFriends(s).filter((f) => lineup(fx.homeId).includes(Number(f.pid))).map((f) => ({ ...f, team: 0 }));
+      // met in the draw of a 1v1 cup: they play for themselves, whatever club their player is at (in a bigger cup or a
+      // trial the AI plays that seat, as it always did)
+      const solo = !!fx.rlcRoadCup && (Number(fx.teamSize) === 1 || Number(fx.rlcRoadCup.mode) === 1);
+      const against = !solo ? [] : api.partyFriends().filter((f) => f.canCareer !== false && f.pid != null && lineup(fx.awayId).includes(Number(f.pid)) && !mine.some((x) => x.id === f.id));
+      return [...mine, ...against.map((f) => ({ ...f, team: 1 }))];
     }
     const lineup = typeof e.sideLineup === "function" ? safe("sideLineup", () => e.sideLineup(s, fx), []) || [] : [];
     const mine = clubFriends(s).filter((f) => lineup.includes(f.pid)).map((f) => ({ ...f, team: 0 }));
@@ -541,7 +547,7 @@ function makeCareerPlay(api) {
       const size = road ? Number(fx.teamSize) || ((fx.lineups || {})[fx.homeId] || []).length : (safe("sideLineup", () => engine().sideLineup(state(), fx), []) || []).length;
       const r = await api.startMatch({
         id: run.id,
-        mode: Math.max(2, Math.min(3, size || ready.length + 1)),
+        mode: Math.max(road ? 1 : 2, Math.min(3, size || ready.length + 1)),
         friends: ready.map((f) => ({ id: f.id, name: f.name, team: f.team === 1 ? 1 : 0 })),
         cars,
         seconds: short || secondsOf(fx.matchLength),
@@ -728,7 +734,7 @@ function makeCareerPlay(api) {
         match: run.id,
         kind: "career",
         label,
-        mode: Math.min(3, Math.max(2, file.players.filter((p) => p.team === 0).length)),
+        mode: Math.min(3, Math.max(isRoad(fx) ? 1 : 2, file.players.filter((p) => p.team === 0).length)),
         won: against ? file.oppGoals > file.teamGoals : file.teamGoals > file.oppGoals,
         score: against ? [file.oppGoals, file.teamGoals] : [file.teamGoals, file.oppGoals],
         ot: file.overtime,

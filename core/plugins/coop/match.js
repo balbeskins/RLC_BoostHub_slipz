@@ -116,6 +116,10 @@ async function hostMatch(m, io) {
     }, "joining");
 
     io.stage("bots");
+    // the lobby is a running match: with everybody and every bot on the field somebody can score before the kickoff.
+    // That goal counts. Putting the match back to 0:0 and 5:00 then looked like a restart in the middle of it (the
+    // scoreboard and the casters stayed at 1:0). from: the goals before all were there, they never count
+    let from = 0;
     if (m.cars.length) {
       // the lobby's map with them: RLBot keeps the running match only on its own map (else it loads one over it)
       const b = await io.spawnBots(m.cars, typeof m.map === "string" && /^[A-Za-z0-9_]{3,40}$/.test(m.map) ? m.map : "Stadium_P");
@@ -124,6 +128,11 @@ async function hostMatch(m, io) {
         const { c } = coop();
         return c && Number(c.bots) >= m.cars.length;
       }, "bots");
+      const goals = () => {
+        const { c } = coop();
+        return c ? (Number(c.blue) || 0) + (Number(c.orange) || 0) : 0;
+      };
+      from = goals();
       // the kickoff waits until every bot has loaded its brain (the bots' relay tells the plugin, "botsReady"),
       // else they stand still at the start; at most botsLoad, then it goes on anyway. The original bots have no relay
       // and never say it: everybody played a whole minute with them, and then the match was put back to 0:0 (17 of 17
@@ -136,6 +145,10 @@ async function hostMatch(m, io) {
         const { c } = coop();
         if (c && (c.phase === "failed" || c.phase === "left")) throw new Stop(c.why ? `game: ${c.why}` : "game");
         if (c && (Number(c.botsReady) || 0) >= tell && now() >= quietEnd) break;
+        if (goals() > from) {
+          if (io.log) io.log.info(`co-op: ${m.id}: a goal fell before every bot said it had loaded: ${from ? "the match starts afresh now" : "it counts, the match goes on"}`);
+          break;
+        }
         if (now() > loadEnd) {
           if (io.log) io.log.warn(`co-op: ${m.id}: ${c ? Number(c.botsReady) || 0 : 0}/${tell} bots said they loaded; the kickoff goes on`);
           break;
@@ -145,7 +158,7 @@ async function hostMatch(m, io) {
     }
 
     io.stage("kickoff");
-    io.bmSend({ cmd: "coop", action: "start", match: m.num, how: "reset", seconds: m.seconds || 300 });
+    io.bmSend({ cmd: "coop", action: "start", match: m.num, how: "reset", keep: from === 0, seconds: m.seconds || 300 });
     await until(times.kickoff, () => {
       const { c } = coop();
       return c && c.phase === "playing";
@@ -246,9 +259,9 @@ function readResult(ev, names) {
 
 /**
  * The "game-menu" command of a co-op match for our BakkesMod plugin: our pause and end menu, and in ranked the quick
- * chat of the PC that hosts (quick: ranked's settings with a token). null: nothing to send (menu off, no quick chat).
+ * chat of the PC that hosts (quick: ranked's settings with a token). title: a cup match of one's own. null: nothing to send (menu off, no quick chat).
  */
-function menuCommand({ on, mode, career, label, canSearch, quick, clan, lang, me, end }) {
+function menuCommand({ on, mode, career, label, title, canSearch, quick, clan, lang, me, end }) {
   if (!on && !quick) return null;
   const kind = career ? "career" : "ranked";
   return {
@@ -259,7 +272,7 @@ function menuCommand({ on, mode, career, label, canSearch, quick, clan, lang, me
     // nothing reads a co-op match's quick chat file: none is written
     ...(quick && !career ? { quick: { ...quick, file: false } } : {}),
     on: !!on,
-    title: career ? String(label || "Co-op").slice(0, 60) : `Ranked ${mode}v${mode} \u00b7 Co-op`,
+    title: career ? String(label || "Co-op").slice(0, 60) : title ? String(title).slice(0, 60) : `Ranked ${mode}v${mode} \u00b7 Co-op`,
     kind,
     matchKind: kind,
     canSearch: !career && !!canSearch,

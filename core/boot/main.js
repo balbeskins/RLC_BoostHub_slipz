@@ -114,6 +114,8 @@ function boot(hostArgs) {
     return true;
   });
 
+  require("./plugin-install").setupPluginInstall({ kernel, dir: path.join(installRoot, "plugins"), electron, logger: logger.child("plugins") });
+
   require("./updates").setupGameUpdates({ kernel, installRoot, logger: logger.child("update") });
 
   // BoostHub's own updates from the GitHub releases (put in place at the start, see applyUpdate below)

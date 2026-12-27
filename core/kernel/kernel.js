@@ -11,6 +11,8 @@ const { SettingsRegistry, SECRET_SET } = require("./settings");
 const { PluginManager } = require("./plugins");
 const { JsonFile, SaveStore } = require("./storage");
 const { Career } = require("./career");
+const { RocketLeague } = require("./rocket-league");
+const { Shared } = require("./shared");
 
 /**
  * The kernel: one object that owns every part of the system and hands each plugin its context.
@@ -130,6 +132,15 @@ class Kernel {
     this.hooks = new HookRegistry({ logger: this.rootLog.child("hooks") });
     this.services = new ServiceRegistry({ events: this.events });
     this.career = new Career(this);
+    /** what plugins draw in Rocket League, and the match's moments for them (ctx.rl) */
+    this.rl = new RocketLeague(this);
+    /** what plugins offer each other (ctx.plugins) */
+    this.shared = new Shared({
+      info: (id) => {
+        const r = this.plugins && this.plugins.get(id);
+        return r && r.manifest ? { version: r.manifest.version, active: r.status === "active" } : null;
+      },
+    });
     /** the game adapter, attached by the boot code; null in tests */
     this.game = null;
     /** the game's language (set by the boot); "en" until then and in tests */
@@ -229,6 +240,7 @@ class Kernel {
 
   stop() {
     this.events.emit("core:stopping", {});
+    this.rl.stop(); // while the way to Rocket League is still there
     this.plugins.deactivateAll();
     try {
       this.settingsFile.save();
@@ -244,6 +256,8 @@ class Kernel {
     this.services.removeOwner(owner);
     this.actions.delete(owner);
     this.career.removeOwner(owner);
+    this.rl.removeOwner(owner);
+    this.shared.remove(owner);
   }
 
   /**
@@ -495,6 +509,11 @@ class Kernel {
         /** saves in the folder of which nothing can be read any more: [{ id, why }] */
         unreadableSaves: () => (kernel.game && kernel.game.saves ? kernel.game.saves.unreadable() : []),
       },
+
+      /** Rocket League while a match runs: panels, notices, the match's moments (kernel/rocket-league.js) */
+      rl: kernel.rl.forPlugin(id, log),
+      /** the other plugins: is one running, what does it share, what do I share */
+      plugins: kernel.shared.forPlugin(id),
 
       /** the career as one system: mail, news, posts, money, morale, player condition and shared modifiers */
       career: kernel.career.forPlugin(id, runsFor),

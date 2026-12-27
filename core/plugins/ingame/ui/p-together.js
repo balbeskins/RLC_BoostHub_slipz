@@ -244,6 +244,26 @@ module.exports = function activate(ctx) {
     if (pick === "use") redeem(r.code);
     else if (pick === "type") type();
   }
+  /** the name a friend's hub makes our player with */
+  const askName = () =>
+    ig.tools.write({
+      type: "text", label: L("Dein Name", "Your name"), max: 24, value: (V().self || {}).name || "",
+      set: async (n) => {
+        const r = await T().coop("setName", { name: n }).catch(() => null);
+        if (!r || !r.ok) ctx.ui.toast(t(ERR.name), "error");
+        friends.load();
+      },
+    });
+  /** why a friend's career cannot be entered right now (together main.js shutOf): in a few words, and what to do */
+  const SHUT = {
+    other: [L("{n} hat eine andere Karriere offen", "{n} has another career open"), L("{n} hat gerade eine andere Karriere offen als die, zu der euer Code gehört. Entweder öffnet {n} diese, oder macht in der offenen einen neuen Code und schickt ihn dir.", "{n} has another career open right now than the one your code belongs to. Either {n} opens that one, or makes a new code in the open one and sends it to you.")],
+    manager: [L("{n} spielt eine Managerkarriere", "{n} plays a manager career"), L("{n} spielt gerade eine Managerkarriere. Ein eigenes Leben gibt es nur in einer Spielerkarriere. In dieser hier kannst du in den Matches mitspielen: Dafür holt dich {n} in die Party.", "{n} is playing a manager career. Only a player career can be lived in together. In this one you can play in the matches: {n} brings you into the party for that.")],
+    road: [L("{n} hat noch keinen Verein", "{n} has no club yet"), L("{n} ist auf der Road to Pro und hat noch keinen Verein. Die gemeinsame Karriere beginnt mit dem ersten Vertrag.", "{n} is on the Road to Pro and has no club yet. The career together begins with the first contract.")],
+    guest: [L("{n} ist in der Karriere von jemand anderem", "{n} is in somebody else's career"), L("{n} spielt gerade in der Karriere von jemand anderem. Dort kommst du nur mit deren Code hinein.", "{n} is playing in somebody else's career right now. You only get in there with that career's code.")],
+    name: [L("Du brauchst noch einen Namen", "You need a name first"), L("Wähle zuerst den Namen, den du in der Karriere von {n} hast. Danach kannst du hinein.", "First choose the name you have in {n}'s career. Then you can go in.")],
+    soon: [L("{n} richtet deinen Spieler ein", "{n} is setting up your player"), L("Dein Spieler wird bei {n} gerade eingerichtet. Versuch es in ein paar Sekunden noch einmal.", "Your player is being set up at {n}'s. Try again in a few seconds.")],
+  };
+  const shortWhy = (/** @type {any} */ c) => t((SHUT[/** @type {keyof typeof SHUT} */ (c.why)] || [L("{n} hat sie gerade nicht offen", "{n} does not have it open right now")])[0], { n: c.name || "?" });
   const friends = ig.own("over.friends", {
     over: true,
     place: "menu",
@@ -255,16 +275,16 @@ module.exports = function activate(ctx) {
     view: () => {
       const v = V();
       const self = v.self || { name: "", waiting: 0 };
-      const line = (c) => (c.mine && !c.online ? t(L("Dein Leben bei {c} · {n} ist nicht da", "Your life at {c} · {n} is not here"), { c: c.mine.club, n: c.name }) : c.online && c.open ? [c.home && c.home.club, c.home && ig.date(c.home.date)].filter(Boolean).join("  ·  ") : c.online ? [c.mine && c.mine.club, t(L("Gerade nicht in dieser Karriere", "Not in this career right now"))].filter(Boolean).join("  ·  ") : t(self.noNet ? L("Keine Verbindung", "No connection") : L("Offline", "Offline")));
+      const line = (c) => (c.mine && !c.online ? t(L("Dein Leben bei {c} · {n} ist nicht da", "Your life at {c} · {n} is not here"), { c: c.mine.club, n: c.name }) : c.online && c.open ? [c.home && c.home.club, c.home && ig.date(c.home.date)].filter(Boolean).join("  ·  ") : c.online ? [c.mine && c.mine.club, c.why && c.why !== "closed" ? shortWhy(c) : t(L("Gerade nicht in dieser Karriere", "Not in this career right now"))].filter(Boolean).join("  ·  ") : t(self.noNet ? L("Keine Verbindung", "No connection") : L("Offline", "Offline")));
       // one that can be entered now stands first
       const now = (c) => (c.online && c.open ? 1 : 0);
-      const cards = (v.careers || []).slice().sort((x, y) => now(y) - now(x)).map((c, i) => c.old ? ig.card({ key: "fr/" + c.id, i, first: !i, art: face({ name: c.name || "?", pic: c.face }, 104, c.online ? "here" : "off"), title: c.name || t(L("Ein Freund", "A friend")), lines: [t(c.online ? L("Braucht das Menü im Spiel für eine gemeinsame Karriere", "Needs the menu in the game for a career together") : L("Offline", "Offline"))], side: "", run: () => ctx.ui.openSide("coop.side") }) : ig.card({ key: "fr/" + c.id, i, first: !i, on: !i, art: face({ name: c.name || "?", pic: c.face }, 104, c.online ? "here" : "off"), title: t(L("Karriere mit {n}", "Career with {n}"), { n: c.name || "?" }), lines: [line(c)], side: c.mine || (c.online && c.open) ? [ig.tag(c.mine ? L("Weiter", "Continue") : L("Beitreten", "Join"))] : "", run: () => (c.mine || (c.online && c.open) ? enter(c) : ctx.ui.toast(t(L("{n} muss diese Karriere erst öffnen.", "{n} has to open this career first."), { n: c.name || "?" }))) }));
+      const cards = (v.careers || []).slice().sort((x, y) => now(y) - now(x)).map((c, i) => c.old ? ig.card({ key: "fr/" + c.id, i, first: !i, art: face({ name: c.name || "?", pic: c.face }, 104, c.online ? "here" : "off"), title: c.name || t(L("Ein Freund", "A friend")), lines: [t(c.online ? L("Braucht das Menü im Spiel für eine gemeinsame Karriere", "Needs the menu in the game for a career together") : L("Offline", "Offline"))], side: "", run: () => ctx.ui.openSide("coop.side") }) : ig.card({ key: "fr/" + c.id, i, first: !i, on: !i, art: face({ name: c.name || "?", pic: c.face }, 104, c.online ? "here" : "off"), title: t(L("Karriere mit {n}", "Career with {n}"), { n: c.name || "?" }), lines: [line(c)], side: c.mine || (c.online && c.open) ? [ig.tag(c.mine ? L("Weiter", "Continue") : L("Beitreten", "Join"))] : "", run: () => (c.mine || (c.online && c.open) ? enter(c) : needs(c, c.name || t(L("einem Freund", "a friend")))) }));
       // Road to Pro with a friend (co-op): their road, as a page of its own
       for (const x of ig.friendRoads ? ig.friendRoads() : []) cards.push(ig.card({ ...x, i: cards.length, first: !cards.length }));
       cards.push(ig.card({ key: "fr/code", i: cards.length, first: !cards.length, art: ctx.icon("plus", 78), title: L("Code eingeben", "Enter a code"), lines: [t(self.waiting ? L("Wartet auf Antwort …", "Waiting for an answer …") : L("Von einem Freund, der eine Karriere hat", "From a friend who has a career"))], side: "", run: () => enterCode() }));
       return {
         left: { title: L("Karrieren deiner Freunde", "Your friends' careers"), nodes: ig.scroll("fr/list", h("div", { class: ["g-cards", cards.length > 3 && "g-tight"] }, cards)) },
-        right: { title: L("Du", "You"), nodes: [noNet(), h("div", { class: "g-cards g-rows" }, ig.row({ key: "fr/name", art: ctx.icon("user", 32), title: self.name || t(L("Noch kein Name", "No name yet")), sub: L("So heisst du in ihrer Karriere", "Your name in their career"), side: ctx.icon("edit", 22), run: () => ig.tools.write({ type: "text", label: L("Dein Name", "Your name"), max: 24, value: self.name || "", set: async (n) => { const r = await T().coop("setName", { name: n }).catch(() => null); if (!r || !r.ok) ctx.ui.toast(t(ERR.name), "error"); friends.load(); } }) })), h("div", { class: "g-panel g-glass" }, ig.line(L("Du bekommst einen eigenen Spielstand mit eigenem Vertrag, eigenem Geld und eigenem Weg. Die Welt und der Kalender sind für alle gleich.", "You get a save of your own with your own contract, money and path. The world and the calendar are the same for everybody."))) ] },
+        right: { title: L("Du", "You"), nodes: [noNet(), h("div", { class: "g-cards g-rows" }, ig.row({ key: "fr/name", art: ctx.icon("user", 32), title: self.name || t(L("Noch kein Name", "No name yet")), sub: L("So heisst du in ihrer Karriere", "Your name in their career"), side: ctx.icon("edit", 22), run: askName })), h("div", { class: "g-panel g-glass" }, ig.line(L("Du bekommst einen eigenen Spielstand mit eigenem Vertrag, eigenem Geld und eigenem Weg. Die Welt und der Kalender sind für alle gleich.", "You get a save of your own with your own contract, money and path. The world and the calendar are the same for everybody."))) ] },
       };
     },
   });
@@ -679,7 +699,7 @@ module.exports = function activate(ctx) {
     const one = list.filter((c, i) => can(c) || !c.who || list.findIndex((x) => x.who === c.who) === i);
     return one.slice(0, 2).map((c) => {
       const n = c.name || t(L("einem Freund", "a friend"));
-      const why = can(c) ? "" : !c.online ? L("{n} ist gerade nicht da", "{n} is not here right now") : c.old ? L("{n} braucht noch das Menü im Spiel", "{n} still needs the menu in the game") : L("{n} hat sie gerade nicht offen", "{n} does not have it open right now");
+      const why = can(c) ? "" : !c.online ? L("{n} ist gerade nicht da", "{n} is not here right now") : c.old ? L("{n} braucht noch das Menü im Spiel", "{n} still needs the menu in the game") : shortWhy(c);
       return {
         id: "with/" + c.id, icon: "users", title: t(L("Karriere mit {n}", "Career with {n}"), { n }), short: t(L("Mit {n}", "With {n}"), { n }), quiet: !can(c), noted: true,
         sub: why ? t(why, { n }) : c.mine || (c.home && c.online) ? (c.open && c.home ? [c.home.club, ig.date(c.home.date)] : [(c.mine || c.home).club, ig.date((c.mine || c.home).date)]).filter(Boolean).join("  ·  ") : L("Gemeinsam in einer Welt", "Together in one world"),
@@ -689,14 +709,17 @@ module.exports = function activate(ctx) {
     });
   };
   /** what is missing before two can live in one career */
-  const needs = (c, n) =>
-    ctx.ui.choice({
+  const needs = async (c, n) => {
+    const why = c.online && !c.old ? SHUT[/** @type {keyof typeof SHUT} */ (c.why)] : null;
+    const pick = await ctx.ui.choice({
       title: t(L("Karriere mit {n}", "Career with {n}"), { n }),
-      text: t(c.old && c.online
+      text: t(why ? why[1] : c.old && c.online
         ? L("Für eine gemeinsame Karriere braucht ihr beide die neueste Version mit dem Zugriffscode und das Menü in Rocket League. Bei {n} fehlt das noch. Bis dahin könnt ihr nur in den Matches des anderen aushelfen.", "For a career together you both need the newest version with the access code and the menu inside Rocket League. {n} does not have that yet. Until then you can only help out in each other's matches.")
         : L("{n} muss BoostHub offen haben und die Karriere geladen. Dann gehst du hier hinein und spielst dort dein eigenes Leben: eigener Verein, eigene Matches, ein gemeinsamer Kalender.", "{n} needs to have BoostHub open and the career loaded. Then you go in here and live your own life there: your own club, your own matches, one shared calendar."), { n }),
-      options: [{ label: L("Alles klar", "Got it"), value: 1, kind: "primary" }],
+      options: why && c.why === "name" ? [{ label: L("Namen eingeben", "Enter a name"), value: 2, kind: "primary" }, { label: L("Abbrechen", "Cancel"), value: 1 }] : [{ label: L("Alles klar", "Got it"), value: 1, kind: "primary" }],
     });
+    if (pick === 2) askName();
+  };
 
   // in a career of my own while a friend waits in the one we share: say so, once for each time they come
   /** @type {Set<string>} */ const told = new Set();
@@ -734,7 +757,8 @@ module.exports = function activate(ctx) {
     if (!r || !r.ok) {
       el.classList.add("out");
       setTimeout(() => el.remove(), 420);
-      const WHY = { version: L("Ihr habt verschiedene Versionen vom Spiel. Bringt beide auf den neuesten Stand.", "You have different versions of the game. Update both to the newest one."), offline: L("{n} hat gerade keine Karriere offen.", "{n} has no career open right now."), slow: L("Die Verbindung zu {n} kam nicht zustande.", "The connection to {n} did not work."), other: L("{n} hat gerade eine andere Karriere offen als eure gemeinsame.", "{n} has another career open right now, not the one you share."), quiet: L("{n} antwortet nicht. Startet BoostHub auf beiden PCs neu und versucht es noch einmal.", "{n} does not answer. Start BoostHub again on both PCs and try once more."), world: L("Die Karriere von {n} konnte nicht geladen werden.", "The career of {n} could not be loaded.") };
+      const WHY = { version: L("Ihr habt verschiedene Versionen vom Spiel. Bringt beide auf den neuesten Stand.", "You have different versions of the game. Update both to the newest one."), offline: L("{n} hat gerade keine Spielerkarriere offen. In eine Managerkarriere kommt man nicht hinein.", "{n} has no player career open right now. A manager career cannot be joined."), slow: L("Die Verbindung zu {n} kam nicht zustande.", "The connection to {n} did not work."), other: L("{n} hat gerade eine andere Karriere offen als eure gemeinsame.", "{n} has another career open right now, not the one you share."), quiet: L("{n} antwortet nicht. Startet BoostHub auf beiden PCs neu und versucht es noch einmal.", "{n} does not answer. Start BoostHub again on both PCs and try once more."), world: L("Die Karriere von {n} konnte nicht geladen werden.", "The career of {n} could not be loaded.") };
+      if (r && SHUT[/** @type {keyof typeof SHUT} */ (r.error)] && r.error !== "other") return void needs({ ...c, online: true, old: false, why: r.error }, c.name || "?");
       return ctx.ui.toast(t(WHY[r && r.error] || L("Das hat nicht geklappt.", "That did not work."), { n: c.name }), "error");
     }
     ig.openSave(r.save);

@@ -1,0 +1,17 @@
+/* The browser in the game's part of the page: the blur behind it, and Y (#office-root), which is put into the window's
+   frame here. The window itself lies in the core's overlay layer, a shadow root with styles of its own (style.js). The
+   frame's measures stand once, on the root: they count in both. */
+html { --bb-x: clamp(12px, 3.4vw, 66px); --bb-y: clamp(10px, 3.6vh, 40px); --bb-bars: 112px; }
+#bb-back { display: none; position: fixed; inset: 0; z-index: 54; background: rgba(7, 11, 20, .55); contain: strict; pointer-events: auto; }
+html.bb-open #bb-back { display: block; backdrop-filter: blur(18px) saturate(140%); animation: bb-fade .16s ease-out; }
+html.bb-open.bb-flat #bb-back, html.bb-open.rlc-lite #bb-back { backdrop-filter: none; background: rgba(7, 11, 20, .86); animation: none; }
+@keyframes bb-fade { from { opacity: 0; } }
+
+/* Y in the frame: under the bars, as wide as the window. Hidden, not closed, while another tab is open */
+html.bb-open:not(.bb-y) #office-root .office-window.ow-x { visibility: hidden !important; pointer-events: none !important; }
+html.bb-open.bb-y #office-root .office-window.ow-x { position: fixed !important; inset: calc(var(--bb-y) + var(--bb-bars)) var(--bb-x) var(--bb-y) !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important; margin: 0 !important; border-radius: 0 0 14px 14px !important; overflow: hidden !important; contain: layout paint; background: #0b1018 !important; animation: none !important; }
+html.bb-open.bb-y #office-root .ow-x :is(.ow-panel, .xs) { width: 100% !important; height: 100% !important; max-height: none !important; }
+html.bb-open.bb-y #office-root .xs-close { display: none !important; }
+html.rlc-ingame.bb-open.bb-y #office-root .xs.xs:not(.chatting) { padding: 22px 28px 0 !important; }
+html.bb-open #ig-over, html.bb-open .ig-edge { visibility: hidden; }
+
